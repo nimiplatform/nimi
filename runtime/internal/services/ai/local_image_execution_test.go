@@ -555,8 +555,9 @@ func TestLocalImageJobStaysQueuedThenPublishesWholeSetFromImmutableCapture(t *te
 	ownerCtx := protectedprincipal.With(context.Background(), principal)
 	initialIntent := localAppAIConfigIntent(capabilitydriver.StableDiffusionCapabilityContract)
 	initialIntent.Defaults = defaults
-	if _, err := svc.OverwriteAppAIConfig(ownerCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.local", initialIntent), ExpectedRevision: "0"}); err != nil {
-		t.Fatalf("OverwriteAppAIConfig(initial): %v", err)
+	initialWrite, err := svc.OverwriteAppAIConfig(ownerCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.local", initialIntent), ExpectedRevision: "0"})
+	if err != nil || !initialWrite.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(initial): %+v, %v", initialWrite, err)
 	}
 	request := localImageJobRequestForTest(0)
 	request.Spec.GetImageGenerate().N = nil
@@ -580,7 +581,7 @@ func TestLocalImageJobStaysQueuedThenPublishesWholeSetFromImmutableCapture(t *te
 	replacementDefaults, _ := structpb.NewStruct(map[string]any{"size": "128x128", "n": 1.0, "seed": 99.0})
 	replacementIntent := localAppAIConfigIntent(capabilitydriver.StableDiffusionCapabilityContract)
 	replacementIntent.Defaults = replacementDefaults
-	if _, err := svc.OverwriteAppAIConfig(ownerCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.local", replacementIntent), ExpectedRevision: "1"}); err != nil {
+	if _, err := svc.OverwriteAppAIConfig(ownerCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.local", replacementIntent), ExpectedRevision: initialWrite.GetRevision()}); err != nil {
 		t.Fatalf("OverwriteAppAIConfig(replacement): %v", err)
 	}
 	close(host.allowStart)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,8 +20,9 @@ func TestMemoryStoreIsolatesAccountsAppsAndClones(t *testing.T) {
 		Owner:        appOwner("app.a"),
 		Capabilities: []*runtimev1.AIConfigCapabilityIntent{localIntent(t, "text.generate", []string{"input.image"}, nil)},
 	}
-	if _, revision, committed, err := store.Overwrite(ctx, "account-a", InitialRevision, input); err != nil || !committed || revision != "1" {
-		t.Fatalf("Overwrite: %v", err)
+	_, firstRev, committed, err := store.Overwrite(ctx, "account-a", InitialRevision, input)
+	if err != nil || !committed || firstRev == "" || firstRev == InitialRevision {
+		t.Fatalf("Overwrite: rev=%q committed=%v err=%v", firstRev, committed, err)
 	}
 	input.Capabilities[0].CapabilityContract = "mutated.input"
 
@@ -34,8 +36,8 @@ func TestMemoryStoreIsolatesAccountsAppsAndClones(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("Get = found %v, err %v", found, err)
 	}
-	if revision != "1" {
-		t.Fatalf("revision = %q, want 1", revision)
+	if revision != firstRev {
+		t.Fatalf("revision = %q, want %q", revision, firstRev)
 	}
 	if got.GetCapabilities()[0].GetCapabilityContract() != "text.generate" {
 		t.Fatalf("stored config followed caller mutation: %v", got)
@@ -85,15 +87,21 @@ func TestSQLiteStorePersistsAndCompletelyOverwrites(t *testing.T) {
 			cloudIntent(t, "image.generate"),
 		},
 	}
-	if _, revision, committed, err := store.Overwrite(ctx, "account-a", InitialRevision, first); err != nil || !committed || revision != "1" {
-		t.Fatalf("Overwrite first: %v", err)
+	_, firstRev, committed, err := store.Overwrite(ctx, "account-a", InitialRevision, first)
+	if err != nil || !committed || firstRev == "" || firstRev == InitialRevision {
+		t.Fatalf("Overwrite first: rev=%q committed=%v err=%v", firstRev, committed, err)
 	}
+	firstRevNum, err := strconv.ParseUint(firstRev, 10, 64)
+	if err != nil || firstRevNum == 0 {
+		t.Fatalf("parse firstRev %q: %v", firstRev, err)
+	}
+	wantSecondRev := strconv.FormatUint(firstRevNum+1, 10)
 	second := &runtimev1.AIConfig{
 		Owner:        appOwner("app.persisted"),
 		Capabilities: []*runtimev1.AIConfigCapabilityIntent{localIntent(t, "audio.transcribe", nil, nil)},
 	}
-	if _, revision, committed, err := store.Overwrite(ctx, "account-a", "1", second); err != nil || !committed || revision != "2" {
-		t.Fatalf("Overwrite second: %v", err)
+	if _, revision, committed, err := store.Overwrite(ctx, "account-a", firstRev, second); err != nil || !committed || revision != wantSecondRev {
+		t.Fatalf("Overwrite second: rev=%q want=%q committed=%v err=%v", revision, wantSecondRev, committed, err)
 	}
 	if err := backend.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -115,8 +123,8 @@ func TestSQLiteStorePersistsAndCompletelyOverwrites(t *testing.T) {
 	if len(got.GetCapabilities()) != 1 || got.GetCapabilities()[0].GetCapabilityContract() != "audio.transcribe" {
 		t.Fatalf("overwrite retained old capability intent: %v", got)
 	}
-	if revision != "2" {
-		t.Fatalf("revision after restart = %q, want 2", revision)
+	if revision != wantSecondRev {
+		t.Fatalf("revision after restart = %q, want %q", revision, wantSecondRev)
 	}
 }
 

@@ -86,10 +86,10 @@ func TestBedrockProtectedAppCurrentClaudeSyncStreamAndOwnedImage(t *testing.T) {
 					{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Describe"}},
 					{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "image/png"}}},
 				}
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: parts}}}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: parts}}}
 				if stream {
 					events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-					if err := f.service.StreamLocalAppTextTurn(input, events); err != nil {
+					if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 						t.Fatal(err)
 					}
 					complete := false
@@ -140,7 +140,7 @@ func TestBedrockProtectedResponsesToolsKeepNativeContinuityInBothModes(t *testin
 						_ = json.NewEncoder(w).Encode(chatGPTPlanCompleted(output)["response"])
 					}
 				})
-				step := func(input *runtimev1.StreamLocalAppTextTurnRequest) []*runtimev1.TextOutputItem {
+				step := func(input *runtimev1.LocalAppTextTurnSpec) []*runtimev1.TextOutputItem {
 					t.Helper()
 					if !stream {
 						result, err := f.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
@@ -150,7 +150,7 @@ func TestBedrockProtectedResponsesToolsKeepNativeContinuityInBothModes(t *testin
 						return result.GetTextGenerate().GetItems()
 					}
 					events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-					if err := f.service.StreamLocalAppTextTurn(input, events); err != nil {
+					if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 						t.Fatal(err)
 					}
 					items := []*runtimev1.TextOutputItem{}
@@ -177,7 +177,7 @@ func TestBedrockProtectedResponsesToolsKeepNativeContinuityInBothModes(t *testin
 					return items
 				}
 				schema, _ := structpb.NewStruct(map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []any{"city"}})
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup for Beijing."}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup for Beijing."}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}}
 				first := step(input)
 				if len(first) != 2 || first[0].GetReasoningContinuity().GetKind() != "bedrock.responses.encrypted-reasoning."+model || first[1].GetToolCall().GetId() != "original-call" {
 					t.Fatal(first)
@@ -212,7 +212,7 @@ func TestBedrockProtectedNativeRefusalKeepsTypedReason(t *testing.T) {
 				}
 			}
 		})
-		input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Exercise the native refusal fixture."}}}
+		input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Exercise the native refusal fixture."}}}
 		if !stream {
 			_, err := f.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
@@ -220,7 +220,7 @@ func TestBedrockProtectedNativeRefusalKeepsTypedReason(t *testing.T) {
 			}
 		} else {
 			events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-			if err := f.service.StreamLocalAppTextTurn(input, events); err != nil {
+			if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 				t.Fatal(err)
 			}
 			blocked := false

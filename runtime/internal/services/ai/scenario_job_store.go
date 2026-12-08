@@ -61,10 +61,8 @@ func (s *Service) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitSc
 	if intentErr != nil {
 		return nil, intentErr
 	}
-	// Privacy redline: speech_transcribe.local_only = true must fail closed on
-	// non-Local targets before any capture or upstream dispatch (upstream_requests == 0).
-	if transcribe := req.GetSpec().GetSpeechTranscribe(); transcribe != nil && transcribe.GetLocalOnly() && !intent.IsLocal() {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	if err := enforceLocalRouteRemoteInputPolicy(ctx, intent, req.GetSpec()); err != nil {
+		return nil, err
 	}
 	idempotencyScope, err := buildScenarioJobIdempotencyScope(ctx, req)
 	if err != nil {

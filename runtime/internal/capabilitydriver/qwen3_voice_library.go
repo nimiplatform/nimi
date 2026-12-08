@@ -69,7 +69,6 @@ func (Qwen3VoiceLibraryDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Ca
 		Speech: &SpeechCapabilityProfileSpec{
 			SupportedAudioFormats:  []string{"wav"},
 			SupportsVoiceCloning:   true,
-			SupportsLocalOnly:      true,
 			SupportedVoiceRefKinds: []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF},
 			ReferenceTextMode:      runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_OPTIONAL,
 		},

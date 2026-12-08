@@ -357,8 +357,9 @@ func TestLocalVideoHappyPathPreservesProgressSnapshotAndJobCustody(t *testing.T)
 	initialDefaults, _ := structpb.NewStruct(map[string]any{"options": map[string]any{"seed": 19.0}})
 	initialIntent := localAppAIConfigIntent(capabilitydriver.StableDiffusionVideoCapabilityContract)
 	initialIntent.Defaults = initialDefaults
-	if _, err := svc.OverwriteAppAIConfig(ownerCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.local", initialIntent), ExpectedRevision: "0"}); err != nil {
-		t.Fatalf("OverwriteAppAIConfig(initial): %v", err)
+	initialWrite, err := svc.OverwriteAppAIConfig(ownerCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.local", initialIntent), ExpectedRevision: "0"})
+	if err != nil || !initialWrite.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(initial): %+v, %v", initialWrite, err)
 	}
 	response, err := svc.SubmitScenarioJob(ownerCtx, localVideoJobRequestForTest(512, 288, 22))
 	if err != nil {
@@ -404,7 +405,7 @@ func TestLocalVideoHappyPathPreservesProgressSnapshotAndJobCustody(t *testing.T)
 		t.Fatalf("owner read = %+v error=%v", read, err)
 	}
 	configRead, err := svc.GetAppAIConfig(ownerCtx, &runtimev1.GetAppAIConfigRequest{Owner: appAIConfigOwner("app.local")})
-	if err != nil || configRead.GetRevision() != "1" {
+	if err != nil || configRead.GetRevision() != initialWrite.GetRevision() {
 		t.Fatalf("machine selection changed AIConfig revision: %+v err=%v", configRead, err)
 	}
 	futureHost := &localVideoHostStub{}

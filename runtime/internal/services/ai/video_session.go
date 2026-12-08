@@ -82,10 +82,16 @@ func (s *Service) OpenVideoSession(ctx context.Context, req *runtimev1.OpenVideo
 	if err != nil {
 		return nil, err
 	}
+	ctx, err = appConfigSelectionContext(ctx, req.GetSelection(), req.GetRoutePolicy())
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	ctx = localAppOwnerCallContext(ctx, decision)
 	head := localAppScenarioHead(decision)
+	head.Selection = req.GetSelection()
+	head.RoutePolicy = req.GetRoutePolicy()
 	ctx, intent, err := s.captureScenarioExecutionIntent(ctx, head, capabilitydriver.VideoFaceSwapContract)
 	if err != nil {
 		return nil, err

@@ -25,12 +25,6 @@ const (
 
 type Domain string
 
-// AppOperationIDTextCandidateGenerate is the canonical operation identifier
-// carried into the exact text-candidate owner handoff. Keep the literal owned
-// by the closed operation contract rather than minting a second capability
-// vocabulary in an owner adapter.
-const AppOperationIDTextCandidateGenerate = "runtime.ai.text-candidate.generate"
-
 const (
 	AppOperationIDStorageAssetStat               = "runtime.app-storage.asset.stat"
 	AppOperationIDStorageAssetList               = "runtime.app-storage.asset.list"
@@ -147,6 +141,8 @@ const (
 	IngressAppAIConfigGet
 	IngressAppAIConfigOverwrite
 	IngressAppAIConfigOptionsList
+	IngressAppAIConfigSeedFromAccountDefault
+	IngressAppAIConfigSlotDelete
 	IngressRealmWorldCoreList
 	IngressRealmWorldCoreCreate
 	IngressRealmWorldCreationEligibilityGet
@@ -172,7 +168,6 @@ const (
 	IngressRealmRealtimeEventsAck
 	IngressRealmRealtimeSubscriptionClose
 	IngressRealmRealtimeChannelClose
-	IngressTextCandidateGenerate
 	IngressTextTurnStream
 	IngressScenarioExecute
 	IngressScenarioJobSubmit
@@ -268,6 +263,9 @@ const (
 	IngressAgentTriggerAlarmList
 	IngressAgentTriggerAlarmUpdate
 	IngressAgentTriggerAlarmDelete
+	IngressRemoteAppTunnelServe
+	IngressRemoteAppTunnelStatusGet
+	IngressRemoteAppWakeRequest
 )
 
 const (
@@ -314,6 +312,8 @@ const (
 	OperationAppAIConfigGet
 	OperationAppAIConfigOverwrite
 	OperationAppAIConfigOptionsList
+	OperationAppAIConfigSeedFromAccountDefault
+	OperationAppAIConfigSlotDelete
 	OperationRealmWorldCoreList
 	OperationRealmWorldCoreCreate
 	OperationRealmWorldCreationEligibilityGet
@@ -339,7 +339,6 @@ const (
 	OperationRealmRealtimeEventsAck
 	OperationRealmRealtimeSubscriptionClose
 	OperationRealmRealtimeChannelClose
-	OperationTextCandidateGenerate
 	OperationTextTurnStream
 	OperationScenarioExecute
 	OperationScenarioJobSubmit
@@ -435,6 +434,9 @@ const (
 	OperationAgentTriggerAlarmList
 	OperationAgentTriggerAlarmUpdate
 	OperationAgentTriggerAlarmDelete
+	OperationRemoteAppTunnelServe
+	OperationRemoteAppTunnelStatusGet
+	OperationRemoteAppWakeRequest
 )
 
 const (
@@ -494,6 +496,9 @@ const (
 	AppOperationIDAgentTriggerAlarmList            = "runtime.agent.trigger.alarm.list"
 	AppOperationIDAgentTriggerAlarmUpdate          = "runtime.agent.trigger.alarm.update"
 	AppOperationIDAgentTriggerAlarmDelete          = "runtime.agent.trigger.alarm.delete"
+	AppOperationIDRemoteAppTunnelServe             = "runtime.remote-access.tunnel.serve"
+	AppOperationIDRemoteAppTunnelStatusGet         = "runtime.remote-access.tunnel.status.get"
+	AppOperationIDRemoteAppWakeRequest             = "runtime.remote-access.tunnel.wake.request"
 )
 
 type contractRow struct {
@@ -552,6 +557,8 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAppAIConfigGet, OperationAppAIConfigGet, "runtime.ai.app-config.get", AuthorityClassAppAccess, "runtime.consume"},
 	{IngressAppAIConfigOverwrite, OperationAppAIConfigOverwrite, "runtime.ai.app-config.overwrite", AuthorityClassAppAccess, "runtime.consume"},
 	{IngressAppAIConfigOptionsList, OperationAppAIConfigOptionsList, "runtime.ai.app-config.options.list", AuthorityClassAppAccess, "runtime.consume"},
+	{IngressAppAIConfigSeedFromAccountDefault, OperationAppAIConfigSeedFromAccountDefault, "runtime.ai.app-config.seed-from-account-default", AuthorityClassAppAccess, "runtime.consume"},
+	{IngressAppAIConfigSlotDelete, OperationAppAIConfigSlotDelete, "runtime.ai.app-config.slot.delete", AuthorityClassAppAccess, "runtime.consume"},
 	{IngressRealmWorldCoreList, OperationRealmWorldCoreList, "realm.world-core.list", AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmWorldCoreCreate, OperationRealmWorldCoreCreate, "realm.world-core.create", AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmWorldCreationEligibilityGet, OperationRealmWorldCreationEligibilityGet, "realm.world-core.creation-eligibility.get", AuthorityClassAppAccess, "realm.data"},
@@ -577,7 +584,6 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressRealmRealtimeEventsAck, OperationRealmRealtimeEventsAck, AppOperationIDRealmRealtimeEventsAck, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmRealtimeSubscriptionClose, OperationRealmRealtimeSubscriptionClose, AppOperationIDRealmRealtimeSubscriptionClose, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmRealtimeChannelClose, OperationRealmRealtimeChannelClose, AppOperationIDRealmRealtimeChannelClose, AuthorityClassAppAccess, "realm.data"},
-	{IngressTextCandidateGenerate, OperationTextCandidateGenerate, AppOperationIDTextCandidateGenerate, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressTextTurnStream, OperationTextTurnStream, AppOperationIDTextTurnStream, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressScenarioExecute, OperationScenarioExecute, AppOperationIDScenarioExecute, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressScenarioJobSubmit, OperationScenarioJobSubmit, AppOperationIDScenarioJobSubmit, AuthorityClassAppAccess, "runtime.consume"},
@@ -674,6 +680,9 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAgentTriggerAlarmList, OperationAgentTriggerAlarmList, AppOperationIDAgentTriggerAlarmList, AuthorityClassAppAccess, "agent.trigger.delegate"},
 	{IngressAgentTriggerAlarmUpdate, OperationAgentTriggerAlarmUpdate, AppOperationIDAgentTriggerAlarmUpdate, AuthorityClassAppAccess, "agent.trigger.delegate"},
 	{IngressAgentTriggerAlarmDelete, OperationAgentTriggerAlarmDelete, AppOperationIDAgentTriggerAlarmDelete, AuthorityClassAppAccess, "agent.trigger.delegate"},
+	{IngressRemoteAppTunnelServe, OperationRemoteAppTunnelServe, AppOperationIDRemoteAppTunnelServe, AuthorityClassAppAccess, "remote.tunnel"},
+	{IngressRemoteAppTunnelStatusGet, OperationRemoteAppTunnelStatusGet, AppOperationIDRemoteAppTunnelStatusGet, AuthorityClassAppAccess, "remote.tunnel"},
+	{IngressRemoteAppWakeRequest, OperationRemoteAppWakeRequest, AppOperationIDRemoteAppWakeRequest, AuthorityClassAppAccess, "remote.tunnel"},
 }
 
 // Supplemental scope domains that widen non-privileged AgentSessionService

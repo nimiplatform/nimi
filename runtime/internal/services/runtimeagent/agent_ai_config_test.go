@@ -119,7 +119,7 @@ func TestSharedLocalAgentAIConfigOverwriteAndGetUseSingularOwner(t *testing.T) {
 	if overwritten.GetConfig().GetOwner().GetRuntimeLocalAgentSubsystem() == nil {
 		t.Fatalf("shared owner = %+v", overwritten.GetConfig().GetOwner())
 	}
-	if !overwritten.GetCommitted() || overwritten.GetRevision() != "1" {
+	if !overwritten.GetCommitted() || overwritten.GetRevision() == "" || overwritten.GetRevision() == aiconfig.InitialRevision {
 		t.Fatalf("overwrite result = %+v", overwritten)
 	}
 	got, err := svc.GetSharedLocalAgentAIConfig(ctx, &runtimev1.GetSharedLocalAgentAIConfigRequest{Context: requestContext})
@@ -143,13 +143,13 @@ func TestSharedLocalAgentAIConfigEffectiveSelectionFollowsMachineWithoutRevision
 		Context: requestContext, ExpectedRevision: "0",
 		Capabilities: []*runtimev1.AIConfigCapabilityIntent{sharedLocalIntent(contract)},
 	})
-	if err != nil || written.GetRevision() != "1" {
+	if err != nil || written.GetRevision() == "" || written.GetRevision() == aiconfig.InitialRevision {
 		t.Fatalf("shared Local write = %+v, %v", written, err)
 	}
 	assertLoadout := func(loadoutID string) {
 		t.Helper()
 		read, readErr := svc.GetSharedLocalAgentAIConfig(ctx, &runtimev1.GetSharedLocalAgentAIConfigRequest{Context: requestContext})
-		if readErr != nil || read.GetRevision() != "1" || len(read.GetEffectiveSelections()) != 1 ||
+		if readErr != nil || read.GetRevision() != written.GetRevision() || len(read.GetEffectiveSelections()) != 1 ||
 			read.GetEffectiveSelections()[0].GetLocal().GetLoadoutRef() != loadoutID {
 			t.Fatalf("shared effective selection = %+v, %v", read, readErr)
 		}

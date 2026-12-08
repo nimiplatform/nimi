@@ -75,7 +75,7 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 					_, _ = fmt.Fprint(w, `{"content":[{"type":"thinking","thinking":"","signature":"sig-2"},{"type":"text","text":"Plain answer."}],"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":3}}`)
 				}
 			})
-			execute := func(input *runtimev1.StreamLocalAppTextTurnRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+			execute := func(input *runtimev1.LocalAppTextTurnSpec) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 				return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
 					&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 			}
@@ -84,7 +84,7 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 				Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
 				Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT},
 			}
-			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO, Reasoning: adaptiveHidden}
+			input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO, Reasoning: adaptiveHidden}
 			first, err := execute(input)
 			if err != nil {
 				t.Fatal(err)
@@ -103,7 +103,7 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 			if err != nil || second.GetTextGenerate().GetItems()[0].GetText().GetText() != "Lookup completed." {
 				t.Fatalf("round trip = %v err=%v", second, err)
 			}
-			plain, err := execute(&runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hello"}}, Reasoning: adaptiveHidden})
+			plain, err := execute(&runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hello"}}, Reasoning: adaptiveHidden})
 			if err != nil || len(plain.GetTextGenerate().GetItems()) != 2 || plain.GetTextGenerate().GetItems()[1].GetText().GetText() != "Plain answer." || calls.Load() != 3 {
 				t.Fatalf("plain adaptive step = %v err=%v calls=%d", plain, err, calls.Load())
 			}
@@ -111,7 +111,7 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 			// Sampling with thinking enabled and conflicting sampling controls fail at the Anthropic dialect surface before any dispatch.
 			temperature := float32(0.4)
 			topP := float32(0.9)
-			for name, rejected := range map[string]*runtimev1.StreamLocalAppTextTurnRequest{
+			for name, rejected := range map[string]*runtimev1.LocalAppTextTurnSpec{
 				"sampling with thinking": {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Temperature: &temperature, Reasoning: adaptiveHidden},
 				"temperature and top_p":  {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Temperature: &temperature, TopP: &topP},
 			} {
@@ -196,7 +196,7 @@ func TestAnthropicOriginalPDF(t *testing.T) {
 	message := &runtimev1.LocalAppTextCandidateMessage{Role: "user", Parts: []*runtimev1.ChatContentPart{
 		textPart("Read the PDF."), artifactRefPart(ref),
 	}}
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{message}}
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{message}}
 	request := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}}
 	ctx := decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute)
 	result, err := fixture.service.ExecuteLocalAppScenario(ctx, request)
@@ -205,7 +205,7 @@ func TestAnthropicOriginalPDF(t *testing.T) {
 	}
 	message.Parts = message.Parts[1:]
 	stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-	if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+	if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 		t.Fatal(err)
 	}
 	if len(stream.events) == 0 || stream.events[len(stream.events)-1].GetCompleted() == nil {
@@ -248,7 +248,7 @@ func TestAnthropicPDFAdmissionBeforeReadingBody(t *testing.T) {
 				t.Fatal(err)
 			}
 			part := artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: upload.GetArtifactId(), MimeType: "application/pdf"})
-			request := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{part, part}}}}
+			request := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{part, part}}}}
 			_, err = svc.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
 				&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: request}})
 			if reason, _ := grpcerr.ExtractReasonCode(err); reason != tc.want || len(store.opened) != tc.reads {

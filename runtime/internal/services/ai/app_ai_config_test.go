@@ -61,12 +61,13 @@ func TestAppAIConfigWholeOverwriteAndAccountIsolation(t *testing.T) {
 		localAppAIConfigIntent("text.generate"),
 		localAppAIConfigIntent("image.generate"),
 	)
-	if _, err := svc.OverwriteAppAIConfig(accountAWrite, &runtimev1.OverwriteAppAIConfigRequest{Config: first, ExpectedRevision: "0"}); err != nil {
-		t.Fatalf("OverwriteAppAIConfig(first): %v", err)
+	firstWrite, err := svc.OverwriteAppAIConfig(accountAWrite, &runtimev1.OverwriteAppAIConfigRequest{Config: first, ExpectedRevision: "0"})
+	if err != nil || !firstWrite.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(first): %+v, %v", firstWrite, err)
 	}
 
 	second := appAIConfig("app.example", localAppAIConfigIntent("text.generate"))
-	overwritten, err := svc.OverwriteAppAIConfig(accountAWrite, &runtimev1.OverwriteAppAIConfigRequest{Config: second, ExpectedRevision: "1"})
+	overwritten, err := svc.OverwriteAppAIConfig(accountAWrite, &runtimev1.OverwriteAppAIConfigRequest{Config: second, ExpectedRevision: firstWrite.GetRevision()})
 	if err != nil {
 		t.Fatalf("OverwriteAppAIConfig(second): %v", err)
 	}
@@ -123,6 +124,7 @@ func TestAppLocalAIConfigsShareCurrentMachineSelectionWithoutRevisionChanges(t *
 	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	svc.SetLocalExecutionResolver(resolver)
 
+	revisions := make(map[string]string, 2)
 	for _, appID := range []string{"app.a", "app.b"} {
 		written, err := svc.OverwriteAppAIConfig(
 			protectedAppAIConfigPrincipalContext("account-a", appID),
@@ -130,9 +132,10 @@ func TestAppLocalAIConfigsShareCurrentMachineSelectionWithoutRevisionChanges(t *
 				Config: appAIConfig(appID, localAppAIConfigIntent("text.generate")), ExpectedRevision: "0",
 			},
 		)
-		if err != nil || written.GetRevision() != "1" {
+		if err != nil || written.GetRevision() == "" || written.GetRevision() == aiconfig.InitialRevision {
 			t.Fatalf("write %s = %+v, %v", appID, written, err)
 		}
+		revisions[appID] = written.GetRevision()
 	}
 
 	assertEffectiveLoadout := func(appID, loadoutID string) {
@@ -141,7 +144,7 @@ func TestAppLocalAIConfigsShareCurrentMachineSelectionWithoutRevisionChanges(t *
 			localAppAIConfigContext("account-a", appID, accountservice.LocalAppOperationAppAIConfigRead),
 			&runtimev1.GetAppAIConfigRequest{},
 		)
-		if err != nil || read.GetRevision() != "1" || len(read.GetEffectiveSelections()) != 1 {
+		if err != nil || read.GetRevision() != revisions[appID] || len(read.GetEffectiveSelections()) != 1 {
 			t.Fatalf("read %s = %+v, %v", appID, read, err)
 		}
 		intent := read.GetConfig().GetCapabilities()[0]
@@ -175,14 +178,14 @@ func TestAppLocalAIConfigPersistsWhenMachineSelectionIsMissing(t *testing.T) {
 			Config: appAIConfig(appID, localAppAIConfigIntent("text.generate")), ExpectedRevision: "0",
 		},
 	)
-	if err != nil || !written.GetCommitted() || written.GetRevision() != "1" {
+	if err != nil || !written.GetCommitted() || written.GetRevision() == "" || written.GetRevision() == aiconfig.InitialRevision {
 		t.Fatalf("route-only Local write = %+v, %v", written, err)
 	}
 	read, err := svc.GetAppAIConfig(
 		localAppAIConfigContext("account-a", appID, accountservice.LocalAppOperationAppAIConfigRead),
 		&runtimev1.GetAppAIConfigRequest{},
 	)
-	if err != nil || read.GetRevision() != "1" || read.GetConfig().GetCapabilities()[0].GetLocal() == nil ||
+	if err != nil || read.GetRevision() != written.GetRevision() || read.GetConfig().GetCapabilities()[0].GetLocal() == nil ||
 		len(read.GetEffectiveSelections()) != 1 ||
 		read.GetEffectiveSelections()[0].GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING ||
 		len(read.GetEffectiveSelections()[0].GetReasons()) != 1 ||
@@ -400,20 +403,20 @@ func TestAppAIConfigCASReturnsCurrentSnapshotAndNoOpKeepsRevision(t *testing.T) 
 	first, err := svc.OverwriteAppAIConfig(ctx, &runtimev1.OverwriteAppAIConfigRequest{
 		Config: config, ExpectedRevision: "0",
 	})
-	if err != nil || !first.GetCommitted() || first.GetRevision() != "1" {
+	if err != nil || !first.GetCommitted() || first.GetRevision() == "" || first.GetRevision() == aiconfig.InitialRevision {
 		t.Fatalf("first CAS = %+v, %v", first, err)
 	}
 	conflict, err := svc.OverwriteAppAIConfig(ctx, &runtimev1.OverwriteAppAIConfigRequest{
 		Config: config, ExpectedRevision: "0",
 	})
-	if err != nil || conflict.GetCommitted() || conflict.GetRevision() != "1" ||
+	if err != nil || conflict.GetCommitted() || conflict.GetRevision() != first.GetRevision() ||
 		conflict.GetReasonCode() != runtimev1.ReasonCode_AI_CONFIG_REVISION_CONFLICT || conflict.GetConfig() == nil {
 		t.Fatalf("stale CAS = %+v, %v", conflict, err)
 	}
 	noOp, err := svc.OverwriteAppAIConfig(ctx, &runtimev1.OverwriteAppAIConfigRequest{
-		Config: config, ExpectedRevision: "1",
+		Config: config, ExpectedRevision: first.GetRevision(),
 	})
-	if err != nil || !noOp.GetCommitted() || noOp.GetRevision() != "1" {
+	if err != nil || !noOp.GetCommitted() || noOp.GetRevision() != first.GetRevision() {
 		t.Fatalf("no-op CAS = %+v, %v", noOp, err)
 	}
 }
@@ -483,7 +486,7 @@ func TestProtectedLocalAppAIConfigRejectsCallerOwnerAndWrongOperation(t *testing
 		t.Fatalf("protected App self overwrite = %+v, %v", written, err)
 	}
 
-	_, err = svc.OverwriteAppAIConfig(writeContext, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.b"), ExpectedRevision: "1"})
+	_, err = svc.OverwriteAppAIConfig(writeContext, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.b"), ExpectedRevision: written.GetRevision()})
 	assertAppAIConfigError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 
 	_, err = svc.GetAppAIConfig(readContext, &runtimev1.GetAppAIConfigRequest{Owner: appAIConfigOwner("app.a")})
@@ -497,7 +500,7 @@ func TestProtectedLocalAppAIConfigRejectsCallerOwnerAndWrongOperation(t *testing
 	assertAppAIConfigError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 
 	read, err := svc.GetAppAIConfig(readContext, &runtimev1.GetAppAIConfigRequest{})
-	if err != nil || read.GetRevision() != "1" || read.GetConfig().GetOwner().GetApp().GetAppId() != "app.a" {
+	if err != nil || read.GetRevision() != written.GetRevision() || read.GetConfig().GetOwner().GetApp().GetAppId() != "app.a" {
 		t.Fatalf("protected App self read = %+v, %v", read, err)
 	}
 }

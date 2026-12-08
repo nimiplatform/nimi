@@ -30,13 +30,15 @@ type storeKey struct {
 	accountNamespace string
 	ownerKind        int32
 	ownerID          string
-	ref              string
+	slotID           string
 }
 
 const (
 	storeOwnerKindApp                        int32 = 1
 	storeOwnerKindRuntimeLocalAgentSubsystem int32 = 2
+	storeOwnerKindAccountDefault             int32 = 3
 	runtimeLocalAgentSubsystemStorageOwnerID       = "runtime.local-agent-subsystem"
+	accountDefaultStorageOwnerID                   = "account.default"
 )
 
 type MemoryStore struct {
@@ -45,10 +47,8 @@ type MemoryStore struct {
 }
 
 type memoryRow struct {
-	name      string
-	isDefault bool
-	config    *runtimev1.AIConfig
-	revision  uint64
+	config   *runtimev1.AIConfig
+	revision uint64
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -101,8 +101,11 @@ func canonicalStoreKey(accountNamespace string, owner *runtimev1.AIConfigOwner) 
 	case *runtimev1.AIConfigOwner_RuntimeLocalAgentSubsystem:
 		ownerKind = storeOwnerKindRuntimeLocalAgentSubsystem
 		ownerID = runtimeLocalAgentSubsystemStorageOwnerID
+	case *runtimev1.AIConfigOwner_AccountDefault:
+		ownerKind = storeOwnerKindAccountDefault
+		ownerID = accountDefaultStorageOwnerID
 	default:
-		return storeKey{}, fmt.Errorf("AIConfig owner kind must be App or shared LocalAgent")
+		return storeKey{}, fmt.Errorf("AIConfig owner kind must be App, shared LocalAgent, or AccountDefault")
 	}
 	return storeKey{
 		accountNamespace: accountNamespace,

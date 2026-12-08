@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"golang.org/x/net/idna"
 )
 
 const maxRemoteHTTPSURLLength = 8192
@@ -17,8 +19,15 @@ var (
 	prefixIPv4CGNAT       = netip.MustParsePrefix("100.64.0.0/10")
 	prefixIPv4LinkLocal   = netip.MustParsePrefix("169.254.0.0/16")
 	prefixIPv4Broadcast   = netip.MustParseAddr("255.255.255.255")
-	prefixIPv6LinkLocal   = netip.MustParsePrefix("fe80::/10")
-	prefixIPv6ULA         = netip.MustParsePrefix("fc00::/7")
+	prefixIPv6LinkLocal    = netip.MustParsePrefix("fe80::/10")
+	prefixIPv6ULA          = netip.MustParsePrefix("fc00::/7")
+	prefixIPv6NAT64WellKn  = netip.MustParsePrefix("64:ff9b::/96")
+	prefixIPv6NAT64Local   = netip.MustParsePrefix("64:ff9b:1::/48")
+	prefixIPv66to4         = netip.MustParsePrefix("2002::/16")
+	prefixIPv6Teredo       = netip.MustParsePrefix("2001::/32")
+	prefixIPv6SIIT         = netip.MustParsePrefix("::ffff:0:0:0/96")
+	prefixIPv6IPv4Compat   = netip.MustParsePrefix("::/96")
+	prefixIPv6DiscardOnly  = netip.MustParsePrefix("100::/64")
 )
 
 // ValidateRemoteHTTPSURL performs pure syntax-only validation for D-05 Cloud
@@ -87,10 +96,37 @@ func validateRemoteHTTPSHost(host string) error {
 	if trimmed == "" {
 		return fmt.Errorf("https_url hostname is empty")
 	}
-	lower := strings.TrimSuffix(strings.ToLower(trimmed), ".")
-	if lower == "" {
-		return fmt.Errorf("https_url hostname is empty")
+	for _, r := range trimmed {
+		if r > 0x7f || r <= 0x1f || r == 0x7f || unicode.IsSpace(r) {
+			return fmt.Errorf("non-ASCII or invalid hostname %q is blocked", host)
+		}
 	}
+
+	// Check canonical IPv4/IPv6 literals before DNS label validation.
+	if addr, err := netip.ParseAddr(trimmed); err == nil {
+		if addr.Zone() != "" {
+			return fmt.Errorf("scoped IP address %q is blocked", host)
+		}
+		return validateRemoteHTTPSAddr(addr.Unmap())
+	}
+
+	lower := strings.TrimSuffix(strings.ToLower(trimmed), ".")
+	if lower == "" || len(lower) > 253 ||
+		strings.HasPrefix(lower, ".") ||
+		strings.HasSuffix(lower, ".") ||
+		strings.Contains(lower, "..") {
+		return fmt.Errorf("invalid hostname %q is blocked", host)
+	}
+	for _, label := range strings.Split(lower, ".") {
+		if !isValidASCIIDNSLabel(label) {
+			return fmt.Errorf("invalid hostname label in %q is blocked", host)
+		}
+	}
+	asciiHost, err := idna.Lookup.ToASCII(lower)
+	if err != nil {
+		return fmt.Errorf("invalid IDNA hostname %q is blocked: %w", host, err)
+	}
+	lower = strings.ToLower(asciiHost)
 
 	// Reject loopback and local hostnames.
 	if lower == "localhost" ||
@@ -107,19 +143,36 @@ func validateRemoteHTTPSHost(host string) error {
 		return fmt.Errorf("cloud metadata hostname %q is blocked", host)
 	}
 
-	// Check canonical IPv4/IPv6 literals.
-	if addr, err := netip.ParseAddr(trimmed); err == nil {
-		if addr.Zone() != "" {
-			return fmt.Errorf("scoped IP address %q is blocked", host)
-		}
-		return validateRemoteHTTPSAddr(addr.Unmap())
-	}
-
-	// Reject obfuscated numeric IPv4 forms (e.g. 127.1, 0x7f000001, 2130706433, 0177.0.0.1).
+	// Reject obfuscated numeric IPv4 forms (e.g. 127.1, 0x7f000001, 2130706433, 0177.0.0.1, 127.0.0.1.).
 	if looksLikeObfuscatedNumericIPv4(lower) {
 		return fmt.Errorf("non-canonical numeric IP literal %q is blocked", host)
 	}
+
+	// Reject single-label hostnames and local/internal namespaces.
+	if !strings.Contains(lower, ".") {
+		return fmt.Errorf("single-label hostname %q is blocked", host)
+	}
+	if lower == "local" || strings.HasSuffix(lower, ".local") ||
+		lower == "internal" || strings.HasSuffix(lower, ".internal") {
+		return fmt.Errorf("local/internal hostname %q is blocked", host)
+	}
 	return nil
+}
+
+func isValidASCIIDNSLabel(label string) bool {
+	if label == "" || len(label) > 63 {
+		return false
+	}
+	if label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for i := 0; i < len(label); i++ {
+		c := label[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func isBlockedMetadataHostname(lower string) bool {
@@ -174,6 +227,15 @@ func validateRemoteHTTPSAddr(addr netip.Addr) error {
 	}
 	if prefixIPv6ULA.Contains(addr) {
 		return fmt.Errorf("IPv6 ULA literal is blocked")
+	}
+	if prefixIPv6NAT64WellKn.Contains(addr) ||
+		prefixIPv6NAT64Local.Contains(addr) ||
+		prefixIPv66to4.Contains(addr) ||
+		prefixIPv6Teredo.Contains(addr) ||
+		prefixIPv6SIIT.Contains(addr) ||
+		prefixIPv6IPv4Compat.Contains(addr) ||
+		prefixIPv6DiscardOnly.Contains(addr) {
+		return fmt.Errorf("IPv6 transition/special prefix literal is blocked")
 	}
 	return nil
 }

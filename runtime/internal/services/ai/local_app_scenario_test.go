@@ -11,6 +11,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -219,7 +220,7 @@ func TestExecuteLocalAppScenarioRequiresExactDecision(t *testing.T) {
 	_, err := svc.ExecuteLocalAppScenario(context.Background(), validLocalAppEmbedExecuteRequest())
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 
-	wrongOperation := localAppScenarioDecisionContext(accountservice.LocalAppOperationTextCandidateGenerate, localappop.AppOperationIDTextCandidateGenerate)
+	wrongOperation := localAppScenarioDecisionContext(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)
 	_, err = svc.ExecuteLocalAppScenario(wrongOperation, validLocalAppEmbedExecuteRequest())
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 }
@@ -315,5 +316,16 @@ func TestProjectLocalAppScenarioArtifactTrimsOwnerFields(t *testing.T) {
 		ArtifactId: "artifact-invalid-seed-mime", MimeType: "audio/wav", Seed: &seed,
 	}); err == nil {
 		t.Fatal("non-image artifact seed passed Local App artifact projection")
+	}
+}
+
+func assertLocalAppTextCandidateError(t *testing.T, err error, code codes.Code, reason runtimev1.ReasonCode) {
+	t.Helper()
+	if status.Code(err) != code {
+		t.Fatalf("error code = %s, want %s: %v", status.Code(err), code, err)
+	}
+	got, ok := grpcerr.ExtractReasonCode(err)
+	if !ok || got != reason {
+		t.Fatalf("error reason = %s, %v; want %s: %v", got, ok, reason, err)
 	}
 }

@@ -183,8 +183,11 @@ func localAppValidTraceID(traceID string) bool {
 // closed-set SYNC spec only, including bounded function-tool text behavior:
 // no route, implementation, target, model, stream, or job field.
 func (s *Service) ExecuteLocalAppScenario(ctx context.Context, req *runtimev1.ExecuteLocalAppScenarioRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+	if req == nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
 	var selectionErr error
-	ctx, selectionErr = appTextSelectionContext(ctx, req.GetTextGenerate().GetConfiguration())
+	ctx, selectionErr = appConfigSelectionContext(ctx, req.GetSelection(), req.GetRoutePolicy())
 	if selectionErr != nil {
 		return nil, selectionErr
 	}
@@ -197,6 +200,8 @@ func (s *Service) ExecuteLocalAppScenario(ctx context.Context, req *runtimev1.Ex
 		return nil, err
 	}
 	head := localAppScenarioHead(decision)
+	head.Selection = req.GetSelection()
+	head.RoutePolicy = req.GetRoutePolicy()
 	// The caller's deadline travels with the call so Runtime owns it from the
 	// call's arrival, admission included: an elapsed deadline is a timeout, and
 	// a cancel before it stays a cancel.

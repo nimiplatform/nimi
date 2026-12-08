@@ -491,7 +491,6 @@ func (Qwen3TTSDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityP
 			SupportsNativeStreaming:   false,
 			SupportsLanguageSelection: true,
 			SupportsVoiceCloning:      supportsCloning,
-			SupportsLocalOnly:         true,
 			SupportedVoiceRefKinds:    voiceRefKinds,
 		},
 	}
@@ -707,7 +706,6 @@ func (Qwen3VoiceCreateDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Cap
 		Speech: &SpeechCapabilityProfileSpec{
 			SupportedAudioFormats:  []string{"wav"},
 			SupportsVoiceCloning:   recipeID == Qwen3VoiceCloneRecipeID,
-			SupportsLocalOnly:      true,
 			SupportedVoiceRefKinds: []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF},
 			ReferenceTextMode:      refTextMode,
 		},
@@ -886,7 +884,6 @@ func projectQwen3ASRProfile(ctx ProfileContext, expectedRecipe string, supportsT
 			SupportsLanguageSelection: true,
 			SupportsTimestamps:        supportsTimestamps,
 			SupportsDiarization:       false,
-			SupportsLocalOnly:         true,
 		},
 	}
 	normalized, err := NormalizeCapabilityProfileSpec(spec)

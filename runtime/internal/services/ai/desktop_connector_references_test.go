@@ -17,10 +17,13 @@ func referenceAccountContext(account string) context.Context {
 func TestReferenceIndexDoesNotGrantConfigurationAccessAndInvalidatesChangedPages(t *testing.T) {
 	store := aiconfig.NewMemoryStore()
 	svc := &Service{aiConfigStore: store}
+	revisions := make(map[string]string, 2)
 	for _, id := range []string{"not-projected.a", "not-projected.b"} {
-		if _, _, ok, err := store.Overwrite(context.Background(), "account-a", "0", appAIConfig(id, cloudAIConfigIntent(t, "text.generate"))); err != nil || !ok {
+		_, rev, ok, err := store.Overwrite(context.Background(), "account-a", "0", appAIConfig(id, cloudAIConfigIntent(t, "text.generate")))
+		if err != nil || !ok {
 			t.Fatalf("write: %v", err)
 		}
+		revisions[id] = rev
 	}
 	request := &runtimev1.ListDesktopConnectorReferencesRequest{ConnectorRef: "connector:test", PageSize: 1}
 	if _, err := svc.ListDesktopConnectorReferences(context.Background(), request); status.Code(err) != codes.PermissionDenied {
@@ -38,7 +41,7 @@ func TestReferenceIndexDoesNotGrantConfigurationAccessAndInvalidatesChangedPages
 	if _, err := svc.GetAppAIConfig(ctx, &runtimev1.GetAppAIConfigRequest{Owner: appAIConfigOwner("not-projected.a")}); err == nil {
 		t.Fatal("index visibility granted complete config access")
 	}
-	if _, _, ok, err := store.Overwrite(context.Background(), "account-a", "1", appAIConfig("not-projected.a")); err != nil || !ok {
+	if _, _, ok, err := store.Overwrite(context.Background(), "account-a", revisions["not-projected.a"], appAIConfig("not-projected.a")); err != nil || !ok {
 		t.Fatal(err)
 	}
 	request.PageToken = first.NextPageToken

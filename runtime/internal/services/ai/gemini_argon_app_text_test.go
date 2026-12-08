@@ -111,7 +111,7 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 			if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
 				t.Fatal(err)
 			}
-			step := func(input *runtimev1.StreamLocalAppTextTurnRequest) []*runtimev1.TextOutputItem {
+			step := func(input *runtimev1.LocalAppTextTurnSpec) []*runtimev1.TextOutputItem {
 				t.Helper()
 				operation, capability := accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute
 				if stream {
@@ -126,7 +126,7 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 					return r.GetTextGenerate().GetItems()
 				}
 				events := &mockLocalAppTextTurnStream{ctx: ctx}
-				if err := fixture.service.StreamLocalAppTextTurn(input, events); err != nil {
+				if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 					t.Fatal(err)
 				}
 				var items []*runtimev1.TextOutputItem
@@ -160,7 +160,7 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 				}
 				return items
 			}
-			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup."}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW}}}
+			input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup."}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW}}}
 			carrierIndex := 0
 			if wantSummary {
 				input.Reasoning.Presentation = runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY

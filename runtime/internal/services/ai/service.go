@@ -81,6 +81,7 @@ type Service struct {
 	localAppAudioSource                    func(context.Context, appstorage.ManagedOwner, string) (*appstorage.AssetSource, error)
 	runtimeCustodyIssuer                   *capabilitydriver.RuntimeCustodyIssuer
 	aiConfigStore                          aiconfig.Store
+	appSlotPolicyResolver                  AppSlotRoutePolicyResolver
 	spendDisclosureReporter                SpendDisclosureReporter
 	connStore                              *connector.ConnectorStore
 	externalExecSvc                        *externalexecservice.Service

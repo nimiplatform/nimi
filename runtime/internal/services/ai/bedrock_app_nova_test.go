@@ -97,7 +97,7 @@ func TestBedrockProtectedNovaConverseToolsAndOwnedImages(t *testing.T) {
 					}
 					parts = append(parts, &runtimev1.ChatContentPart{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "image/png"}}})
 				}
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: parts}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: parts}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}}
 				if model == "amazon.nova-2-lite-v1:0" {
 					input.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW}}
 				}
@@ -111,7 +111,7 @@ func TestBedrockProtectedNovaConverseToolsAndOwnedImages(t *testing.T) {
 						return r.GetTextGenerate().GetItems()
 					}
 					events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-					if err := f.service.StreamLocalAppTextTurn(input, events); err != nil {
+					if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 						t.Fatal(err)
 					}
 					items := []*runtimev1.TextOutputItem{}
@@ -170,8 +170,8 @@ func TestBedrockNovaOwnedVideoKeepsBytesAndRejectsAnotherSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "video/mp4"}}}}}}}
-	execute := func(in *runtimev1.StreamLocalAppTextTurnRequest) error {
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "video/mp4"}}}}}}}
+	execute := func(in *runtimev1.LocalAppTextTurnSpec) error {
 		_, err := f.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: in}})
 		return err
 	}
@@ -183,7 +183,7 @@ func TestBedrockNovaOwnedVideoKeepsBytesAndRejectsAnotherSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad := proto.Clone(input).(*runtimev1.StreamLocalAppTextTurnRequest)
+	bad := proto.Clone(input).(*runtimev1.LocalAppTextTurnSpec)
 	bad.Messages[0].Parts[0].GetArtifactRef().ArtifactId = foreign.ArtifactId
 	if err := execute(bad); err == nil || calls != 1 {
 		t.Fatal("foreign subject media reached provider", err, calls)

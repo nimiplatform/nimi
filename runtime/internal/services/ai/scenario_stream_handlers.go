@@ -56,10 +56,14 @@ func (s *Service) StreamScenario(req *runtimev1.StreamScenarioRequest, stream gr
 		s.logScenarioStreamFailure("execution-intent", req, err)
 		return err
 	}
+	if err := enforceLocalRouteRemoteInputPolicy(capturedCtx, intent, req.GetSpec()); err != nil {
+		s.logScenarioStreamFailure("local-route-remote-input", req, err)
+		return err
+	}
 	if sink, ok := stream.(interface {
 		captureConfiguration(*runtimev1.AppTextConfigCapture)
 	}); ok && intent.AppConfigRef != "" {
-		fact := &runtimev1.AppTextConfigCapture{ConfigRef: intent.AppConfigRef, Revision: intent.AppConfigRevision}
+		fact := &runtimev1.AppTextConfigCapture{SlotId: intent.AppConfigRef, Revision: intent.AppConfigRevision}
 		if local, ok := localexecution.SelectedLocalExecutionFromContext(capturedCtx, intent.CapabilityContract); ok {
 			fact.LocalLoadoutRef = &local.LoadoutID
 			fact.LocalLoadoutRevision = &local.LoadoutRevision

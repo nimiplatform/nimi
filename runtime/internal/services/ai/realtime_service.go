@@ -51,7 +51,15 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 	if err != nil {
 		return nil, err
 	}
-	head := &runtimev1.ScenarioRequestHead{AppId: caller.appID}
+	ctx, err = appConfigSelectionContext(ctx, req.GetSelection(), req.GetRoutePolicy())
+	if err != nil {
+		return nil, err
+	}
+	head := &runtimev1.ScenarioRequestHead{
+		AppId:       caller.appID,
+		Selection:   req.GetSelection(),
+		RoutePolicy: req.GetRoutePolicy(),
+	}
 	capturedCtx, intent, err := s.captureScenarioExecutionIntent(ctx, head, aicapabilities.RealtimeInteract)
 	if err != nil {
 		return nil, err

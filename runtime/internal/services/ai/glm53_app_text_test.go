@@ -120,7 +120,7 @@ func TestNativeReasoningProtectedAppRoundTrip(t *testing.T) {
 						_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"index": 0, "message": message, "finish_reason": finish}}})
 					}
 				})
-				step := func(input *runtimev1.StreamLocalAppTextTurnRequest) []*runtimev1.TextOutputItem {
+				step := func(input *runtimev1.LocalAppTextTurnSpec) []*runtimev1.TextOutputItem {
 					t.Helper()
 					if !stream {
 						r, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
@@ -130,7 +130,7 @@ func TestNativeReasoningProtectedAppRoundTrip(t *testing.T) {
 						return r.GetTextGenerate().GetItems()
 					}
 					events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-					if err := fixture.service.StreamLocalAppTextTurn(input, events); err != nil {
+					if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 						t.Fatal(err)
 					}
 					var items []*runtimev1.TextOutputItem
@@ -162,7 +162,7 @@ func TestNativeReasoningProtectedAppRoundTrip(t *testing.T) {
 					return items
 				}
 				schema, _ := structpb.NewStruct(map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []any{"city"}, "additionalProperties": false})
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup for Beijing."}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup for Beijing."}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}}
 				input.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW}}
 				if provider == "mimo" {
 					input.Reasoning.Intensity = &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT}
@@ -181,7 +181,7 @@ func TestNativeReasoningProtectedAppRoundTrip(t *testing.T) {
 				if len(last) != 2 || last[1].GetText().GetText() != "Final answer." || calls.Load() != 2 {
 					t.Fatalf("last=%v calls=%d", last, calls.Load())
 				}
-				bad := proto.Clone(input).(*runtimev1.StreamLocalAppTextTurnRequest)
+				bad := proto.Clone(input).(*runtimev1.LocalAppTextTurnSpec)
 				bad.Messages[1].TurnItems[0].GetOutput().GetReasoningContinuity().Kind = "glm.chat.native-reasoning-replay.other"
 				_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: bad}})
 				if code, _ := grpcerr.ExtractReasonCode(err); code != runtimev1.ReasonCode_AI_REASONING_CONTINUITY_INVALID || calls.Load() != 2 {
@@ -210,20 +210,20 @@ func TestGLM53ProtectedOwnedImageAndUnsupportedOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Describe"}}, {Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "image/png"}}}}}}}
-	execute := func(s *runtimev1.StreamLocalAppTextTurnRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Describe"}}, {Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "image/png"}}}}}}}
+	execute := func(s *runtimev1.LocalAppTextTurnSpec) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 		return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: s}})
 	}
 	r, err := execute(input)
 	if err != nil || len(r.GetTextGenerate().GetItems()) != 2 || r.GetTextGenerate().GetItems()[1].GetText().GetText() != "Diagram" {
 		t.Fatalf("owned result %v %v", r, err)
 	}
-	for _, mutate := range []func(*runtimev1.StreamLocalAppTextTurnRequest){func(s *runtimev1.StreamLocalAppTextTurnRequest) {
+	for _, mutate := range []func(*runtimev1.LocalAppTextTurnSpec){func(s *runtimev1.LocalAppTextTurnSpec) {
 		s.ToolChoice = runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED
-	}, func(s *runtimev1.StreamLocalAppTextTurnRequest) {
+	}, func(s *runtimev1.LocalAppTextTurnSpec) {
 		s.Messages[0].Parts[1].GetArtifactRef().ArtifactId = "artifact_missing"
 	}} {
-		bad := proto.Clone(input).(*runtimev1.StreamLocalAppTextTurnRequest)
+		bad := proto.Clone(input).(*runtimev1.LocalAppTextTurnSpec)
 		mutate(bad)
 		if _, err = execute(bad); err == nil || calls.Load() != 1 {
 			t.Fatal("invalid owned request dispatched")

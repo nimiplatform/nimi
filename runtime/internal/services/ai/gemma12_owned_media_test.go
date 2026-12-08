@@ -53,7 +53,7 @@ func TestGemma412BPublicOwnedAudioAndVideoCapture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: tc.mime})}}}}
+			input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: tc.mime})}}}}
 			request := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}}
 			if _, err := svc.ExecuteLocalAppScenario(localAppScenarioExecuteContext(), request); err != nil {
 				t.Fatal(err)

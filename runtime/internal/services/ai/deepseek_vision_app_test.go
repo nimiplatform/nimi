@@ -18,7 +18,7 @@ import (
 func TestDeepseekFlashPublicAppRejectsUnsupportedToolChoiceBeforeDispatch(t *testing.T) {
 	var calls atomic.Int32
 	fixture, decision := deepseekAppFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) })
-	input := &runtimev1.StreamLocalAppTextTurnRequest{
+	input := &runtimev1.LocalAppTextTurnSpec{
 		Messages:   []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Reply with OK."}},
 		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
 	}
@@ -58,7 +58,7 @@ func TestDeepseekFlashPublicAppOwnedImageUsesCapturedNativeBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{
 		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Describe the diagram"}},
 		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "image/png"}}},
 	}}}}
@@ -67,13 +67,13 @@ func TestDeepseekFlashPublicAppOwnedImageUsesCapturedNativeBytes(t *testing.T) {
 		t.Fatalf("owned image: %v %v", response, err)
 	}
 	stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-	if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+	if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 		t.Fatal(err)
 	}
 	if len(stream.events) == 0 || stream.events[len(stream.events)-1].GetCompleted() == nil || calls.Load() != 2 {
 		t.Fatalf("stream terminal missing: calls=%d", calls.Load())
 	}
-	wrong := proto.Clone(input).(*runtimev1.StreamLocalAppTextTurnRequest)
+	wrong := proto.Clone(input).(*runtimev1.LocalAppTextTurnSpec)
 	wrong.Messages[0].Role = "assistant"
 	if _, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: wrong}}); err == nil || calls.Load() != 2 {
 		t.Fatal("assistant image dispatched")

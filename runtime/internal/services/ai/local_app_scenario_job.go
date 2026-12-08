@@ -48,11 +48,9 @@ func (s *Service) SubmitLocalAppScenarioJob(ctx context.Context, req *runtimev1.
 	if err != nil {
 		return nil, err
 	}
-	if req.GetConfigRef() != "" {
-		ctx, err = appTextSelectionContext(ctx, &runtimev1.AppTextConfigSelection{ConfigRef: req.GetConfigRef()})
-		if err != nil {
-			return nil, err
-		}
+	ctx, err = appConfigSelectionContext(ctx, req.GetSelection(), req.GetRoutePolicy())
+	if err != nil {
+		return nil, err
 	}
 	submission, err := captureLocalAppMusicSubmission(req)
 	if err != nil {
@@ -83,14 +81,16 @@ func (s *Service) SubmitLocalAppScenarioJob(ctx context.Context, req *runtimev1.
 	}
 	defer releaseCapture()
 	head := localAppScenarioHead(decision)
+	head.Selection = req.GetSelection()
+	head.RoutePolicy = req.GetRoutePolicy()
 	submitCtx := ctx
-	if transcribe := req.GetSpeechTranscribe(); transcribe != nil && transcribe.GetLocalOnly() {
+	if req.GetRoutePolicy() == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
 		capturedCtx, intent, err := s.resolveScenarioExecutionIntent(ctx, head, scenarioTargetCapability(scenarioType))
 		if err != nil {
 			return nil, err
 		}
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+		if err := enforceLocalRouteRemoteInputPolicy(capturedCtx, intent, ownerSpec); err != nil {
+			return nil, err
 		}
 		submitCtx = capturedCtx
 	}
@@ -804,7 +804,7 @@ func validateLocalAppSpeechTranscribeJobSpec(spec *runtimev1.SpeechTranscribeSce
 	if kind := item.GetMediaKind(); kind != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && kind != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
 		return invalid()
 	}
-	if err := validateLocalAppMediaInputItems(spec.GetInputs(), 1, !spec.GetLocalOnly()); err != nil {
+	if err := validateLocalAppMediaInputItems(spec.GetInputs(), 1, true); err != nil {
 		return nil, err
 	}
 	return proto.Clone(spec).(*runtimev1.SpeechTranscribeScenarioSpec), nil

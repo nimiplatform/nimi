@@ -34,20 +34,17 @@ func (s *Service) validateChangedAppAIConfigResourceReferences(
 	ctx context.Context,
 	accountNamespace string,
 	owner *runtimev1.AIConfigOwner,
-	candidate *runtimev1.AIConfig, edit *runtimev1.AppAIConfigRecordEdit,
+	slotID string,
+	candidate *runtimev1.AIConfig,
 ) error {
 	var current *runtimev1.AIConfig
 	var found bool
 	var err error
-	if edit == nil {
-		current, _, found, err = s.aiConfigStore.Get(ctx, accountNamespace, owner)
-	} else if edit.GetCreateName() == "" {
-		records, ok := s.aiConfigStore.(aiconfig.RecordStore)
-		if !ok {
-			return appAIConfigPersistenceError(fmt.Errorf("named records unavailable"))
-		}
-		r, e := records.ReadRecord(ctx, accountNamespace, owner, edit.GetConfigRef(), false)
+	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
+		r, e := records.ReadRecord(ctx, accountNamespace, owner, slotID, false)
 		current, found, err = r.Config, r.Record != nil, e
+	} else {
+		current, _, found, err = s.aiConfigStore.Get(ctx, accountNamespace, owner)
 	}
 	if err != nil {
 		return appAIConfigPersistenceError(err)
@@ -420,7 +417,7 @@ func (s *Service) ListAppAIConfigOptions(
 		if query.PresetVoices == nil || len(query.PresetVoices.ProtoReflect().GetUnknown()) != 0 {
 			return nil, invalidAppAIConfigError()
 		}
-		options, truncated, err := s.listAppAIConfigPresetVoiceOptions(ctx, caller.accountNamespace, owner)
+		options, truncated, err := s.listAppAIConfigPresetVoiceOptions(ctx, caller.accountNamespace, owner, query.PresetVoices.GetSlotId())
 		if err != nil {
 			return nil, err
 		}
@@ -483,15 +480,34 @@ func (s *Service) listAppAIConfigPresetVoiceOptions(
 	ctx context.Context,
 	accountNamespace string,
 	owner *runtimev1.AIConfigOwner,
+	rawSlotID string,
 ) (*runtimev1.AppAIConfigPresetVoiceOptions, bool, error) {
-	appID, err := exactAppAIConfigOwner(owner)
+	slotID, err := aiconfig.NormalizeSlotID(rawSlotID)
 	if err != nil {
 		return nil, false, invalidAppAIConfigError()
+	}
+	appID, err := exactAppAIConfigOwner(owner)
+	if err != nil {
+		if owner.GetAccountDefault() != nil && slotID == aiconfig.DefaultSlotID {
+			appID = "nimi.desktop"
+		} else {
+			return nil, false, invalidAppAIConfigError()
+		}
 	}
 	if s == nil || s.aiConfigStore == nil {
 		return nil, false, appAIConfigPersistenceError(fmt.Errorf("AIConfig store is unavailable"))
 	}
-	config, _, found, err := s.aiConfigStore.Get(ctx, accountNamespace, owner)
+	var config *runtimev1.AIConfig
+	var found bool
+	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
+		snap, readErr := records.ReadRecord(ctx, accountNamespace, owner, slotID, false)
+		config, found, err = snap.Config, snap.Record != nil, readErr
+	} else {
+		if slotID != aiconfig.DefaultSlotID {
+			return nil, false, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
+		}
+		config, _, found, err = s.aiConfigStore.Get(ctx, accountNamespace, owner)
+	}
 	if err != nil {
 		return nil, false, appAIConfigStoreError(err)
 	}

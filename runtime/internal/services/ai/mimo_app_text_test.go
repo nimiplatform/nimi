@@ -46,8 +46,8 @@ func TestMimoProtectedOwnedImageAudioAndSubjectFence(t *testing.T) {
 		}
 		parts = append(parts, &runtimev1.ChatContentPart{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: asset.mime}}})
 	}
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: parts}}}
-	execute := func(s *runtimev1.StreamLocalAppTextTurnRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: parts}}}
+	execute := func(s *runtimev1.LocalAppTextTurnSpec) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 		return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: s}})
 	}
 	result, err := execute(input)
@@ -59,7 +59,7 @@ func TestMimoProtectedOwnedImageAudioAndSubjectFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad := proto.Clone(input).(*runtimev1.StreamLocalAppTextTurnRequest)
+	bad := proto.Clone(input).(*runtimev1.LocalAppTextTurnSpec)
 	bad.Messages[0].Parts[2].GetArtifactRef().ArtifactId = foreign.ArtifactId
 	if _, err = execute(bad); err == nil || calls.Load() != 1 {
 		t.Fatalf("foreign media dispatched: %v", err)

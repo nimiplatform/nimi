@@ -246,7 +246,6 @@ func (d AudioCppASRDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Capabi
 			SupportsLanguageSelection: supportsLangSel,
 			SupportsTimestamps:        false,
 			SupportsDiarization:       false,
-			SupportsLocalOnly:         true,
 		},
 	}
 	normalized, err := NormalizeCapabilityProfileSpec(spec)

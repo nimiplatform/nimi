@@ -1124,7 +1124,6 @@ func (VeVo2AudioCppDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Capabi
 		},
 		Speech: &SpeechCapabilityProfileSpec{
 			SupportedAudioFormats:       []string{"wav"},
-			SupportsLocalOnly:           true,
 			MaxReferenceBytes:           &maxWAV,
 			MaxReferenceDurationSeconds: &maxTargetSec,
 			MinSemitoneShift:            &minShift,
@@ -1355,7 +1354,6 @@ func (SeedVCAudioCppDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Capab
 		},
 		Speech: &SpeechCapabilityProfileSpec{
 			SupportedAudioFormats:       []string{"wav"},
-			SupportsLocalOnly:           true,
 			MaxReferenceBytes:           &maxWAV,
 			MaxReferenceDurationSeconds: &maxTargetSec,
 			MinSemitoneShift:            &minShift,

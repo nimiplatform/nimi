@@ -58,7 +58,7 @@ func TestMiniMaxProtectedAppNativeDefaultAndSignedReplay(t *testing.T) {
 					send(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": stop}})
 					send(map[string]any{"type": "message_stop"})
 				})
-				step := func(input *runtimev1.StreamLocalAppTextTurnRequest) []*runtimev1.TextOutputItem {
+				step := func(input *runtimev1.LocalAppTextTurnSpec) []*runtimev1.TextOutputItem {
 					t.Helper()
 					if !stream {
 						r, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
@@ -68,7 +68,7 @@ func TestMiniMaxProtectedAppNativeDefaultAndSignedReplay(t *testing.T) {
 						return r.GetTextGenerate().GetItems()
 					}
 					events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-					if err := fixture.service.StreamLocalAppTextTurn(input, events); err != nil {
+					if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 						t.Fatal(err)
 					}
 					items := []*runtimev1.TextOutputItem{}
@@ -97,7 +97,7 @@ func TestMiniMaxProtectedAppNativeDefaultAndSignedReplay(t *testing.T) {
 					return items
 				}
 				schema, _ := structpb.NewStruct(map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []any{"city"}, "additionalProperties": false})
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup for Paris."}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT}}}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use lookup for Paris."}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT}}}
 				first := step(input)
 				if len(first) != 2 || first[0].GetReasoningContinuity().GetKind() != "minimax.messages.native-reasoning-replay."+model || first[1].GetToolCall().GetId() != "native-call" {
 					t.Fatalf("first=%v", first)
@@ -138,7 +138,7 @@ func TestMiniMaxProtectedOwnedImageAndVideoKeepBytesAndOwner(t *testing.T) {
 		}
 		_, _ = fmt.Fprint(w, `{"type":"message","role":"assistant","model":"MiniMax-M3","content":[{"type":"text","text":"Media received."}],"stop_reason":"end_turn"}`)
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user"}}}
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user"}}}
 	for _, media := range []struct {
 		mime string
 		data []byte

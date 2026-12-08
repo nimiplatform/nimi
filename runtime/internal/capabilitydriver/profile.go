@@ -297,7 +297,6 @@ type SpeechCapabilityProfileSpec struct {
 	SupportsTimestamps          bool
 	SupportsDiarization         bool
 	SupportsVoiceCloning        bool
-	SupportsLocalOnly           bool
 	SupportedVoiceRefKinds      []runtimev1.VoiceReferenceKind
 	MaxReferenceBytes           *uint64
 	MaxReferenceDurationSeconds *uint32
@@ -322,7 +321,6 @@ func (s *SpeechCapabilityProfileSpec) Clone() *SpeechCapabilityProfileSpec {
 		SupportsTimestamps:          s.SupportsTimestamps,
 		SupportsDiarization:         s.SupportsDiarization,
 		SupportsVoiceCloning:        s.SupportsVoiceCloning,
-		SupportsLocalOnly:           s.SupportsLocalOnly,
 		SupportedVoiceRefKinds:      append([]runtimev1.VoiceReferenceKind(nil), s.SupportedVoiceRefKinds...),
 		MaxReferenceBytes:           cloneUint64Ptr(s.MaxReferenceBytes),
 		MaxReferenceDurationSeconds: cloneUint32Ptr(s.MaxReferenceDurationSeconds),
@@ -1175,7 +1173,6 @@ func (p *CapabilityProfileSpec) ToProto() *runtimev1.CapabilityProfile {
 				SupportsTimestamps:          sp.SupportsTimestamps,
 				SupportsDiarization:         sp.SupportsDiarization,
 				SupportsVoiceCloning:        sp.SupportsVoiceCloning,
-				SupportsLocalOnly:           sp.SupportsLocalOnly,
 				SupportedVoiceRefKinds:      append([]runtimev1.VoiceReferenceKind(nil), sp.SupportedVoiceRefKinds...),
 				MaxReferenceBytes:           cloneUint64Ptr(sp.MaxReferenceBytes),
 				MaxReferenceDurationSeconds: cloneUint32Ptr(sp.MaxReferenceDurationSeconds),

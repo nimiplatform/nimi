@@ -44,8 +44,11 @@ func (s *Service) ExecuteScenario(ctx context.Context, req *runtimev1.ExecuteSce
 	if err != nil {
 		return nil, err
 	}
-	ctx, _, err = s.captureScenarioExecutionIntent(ctx, req.GetHead(), scenarioTargetCapability(req.GetScenarioType()))
+	ctx, intent, err := s.captureScenarioExecutionIntent(ctx, req.GetHead(), scenarioTargetCapability(req.GetScenarioType()))
 	if err != nil {
+		return nil, err
+	}
+	if err := enforceLocalRouteRemoteInputPolicy(ctx, intent, req.GetSpec()); err != nil {
 		return nil, err
 	}
 	if err := s.reportScenarioSpendDisclosure(ctx, req.GetHead(), req.GetScenarioType()); err != nil {
@@ -73,48 +76,6 @@ func (s *Service) ExecuteScenario(ctx context.Context, req *runtimev1.ExecuteSce
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
 	return response, s.projectImmediateExecutionError(ctx, executionErr)
-}
-
-func (s *Service) ListScenarioProfiles(_ context.Context, _ *runtimev1.ListScenarioProfilesRequest) (*runtimev1.ListScenarioProfilesResponse, error) {
-	entries := []struct {
-		scenario runtimev1.ScenarioType
-		desc     string
-	}{
-		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, "Text generation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, "Text embedding"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK, "Document reranking"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE, "Language analysis"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, "Decisions"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, "Image generation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, "Document layout"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR, "Document OCR"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, "Hand landmarks"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP, "Material normal map"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE, "Visual localization"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP, "Image face replacement"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP, "Video face replacement"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE, "Image super-resolution"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE, "Video super-resolution"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, "Video generation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, "Speech synthesis"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE, "Speech transcription"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE, "Vocals and background separation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, "Voice creation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, "Music generation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE, "Music transcription"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT, "Voice conversion"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE, "Sound effect generation"},
-		{runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE, "World generation"},
-	}
-	profiles := make([]*runtimev1.ScenarioProfile, 0, len(entries))
-	for _, entry := range entries {
-		profiles = append(profiles, &runtimev1.ScenarioProfile{
-			ScenarioType:            entry.scenario,
-			SupportedExecutionModes: scenarioAllowedModes(entry.scenario),
-			Description:             entry.desc,
-		})
-	}
-	return &runtimev1.ListScenarioProfilesResponse{Profiles: profiles}, nil
 }
 
 type scenarioExtensionStrategy string

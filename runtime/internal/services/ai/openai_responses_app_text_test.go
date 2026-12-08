@@ -76,7 +76,7 @@ func TestOpenAIResponsesTerraJSONObjectThroughPublicApp(t *testing.T) {
 				output := []map[string]any{openAIResponsesText("msg_json", `{"answer":43}`)}
 				writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 			})
-			input := &runtimev1.StreamLocalAppTextTurnRequest{
+			input := &runtimev1.LocalAppTextTurnSpec{
 				Messages:       []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Return JSON with answer 43."}},
 				ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT},
 				Reasoning:      &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED},
@@ -90,7 +90,7 @@ func TestOpenAIResponsesTerraJSONObjectThroughPublicApp(t *testing.T) {
 				return
 			}
 			stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-			if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+			if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 				t.Fatal(err)
 			}
 			completed, value := false, ""
@@ -166,7 +166,7 @@ func TestOpenAIResponsesAppToolRoundTripReplaysContinuityInBothModes(t *testing.
 					}
 					return decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute)
 				}
-				step := func(input *runtimev1.StreamLocalAppTextTurnRequest) []*runtimev1.TextOutputItem {
+				step := func(input *runtimev1.LocalAppTextTurnSpec) []*runtimev1.TextOutputItem {
 					t.Helper()
 					if !stream {
 						response, err := fixture.service.ExecuteLocalAppScenario(ctxFor(), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
@@ -176,7 +176,7 @@ func TestOpenAIResponsesAppToolRoundTripReplaysContinuityInBothModes(t *testing.
 						return response.GetTextGenerate().GetItems()
 					}
 					events := &mockLocalAppTextTurnStream{ctx: ctxFor()}
-					if err := fixture.service.StreamLocalAppTextTurn(input, events); err != nil {
+					if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, events); err != nil {
 						t.Fatal(err)
 					}
 					var items []*runtimev1.TextOutputItem
@@ -208,7 +208,7 @@ func TestOpenAIResponsesAppToolRoundTripReplaysContinuityInBothModes(t *testing.
 					}
 					return items
 				}
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
 				input.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED, Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW}}
 				if _, err := localAppTextGenerateSpec(input); err != nil {
 					t.Fatalf("protected reasoning input: %v", err)
@@ -256,11 +256,11 @@ func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 		output := []map[string]any{openAIResponsesCall("fc_n", "call_n", `{"query":"named"}`)}
 		writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 	})
-	execute := func(input *runtimev1.StreamLocalAppTextTurnRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+	execute := func(input *runtimev1.LocalAppTextTurnSpec) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 		return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
 			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 	}
-	named, err := execute(&runtimev1.StreamLocalAppTextTurnRequest{
+	named, err := execute(&runtimev1.LocalAppTextTurnSpec{
 		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Call lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)},
 		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL, ToolChoiceName: "lookup",
 	})
@@ -268,7 +268,7 @@ func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 		t.Fatalf("named tool choice = %v err=%v", named, err)
 	}
 	limit := int32(256)
-	structured, err := execute(&runtimev1.StreamLocalAppTextTurnRequest{
+	structured, err := execute(&runtimev1.LocalAppTextTurnSpec{
 		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Return structured data"}}, MaxTokens: &limit,
 		ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA, JsonSchema: localAppLookupTool(t).InputSchema, Strict: true},
 	})
@@ -279,7 +279,7 @@ func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 	carrier := &runtimev1.TextOutputItem{Item: &runtimev1.TextOutputItem_ReasoningContinuity{ReasoningContinuity: &runtimev1.ReasoningContinuityCarrier{
 		Kind: "openai_chatgpt_plan.responses.encrypted-reasoning", Version: 1, Payload: []byte(`{"type":"reasoning","id":"rs_x","encrypted_content":"plan","summary":[]}`),
 	}}}
-	for name, input := range map[string]*runtimev1.StreamLocalAppTextTurnRequest{
+	for name, input := range map[string]*runtimev1.LocalAppTextTurnSpec{
 		"unsupported stop":   {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Stop: []string{"END"}},
 		"unsupported budget": {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED, Intensity: &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 1024}}},
 		"plan carrier": {Messages: []*runtimev1.LocalAppTextCandidateMessage{
@@ -326,7 +326,7 @@ func TestOpenAIResponsesAppStreamFailuresStayTyped(t *testing.T) {
 	} {
 		terminal.Store(test.terminal)
 		_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
-			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{
+			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{
 				Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}},
 			}}})
 		if reason, _ := grpcerr.ExtractReasonCode(err); err == nil || reason != test.reason {

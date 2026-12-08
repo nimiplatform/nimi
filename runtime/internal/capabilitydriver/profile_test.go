@@ -319,7 +319,6 @@ func TestCapabilityProfileDetailOneofAndCloneIsolation(t *testing.T) {
 				WireDialect: "audiocpp.cli",
 				Speech: &SpeechCapabilityProfileSpec{
 					SupportedAudioFormats:       []string{"wav", "mp3"},
-					SupportsLocalOnly:           true,
 					MaxReferenceBytes:           uint64Ptr(16 << 20),
 					MaxReferenceDurationSeconds: uint32Ptr(30),
 				},

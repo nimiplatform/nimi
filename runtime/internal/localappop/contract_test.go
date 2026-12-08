@@ -62,6 +62,8 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: "runtime.ai.app-config.get", class: AuthorityClassAppAccess, domain: "runtime.consume"},
 		{id: "runtime.ai.app-config.overwrite", class: AuthorityClassAppAccess, domain: "runtime.consume"},
 		{id: "runtime.ai.app-config.options.list", class: AuthorityClassAppAccess, domain: "runtime.consume"},
+		{id: "runtime.ai.app-config.seed-from-account-default", class: AuthorityClassAppAccess, domain: "runtime.consume"},
+		{id: "runtime.ai.app-config.slot.delete", class: AuthorityClassAppAccess, domain: "runtime.consume"},
 		{id: "realm.world-core.list", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: "realm.world-core.create", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: "realm.world-core.creation-eligibility.get", class: AuthorityClassAppAccess, domain: "realm.data"},
@@ -87,7 +89,6 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDRealmRealtimeEventsAck, class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: AppOperationIDRealmRealtimeSubscriptionClose, class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: AppOperationIDRealmRealtimeChannelClose, class: AuthorityClassAppAccess, domain: "realm.data"},
-		{id: "runtime.ai.text-candidate.generate", class: AuthorityClassAppAccess, domain: "runtime.consume"},
 		{id: "runtime.ai.text-turn.stream", class: AuthorityClassAppAccess, domain: "runtime.consume"},
 		{id: "runtime.ai.scenario.execute", class: AuthorityClassAppAccess, domain: "runtime.consume"},
 		{id: "runtime.ai.scenario-job.submit", class: AuthorityClassAppAccess, domain: "runtime.consume"},
@@ -183,8 +184,11 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDAgentTriggerAlarmList, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
 		{id: AppOperationIDAgentTriggerAlarmUpdate, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
 		{id: AppOperationIDAgentTriggerAlarmDelete, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
+		{id: AppOperationIDRemoteAppTunnelServe, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
+		{id: AppOperationIDRemoteAppTunnelStatusGet, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
+		{id: AppOperationIDRemoteAppWakeRequest, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
 	}
-	for _, domain := range []string{"agent.session.manage", "agent.companion", "agent.body.pc", "agent.body.app", "agent.trigger.delegate"} {
+	for _, domain := range []string{"agent.session.manage", "agent.companion", "agent.body.pc", "agent.body.app", "agent.trigger.delegate", "remote.tunnel"} {
 		if !IsSupportedDomain(domain) {
 			t.Fatalf("expected closed static domain %q to be supported", domain)
 		}

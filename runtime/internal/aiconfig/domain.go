@@ -26,6 +26,16 @@ func LocalAgentSubsystemOwner() *runtimev1.AIConfigOwner {
 	}
 }
 
+// AccountDefaultOwner returns the account-scoped explicit missing-slot seed
+// source owner marker. It is never used as a dynamic execution fallback.
+func AccountDefaultOwner() *runtimev1.AIConfigOwner {
+	return &runtimev1.AIConfigOwner{
+		Owner: &runtimev1.AIConfigOwner_AccountDefault{
+			AccountDefault: &runtimev1.AIConfigAccountDefaultOwner{},
+		},
+	}
+}
+
 // Hash is a deterministic content identity for one canonical AIConfig value.
 // It is a projection/capture fact, not a revision or a compare-and-swap token.
 func Hash(input *runtimev1.AIConfig) string {
@@ -145,8 +155,12 @@ func validateOwner(owner *runtimev1.AIConfigOwner) error {
 		if typed.RuntimeLocalAgentSubsystem == nil {
 			return fmt.Errorf("Runtime LocalAgent subsystem owner marker is required")
 		}
+	case *runtimev1.AIConfigOwner_AccountDefault:
+		if typed.AccountDefault == nil {
+			return fmt.Errorf("Account default AIConfig owner marker is required")
+		}
 	default:
-		return fmt.Errorf("AIConfig owner kind must be App or shared LocalAgent")
+		return fmt.Errorf("AIConfig owner kind must be App, shared LocalAgent, or AccountDefault")
 	}
 	return nil
 }

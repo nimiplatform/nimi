@@ -369,14 +369,17 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 			External: &runtimev1.AIConfigExternalIntent{ExecutorRef: execID, TargetRef: basicTargetID},
 		},
 	})
-	if _, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: extCfg, ExpectedRevision: "0"}); err != nil {
-		t.Fatalf("OverwriteAppAIConfig(external): %v", err)
+	write1, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: extCfg, ExpectedRevision: "0"})
+	if err != nil || !write1.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(external): %+v, %v", write1, err)
 	}
-	if _, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.e2e", localAppAIConfigIntent(aicapabilities.ImageGenerate)), ExpectedRevision: "1"}); err != nil {
-		t.Fatalf("OverwriteAppAIConfig(local): %v", err)
+	write2, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig("app.e2e", localAppAIConfigIntent(aicapabilities.ImageGenerate)), ExpectedRevision: write1.GetRevision()})
+	if err != nil || !write2.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(local): %+v, %v", write2, err)
 	}
-	if _, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: extCfg, ExpectedRevision: "2"}); err != nil {
-		t.Fatalf("OverwriteAppAIConfig(external again): %v", err)
+	write3, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{Config: extCfg, ExpectedRevision: write2.GetRevision()})
+	if err != nil || !write3.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(external again): %+v, %v", write3, err)
 	}
 	gotCfg, err := stack.aiSvc.GetAppAIConfig(readCfgCtx, &runtimev1.GetAppAIConfigRequest{})
 	if err != nil || len(gotCfg.GetEffectiveSelections()) != 1 || gotCfg.GetEffectiveSelections()[0].GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
@@ -459,7 +462,7 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 	}
 	if _, err := stack.aiSvc.OverwriteAppAIConfig(writeCfgCtx, &runtimev1.OverwriteAppAIConfigRequest{
 		Config:           appAIConfig("app.e2e", localAppAIConfigIntent(aicapabilities.ImageGenerate)),
-		ExpectedRevision: "3",
+		ExpectedRevision: write3.GetRevision(),
 	}); err != nil {
 		t.Fatalf("OverwriteAppAIConfig(switch to local mid-flight): %v", err)
 	}

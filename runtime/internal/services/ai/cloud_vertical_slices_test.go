@@ -683,8 +683,7 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 
 	f := newManagedCloudScenarioTestFixture(t, "openai", "whisper-1", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	spec := &runtimev1.SpeechTranscribeScenarioSpec{
-		LocalOnly: true,
-		MimeType:  "audio/wav",
+		MimeType: "audio/wav",
 		Inputs: []*runtimev1.MediaInputItem{
 			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "art-privacy-local-only-wav"),
 		},
@@ -703,7 +702,11 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 		},
 	})
 	resp, err := f.service.SubmitScenarioJob(fpCtx, &runtimev1.SubmitScenarioJobRequest{
-		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.privacy", SubjectUserId: "user-001"},
+		Head: &runtimev1.ScenarioRequestHead{
+			AppId:         "app.privacy",
+			SubjectUserId: "user-001",
+			RoutePolicy:   runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+		},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		Spec:         &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: proto.Clone(spec).(*runtimev1.SpeechTranscribeScenarioSpec)}},
 	})
@@ -732,6 +735,7 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 	}
 	localAppCtx := cloudLocalAppDecisionContext("user-001", "app.privacy-local", "privacy-subject", accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 	localResp, err := f.service.SubmitLocalAppScenarioJob(localAppCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		RoutePolicy: runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{
 			SpeechTranscribe: proto.Clone(spec).(*runtimev1.SpeechTranscribeScenarioSpec),
 		},
@@ -751,7 +755,11 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 		ExternalTargetRef:   "whisper-large",
 	})
 	_, err = f.service.SubmitScenarioJob(extCtx, &runtimev1.SubmitScenarioJobRequest{
-		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.privacy", SubjectUserId: "user-001"},
+		Head: &runtimev1.ScenarioRequestHead{
+			AppId:         "app.privacy",
+			SubjectUserId: "user-001",
+			RoutePolicy:   runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+		},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		Spec:         &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: proto.Clone(spec).(*runtimev1.SpeechTranscribeScenarioSpec)}},
 	})
@@ -996,7 +1004,9 @@ func TestCloudVerticalExecutionDiagnosticPropagationAcrossAllSurfaces(t *testing
 		ctx: cloudLocalAppDecisionContext("user-001", "app.diag-local", "diag-subject", accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream),
 	}
 	if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{
-		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "trigger local app stream diagnostic"}},
+		Spec: &runtimev1.LocalAppTextTurnSpec{
+			Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "trigger local app stream diagnostic"}},
+		},
 	}, localTurnStream); err != nil {
 		t.Fatalf("StreamLocalAppTextTurn rpc err: %v", err)
 	}

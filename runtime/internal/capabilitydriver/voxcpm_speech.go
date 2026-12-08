@@ -118,7 +118,6 @@ func (VoxCPMDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityPro
 			SupportsNativeStreaming:     false,
 			SupportsLanguageSelection:   false,
 			SupportsVoiceCloning:        backend == VoxCPMBackendStandard,
-			SupportsLocalOnly:           true,
 			SupportedVoiceRefKinds:      []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET},
 			MaxReferenceBytes:           maxRefBytes,
 			MaxReferenceDurationSeconds: maxRefSec,

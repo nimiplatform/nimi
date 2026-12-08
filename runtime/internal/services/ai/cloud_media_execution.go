@@ -432,8 +432,8 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		if sttSpec == nil {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-		// Baseline redline: local_only MUST fail closed on Cloud routes!
-		if sttSpec.GetLocalOnly() {
+		// Baseline redline: universal LOCAL_ONLY MUST fail closed on Cloud routes!
+		if effectiveRequest.GetHead().GetRoutePolicy() == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 		}
 		if err := validateCloudTranscribeSpecAgainstSurface(surface, sttSpec); err != nil {
@@ -1210,7 +1210,6 @@ func buildCloudTranscribeDialectRequest(spec *runtimev1.SpeechTranscribeScenario
 		Prompt:         spec.GetPrompt(),
 		ResponseFormat: spec.GetResponseFormat(),
 		Diarize:        spec.GetDiarization(),
-		LocalOnly:      spec.GetLocalOnly(),
 	}
 	if spec.GetTimestamps() {
 		req.TimestampGranularities = []string{"word", "segment"}

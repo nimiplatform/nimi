@@ -45,6 +45,18 @@ func TestValidateRemoteHTTPSURLValidCases(t *testing.T) {
 			kind:     MediaKindDocument,
 			wantMIME: "application/pdf",
 		},
+		{
+			name:     "valid punycode IDN hostname allowed",
+			rawURL:   "https://xn--bcher-kva.example/cover.png",
+			kind:     MediaKindImage,
+			wantMIME: "image/png",
+		},
+		{
+			name:     "public fqdn with single trailing dot allowed",
+			rawURL:   "https://cdn.example.com./photo.webp",
+			kind:     MediaKindImage,
+			wantMIME: "image/webp",
+		},
 	}
 
 	for _, tc := range tests {
@@ -108,6 +120,24 @@ func TestValidateRemoteHTTPSURLRejectsSSRFAndInvalidSyntax(t *testing.T) {
 		{"embedded space", "https://cdn.example.com/a b.png", MediaKindImage},
 		{"invalid port zero", "https://cdn.example.com:0/a.png", MediaKindImage},
 		{"invalid port high", "https://cdn.example.com:70000/a.png", MediaKindImage},
+		{"single-label host", "https://intranet/a.png", MediaKindImage},
+		{"dot-local host", "https://printer.local/a.png", MediaKindImage},
+		{"dot-internal host", "https://service.corp.internal/a.png", MediaKindImage},
+		{"ipv6 nat64 well-known", "https://[64:ff9b::169.254.169.254]/a.png", MediaKindImage},
+		{"ipv6 nat64 local", "https://[64:ff9b:1::10.0.0.1]/a.png", MediaKindImage},
+		{"ipv6 6to4", "https://[2002:7f00:0001::1]/a.png", MediaKindImage},
+		{"ipv6 teredo", "https://[2001:0000:4136:e378::1]/a.png", MediaKindImage},
+		{"ipv6 siit", "https://[::ffff:0:127.0.0.1]/a.png", MediaKindImage},
+		{"ipv6 ipv4-compat", "https://[::127.0.0.1]/a.png", MediaKindImage},
+		{"ideographic dot imds", "https://169\u3002254\u3002169.254/latest/meta-data/", MediaKindImage},
+		{"fullwidth digits loopback", "https://\uff11\uff12\uff17.0.0.1/a.png", MediaKindImage},
+		{"ideographic trailing dot metadata", "https://metadata.google.internal\u3002/", MediaKindImage},
+		{"double trailing dot loopback", "https://127.0.0.1../a.png", MediaKindImage},
+		{"double trailing dot localhost", "https://localhost../a.png", MediaKindImage},
+		{"double trailing dot public host", "https://cdn.example.com../a.png", MediaKindImage},
+		{"leading dot host", "https://.example.com/a.png", MediaKindImage},
+		{"consecutive dots empty label", "https://cdn..example.com/a.png", MediaKindImage},
+		{"raw non-ascii domain", "https://b\u00fccher.example/a.png", MediaKindImage},
 	}
 
 	for _, tc := range badCases {

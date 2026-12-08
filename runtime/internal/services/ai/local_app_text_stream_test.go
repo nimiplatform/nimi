@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
@@ -64,17 +65,17 @@ func TestProtectedLocalTextResponsesSeparateTokenCountsFromTiming(t *testing.T) 
 			tc.result.Text = "answer"
 			tc.result.FinishReason = runtimev1.FinishReason_FINISH_REASON_STOP
 			svc.SetLocalTextExecutionHost(&localTextHostStub{result: tc.result})
-			request := validLocalAppTextTurnRequest()
+			spec := validLocalAppTextTurnSpec()
 
 			response, err := svc.ExecuteLocalAppScenario(localAppScenarioExecuteContext(), &runtimev1.ExecuteLocalAppScenarioRequest{
-				Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: request},
+				Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: spec},
 			})
 			if err != nil || response.GetTextGenerate() == nil || !proto.Equal(response.GetTextGenerate().GetUsage(), tc.result.TokenUsage) {
 				t.Fatalf("protected sync response = %v, err = %v", response, err)
 			}
 
 			stream := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
-			if err := svc.StreamLocalAppTextTurn(request, stream); err != nil {
+			if err := svc.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: spec}, stream); err != nil {
 				t.Fatal(err)
 			}
 			completed := stream.events[len(stream.events)-1].GetCompleted()
@@ -145,8 +146,8 @@ func localAppTextTurnContext() context.Context {
 	return localAppScenarioDecisionContext(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)
 }
 
-func validLocalAppTextTurnRequest() *runtimev1.StreamLocalAppTextTurnRequest {
-	return &runtimev1.StreamLocalAppTextTurnRequest{
+func validLocalAppTextTurnSpec() *runtimev1.LocalAppTextTurnSpec {
+	return &runtimev1.LocalAppTextTurnSpec{
 		Messages:         []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Create a persona."}},
 		Temperature:      testFloat32(0.7),
 		TopP:             testFloat32(0.95),
@@ -156,6 +157,12 @@ func validLocalAppTextTurnRequest() *runtimev1.StreamLocalAppTextTurnRequest {
 		FrequencyPenalty: testFloat32(-0.25),
 		Stop:             []string{"END"},
 		Seed:             testInt64(-7),
+	}
+}
+
+func validLocalAppTextTurnRequest() *runtimev1.StreamLocalAppTextTurnRequest {
+	return &runtimev1.StreamLocalAppTextTurnRequest{
+		Spec: validLocalAppTextTurnSpec(),
 	}
 }
 
@@ -170,7 +177,9 @@ func TestStreamLocalAppTextTurnRejectsInvalidInput(t *testing.T) {
 	svc := &Service{}
 	stream := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
 	err := svc.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{
-		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "assistant", Text: " \n "}}, MaxTokens: testInt32(1),
+		Spec: &runtimev1.LocalAppTextTurnSpec{
+			Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "assistant", Text: " \n "}}, MaxTokens: testInt32(1),
+		},
 	}, stream)
 	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	if len(stream.events) != 0 {
@@ -291,6 +300,10 @@ func TestLocalAppTextRecordGuardPrecedesModelDispatch(t *testing.T) {
 	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "account-1", config); err != nil {
 		t.Fatal(err)
 	}
+	_, currentRev, found, err := svc.aiConfigStore.Get(context.Background(), "account-1", config.GetOwner())
+	if err != nil || !found || currentRev == "" || currentRev == aiconfig.InitialRevision {
+		t.Fatalf("read initial revision: rev=%q found=%v err=%v", currentRev, found, err)
+	}
 	local := selectedTextExecutionForTest(t, "new-loadout", "app.gguf")
 	local.LoadoutRevision = "new-revision"
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: local})
@@ -303,13 +316,13 @@ func TestLocalAppTextRecordGuardPrecedesModelDispatch(t *testing.T) {
 		return localexecution.TextResult{Text: "ok", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}, nil
 	}}
 	svc.SetLocalTextExecutionHost(host)
-	for _, sel := range []*runtimev1.AppTextConfigSelection{
-		{ConfigRef: "main", ExpectedRevision: "2"},
-		{ConfigRef: "main", ExpectedRevision: "1", ExpectedLocalLoadoutRef: "old-loadout", ExpectedLocalLoadoutRevision: "old-revision"},
-		{ConfigRef: "main", ExpectedRevision: "1", ExpectedLocalLoadoutRef: local.LoadoutID, ExpectedLocalLoadoutRevision: "old-revision"},
+	for _, sel := range []*runtimev1.AppAIConfigSelection{
+		{SlotId: "main", ExpectedRevision: "99"},
+		{SlotId: "main", ExpectedRevision: currentRev, ExpectedLocalLoadoutRef: "old-loadout", ExpectedLocalLoadoutRevision: "old-revision"},
+		{SlotId: "main", ExpectedRevision: currentRev, ExpectedLocalLoadoutRef: local.LoadoutID, ExpectedLocalLoadoutRevision: "old-revision"},
 	} {
 		req := validLocalAppTextTurnRequest()
-		req.Configuration = sel
+		req.Selection = sel
 		err := svc.StreamLocalAppTextTurn(req, &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()})
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_CONFIG_REVISION_CONFLICT {
 			t.Fatalf("wrong admission for %v: %v", sel, err)
@@ -319,13 +332,13 @@ func TestLocalAppTextRecordGuardPrecedesModelDispatch(t *testing.T) {
 		t.Fatal("stale selection reached model")
 	}
 	req := validLocalAppTextTurnRequest()
-	req.Configuration = &runtimev1.AppTextConfigSelection{ConfigRef: "main", ExpectedRevision: "1", ExpectedLocalLoadoutRef: local.LoadoutID, ExpectedLocalLoadoutRevision: local.LoadoutRevision}
+	req.Selection = &runtimev1.AppAIConfigSelection{SlotId: "main", ExpectedRevision: currentRev, ExpectedLocalLoadoutRef: local.LoadoutID, ExpectedLocalLoadoutRevision: local.LoadoutRevision}
 	stream := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
 	if err := svc.StreamLocalAppTextTurn(req, stream); err != nil {
 		t.Fatal(err)
 	}
 	actual := stream.events[len(stream.events)-1].GetCompleted().GetConfiguration()
-	if calls != 1 || actual.GetConfigRef() != "main" || actual.GetRevision() != "1" || actual.GetLocalLoadoutRevision() != local.LoadoutRevision {
+	if calls != 1 || actual.GetSlotId() != "main" || actual.GetRevision() != currentRev || actual.GetLocalLoadoutRevision() != local.LoadoutRevision {
 		t.Fatalf("bad capture: %v calls=%d", actual, calls)
 	}
 }

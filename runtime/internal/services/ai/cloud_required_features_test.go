@@ -94,7 +94,7 @@ func TestCloudRequiredFeaturesPublicConfigAndCapture(t *testing.T) {
 					t.Fatalf("protected submit mismatch = %v %v", response, err)
 				}
 			} else {
-				response, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "plain text"}}}}})
+				response, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "plain text"}}}}})
 				if response != nil || status.Code(err) != codes.FailedPrecondition {
 					t.Fatalf("protected text mismatch = %v %v", response, err)
 				}
@@ -291,7 +291,7 @@ func TestP13UnlistedDay0CloudModelWithRequiredFeaturesReadyAndProtectedSubmit(t 
 		OperationCapability: localappop.AppOperationIDScenarioExecute,
 	})
 	blockedResp, err := fixture.service.ExecuteLocalAppScenario(execCtx, &runtimev1.ExecuteLocalAppScenarioRequest{
-		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{
+		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{
 			Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "hello"}},
 		}},
 	})

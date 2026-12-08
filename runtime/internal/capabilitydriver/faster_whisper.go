@@ -82,7 +82,6 @@ func projectFasterWhisperProfile(ctx ProfileContext, expectedRecipe string, supp
 			SupportsLanguageSelection: true,
 			SupportsTimestamps:        true,
 			SupportsDiarization:       supportsDiarization,
-			SupportsLocalOnly:         true,
 		},
 	}
 	normalized, err := NormalizeCapabilityProfileSpec(spec)

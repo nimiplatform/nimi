@@ -276,7 +276,6 @@ func (d AudioCppTTSDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Capabi
 		SupportsNativeStreaming:     false,
 		SupportsLanguageSelection:   !d.spec.noLanguageArgument && len(d.spec.languages) != 1,
 		SupportsVoiceCloning:        d.spec.referencePolicy != audioCppReferenceForbidden,
-		SupportsLocalOnly:           true,
 		SupportedVoiceRefKinds:      voiceRefKinds,
 		MaxReferenceDurationSeconds: maxRefDuration,
 	}
@@ -343,7 +342,6 @@ func (d AudioCppReferenceVoiceDriver) ProjectCapabilityProfile(ctx ProfileContex
 			SupportedAudioFormats:       []string{"wav"},
 			SupportedLanguages:          append([]string(nil), d.spec.languages...),
 			SupportsVoiceCloning:        true,
-			SupportsLocalOnly:           true,
 			SupportedVoiceRefKinds:      []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF},
 			MaxReferenceBytes:           &maxWAV,
 			MaxReferenceDurationSeconds: maxRefDuration,
@@ -1033,7 +1031,6 @@ func (Qwen3TTSAudioCppDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Cap
 			SupportsNativeStreaming:   false,
 			SupportsLanguageSelection: true,
 			SupportsVoiceCloning:      false,
-			SupportsLocalOnly:         true,
 			SupportedVoiceRefKinds:    []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET},
 		},
 	}

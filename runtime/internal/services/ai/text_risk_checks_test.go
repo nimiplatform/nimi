@@ -484,7 +484,7 @@ func TestTextRiskFormalAppLocalAllowsAndCloudBlocks(t *testing.T) {
 		s.SetLocalTextExecutionHost(&localTextHostStub{streamDeltas: []localexecution.TextDelta{{Text: syntheticRiskToken() + " "}}})
 		req := validLocalAppTextTurnRequest()
 		if input {
-			req.Messages[0].Text = syntheticRiskToken()
+			req.Spec.Messages[0].Text = syntheticRiskToken()
 		}
 		out := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
 		if err := s.StreamLocalAppTextTurn(req, out); err != nil {
@@ -534,11 +534,13 @@ func TestTextRiskFormalAppLocalAllowsAndCloudBlocks(t *testing.T) {
 			return cloudTextResult{Items: []textbehavior.OrderedItem{{Kind: textbehavior.OrderedItemText, Text: syntheticRiskToken()}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}, nil
 		}})
 		req := &runtimev1.StreamLocalAppTextTurnRequest{
-			Messages:  []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Create a persona."}},
-			MaxTokens: testInt32(512),
+			Spec: &runtimev1.LocalAppTextTurnSpec{
+				Messages:  []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Create a persona."}},
+				MaxTokens: testInt32(512),
+			},
 		}
 		if input {
-			req.Messages[0].Text = syntheticRiskToken()
+			req.Spec.Messages[0].Text = syntheticRiskToken()
 		}
 		out := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
 		err = f.service.StreamLocalAppTextTurn(req, out)

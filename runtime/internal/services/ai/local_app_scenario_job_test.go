@@ -165,8 +165,7 @@ func TestLocalSpeechTranscriptionRejectsConfiguredCloudRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := &runtimev1.SpeechTranscribeScenarioSpec{
-		LocalOnly: true,
-		MimeType:  "audio/wav",
+		MimeType: "audio/wav",
 		Inputs: []*runtimev1.MediaInputItem{
 			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "local-only-audio"),
 		},
@@ -179,7 +178,8 @@ func TestLocalSpeechTranscriptionRejectsConfiguredCloudRoute(t *testing.T) {
 		OperationCapability: localappop.AppOperationIDScenarioJobSubmit,
 	})
 	protectedRes, err := svc.SubmitLocalAppScenarioJob(protectedCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
-		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: spec},
+		RoutePolicy: runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+		Spec:        &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: spec},
 	})
 	if protectedRes != nil || len(svc.scenarioJobs.jobs) != 0 || upstreamRequests.Load() != 0 {
 		t.Fatalf("protected local_only submission leaked job or upstream request: res=%v jobs=%d upstream=%d", protectedRes, len(svc.scenarioJobs.jobs), upstreamRequests.Load())
@@ -189,7 +189,11 @@ func TestLocalSpeechTranscriptionRejectsConfiguredCloudRoute(t *testing.T) {
 	// 2. First-party entrance.
 	firstPartyCtx := scenarioJobUserContext("nimi.realm-persona-studio", "user-001")
 	firstPartyRes, err := svc.SubmitScenarioJob(firstPartyCtx, &runtimev1.SubmitScenarioJobRequest{
-		Head:          &runtimev1.ScenarioRequestHead{AppId: "nimi.realm-persona-studio", SubjectUserId: "user-001"},
+		Head: &runtimev1.ScenarioRequestHead{
+			AppId:         "nimi.realm-persona-studio",
+			SubjectUserId: "user-001",
+			RoutePolicy:   runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+		},
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec:          &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: spec}},

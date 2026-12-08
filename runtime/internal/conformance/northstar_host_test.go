@@ -82,7 +82,6 @@ type northStarLocalAppBinding struct {
 }
 
 var northStarLocalAppMethods = map[string]northStarLocalAppBinding{
-	"/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate":      {localappop.OperationTextCandidateGenerate, localappop.AppOperationIDTextCandidateGenerate},
 	"/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":             {localappop.OperationTextTurnStream, localappop.AppOperationIDTextTurnStream},
 	"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":            {localappop.OperationScenarioExecute, localappop.AppOperationIDScenarioExecute},
 	"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":          {localappop.OperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit},

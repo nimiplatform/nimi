@@ -31,7 +31,10 @@ func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRe
 	if err != nil {
 		return err
 	}
-	spec, err := localAppTextGenerateSpec(req)
+	if req == nil {
+		return localAppTextInputInvalid()
+	}
+	spec, err := localAppTextGenerateSpec(req.GetSpec())
 	if err != nil {
 		return err
 	}
@@ -39,17 +42,20 @@ func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRe
 	for _, tool := range spec.GetTools() {
 		declared[tool.GetName()] = tool
 	}
-	ctx, err := appTextSelectionContext(stream.Context(), req.GetConfiguration())
+	ctx, err := appConfigSelectionContext(stream.Context(), req.GetSelection(), req.GetRoutePolicy())
 	if err != nil {
 		return err
 	}
+	head := localAppScenarioHead(decision)
+	head.Selection = req.GetSelection()
+	head.RoutePolicy = req.GetRoutePolicy()
 	bridge := &localAppTextTurnStreamBridge{ctx: ctx,
 		ServerStreamingServer: stream, tools: declared,
 		toolChoice: spec.GetToolChoice(), toolChoiceName: spec.GetToolChoiceName(),
 		allowSummary: spec.GetReasoning().GetPresentation() == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY,
 	}
 	return s.StreamScenario(&runtimev1.StreamScenarioRequest{
-		Head:          localAppScenarioHead(decision),
+		Head:          head,
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{

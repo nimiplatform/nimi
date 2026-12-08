@@ -275,7 +275,7 @@ func TestChatGPTPlanAppImageInputSendsOwnedBytesInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{
 		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Describe the diagram"}},
 		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: uploaded.ArtifactId, MimeType: "image/png"}}},
 	}}}}
@@ -328,11 +328,11 @@ func TestChatGPTPlanAppToolRoundTripReplaysReturnedContinuity(t *testing.T) {
 				writeChatGPTPlanMetadata(w)
 				writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 			})
-			execute := func(input *runtimev1.StreamLocalAppTextTurnRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+			execute := func(input *runtimev1.LocalAppTextTurnSpec) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 				return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
 					&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 			}
-			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
+			input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
 			first, err := execute(input)
 			if err != nil {
 				t.Fatal(err)
@@ -356,7 +356,7 @@ func TestChatGPTPlanAppToolRoundTripReplaysReturnedContinuity(t *testing.T) {
 
 			// A streamed tool step is still unregistered and fails before dispatch.
 			stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-			if err := fixture.service.StreamLocalAppTextTurn(input, stream); err == nil {
+			if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err == nil {
 				t.Fatal("streamed tool step was admitted")
 			} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || requests.Load() != 2 {
 				t.Fatalf("streamed tool step = %v requests=%d", err, requests.Load())
@@ -400,7 +400,7 @@ func TestChatGPTPlanAppContinuesTranscriptWithReturnedContinuity(t *testing.T) {
 				writeChatGPTPlanMetadata(w)
 				writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 			})
-			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Start"}}, ResponseFormat: test.format}
+			input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Start"}}, ResponseFormat: test.format}
 			run := func() []*runtimev1.TextOutputItem {
 				if test.mode == "sync" {
 					response, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
@@ -411,7 +411,7 @@ func TestChatGPTPlanAppContinuesTranscriptWithReturnedContinuity(t *testing.T) {
 					return response.GetTextGenerate().GetItems()
 				}
 				stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-				if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+				if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 					t.Fatal(err)
 				}
 				// A streaming App rebuilds the ordered items from the events it received.
@@ -490,7 +490,7 @@ func TestChatGPTPlanAppTextAndStrictStructuredOutputUseSSE(t *testing.T) {
 					writeChatGPTPlanMetadata(w)
 					writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 				})
-				input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Complete the request"}}, ResponseFormat: test.format}
+				input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Complete the request"}}, ResponseFormat: test.format}
 				if mode == "sync" {
 					response, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
 						&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
@@ -503,7 +503,7 @@ func TestChatGPTPlanAppTextAndStrictStructuredOutputUseSSE(t *testing.T) {
 					}
 				} else {
 					stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-					if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+					if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 						t.Fatal(err)
 					}
 					if len(stream.events) != 3 || stream.events[1].GetDelta().GetText() != test.text || stream.events[2].GetCompleted().GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_STOP {
@@ -524,11 +524,11 @@ func TestChatGPTPlanStreamedStructuredOutputIsNotRegistered(t *testing.T) {
 		requests.Add(1)
 		http.Error(w, "unexpected dispatch", http.StatusBadRequest)
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Complete the request"}}, ResponseFormat: &runtimev1.ResponseFormat{
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Complete the request"}}, ResponseFormat: &runtimev1.ResponseFormat{
 		Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA, JsonSchema: localAppLookupTool(t).GetInputSchema(), SchemaName: "lookup_result", Strict: true,
 	}}
 	stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-	err := fixture.service.StreamLocalAppTextTurn(input, stream)
+	err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream)
 	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || requests.Load() != 0 {
 		t.Fatalf("streamed schema = %v requests=%d", err, requests.Load())
 	}
@@ -621,7 +621,7 @@ func TestChatGPTPlanProviderFailuresStayTyped(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			fixture, decision := chatGPTPlanAppFixture(t, "gpt-6-luna", test.reply)
 			_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
-				&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{
+				&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{
 					Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "respond"}},
 				}}})
 			reason, ok := grpcerr.ExtractReasonCode(err)
@@ -650,7 +650,7 @@ func TestChatGPTPlanUnlistedAccountModelFailsBeforeDispatch(t *testing.T) {
 		http.Error(w, "unexpected dispatch", http.StatusBadRequest)
 	})
 	_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
-		&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{
+		&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{
 			Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "respond"}},
 		}}})
 	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MODEL_NOT_FOUND || responses.Load() != 0 {
@@ -735,7 +735,7 @@ func TestChatGPTPlanRenewsExpiringCredentialBeforeDispatch(t *testing.T) {
 	fixture.clock.Advance(57 * time.Minute)
 	execute := func() error {
 		_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
-			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{
+			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{
 				Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "respond"}},
 			}}})
 		return err
@@ -780,7 +780,7 @@ func TestChatGPTPlanMissingTerminalAndCancelNeverComplete(t *testing.T) {
 			stream := &mockLocalAppTextTurnStream{ctx: ctx}
 			done := make(chan error, 1)
 			go func() {
-				done <- fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "write"}}}, stream)
+				done <- fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "write"}}}}, stream)
 			}()
 			select {
 			case <-started:
@@ -811,7 +811,7 @@ func TestChatGPTPlanMissingTerminalAndCancelNeverComplete(t *testing.T) {
 	}
 }
 
-func TestChatGPTPlanCandidateRejectsCarrierOnlyAndSampling(t *testing.T) {
+func TestChatGPTPlanTextExecuteRejectsCarrierOnlyAndSampling(t *testing.T) {
 	var requests atomic.Int32
 	var fixture *chatGPTPlanAppTestFixture
 	carrierOnly := atomic.Bool{}
@@ -825,17 +825,38 @@ func TestChatGPTPlanCandidateRejectsCarrierOnlyAndSampling(t *testing.T) {
 		writeChatGPTPlanMetadata(w)
 		writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 	})
-	ctx := decision(accountservice.LocalAppOperationTextCandidateGenerate, localappop.AppOperationIDTextCandidateGenerate)
+	ctx := decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute)
 	messages := []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Draft candidate text"}}
-	response, err := fixture.service.GenerateLocalAppTextCandidate(ctx, &runtimev1.GenerateLocalAppTextCandidateRequest{Messages: messages})
-	if err != nil || response.GetText() != "Candidate text." || strings.TrimSpace(response.GetTraceId()) == "" {
-		t.Fatalf("candidate = %v err=%v", response, err)
+	response, err := fixture.service.ExecuteLocalAppScenario(ctx, &runtimev1.ExecuteLocalAppScenarioRequest{
+		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{
+			TextGenerate: &runtimev1.LocalAppTextTurnSpec{Messages: messages},
+		},
+	})
+	if err != nil || len(response.GetTextGenerate().GetItems()) == 0 || strings.TrimSpace(response.GetTraceId()) == "" {
+		t.Fatalf("text execute = %v err=%v", response, err)
 	}
-	if _, err := fixture.service.GenerateLocalAppTextCandidate(ctx, &runtimev1.GenerateLocalAppTextCandidateRequest{Messages: messages, Temperature: proto.Float32(0)}); err == nil || requests.Load() != 1 {
+	foundText := false
+	for _, item := range response.GetTextGenerate().GetItems() {
+		if item.GetText().GetText() == "Candidate text." {
+			foundText = true
+		}
+	}
+	if !foundText {
+		t.Fatalf("text execute missing expected text = %v", response)
+	}
+	if _, err := fixture.service.ExecuteLocalAppScenario(ctx, &runtimev1.ExecuteLocalAppScenarioRequest{
+		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{
+			TextGenerate: &runtimev1.LocalAppTextTurnSpec{Messages: messages, Temperature: proto.Float32(0)},
+		},
+	}); err == nil || requests.Load() != 1 {
 		t.Fatalf("sampling request = %v requests=%d", err, requests.Load())
 	}
 	carrierOnly.Store(true)
-	_, err = fixture.service.GenerateLocalAppTextCandidate(ctx, &runtimev1.GenerateLocalAppTextCandidateRequest{Messages: messages})
+	_, err = fixture.service.ExecuteLocalAppScenario(ctx, &runtimev1.ExecuteLocalAppScenarioRequest{
+		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{
+			TextGenerate: &runtimev1.LocalAppTextTurnSpec{Messages: messages},
+		},
+	})
 	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE || status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("carrier-only output = %v", err)
 	}

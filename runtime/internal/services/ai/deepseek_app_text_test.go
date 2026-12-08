@@ -45,7 +45,7 @@ func TestDeepseekAppPositionedSystemMessagesReachTheSameSyncAndStreamDriver(t *t
 			_, _ = fmt.Fprint(w, `{"choices":[{"index":0,"message":{"content":"The scene continues."},"finish_reason":"stop"}]}`)
 		}
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{}
+	input := &runtimev1.LocalAppTextTurnSpec{}
 	for _, message := range want {
 		input.Messages = append(input.Messages, &runtimev1.LocalAppTextCandidateMessage{Role: message["role"].(string), Text: message["content"].(string)})
 	}
@@ -54,7 +54,7 @@ func TestDeepseekAppPositionedSystemMessagesReachTheSameSyncAndStreamDriver(t *t
 		t.Fatalf("sync %v: %v", result, err)
 	}
 	stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-	if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+	if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 		t.Fatal(err)
 	}
 	if len(stream.events) == 0 || stream.events[len(stream.events)-1].GetCompleted() == nil || calls.Load() != 2 {
@@ -115,7 +115,7 @@ func TestDeepseekAppInitiationReachesSyncAndStreamWithoutUserPadding(t *testing.
 					}
 				}
 			})
-			input := &runtimev1.StreamLocalAppTextTurnRequest{}
+			input := &runtimev1.LocalAppTextTurnSpec{}
 			for _, role := range roles {
 				input.Messages = append(input.Messages, &runtimev1.LocalAppTextCandidateMessage{Role: role, Text: "实际角色上下文"})
 			}
@@ -124,7 +124,7 @@ func TestDeepseekAppInitiationReachesSyncAndStreamWithoutUserPadding(t *testing.
 				t.Fatalf("sync: %v %v", result, err)
 			}
 			stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-			if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+			if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil {
 				t.Fatal(err)
 			}
 			if len(stream.events) == 0 || stream.events[len(stream.events)-1].GetCompleted() == nil || calls.Load() != 2 {
@@ -164,7 +164,7 @@ func TestDeepseekAppNativeToolsRoundTripThroughCommittedCloudConfig(t *testing.T
 			t.Errorf("write provider response: %v", err)
 		}
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Research both sources."}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL, ToolChoiceName: "lookup"}
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Research both sources."}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL, ToolChoiceName: "lookup"}
 	execute := func() (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 		return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 	}
@@ -211,11 +211,11 @@ func TestDeepseekAppStreamRequiresProviderDoneBeforeCompleted(t *testing.T) {
 			}
 		}
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
 	for _, missing := range []bool{false, true} {
 		omitDone.Store(missing)
 		stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-		err := fixture.service.StreamLocalAppTextTurn(input, stream)
+		err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream)
 		complete, failed, tools := 0, 0, 0
 		for _, event := range stream.events {
 			if event.GetCompleted() != nil {

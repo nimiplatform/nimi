@@ -1,11 +1,11 @@
 package ai
 
 import (
-	"net/url"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
@@ -24,7 +24,7 @@ func localAppTextInputInvalid() error {
 // localAppTextGenerateSpec is the shared single-step input boundary. It has no
 // route, credential or cross-request execution state.
 // @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
-func localAppTextGenerateSpec(req *runtimev1.StreamLocalAppTextTurnRequest) (*runtimev1.TextGenerateScenarioSpec, error) {
+func localAppTextGenerateSpec(req *runtimev1.LocalAppTextTurnSpec) (*runtimev1.TextGenerateScenarioSpec, error) {
 	if req == nil || len(req.GetMessages()) == 0 || len(req.GetMessages()) > maxLocalAppTextMessages ||
 		len(req.GetTools()) > maxLocalAppTextTools || proto.Size(req) > maxLocalAppTextRequestBytes {
 		return nil, localAppTextInputInvalid()
@@ -172,8 +172,7 @@ func validateLocalAppTextParts(parts []*runtimev1.ChatContentPart) error {
 			if image == nil || image.GetDetail() != "" || image.GetUrl() != strings.TrimSpace(image.GetUrl()) {
 				return localAppTextInputInvalid()
 			}
-			parsed, err := url.Parse(image.GetUrl())
-			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil {
+			if _, _, err := mediacustody.ValidateRemoteHTTPSURL(image.GetUrl(), mediacustody.MediaKindImage); err != nil {
 				return localAppTextInputInvalid()
 			}
 			hasContent = true
@@ -241,8 +240,40 @@ func validateLocalAppTextToolCall(call *runtimev1.ToolCall, tools map[string]*ru
 	return nil
 }
 
+func localAppTextCandidateFinishReason(reason runtimev1.FinishReason) bool {
+	switch reason {
+	case runtimev1.FinishReason_FINISH_REASON_STOP,
+		runtimev1.FinishReason_FINISH_REASON_LENGTH,
+		runtimev1.FinishReason_FINISH_REASON_CONTENT_FILTER:
+		return true
+	default:
+		return false
+	}
+}
+
 func localAppTextFinishReason(reason runtimev1.FinishReason) bool {
 	return localAppTextCandidateFinishReason(reason) || reason == runtimev1.FinishReason_FINISH_REASON_TOOL_CALL
+}
+
+func localAppOptionalFloat32(value *float32) *float32 {
+	if value == nil {
+		return nil
+	}
+	return proto.Float32(*value)
+}
+
+func localAppOptionalInt32(value *int32) *int32 {
+	if value == nil {
+		return nil
+	}
+	return proto.Int32(*value)
+}
+
+func localAppOptionalInt64(value *int64) *int64 {
+	if value == nil {
+		return nil
+	}
+	return proto.Int64(*value)
 }
 
 func localAppTextOutputToolInvalid() error {

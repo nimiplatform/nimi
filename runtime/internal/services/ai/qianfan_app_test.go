@@ -72,7 +72,7 @@ func TestQianfanProtectedTextToolsAndJSON(t *testing.T) {
 				_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 			})
 			schema, _ := structpb.NewStruct(map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []any{"city"}, "additionalProperties": false})
-			req := &runtimev1.StreamLocalAppTextTurnRequest{MaxTokens: proto.Int32(4096), Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "system", Text: "Keep source order."}, {Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Use lookup."}}}}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL, ToolChoiceName: "lookup"}
+			req := &runtimev1.LocalAppTextTurnSpec{MaxTokens: proto.Int32(4096), Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "system", Text: "Keep source order."}, {Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Use lookup."}}}}}, Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL, ToolChoiceName: "lookup"}
 			step := func() []*runtimev1.TextOutputItem {
 				t.Helper()
 				if !stream {
@@ -83,7 +83,7 @@ func TestQianfanProtectedTextToolsAndJSON(t *testing.T) {
 					return out.GetTextGenerate().GetItems()
 				}
 				events := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-				if err := f.service.StreamLocalAppTextTurn(req, events); err != nil {
+				if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: req}, events); err != nil {
 					t.Fatal(err)
 				}
 				var items []*runtimev1.TextOutputItem

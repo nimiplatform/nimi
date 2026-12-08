@@ -30,7 +30,7 @@ func TestLocalAppTextInitiationPreservesContextWithoutUser(t *testing.T) {
 		{{Role: "assistant", Text: "  我在邮局等你。\n"}},
 		{{Role: "system", Text: "Character rules"}, {Role: "assistant", Text: "Opening scene"}},
 	} {
-		spec, err := localAppTextGenerateSpec(&runtimev1.StreamLocalAppTextTurnRequest{Messages: messages})
+		spec, err := localAppTextGenerateSpec(&runtimev1.LocalAppTextTurnSpec{Messages: messages})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -50,7 +50,7 @@ func TestLocalAppTextInitiationPreservesContextWithoutUser(t *testing.T) {
 	}
 	opaque := &runtimev1.LocalAppTextCandidateMessage{Role: "assistant", TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{Item: &runtimev1.TextOutputItem_ReasoningContinuity{ReasoningContinuity: &runtimev1.ReasoningContinuityCarrier{Kind: "test.encrypted", Version: 1, Payload: []byte{1}}}}}}}}
 	for _, messages := range [][]*runtimev1.LocalAppTextCandidateMessage{nil, {{Role: "system", Text: "   "}}, {opaque}} {
-		if _, err := localAppTextGenerateSpec(&runtimev1.StreamLocalAppTextTurnRequest{Messages: messages}); err == nil {
+		if _, err := localAppTextGenerateSpec(&runtimev1.LocalAppTextTurnSpec{Messages: messages}); err == nil {
 			t.Fatal("empty primary context was admitted")
 		}
 	}
@@ -69,7 +69,7 @@ func localAppImageParts() []*runtimev1.ChatContentPart {
 }
 
 func TestLocalAppTextBehaviorPreservesImagePartsAndRejectsOtherInputPlanes(t *testing.T) {
-	request := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: localAppImageParts()}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}}
+	request := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: localAppImageParts()}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}}
 	spec, err := localAppTextGenerateSpec(request)
 	if err != nil || len(spec.GetInput()) != 1 || spec.GetInput()[0].GetContent() != "" || len(spec.GetInput()[0].GetParts()) != 3 {
 		t.Fatalf("image input not preserved: %v %v", spec, err)
@@ -82,6 +82,9 @@ func TestLocalAppTextBehaviorPreservesImagePartsAndRejectsOtherInputPlanes(t *te
 	for name, mutate := range map[string]func(*runtimev1.LocalAppTextCandidateMessage){
 		"dual text":       func(m *runtimev1.LocalAppTextCandidateMessage) { m.Text = "duplicate" },
 		"assistant image": func(m *runtimev1.LocalAppTextCandidateMessage) { m.Role = "assistant" },
+		"plaintext http": func(m *runtimev1.LocalAppTextCandidateMessage) {
+			m.Parts[1].GetImageUrl().Url = "http://example.com/first.png"
+		},
 		"inline image": func(m *runtimev1.LocalAppTextCandidateMessage) {
 			m.Parts[1].GetImageUrl().Url = "data:image/png;base64,AAAA"
 		},
@@ -96,22 +99,17 @@ func TestLocalAppTextBehaviorPreservesImagePartsAndRejectsOtherInputPlanes(t *te
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			changed := proto.Clone(request).(*runtimev1.StreamLocalAppTextTurnRequest)
+			changed := proto.Clone(request).(*runtimev1.LocalAppTextTurnSpec)
 			mutate(changed.Messages[0])
 			_, err := localAppTextGenerateSpec(changed)
 			assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		})
 	}
-	candidate := validLocalAppTextCandidateRequest()
-	candidate.Messages[0].Parts = localAppImageParts()
-	if _, _, err := validateLocalAppTextCandidateRequest(candidate); err == nil {
-		t.Fatal("candidate admitted image parts")
-	}
 }
 
 func TestLocalAppTextBehaviorAcceptsOrderedToolTranscript(t *testing.T) {
 	value, _ := structpb.NewValue(map[string]any{"sources": []any{"result"}})
-	request := &runtimev1.StreamLocalAppTextTurnRequest{
+	request := &runtimev1.LocalAppTextTurnSpec{
 		Messages: []*runtimev1.LocalAppTextCandidateMessage{
 			{Role: "system", Text: "Return a sourced answer."},
 			{Role: "user", Text: "Research runtime tools."},
@@ -146,29 +144,29 @@ func TestLocalAppTextBehaviorAcceptsOrderedToolTranscript(t *testing.T) {
 }
 
 func TestLocalAppTextBehaviorRejectsPrivilegedOrInvalidValues(t *testing.T) {
-	base := &runtimev1.StreamLocalAppTextTurnRequest{
+	base := &runtimev1.LocalAppTextTurnSpec{
 		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "lookup"}},
 		Tools:    []*runtimev1.ToolSpec{localAppLookupTool(t)},
 	}
-	for name, mutate := range map[string]func(*runtimev1.StreamLocalAppTextTurnRequest){
-		"provider tool": func(r *runtimev1.StreamLocalAppTextTurnRequest) {
+	for name, mutate := range map[string]func(*runtimev1.LocalAppTextTurnSpec){
+		"provider tool": func(r *runtimev1.LocalAppTextTurnSpec) {
 			r.Tools[0].Kind = runtimev1.ToolSpecKind_TOOL_SPEC_KIND_PROVIDER
 		},
-		"provider metadata": func(r *runtimev1.StreamLocalAppTextTurnRequest) { r.Tools[0].ProviderMetadata = &structpb.Struct{} },
-		"too much input": func(r *runtimev1.StreamLocalAppTextTurnRequest) {
+		"provider metadata": func(r *runtimev1.LocalAppTextTurnSpec) { r.Tools[0].ProviderMetadata = &structpb.Struct{} },
+		"too much input": func(r *runtimev1.LocalAppTextTurnSpec) {
 			r.Messages[0].Text = strings.Repeat("x", maxLocalAppTextRequestBytes+1)
 		},
-		"too many messages": func(r *runtimev1.StreamLocalAppTextTurnRequest) {
+		"too many messages": func(r *runtimev1.LocalAppTextTurnSpec) {
 			for len(r.Messages) <= maxLocalAppTextMessages {
 				r.Messages = append(r.Messages, r.Messages[0])
 			}
 		},
-		"mixed transcript": func(r *runtimev1.StreamLocalAppTextTurnRequest) {
+		"mixed transcript": func(r *runtimev1.LocalAppTextTurnSpec) {
 			r.Messages[0].TurnItems = []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{Item: &runtimev1.TextOutputItem_Text{Text: &runtimev1.TextOutputText{Text: "other"}}}}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			request := proto.Clone(base).(*runtimev1.StreamLocalAppTextTurnRequest)
+			request := proto.Clone(base).(*runtimev1.LocalAppTextTurnSpec)
 			mutate(request)
 			_, err := localAppTextGenerateSpec(request)
 			assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
@@ -176,21 +174,15 @@ func TestLocalAppTextBehaviorRejectsPrivilegedOrInvalidValues(t *testing.T) {
 	}
 }
 
-func TestLocalAppTextBehaviorPreservesResponseSchemaAndNarrowCandidate(t *testing.T) {
+func TestLocalAppTextBehaviorPreservesResponseSchema(t *testing.T) {
 	schema, _ := structpb.NewStruct(map[string]any{"type": "object"})
-	request := &runtimev1.StreamLocalAppTextTurnRequest{
+	request := &runtimev1.LocalAppTextTurnSpec{
 		Messages:       []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Return JSON."}},
 		ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA, JsonSchema: schema, Strict: true},
 	}
 	spec, err := localAppTextGenerateSpec(request)
 	if err != nil || !proto.Equal(spec.GetResponseFormat(), request.GetResponseFormat()) {
 		t.Fatalf("schema: %v %v", spec, err)
-	}
-	candidate := validLocalAppTextCandidateRequest()
-	candidate.Messages[0].TurnItems = []*runtimev1.TextTurnItem{{}}
-	_, _, err = validateLocalAppTextCandidateRequest(candidate)
-	if err == nil {
-		t.Fatal("narrow candidate admitted ordered items")
 	}
 }
 
@@ -262,7 +254,7 @@ func TestExecuteLocalAppTextScenarioUsesAppAIConfig(t *testing.T) {
 	}
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedTextExecutionForTest(t, "config-app", "app.gguf")})
 	svc.SetLocalTextExecutionHost(&localTextHostStub{result: localexecution.TextResult{Text: "owner selected text", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}})
-	response, err := svc.ExecuteLocalAppScenario(localAppScenarioExecuteContext(), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Generate text."}}}}})
+	response, err := svc.ExecuteLocalAppScenario(localAppScenarioExecuteContext(), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Generate text."}}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

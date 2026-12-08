@@ -92,15 +92,13 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 		appAIConfig("nimi.realm-persona-studio", localAppAIConfigIntent("text.generate"))); err != nil {
 		t.Fatal(err)
 	}
-	// Named record carries audio.transcribe.
+	// Named slot "voice" carries audio.transcribe.
 	namedConfig := appAIConfig("nimi.realm-persona-studio", localAppAIConfigIntent(capabilitydriver.AudioTranscribeContract))
-	created, committed, err := records.EditRecord(context.Background(), "account-1", "0", namedConfig, &runtimev1.AppAIConfigRecordEdit{
-		Change: &runtimev1.AppAIConfigRecordEdit_CreateName{CreateName: "Voice Config"},
-	})
+	created, committed, err := records.OverwriteSlot(context.Background(), "account-1", "voice", "0", namedConfig)
 	if err != nil || !committed {
-		t.Fatalf("EditRecord: committed=%v err=%v", committed, err)
+		t.Fatalf("OverwriteSlot: committed=%v err=%v", committed, err)
 	}
-	namedRef := created.Record.ConfigRef
+	namedSlot := created.Record.GetSlotId()
 
 	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 	uploadCtx := localAppScenarioJobContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
@@ -120,33 +118,33 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 		},
 	}
 
-	// 1. Omitting config_ref hits Default ("main"), which lacks audio.transcribe.
+	// 1. Omitting selection hits "main", which lacks audio.transcribe.
 	if _, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec}); err == nil {
-		t.Fatal("expected failure when Default config lacks audio.transcribe")
+		t.Fatal("expected failure when main slot lacks audio.transcribe")
 	} else {
 		assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 
-	// 2. Malformed config_ref is rejected before dispatch.
-	if _, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, ConfigRef: "../bad"}); err == nil {
-		t.Fatal("expected invalid argument for malformed config_ref")
+	// 2. Malformed slot_id is rejected before dispatch.
+	if _, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, Selection: &runtimev1.AppAIConfigSelection{SlotId: "../bad"}}); err == nil {
+		t.Fatal("expected invalid argument for malformed slot_id")
 	} else {
 		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 
-	// 3. Nonexistent named config_ref fails closed with AI_CONFIG_NOT_FOUND.
-	if _, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, ConfigRef: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}); err == nil {
-		t.Fatal("expected not found for nonexistent config_ref")
+	// 3. Nonexistent named slot_id fails closed with AI_CONFIG_NOT_FOUND.
+	if _, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, Selection: &runtimev1.AppAIConfigSelection{SlotId: "missing-slot"}}); err == nil {
+		t.Fatal("expected not found for nonexistent slot_id")
 	} else {
 		assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND)
 	}
 
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
-		Spec: baseSpec, ConfigRef: namedRef, ClientSubmissionId: "speech-action",
+		Spec: baseSpec, Selection: &runtimev1.AppAIConfigSelection{SlotId: namedSlot}, ClientSubmissionId: "speech-action",
 	}
 	resp, err := svc.SubmitLocalAppScenarioJob(ctx, request)
 	if err != nil {
-		t.Fatalf("SubmitLocalAppScenarioJob with named config_ref failed: %v", err)
+		t.Fatalf("SubmitLocalAppScenarioJob with named slot_id failed: %v", err)
 	}
 	if resp.GetJob().GetJobId() == "" {
 		t.Fatalf("expected non-empty job id, got %+v", resp)
@@ -161,39 +159,21 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND)
 
 	_, err = svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
-		Spec: baseSpec, ConfigRef: "main", ClientSubmissionId: request.GetClientSubmissionId(),
+		Spec: baseSpec, Selection: &runtimev1.AppAIConfigSelection{SlotId: "main"}, ClientSubmissionId: request.GetClientSubmissionId(),
 	})
 	assertLocalAppTextCandidateError(t, err, codes.AlreadyExists, runtimev1.ReasonCode_AI_MEDIA_IDEMPOTENCY_CONFLICT)
 
-	if _, committed, err := records.EditRecord(context.Background(), "account-1", created.Revision(),
-		appAIConfig("nimi.realm-persona-studio"), &runtimev1.AppAIConfigRecordEdit{
-			ConfigRef: namedRef, Change: &runtimev1.AppAIConfigRecordEdit_DeleteRecord{DeleteRecord: true},
-		}); err != nil || !committed {
-		t.Fatalf("delete named record: committed=%v err=%v", committed, err)
+	if _, committed, err := records.DeleteSlot(context.Background(), "account-1", appAIConfig("nimi.realm-persona-studio").GetOwner(), namedSlot, created.Revision()); err != nil || !committed {
+		t.Fatalf("delete named slot: committed=%v err=%v", committed, err)
 	}
 	replayed, err := svc.SubmitLocalAppScenarioJob(ctx, request)
 	if err != nil || replayed.GetJob().GetJobId() != resp.GetJob().GetJobId() {
-		t.Fatalf("same action after record deletion = (%v, %v)", replayed, err)
+		t.Fatalf("same action after slot deletion = (%v, %v)", replayed, err)
 	}
-	_, err = svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, ConfigRef: namedRef})
+	_, err = svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, Selection: &runtimev1.AppAIConfigSelection{SlotId: namedSlot}})
 	assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND)
 
-	owner := appAIConfig("nimi.realm-persona-studio")
-	newDefault, committed, err := records.EditRecord(context.Background(), "account-1", "0", namedConfig, &runtimev1.AppAIConfigRecordEdit{
-		Change: &runtimev1.AppAIConfigRecordEdit_CreateName{CreateName: "New default"},
-	})
-	if err != nil || !committed {
-		t.Fatalf("create replacement record: committed=%v err=%v", committed, err)
-	}
-	if _, committed, err := records.EditRecord(context.Background(), "account-1", newDefault.Revision(), owner, &runtimev1.AppAIConfigRecordEdit{
-		ConfigRef: newDefault.Record.GetConfigRef(), Change: &runtimev1.AppAIConfigRecordEdit_MakeDefault{MakeDefault: true},
-	}); err != nil || !committed {
-		t.Fatalf("change default record: committed=%v err=%v", committed, err)
-	}
-	omitted, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec})
-	if err != nil || omitted.GetJob().GetJobId() == "" {
-		t.Fatalf("current default on omission = (%v, %v)", omitted, err)
-	}
-	_, err = svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, ConfigRef: "main"})
+	// Explicit selection of "main" still fails closed because main lacks audio.transcribe.
+	_, err = svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: baseSpec, Selection: &runtimev1.AppAIConfigSelection{SlotId: "main"}})
 	assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 }

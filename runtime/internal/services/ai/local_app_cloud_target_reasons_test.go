@@ -51,7 +51,7 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 	runText := func() error {
 		_, err := fixture.service.ExecuteLocalAppScenario(
 			decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
-			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{
+			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.LocalAppTextTurnSpec{
 				Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "hello"}},
 			}}},
 		)

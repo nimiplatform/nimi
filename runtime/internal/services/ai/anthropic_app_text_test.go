@@ -65,7 +65,7 @@ func TestAnthropicAppTextRoundTripUsesProductionHooksAndOrderedResults(t *testin
 		}
 		_, _ = fmt.Fprint(w, `{"content":[{"type":"text","text":"Both lookups completed."}],"stop_reason":"end_turn","usage":{"input_tokens":8,"output_tokens":5}}`)
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use both lookups"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO}
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use both lookups"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO}
 	execute := func() (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
 		return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 	}
@@ -124,11 +124,11 @@ func TestAnthropicAppStreamPublishesCompleteToolsAndRejectsMissingTerminal(t *te
 			_, _ = fmt.Fprint(w, "data: {\"type\":\"message_stop\"}\n\n")
 		}
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
+	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED}
 	for _, missing := range []bool{false, true} {
 		omitStop.Store(missing)
 		stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
-		err := fixture.service.StreamLocalAppTextTurn(input, stream)
+		err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream)
 		completed, failed, ready := 0, 0, 0
 		for _, event := range stream.events {
 			if event.GetCompleted() != nil {
@@ -166,7 +166,7 @@ func TestAnthropicAppStructuredOutputUsesTheNativeSchemaAndRejectsUnsupportedCon
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprint(w, `{"content":[{"type":"text","text":"{\"query\":\"ok\"}"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":3}}`)
 	})
-	input := &runtimev1.StreamLocalAppTextTurnRequest{
+	input := &runtimev1.LocalAppTextTurnSpec{
 		Messages:       []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Return structured data"}},
 		ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA, JsonSchema: localAppLookupTool(t).InputSchema, Strict: true},
 	}
@@ -200,7 +200,9 @@ func TestAnthropicAppCancellationClosesProviderTransportWithoutCompletingTools(t
 	finished := make(chan error, 1)
 	go func() {
 		finished <- fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{
-			Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
+			Spec: &runtimev1.LocalAppTextTurnSpec{
+				Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
+			},
 		}, stream)
 	}()
 	select {
