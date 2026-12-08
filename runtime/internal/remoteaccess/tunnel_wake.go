@@ -841,15 +841,13 @@ func (s *Service) attachPeerTunnelChannel(peer *Peer, channel *webrtc.DataChanne
 }
 
 func (s *Service) localAppTunnelDecisionLive(decision accountservice.LocalAppCallerDecision) bool {
-	if s == nil || s.ctx.Err() != nil {
+	if s == nil || s.ctx.Err() != nil || decision.SessionInvalidated == nil {
 		return false
 	}
-	if decision.SessionInvalidated != nil {
-		select {
-		case <-decision.SessionInvalidated:
-			return false
-		default:
-		}
+	select {
+	case <-decision.SessionInvalidated:
+		return false
+	default:
 	}
 	if !decision.ExpiresAt.IsZero() && !time.Now().Before(decision.ExpiresAt) {
 		return false
@@ -880,12 +878,7 @@ func (s *Service) ServeLocalAppTunnel(stream runtimev1.RuntimeRemoteAccessServic
 
 	hostCtx, cancelHost := context.WithCancel(ctx)
 	defer cancelHost()
-	if !decision.ExpiresAt.IsZero() {
-		var cancelExpiry context.CancelFunc
-		hostCtx, cancelExpiry = context.WithDeadline(hostCtx, decision.ExpiresAt)
-		defer cancelExpiry()
-	}
-	// Immediately cancel handshake and active stream if the Local App session or Runtime is invalidated.
+	// The session owner signals expiry at the current deadline, including any verified renewal.
 	go func() {
 		select {
 		case <-hostCtx.Done():

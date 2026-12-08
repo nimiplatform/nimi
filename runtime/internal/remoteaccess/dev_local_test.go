@@ -700,6 +700,7 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 		AppID:                electronReg.AppID,
 		RegisteredAppSubject: electronReg.RegisteredAppSubject,
 		Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
+		SessionInvalidated:   t.Context().Done(),
 	}))
 	defer cancelHost()
 	hostStream := &mockServeLocalAppTunnelStream{
@@ -871,6 +872,7 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 		AppID:                electronRegV2.AppID,
 		RegisteredAppSubject: electronRegV2.RegisteredAppSubject,
 		Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
+		SessionInvalidated:   t.Context().Done(),
 	}))
 	defer cancelHostV2()
 	hostV2Stream := &mockServeLocalAppTunnelStream{

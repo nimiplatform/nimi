@@ -441,6 +441,7 @@ func TestRemoteWakeLifecycleAndHomeOnlySelectors(t *testing.T) {
 		AppID:                localReg.AppID,
 		RegisteredAppSubject: localReg.RegisteredAppSubject,
 		Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
+		SessionInvalidated:   t.Context().Done(),
 	}))
 	defer cancelHost()
 	hostStream := &mockServeLocalAppTunnelStream{
@@ -817,6 +818,7 @@ func TestServeLocalAppTunnelInvalidationRaceAndSendMuTeardown(t *testing.T) {
 			RegisteredAppSubject: localReg.RegisteredAppSubject,
 			Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
 			ExpiresAt:            time.Now().Add(-time.Second),
+			SessionInvalidated:   t.Context().Done(),
 		}),
 		recv: make(chan *runtimev1.ServeLocalAppTunnelRequest),
 		sent: make(chan *runtimev1.ServeLocalAppTunnelResponse, 1),
@@ -860,6 +862,7 @@ func TestServeLocalAppTunnelInvalidationRaceAndSendMuTeardown(t *testing.T) {
 
 	// 4. Teardown acquires host.sendMu so ServeLocalAppTunnel cannot return while handlePeerFrame is inside Send.
 	invTeardown := make(chan struct{})
+	initialExpiry := time.Now().Add(600 * time.Millisecond)
 	blockStream := &blockingSendTunnelStream{
 		mockServeLocalAppTunnelStream: mockServeLocalAppTunnelStream{
 			ctx: accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
@@ -869,7 +872,7 @@ func TestServeLocalAppTunnelInvalidationRaceAndSendMuTeardown(t *testing.T) {
 				RegisteredAppSubject: localReg.RegisteredAppSubject,
 				Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
 				SessionInvalidated:   invTeardown,
-				ExpiresAt:            time.Now().Add(time.Minute),
+				ExpiresAt:            initialExpiry,
 			}),
 			recv: make(chan *runtimev1.ServeLocalAppTunnelRequest, 2),
 			sent: make(chan *runtimev1.ServeLocalAppTunnelResponse, 4),
@@ -902,6 +905,12 @@ func TestServeLocalAppTunnelInvalidationRaceAndSendMuTeardown(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("host was not registered in tunnelManager")
 		}
+	}
+	// The session owner keeps its invalidation channel open across a valid renewal.
+	select {
+	case err := <-serveDone:
+		t.Fatalf("live tunnel ended at its original session expiry: %v", err)
+	case <-time.After(time.Until(initialExpiry) + 20*time.Millisecond):
 	}
 
 	peerDC := &fakeTunnelDataChannel{state: webrtc.DataChannelStateOpen, sent: make(chan *runtimev1.RemoteTunnelFrame, 4)}
