@@ -1,14 +1,36 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { QueryStatus } from '@tanstack/react-query';
+import { useQuery, type QueryStatus } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, LoadingSkeleton, NimiText, SearchField, Toggle } from '@nimiplatform/kit/ui';
 import { Check, ChevronDown, ChevronRight, Globe2, Monitor, Radio, SearchX, ShieldCheck } from 'lucide-react';
-import { RemoteAccessConnectionState, RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
+import {
+  AppPackageSourceClass,
+  ReasonCode,
+  RemoteAccessConnectionState,
+  RemoteSourceAccessState,
+  type CommittedAppRelease,
+  type GetRemoteAccessStateResponse,
+} from '@nimiplatform/sdk/runtime/wire-types';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { InlineFeedback } from '../../ui/feedback/inline-feedback.js';
+import {
+  listLocalDevelopmentRegistrations,
+  localDevelopmentBridgeAvailable,
+  resolveLocalDevelopmentTunnelLaunchSelector,
+  type LocalDevelopmentRegistration,
+} from '../local-development/local-development-bridge.js';
 import { useHomeRemoteAccessQuery } from './home-remote-access-query.js';
+import {
+  confirmRemoteSourceWithBinding,
+  decodeInstallationLaunchSelector,
+  extractInstalledWakeCapableSelectors,
+  extractTunnelInstallationCandidates,
+  requiresTunnelInstallationBinding,
+  resolveTunnelBindingSelection,
+  type TunnelInstallationCandidate,
+} from './home-remote-tunnel-binding.js';
 
 const copy = {
   en: {
@@ -66,6 +88,21 @@ const copy = {
     connectionHint:
       'Ending a connection interrupts its live requests without revoking source access or affecting other connections. Accepted background jobs follow their existing rules, and the client may reconnect.',
     pauseHint: 'Pausing closes all connections from this source and blocks access while keeping its data.',
+    remoteWakeLabel: 'Allow remote wake',
+    remoteWakeOn: 'Remote wake on',
+    remoteWakeOff: 'Remote wake off',
+    remoteWakeHint: 'Off by default. Lets this client ask Nimi Home to launch the bound installed app on this PC when it is not running.',
+    remoteTunnelWakeNote: 'Remote wake stays off by default. You can enable it separately for this installed app after allowing access.',
+    tunnelInstallRequired: 'Install this App on this PC before approving remote tunnel access.',
+    tunnelBindingLoading: 'Checking installed copies of this app on this PC…',
+    tunnelBindingError: 'Could not read installed apps on this PC. Retry before approving remote tunnel access.',
+    tunnelBindingRetry: 'Retry',
+    tunnelBindingSingleTitle: 'Bound local installation',
+    tunnelBindingPickerTitle: 'Choose which local installation to bind',
+    tunnelBindingPickerHint: 'Select one installation on this PC before approving remote tunnel access.',
+    tunnelSourceVerified: 'Catalog install',
+    tunnelSourceImported: 'Local import',
+    tunnelSourceDeveloperMode: 'Developer Mode',
   },
   zh: {
     primaryFallbackTitle: '主设备',
@@ -122,6 +159,21 @@ const copy = {
     connectionHint:
       '断开单条连接仅中断该连接上的实时请求，不撤销来源许可，也不影响其他连接或已受理的后台任务，客户端可重新连接；如需阻止再次接入，请暂停该来源。',
     pauseHint: '暂停会断开此来源的所有连接并阻止再次接入，同时保留已有数据。',
+    remoteWakeLabel: '允许远程唤醒',
+    remoteWakeOn: '允许远程唤醒',
+    remoteWakeOff: '远程唤醒已关闭',
+    remoteWakeHint: '默认关闭。开启后，该来源可在应用未运行时请求本机 Nimi Home 启动其绑定的已安装应用。',
+    remoteTunnelWakeNote: '远程唤醒默认保持关闭；允许接入后，可按需为此安装副本单独开启。',
+    tunnelInstallRequired: '请先在这台电脑上安装此应用，再批准远程隧道访问。',
+    tunnelBindingLoading: '正在检查本机已安装的此应用副本…',
+    tunnelBindingError: '无法读取本机已安装应用，请重试后再批准远程隧道访问。',
+    tunnelBindingRetry: '重试',
+    tunnelBindingSingleTitle: '绑定的本机安装副本',
+    tunnelBindingPickerTitle: '选择要绑定的本机安装副本',
+    tunnelBindingPickerHint: '请先选择下方的一个本机安装副本，再批准远程隧道访问。',
+    tunnelSourceVerified: '目录安装',
+    tunnelSourceImported: '本地导入',
+    tunnelSourceDeveloperMode: '开发模式',
   },
 };
 
@@ -136,6 +188,7 @@ const accessLabels: Record<string, readonly [string, string]> = {
   'integration.consume': ['Use permitted integration operations', '调用已获准的集成操作'],
   'integration.provide': ['Provide application functions', '提供应用功能'],
   'integration.manage': ['Manage application integrations', '管理应用集成'],
+  'remote.tunnel': ['Remote app tunnel & wake', '远程应用隧道与唤醒'],
 };
 
 const SOURCE_AVATAR_TONES = [
@@ -174,6 +227,8 @@ function formatOriginHost(origin: string) {
 // @nimi-authority: rule.nimi.runtime.remote-access.source-admission
 // @nimi-authority: rule.nimi.runtime.remote-access.connection-management
 export function HomeRemoteAccess({
+  account,
+  realm,
   primaryBindingId,
   primaryDisplayName = '',
   hasOtherBinding = false,
@@ -206,6 +261,7 @@ export function HomeRemoteAccess({
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'error'; message: string; technicalDetail?: string } | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'connected' | 'paused'>('all');
+  const [selectedTunnelSelectors, setSelectedTunnelSelectors] = useState<Record<string, string>>({});
   const submitting = useRef(false);
   const mounted = useRef(true);
 
@@ -246,6 +302,40 @@ export function HomeRemoteAccess({
         )
         .sort((a, b) => sourcePriority(b) - sourcePriority(a))
     : [];
+
+  const hasPendingTunnelSource = sources.some(
+    (source) => isPendingSource(source) && requiresTunnelInstallationBinding(source),
+  );
+  const hasManagedBoundTunnelSource = sources.some(
+    (source) => !isPendingSource(source) && Boolean(source.boundWakeLaunchSelector && source.boundWakeLaunchSelector.length > 0),
+  );
+  const tunnelInstallationsQuery = useQuery({
+    queryKey: ['home-remote-tunnel-installations', realm, account],
+    enabled: sameBinding && (hasPendingTunnelSource || hasManagedBoundTunnelSource),
+    retry: false,
+    queryFn: async (): Promise<{
+      readonly releases: readonly CommittedAppRelease[];
+      readonly localDevRegistrations: readonly LocalDevelopmentRegistration[];
+    }> => {
+      const apps = typeof sdk.machineProduct === 'function' ? sdk.machineProduct()?.apps : undefined;
+      if (!apps || typeof apps.listCommittedAppReleases !== 'function') {
+        throw new Error('Committed App releases unavailable');
+      }
+      const [response, localDevRegistrations] = await Promise.all([
+        apps.listCommittedAppReleases({}),
+        localDevelopmentBridgeAvailable()
+          ? listLocalDevelopmentRegistrations().catch(() => [] as LocalDevelopmentRegistration[])
+          : Promise.resolve([] as LocalDevelopmentRegistration[]),
+      ]);
+      if (response.reasonCode !== ReasonCode.ACTION_EXECUTED) {
+        throw new Error(`Committed App releases unavailable: ${String(response.reasonCode)}`);
+      }
+      return {
+        releases: response.releases,
+        localDevRegistrations,
+      };
+    },
+  });
 
   const api = sdk.accountProduct().remoteAccess;
   async function action(work: () => Promise<{ state?: GetRemoteAccessStateResponse; auditDiagnostic?: unknown }>, successMessage?: string) {
@@ -621,8 +711,26 @@ export function HomeRemoteAccess({
                 locale={i18n.language}
                 c={c}
                 disabled={busy || query.isError || !primaryStateKnown}
-                onAllow={() =>
-                  void action(() => api.confirmRemoteSource({ pendingRequestId: source.pendingRequestId, expectedBindingId: primaryBindingId }))
+                committedReleases={tunnelInstallationsQuery.data?.releases ?? []}
+                localDevRegistrations={tunnelInstallationsQuery.data?.localDevRegistrations ?? []}
+                releasesLoading={tunnelInstallationsQuery.isPending}
+                releasesError={tunnelInstallationsQuery.isError}
+                onRetryReleases={() => void tunnelInstallationsQuery.refetch()}
+                selectedTunnelSelector={selectedTunnelSelectors[source.clientId]}
+                onSelectTunnelSelector={(launchSelector) =>
+                  setSelectedTunnelSelectors((prev) => ({ ...prev, [source.clientId]: launchSelector }))
+                }
+                onAllow={(boundWakeLaunchSelector) =>
+                  void action(async () => {
+                    const resolvedSelector = boundWakeLaunchSelector?.startsWith('dev-project-')
+                      ? await resolveLocalDevelopmentTunnelLaunchSelector(boundWakeLaunchSelector)
+                      : boundWakeLaunchSelector;
+                    return confirmRemoteSourceWithBinding(api, {
+                      pendingRequestId: source.pendingRequestId,
+                      expectedBindingId: primaryBindingId,
+                      ...(resolvedSelector ? { boundWakeLaunchSelector: resolvedSelector } : {}),
+                    });
+                  })
                 }
                 onReject={() =>
                   void action(() => api.rejectRemoteSource({ pendingRequestId: source.pendingRequestId, expectedBindingId: primaryBindingId }))
@@ -632,9 +740,16 @@ export function HomeRemoteAccess({
           </div>
         ) : null}
 
-        {visibleManaged.length > 0 ? (
+        {visibleManaged.length > 0 ? (() => {
+          const installedWakeSelectors = extractInstalledWakeCapableSelectors(
+            tunnelInstallationsQuery.data?.releases ?? [],
+          );
+          return (
           <div className="desktop-recessed-well divide-y divide-[var(--nimi-border-subtle)] overflow-hidden">
-            {visibleManaged.map((source) => (
+            {visibleManaged.map((source) => {
+              const boundWakeSelectorText = decodeInstallationLaunchSelector(source.boundWakeLaunchSelector);
+              const wakeSupported = Boolean(boundWakeSelectorText && installedWakeSelectors.has(boundWakeSelectorText));
+              return (
               <ManagedSourceRow
                 key={source.clientId}
                 source={source}
@@ -661,10 +776,24 @@ export function HomeRemoteAccess({
                 onEnd={(connectionId) =>
                   void action(() => api.disconnectRemoteConnection({ connectionId, expectedBindingId: primaryBindingId }), c.ended)
                 }
+                onToggleRemoteWake={
+                  wakeSupported && source.boundWakeLaunchSelector && source.boundWakeLaunchSelector.length > 0
+                    ? (allowRemoteWake) =>
+                        void action(() =>
+                          api.setInstalledAppRemoteWakePolicy({
+                            launchSelector: source.boundWakeLaunchSelector.slice(),
+                            allowRemoteWake,
+                            expectedBindingId: primaryBindingId,
+                          }),
+                        )
+                    : undefined
+                }
               />
-            ))}
+              );
+            })}
           </div>
-        ) : null}
+          );
+        })() : null}
 
         {hasVisibleLiveConnections ? (
           <p className="px-1 text-xs leading-relaxed text-[var(--nimi-text-muted)]">{c.connectionHint}</p>
@@ -739,11 +868,37 @@ export function HomeRemoteAccess({
   );
 }
 
+function formatTunnelCandidateSummary(
+  candidate: TunnelInstallationCandidate,
+  c: typeof copy.en,
+  includeDistinguisher: boolean,
+): string {
+  const sourceLabel = candidate.isLocalDevelopment
+    ? c.tunnelSourceDeveloperMode
+    : candidate.sourceClass === AppPackageSourceClass.VERIFIED
+      ? c.tunnelSourceVerified
+      : c.tunnelSourceImported;
+  const parts = [candidate.displayName];
+  if (candidate.version) parts.push(`v${candidate.version}`);
+  parts.push(sourceLabel);
+  if (includeDistinguisher) {
+    parts.push(candidate.releaseRef || candidate.launchSelector.slice(0, 12));
+  }
+  return parts.join(' · ');
+}
+
 function PendingSourceCard({
   source,
   locale,
   c,
   disabled,
+  committedReleases,
+  localDevRegistrations,
+  releasesLoading,
+  releasesError,
+  onRetryReleases,
+  selectedTunnelSelector,
+  onSelectTunnelSelector,
   onAllow,
   onReject,
 }: {
@@ -751,7 +906,14 @@ function PendingSourceCard({
   locale: string;
   c: typeof copy.en;
   disabled: boolean;
-  onAllow: () => void;
+  committedReleases: readonly CommittedAppRelease[];
+  localDevRegistrations: readonly LocalDevelopmentRegistration[];
+  releasesLoading: boolean;
+  releasesError: boolean;
+  onRetryReleases: () => void;
+  selectedTunnelSelector?: string;
+  onSelectTunnelSelector: (launchSelector: string) => void;
+  onAllow: (boundWakeLaunchSelector?: string) => void;
   onReject: () => void;
 }) {
   const zh = locale.startsWith('zh');
@@ -761,6 +923,28 @@ function PendingSourceCard({
     : source.appAccess.includes('runtime.consume')
       ? c.appScope
       : c.scopedAppScope;
+  const requiresTunnel = requiresTunnelInstallationBinding(source);
+  const tunnelCandidates = requiresTunnel
+    ? extractTunnelInstallationCandidates(source.appId, committedReleases, localDevRegistrations)
+    : [];
+  const tunnelBinding = resolveTunnelBindingSelection({
+    requiresTunnel,
+    loading: releasesLoading,
+    error: releasesError,
+    candidates: tunnelCandidates,
+    selectedLaunchSelector: selectedTunnelSelector,
+  });
+  const baseLabels = new Set<string>();
+  let needsDistinguisher = false;
+  for (const candidate of tunnelBinding.candidates) {
+    const key = `${candidate.displayName}\0${candidate.version}\0${candidate.sourceClass}`;
+    if (baseLabels.has(key)) {
+      needsDistinguisher = true;
+      break;
+    }
+    baseLabels.add(key);
+  }
+  const allowDisabled = disabled || !source.pendingRequestId || !tunnelBinding.canApprove;
 
   return (
     <article
@@ -804,7 +988,12 @@ function PendingSourceCard({
           <Button tone="secondary" size="sm" disabled={disabled || !source.pendingRequestId} onClick={onReject}>
             {c.reject}
           </Button>
-          <Button tone="primary" size="sm" disabled={disabled || !source.pendingRequestId} onClick={onAllow}>
+          <Button
+            tone="primary"
+            size="sm"
+            disabled={allowDisabled}
+            onClick={() => onAllow(tunnelBinding.selectedLaunchSelector)}
+          >
             {c.allow}
           </Button>
         </div>
@@ -833,9 +1022,79 @@ function PendingSourceCard({
           )
         ) : null}
 
+        {tunnelBinding.required ? (
+          <div
+            data-testid={`remote-tunnel-binding:${source.clientId}`}
+            className="space-y-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3"
+          >
+            {tunnelBinding.status === 'loading' ? (
+              <NimiText role="helper">{c.tunnelBindingLoading}</NimiText>
+            ) : tunnelBinding.status === 'error' ? (
+              <InlineAlert
+                tone="warning"
+                action={(
+                  <Button tone="secondary" size="sm" onClick={onRetryReleases}>
+                    {c.tunnelBindingRetry}
+                  </Button>
+                )}
+              >
+                {c.tunnelBindingError}
+              </InlineAlert>
+            ) : tunnelBinding.status === 'no-installations' ? (
+              <InlineAlert tone="warning" data-testid={`remote-tunnel-binding-empty:${source.clientId}`}>
+                {c.tunnelInstallRequired}
+              </InlineAlert>
+            ) : tunnelBinding.status === 'single-auto-selected' ? (
+              <div
+                data-testid={`remote-tunnel-binding-single:${source.clientId}`}
+                className="flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <span className="font-medium text-[var(--nimi-text-secondary)]">{c.tunnelBindingSingleTitle}</span>
+                <span className="font-medium text-[var(--nimi-text-primary)]">
+                  {formatTunnelCandidateSummary(tunnelBinding.candidates[0]!, c, false)}
+                </span>
+              </div>
+            ) : (
+              <fieldset
+                data-testid={`remote-tunnel-binding-picker:${source.clientId}`}
+                className="space-y-2 border-0 p-0"
+              >
+                <legend className="text-xs font-medium text-[var(--nimi-text-primary)]">
+                  {c.tunnelBindingPickerTitle}
+                </legend>
+                {tunnelBinding.status === 'choice-required' ? (
+                  <p className="text-xs text-[var(--nimi-text-muted)]">{c.tunnelBindingPickerHint}</p>
+                ) : null}
+                <div className="space-y-1.5" role="radiogroup" aria-label={c.tunnelBindingPickerTitle}>
+                  {tunnelBinding.candidates.map((candidate) => {
+                    const checked = tunnelBinding.selectedLaunchSelector === candidate.launchSelector;
+                    return (
+                      <label
+                        key={candidate.launchSelector}
+                        className="flex cursor-pointer items-center gap-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2.5 py-1.5 text-xs text-[var(--nimi-text-primary)]"
+                      >
+                        <input
+                          type="radio"
+                          name={`remote-tunnel-binding-${source.clientId}`}
+                          value={candidate.launchSelector}
+                          checked={checked}
+                          disabled={disabled}
+                          onChange={() => onSelectTunnelSelector(candidate.launchSelector)}
+                        />
+                        <span>{formatTunnelCandidateSummary(candidate, c, needsDistinguisher)}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-[var(--nimi-text-muted)]">
           <span>
             {c.once} {!source.officialManager ? c.unsupported : ''}
+            {!source.officialManager && source.appAccess.includes('remote.tunnel') ? ` ${c.remoteTunnelWakeNote}` : ''}
           </span>
           {source.capabilityContractRefs.length > 0 ? (
             <details className="group">
@@ -864,6 +1123,7 @@ function ManagedSourceRow({
   disabled,
   onPause,
   onEnd,
+  onToggleRemoteWake,
 }: {
   source: GetRemoteAccessStateResponse['sources'][number];
   connections: GetRemoteAccessStateResponse['connections'];
@@ -872,11 +1132,14 @@ function ManagedSourceRow({
   disabled: boolean;
   onPause: () => void;
   onEnd: (connectionId: string) => void;
+  onToggleRemoteWake?: (allowRemoteWake: boolean) => void;
 }) {
   const zh = locale.startsWith('zh');
   const paused = source.state === RemoteSourceAccessState.PAUSED;
   const [expanded, setExpanded] = useState(false);
   const tone = pickSourceTone(source.clientId, source.officialManager, false);
+  const hasBoundWakeSelector = Boolean(source.boundWakeLaunchSelector && source.boundWakeLaunchSelector.length > 0 && onToggleRemoteWake);
+  const remoteWakeAllowed = Boolean(source.remoteWakeAllowed);
 
   return (
     <article
@@ -951,6 +1214,29 @@ function ManagedSourceRow({
           </Button>
         </div>
       </div>
+
+      {hasBoundWakeSelector && onToggleRemoteWake ? (
+        <div
+          data-testid={`remote-source-wake:${source.clientId}`}
+          className="mt-3 ml-0 flex flex-wrap items-center justify-between gap-3 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-2.5 sm:ml-[54px]"
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-medium text-[var(--nimi-text-primary)]">{c.remoteWakeLabel}</span>
+              <span className="text-[var(--nimi-text-muted)]">
+                {remoteWakeAllowed ? c.remoteWakeOn : c.remoteWakeOff}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--nimi-text-muted)]">{c.remoteWakeHint}</p>
+          </div>
+          <Toggle
+            checked={remoteWakeAllowed}
+            disabled={disabled}
+            ariaLabel={`${c.remoteWakeLabel} · ${source.displayName}`}
+            onValueChange={onToggleRemoteWake}
+          />
+        </div>
+      ) : null}
 
       {connections.length > 0 ? (
         <div className="mt-3 ml-5 space-y-1 border-l-[1.5px] border-[var(--nimi-border-subtle)] pl-5">

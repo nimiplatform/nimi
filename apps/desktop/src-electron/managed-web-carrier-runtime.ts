@@ -1,4 +1,6 @@
+import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import {
   app,
   BrowserWindow,
@@ -33,6 +35,7 @@ import {
 import {
   createManagedWebProtocolHandler,
   isAllowedManagedWebNavigationUrl,
+  loadBundledManagedWebPlatformShell,
   loadDevManagedWebProjectMetadata,
   loadVerifiedManagedWebSnapshot,
   parseManagedWebCarrierArguments,
@@ -66,7 +69,21 @@ export function startManagedWebCarrier(input: {
   let trustedOrigin: string;
 
   if (input.launch.mode === 'installed') {
-    snapshot = loadVerifiedManagedWebSnapshot(input.launch.workingDirectory, input.launch.payloadDigest);
+    const fallbackAppShellRoot = app.isPackaged
+      ? null
+      : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../packages/app-shell');
+    const platformShell = loadBundledManagedWebPlatformShell(path.dirname(input.preloadPath), {
+      fallbackAppShellRoot,
+    });
+    if (!platformShell) {
+      throw new Error('managed-web-platform-shell-missing');
+    }
+    snapshot = loadVerifiedManagedWebSnapshot(
+      input.launch.workingDirectory,
+      input.launch.payloadDigest,
+      undefined,
+      { platformShell },
+    );
     appId = snapshot.appId;
     version = snapshot.version;
     displayName = snapshot.displayName;

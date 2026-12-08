@@ -320,6 +320,7 @@ async function buildReleaseInputs({
 }) {
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/sdk', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/kit', 'build'], { cwd: repoRoot, inherit: true });
+  runReleaseCommand('pnpm', ['--filter', '@nimiplatform/app-shell', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', desktopRoot, 'run', 'build:renderer'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', avatarRoot, 'run', 'build:renderer'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', zhiyuRoot, 'run', 'build'], { cwd: repoRoot, inherit: true });
@@ -445,10 +446,14 @@ async function packageLocalAppHost(input) {
     logLevel: 'silent',
   });
   await runReleaseCommand(process.execPath, ['--check', packagedMainPath], { cwd: source });
-  await cp(
-    path.join(buildStage, 'managed-web-preload.cjs'),
-    path.join(source, 'managed-web-preload.cjs'),
-    { errorOnExist: true, force: false },
+  await Promise.all(
+    ['managed-web-preload.cjs', 'nimi-app-shell.js', 'nimi-app-shell.meta.json'].map((assetName) =>
+      cp(
+        path.join(buildStage, assetName),
+        path.join(source, assetName),
+        { errorOnExist: true, force: false },
+      ),
+    ),
   );
   await writeManifest(path.join(source, 'package.json'), {
     main: 'main.mjs',

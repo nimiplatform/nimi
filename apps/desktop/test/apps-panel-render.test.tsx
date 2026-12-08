@@ -165,7 +165,7 @@ function catalogRuntimeEntry(policyBlocked = false): DesktopAppsEntry {
     descriptorId: 'example.catalog-app@1.0.0', appId: 'example.catalog-app', displayName: 'Example Catalog App', version: '1.0.0',
     publisherGithubNamespace: 'publisher', sourceRepository: 'https://github.com/publisher/example', sourceLicenseSpdxExpression: 'MIT', targetId: 'windows-x86_64', os: 'windows', arch: 'x86_64',
     assetName: 'example.catalog-app-1.0.0-windows-x86_64.nimiapp', assetSize: '42', executionProfileRef: 'windows-user-mode-as-invoker-v1',
-    windowsCodeSigning: 'unsigned', macosNotarization: 'not-applicable', appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'], requiredStandardizedFeatureRefs: ['app.storage'],
+    windowsCodeSigning: 'unsigned', macosNotarization: 'not-applicable', appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'],
     storagePolicyKind: 'app-owned-os-storage', osStorageDisclosures: [{ pathPattern: '%LOCALAPPDATA%/Example', purpose: 'cache', expectedSizeBand: '1–10 MiB' }],
     policyBlocked, policyReason: policyBlocked ? 'security-review-revoked' : undefined, policyRevision: policyBlocked ? '7' : '0',
     productOrigin: '', admissionTrustTier: '',
@@ -1124,7 +1124,7 @@ test('installed App detail summarizes capabilities and leaves technical Registry
   const appInfo = {
     version: '1.0.0', displayName: 'Example Catalog App', summary: 'Summary', iconPngBase64: '',
     readmeMarkdown: '# How to use\n\nCreate things.', releaseNotesMarkdown: '', licenseIdentifier: 'MIT', licenseText: '',
-    appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'], requiredStandardizedFeatureRefs: ['app.storage'],
+    appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'],
     storagePolicyKind: 'app-owned-os-storage',
     osStorageDisclosure: [{ pathPattern: '%LOCALAPPDATA%/Example', purpose: 'cache', expectedSizeBand: '1–10 MiB' }],
     author: 'Publisher', homepageUrl: 'https://example.com', supportUrl: 'https://example.com/support',

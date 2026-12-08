@@ -24,10 +24,12 @@ const poster = slot.extend({
   title: messages,
   caption: messages,
 });
+const topLevelLocale = z.object({
+  display_name: z.string().trim().min(1),
+  summary: z.string().trim().min(1),
+});
 const localized = z.object({
-  display_name: z.string(),
   tagline: z.string(),
-  summary: z.string(),
   introduction_file: z.string().optional(),
   highlights: z
     .array(
@@ -78,33 +80,76 @@ export async function localStorefrontPreview(
   raw: unknown,
   icon: unknown,
   reader: Reader,
+  topLevelLocalesRaw?: unknown,
 ): Promise<LocalStorefrontPreviewResult> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rawLocales = (raw as { locales?: unknown }).locales;
+    if (rawLocales && typeof rawLocales === 'object' && !Array.isArray(rawLocales)) {
+      for (const [lang, rawLocale] of Object.entries(rawLocales as Record<string, unknown>)) {
+        if (rawLocale && typeof rawLocale === 'object' && !Array.isArray(rawLocale)) {
+          if (Object.hasOwn(rawLocale, 'display_name') || Object.hasOwn(rawLocale, 'summary')) {
+            throw new Error(
+              `metadata.storefront.locales.${lang} must not duplicate display_name or summary; declare them once under top-level locales.${lang}`,
+            );
+          }
+        }
+      }
+    }
+  }
   const s = source.parse(raw);
+  if (s.default_locale !== 'en') {
+    throw new Error('metadata.storefront.default_locale must be en; root NIMI_APP.md is always canonical English');
+  }
   if (typeof icon !== 'string' || (s.media.icon && s.media.icon.default !== icon))
     throw new Error('Invalid default storefront icon');
   const languages = Object.keys(s.locales);
   if (languages.length > 16 || !['zh', 'en', s.default_locale].every((l) => languages.includes(l)))
     throw new Error('A public storefront preview requires the default language, zh and en');
-  const defaultText = await reader.introduction('NIMI_APP.md');
-  if (!defaultText) throw new Error('NIMI_APP.md is unavailable');
+  const manifestLocalesRecord =
+    topLevelLocalesRaw && typeof topLevelLocalesRaw === 'object' && !Array.isArray(topLevelLocalesRaw)
+      ? (topLevelLocalesRaw as Record<string, unknown>)
+      : null;
+  if (!manifestLocalesRecord) {
+    throw new Error('A v2 storefront preview requires top-level locales.<lang> entries with display_name and summary');
+  }
+  const englishText = await reader.introduction('NIMI_APP.md');
+  if (!englishText) throw new Error('NIMI_APP.md is unavailable');
+  const forbiddenEnglishPeer = await reader.introduction('NIMI_APP.en.md');
+  if (forbiddenEnglishPeer !== null) {
+    throw new Error('NIMI_APP.en.md is forbidden; use root NIMI_APP.md for the canonical English introduction');
+  }
   const texts: StorefrontPreview['locales'] = {};
   const missingIntroductions: MissingStorefrontIntroduction[] = [];
   for (const [lang, entry] of Object.entries(s.locales)) {
     if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u.test(lang)) throw new Error('Invalid locale');
-    if (lang === s.default_locale && entry.introduction_file && entry.introduction_file !== 'NIMI_APP.md')
-      throw new Error('Invalid default introduction');
-    const file =
-      entry.introduction_file ?? (lang === s.default_locale ? 'NIMI_APP.md' : 'NIMI_APP.' + lang + '.md');
-    const content = file === 'NIMI_APP.md' ? defaultText : await reader.introduction(file);
+    const baseParsed = topLevelLocale.safeParse(manifestLocalesRecord[lang]);
+    if (!baseParsed.success) {
+      throw new Error(
+        `metadata.storefront.locales.${lang} requires a matching top-level locales.${lang} entry with display_name and summary`,
+      );
+    }
+    const baseEntry = baseParsed.data;
+    const isEnglish = lang.toLowerCase() === 'en';
+    if (entry.introduction_file && entry.introduction_file.toLowerCase() === 'nimi_app.en.md') {
+      throw new Error('NIMI_APP.en.md is forbidden; use root NIMI_APP.md for the canonical English introduction');
+    }
+    if (isEnglish && entry.introduction_file && entry.introduction_file !== 'NIMI_APP.md') {
+      throw new Error('Invalid English introduction: canonical English introduction must use NIMI_APP.md');
+    }
+    if (!isEnglish && entry.introduction_file === 'NIMI_APP.md') {
+      throw new Error('Invalid localized introduction: NIMI_APP.md is reserved for English');
+    }
+    const file = entry.introduction_file ?? (isEnglish ? 'NIMI_APP.md' : 'NIMI_APP.' + lang + '.md');
+    const content = isEnglish ? englishText : await reader.introduction(file);
     if (!content && entry.introduction_file)
       throw new Error('Declared storefront introduction is unavailable: ' + file);
-    if (!content && lang !== s.default_locale) {
+    if (!content && !isEnglish) {
       missingIntroductions.push({ locale: lang, file });
     }
     texts[lang] = {
-      display_name: entry.display_name,
+      display_name: baseEntry.display_name,
       tagline: entry.tagline,
-      summary: entry.summary,
+      summary: baseEntry.summary,
       highlights: entry.highlights,
       introduction_markdown: content ?? '',
     };

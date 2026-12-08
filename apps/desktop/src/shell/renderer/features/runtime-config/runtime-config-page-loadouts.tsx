@@ -1910,7 +1910,6 @@ function summarizeLoadoutCapabilityDetail(profile: NimiCapabilityProfile | undef
         ...(detail.speech.supportsTimestamps ? ['timestamps'] : []),
         ...(detail.speech.supportsDiarization ? ['diarization'] : []),
         ...(detail.speech.supportsVoiceCloning ? ['voice-cloning'] : []),
-        ...(detail.speech.supportsLocalOnly ? ['local-only'] : []),
       ];
     case 'realtime':
       return [

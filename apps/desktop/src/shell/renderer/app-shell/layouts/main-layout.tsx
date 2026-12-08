@@ -3,6 +3,7 @@ import { reportHumanChatOpenResult } from '../../features/relationship/human-cha
 import { useLayoutEffect } from 'react';
 import { homeShellPresence } from '../providers/home-shell-presence.js';
 import { CurrentUserProfileObserver } from '../../features/profile/current-user-profile.js';
+import { HomeRemoteWakeObserver } from '../../features/settings/home-remote-wake-observer.js';
 import { useHomeNavigation, useHomeDestination } from '../providers/app-store.js';
 import { GlobalDownloadsProvider } from '../../features/runtime-config/global-downloads-context.js';
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
@@ -142,6 +143,7 @@ export function MainLayout() {
       <GlobalDownloadsProvider nativeVisible={homeVisible}>
         <SystemEntryProvider notifications={notifications} reading={reading} onHomeVisibility={setHomeVisible}>
         <CurrentUserProfileObserver />
+        <HomeRemoteWakeObserver />
         <LocalDevelopmentWebApprovalModal authStatus={authStatus} />
         <MainLayoutView
         activeTab={activeTab}

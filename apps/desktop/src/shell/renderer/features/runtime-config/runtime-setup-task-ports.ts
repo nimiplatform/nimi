@@ -48,12 +48,16 @@ export function createRuntimeSetupTaskRunnerPorts(
           ? sdk.appProduct().aiConfig
           : sdk.accountProduct().appAIConfig(ownerAppId);
         return {
-          get: () => surface.get(source.configRef ? { configRef: source.configRef } : undefined),
+          get: () => surface.get(source.configRef ? { slotId: source.configRef } : undefined),
           overwrite: (input) => surface.overwrite({
             ...input,
-            ...(source.configRef ? { record: { action: 'save', configRef: source.configRef } } : {}),
+            ...(source.configRef ? { slotId: source.configRef } : {}),
           }),
-          listOptions: (query) => surface.listOptions(query),
+          listOptions: (query) => surface.listOptions(
+            query.kind === 'preset-voices' && source.configRef
+              ? { ...query, slotId: source.configRef }
+              : query,
+          ),
         };
       }
       if (source.kind === 'local-agent') {

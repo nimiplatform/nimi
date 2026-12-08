@@ -62,7 +62,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
       }
       const target: ApprovedAppCatalogTarget = { appId: 'example.remote', displayName: 'Remote app', version: catalogVersion,
         approvedTargetSelector: new Uint8Array([Number(catalogVersion[0])]),
-        appAccess: [], capabilityContractRefs: [], requiredStandardizedFeatureRefs: [], osStorageDisclosures: [],
+        appAccess: [], capabilityContractRefs: [], osStorageDisclosures: [],
         observedRegistryRevision: 'a'.repeat(40), descriptorId: `example.remote@${catalogVersion}`,
         publisherGithubNamespace: 'example', sourceRepository: 'https://github.com/example/remote', sourceLicenseSpdxExpression: 'MIT',
         storagePolicyKind: 'nimi-mediated-default', targetId: 'windows-x86_64', os: 'windows', arch: 'x86_64',
@@ -75,7 +75,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
       iconPngBase64: `remote${catalogVersion}`, summary: `Remote summary ${catalogVersion}`,
       targetId: 'windows-x86_64', displayName: 'Remote app', readmeMarkdown: '', releaseNotesMarkdown: '',
       licenseIdentifier: 'MIT', licenseText: '', appAccess: [], capabilityContractRefs: [],
-      requiredStandardizedFeatureRefs: [], storagePolicyKind: 'nimi-mediated-default', osStorageDisclosure: [],
+      storagePolicyKind: 'nimi-mediated-default', osStorageDisclosure: [],
       author: '', homepageUrl: '', supportUrl: '',
     }; },
   };

@@ -212,7 +212,6 @@ function createCanonicalBindings(input: {
     targets: { renderer, overlay },
     theme: createNimiRendererThemeController({
       scheme: 'light',
-      accentPack: 'nimi-accent',
       density: 'compact',
     }),
     operations: {

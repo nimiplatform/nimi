@@ -27,3 +27,7 @@ export function useDesktopRendererBindings(): DesktopCanonicalRendererBindings {
   if (!bindings) throw new Error('DESKTOP_RENDERER_BINDINGS_MISSING');
   return bindings;
 }
+
+export function useOptionalDesktopRendererBindings(): DesktopCanonicalRendererBindings | null {
+  return useContext(DesktopRendererBindingContext);
+}

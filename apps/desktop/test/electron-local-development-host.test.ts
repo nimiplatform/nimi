@@ -498,22 +498,50 @@ describe('Desktop Electron local-development registration host', () => {
     assert.throws(() => localDevelopmentCdpPort(80), /local-development-cdp-port-invalid/u);
   });
 
-  it('defaults route presentation to local, cloud, and external and rejects an invalid declared set', async () => {
+  it('defaults route presentation to local, cloud, and external from v2 ai_slots and rejects retired v1 or invalid sets', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-ai-config-routes-test-'));
     const manifestPath = path.join(projectRoot, 'nimi.app.yaml');
     try {
-      await writeFile(manifestPath, 'app_id: example.local-app\n', 'utf8');
+      await writeFile(manifestPath, 'schema_version: 2\napp_id: example.local-app\n', 'utf8');
       assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud', 'external']);
-      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - local\n    - external\n', 'utf8');
+      await writeFile(
+        manifestPath,
+        'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    allowed_routes:\n      - local\n      - external\n',
+        'utf8',
+      );
       assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'external']);
-      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - local\n    - cloud\n    - external\n', 'utf8');
+      await writeFile(
+        manifestPath,
+        'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    allowed_routes:\n      - local\n      - cloud\n      - external\n',
+        'utf8',
+      );
       assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud', 'external']);
-      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - local\n    - local\n', 'utf8');
+      // Duplicate or unknown slot route fails closed
+      await writeFile(
+        manifestPath,
+        'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    allowed_routes:\n      - local\n      - local\n',
+        'utf8',
+      );
       await assert.rejects(
         readElectronAIConfigAllowedRoutes(manifestPath),
         /local-development-project-changed/u,
       );
-      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - unknown\n', 'utf8');
+      await writeFile(
+        manifestPath,
+        'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    allowed_routes:\n      - unknown\n',
+        'utf8',
+      );
+      await assert.rejects(
+        readElectronAIConfigAllowedRoutes(manifestPath),
+        /local-development-project-changed/u,
+      );
+      // Retired v1 ai_config_ui and omitted schema_version fail closed
+      await writeFile(manifestPath, 'app_id: example.local-app\n', 'utf8');
+      await assert.rejects(
+        readElectronAIConfigAllowedRoutes(manifestPath),
+        /local-development-project-changed/u,
+      );
+      await writeFile(manifestPath, 'schema_version: 2\napp_id: example.local-app\nai_config_ui:\n  allowed_routes:\n    - local\n', 'utf8');
       await assert.rejects(
         readElectronAIConfigAllowedRoutes(manifestPath),
         /local-development-project-changed/u,
@@ -535,6 +563,19 @@ describe('Desktop Electron local-development registration host', () => {
     assert.equal(rows[0]?.declarationGeneration, 4);
     assert.match(String(rows[0]?.selector), /^dev-project-/u);
     assert.equal(JSON.stringify(rows).includes(HANDLE), false);
+
+    // Dedicated tunnel binding resolve maps only an active selector to its canonical rar_v1_ handle.
+    const binding = await host.invoke('local_development_tunnel_binding_resolve', {
+      payload: { selector: rows[0]?.selector },
+    }) as { selector: string; launchSelector: string };
+    assert.deepEqual(binding, {
+      selector: String(rows[0]?.selector),
+      launchSelector: `rar_v1_${Buffer.from(HANDLE, 'hex').toString('base64url')}`,
+    });
+    await assert.rejects(
+      () => host.invoke('local_development_tunnel_binding_resolve', { payload: { selector: HANDLE } }),
+      /local-development/,
+    );
   });
 
   it('isolates stale registrations whose submitted manifest no longer exists', async () => {
@@ -1922,7 +1963,11 @@ describe('Desktop local-development App introduction', () => {
   it('returns the bounded NIMI_APP.md content for a registered project', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-readme-test-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'ai_config_ui:\n  allowed_routes:\n    - local\n', 'utf8');
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    local_only: true\n',
+        'utf8',
+      );
       await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# Example App\n\nHello from the project.\n', 'utf8');
       const appControl = control({
         listRegistrations: async () => [registration({
@@ -1955,7 +2000,7 @@ describe('Desktop local-development App introduction', () => {
   it('reports a missing NIMI_APP.md without falling back to README.md', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-readme-test-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'app_id: example.local-app\n', 'utf8');
+      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'schema_version: 2\napp_id: example.local-app\n', 'utf8');
       const appControl = control({
         listRegistrations: async () => [registration({
           project: {
@@ -1977,7 +2022,7 @@ describe('Desktop local-development App introduction', () => {
       await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '  \n');
       await assert.rejects(host.invoke('local_development_project_readme', { payload: { selector: row!.selector } }), /nonempty App introduction/u);
       await writeFile(path.join(projectRoot, 'NIMI_APP.md'), 'Use this App.');
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'metadata: {readme: README.md}');
+      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'schema_version: 2\napp_id: example.local-app\nmetadata: {readme: README.md}');
       await assert.rejects(host.invoke('local_development_project_readme', { payload: { selector: row!.selector } }), /metadata.readme is not supported/u);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
@@ -1995,7 +2040,10 @@ describe('Desktop local-development App introduction', () => {
   it('truncates long development documentation without losing its summary or splitting UTF-8', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-readme-limit-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'metadata:\n  summary: Author summary\n');
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\nlocales:\n  en:\n    display_name: Example Local App\n    summary: Author summary\n',
+      );
       const appControl = control({ listRegistrations: async () => [registration({ project: {
         appId: 'example.local-app', displayName: 'Example Local App', canonicalProjectRoot: projectRoot,
         canonicalManifestPath: path.join(projectRoot, 'nimi.app.yaml'), shell: 'electron', appAccess: [], sourceGeneration: 3, declarationGeneration: 4,
@@ -2014,12 +2062,21 @@ describe('Desktop local-development App introduction', () => {
 });
 
 describe('Desktop local-development capability contract refs', () => {
-  it('projects declared capability_contract_refs from the project manifest', async () => {
+  it('projects declared capability contracts strictly from v2 ai_slots in the project manifest', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-capability-refs-'));
     try {
       await writeFile(
         path.join(projectRoot, 'nimi.app.yaml'),
-        'capability_contract_refs:\n  - text.generate\n  - audio.synthesize\n',
+        [
+          'schema_version: 2',
+          'app_id: example.local-app',
+          'ai_slots:',
+          '  - slot_id: main',
+          '    capability_contract: text.generate',
+          '  - slot_id: voice',
+          '    capability_contract: audio.synthesize',
+          '',
+        ].join('\n'),
         'utf8',
       );
       const appControl = control({
@@ -2044,10 +2101,10 @@ describe('Desktop local-development capability contract refs', () => {
     }
   });
 
-  it('defaults to no declared refs when the manifest omits them', async () => {
+  it('defaults to no declared refs when the v2 manifest omits ai_slots', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-capability-refs-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'app_id: example.local-app\n', 'utf8');
+      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'schema_version: 2\napp_id: example.local-app\n', 'utf8');
       const appControl = control({
         listRegistrations: async () => [registration({
           project: {
@@ -2070,14 +2127,9 @@ describe('Desktop local-development capability contract refs', () => {
     }
   });
 
-  it('fails closed on malformed capability_contract_refs', async () => {
+  it('fails closed on duplicate ai_slots slot_id and retired v1 capability_contract_refs', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-capability-refs-'));
     try {
-      await writeFile(
-        path.join(projectRoot, 'nimi.app.yaml'),
-        'capability_contract_refs:\n  - text.generate\n  - text.generate\n',
-        'utf8',
-      );
       const appControl = control({
         listRegistrations: async () => [registration({
           project: {
@@ -2093,8 +2145,19 @@ describe('Desktop local-development capability contract refs', () => {
         })],
       });
       const host = new ElectronLocalDevelopmentHost(appControl, '/tmp');
-      const rows = await host.invoke('local_development_registrations_list', {}) as Array<unknown>;
-      assert.deepEqual(rows, []);
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n  - slot_id: main\n    capability_contract: audio.synthesize\n',
+        'utf8',
+      );
+      assert.deepEqual(await host.invoke('local_development_registrations_list', {}), []);
+
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\ncapability_contract_refs:\n  - text.generate\n',
+        'utf8',
+      );
+      assert.deepEqual(await host.invoke('local_development_registrations_list', {}), []);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
@@ -2124,7 +2187,10 @@ describe('Desktop local-development project icon', () => {
   it('coalesces concurrent presentation ownership lookups without retaining a revoked registration', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-icon-coalescing-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'ai_config_ui:\n  allowed_routes: [local]\nmetadata:\n  icon: icon.png\n');
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\nmetadata:\n  icon: icon.png\n',
+      );
       await writeFile(path.join(projectRoot, 'icon.png'), PNG_BYTES);
       await writeFile(path.join(projectRoot, 'NIMI_APP.md'), 'App description.');
       const base = iconControl(projectRoot);
@@ -2152,7 +2218,11 @@ describe('Desktop local-development project icon', () => {
   it('reads the declared PNG path and decodes the complete artwork', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-icon-test-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'ai_config_ui:\n  allowed_routes:\n    - local\nmetadata:\n  icon: src-tauri/icons/icon.png\n', 'utf8');
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\nmetadata:\n  icon: src-tauri/icons/icon.png\n',
+        'utf8',
+      );
       await mkdir(path.join(projectRoot, 'src-tauri', 'icons'), { recursive: true });
       await writeFile(path.join(projectRoot, 'src-tauri', 'icons', 'icon.png'), PNG_BYTES);
       const host = new ElectronLocalDevelopmentHost(iconControl(projectRoot), '/tmp');
@@ -2170,7 +2240,11 @@ describe('Desktop local-development project icon', () => {
   it('uses an explicitly declared shell artwork path', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-icon-test-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'ai_config_ui:\n  allowed_routes:\n    - local\nmetadata:\n  icon: src/shell/assets/app-icon.png\n', 'utf8');
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        'schema_version: 2\napp_id: example.local-app\nmetadata:\n  icon: src/shell/assets/app-icon.png\n',
+        'utf8',
+      );
       await mkdir(path.join(projectRoot, 'src', 'shell', 'assets'), { recursive: true });
       await writeFile(path.join(projectRoot, 'src', 'shell', 'assets', 'app-icon.png'), PNG_BYTES);
       const host = new ElectronLocalDevelopmentHost(iconControl(projectRoot), '/tmp');
@@ -2187,7 +2261,7 @@ describe('Desktop local-development project icon', () => {
   it('does not guess an icon from undeclared conventional files', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-icon-test-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'ai_config_ui:\n  allowed_routes:\n    - local\n', 'utf8');
+      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'schema_version: 2\napp_id: example.local-app\n', 'utf8');
       await mkdir(path.join(projectRoot, 'src-tauri', 'icons'), { recursive: true });
       await writeFile(path.join(projectRoot, 'src-tauri', 'icons', 'icon.png'), 'not a png', 'utf8');
       const host = new ElectronLocalDevelopmentHost(iconControl(projectRoot), '/tmp');
@@ -2204,7 +2278,7 @@ describe('Desktop local-development project icon', () => {
   it('rejects the transparent placeholder and incomplete PNGs at a declared path', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-icon-validation-'));
     try {
-      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'metadata: { icon: icon.png }\n');
+      await writeFile(path.join(projectRoot, 'nimi.app.yaml'), 'schema_version: 2\napp_id: example.local-app\nmetadata: { icon: icon.png }\n');
       const host = new ElectronLocalDevelopmentHost(iconControl(projectRoot), '/tmp');
       const [row] = await host.invoke('local_development_registrations_list', {}) as Array<{ selector: string }>;
       for (const content of [PNG_BYTES.subarray(0, 16), PNG.sync.write(new PNG({ width: 1, height: 1 })), PNG.sync.write(new PNG({ width: 128, height: 128 }))]) {

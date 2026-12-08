@@ -52,7 +52,6 @@ function makeCatalogTarget(overrides: Partial<ApprovedAppCatalogTarget> = {}): A
     approvedTargetSelector: new Uint8Array([1, 2, 3]),
     appAccess: ['runtime.consume'],
     capabilityContractRefs: ['text.generate'],
-    requiredStandardizedFeatureRefs: [],
     osStorageDisclosures: [],
     observedRegistryRevision: 'a'.repeat(40),
     descriptorId: 'publisher.offline-catalog@2.0.0',
@@ -106,7 +105,6 @@ function makeAppInfo(appId = 'publisher.offline-catalog', version = '2.0.0'): Ap
     supportUrl: 'https://example.com/support',
     appAccess: ['runtime.consume'],
     capabilityContractRefs: ['text.generate'],
-    requiredStandardizedFeatureRefs: [],
     storagePolicyKind: 'nimi-mediated-default',
     osStorageDisclosure: [],
   };

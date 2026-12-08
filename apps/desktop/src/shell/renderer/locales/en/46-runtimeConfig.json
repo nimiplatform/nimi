@@ -3967,5 +3967,16 @@
         "deleteFailed": "Could not delete workflow target"
       }
     }
+  },
+  "accountDefaults": {
+    "navLabel": "Account default models",
+    "title": "Account default models",
+    "description": "Choose the default Local, Cloud, or External model for each capability across your account. New apps inherit these defaults when initialized without changing your per-capability Machine Local active model.",
+    "configuredSection": "Configured defaults ({{count}})",
+    "restSection": "All capabilities ({{count}})",
+    "configuredSummary": "Account default configured",
+    "emptySummary": "No account default set",
+    "loadFailed": "Account default models could not be loaded from Runtime.",
+    "saveFailed": "Runtime could not save account default models."
   }
 }

@@ -7,13 +7,14 @@ import {
   DesktopUnifiedStageLayout,
 } from '../../components/desktop-unified-stage-shell.js';
 import type { NimiLoadoutRecipe, NimiMachineLoadout } from '@nimiplatform/sdk/runtime';
-import { CircleDashed, FolderOpen, LayoutGrid, LoaderCircle, Server, SlidersHorizontal } from 'lucide-react';
+import { CircleDashed, FolderOpen, LayoutGrid, LoaderCircle, Server, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { RuntimeCapabilityApps, useCapabilityAppsColumn } from './runtime-capability-apps.js';
+import { RuntimeAccountDefaultModelsSection } from './runtime-account-default-models-section.js';
 import { RuntimeCapabilityDetail } from './runtime-capability-detail.js';
 import { resetRuntimePageViewport } from './runtime-config-page-shell.js';
 import { type CapabilityPreparationState, capabilityPreparationState, useCapabilityInventory } from './runtime-capability-inventory.js';
@@ -154,6 +155,8 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     : modelFilesActive ? 'modelLibrary' : focusedTask?.capabilityContract ?? capability;
   const toolActive = activeNavigationItem === 'advancedDiagnostics' || activeNavigationItem === 'externalExecutors' || activeNavigationItem === 'modelLibrary';
   const visibleCapability = toolActive ? null : activeNavigationItem;
+  const accountDefaultsActive = !toolActive && !visibleCapability && section === 'account-defaults';
+  const overviewActive = activeNavigationItem === null && !accountDefaultsActive;
   const inventory = useCapabilityInventory({
     enabled: inventoryEnabled,
     includePreparation: inventoryEnabled && !visibleCapability && !toolActive,
@@ -516,6 +519,11 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     void navigation.push(homeRuntimeDestination('aiSettings'));
     setError(null); setHomeRevision(value => value + 1); void inventory.refetch();
   };
+  const onOpenAccountDefaults = () => {
+    sidebarRef.current?.close();
+    void navigation.push(homeRuntimeDestination('aiSettings', { section: 'account-defaults' }));
+    setError(null);
+  };
   const onRetryOverview = () => {
     void inventory.refetch();
     void library.refetch();
@@ -576,19 +584,36 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
           <div className="desktop-sidebar__items">
             <button
               type="button"
-              aria-current={activeNavigationItem === null ? 'page' : undefined}
+              aria-current={overviewActive ? 'page' : undefined}
               className="desktop-sidebar__row flex w-full items-center text-left"
-              data-active={activeNavigationItem === null}
+              data-active={overviewActive}
               onClick={onHome}
               data-testid="ai-capabilities-overview"
             >
               <LayoutGrid
                 size={16}
-                className={`shrink-0 ${activeNavigationItem === null ? 'text-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-muted)]'}`}
+                className={`shrink-0 ${overviewActive ? 'text-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-muted)]'}`}
                 aria-hidden="true"
               />
               <span className="desktop-sidebar__label min-w-0 flex-1 truncate text-[var(--nimi-text-primary)]">
                 {t('runtimeConfig.product.setupsTitle')}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-current={accountDefaultsActive ? 'page' : undefined}
+              className="desktop-sidebar__row flex w-full items-center text-left"
+              data-active={accountDefaultsActive}
+              onClick={onOpenAccountDefaults}
+              data-testid="ai-capabilities-account-defaults"
+            >
+              <Sparkles
+                size={16}
+                className={`shrink-0 ${accountDefaultsActive ? 'text-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-muted)]'}`}
+                aria-hidden="true"
+              />
+              <span className="desktop-sidebar__label min-w-0 flex-1 truncate text-[var(--nimi-text-primary)]">
+                {t('runtimeConfig.accountDefaults.navLabel')}
               </span>
             </button>
           </div>
@@ -802,6 +827,11 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
                   environmentWritesDisabled={props.runtimeWritesDisabled}
                   onPrepareEnvironment={(loadout) => { void onStart(loadout.recipeId, loadout, loadout.capabilityContract); }}
                   onOpenModelMarket={props.onOpenModelMarket}
+                />
+              ) : !visibleCapability && section === 'account-defaults' ? (
+                <RuntimeAccountDefaultModelsSection
+                  runtimeWritesDisabled={props.runtimeWritesDisabled}
+                  onOpenCapability={openCapability}
                 />
               ) : !visibleCapability && section === 'saved' ? (
                 <SavedConfigsView

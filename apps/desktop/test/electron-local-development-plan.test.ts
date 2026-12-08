@@ -3,7 +3,13 @@ import test from 'node:test';
 import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { assertLocalDevelopmentPackageScripts, resolveLocalDevelopmentHostSourceDirectory } from '../src-electron/local-development-plan.js';
+import {
+  assertLocalDevelopmentPackageScripts,
+  readElectronAIConfigAllowedRoutes,
+  readElectronCapabilityContractRefs,
+  resolveLocalDevelopmentCarrier,
+  resolveLocalDevelopmentHostSourceDirectory,
+} from '../src-electron/local-development-plan.js';
 
 const scripts = {
   dev: 'nimi-app dev --shell electron',
@@ -45,6 +51,55 @@ test('resolves an App-owned Host source directory before launch and keeps the sc
     if (process.platform !== 'win32') {
       await symlink(os.tmpdir(), path.join(root, 'outside'));
       await assert.rejects(resolveLocalDevelopmentHostSourceDirectory(root, 'outside'), /local-development-host-source-unavailable/);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('resolves local development carrier strictly from v2 nimi.app.yaml#carriers without v1 fallback', () => {
+  assert.equal(resolveLocalDevelopmentCarrier({ carriers: ['managed-web'] }), 'managed-web');
+  assert.equal(resolveLocalDevelopmentCarrier({ carriers: ['managed-web', 'web'] }), 'managed-web');
+  assert.equal(resolveLocalDevelopmentCarrier({ carriers: ['native'] }), 'native');
+  assert.equal(resolveLocalDevelopmentCarrier({ carriers: ['native', 'web', 'mobile'] }), 'native');
+  assert.throws(() => resolveLocalDevelopmentCarrier({}), /local-development-project-changed/u);
+  assert.throws(() => resolveLocalDevelopmentCarrier({ carriers: [] }), /local-development-project-changed/u);
+  assert.throws(() => resolveLocalDevelopmentCarrier({ carriers: ['managed-web', 'native'] }), /local-development-project-changed/u);
+  assert.throws(() => resolveLocalDevelopmentCarrier({ carriers: ['web'] }), /local-development-platform-unsupported/u);
+  assert.throws(() => resolveLocalDevelopmentCarrier({ carriers: ['desktop'] }), /local-development-project-changed/u);
+});
+
+test('local development manifest readers accept only schema_version: 2 ai_slots and reject retired v1 fields', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-plan-v2-'));
+  try {
+    const manifestPath = path.join(root, 'nimi.app.yaml');
+    await writeFile(manifestPath, [
+      'schema_version: 2',
+      'app_id: example.v2',
+      'carriers: [managed-web]',
+      'locales:',
+      '  en: { display_name: Example V2, summary: V2 app }',
+      'ai_slots:',
+      '  - slot_id: main',
+      '    capability_contract: text.generate',
+      '    local_only: true',
+      '  - slot_id: voice',
+      '    capability_contract: audio.synthesize',
+      '    allowed_routes: [local]',
+    ].join('\n'), 'utf8');
+    assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local']);
+    assert.deepEqual(await readElectronCapabilityContractRefs(manifestPath), ['text.generate', 'audio.synthesize']);
+
+    for (const retired of [
+      'app_id: example.v1\ndisplay_name: Legacy\n',
+      'schema_version: 1\napp_id: example.v1\ndisplay_name: Legacy\n',
+      'schema_version: 2\napp_id: example.v2\nai_config_ui:\n  allowed_routes: [local]\n',
+      'schema_version: 2\napp_id: example.v2\ncapability_contract_refs: [text.generate]\n',
+      'schema_version: 2\napp_id: example.v2\ndisplay_name: Legacy\n',
+    ]) {
+      await writeFile(manifestPath, retired, 'utf8');
+      await assert.rejects(readElectronAIConfigAllowedRoutes(manifestPath), /local-development-project-changed/u);
+      await assert.rejects(readElectronCapabilityContractRefs(manifestPath), /local-development-project-changed/u);
     }
   } finally {
     await rm(root, { recursive: true, force: true });

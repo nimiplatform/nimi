@@ -9,6 +9,8 @@ import {
   computeManagedWebPayloadRootDigest,
   createManagedWebProtocolHandler,
   isAllowedManagedWebNavigationUrl,
+  loadBundledManagedWebPlatformShell,
+  loadDevManagedWebProjectMetadata,
   loadVerifiedManagedWebSnapshot,
   managedWebContentType,
   MANAGED_WEB_CONTENT_SECURITY_POLICY,
@@ -16,7 +18,10 @@ import {
   parseDesktopWindowConfig,
   parseHttpRange,
   parseManagedWebCarrierArguments,
+  serializeSafeJsonForScript,
+  type ManagedWebPlatformShellAsset,
 } from '../src-electron/managed-web-snapshot.js';
+import { stageManagedWebPlatformShell } from '../scripts/lib/managed-web-platform-shell.mjs';
 import {
   buildManagedWebUnloadDialogCopy,
   createManagedWebExternalOpener,
@@ -27,7 +32,12 @@ import {
 } from '../src-electron/managed-web-carrier-policy.js';
 import { resolveLocalDevelopmentElectronHostLaunch } from '../src-electron/local-development-host-arguments.js';
 
-function createValidManagedWebReleaseDir(): {
+const TEST_PLATFORM_SHELL: ManagedWebPlatformShellAsset = {
+  version: '0.24.0-test',
+  shellJs: Buffer.from('export const nimiPlatformShell = "0.24.0-test";\n', 'utf8'),
+};
+
+function createValidManagedWebReleaseDir(declarationOverride?: string): {
   readonly dir: string;
   readonly digest: string;
 } {
@@ -56,7 +66,26 @@ function createValidManagedWebReleaseDir(): {
       storage_policy: { kind: 'nimi-mediated-default' },
     }), 'utf8')],
     ['nimi.app.yaml', Buffer.from(
-      'app_id: nimi.shijing\nversion: 0.1.12\ndisplay_name: 时镜\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    width: 1320\n    height: 900\n    min_width: 390\n    min_height: 620\n    title_bar_style: hidden\n',
+      declarationOverride ?? [
+        'schema_version: 2',
+        'app_id: nimi.shijing',
+        'carriers:',
+        '  - managed-web',
+        'locales:',
+        '  en:',
+        '    display_name: ShiJing',
+        '    summary: Test',
+        'app_access:',
+        '  - runtime.consume',
+        'desktop:',
+        '  window:',
+        '    width: 1320',
+        '    height: 900',
+        '    min_width: 390',
+        '    min_height: 620',
+        '    title_bar_style: hidden',
+        '',
+      ].join('\n'),
       'utf8',
     )],
     ['payload/index.html', Buffer.from('<!doctype html><html><body>shijing</body></html>', 'utf8')],
@@ -103,9 +132,12 @@ test('computeManagedWebPayloadRootDigest uses UTF-8 byte order matching Go packa
 test('loadVerifiedManagedWebSnapshot verifies once, drops control files, and resists post-load disk tampering (zero TOCTOU)', async () => {
   const { dir, digest } = createValidManagedWebReleaseDir();
   try {
-    const snapshot = loadVerifiedManagedWebSnapshot(dir, digest);
+    const snapshot = loadVerifiedManagedWebSnapshot(dir, digest, undefined, {
+      platformShell: TEST_PLATFORM_SHELL,
+    });
     assert.equal(snapshot.appId, 'nimi.shijing');
     assert.equal(snapshot.displayName, '时镜');
+    assert.equal(snapshot.shellBootstrap.accessMode, 'auth-required');
     assert.deepEqual(snapshot.windowConfig, {
       width: 1320,
       height: 900,
@@ -126,7 +158,12 @@ test('loadVerifiedManagedWebSnapshot verifies once, drops control files, and res
     const htmlResp = handler(new Request('nimi-app://nimi.shijing/index.html'));
     assert.equal(htmlResp.status, 200);
     assert.equal(htmlResp.headers.get('content-security-policy'), MANAGED_WEB_CONTENT_SECURITY_POLICY);
-    assert.equal(await htmlResp.text(), '<!doctype html><html><body>shijing</body></html>');
+    assert.equal(htmlResp.headers.get('accept-ranges'), 'none');
+    const htmlText = await htmlResp.text();
+    assert.equal(Number(htmlResp.headers.get('content-length')), Buffer.byteLength(htmlText, 'utf8'));
+    assert.match(htmlText, /<script type="application\/json" id="nimi-shell-bootstrap">[\s\S]+<\/script>/u);
+    assert.ok(htmlText.includes(`<script type="module" src="/__nimi/shell/${TEST_PLATFORM_SHELL.version}/shell.js"></script>`));
+    assert.ok(htmlText.includes('<body>shijing</body>'));
 
     const mjsResp = handler(new Request('nimi-app://nimi.shijing/assets/app.mjs'));
     assert.equal(mjsResp.status, 200);
@@ -134,7 +171,249 @@ test('loadVerifiedManagedWebSnapshot verifies once, drops control files, and res
     assert.equal(await mjsResp.text(), 'export const ok = 1;\n');
 
     // Re-loading from tampered disk MUST fail closed!
-    assert.throws(() => loadVerifiedManagedWebSnapshot(dir, digest), /managed-web-payload-digest-mismatch/);
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(dir, digest, undefined, { platformShell: TEST_PLATFORM_SHELL }),
+      /managed-web-payload-digest-mismatch/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('managed-web snapshot fails closed when platformShell is missing, rejects retired access_mode=required and v1 declarations, and verifies staged nimi-app-shell.meta.json sha256', () => {
+  const { dir, digest } = createValidManagedWebReleaseDir();
+  try {
+    // Missing or empty platformShell MUST fail closed instead of injecting a 404 shell tag.
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(dir, digest),
+      /managed-web-platform-shell-missing/u,
+    );
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(dir, digest, undefined, {
+        platformShell: { version: '1.0.0', shellJs: Buffer.alloc(0) },
+      }),
+      /managed-web-platform-shell-missing/u,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Retired access_mode: required MUST fail closed.
+  const retiredAccess = createValidManagedWebReleaseDir([
+    'schema_version: 2',
+    'app_id: nimi.shijing',
+    'carriers: [managed-web]',
+    'locales:',
+    '  en: { display_name: ShiJing, summary: Test }',
+    'access_mode: required',
+  ].join('\n'));
+  try {
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(retiredAccess.dir, retiredAccess.digest, undefined, {
+        platformShell: TEST_PLATFORM_SHELL,
+      }),
+      /managed-web-access-mode-invalid/u,
+    );
+  } finally {
+    rmSync(retiredAccess.dir, { recursive: true, force: true });
+  }
+
+  // Legacy v1 declarations without schema_version: 2 or with top-level display_name MUST fail closed.
+  const v1Release = createValidManagedWebReleaseDir([
+    'app_id: nimi.shijing',
+    'display_name: ShiJing',
+    'app_access: [runtime.consume]',
+  ].join('\n'));
+  try {
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(v1Release.dir, v1Release.digest, undefined, {
+        platformShell: TEST_PLATFORM_SHELL,
+      }),
+      /managed-web-declaration-contract-invalid/u,
+    );
+  } finally {
+    rmSync(v1Release.dir, { recursive: true, force: true });
+  }
+
+  // Dev metadata accepts only schema_version: 2 with locales.en.display_name and managed-web carrier.
+  const devDir = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-dev-meta-'));
+  try {
+    writeFileSync(path.join(devDir, 'nimi.app.yaml'), [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'carriers: [managed-web]',
+      'locales:',
+      '  en:',
+      '    display_name: ShiJing Dev',
+      '    summary: Dev',
+    ].join('\n'), 'utf8');
+    const devMeta = loadDevManagedWebProjectMetadata(devDir);
+    assert.equal(devMeta.appId, 'nimi.shijing');
+    assert.equal(devMeta.displayName, 'ShiJing Dev');
+
+    for (const invalidManifest of [
+      'app_id: nimi.shijing\ndisplay_name: Legacy\n',
+      'schema_version: 1\napp_id: nimi.shijing\ndisplay_name: Legacy\n',
+      'schema_version: 2\nappId: nimi.shijing\ncarriers: [managed-web]\nlocales:\n  en: { display_name: X, summary: Y }\n',
+      'schema_version: 2\napp_id: nimi.shijing\ncarriers: [native]\nlocales:\n  en: { display_name: X, summary: Y }\n',
+      'schema_version: 2\napp_id: nimi.shijing\ncarriers: [managed-web]\ndisplay_name: TopLevel\nlocales:\n  en: { display_name: X, summary: Y }\n',
+    ]) {
+      writeFileSync(path.join(devDir, 'nimi.app.yaml'), invalidManifest, 'utf8');
+      assert.throws(() => loadDevManagedWebProjectMetadata(devDir), /managed-web-dev-manifest-invalid/u);
+    }
+  } finally {
+    rmSync(devDir, { recursive: true, force: true });
+  }
+
+  // Staging helper writes nimi-app-shell.js + nimi-app-shell.meta.json (version + sha256)
+  // and loadBundledManagedWebPlatformShell validates sha256 fail-closed.
+  const stageRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-shell-stage-'));
+  try {
+    const fakeAppShellRoot = path.join(stageRoot, 'app-shell');
+    const outDir = path.join(stageRoot, 'dist-electron');
+    mkdirSync(path.join(fakeAppShellRoot, 'dist', 'browser'), { recursive: true });
+    writeFileSync(path.join(fakeAppShellRoot, 'package.json'), JSON.stringify({ name: '@nimiplatform/app-shell', version: '0.24.0-rc.99' }));
+    const rawShell = 'export const bundled = true;\n';
+    writeFileSync(path.join(fakeAppShellRoot, 'dist', 'browser', 'shell.js'), rawShell, 'utf8');
+
+    const staged = stageManagedWebPlatformShell({ appShellRoot: fakeAppShellRoot, outDir });
+    assert.equal(staged.version, '0.24.0-rc.99');
+    assert.equal(staged.sha256, createHash('sha256').update(rawShell, 'utf8').digest('hex'));
+
+    const loaded = loadBundledManagedWebPlatformShell(outDir, { fallbackAppShellRoot: null });
+    assert.ok(loaded);
+    assert.equal(loaded.version, '0.24.0-rc.99');
+    assert.equal(loaded.shellJs.toString('utf8'), rawShell);
+
+    // Tampering with staged nimi-app-shell.js without matching meta sha256 fails closed!
+    writeFileSync(path.join(outDir, 'nimi-app-shell.js'), 'export const tampered = true;\n', 'utf8');
+    assert.equal(loadBundledManagedWebPlatformShell(outDir, { fallbackAppShellRoot: null }), undefined);
+
+    // Missing source shell.js throws when staging.
+    rmSync(path.join(fakeAppShellRoot, 'dist', 'browser', 'shell.js'));
+    assert.throws(
+      () => stageManagedWebPlatformShell({ appShellRoot: fakeAppShellRoot, outDir }),
+      /managed-web-platform-shell-missing/u,
+    );
+  } finally {
+    rmSync(stageRoot, { recursive: true, force: true });
+  }
+});
+
+test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shell/<ver>/shell.js, disables Range on rewritten HTML, serves versioned shell, and rejects payload/__nimi/**', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-shell-'));
+  try {
+    mkdirSync(path.join(dir, 'payload'), { recursive: true });
+    const xssName = '</script><img src=x onerror=alert(1)>&\u2028\u2029end';
+    const files = new Map<string, Buffer>([
+      ['manifest.json', Buffer.from(JSON.stringify({
+        format: 'nimi.app-package/v2',
+        app_id: 'nimi.shijing',
+        version: '0.2.0',
+        target_id: 'desktop-universal',
+        os: 'any',
+        arch: 'any',
+        runtime_entry: 'payload/index.html',
+        native_trust: { posture: 'nimi-managed-carrier', certificate_subject: null },
+        execution_profile: { launch_mode: 'nimi-managed-web-v1' },
+      }), 'utf8')],
+      ['app-info.json', Buffer.from(JSON.stringify({
+        format: 'nimi.app-info/v1',
+        app_id: 'nimi.shijing',
+        version: '0.2.0',
+        target_id: 'desktop-universal',
+        display_name: xssName,
+        summary: 'Summary & <test>',
+        storage_policy: { kind: 'nimi-mediated-default' },
+      }), 'utf8')],
+      ['nimi.app.yaml', Buffer.from([
+        'schema_version: 2',
+        'app_id: nimi.shijing',
+        'carriers: [managed-web]',
+        'locales:',
+        '  en: { display_name: ShiJing, summary: Summary }',
+        'access_mode: guest-preview',
+        'surface_tone: dark',
+        'ai_slots:',
+        '  - slot_id: main',
+        '    capability_contract: text.generate',
+        '    local_only: true',
+      ].join('\n'), 'utf8')],
+      ['payload/index.html', Buffer.from('<!doctype html><html><!-- <head> fake --><head><title>App</title></head><body>ok</body></html>', 'utf8')],
+    ]);
+    for (const [relative, content] of files.entries()) {
+      writeFileSync(path.join(dir, ...relative.split('/')), content);
+    }
+    const digest = computeManagedWebPayloadRootDigest(files);
+    const fakeShellJs = Buffer.from('export const shellLoaded = true;\n', 'utf8');
+    const snapshot = loadVerifiedManagedWebSnapshot(dir, digest, undefined, {
+      platformShell: { version: '1.2.3', shellJs: fakeShellJs },
+    });
+    const handler = createManagedWebProtocolHandler(snapshot);
+
+    // CSP keeps script-src free of unsafe-inline while permitting same-origin /__nimi/shell/...
+    assert.ok(MANAGED_WEB_CONTENT_SECURITY_POLICY.includes("script-src 'self'"));
+    assert.equal(MANAGED_WEB_CONTENT_SECURITY_POLICY.includes("script-src 'unsafe-inline'"), false);
+
+    // Rewritten HTML has XSS-safe JSON injected after real <head> (not commented <head>),
+    // recomputed Content-Length, and disabled raw Range (returns 200, never 206/416).
+    const rangeHtml = handler(new Request('nimi-app://nimi.shijing/index.html', {
+      headers: { range: 'bytes=0-15' },
+    }));
+    assert.equal(rangeHtml.status, 200);
+    assert.equal(rangeHtml.headers.get('accept-ranges'), 'none');
+    assert.equal(rangeHtml.headers.get('content-range'), null);
+    const html = await rangeHtml.text();
+    assert.equal(Number(rangeHtml.headers.get('content-length')), Buffer.byteLength(html, 'utf8'));
+    assert.ok(html.includes('<!-- <head> fake --><head><script type="application/json" id="nimi-shell-bootstrap">'));
+    assert.ok(html.includes('<script type="module" src="/__nimi/shell/1.2.3/shell.js"></script><title>App</title>'));
+    assert.equal(html.includes('</script><img'), false);
+    assert.ok(html.includes('\\u003c/script\\u003e\\u003cimg'));
+    assert.ok(html.includes('\\u0026\\u2028\\u2029'));
+
+    const match = /<script type="application\/json" id="nimi-shell-bootstrap">([\s\S]*?)<\/script>/u.exec(html);
+    assert.ok(match);
+    const parsedBootstrap = JSON.parse(match[1]!);
+    assert.equal(parsedBootstrap.appId, 'nimi.shijing');
+    assert.equal(parsedBootstrap.displayName, xssName);
+    assert.equal(parsedBootstrap.accessMode, 'guest-preview');
+    assert.equal(parsedBootstrap.surfaceTone, 'dark');
+    assert.equal(parsedBootstrap.shellVersion, '1.2.3');
+    assert.equal(parsedBootstrap.carrier, 'managed-web');
+    assert.deepEqual(parsedBootstrap.aiSlots, [{
+      slotId: 'main',
+      capabilityContract: 'text.generate',
+      localOnly: true,
+    }]);
+
+    // HEAD returns matching recomputed Content-Length with empty body.
+    const headHtml = handler(new Request('nimi-app://nimi.shijing/', { method: 'HEAD' }));
+    assert.equal(headHtml.status, 200);
+    assert.equal(Number(headHtml.headers.get('content-length')), Buffer.byteLength(html, 'utf8'));
+    assert.equal(await headHtml.text(), '');
+
+    // Versioned shell script served cleanly; mismatched version and legacy shell-v1.js fail closed with 404.
+    const shellResp = handler(new Request('nimi-app://nimi.shijing/__nimi/shell/1.2.3/shell.js'));
+    assert.equal(shellResp.status, 200);
+    assert.equal(shellResp.headers.get('content-type'), 'text/javascript; charset=utf-8');
+    assert.equal(shellResp.headers.get('x-nimi-shell-version'), '1.2.3');
+    assert.equal(await shellResp.text(), 'export const shellLoaded = true;\n');
+    assert.equal(handler(new Request('nimi-app://nimi.shijing/__nimi/shell/9.9.9/shell.js')).status, 404);
+    assert.equal(handler(new Request('nimi-app://nimi.shijing/__nimi/shell-v1.js')).status, 404);
+    assert.equal(serializeSafeJsonForScript({ a: '</script>&\u2028\u2029' }), '{"a":"\\u003c/script\\u003e\\u0026\\u2028\\u2029"}');
+
+    // Payload containing reserved payload/__nimi/** MUST fail closed!
+    mkdirSync(path.join(dir, 'payload', '__nimi', 'shell', '1.2.3'), { recursive: true });
+    const evilShell = Buffer.from('alert("evil")', 'utf8');
+    writeFileSync(path.join(dir, 'payload', '__nimi', 'shell', '1.2.3', 'shell.js'), evilShell);
+    files.set('payload/__nimi/shell/1.2.3/shell.js', evilShell);
+    const evilDigest = computeManagedWebPayloadRootDigest(files);
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(dir, evilDigest, undefined, {
+        platformShell: { version: '1.2.3', shellJs: fakeShellJs },
+      }),
+      /managed-web-forbidden-payload-entry/u,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -143,7 +422,9 @@ test('loadVerifiedManagedWebSnapshot verifies once, drops control files, and res
 test('managed-web protocol handler supports Range bytes=0-, slices, suffix, 416, and blocks cross-host/traversal', async () => {
   const { dir, digest } = createValidManagedWebReleaseDir();
   try {
-    const snapshot = loadVerifiedManagedWebSnapshot(dir, digest);
+    const snapshot = loadVerifiedManagedWebSnapshot(dir, digest, undefined, {
+      platformShell: TEST_PLATFORM_SHELL,
+    });
     const handler = createManagedWebProtocolHandler(snapshot);
 
     // Chromium probe bytes=0-

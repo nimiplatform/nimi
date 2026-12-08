@@ -384,6 +384,23 @@
       "title": "Model setups",
       "hint": "Choose a saved or imported model setup, then review, prepare and apply it.",
       "action": "Choose setup"
+    },
+    "slots": {
+      "label": "Configuration slots",
+      "mainLabel": "main (default)",
+      "addAction": "Add slot",
+      "addPlaceholder": "Slot ID (e.g. fast, vision)",
+      "addHint": "Use 1–32 lowercase letters, digits, hyphens, or underscores.",
+      "copyCurrentLabel": "Copy current models into this slot",
+      "createConfirm": "Create slot",
+      "createCancel": "Cancel",
+      "deleteAction": "Delete slot",
+      "deleteConfirmTitle": "Delete slot \"{{slotId}}\"?",
+      "deleteConfirmBody": "Remove this named AI configuration slot? Apps requesting \"{{slotId}}\" will fall back to unset until configured again.",
+      "deleteConfirmAction": "Delete slot",
+      "invalidSlotId": "Enter a valid slot ID (lowercase letters, digits, hyphens, or underscores).",
+      "duplicateSlotId": "Slot \"{{slotId}}\" already exists.",
+      "conflictError": "This slot changed elsewhere. Review the latest configuration and try again."
     }
   },
   "version": {
@@ -567,10 +584,31 @@
       "label": "Manage integrations",
       "description": "Declares managing integration connections and configuration through Nimi."
     },
+    "remoteTunnel": {
+      "label": "Remote app tunnel",
+      "description": "Declares exposing selected local app routes to approved remote web clients through Nimi on this PC. Remote wake remains off by default."
+    },
     "unknown": {
       "label": "Unrecognized declaration",
       "description": "Nimi retains this raw value for developer diagnostics without assigning it additional meaning."
     }
+  },
+  "remoteWake": {
+    "title": "Remote wake",
+    "description": "Control whether approved remote clients on your account can launch this installed app when it is not running.",
+    "toggleLabel": "Allow remote wake",
+    "toggleHint": "Off by default. Applies only to this exact installation while Nimi Home is running and remote access is enabled.",
+    "statusOn": "Allowed for this installation",
+    "statusOff": "Off (default)",
+    "statusSaving": "Saving…",
+    "statusLoading": "Reading remote wake status…",
+    "statusUnavailable": "Remote wake status unavailable",
+    "bindPrimaryRequired": "Bind this PC as your primary Runtime in Connections before enabling remote wake.",
+    "remoteAccessOffNote": "Remote access is currently turned off. Enable remote access in Connections so remote wake requests can reach this PC.",
+    "openConnections": "Open Connections",
+    "saveError": "Could not update remote wake policy. Check your account and connection.",
+    "loadError": "Could not read remote wake status. Check your account and connection.",
+    "auditIncomplete": "The change took effect, but its audit record could not be completed."
   },
   "confirm": {
     "uninstall": {

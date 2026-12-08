@@ -33,7 +33,6 @@ function catalogTarget(overrides: Partial<ApprovedAppCatalogTarget> = {}): Appro
     sourceLicenseSpdxExpression: 'MIT',
     appAccess: ['runtime.consume'],
     capabilityContractRefs: ['text.generate'],
-    requiredStandardizedFeatureRefs: [],
     storagePolicyKind: 'nimi-mediated-default',
     osStorageDisclosures: [],
     targetId: 'windows-x86_64',

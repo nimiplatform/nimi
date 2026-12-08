@@ -9,7 +9,7 @@ import type { AgentCenterSectionId } from '@nimiplatform/kit/features/agent-cent
 
 export type HomeRuntimePosition = {
   readonly page?: 'aiSettings' | 'modelLibrary' | 'externalExecutors';
-  readonly section?: 'models' | 'saved' | 'discover' | 'downloaded';
+  readonly section?: 'models' | 'saved' | 'account-defaults' | 'discover' | 'downloaded';
   readonly capabilityContract?: string;
   readonly setupTaskId?: string;
   readonly profileViewId?: string;
@@ -197,7 +197,7 @@ export function validateHomeDestination(value: unknown): HomeDestination {
         }
       } else {
         if (normalized.executorId !== undefined) throw new Error('External executor selection requires External Executors.');
-        const sections = normalized.page === 'aiSettings' ? ['models', 'saved'] : ['discover', 'downloaded'];
+        const sections = normalized.page === 'aiSettings' ? ['models', 'saved', 'account-defaults'] : ['discover', 'downloaded'];
         normalized.section ??= sections[0];
         if (!sections.includes(normalized.section as string)) throw new Error('Invalid Runtime section.');
       }

@@ -7,11 +7,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CANONICAL_CAPABILITY_IDS } from '@nimiplatform/kit/core/runtime-capabilities';
 import {
   APPS_AI_CONFIG_APP_ACCESS_DOMAIN,
+  AppAIConfigSlotControls,
   CAPABILITY_COPY_KEYS,
   AppsAIConfigSection,
   appsAIConfigCapabilityContracts,
+  orderedAIConfigSlotRecords,
   partitionAppsAIConfigCapabilities,
 } from '../src/shell/renderer/features/apps/apps-ai-config-section.js';
+import {
+  ACCOUNT_DEFAULT_AI_CONFIG_QUERY_KEY,
+  RuntimeAccountDefaultModelsSection,
+} from '../src/shell/renderer/features/runtime-config/runtime-account-default-models-section.js';
 import { readDesktopLocale } from './helpers/read-desktop-locale.js';
 import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
@@ -115,18 +121,20 @@ test('Apps detail mounts the Nimi-owned first-party surface with the exact app i
   assert.doesNotMatch(sectionSource, /consumer:\s*'nimi-first-party'/u);
   assert.match(sectionSource, /capabilityContracts=\{CANONICAL_CAPABILITY_IDS\}/u);
   assert.match(sectionSource, /capabilitySections=\{capabilitySections\}/u);
-  assert.match(sectionSource, /<AIConfigRecordControls[\s\S]*allowedRoutes=\{allowedRoutes\}/u);
+  assert.match(sectionSource, /<AppAIConfigSlotControls[\s\S]*selectedSlotId=\{recordRef\}/u);
   assert.match(sectionSource, /<ModelConfigAIConfigSurface[\s\S]*allowedRoutes=\{allowedRoutes\}/u);
+  assert.doesNotMatch(sectionSource, /AIConfigRecordControls/u);
   assert.doesNotMatch(sectionSource, /headerSlot=/u);
   assert.doesNotMatch(sectionSource, /parentos/iu);
-  assert.match(sectionSource, /useDesktopNimiAppAIConfig\(appId,\s*\{includeRecords:\s*true,\s*configRef:\s*recordRef\}\)/u);
+  assert.match(sectionSource, /useDesktopNimiAppAIConfig\(appId,\s*\{\s*includeRecords:\s*true,\s*\.\.\.\(recordRef \? \{ slotId: recordRef \} : \{\}\)\s*\}\)/u);
   assert.match(sectionSource, /useOverwriteDesktopNimiAppAIConfig\(appId\)/u);
+  assert.match(sectionSource, /useDeleteDesktopNimiAppAIConfigSlot\(appId\)/u);
   assert.match(sectionSource, /effectiveSelections=\{appAIConfig\.data\?\.effectiveSelections\}/u);
   assert.doesNotMatch(sectionSource, /projectDesktopAIConfigEffectiveSelections/u);
-  assert.match(sectionSource, /listOptions\(query\)/u);
+  assert.match(sectionSource, /\.listOptions\(/u);
   assert.doesNotMatch(sectionSource, /createDesktopCloudAIConfigModule/u);
   assert.doesNotMatch(sectionSource, /buildAppsOneClickLocalAIConfig|machineSelections|oneClickFailure/u);
-  assert.match(sectionSource, /overwriteAppAIConfig\.mutateAsync\(\{\.\.\.input,[\s\S]*onAIConfigChanged\(result\)/u);
+  assert.match(sectionSource, /overwriteAppAIConfig\.mutateAsync\(\{[\s\S]*slotId: targetSlotId[\s\S]*onAIConfigChanged\(result\)/u);
 });
 
 test('Apps AIConfig mutations refresh the canonical card summary lane', async () => {
@@ -177,5 +185,91 @@ test('Apps AIConfig owner copy covers every canonical capability in both locales
         assert.equal(typeof locale.capability[capability!]?.[field!], 'string', path);
       }
     }
+  }
+});
+
+test('Apps AIConfig slot controls render main plus named slots and allow deleting non-main slots only', async () => {
+  await initI18n();
+  assert.deepEqual(
+    orderedAIConfigSlotRecords([
+      { slotId: 'vision', revision: '2' },
+      { slotId: 'main', revision: '4' },
+      { slotId: 'fast', revision: '1' },
+    ], 'main'),
+    ['main', 'fast', 'vision'],
+  );
+
+  const mainHtml = renderToStaticMarkup(React.createElement(AppAIConfigSlotControls, {
+    snapshot: {
+      record: { slotId: 'main', revision: '4' },
+      records: [
+        { slotId: 'main', revision: '4' },
+        { slotId: 'fast', revision: '1' },
+      ],
+      config: null,
+      revision: '4',
+      effectiveSelections: [],
+    },
+    busy: false,
+    readPending: false,
+    onSelect: () => undefined,
+    onCreateSlot: async () => true,
+    onDeleteSlot: async () => true,
+  }));
+  assert.match(mainHtml, /data-testid="apps-ai-config-slot:main"/u);
+  assert.match(mainHtml, /data-testid="apps-ai-config-slot:fast"/u);
+  assert.match(mainHtml, /data-testid="apps-ai-config-slot-add"/u);
+  assert.doesNotMatch(mainHtml, /data-testid="apps-ai-config-slot-delete"/u);
+
+  const namedHtml = renderToStaticMarkup(React.createElement(AppAIConfigSlotControls, {
+    snapshot: {
+      record: { slotId: 'fast', revision: '1' },
+      records: [
+        { slotId: 'main', revision: '4' },
+        { slotId: 'fast', revision: '1' },
+      ],
+      config: null,
+      revision: '1',
+      effectiveSelections: [],
+    },
+    selectedSlotId: 'fast',
+    busy: false,
+    readPending: false,
+    onSelect: () => undefined,
+    onCreateSlot: async () => true,
+    onDeleteSlot: async () => true,
+  }));
+  assert.match(namedHtml, /data-testid="apps-ai-config-slot-delete"/u);
+});
+
+test('Account Default Models section renders configured defaults first and preserves Machine Local separation', async () => {
+  await initI18n();
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(ACCOUNT_DEFAULT_AI_CONFIG_QUERY_KEY, {
+    config: {
+      capabilities: [
+        {
+          capabilityContract: 'text.generate',
+          route: { oneofKind: 'local', local: {} },
+          requiredFeatures: [],
+        },
+      ],
+    },
+    revision: '3',
+    effectiveSelections: [],
+  });
+  const bindings = { app: { commands: {} }, sdk: {} } as DesktopCanonicalRendererBindings;
+  try {
+    const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: queryClient },
+      React.createElement(DesktopRendererBindingProvider, { bindings },
+        React.createElement(RuntimeAccountDefaultModelsSection, {
+          onOpenCapability: () => undefined,
+        }))));
+    assert.match(html, /data-testid="runtime-account-default-models-section"/u);
+    assert.match(html, /data-nimi-model-config-section="configured-defaults"/u);
+    assert.match(html, /data-nimi-model-config-capability="text.generate"/u);
+    assert.match(html, /data-nimi-model-config-section-toggle="rest"/u);
+  } finally {
+    queryClient.clear();
   }
 });

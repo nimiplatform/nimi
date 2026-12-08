@@ -62,7 +62,7 @@ function catalogTarget(overrides: Partial<ApprovedAppCatalogTarget> = {}): Appro
     approvedTargetSelector: new Uint8Array([1, 2, 3]), observedRegistryRevision: 'a'.repeat(40),
     descriptorId: 'example.shared@2.0.0', appId: 'example.shared', displayName: 'Example Catalog App', version: '2.0.0',
     publisherGithubNamespace: 'publisher', sourceRepository: 'https://github.com/publisher/example.shared', sourceLicenseSpdxExpression: 'MIT', appAccess: ['runtime.consume'],
-    capabilityContractRefs: [], requiredStandardizedFeatureRefs: [], storagePolicyKind: 'nimi-mediated-default', osStorageDisclosures: [],
+    capabilityContractRefs: [], storagePolicyKind: 'nimi-mediated-default', osStorageDisclosures: [],
     targetId: 'windows-x86_64', os: 'windows', arch: 'x86_64', assetName: 'example.shared-2.0.0-windows-x86_64.nimiapp',
     assetSize: '42', executionProfileRef: 'windows-user-mode-as-invoker-v1', windowsCodeSigning: 'unsigned', macosNotarization: 'not-applicable', policyBlocked: false, policyRevision: '0', productOrigin: '', admissionTrustTier: '',
     ...overrides,
@@ -302,7 +302,7 @@ it('reads portable information for the exact installed source and replaces it wi
       return {
         appId: 'example.shared', version: currentVersion, targetId: 'macos-aarch64', displayName: 'Example App', summary: `Summary ${currentVersion}`,
         iconPngBase64: PNG.sync.write(Object.assign(new PNG({ width: 128, height: 128 }), { data: Buffer.alloc(128 * 128 * 4, 255) })).toString('base64'), readmeMarkdown: 'Use the app.', releaseNotesMarkdown: currentVersion, licenseIdentifier: 'MIT', licenseText: 'MIT',
-        appAccess: [], capabilityContractRefs: [], requiredStandardizedFeatureRefs: [], storagePolicyKind: 'nimi-mediated-default', osStorageDisclosure: [], author: '', homepageUrl: '', supportUrl: '',
+        appAccess: [], capabilityContractRefs: [], storagePolicyKind: 'nimi-mediated-default', osStorageDisclosure: [], author: '', homepageUrl: '', supportUrl: '',
       };
     },
   };

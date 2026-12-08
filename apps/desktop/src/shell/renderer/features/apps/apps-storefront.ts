@@ -3,15 +3,8 @@
 // <img src>; user_imported packages stay strictly local.
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042c
 
-import type {
-  AppStorefrontImageRef,
-  AppStorefrontInfo,
-  AppStorefrontLocale,
-  AppStorefrontLocalizedImage,
-} from '@nimiplatform/sdk/runtime/wire-types';
 import type { LocalDevelopmentProjectStorefront } from '../local-development/local-development-bridge.js';
 import type { DesktopAppsEntry } from './apps-panel-projection.js';
-import { appSourceForEntry } from './apps-card-fields.js';
 
 export const DESKTOP_STOREFRONT_MEDIA_BASE = 'https://media.nimi.ai';
 
@@ -66,31 +59,6 @@ export function normalizeUiLocale(language: string): string {
   return primary || 'en';
 }
 
-export function verifiedStorefrontImageUrl(appId: string, ref: AppStorefrontImageRef | undefined): string | null {
-  if (!ref || !ref.sha256 || !/^[0-9a-f]{64}$/u.test(ref.sha256)) return null;
-  const ext = ref.mediaType === 'image/png' ? 'png' : ref.mediaType === 'image/webp' ? 'webp' : null;
-  if (!ext) return null;
-  return `${DESKTOP_STOREFRONT_MEDIA_BASE}/${encodeURIComponent(appId)}/${ref.sha256}.${ext}`;
-}
-
-function findLocaleEntry(
-  locales: readonly AppStorefrontLocale[],
-  targetLocale: string,
-): AppStorefrontLocale | undefined {
-  return locales.find((item) => item.locale.toLowerCase() === targetLocale)
-    ?? locales.find((item) => item.locale.toLowerCase().startsWith(`${targetLocale}-`));
-}
-
-function pickLocalizedImageRef(
-  defaultImage: AppStorefrontImageRef | undefined,
-  locales: readonly AppStorefrontLocalizedImage[],
-  targetLocale: string,
-): AppStorefrontImageRef | undefined {
-  const matched = locales.find((item) => item.locale.toLowerCase() === targetLocale)
-    ?? locales.find((item) => item.locale.toLowerCase().startsWith(`${targetLocale}-`));
-  return matched?.image ?? defaultImage;
-}
-
 function pickCaption(caption: Readonly<Record<string, string>> | undefined, targetLocale: string, defaultLocale: string): string {
   if (!caption) return '';
   if (caption[targetLocale]) return caption[targetLocale]!;
@@ -122,17 +90,10 @@ function packageText(entry: DesktopAppsEntry, language: string) {
       || null;
     return { displayName, summary, introductionMarkdown };
   }
-  let text: Pick<AppStorefrontLocale, 'displayName' | 'summary' | 'introductionMarkdown'> | undefined;
-  if (info?.storefront) {
-    const locale = normalizeUiLocale(language);
-    if (locale !== normalizeUiLocale(info.storefront.defaultLocale || 'en')) {
-      text = findLocaleEntry(info.storefront.locales, locale);
-    }
-  }
   return {
-    displayName: text?.displayName || info?.displayName || entry.identity.displayName,
-    summary: text?.summary || info?.summary || entry.summary || null,
-    introductionMarkdown: text?.introductionMarkdown || info?.readmeMarkdown || null,
+    displayName: info?.displayName || entry.identity.displayName,
+    summary: info?.summary || entry.summary || null,
+    introductionMarkdown: info?.readmeMarkdown || null,
   };
 }
 
@@ -140,59 +101,15 @@ export function resolvePackageStorefrontView(
   entry: DesktopAppsEntry,
   language: string,
 ): ResolvedStorefrontView {
-  const locale = normalizeUiLocale(language);
-  const info = entry.appInfo;
-  const sf: AppStorefrontInfo | undefined = info?.storefront;
   const text = packageText(entry, language);
-
-  if (!sf) {
-    return {
-      hasStorefront: false,
-      category: null,
-      ...text,
-      tags: [],
-      highlights: [],
-      coverUrl: null,
-      gallery: [],
-    };
-  }
-
-  const defaultLocale = normalizeUiLocale(sf.defaultLocale || 'en');
-  const localized = findLocaleEntry(sf.locales, locale);
-  const fallbackDefault = findLocaleEntry(sf.locales, defaultLocale);
-  const tags = localized?.tags?.length ? localized.tags : (fallbackDefault?.tags ?? []);
-  const highlights = localized?.highlights?.length ? localized.highlights : (fallbackDefault?.highlights ?? []);
-
-  // Strict source isolation: only verified packages may request public storefront media.
-  const canLoadPublicMedia = appSourceForEntry(entry) === 'verified';
-  const coverRef = canLoadPublicMedia && sf.media?.cover
-    ? pickLocalizedImageRef(sf.media.cover.defaultImage, sf.media.cover.locales, locale)
-    : undefined;
-  const coverUrl = coverRef ? verifiedStorefrontImageUrl(entry.identity.appId, coverRef) : null;
-
-  const gallery: ResolvedStorefrontGallerySlide[] = [];
-  if (canLoadPublicMedia && sf.media?.gallery?.length) {
-    for (const item of sf.media.gallery) {
-      if (item.kind !== 'image') continue;
-      const ref = pickLocalizedImageRef(item.defaultImage, item.locales, locale);
-      const url = verifiedStorefrontImageUrl(entry.identity.appId, ref);
-      if (!url) continue;
-      gallery.push({
-        id: item.id,
-        url,
-        caption: pickCaption(item.caption, locale, defaultLocale),
-      });
-    }
-  }
-
   return {
-    hasStorefront: true,
-    category: sf.category || null,
+    hasStorefront: false,
+    category: null,
     ...text,
-    tags,
-    highlights,
-    coverUrl,
-    gallery,
+    tags: [],
+    highlights: [],
+    coverUrl: null,
+    gallery: [],
   };
 }
 

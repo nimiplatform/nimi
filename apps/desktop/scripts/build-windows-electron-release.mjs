@@ -178,6 +178,7 @@ async function buildLayoutInputs() {
   await requireFile(corepackCli);
   runPnpm(['--filter', '@nimiplatform/sdk', 'build']);
   runPnpm(['--filter', '@nimiplatform/kit', 'build']);
+  runPnpm(['--filter', '@nimiplatform/app-shell', 'build']);
   runPnpm(['--dir', desktopRoot, 'run', 'build:renderer']);
   runPnpm(['--dir', avatarRoot, 'run', 'build:renderer']);
   runPnpm(['--dir', zhiyuRoot, 'run', 'build']);
@@ -215,6 +216,8 @@ async function stageApplicationSource(sourceRoot, packageVersion) {
     cp(path.join(desktopRoot, 'dist-electron', 'entry.js'), path.join(sourceRoot, 'dist-electron', 'entry.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'main.js'), path.join(sourceRoot, 'dist-electron', 'main.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'managed-web-carrier.js'), path.join(sourceRoot, 'dist-electron', 'managed-web-carrier.js')),
+    cp(path.join(desktopRoot, 'dist-electron', 'nimi-app-shell.js'), path.join(sourceRoot, 'dist-electron', 'nimi-app-shell.js')),
+    cp(path.join(desktopRoot, 'dist-electron', 'nimi-app-shell.meta.json'), path.join(sourceRoot, 'dist-electron', 'nimi-app-shell.meta.json')),
     cp(
       path.join(desktopRoot, 'dist-electron', 'local-development-process-guardian.js'),
       path.join(sourceRoot, 'dist-electron', 'local-development-process-guardian.js'),

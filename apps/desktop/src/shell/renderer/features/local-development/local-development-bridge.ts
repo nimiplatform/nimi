@@ -31,6 +31,21 @@ export async function listLocalDevelopmentRegistrations(): Promise<LocalDevelopm
   return response.map(parseRegistration);
 }
 
+export async function resolveLocalDevelopmentTunnelLaunchSelector(selector: string): Promise<string> {
+  const validatedSelector = requireSelector(selector);
+  const response = await invokeChecked(
+    'local_development_tunnel_binding_resolve',
+    { payload: { selector: validatedSelector } },
+    (value) => value,
+  );
+  const record = exactRecord(response, ['launchSelector', 'selector']);
+  const launchSelector = requireText(record.launchSelector);
+  if (record.selector !== validatedSelector || !/^rar_v1_[A-Za-z0-9_-]{43}$/u.test(launchSelector)) {
+    throw new Error('Local development tunnel binding response is invalid');
+  }
+  return launchSelector;
+}
+
 export async function removeLocalDevelopmentRegistration(selector: string): Promise<void> {
   const response = await invokeChecked(
     'local_development_registration_remove',

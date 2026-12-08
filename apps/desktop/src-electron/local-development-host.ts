@@ -89,6 +89,7 @@ const COMMANDS = new Set([
   'local_development_web_registration_remove',
   'local_development_web_approvals_list',
   'local_development_web_approval_resolve',
+  'local_development_tunnel_binding_resolve',
 ]);
 const PROJECT_README_MAX_BYTES = 96 * 1024;
 const PROJECT_ICON_MAX_BYTES = 512 * 1024;
@@ -375,6 +376,7 @@ export class ElectronLocalDevelopmentHost {
     if (command === 'local_development_web_run_stop') return this.stopWebRunCommand(exactPayload);
     if (command === 'local_development_web_registration_remove') return this.removeWebRegistration(exactPayload);
     if (command === 'local_development_web_approval_resolve') return this.resolvePendingWebApproval(exactPayload);
+    if (command === 'local_development_tunnel_binding_resolve') return this.resolveTunnelBinding(exactPayload);
     return this.stopRegistrationRun(exactPayload);
   }
 
@@ -891,7 +893,10 @@ export class ElectronLocalDevelopmentHost {
 
   // The App introduction is presentation content for the Apps detail surface,
   // never runnable truth; reads stay bounded and inside the registered root.
-  private async projectMetadata(projectRoot: string, expectedAppId?: string): Promise<Record<string, unknown>> {
+  private async projectManifest(projectRoot: string, expectedAppId?: string): Promise<{
+    readonly metadata: Record<string, unknown>;
+    readonly locales: Record<string, unknown> | undefined;
+  }> {
     const file = await open(path.join(projectRoot, 'nimi.app.yaml'), 'r');
     let source: string;
     try {
@@ -899,9 +904,32 @@ export class ElectronLocalDevelopmentHost {
       if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('local-development-metadata-too-large');
       source = new TextDecoder('utf-8', { fatal: true }).decode(await file.readFile());
     } finally { await file.close(); }
-    const document = parseYaml(source) as { app_id?: string; metadata?: Record<string, unknown> };
-    if (expectedAppId && document?.app_id !== expectedAppId) throw new Error('local-development-project-changed');
-    return document?.metadata && typeof document.metadata === 'object' ? document.metadata : {};
+    const parsed = parseYaml(source) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('local-development-project-changed');
+    }
+    const document = parsed as Record<string, unknown>;
+    if (document.schema_version !== 2) {
+      throw new Error('local-development-project-changed');
+    }
+    for (const retiredKey of ['display_name', 'appId', 'displayName', 'ai_config_ui', 'capability_contract_refs', 'platform']) {
+      if (Object.hasOwn(document, retiredKey)) {
+        throw new Error('local-development-project-changed');
+      }
+    }
+    if (expectedAppId && document.app_id !== expectedAppId) throw new Error('local-development-project-changed');
+    return {
+      metadata: document.metadata && typeof document.metadata === 'object' && !Array.isArray(document.metadata)
+        ? document.metadata as Record<string, unknown>
+        : {},
+      locales: document.locales && typeof document.locales === 'object' && !Array.isArray(document.locales)
+        ? document.locales as Record<string, unknown>
+        : undefined,
+    };
+  }
+
+  private async projectMetadata(projectRoot: string, expectedAppId?: string): Promise<Record<string, unknown>> {
+    return (await this.projectManifest(projectRoot, expectedAppId)).metadata;
   }
 
   private projectResourceName(value: unknown): string | null {
@@ -916,8 +944,12 @@ export class ElectronLocalDevelopmentHost {
     const value = exact(payload, ['selector']);
     const selectorValue = selector(value.selector, 'dev-project');
     const projectRoot = await this.registeredProjectRoot(selectorValue);
-    const metadata = await this.projectMetadata(projectRoot);
-    const summary = typeof metadata.summary === 'string' && metadata.summary.trim() && [...metadata.summary].length <= 280 ? metadata.summary : null;
+    const { metadata, locales: manifestLocales } = await this.projectManifest(projectRoot);
+    const enLocale = manifestLocales?.en && typeof manifestLocales.en === 'object' && !Array.isArray(manifestLocales.en)
+      ? manifestLocales.en as Record<string, unknown>
+      : undefined;
+    const rawSummary = typeof enLocale?.summary === 'string' ? enLocale.summary : undefined;
+    const summary = typeof rawSummary === 'string' && rawSummary.trim() && [...rawSummary].length <= 280 ? rawSummary : null;
     if (Object.hasOwn(metadata, 'readme')) throw new Error('metadata.readme is not supported; use root NIMI_APP.md');
     const fileName = 'NIMI_APP.md';
     try {
@@ -1087,14 +1119,18 @@ export class ElectronLocalDevelopmentHost {
       : null;
     const projectRoot = webOwner?.project.canonicalProjectRoot ?? await this.registeredProjectRoot(selectorValue);
     const projectRealRoot = await realpath(projectRoot);
-    const metadata = await this.projectMetadata(projectRoot, webOwner?.project.appId);
+    const { metadata, locales: manifestLocales } = await this.projectManifest(projectRoot, webOwner?.project.appId);
     const raw = metadata.storefront;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       if (isStillCurrent()) await this.revokeStorefrontAssetGrants(selectorValue);
       return { selector: selectorValue, storefront: null };
     }
     const record = raw as Record<string, unknown>;
-    const category = typeof record.primary_genre === 'string' ? record.primary_genre : typeof record.category === 'string' ? record.category.trim() : '';
+    if (record.schema_version !== 2) {
+      if (isStillCurrent()) await this.revokeStorefrontAssetGrants(selectorValue);
+      throw new Error('local-development-storefront-schema-v2-required');
+    }
+    const category = typeof record.primary_genre === 'string' ? record.primary_genre.trim() : '';
     const defaultLocale = typeof record.default_locale === 'string' && record.default_locale.trim()
       ? record.default_locale.trim()
       : 'en';
@@ -1117,7 +1153,7 @@ export class ElectronLocalDevelopmentHost {
     };
     let preview: LocalStorefrontPreviewResult | undefined;
     let previewError: string | undefined;
-    if (record.schema_version === 2 && record.media) {
+    if (record.media) {
       try {
         const sharp = (await import('sharp')).default;
         preview = await localStorefrontPreview(raw, metadata.icon, {
@@ -1132,7 +1168,7 @@ export class ElectronLocalDevelopmentHost {
             if (!image.width || !image.height || !['png','webp'].includes(image.format) || (image.pages ?? 1) > 1) throw new Error('Invalid local storefront image: ' + file);
             return {url: grant.url,width:image.width,height:image.height,media_type:image.format === 'png' ? 'image/png' : 'image/webp'};
           },
-        });
+        }, manifestLocales);
       } catch (err) {
         await discardPendingGrants();
         nextGrants.clear();
@@ -1169,15 +1205,21 @@ export class ElectronLocalDevelopmentHost {
             .filter((item) => item.title.length > 0 && item.description.length > 0)
             .slice(0, 4)
           : [];
-        const introFile = record.schema_version === 2 ? entry.introduction_file : entry.introduction;
+        const introFile = entry.introduction_file;
         const previewIntro = preview?.locales[locale]?.introduction_markdown;
         const introductionMarkdown = (previewIntro && previewIntro.length > 0 ? previewIntro : undefined) ?? (locale !== defaultLocale && introFile !== undefined
           ? await this.readProjectLocalizedMarkdown(projectRealRoot, introFile)
           : undefined);
+        const topLocaleRaw = manifestLocales?.[locale];
+        const topLocale = topLocaleRaw && typeof topLocaleRaw === 'object' && !Array.isArray(topLocaleRaw)
+          ? topLocaleRaw as Record<string, unknown>
+          : undefined;
+        const rawDisplayName = preview?.locales[locale]?.display_name ?? topLocale?.display_name;
+        const rawLocaleSummary = preview?.locales[locale]?.summary ?? topLocale?.summary;
         locales.push({
           locale,
-          displayName: locale !== defaultLocale && typeof entry.display_name === 'string' ? entry.display_name.trim() : '',
-          summary: locale !== defaultLocale && typeof entry.summary === 'string' ? entry.summary.trim() : '',
+          displayName: locale !== defaultLocale && typeof rawDisplayName === 'string' ? rawDisplayName.trim() : '',
+          summary: locale !== defaultLocale && typeof rawLocaleSummary === 'string' ? rawLocaleSummary.trim() : '',
           tags,
           highlights,
           introductionMarkdown,
@@ -1185,55 +1227,13 @@ export class ElectronLocalDevelopmentHost {
       }
     }
 
-    let cover: { readonly defaultUrl: string | null; readonly localeUrls: Readonly<Record<string, string>> } | null = null;
+    const cover: { readonly defaultUrl: string | null; readonly localeUrls: Readonly<Record<string, string>> } | null = null;
     const gallery: {
       readonly id: string;
       readonly defaultUrl: string | null;
       readonly localeUrls: Readonly<Record<string, string>>;
       readonly caption: Readonly<Record<string, string>>;
     }[] = [];
-
-    if (record.media && typeof record.media === 'object' && !Array.isArray(record.media)) {
-      const media = record.media as Record<string, unknown>;
-      if (media.cover && typeof media.cover === 'object' && !Array.isArray(media.cover)) {
-        const rawCover = media.cover as Record<string, unknown>;
-        const defaultUrl = (await this.grantProjectStorefrontImage(projectRealRoot, rawCover.path, nextGrants))?.url ?? null;
-        const localeUrls: Record<string, string> = {};
-        if (rawCover.locales && typeof rawCover.locales === 'object' && !Array.isArray(rawCover.locales)) {
-          for (const [locale, relPath] of Object.entries(rawCover.locales as Record<string, unknown>)) {
-            const url = (await this.grantProjectStorefrontImage(projectRealRoot, relPath, nextGrants))?.url ?? null;
-            if (url) localeUrls[locale] = url;
-          }
-        }
-        if (defaultUrl || Object.keys(localeUrls).length > 0) {
-          cover = { defaultUrl, localeUrls };
-        }
-      }
-      if (Array.isArray(media.gallery)) {
-        for (const rawItem of media.gallery.slice(0, 6)) {
-          if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
-          const item = rawItem as Record<string, unknown>;
-          if (item.kind !== 'image' || typeof item.id !== 'string' || !item.id.trim()) continue;
-          const defaultUrl = (await this.grantProjectStorefrontImage(projectRealRoot, item.path, nextGrants))?.url ?? null;
-          const localeUrls: Record<string, string> = {};
-          if (item.locales && typeof item.locales === 'object' && !Array.isArray(item.locales)) {
-            for (const [locale, relPath] of Object.entries(item.locales as Record<string, unknown>)) {
-              const url = (await this.grantProjectStorefrontImage(projectRealRoot, relPath, nextGrants))?.url ?? null;
-              if (url) localeUrls[locale] = url;
-            }
-          }
-          const caption: Record<string, string> = {};
-          if (item.caption && typeof item.caption === 'object' && !Array.isArray(item.caption)) {
-            for (const [locale, captionText] of Object.entries(item.caption as Record<string, unknown>)) {
-              if (typeof captionText === 'string' && captionText.trim()) caption[locale] = captionText.trim();
-            }
-          }
-          if (defaultUrl || Object.keys(localeUrls).length > 0) {
-            gallery.push({ id: item.id.trim(), defaultUrl, localeUrls, caption });
-          }
-        }
-      }
-    }
 
     try {
       if (webOwner) await this.webStorefrontOwner(selectorValue, expectedHandle, webOwner);
@@ -1334,6 +1334,27 @@ export class ElectronLocalDevelopmentHost {
     } finally {
       this.removingRegistrationHandles.delete(registrationHandle);
     }
+  }
+
+  private async resolveTunnelBinding(
+    payload: Readonly<Record<string, unknown>>,
+  ): Promise<{ readonly selector: string; readonly launchSelector: string }> {
+    const value = exact(payload, ['selector']);
+    const selectorValue = selector(value.selector, 'dev-project');
+    const registrationHandle = this.registrationSelectors.get(selectorValue);
+    if (!registrationHandle || !/^[0-9a-f]{64}$/u.test(registrationHandle)) {
+      throw new Error('local-development-registration-not-found');
+    }
+    const registration = (await this.control.listRegistrations())
+      .find((candidate) => candidate.registrationHandle === registrationHandle);
+    if (!registration || registration.project.shell !== 'electron') {
+      this.registrationSelectors.delete(selectorValue);
+      throw new Error('local-development-registration-not-found');
+    }
+    return {
+      selector: selectorValue,
+      launchSelector: `rar_v1_${Buffer.from(registration.registrationHandle, 'hex').toString('base64url')}`,
+    };
   }
 
   private async startRegistration(payload: Readonly<Record<string, unknown>>): Promise<ReturnType<typeof projectRun>> {

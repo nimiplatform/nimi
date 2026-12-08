@@ -3967,5 +3967,16 @@
         "deleteFailed": "无法删除工作流目标"
       }
     }
+  },
+  "accountDefaults": {
+    "navLabel": "账号默认模型",
+    "title": "账号默认模型",
+    "description": "为账号下的每项 AI 能力设置默认使用的本地、云端或外部执行器模型。新应用初始化时会继承这些默认值，同时保持本机每项能力的全局单一激活本地模型不变。",
+    "configuredSection": "已设置的默认模型（{{count}}）",
+    "restSection": "全部能力（{{count}}）",
+    "configuredSummary": "已设置账号默认模型",
+    "emptySummary": "未设置账号默认模型",
+    "loadFailed": "无法从 Runtime 读取账号默认模型。",
+    "saveFailed": "Runtime 无法保存账号默认模型。"
   }
 }

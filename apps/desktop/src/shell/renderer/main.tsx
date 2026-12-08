@@ -158,7 +158,6 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <EntryErrorBoundary>
     <NimiThemeProvider
-      accentPack="nimi-accent"
       defaultScheme={getSystemDarkModeQuery()?.matches ? 'dark' : 'light'}
       defaultDensity="compact"
     >

@@ -272,6 +272,7 @@ export function getDesktopAccountProductClient(): DesktopRendererAccountProductC
     primaryRuntime: client.primaryRuntime,
     remoteAccess: client.remoteAccess,
     appAIConfig: client.appAIConfig,
+    accountDefaultAIConfig: client.accountDefaultAIConfig,
     audit: client.audit,
     configurationReferences: client.configurationReferences,
     profiles: client.profiles,

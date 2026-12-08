@@ -38,7 +38,6 @@ export function createDesktopProductionRendererHost(input: {
     targets: { renderer: input.renderer, overlay },
     theme: createNimiRendererThemeController({
       scheme: 'light',
-      accentPack: 'nimi-accent',
       density: 'compact',
     }),
     operations: {

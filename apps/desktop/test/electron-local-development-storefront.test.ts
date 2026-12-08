@@ -100,13 +100,31 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       await sharp({ create: { width:w, height:h, channels:3, background:'seagreen' } }).toFile(path.join(project, file));
     }
     const labels = { en:'Garden', zh:'花园' };
-    const text = (name: string) => ({ display_name:name, tagline:name, summary:name, highlights:[] });
+    const topLocale = (name: string) => ({ display_name: name, summary: name });
+    const sfLocale = (name: string) => ({ tagline: name, highlights: [] as unknown[] });
     const poster = (id:string) => ({ id, kind:'poster', target_carrier:'desktop', is_fictional_sample:true, default:'card.webp', alt:labels, title:labels, caption:labels });
-    const manifest = { app_id:'nimi.shijing', metadata:{ icon:'icon.png', storefront:{
-      schema_version:2, default_locale:'en', primary_genre:'lifestyle', secondary_genres:[], tag_ids:[],
-      brand:{ accent_color:'#257050', surface_tone:'light' }, locales:{en:text('Garden'),zh:text('花园')},
-      media:{capsule_wide:{default:'card.webp',alt:labels},hero_banner:{default:'missing.webp',alt:labels},showcase:[poster('first'),poster('second')]},
-    } } };
+    const manifest = {
+      schema_version: 2,
+      app_id: 'nimi.shijing',
+      locales: { en: topLocale('Garden'), zh: topLocale('花园') },
+      metadata: {
+        icon: 'icon.png',
+        storefront: {
+          schema_version: 2,
+          default_locale: 'en',
+          primary_genre: 'lifestyle',
+          secondary_genres: [],
+          tag_ids: [],
+          brand: { accent_color: '#257050', surface_tone: 'light' },
+          locales: { en: sfLocale('Garden'), zh: sfLocale('花园') } as Record<string, Record<string, unknown>>,
+          media: {
+            capsule_wide: { default: 'card.webp', alt: labels },
+            hero_banner: { default: 'missing.webp', alt: labels },
+            showcase: [poster('first'), poster('second')],
+          },
+        },
+      },
+    };
     await writeFile(path.join(project, 'NIMI_APP.md'), '# Garden');
     await writeFile(path.join(project, 'NIMI_APP.zh.md'), '# 花园');
     await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
@@ -134,14 +152,41 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     const { storefront:{preview} } = await read() as {
       storefront:{ preview: StorefrontPreview & { missing_introductions?: readonly { locale: string; file: string }[] } };
     };
+    assert.equal(preview.locales.en?.display_name, 'Garden');
+    assert.equal(preview.locales.en?.summary, 'Garden');
+    assert.equal(preview.locales.zh?.display_name, '花园');
+    assert.equal(preview.locales.zh?.summary, '花园');
     assert.equal(preview.locales.zh?.introduction_markdown, '# 花园');
     assert.equal(preview.missing_introductions, undefined);
     assert.equal(preview.media.hero_banner.default.width, 1920);
     assert.match(preview.media.showcase[0]!.default.url, /^nimi-shell-file:/);
     assert.equal(tracked.granted.size, 3);
 
+    // Duplicating display_name or summary inside metadata.storefront.locales.<lang> is forbidden in v2.
+    manifest.metadata.storefront.locales.zh = { ...sfLocale('花园'), display_name: '花园' };
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+    const duplicatedLocalePreview = await read() as {
+      storefront: { preview?: StorefrontPreview; previewError?: string };
+    };
+    assert.equal(duplicatedLocalePreview.storefront.preview, undefined);
+    assert.match(duplicatedLocalePreview.storefront.previewError ?? '', /must not duplicate display_name or summary/u);
+    manifest.metadata.storefront.locales.zh = sfLocale('花园');
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+
+    // A v2 storefront locale requires a matching top-level locales.<lang> entry.
+    const savedZhLocale = manifest.locales.zh;
+    delete (manifest.locales as Record<string, unknown>).zh;
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+    const missingTopLocalePreview = await read() as {
+      storefront: { preview?: StorefrontPreview; previewError?: string };
+    };
+    assert.equal(missingTopLocalePreview.storefront.preview, undefined);
+    assert.match(missingTopLocalePreview.storefront.previewError ?? '', /requires a matching top-level locales\.zh entry/u);
+    manifest.locales.zh = savedZhLocale;
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+
     // Removing the implicit translated introduction must surface missing_introductions
-    // explicitly instead of silently copying default_locale markdown into zh.
+    // explicitly instead of silently copying canonical English NIMI_APP.md into zh.
     await rm(path.join(project, 'NIMI_APP.zh.md'));
     const { storefront: { preview: missingLocalePreview } } = await read() as {
       storefront: { preview: StorefrontPreview & { missing_introductions?: readonly { locale: string; file: string }[] } };
@@ -149,6 +194,27 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     assert.equal(missingLocalePreview.locales.en?.introduction_markdown, '# Garden');
     assert.equal(missingLocalePreview.locales.zh?.introduction_markdown, '');
     assert.deepEqual(missingLocalePreview.missing_introductions, [{ locale: 'zh', file: 'NIMI_APP.zh.md' }]);
+
+    // NIMI_APP.en.md is strictly forbidden in v2.
+    await writeFile(path.join(project, 'NIMI_APP.zh.md'), '# 花园');
+    await writeFile(path.join(project, 'NIMI_APP.en.md'), '# Forbidden English duplicate');
+    const forbiddenPreview = await read() as {
+      storefront: { preview?: StorefrontPreview; previewError?: string };
+    };
+    assert.equal(forbiddenPreview.storefront.preview, undefined);
+    assert.match(forbiddenPreview.storefront.previewError ?? '', /NIMI_APP\.en\.md is forbidden/u);
+    await rm(path.join(project, 'NIMI_APP.en.md'));
+
+    // v2 requires default_locale: en because root NIMI_APP.md is always canonical English.
+    manifest.metadata.storefront.default_locale = 'zh';
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+    const zhDefaultPreview = await read() as {
+      storefront: { preview?: StorefrontPreview; previewError?: string };
+    };
+    assert.equal(zhDefaultPreview.storefront.preview, undefined);
+    assert.match(zhDefaultPreview.storefront.previewError ?? '', /default_locale must be en/u);
+    manifest.metadata.storefront.default_locale = 'en';
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
 
     await host.invoke('local_development_registration_remove', {payload});
     assert.equal(tracked.granted.size, 0);
@@ -206,7 +272,7 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       await assert.rejects(readWeb(), /registration-not-found/);
     });
   });
-  it('reads bilingual markdown + storefront images via nimi-shell-file, enforces realpath containment, and revokes replaced/removed grants', async (context) => {
+  it('reads bilingual markdown + v2 storefront images via nimi-shell-file, enforces realpath containment, revokes replaced/removed grants, and rejects v1 storefronts', async (context) => {
     const tempParent = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-dev-storefront-')));
     const homeDir = path.join(tempParent, 'home');
     const projectRoot = path.join(tempParent, 'project');
@@ -219,16 +285,18 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       await rm(tempParent, { recursive: true, force: true });
     });
 
-    const coverZh = path.join(projectRoot, 'assets', 'storefront', 'cover-zh.webp');
+    const iconPng = path.join(projectRoot, 'assets', 'storefront', 'icon.png');
     const coverEn = path.join(projectRoot, 'assets', 'storefront', 'cover-en.webp');
+    const heroEn = path.join(projectRoot, 'assets', 'storefront', 'hero-en.webp');
     const shot1 = path.join(projectRoot, 'assets', 'storefront', 'shot-1.webp');
     const shot2 = path.join(projectRoot, 'assets', 'storefront', 'shot-2.webp');
     const outsidePng = path.join(outsideDir, 'secret.png');
-    await writeFile(coverZh, Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 '));
-    await writeFile(coverEn, Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 '));
-    await writeFile(shot1, Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 '));
-    await writeFile(shot2, Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 '));
-    await writeFile(outsidePng, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    await sharp({ create: { width: 512, height: 512, channels: 3, background: 'seagreen' } }).toFile(iconPng);
+    await sharp({ create: { width: 1280, height: 720, channels: 3, background: 'seagreen' } }).toFile(coverEn);
+    await sharp({ create: { width: 1920, height: 720, channels: 3, background: 'steelblue' } }).toFile(heroEn);
+    await sharp({ create: { width: 1280, height: 720, channels: 3, background: 'goldenrod' } }).toFile(shot1);
+    await sharp({ create: { width: 1280, height: 720, channels: 3, background: 'coral' } }).toFile(shot2);
+    await sharp({ create: { width: 512, height: 512, channels: 3, background: 'crimson' } }).toFile(outsidePng);
 
     let symlinkCreated = false;
     const symlinkShot = path.join(projectRoot, 'assets', 'storefront', 'escape.png');
@@ -239,51 +307,52 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       // Windows without developer mode/elevation may refuse file symlinks; traversal path still tested.
     }
 
-    await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# 时镜\n\n中文介绍。');
-    await writeFile(path.join(projectRoot, 'NIMI_APP.en.md'), '# ShiJing\n\nEnglish introduction.');
-    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), [
-      'app_id: nimi.shijing',
-      'display_name: 时镜',
-      'metadata:',
-      '  summary: 本地 AI 时间镜',
-      '  storefront:',
-      '    category: companions-worlds',
-      '    default_locale: zh',
-      '    locales:',
-      '      zh:',
-      '        tags: [命理, 本地]',
-      '        highlights:',
-      '          - title: 六镜视角',
-      '            description: 多维时间洞察。',
-      '      en:',
-      '        display_name: ShiJing',
-      '        summary: Local AI temporal mirror',
-      '        introduction: NIMI_APP.en.md',
-      '        tags: [Bazi, Local]',
-      '        highlights:',
-      '          - title: Six Lenses',
-      '            description: Multi-scale temporal view.',
-      '    media:',
-      '      cover:',
-      '        path: assets/storefront/cover-zh.webp',
-      '        locales:',
-      '          en: assets/storefront/cover-en.webp',
-      '      gallery:',
-      '        - id: daily',
-      '          kind: image',
-      '          path: assets/storefront/shot-1.webp',
-      '          caption:',
-      '            zh: 日镜视图',
-      '            en: Daily view',
-      '        - id: traversal',
-      '          kind: image',
-      '          path: ../outside/secret.png',
-      ...(symlinkCreated ? [
-        '        - id: symlink-escape',
-        '          kind: image',
-        '          path: assets/storefront/escape.png',
-      ] : []),
-    ].join('\n'));
+    const labels = { en: 'ShiJing', zh: '时镜' };
+    const makeV2Manifest = (posterPaths: readonly string[]) => ({
+      schema_version: 2,
+      app_id: 'nimi.shijing',
+      carriers: ['managed-web'],
+      locales: {
+        en: { display_name: 'ShiJing', summary: 'Local AI temporal mirror' },
+        zh: { display_name: '时镜', summary: '本地 AI 时间镜' },
+      },
+      metadata: {
+        icon: 'assets/storefront/icon.png',
+        storefront: {
+          schema_version: 2,
+          default_locale: 'en',
+          primary_genre: 'companions-worlds',
+          secondary_genres: [],
+          tag_ids: ['local'],
+          brand: { accent_color: '#257050', surface_tone: 'light' },
+          locales: {
+            en: { tagline: 'Temporal mirror', highlights: [] },
+            zh: { tagline: '时间镜', introduction_file: 'NIMI_APP.zh.md', highlights: [] },
+          },
+          media: {
+            capsule_wide: { default: 'assets/storefront/cover-en.webp', alt: labels },
+            hero_banner: { default: 'assets/storefront/hero-en.webp', alt: labels },
+            showcase: posterPaths.map((file, idx) => ({
+              id: `shot-${idx + 1}`,
+              kind: 'poster',
+              target_carrier: 'desktop',
+              is_fictional_sample: true,
+              default: file,
+              alt: labels,
+              title: labels,
+              caption: labels,
+            })),
+          },
+        },
+      },
+    });
+
+    await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# ShiJing\n\nEnglish introduction.');
+    await writeFile(path.join(projectRoot, 'NIMI_APP.zh.md'), '# 时镜\n\n中文介绍。');
+    await writeFile(
+      path.join(projectRoot, 'nimi.app.yaml'),
+      JSON.stringify(makeV2Manifest(['assets/storefront/shot-1.webp', 'assets/storefront/cover-en.webp'])),
+    );
 
     const tracked = makeTrackedProtocolHost();
     const host = new ElectronLocalDevelopmentHost(
@@ -308,69 +377,88 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     }) as {
       selector: string;
       storefront: {
+        preview?: StorefrontPreview;
+        previewError?: string;
         category: string;
         defaultLocale: string;
         locales: Array<{ locale: string; displayName: string; introductionMarkdown?: string | null }>;
-        cover: { defaultUrl: string | null; localeUrls: Record<string, string> } | null;
-        gallery: Array<{ id: string; defaultUrl: string | null; caption: Record<string, string> }>;
       } | null;
     };
 
     assert.equal(first.selector, devSelector);
-    assert.ok(first.storefront);
+    assert.ok(first.storefront?.preview);
     assert.equal(first.storefront.category, 'companions-worlds');
-    assert.equal(first.storefront.defaultLocale, 'zh');
-    const enLocale = first.storefront.locales.find((item) => item.locale === 'en');
-    assert.equal(enLocale?.displayName, 'ShiJing');
-    assert.match(enLocale?.introductionMarkdown ?? '', /English introduction/);
-    assert.match(first.storefront.cover?.defaultUrl ?? '', /^nimi-shell-file:\/\/local\//);
-    assert.match(first.storefront.cover?.localeUrls.en ?? '', /^nimi-shell-file:\/\/local\//);
-    // Traversal and symlink escape entries must be dropped
-    assert.deepEqual(first.storefront.gallery.map((g) => g.id), ['daily']);
-    assert.equal(tracked.granted.size, 3);
+    assert.equal(first.storefront.defaultLocale, 'en');
+    const zhLocale = first.storefront.locales.find((item) => item.locale === 'zh');
+    assert.equal(zhLocale?.displayName, '时镜');
+    assert.match(zhLocale?.introductionMarkdown ?? '', /中文介绍/);
+    assert.match(first.storefront.preview.media.capsule_wide.default.url, /^nimi-shell-file:\/\/local\//);
     assert.equal(await tracked.host.hasReadableFile(shot1), true);
     assert.equal(await tracked.host.hasReadableFile(outsidePng), false);
 
-    await rm(path.join(projectRoot, 'NIMI_APP.en.md'));
-    const missingIntro = await host.invoke('local_development_project_storefront', {
+    // Path traversal and symlink escape fail preview and leave zero new grants for outside files.
+    await writeFile(
+      path.join(projectRoot, 'nimi.app.yaml'),
+      JSON.stringify(makeV2Manifest(['../outside/secret.png', 'assets/storefront/cover-en.webp'])),
+    );
+    const traversal = await host.invoke('local_development_project_storefront', {
       payload: { selector: devSelector },
     }) as typeof first;
-    assert.equal(missingIntro.storefront?.locales.find((item) => item.locale === 'en')?.introductionMarkdown, null);
-    assert.equal(missingIntro.storefront?.locales.find((item) => item.locale === 'zh')?.introductionMarkdown, undefined);
+    assert.equal(traversal.storefront?.preview, undefined);
+    assert.match(traversal.storefront?.previewError ?? '', /unavailable/u);
+    assert.equal(await tracked.host.hasReadableFile(outsidePng), false);
 
-    // Swap gallery shot-1.webp -> shot-2.webp and refresh: shot-1 must be revoked
-    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), [
-      'app_id: nimi.shijing',
-      'display_name: 时镜',
-      'metadata:',
-      '  summary: 本地 AI 时间镜',
-      '  storefront:',
-      '    category: companions-worlds',
-      '    default_locale: zh',
-      '    media:',
-      '      cover:',
-      '        path: assets/storefront/cover-zh.webp',
-      '      gallery:',
-      '        - id: daily',
-      '          kind: image',
-      '          path: assets/storefront/shot-2.webp',
-    ].join('\n'));
+    if (symlinkCreated) {
+      await writeFile(
+        path.join(projectRoot, 'nimi.app.yaml'),
+        JSON.stringify(makeV2Manifest(['assets/storefront/escape.png', 'assets/storefront/cover-en.webp'])),
+      );
+      const symlinkEscape = await host.invoke('local_development_project_storefront', {
+        payload: { selector: devSelector },
+      }) as typeof first;
+      assert.equal(symlinkEscape.storefront?.preview, undefined);
+      assert.equal(await tracked.host.hasReadableFile(outsidePng), false);
+    }
 
+    // Swap gallery shot-1.webp -> shot-2.webp and refresh: shot-1 must be revoked.
+    await writeFile(
+      path.join(projectRoot, 'nimi.app.yaml'),
+      JSON.stringify(makeV2Manifest(['assets/storefront/shot-2.webp', 'assets/storefront/cover-en.webp'])),
+    );
     const refreshed = await host.invoke('local_development_project_storefront', {
       payload: { selector: devSelector },
     }) as typeof first;
-    assert.equal(refreshed.storefront?.gallery.length, 1);
-    assert.equal(tracked.granted.size, 2);
+    assert.ok(refreshed.storefront?.preview);
     assert.equal(await tracked.host.hasReadableFile(shot2), true);
     assert.equal(await tracked.host.hasReadableFile(shot1), false);
-    assert.equal(await tracked.host.hasReadableFile(coverEn), false);
 
-    // Removing the registration must revoke all remaining storefront grants
+    // Legacy v1 storefront (missing schema_version: 2) MUST fail closed and revoke grants.
+    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'metadata:',
+      '  storefront:',
+      '    category: companions-worlds',
+      '    default_locale: en',
+    ].join('\n'));
+    await assert.rejects(
+      host.invoke('local_development_project_storefront', { payload: { selector: devSelector } }),
+      /local-development-storefront-schema-v2-required/u,
+    );
+    assert.equal(tracked.granted.size, 0);
+
+    // Restore valid v2 manifest, then verify removing the registration revokes all grants.
+    await writeFile(
+      path.join(projectRoot, 'nimi.app.yaml'),
+      JSON.stringify(makeV2Manifest(['assets/storefront/shot-2.webp', 'assets/storefront/cover-en.webp'])),
+    );
+    await host.invoke('local_development_project_storefront', { payload: { selector: devSelector } });
+    assert.equal(await tracked.host.hasReadableFile(shot2), true);
     await host.invoke('local_development_registration_remove', {
       payload: { selector: devSelector },
     });
     assert.equal(tracked.granted.size, 0);
-    assert.equal(await tracked.host.hasReadableFile(coverZh), false);
+    assert.equal(await tracked.host.hasReadableFile(coverEn), false);
     assert.equal(await tracked.host.hasReadableFile(shot2), false);
   });
 
@@ -384,21 +472,53 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       await rm(tempParent, { recursive: true, force: true });
     });
 
-    const coverZh = path.join(projectRoot, 'assets', 'storefront', 'cover-zh.webp');
-    await writeFile(coverZh, Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 '));
-    await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# 时镜\n\n介绍。');
-    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), [
-      'app_id: nimi.shijing',
-      'display_name: 时镜',
-      'metadata:',
-      '  summary: 本地 AI 时间镜',
-      '  storefront:',
-      '    category: lifestyle',
-      '    default_locale: zh',
-      '    media:',
-      '      cover:',
-      '        path: assets/storefront/cover-zh.webp',
-    ].join('\n'));
+    const iconPng = path.join(projectRoot, 'assets', 'storefront', 'icon.png');
+    const coverWebp = path.join(projectRoot, 'assets', 'storefront', 'cover.webp');
+    const heroWebp = path.join(projectRoot, 'assets', 'storefront', 'hero.webp');
+    await sharp({ create: { width: 512, height: 512, channels: 3, background: 'seagreen' } }).toFile(iconPng);
+    await sharp({ create: { width: 1280, height: 720, channels: 3, background: 'seagreen' } }).toFile(coverWebp);
+    await sharp({ create: { width: 1920, height: 720, channels: 3, background: 'steelblue' } }).toFile(heroWebp);
+    await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# ShiJing\n\nIntro.');
+    await writeFile(path.join(projectRoot, 'NIMI_APP.zh.md'), '# 时镜\n\n介绍。');
+    const labels = { en: 'ShiJing', zh: '时镜' };
+    const poster = (id: string) => ({
+      id,
+      kind: 'poster',
+      target_carrier: 'desktop',
+      is_fictional_sample: true,
+      default: 'assets/storefront/cover.webp',
+      alt: labels,
+      title: labels,
+      caption: labels,
+    });
+    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), JSON.stringify({
+      schema_version: 2,
+      app_id: 'nimi.shijing',
+      locales: {
+        en: { display_name: 'ShiJing', summary: 'Mirror' },
+        zh: { display_name: '时镜', summary: '时间镜' },
+      },
+      metadata: {
+        icon: 'assets/storefront/icon.png',
+        storefront: {
+          schema_version: 2,
+          default_locale: 'en',
+          primary_genre: 'lifestyle',
+          secondary_genres: [],
+          tag_ids: [],
+          brand: { accent_color: '#257050', surface_tone: 'light' },
+          locales: {
+            en: { tagline: 'Mirror', highlights: [] },
+            zh: { tagline: '时间镜', highlights: [] },
+          },
+          media: {
+            capsule_wide: { default: 'assets/storefront/cover.webp', alt: labels },
+            hero_banner: { default: 'assets/storefront/hero.webp', alt: labels },
+            showcase: [poster('p1'), poster('p2')],
+          },
+        },
+      },
+    }));
 
     let enteredRegister!: () => void;
     const registerEntered = new Promise<void>((resolve) => { enteredRegister = resolve; });
@@ -407,11 +527,15 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
 
     const tracked = makeTrackedProtocolHost();
     const origRegister = tracked.host.registerReadableFile;
+    let blockedOnce = false;
     const blockingProtocolHost: NimiElectronShellFileProtocolHost = {
       ...tracked.host,
       registerReadableFile: async (absolutePath, scope) => {
-        enteredRegister();
-        await registerGate;
+        if (!blockedOnce) {
+          blockedOnce = true;
+          enteredRegister();
+          await registerGate;
+        }
         return origRegister(absolutePath, scope);
       },
     };
@@ -445,7 +569,7 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
 
     await assert.rejects(refreshPromise, /local-development-registration-not-found/u);
     assert.equal(tracked.granted.size, 0, 'no stale grant may remain after concurrent removal');
-    assert.equal(await tracked.host.hasReadableFile(coverZh), false);
+    assert.equal(await tracked.host.hasReadableFile(coverWebp), false);
   });
 
   it('rejects a new storefront preview read started after registration removal has already begun', async (context) => {
@@ -458,21 +582,53 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       await rm(tempParent, { recursive: true, force: true });
     });
 
-    const coverZh = path.join(projectRoot, 'assets', 'storefront', 'cover-zh.webp');
-    await writeFile(coverZh, Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 '));
-    await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# 时镜\n\n介绍。');
-    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), [
-      'app_id: nimi.shijing',
-      'display_name: 时镜',
-      'metadata:',
-      '  summary: 本地 AI 时间镜',
-      '  storefront:',
-      '    category: lifestyle',
-      '    default_locale: zh',
-      '    media:',
-      '      cover:',
-      '        path: assets/storefront/cover-zh.webp',
-    ].join('\n'));
+    const iconPng = path.join(projectRoot, 'assets', 'storefront', 'icon.png');
+    const coverWebp = path.join(projectRoot, 'assets', 'storefront', 'cover.webp');
+    const heroWebp = path.join(projectRoot, 'assets', 'storefront', 'hero.webp');
+    await sharp({ create: { width: 512, height: 512, channels: 3, background: 'seagreen' } }).toFile(iconPng);
+    await sharp({ create: { width: 1280, height: 720, channels: 3, background: 'seagreen' } }).toFile(coverWebp);
+    await sharp({ create: { width: 1920, height: 720, channels: 3, background: 'steelblue' } }).toFile(heroWebp);
+    await writeFile(path.join(projectRoot, 'NIMI_APP.md'), '# ShiJing\n\nIntro.');
+    await writeFile(path.join(projectRoot, 'NIMI_APP.zh.md'), '# 时镜\n\n介绍。');
+    const labels = { en: 'ShiJing', zh: '时镜' };
+    const poster = (id: string) => ({
+      id,
+      kind: 'poster',
+      target_carrier: 'desktop',
+      is_fictional_sample: true,
+      default: 'assets/storefront/cover.webp',
+      alt: labels,
+      title: labels,
+      caption: labels,
+    });
+    await writeFile(path.join(projectRoot, 'nimi.app.yaml'), JSON.stringify({
+      schema_version: 2,
+      app_id: 'nimi.shijing',
+      locales: {
+        en: { display_name: 'ShiJing', summary: 'Mirror' },
+        zh: { display_name: '时镜', summary: '时间镜' },
+      },
+      metadata: {
+        icon: 'assets/storefront/icon.png',
+        storefront: {
+          schema_version: 2,
+          default_locale: 'en',
+          primary_genre: 'lifestyle',
+          secondary_genres: [],
+          tag_ids: [],
+          brand: { accent_color: '#257050', surface_tone: 'light' },
+          locales: {
+            en: { tagline: 'Mirror', highlights: [] },
+            zh: { tagline: '时间镜', highlights: [] },
+          },
+          media: {
+            capsule_wide: { default: 'assets/storefront/cover.webp', alt: labels },
+            hero_banner: { default: 'assets/storefront/hero.webp', alt: labels },
+            showcase: [poster('p1'), poster('p2')],
+          },
+        },
+      },
+    }));
 
     let enteredControlRemove!: () => void;
     const controlRemoveEntered = new Promise<void>((resolve) => { enteredControlRemove = resolve; });
@@ -520,6 +676,6 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     await removePromise;
 
     assert.equal(tracked.granted.size, 0, 'no grant may be created after removal started');
-    assert.equal(await tracked.host.hasReadableFile(coverZh), false);
+    assert.equal(await tracked.host.hasReadableFile(coverWebp), false);
   });
 });

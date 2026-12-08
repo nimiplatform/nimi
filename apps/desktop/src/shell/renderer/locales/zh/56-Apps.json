@@ -384,6 +384,23 @@
       "title": "模型方案",
       "hint": "选择已保存或导入的模型方案，确认后准备并应用。",
       "action": "选择方案"
+    },
+    "slots": {
+      "label": "配置槽位",
+      "mainLabel": "main（默认）",
+      "addAction": "新建槽位",
+      "addPlaceholder": "槽位 ID（如 fast、vision）",
+      "addHint": "使用 1–32 个小写字母、数字、连字符或下划线。",
+      "copyCurrentLabel": "复制当前槽位的模型配置",
+      "createConfirm": "创建槽位",
+      "createCancel": "取消",
+      "deleteAction": "删除槽位",
+      "deleteConfirmTitle": "删除槽位「{{slotId}}」？",
+      "deleteConfirmBody": "将移除此命名 AI 配置槽位。后续请求「{{slotId}}」的能力将回到未配置状态。",
+      "deleteConfirmAction": "删除槽位",
+      "invalidSlotId": "请输入有效的槽位 ID（小写字母、数字、连字符或下划线）。",
+      "duplicateSlotId": "槽位「{{slotId}}」已存在。",
+      "conflictError": "该槽位配置已在别处变更，请查看最新配置后重试。"
     }
   },
   "version": {
@@ -567,10 +584,31 @@
       "label": "管理集成连接",
       "description": "声明通过 Nimi 管理外部集成连接与相关配置。"
     },
+    "remoteTunnel": {
+      "label": "远程应用隧道",
+      "description": "声明通过本机 Nimi 将选定的本地应用路由安全开放给已获准的远程网页客户端。远程唤醒默认关闭。"
+    },
     "unknown": {
       "label": "未识别的声明",
       "description": "Nimi 保留此原始值用于开发诊断，不为它附加额外语义。"
     }
+  },
+  "remoteWake": {
+    "title": "远程唤醒",
+    "description": "控制账号下已获准的远程客户端是否可以在本应用未运行时将其唤醒启动。",
+    "toggleLabel": "允许远程唤醒",
+    "toggleHint": "默认关闭。仅对当前安装副本生效，且需要本机保持 Nimi Home 运行并开启远程直连。",
+    "statusOn": "已允许此安装副本",
+    "statusOff": "已关闭（默认）",
+    "statusSaving": "正在保存…",
+    "statusLoading": "正在读取远程唤醒状态…",
+    "statusUnavailable": "远程唤醒状态暂不可用",
+    "bindPrimaryRequired": "请先在「连接」中将这台电脑绑定为主设备，再配置远程唤醒。",
+    "remoteAccessOffNote": "远程直连当前未开启；在「连接」中开启后，远程唤醒请求才能到达本机。",
+    "openConnections": "前往连接设置",
+    "saveError": "无法更新远程唤醒策略，请检查账号与连接。",
+    "loadError": "无法读取远程唤醒状态，请检查账号与连接。",
+    "auditIncomplete": "修改已生效，但审计记录未能完成。"
   },
   "confirm": {
     "uninstall": {

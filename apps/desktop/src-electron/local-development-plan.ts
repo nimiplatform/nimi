@@ -42,14 +42,15 @@ export async function resolveElectronLocalDevelopmentPlan(
   const manifestPath = within(projectRoot, path.join(projectRoot, 'nimi.app.yaml'));
   const manifest = parseYaml(await readFile(manifestPath, 'utf8')) as unknown;
   const document = record(manifest);
+  assertSchemaVersion2Document(document);
   const appId = exactAppId(document.app_id);
-  const displayName = text(document.display_name);
-  const aiConfigAllowedRoutes = parseAIConfigAllowedRoutes(document.ai_config_ui);
+  const displayName = resolveManifestDisplayName(document);
+  const aiConfigAllowedRoutes = parseAIConfigAllowedRoutes(document.ai_slots);
   if (expectedAppId !== appId) fail('local-development-project-changed');
   const localDevelopment = record(document.local_development);
   const electron = record(localDevelopment.electron);
   const rendererOrigin = loopbackOrigin(electron.renderer_origin);
-  const carrier = await resolveLocalDevelopmentCarrier(projectRoot);
+  const carrier = resolveLocalDevelopmentCarrier(document);
 
   const packagePath = within(projectRoot, path.join(projectRoot, 'package.json'));
   const packageDocument = record(JSON.parse(await readFile(packagePath, 'utf8')) as unknown);
@@ -82,20 +83,60 @@ export async function resolveElectronLocalDevelopmentPlan(
   return { appId, displayName, shell: 'electron', carrier, aiConfigAllowedRoutes, projectRoot, rendererOrigin, electronExecutable, mainEntry, hostSourceDirectory };
 }
 
-async function resolveLocalDevelopmentCarrier(projectRoot: string): Promise<ElectronLocalDevelopmentCarrier> {
-  const profilePath = within(projectRoot, path.join(projectRoot, '.nimi', 'config', 'build-profile.yaml'));
-  let raw: string;
-  try {
-    raw = await readFile(profilePath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'native';
+const SUPPORTED_MANIFEST_CARRIERS = new Set(['managed-web', 'native', 'web', 'mobile']);
+const RETIRED_V1_MANIFEST_KEYS = new Set([
+  'display_name',
+  'appId',
+  'displayName',
+  'ai_config_ui',
+  'capability_contract_refs',
+  'platform',
+  'version',
+  'summary',
+  'permissions',
+  'storage',
+  'required_standardized_feature_refs',
+]);
+
+function assertSchemaVersion2Document(document: Readonly<Record<string, unknown>>): void {
+  if (document.schema_version !== 2) {
     fail('local-development-project-changed');
   }
-  const parsed = parseYaml(raw) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'native';
-  return (parsed as Record<string, unknown>).build_profile_ref === 'managed-web-pnpm-vite'
-    ? 'managed-web'
-    : 'native';
+  for (const key of Object.keys(document)) {
+    if (RETIRED_V1_MANIFEST_KEYS.has(key)) {
+      fail('local-development-project-changed');
+    }
+  }
+}
+
+export function resolveLocalDevelopmentCarrier(
+  document: Readonly<Record<string, unknown>>,
+): ElectronLocalDevelopmentCarrier {
+  const rawCarriers = document.carriers;
+  if (!Array.isArray(rawCarriers) || rawCarriers.length === 0) {
+    fail('local-development-project-changed');
+  }
+  const seen = new Set<string>();
+  for (const entry of rawCarriers) {
+    if (typeof entry !== 'string' || !SUPPORTED_MANIFEST_CARRIERS.has(entry) || seen.has(entry)) {
+      fail('local-development-project-changed');
+    }
+    seen.add(entry);
+  }
+  const hasManagedWeb = seen.has('managed-web');
+  const hasNative = seen.has('native');
+  if (hasManagedWeb && hasNative) {
+    fail('local-development-project-changed');
+  }
+  if (hasManagedWeb) return 'managed-web';
+  if (hasNative) return 'native';
+  fail('local-development-platform-unsupported');
+}
+
+function resolveManifestDisplayName(document: Readonly<Record<string, unknown>>): string {
+  const locales = record(document.locales);
+  const en = record(locales.en);
+  return text(en.display_name);
 }
 
 async function resolveManagedWebDevCarrierHost(): Promise<{
@@ -186,7 +227,8 @@ export async function readElectronAIConfigAllowedRoutes(
   manifestPath: string,
 ): Promise<readonly ElectronAIConfigAllowedRoute[]> {
   const document = record(parseYaml(await readFile(await canonicalFile(manifestPath), 'utf8')) as unknown);
-  return parseAIConfigAllowedRoutes(document.ai_config_ui);
+  assertSchemaVersion2Document(document);
+  return parseAIConfigAllowedRoutes(document.ai_slots);
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-004
@@ -194,29 +236,72 @@ export async function readElectronCapabilityContractRefs(
   manifestPath: string,
 ): Promise<readonly string[]> {
   const document = record(parseYaml(await readFile(await canonicalFile(manifestPath), 'utf8')) as unknown);
-  return parseCapabilityContractRefs(document.capability_contract_refs);
+  assertSchemaVersion2Document(document);
+  if (document.ai_slots === undefined) {
+    return [];
+  }
+  return parseCapabilityContractRefsFromAiSlots(document.ai_slots);
 }
 
-function parseCapabilityContractRefs(value: unknown): readonly string[] {
-  if (value === undefined) return [];
+function parseCapabilityContractRefsFromAiSlots(value: unknown): readonly string[] {
   if (!Array.isArray(value)) fail('local-development-project-changed');
-  const refs = value.map((entry) => text(entry));
-  if (new Set(refs).size !== refs.length) fail('local-development-project-changed');
+  const refs: string[] = [];
+  const seenContracts = new Set<string>();
+  const seenSlotIds = new Set<string>();
+  for (const item of value) {
+    const slot = record(item);
+    const slotId = text(slot.slot_id);
+    if (seenSlotIds.has(slotId)) fail('local-development-project-changed');
+    seenSlotIds.add(slotId);
+    const contract = text(slot.capability_contract);
+    if (!seenContracts.has(contract)) {
+      seenContracts.add(contract);
+      refs.push(contract);
+    }
+  }
   return refs;
 }
 
-function parseAIConfigAllowedRoutes(value: unknown): readonly ElectronAIConfigAllowedRoute[] {
-  if (value === undefined) return ['local', 'cloud', 'external'];
-  const ui = record(value);
-  if (!Array.isArray(ui.allowed_routes) || ui.allowed_routes.length === 0 || ui.allowed_routes.length > 3) {
-    fail('local-development-project-changed');
+function parseAIConfigAllowedRoutes(
+  aiSlots: unknown,
+): readonly ElectronAIConfigAllowedRoute[] {
+  if (aiSlots === undefined) return ['local', 'cloud', 'external'];
+  if (!Array.isArray(aiSlots)) fail('local-development-project-changed');
+  if (aiSlots.length === 0) return ['local', 'cloud', 'external'];
+  const union = new Set<ElectronAIConfigAllowedRoute>();
+  for (const item of aiSlots) {
+    const slot = record(item);
+    if (slot.local_only === true) {
+      if (slot.allowed_routes !== undefined) {
+        if (!Array.isArray(slot.allowed_routes) || slot.allowed_routes.some((route) => route !== 'local')) {
+          fail('local-development-project-changed');
+        }
+      }
+      union.add('local');
+      continue;
+    }
+    if (slot.allowed_routes !== undefined) {
+      if (!Array.isArray(slot.allowed_routes) || slot.allowed_routes.length === 0 || slot.allowed_routes.length > 3) {
+        fail('local-development-project-changed');
+      }
+      const seenRoutes = new Set<string>();
+      for (const route of slot.allowed_routes) {
+        if ((route !== 'local' && route !== 'cloud' && route !== 'external') || seenRoutes.has(route)) {
+          fail('local-development-project-changed');
+        }
+        seenRoutes.add(route);
+        union.add(route);
+      }
+    } else {
+      union.add('local');
+      union.add('cloud');
+      union.add('external');
+    }
   }
-  const routes = ui.allowed_routes.map((route) => {
-    if (route !== 'local' && route !== 'cloud' && route !== 'external') fail('local-development-project-changed');
-    return route;
-  });
-  if (new Set(routes).size !== routes.length) fail('local-development-project-changed');
-  return routes;
+  if (union.size > 0) {
+    return (['local', 'cloud', 'external'] as const).filter((route) => union.has(route));
+  }
+  return ['local', 'cloud', 'external'];
 }
 
 function macOSLocalAppHostPath(): string {

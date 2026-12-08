@@ -529,7 +529,6 @@ test('RuntimeConfigLoadoutCapabilityProfile displays full capability profile det
                     supportsTimestamps: true,
                     supportsDiarization: true,
                     supportsVoiceCloning: false,
-                    supportsLocalOnly: true,
                     supportsSemitoneShift: false,
                     supportsRange: false,
                     supportedVoiceRefKinds: [],
@@ -547,7 +546,6 @@ test('RuntimeConfigLoadoutCapabilityProfile displays full capability profile det
       assert.match(text, /source:audio/);
       assert.match(text, /timestamps/);
       assert.match(text, /diarization/);
-      assert.match(text, /local-only/);
       assert.doesNotMatch(text, /32768/);
     } finally {
       await act(async () => root.unmount());

@@ -1,6 +1,16 @@
-schema_version: 1
+schema_version: 2
 app_id: nimi.desktop
-display_name: Nimi Desktop
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - native
+locales:
+  en:
+    display_name: Nimi Desktop
+    summary: First-party Nimi Home desktop host for managing local Runtime, AI capabilities, companions, and ecosystem Apps.
+surface_tone: auto
+storage_policy:
+  kind: nimi-mediated-default
 app_access:
   - realm.data
   - runtime.consume
@@ -13,4 +23,3 @@ app_access:
   - agent.trigger.delegate
   - integration.consume
   - integration.manage
-disposition: first_party_host_with_formal_app_self

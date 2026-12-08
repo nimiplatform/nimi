@@ -17,6 +17,8 @@ export const REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES = Object.freeze([
   'dist-electron/main.js',
   'dist-electron/managed-web-carrier.js',
   'dist-electron/managed-web-preload.cjs',
+  'dist-electron/nimi-app-shell.js',
+  'dist-electron/nimi-app-shell.meta.json',
   'dist-electron/preload.cjs',
   'dist-electron/system-entry-preload.cjs',
   'dist-electron/zhiyu-preload.cjs',

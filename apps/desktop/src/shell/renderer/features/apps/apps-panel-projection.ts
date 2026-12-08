@@ -505,7 +505,6 @@ function cloneApprovedAppCatalogTarget(target: ApprovedAppCatalogTarget): Approv
     approvedTargetSelector: target.approvedTargetSelector.slice(),
     appAccess: [...target.appAccess],
     capabilityContractRefs: [...target.capabilityContractRefs],
-    requiredStandardizedFeatureRefs: [...target.requiredStandardizedFeatureRefs],
     osStorageDisclosures: target.osStorageDisclosures.map((disclosure) => ({ ...disclosure })),
   };
 }

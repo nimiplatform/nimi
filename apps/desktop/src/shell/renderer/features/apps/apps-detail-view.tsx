@@ -35,6 +35,7 @@ import {
   PackageOpen,
   Play,
   Plug,
+  Radio,
   RotateCw,
   Settings,
   Share2,
@@ -69,6 +70,7 @@ import {
 } from './apps-ai-config-section.js';
 import { AppsPropertiesDialog, type AppsPropertiesRow, type AppsPropertiesSection } from './apps-properties-dialog.js';
 import { AppsUpdateSection } from './apps-update-section.js';
+import { AppsRemoteWakeSection } from './apps-remote-wake-section.js';
 import { AppsSafetyDeclarationSection, resolveSafetyDeclarationState, type AppsSafetyDeclarationSource } from './apps-safety-declaration.js';
 import type { DesktopAppsEntry, DesktopAppsProjectionSource } from './apps-panel-projection.js';
 import {
@@ -120,6 +122,7 @@ export const APP_ACCESS_COPY_KEYS = Object.freeze({
   'integration.consume': 'integrationConsume',
   'integration.provide': 'integrationProvide',
   'integration.manage': 'integrationManage',
+  'remote.tunnel': 'remoteTunnel',
 } as const);
 
 type ProjectReadmeState =
@@ -145,6 +148,7 @@ export const APP_ACCESS_FEATURE_ICON = Object.freeze({
   'integration.consume': Plug,
   'integration.provide': Share2,
   'integration.manage': Wrench,
+  'remote.tunnel': Radio,
 } as const);
 
 export interface AppsDetailViewProps {
@@ -832,13 +836,11 @@ function InstalledAppsDetailView({
         ...(release
           ? (entry.appInfo ? [
             { label: t('Apps.catalog.capabilities'), value: entry.appInfo.capabilityContractRefs.join(', ') || t('Apps.catalog.none'), mono: true },
-            { label: t('Apps.catalog.requiredFeatures'), value: entry.appInfo.requiredStandardizedFeatureRefs.join(', ') || t('Apps.catalog.none'), mono: true },
             { label: t('Apps.catalog.storage'), value: entry.appInfo.storagePolicyKind, mono: true },
             { label: t('Apps.catalog.storageDisclosures'), value: formatStorageDisclosures(entry.appInfo.osStorageDisclosure, t) || t('Apps.catalog.none'), mono: true },
           ] : [])
           : (catalog ? [
             { label: t('Apps.catalog.capabilities'), value: catalog.capabilityContractRefs.join(', ') || t('Apps.catalog.none'), mono: true },
-            { label: t('Apps.catalog.requiredFeatures'), value: catalog.requiredStandardizedFeatureRefs.join(', ') || t('Apps.catalog.none'), mono: true },
             { label: t('Apps.catalog.storage'), value: catalog.storagePolicyKind, mono: true },
             { label: t('Apps.catalog.storageDisclosures'), value: formatStorageDisclosures(catalog.osStorageDisclosures, t) || t('Apps.catalog.none'), mono: true },
           ] : [])),
@@ -1124,6 +1126,12 @@ function InstalledAppsDetailView({
                 aiModelsAvailable={aiModelsAvailable}
                 runRequirementsDescription={t('Apps.detail.runRequirementsInstalledDescription')}
               />
+              {release ? (
+                <AppsRemoteWakeSection
+                  appId={entry.identity.appId}
+                  launchSelector={release.launchSelector}
+                />
+              ) : null}
             </div>
           ) : null}
 

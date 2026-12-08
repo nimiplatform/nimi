@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useMemo, useState as useRecordState } from 'react';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineAlert } from '@nimiplatform/kit/ui';
+import { Button, Checkbox, ConfirmDialog, InlineAlert, TextField } from '@nimiplatform/kit/ui';
 import { CANONICAL_CAPABILITY_IDS } from '@nimiplatform/kit/core/runtime-capabilities';
 import { type NimiAIConfigOverwriteResult } from '@nimiplatform/kit/core/sdk-contract';
-import { AIConfigRecordControls, ModelConfigAIConfigSurface, type ModelConfigCapabilitySection, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
+import {
+  validateAIConfigSlotId,
+  type NimiAIConfigRecord,
+  type NimiAIConfigSnapshot,
+} from '@nimiplatform/sdk/ai';
+import { ModelConfigAIConfigSurface, type ModelConfigCapabilitySection, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
 
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
-import { useDesktopNimiAppAIConfig, useOverwriteDesktopNimiAppAIConfig } from '../chat/chat-nimi-app-ai-config.js';
+import {
+  useDeleteDesktopNimiAppAIConfigSlot,
+  useDesktopNimiAppAIConfig,
+  useOverwriteDesktopNimiAppAIConfig,
+} from '../chat/chat-nimi-app-ai-config.js';
 import { getRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
 import { openOrCreateRuntimeSetupTask } from '../runtime-config/runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from '../runtime-config/runtime-setup-task-ports.js';
@@ -172,7 +181,10 @@ export function partitionAppsAIConfigCapabilities(input: {
   return { declared, configuredOthers, rest };
 }
 
-function useAppsModelConfigCopy(appDisplayName: string): ModelConfigCopy {
+export function useAppsModelConfigCopy(
+  appDisplayName: string,
+  overrides?: Partial<ModelConfigCopy>,
+): ModelConfigCopy {
   const { t } = useTranslation();
   return useMemo(() => ({
     title: t('Apps.aiConfig.title', { defaultValue: 'AI models' }),
@@ -344,7 +356,228 @@ function useAppsModelConfigCopy(appDisplayName: string): ModelConfigCopy {
       const key = CAPABILITY_COPY_KEYS[capabilityContract]?.description;
       return key ? t(key, { defaultValue: fallback }) : fallback;
     },
-  }), [appDisplayName, t]);
+    ...overrides,
+  }), [appDisplayName, overrides, t]);
+}
+
+const DEFAULT_AI_CONFIG_SLOT_ID = 'main';
+
+export function orderedAIConfigSlotRecords(
+  records: readonly NimiAIConfigRecord[] | undefined,
+  activeSlotId: string,
+): readonly string[] {
+  const seen = new Set<string>([DEFAULT_AI_CONFIG_SLOT_ID]);
+  const named: string[] = [];
+  for (const record of records ?? []) {
+    const slotId = record.slotId.trim();
+    if (!slotId || seen.has(slotId)) continue;
+    seen.add(slotId);
+    named.push(slotId);
+  }
+  if (activeSlotId && !seen.has(activeSlotId)) {
+    seen.add(activeSlotId);
+    named.push(activeSlotId);
+  }
+  named.sort((left, right) => left.localeCompare(right));
+  return [DEFAULT_AI_CONFIG_SLOT_ID, ...named];
+}
+
+export interface AppAIConfigSlotControlsProps {
+  readonly snapshot: NimiAIConfigSnapshot;
+  readonly selectedSlotId?: string;
+  readonly busy: boolean;
+  readonly readPending: boolean;
+  readonly onSelect: (slotId: string | undefined) => void;
+  readonly onCreateSlot: (slotId: string, copyCapabilities: boolean) => Promise<boolean>;
+  readonly onDeleteSlot: (slotId: string) => Promise<boolean>;
+}
+
+export function AppAIConfigSlotControls({
+  snapshot,
+  selectedSlotId,
+  busy,
+  readPending,
+  onSelect,
+  onCreateSlot,
+  onDeleteSlot,
+}: AppAIConfigSlotControlsProps) {
+  const { t } = useTranslation();
+  const activeSlotId = selectedSlotId ?? snapshot.record?.slotId ?? DEFAULT_AI_CONFIG_SLOT_ID;
+  const slots = useMemo(
+    () => orderedAIConfigSlotRecords(snapshot.records, activeSlotId),
+    [activeSlotId, snapshot.records],
+  );
+  const [creating, setCreating] = useRecordState(false);
+  const [draftSlotId, setDraftSlotId] = useRecordState('');
+  const [copyCurrent, setCopyCurrent] = useRecordState(true);
+  const [validationError, setValidationError] = useRecordState('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useRecordState(false);
+  const canDeleteActive = activeSlotId !== DEFAULT_AI_CONFIG_SLOT_ID
+    && Boolean(snapshot.records?.some((record) => record.slotId === activeSlotId));
+
+  const submitCreate = async () => {
+    const trimmed = draftSlotId.trim();
+    let validated: string;
+    try {
+      validated = validateAIConfigSlotId(trimmed);
+    } catch {
+      setValidationError(t('Apps.aiConfig.slots.invalidSlotId', {
+        defaultValue: 'Enter a valid slot ID (lowercase letters, digits, hyphens, or underscores).',
+      }));
+      return;
+    }
+    if (slots.includes(validated)) {
+      setValidationError(t('Apps.aiConfig.slots.duplicateSlotId', {
+        slotId: validated,
+        defaultValue: 'Slot "{{slotId}}" already exists.',
+      }));
+      return;
+    }
+    setValidationError('');
+    const ok = await onCreateSlot(validated, copyCurrent);
+    if (ok) {
+      setCreating(false);
+      setDraftSlotId('');
+      setCopyCurrent(true);
+    }
+  };
+
+  return (
+    <div
+      className="mb-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3"
+      data-testid="apps-ai-config-slot-controls"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label={t('Apps.aiConfig.slots.label', { defaultValue: 'Configuration slots' })}>
+          {slots.map((slotId) => {
+            const active = slotId === activeSlotId;
+            return (
+              <Button
+                key={slotId}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                size="sm"
+                tone={active ? 'primary' : 'secondary'}
+                disabled={busy}
+                data-testid={`apps-ai-config-slot:${slotId}`}
+                onClick={() => {
+                  setValidationError('');
+                  onSelect(slotId === DEFAULT_AI_CONFIG_SLOT_ID ? undefined : slotId);
+                }}
+              >
+                {slotId === DEFAULT_AI_CONFIG_SLOT_ID
+                  ? t('Apps.aiConfig.slots.mainLabel', { defaultValue: 'main (default)' })
+                  : slotId}
+              </Button>
+            );
+          })}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            tone="secondary"
+            disabled={busy || readPending}
+            data-testid="apps-ai-config-slot-add"
+            onClick={() => {
+              setValidationError('');
+              setCreating((open) => !open);
+            }}
+          >
+            {t('Apps.aiConfig.slots.addAction', { defaultValue: 'Add slot' })}
+          </Button>
+          {canDeleteActive ? (
+            <Button
+              type="button"
+              size="sm"
+              tone="ghost"
+              disabled={busy || readPending}
+              data-testid="apps-ai-config-slot-delete"
+              onClick={() => setConfirmDeleteOpen(true)}
+            >
+              {t('Apps.aiConfig.slots.deleteAction', { defaultValue: 'Delete slot' })}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {creating ? (
+        <div className="mt-3 space-y-2 border-t border-[var(--nimi-border-subtle)] pt-3" data-testid="apps-ai-config-slot-create-form">
+          <div className="flex flex-wrap items-center gap-2">
+            <TextField
+              value={draftSlotId}
+              onChange={(event) => {
+                setDraftSlotId(event.target.value);
+                if (validationError) setValidationError('');
+              }}
+              placeholder={t('Apps.aiConfig.slots.addPlaceholder', { defaultValue: 'Slot ID (e.g. fast, vision)' })}
+              aria-label={t('Apps.aiConfig.slots.addPlaceholder', { defaultValue: 'Slot ID (e.g. fast, vision)' })}
+              tone={validationError ? 'danger' : 'default'}
+              className="min-w-[14rem] flex-1"
+              disabled={busy}
+              data-testid="apps-ai-config-slot-input"
+            />
+            <Button
+              type="button"
+              size="sm"
+              tone="primary"
+              disabled={busy || !draftSlotId.trim()}
+              data-testid="apps-ai-config-slot-create-submit"
+              onClick={() => { void submitCreate(); }}
+            >
+              {t('Apps.aiConfig.slots.createConfirm', { defaultValue: 'Create slot' })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              tone="ghost"
+              disabled={busy}
+              onClick={() => {
+                setCreating(false);
+                setDraftSlotId('');
+                setValidationError('');
+              }}
+            >
+              {t('Apps.aiConfig.slots.createCancel', { defaultValue: 'Cancel' })}
+            </Button>
+          </div>
+          <p className="m-0 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
+            {t('Apps.aiConfig.slots.addHint', { defaultValue: 'Use 1–32 lowercase letters, digits, hyphens, or underscores.' })}
+          </p>
+          <Checkbox
+            checked={copyCurrent}
+            onChange={(event) => setCopyCurrent(event.target.checked)}
+            disabled={busy}
+            label={t('Apps.aiConfig.slots.copyCurrentLabel', { defaultValue: 'Copy current models into this slot' })}
+          />
+          {validationError ? <InlineAlert tone="danger">{validationError}</InlineAlert> : null}
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={t('Apps.aiConfig.slots.deleteConfirmTitle', {
+          slotId: activeSlotId,
+          defaultValue: 'Delete slot "{{slotId}}"?',
+        })}
+        message={t('Apps.aiConfig.slots.deleteConfirmBody', {
+          slotId: activeSlotId,
+          defaultValue: 'Remove this named AI configuration slot? Apps requesting "{{slotId}}" will fall back to unset until configured again.',
+        })}
+        confirmLabel={t('Apps.aiConfig.slots.deleteConfirmAction', { defaultValue: 'Delete slot' })}
+        cancelLabel={t('Apps.aiConfig.slots.createCancel', { defaultValue: 'Cancel' })}
+        confirmTone="danger"
+        loading={busy}
+        onConfirm={() => {
+          void onDeleteSlot(activeSlotId).then((ok) => {
+            if (ok) setConfirmDeleteOpen(false);
+          });
+        }}
+        onClose={() => setConfirmDeleteOpen(false)}
+      />
+    </div>
+  );
 }
 
 export interface AppsAIConfigSectionProps {
@@ -374,10 +607,10 @@ export function AppsAIConfigSection({
     if (navigation.getSnapshot().current.destination !== destination) return;
     void navigation.replace({ id: 'apps', appId, appSection: 'ai-models', appEntryKey: destination.appEntryKey, appConfigRef: ref });
   };
-  const [recordError,setRecordError]=useRecordState('');
-  const appAIConfig = useDesktopNimiAppAIConfig(appId,{includeRecords:true,configRef:recordRef});
-  // Retain the last records snapshot for this app so switching to a cold configRef
-  // keeps AIConfigRecordControls mounted and preserves keyboard focus while fetching.
+  const [recordError, setRecordError] = useRecordState('');
+  const appAIConfig = useDesktopNimiAppAIConfig(appId, { includeRecords: true, ...(recordRef ? { slotId: recordRef } : {}) });
+  // Retain the last records snapshot for this app so switching to a cold slotId
+  // keeps AppAIConfigSlotControls mounted and preserves keyboard focus while fetching.
   const [recordsSnapshotState, setRecordsSnapshotState] = useRecordState<{
     readonly appId: string;
     readonly snapshot: typeof appAIConfig.data;
@@ -390,11 +623,12 @@ export function AppsAIConfigSection({
   const recordsSnapshot = appAIConfig.data?.records
     ? appAIConfig.data
     : (recordsSnapshotState?.appId === appId ? recordsSnapshotState.snapshot : undefined);
-  const activeConfigRef = recordRef ?? appAIConfig.data?.record?.configRef;
+  const activeConfigRef = recordRef ?? appAIConfig.data?.record?.slotId;
   const returnFocus = 'home:' + encodeURIComponent(JSON.stringify({
     id: 'apps', appId, appSection: 'ai-models', appEntryKey: destination.appEntryKey, appConfigRef: activeConfigRef,
   }));
   const overwriteAppAIConfig = useOverwriteDesktopNimiAppAIConfig(appId);
+  const deleteAppAIConfigSlot = useDeleteDesktopNimiAppAIConfigSlot(appId);
   const { t, i18n } = useTranslation();
   const copy = useAppsModelConfigCopy(appDisplayName);
   const capabilities = appAIConfig.data?.config?.capabilities ?? (appAIConfig.isPending ? undefined : null);
@@ -443,11 +677,56 @@ export function AppsAIConfigSection({
   const overwriteAndRefreshSummary = useCallback(async (
     input: Parameters<typeof overwriteAppAIConfig.mutateAsync>[0],
   ) => {
-    const current=appAIConfig.data?.record;
-    const result = await overwriteAppAIConfig.mutateAsync({...input,...(!input.record && current ? {record:{action:'save' as const,configRef:current.configRef}}:{})});
-    if (!result.record || result.record.isDefault) onAIConfigChanged(result);
+    const targetSlotId = input.slotId ?? recordRef ?? appAIConfig.data?.record?.slotId;
+    const result = await overwriteAppAIConfig.mutateAsync({
+      ...input,
+      ...(targetSlotId ? { slotId: targetSlotId } : {}),
+    });
+    if (!result.record || result.record.slotId === DEFAULT_AI_CONFIG_SLOT_ID) onAIConfigChanged(result);
     return result;
-  }, [onAIConfigChanged, overwriteAppAIConfig,appAIConfig.data?.record]);
+  }, [onAIConfigChanged, overwriteAppAIConfig, recordRef, appAIConfig.data?.record?.slotId]);
+  const handleCreateSlot = useCallback(async (slotId: string, copyCapabilities: boolean) => {
+    try {
+      setRecordError('');
+      const targetSnapshot = appAIConfig.data ?? recordsSnapshot;
+      const result = await overwriteAndRefreshSummary({
+        slotId,
+        expectedRevision: '0',
+        capabilities: copyCapabilities ? targetSnapshot?.config?.capabilities ?? [] : [],
+      });
+      if (result.outcome === 'conflict') {
+        setRecordError(t('Apps.aiConfig.slots.conflictError', {
+          defaultValue: 'This slot changed elsewhere. Review the latest configuration and try again.',
+        }));
+        return false;
+      }
+      setRecordRef(result.record?.slotId === DEFAULT_AI_CONFIG_SLOT_ID ? undefined : result.record?.slotId ?? slotId);
+      return true;
+    } catch (caught) {
+      setRecordError(caught instanceof Error ? caught.message : String(caught));
+      return false;
+    }
+  }, [appAIConfig.data, overwriteAndRefreshSummary, recordsSnapshot, setRecordRef, t]);
+  const handleDeleteSlot = useCallback(async (slotId: string) => {
+    try {
+      setRecordError('');
+      const targetSnapshot = appAIConfig.data ?? recordsSnapshot;
+      const record = targetSnapshot?.records?.find((entry) => entry.slotId === slotId);
+      const expectedRevision = record?.revision ?? targetSnapshot?.revision ?? '0';
+      const result = await deleteAppAIConfigSlot.mutateAsync({ slotId, expectedRevision });
+      if (result.outcome === 'conflict') {
+        setRecordError(t('Apps.aiConfig.slots.conflictError', {
+          defaultValue: 'This slot changed elsewhere. Review the latest configuration and try again.',
+        }));
+        return false;
+      }
+      setRecordRef(undefined);
+      return true;
+    } catch (caught) {
+      setRecordError(caught instanceof Error ? caught.message : String(caught));
+      return false;
+    }
+  }, [appAIConfig.data, deleteAppAIConfigSlot, recordsSnapshot, setRecordRef, t]);
   const openMachineLoadout = useCallback((capabilityContract: string) => {
     // Consumer entries open the shared setup task with the exact owner,
     // account snapshot, configRef, and return handle; the task view owns the route from
@@ -497,19 +776,22 @@ export function AppsAIConfigSection({
 
   return (
     <section data-testid={`apps-ai-config-${appId}`}>
-      {recordsSnapshot?.records && <AIConfigRecordControls snapshot={recordsSnapshot} selectedRef={recordRef} busy={overwriteAppAIConfig.isPending} readPending={appAIConfig.isFetching || !appAIConfig.data} language={i18n.language} allowedRoutes={allowedRoutes}
-        onSelect={ref=>{setRecordError('');setRecordRef(ref);}} onEdit={async (edit, copyCapabilities = true)=>{
-          try {
+      {recordsSnapshot?.records ? (
+        <AppAIConfigSlotControls
+          snapshot={recordsSnapshot}
+          selectedSlotId={recordRef}
+          busy={overwriteAppAIConfig.isPending || deleteAppAIConfigSlot.isPending}
+          readPending={appAIConfig.isFetching || !appAIConfig.data}
+          onSelect={(slotId) => {
             setRecordError('');
-            const targetSnapshot = appAIConfig.data ?? recordsSnapshot;
-            const result=await overwriteAndRefreshSummary({expectedRevision:edit.action==='create'?'0':targetSnapshot!.revision,
-              capabilities:edit.action==='create' && copyCapabilities ? targetSnapshot!.config?.capabilities ?? []:[], record:edit});
-            if(result.outcome==='conflict'){setRecordError(copy.saveFailed ?? 'Configuration changed.');return false;}
-            setRecordRef(result.record?.configRef);return true;
-          }catch(e){setRecordError(e instanceof Error?e.message:String(e));return false;}
-        }} />}
+            setRecordRef(slotId);
+          }}
+          onCreateSlot={handleCreateSlot}
+          onDeleteSlot={handleDeleteSlot}
+        />
+      ) : null}
       {recordError ? <InlineAlert tone="danger" className="mb-3">{recordError}</InlineAlert> : null}
-      <ModelConfigAIConfigSurface key={recordRef ?? 'default'}
+      <ModelConfigAIConfigSurface key={recordRef ?? DEFAULT_AI_CONFIG_SLOT_ID}
         context={{ owner: 'app-ai-config', appId }}
         capabilityContracts={CANONICAL_CAPABILITY_IDS}
         capabilitySections={capabilitySections}
@@ -519,7 +801,11 @@ export function AppsAIConfigSection({
         effectiveSelections={appAIConfig.data?.effectiveSelections}
         listOptions={(query) => (
           appId === sdk.appId() ? sdk.appProduct().aiConfig : sdk.accountProduct().appAIConfig(appId)
-        ).listOptions(query)}
+        ).listOptions(
+          query.kind === 'preset-voices' && activeConfigRef
+            ? { ...query, slotId: activeConfigRef }
+            : query,
+        )}
         onRefreshLiveCloudModels={(input) => refreshLiveCloudTargetOptions({
           connectors: sdk.connectorAdmin(),
           connectorRef: input.connectorRef,

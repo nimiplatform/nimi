@@ -9,14 +9,12 @@ import {
 } from '../src/shell/renderer/features/apps/apps-storefront.js';
 
 function makeEntry(sourceClass: 'verified' | 'user_imported', withCatalog = true): DesktopAppsEntry {
-  const shaZh = 'a'.repeat(64);
-  const shaEn = 'b'.repeat(64);
   return {
     identity: {
       entryKey: `${sourceClass}:nimi.shijing`,
       appId: 'nimi.shijing',
       sourceClass,
-      displayName: '时镜',
+      displayName: 'ShiJing',
       updatedAtUnixMs: 1,
     },
     catalogTarget: withCatalog && sourceClass === 'verified' ? {
@@ -24,14 +22,13 @@ function makeEntry(sourceClass: 'verified' | 'user_imported', withCatalog = true
       observedRegistryRevision: 'c'.repeat(40),
       descriptorId: 'nimi.shijing@0.2.0',
       appId: 'nimi.shijing',
-      displayName: '时镜',
+      displayName: 'ShiJing',
       version: '0.2.0',
       publisherGithubNamespace: 'nimiplatform',
       sourceRepository: 'https://github.com/nimiplatform/nimiapp-shijing',
       sourceLicenseSpdxExpression: 'MIT',
       appAccess: ['runtime.consume'],
       capabilityContractRefs: ['text.generate'],
-      requiredStandardizedFeatureRefs: [],
       storagePolicyKind: 'nimi-mediated-default',
       osStorageDisclosures: [],
       targetId: 'windows-x86_64',
@@ -53,59 +50,38 @@ function makeEntry(sourceClass: 'verified' | 'user_imported', withCatalog = true
     run: null,
     aiConfigSummary: null,
     iconUrl: null,
-    summary: '个人节律观察。',
+    summary: 'Personal rhythm companion.',
     appInfo: {
       appId: 'nimi.shijing',
       version: '0.2.0',
       targetId: 'windows-x86_64',
-      displayName: '时镜',
-      summary: '个人节律观察。',
+      displayName: 'ShiJing',
+      summary: 'Personal rhythm companion.',
       iconPngBase64: '',
-      readmeMarkdown: '# 时镜\n\n中文介绍。',
+      readmeMarkdown: '# ShiJing\n\nEnglish intro.',
       releaseNotesMarkdown: 'Release 0.2.0',
       licenseIdentifier: 'MIT',
       licenseText: 'MIT',
       appAccess: ['runtime.consume'],
       capabilityContractRefs: ['text.generate'],
-      requiredStandardizedFeatureRefs: [],
       storagePolicyKind: 'nimi-mediated-default',
       osStorageDisclosure: [],
       author: 'Nimi Team',
       homepageUrl: '',
       supportUrl: '',
-      storefront: {
-        category: 'companions-worlds',
-        defaultLocale: 'zh',
-        locales: [
-          {
-            locale: 'en',
+      localization: {
+        defaultLocale: 'en',
+        locales: {
+          en: {
             displayName: 'ShiJing',
             summary: 'Personal rhythm companion.',
-            tags: ['Rhythm'],
-            highlights: [{ title: 'Charting', description: 'Deterministic charts.' }],
             introductionMarkdown: '# ShiJing\n\nEnglish intro.',
           },
-          {
-            locale: 'zh',
-            displayName: '',
-            summary: '',
-            tags: ['节律观察'],
-            highlights: [{ title: '确定性排盘', description: '本地历法排盘。' }],
-            introductionMarkdown: '',
+          zh: {
+            displayName: '时镜',
+            summary: '个人节律观察。',
+            introductionMarkdown: '# 时镜\n\n中文介绍。',
           },
-        ],
-        media: {
-          cover: {
-            defaultImage: { mediaType: 'image/webp', width: 1280, height: 720, size: '64000', sha256: shaZh },
-            locales: [{ locale: 'en', image: { mediaType: 'image/webp', width: 1280, height: 720, size: '64000', sha256: shaEn } }],
-          },
-          gallery: [{
-            id: 'day-lens',
-            kind: 'image',
-            defaultImage: { mediaType: 'image/webp', width: 1280, height: 720, size: '64000', sha256: shaZh },
-            locales: [{ locale: 'en', image: { mediaType: 'image/webp', width: 1280, height: 720, size: '64000', sha256: shaEn } }],
-            caption: { zh: '日镜', en: 'Day Lens' },
-          }],
         },
       },
     },
@@ -116,34 +92,35 @@ describe('Desktop Apps Storefront projection', () => {
   it('reports an unreadable declared translation only in the affected language', () => {
     const entry = makeEntry('verified');
     const preview = {
-      category: 'lifestyle', defaultLocale: 'zh', cover: null, gallery: [],
-      locales: [{ locale: 'en', displayName: '', summary: '', highlights: [], tags: [], introductionMarkdown: null }],
+      category: 'lifestyle', defaultLocale: 'en', cover: null, gallery: [],
+      locales: [{ locale: 'zh', displayName: '', summary: '', highlights: [], tags: [], introductionMarkdown: null }],
     };
-    const resolve = (language: string) => resolveLocalDevStorefrontView(entry, language, preview, '默认介绍');
-    assert.equal(resolve('en').introductionMarkdown, null);
-    assert.equal(resolve('en').introductionErrorField, 'metadata.storefront.locales.en.introduction');
-    assert.equal(resolve('zh').introductionMarkdown, '默认介绍');
-    assert.equal(resolve('fr').introductionMarkdown, '默认介绍');
-    const regional = { ...preview, defaultLocale: 'en-GB' };
-    assert.equal(resolveLocalDevStorefrontView(entry, 'en', regional, 'British intro').introductionMarkdown, null);
-    assert.equal(resolveLocalDevStorefrontView(entry, 'en-GB', regional, 'British intro').introductionMarkdown, 'British intro');
+    const resolve = (language: string) => resolveLocalDevStorefrontView(entry, language, preview, 'Default intro');
+    assert.equal(resolve('zh').introductionMarkdown, null);
+    assert.equal(resolve('zh').introductionErrorField, 'metadata.storefront.locales.zh.introduction');
+    assert.equal(resolve('en').introductionMarkdown, 'Default intro');
+    assert.equal(resolve('fr').introductionMarkdown, 'Default intro');
+    const regional = { ...preview, defaultLocale: 'zh-TW', locales: [{ locale: 'en', displayName: '', summary: '', highlights: [], tags: [], introductionMarkdown: null }] };
+    assert.equal(resolveLocalDevStorefrontView(entry, 'en', regional, 'Regional intro').introductionMarkdown, null);
+    assert.equal(resolveLocalDevStorefrontView(entry, 'zh-TW', regional, 'Regional intro').introductionMarkdown, 'Regional intro');
   });
 
-  it('resolves bilingual copy and verified media URLs by UI language', () => {
+  it('resolves bilingual package localization copy by UI language without legacy Storefront v1 media', () => {
     const verified = makeEntry('verified');
     const zh = resolvePackageStorefrontView(verified, 'zh-CN');
+    assert.equal(zh.hasStorefront, false);
     assert.equal(zh.displayName, '时镜');
     assert.equal(zh.summary, '个人节律观察。');
     assert.equal(zh.introductionMarkdown, '# 时镜\n\n中文介绍。');
-    assert.equal(zh.coverUrl, `https://media.nimi.ai/nimi.shijing/${'a'.repeat(64)}.webp`);
-    assert.equal(zh.gallery[0]?.caption, '日镜');
+    assert.equal(zh.coverUrl, null);
+    assert.deepEqual(zh.gallery, []);
 
     const en = resolvePackageStorefrontView(verified, 'en-US');
     assert.equal(en.displayName, 'ShiJing');
     assert.equal(en.summary, 'Personal rhythm companion.');
     assert.equal(en.introductionMarkdown, '# ShiJing\n\nEnglish intro.');
-    assert.equal(en.coverUrl, `https://media.nimi.ai/nimi.shijing/${'b'.repeat(64)}.webp`);
-    assert.equal(en.gallery[0]?.caption, 'Day Lens');
+    assert.equal(en.coverUrl, null);
+    assert.deepEqual(en.gallery, []);
   });
 
   it('strictly isolates user_imported packages from public media URLs while keeping offline bilingual text', () => {
@@ -163,7 +140,6 @@ describe('Desktop Apps Storefront projection', () => {
       ...base,
       appInfo: {
         ...base.appInfo!,
-        storefront: undefined,
         localization: { defaultLocale: 'zh', locales: { zh: text('时镜'), 'zh-HK': text('時鏡'), en: text('ShiJing') } },
       },
     };
@@ -189,7 +165,6 @@ describe('Desktop Apps Storefront projection', () => {
         ...base,
         appInfo: {
           ...base.appInfo!,
-          storefront: undefined,
           readmeMarkdown: '# 默认离线说明',
           localization: {
             defaultLocale: 'zh',

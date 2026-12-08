@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { macOSReleaseRealmBaseURL } from './lib/macos-release-process.mjs';
+import { stageManagedWebPlatformShell } from './lib/managed-web-platform-shell.mjs';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = path.resolve(appRoot, '../..');
 const releaseBuild = process.argv.includes('--release');
 const supportedArguments = new Set(['--release']);
 const unknownArgument = process.argv.slice(2).find((value) => !supportedArguments.has(value));
@@ -94,4 +96,10 @@ await build({
   format: 'esm',
   packages: 'external',
   logLevel: 'silent',
+});
+
+stageManagedWebPlatformShell({
+  appShellRoot: path.join(repoRoot, 'packages', 'app-shell'),
+  outDir: path.join(appRoot, 'dist-electron'),
+  allowAutoBuild: !releaseBuild,
 });

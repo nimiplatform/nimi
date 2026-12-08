@@ -24,7 +24,6 @@ export function AppsDistributionInfo({ info, error, showDocuments = true, showTe
       {info.author ? <div><dt className="text-[var(--nimi-text-muted)]">{t('Apps.info.authorClaim')}</dt><dd>{info.author}</dd></div> : null}
       <div><dt className="text-[var(--nimi-text-muted)]">{t('Apps.catalog.appAccess')}</dt><dd>{info.appAccess.join(', ') || t('Apps.catalog.none')}</dd></div>
       {showTechnicalDetails ? <div><dt className="text-[var(--nimi-text-muted)]">{t('Apps.catalog.capabilities')}</dt><dd>{info.capabilityContractRefs.join(', ') || t('Apps.catalog.none')}</dd></div> : null}
-      {showTechnicalDetails ? <div><dt className="text-[var(--nimi-text-muted)]">{t('Apps.catalog.requiredFeatures')}</dt><dd>{info.requiredStandardizedFeatureRefs.join(', ') || t('Apps.catalog.none')}</dd></div> : null}
       <div><dt className="text-[var(--nimi-text-muted)]">{t('Apps.catalog.storage')}</dt><dd>{t(info.storagePolicyKind === 'app-owned-os-storage' ? 'Apps.info.osStorage' : 'Apps.info.nimiStorage')}</dd></div>
       {showTechnicalDetails ? info.osStorageDisclosure.map((item) => <div key={item.pathPattern}><dt className="break-all font-mono text-xs">{item.pathPattern}</dt><dd>{item.purpose} · {item.expectedSizeBand}</dd></div>) : null}
       {info.homepageUrl ? <div><dt>{t('Apps.info.homepage')}</dt><dd><AppsReadmeMarkdown content={`[${t('Apps.info.homepage')}](${info.homepageUrl})`} /></dd></div> : null}

@@ -1,7 +1,6 @@
 @import "@nimiplatform/kit/ui/styles.css";
 @import "@nimiplatform/kit/ui/themes/light.css";
 @import "@nimiplatform/kit/ui/themes/dark.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "@nimiplatform/kit/ui/themes/nimi-density-compact.css";
 @import "@nimiplatform/kit/auth/styles.css";
 @import "tailwindcss" source(none);
@@ -9,6 +8,51 @@
 
 :root {
   font-optical-sizing: auto;
+}
+
+html,
+body,
+#root {
+  font-family: var(--nimi-font-sans);
+  font-optical-sizing: auto;
+  background: var(--nimi-app-background);
+  color: var(--nimi-text-primary);
+}
+
+button:not(:disabled),
+[role="button"]:not(:disabled) {
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: var(--nimi-scrollbar-size);
+  height: var(--nimi-scrollbar-size);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--nimi-scrollbar-radius);
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--nimi-scrollbar-thumb);
+}
+
+*:hover::-webkit-scrollbar-thumb:hover {
+  background: var(--nimi-scrollbar-thumb-hover);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--nimi-scrollbar-thumb) transparent;
 }
 
 .nimi-ui-module--desktop {

@@ -3,7 +3,6 @@ import * as nodeFs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { ZHIYU_APP_CONTENT_SECURITY_POLICY } from './app-origin-csp.js';
 
 // @nimi-authority: definition.nimi.platform.app-ecosystem.managed-web-desktop-carrier
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-014a
@@ -15,14 +14,86 @@ export const MANAGED_WEB_MAX_RELEASE_BYTES = 64 * 1024 * 1024;
 export const MANAGED_WEB_MAX_RELEASE_ENTRIES = 10_000;
 export const MANAGED_WEB_MAX_DIRECTORY_DEPTH = 64;
 export const MANAGED_WEB_PAYLOAD_DIGEST_DOMAIN = 'nimi.app-installed-root.v1\0';
-export const MANAGED_WEB_CONTENT_SECURITY_POLICY = ZHIYU_APP_CONTENT_SECURITY_POLICY;
+export const MANAGED_WEB_DEFAULT_SHELL_VERSION = 'v1';
+
+// Dedicated CSP for managed-web carrier documents. Same-origin `/__nimi/shell/<ver>/shell.js`
+// is permitted via `'self'`, and `#nimi-shell-bootstrap` is non-executable `application/json`,
+// so script execution stays locked down with zero `'unsafe-inline'` or external script origins.
+export const MANAGED_WEB_CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' blob: 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
+  "img-src 'self' https: data: blob: nimi-app-asset:",
+  "media-src 'self' https: data: blob: nimi-app-asset:",
+  "font-src 'self' data:",
+  "connect-src 'self' https: data: blob: nimi-app-asset:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
 
 const SHA256_REF_PATTERN = /^sha256:[0-9a-f]{64}$/u;
+const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/u;
 const APP_ID_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/u;
+const SHELL_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const FORBIDDEN_NIMI_ENTRY_PATTERN = /^__nimi(?:\/|$)/iu;
+const FORBIDDEN_RELEASES_HTML_PATTERN = /^_releases\/.*\.html$/iu;
 const MAX_DEV_ICON_BYTES = 512 * 1024;
+const MAX_SHELL_BOOTSTRAP_BYTES = 64 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const RETIRED_V1_DECLARATION_KEYS = new Set([
+  'display_name',
+  'appId',
+  'displayName',
+  'ai_config_ui',
+  'capability_contract_refs',
+  'platform',
+  'version',
+  'summary',
+  'permissions',
+  'storage',
+  'required_standardized_feature_refs',
+]);
+const ALLOWED_SLOT_ROUTES = new Set(['local', 'cloud', 'external']);
 
 export type ManagedWebTitleBarStyle = 'native' | 'hidden';
+export type ManagedWebShellAccessMode = 'auth-required' | 'guest-preview';
+export type ManagedWebShellSurfaceTone = 'light' | 'dark' | 'auto';
+export type ManagedWebAiSlotRoute = 'local' | 'cloud' | 'external';
+
+export type ManagedWebDeclaredAiSlot = {
+  readonly slotId: string;
+  readonly capabilityContract: string;
+  readonly label?: string;
+  readonly description?: string;
+  readonly required?: boolean;
+  readonly localOnly?: boolean;
+  readonly allowedRoutes?: readonly ManagedWebAiSlotRoute[];
+  readonly requiredFeatures?: readonly string[];
+};
+
+export type ManagedWebShellBootstrap = {
+  readonly appId: string;
+  readonly displayName: string;
+  readonly description?: string;
+  readonly accessMode: ManagedWebShellAccessMode;
+  readonly surfaceTone: ManagedWebShellSurfaceTone;
+  readonly aiSlots: readonly ManagedWebDeclaredAiSlot[];
+  readonly remoteAccess: { readonly mode: 'direct' };
+  readonly shellVersion: string;
+  readonly carrier: 'managed-web';
+};
+
+export type ManagedWebPlatformShellAsset = {
+  readonly version: string;
+  readonly shellJs: Buffer;
+};
+
+export type LoadVerifiedManagedWebSnapshotOptions = {
+  readonly platformShell: ManagedWebPlatformShellAsset;
+};
 
 export type ManagedWebWindowConfig = {
   readonly width: number;
@@ -46,6 +117,10 @@ export type VerifiedManagedWebSnapshot = {
   readonly displayName: string;
   readonly iconPngBytes?: Buffer;
   readonly windowConfig: ManagedWebWindowConfig;
+  readonly shellVersion: string;
+  readonly shellBootstrap: ManagedWebShellBootstrap;
+  readonly rewrittenHtmlPaths: ReadonlySet<string>;
+  readonly platformShellJs: Buffer;
   readonly payloadFiles: ReadonlyMap<string, Buffer>;
 };
 
@@ -169,17 +244,235 @@ function parseBoundedInt(value: unknown, min: number, max: number, label: string
   return value;
 }
 
+export function isValidManagedWebShellVersion(value: unknown): value is string {
+  return typeof value === 'string' && SHELL_VERSION_PATTERN.test(value) && !value.includes('..');
+}
+
+export function isForbiddenManagedWebPayloadEntry(relativePath: string): boolean {
+  return FORBIDDEN_NIMI_ENTRY_PATTERN.test(relativePath) || FORBIDDEN_RELEASES_HTML_PATTERN.test(relativePath);
+}
+
+/**
+ * Escapes JSON identically to `apps/hosted-web/shell-bootstrap.mjs:serializeSafeJsonForScript`
+ * so embedding inside `<script type="application/json" id="nimi-shell-bootstrap">`
+ * can never break out of the tag or inject HTML/JS.
+ */
+export function serializeSafeJsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</gu, '\\u003c')
+    .replace(/>/gu, '\\u003e')
+    .replace(/&/gu, '\\u0026')
+    .replace(/\u2028/gu, '\\u2028')
+    .replace(/\u2029/gu, '\\u2029');
+}
+
+export function buildManagedWebInjectedHeadHtml(safeBootstrapJson: string, shellVersion: string): string {
+  if (!isValidManagedWebShellVersion(shellVersion)) {
+    throw new Error('managed-web-shell-version-invalid');
+  }
+  const encodedVersion = encodeURIComponent(shellVersion);
+  return [
+    `<script type="application/json" id="nimi-shell-bootstrap">${safeBootstrapJson}</script>`,
+    `<script type="module" src="/__nimi/shell/${encodedVersion}/shell.js"></script>`,
+  ].join('');
+}
+
+export function injectManagedWebShellIntoHtml(html: string, injectedHtml: string): string {
+  const tokenPattern = /<!--[\s\S]*?-->|<head(?:\s[^>]*)?>|<body(?:\s[^>]*)?>/giu;
+  let bodyStart = -1;
+  let match: RegExpExecArray | null;
+  while ((match = tokenPattern.exec(html)) !== null) {
+    const token = match[0];
+    if (token.startsWith('<!--')) continue;
+    if (/^<head\b/iu.test(token)) {
+      const insertAt = match.index + token.length;
+      return html.slice(0, insertAt) + injectedHtml + html.slice(insertAt);
+    }
+    if (bodyStart === -1 && /^<body\b/iu.test(token)) {
+      bodyStart = match.index;
+    }
+  }
+  if (bodyStart !== -1) {
+    return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
+  }
+  return html + injectedHtml;
+}
+
+function assertV2ManagedWebDeclaration(
+  declaration: Record<string, unknown>,
+  errorCode: string,
+): void {
+  if (declaration.schema_version !== 2) {
+    throw new Error(errorCode);
+  }
+  for (const key of Object.keys(declaration)) {
+    if (RETIRED_V1_DECLARATION_KEYS.has(key)) {
+      throw new Error(errorCode);
+    }
+  }
+}
+
+export function loadBundledManagedWebPlatformShell(
+  carrierDir: string,
+  options?: { readonly fallbackAppShellRoot?: string | null },
+): ManagedWebPlatformShellAsset | undefined {
+  const stagedShellPath = path.join(carrierDir, 'nimi-app-shell.js');
+  const stagedMetaPath = path.join(carrierDir, 'nimi-app-shell.meta.json');
+  try {
+    const stat = nodeFs.lstatSync(stagedShellPath);
+    const metaStat = nodeFs.lstatSync(stagedMetaPath);
+    if (
+      stat.isFile()
+      && !stat.isSymbolicLink()
+      && stat.size > 0
+      && metaStat.isFile()
+      && !metaStat.isSymbolicLink()
+      && metaStat.size > 0
+    ) {
+      const shellJs = nodeFs.readFileSync(stagedShellPath);
+      const meta = JSON.parse(nodeFs.readFileSync(stagedMetaPath, 'utf8')) as {
+        version?: unknown;
+        sha256?: unknown;
+      };
+      if (
+        isValidManagedWebShellVersion(meta.version)
+        && typeof meta.sha256 === 'string'
+        && SHA256_HEX_PATTERN.test(meta.sha256)
+      ) {
+        const digest = createHash('sha256').update(shellJs).digest('hex');
+        if (digest === meta.sha256) {
+          return { version: meta.version, shellJs };
+        }
+      }
+    }
+  } catch {
+    // Fall through to optional monorepo development fallback when staged files are absent.
+  }
+
+  const fallbackRoot = options?.fallbackAppShellRoot;
+  if (typeof fallbackRoot === 'string' && fallbackRoot.length > 0) {
+    const devShellPath = path.join(fallbackRoot, 'dist', 'browser', 'shell.js');
+    const devPkgPath = path.join(fallbackRoot, 'package.json');
+    try {
+      const stat = nodeFs.lstatSync(devShellPath);
+      const pkgStat = nodeFs.lstatSync(devPkgPath);
+      if (
+        stat.isFile()
+        && !stat.isSymbolicLink()
+        && stat.size > 0
+        && pkgStat.isFile()
+        && !pkgStat.isSymbolicLink()
+        && pkgStat.size > 0
+      ) {
+        const shellJs = nodeFs.readFileSync(devShellPath);
+        const pkg = JSON.parse(nodeFs.readFileSync(devPkgPath, 'utf8')) as { version?: unknown };
+        if (isValidManagedWebShellVersion(pkg.version)) {
+          return { version: pkg.version, shellJs };
+        }
+      }
+    } catch {
+      // No dev platform shell available.
+    }
+  }
+  return undefined;
+}
+
+function normalizeDeclaredAiSlots(raw: unknown): readonly ManagedWebDeclaredAiSlot[] {
+  if (!Array.isArray(raw)) return Object.freeze([]);
+  const slots: ManagedWebDeclaredAiSlot[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const slotId = typeof entry.slot_id === 'string' ? entry.slot_id.trim() : '';
+    const capabilityContract = typeof entry.capability_contract === 'string' ? entry.capability_contract.trim() : '';
+    if (!slotId || !capabilityContract) continue;
+    const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : undefined;
+    const description = typeof entry.description === 'string' && entry.description.trim()
+      ? entry.description.trim()
+      : undefined;
+    const required = typeof entry.required === 'boolean' ? entry.required : undefined;
+    const localOnly = typeof entry.local_only === 'boolean' ? entry.local_only : undefined;
+    const allowedRoutes = Array.isArray(entry.allowed_routes)
+      ? Object.freeze(
+        entry.allowed_routes.filter(
+          (v): v is ManagedWebAiSlotRoute => typeof v === 'string' && ALLOWED_SLOT_ROUTES.has(v),
+        ),
+      )
+      : undefined;
+    const requiredFeatures = Array.isArray(entry.required_features)
+      ? Object.freeze(entry.required_features.filter((v): v is string => typeof v === 'string' && v.trim().length > 0))
+      : undefined;
+    slots.push(Object.freeze({
+      slotId,
+      capabilityContract,
+      ...(label ? { label } : {}),
+      ...(description ? { description } : {}),
+      ...(required !== undefined ? { required } : {}),
+      ...(localOnly !== undefined ? { localOnly } : {}),
+      ...(allowedRoutes && allowedRoutes.length > 0 ? { allowedRoutes } : {}),
+      ...(requiredFeatures && requiredFeatures.length > 0 ? { requiredFeatures } : {}),
+    }));
+  }
+  return Object.freeze(slots);
+}
+
+function buildManagedWebShellBootstrap(input: {
+  readonly appId: string;
+  readonly displayName: string;
+  readonly appInfo: Record<string, unknown>;
+  readonly declaration: Record<string, unknown>;
+  readonly shellVersion: string;
+}): ManagedWebShellBootstrap {
+  const rawAccessMode = input.declaration.access_mode;
+  let accessMode: ManagedWebShellAccessMode;
+  if (rawAccessMode === undefined) {
+    accessMode = 'auth-required';
+  } else if (rawAccessMode === 'auth-required' || rawAccessMode === 'guest-preview') {
+    accessMode = rawAccessMode;
+  } else {
+    throw new Error('managed-web-access-mode-invalid');
+  }
+  const rawSurfaceTone = input.declaration.surface_tone;
+  let surfaceTone: ManagedWebShellSurfaceTone;
+  if (rawSurfaceTone === undefined) {
+    surfaceTone = 'auto';
+  } else if (rawSurfaceTone === 'light' || rawSurfaceTone === 'dark' || rawSurfaceTone === 'auto') {
+    surfaceTone = rawSurfaceTone;
+  } else {
+    throw new Error('managed-web-surface-tone-invalid');
+  }
+  const aiSlots = normalizeDeclaredAiSlots(
+    input.declaration.ai_slots ?? input.appInfo.ai_slots,
+  );
+  const rawSummary = typeof input.appInfo.summary === 'string' ? input.appInfo.summary.trim() : '';
+  return Object.freeze({
+    appId: input.appId,
+    displayName: input.displayName,
+    ...(rawSummary ? { description: rawSummary } : {}),
+    accessMode,
+    surfaceTone,
+    aiSlots,
+    remoteAccess: Object.freeze({ mode: 'direct' as const }),
+    shellVersion: input.shellVersion,
+    carrier: 'managed-web' as const,
+  });
+}
+
 /**
  * Loads `<releaseRoot>` once through Electron `original-fs` (rejecting every
  * symlink and enforcing <= 64 MiB and <= 10,000 entries), verifies the exact
  * UTF-8 PayloadRootDigest against Runtime's `--nimi-payload-digest`, parses all
- * control metadata from the verified memory buffers, drops control buffers, and
- * returns an immutable `payload/*` snapshot for zero-TOCTOU protocol serving.
+ * control metadata from the verified memory buffers, drops control buffers,
+ * rejects reserved `payload/__nimi` and `_releases/*.html` entries
+ * fail-closed, rewrites `payload/index.html` in memory with the XSS-escaped
+ * `#nimi-shell-bootstrap` JSON script and `/__nimi/shell/<ver>/shell.js` entry,
+ * and returns an immutable snapshot for zero-TOCTOU protocol serving.
  */
 export function loadVerifiedManagedWebSnapshot(
   releaseRoot: string,
   expectedDigest: string,
   fsOverride?: OriginalFsLike,
+  options?: LoadVerifiedManagedWebSnapshotOptions,
 ): VerifiedManagedWebSnapshot {
   if (!isCanonicalSha256DigestRef(expectedDigest)) {
     throw new Error('managed-web-digest-arg-invalid');
@@ -332,19 +625,59 @@ export function loadVerifiedManagedWebSnapshot(
   if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration) || declaration.app_id !== appId) {
     throw new Error('managed-web-declaration-contract-invalid');
   }
+  assertV2ManagedWebDeclaration(declaration, 'managed-web-declaration-contract-invalid');
   const windowConfig = parseDesktopWindowConfig(declaration);
+
+  const rawPlatformShell = options?.platformShell;
+  if (
+    !rawPlatformShell
+    || !Buffer.isBuffer(rawPlatformShell.shellJs)
+    || rawPlatformShell.shellJs.byteLength === 0
+  ) {
+    throw new Error('managed-web-platform-shell-missing');
+  }
+  const shellVersion = rawPlatformShell.version;
+  if (!isValidManagedWebShellVersion(shellVersion)) {
+    throw new Error('managed-web-shell-version-invalid');
+  }
+  const platformShellJs = Buffer.from(rawPlatformShell.shellJs);
 
   const payloadFiles = new Map<string, Buffer>();
   for (const [key, value] of allFiles.entries()) {
+    if (isForbiddenManagedWebPayloadEntry(key)) {
+      throw new Error(`managed-web-forbidden-payload-entry:${key}`);
+    }
     if (key.startsWith('payload/')) {
-      payloadFiles.set(key.slice('payload/'.length), value);
+      const relativePayloadPath = key.slice('payload/'.length);
+      if (isForbiddenManagedWebPayloadEntry(relativePayloadPath)) {
+        throw new Error(`managed-web-forbidden-payload-entry:${key}`);
+      }
+      payloadFiles.set(relativePayloadPath, value);
     }
   }
   allFiles.clear();
 
-  if (!payloadFiles.has('index.html')) {
+  const rawIndexHtml = payloadFiles.get('index.html');
+  if (!rawIndexHtml) {
     throw new Error('managed-web-payload-index-missing');
   }
+
+  const shellBootstrap = buildManagedWebShellBootstrap({
+    appId,
+    displayName,
+    appInfo,
+    declaration,
+    shellVersion,
+  });
+  const safeBootstrapJson = serializeSafeJsonForScript(shellBootstrap);
+  if (Buffer.byteLength(safeBootstrapJson, 'utf8') > MAX_SHELL_BOOTSTRAP_BYTES) {
+    throw new Error('managed-web-shell-bootstrap-too-large');
+  }
+  const injectedHeadHtml = buildManagedWebInjectedHeadHtml(safeBootstrapJson, shellVersion);
+  const originalIndexHtml = new TextDecoder('utf-8', { fatal: true }).decode(rawIndexHtml);
+  const rewrittenIndexHtml = injectManagedWebShellIntoHtml(originalIndexHtml, injectedHeadHtml);
+  payloadFiles.set('index.html', Buffer.from(rewrittenIndexHtml, 'utf8'));
+  const rewrittenHtmlPaths: ReadonlySet<string> = new Set(['index.html']);
 
   return Object.freeze({
     appId,
@@ -352,6 +685,10 @@ export function loadVerifiedManagedWebSnapshot(
     displayName,
     ...(iconPngBytes ? { iconPngBytes } : {}),
     windowConfig,
+    shellVersion,
+    shellBootstrap,
+    rewrittenHtmlPaths,
+    platformShellJs,
     payloadFiles,
   });
 }
@@ -369,8 +706,21 @@ export function loadDevManagedWebProjectMetadata(
   if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration)) {
     throw new Error('managed-web-dev-manifest-invalid');
   }
-  const appId = requireExactString(declaration.app_id ?? declaration.appId, 'app_id');
-  const displayName = requireExactString(declaration.display_name ?? declaration.displayName, 'display_name');
+  assertV2ManagedWebDeclaration(declaration, 'managed-web-dev-manifest-invalid');
+  if (!Array.isArray(declaration.carriers) || !declaration.carriers.includes('managed-web')) {
+    throw new Error('managed-web-dev-manifest-invalid');
+  }
+  const appId = requireExactString(declaration.app_id, 'app_id');
+  const locales = declaration.locales && typeof declaration.locales === 'object' && !Array.isArray(declaration.locales)
+    ? declaration.locales as Record<string, unknown>
+    : undefined;
+  const enLocale = locales?.en && typeof locales.en === 'object' && !Array.isArray(locales.en)
+    ? locales.en as Record<string, unknown>
+    : undefined;
+  const displayName = requireExactString(
+    enLocale?.display_name,
+    'locales.en.display_name',
+  );
   if (!APP_ID_PATTERN.test(appId)) {
     throw new Error('managed-web-dev-app-id-invalid');
   }
@@ -498,9 +848,17 @@ export function managedWebContentType(relativePath: string): string {
 }
 
 export function createManagedWebProtocolHandler(
-  snapshot: Pick<VerifiedManagedWebSnapshot, 'appId' | 'payloadFiles'>,
+  snapshot: Pick<
+    VerifiedManagedWebSnapshot,
+    'appId' | 'payloadFiles' | 'shellVersion' | 'rewrittenHtmlPaths' | 'platformShellJs'
+  >,
 ): (request: Request) => Response {
   const expectedHost = snapshot.appId.toLowerCase();
+  const shellVersion = snapshot.shellVersion;
+  const expectedShellRelativePath = isValidManagedWebShellVersion(shellVersion)
+    ? `__nimi/shell/${shellVersion}/shell.js`
+    : null;
+  const rewrittenHtmlPaths = snapshot.rewrittenHtmlPaths ?? new Set<string>();
   return (request: Request): Response => {
     const method = (request.method || 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'HEAD') {
@@ -547,6 +905,32 @@ export function createManagedWebProtocolHandler(
         headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
       });
     }
+    if (FORBIDDEN_NIMI_ENTRY_PATTERN.test(relative)) {
+      if (
+        expectedShellRelativePath
+        && relative === expectedShellRelativePath
+        && snapshot.platformShellJs
+      ) {
+        const shellBytes = snapshot.platformShellJs;
+        const body = method === 'HEAD'
+          ? null
+          : new Uint8Array(shellBytes.buffer as ArrayBuffer, shellBytes.byteOffset, shellBytes.byteLength);
+        return new Response(body, {
+          status: 200,
+          headers: {
+            'content-type': 'text/javascript; charset=utf-8',
+            'content-length': String(shellBytes.byteLength),
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'x-nimi-shell-version': shellVersion,
+          },
+        });
+      }
+      return new Response('platform shell asset not found', {
+        status: 404,
+        headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+      });
+    }
     const payload = snapshot.payloadFiles.get(relative);
     if (!payload) {
       return new Response('app asset not found', {
@@ -556,6 +940,23 @@ export function createManagedWebProtocolHandler(
     }
     const contentType = managedWebContentType(relative);
     const total = payload.byteLength;
+    const isRewrittenHtml = rewrittenHtmlPaths.has(relative);
+    if (isRewrittenHtml) {
+      const body = method === 'HEAD'
+        ? null
+        : new Uint8Array(payload.buffer as ArrayBuffer, payload.byteOffset, payload.byteLength);
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'content-type': contentType,
+          'content-length': String(total),
+          'accept-ranges': 'none',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': MANAGED_WEB_CONTENT_SECURITY_POLICY,
+        },
+      });
+    }
     const rangeHeader = request.headers.get('range');
     const parsedRange = parseHttpRange(rangeHeader, total);
     if (parsedRange === null) {
