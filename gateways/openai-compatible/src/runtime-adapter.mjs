@@ -1,4 +1,4 @@
-import { OpenAICompatibleGatewayError } from './errors.mjs';
+import { OpenAICompatibleGatewayError } from '@nimiplatform/kit/core/openai-compat';
 
 export function createOpenAICompatibleRuntimeAdapter(options) {
   const config = normalizeAdapterOptions(options);

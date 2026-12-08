@@ -1,8 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import {
+  OpenAICompatibleGatewayError,
+  assertAuthorized,
+  assertLoopbackRemoteAddress,
+  assertMethod,
+  callRequiredRuntimeMethod,
+  errorResponse,
+  jsonResponse,
+  listSupportedOpenAIModels,
+  normalizeOpenAIPath,
+  normalizePositiveInteger,
+  normalizePublicBaseUrl,
+  normalizeText,
+  projectOpenAIModelList,
+  readJsonBody,
+  resolveGatewayArtifactOrigin,
+  unsupportedFeature,
+} from '@nimiplatform/kit/core/openai-compat';
 import { GatewayArtifactCache } from './artifact-cache.mjs';
-
-import { OpenAICompatibleGatewayError } from './errors.mjs';
-import { listSupportedOpenAIModels } from './model-inventory.mjs';
 import {
   normalizeChatCompletionRequest,
   normalizeEmbeddingRequest,
@@ -18,21 +33,6 @@ import {
   resolveAudioBytes,
   responseApiResponse,
 } from './openai-responses.mjs';
-import {
-  assertAuthorized,
-  assertLoopbackRemoteAddress,
-  assertMethod,
-  callRequiredRuntimeMethod,
-  errorResponse,
-  jsonResponse,
-  normalizeOpenAIPath,
-  normalizePositiveInteger,
-  normalizePublicBaseUrl,
-  normalizeText,
-  readJsonBody,
-  resolveGatewayArtifactOrigin,
-  unsupportedFeature,
-} from './gateway-utils.mjs';
 
 const DEFAULT_ARTIFACT_TTL_MS = 10 * 60 * 1000;
 
@@ -118,15 +118,7 @@ class OpenAICompatibleGateway {
   async #modelsResponse() {
     const created = this.#config.createdUnixSeconds();
     const models = await listSupportedOpenAIModels(this.#config);
-    return {
-      object: 'list',
-      data: models.map((model) => ({
-        id: model.id,
-        object: 'model',
-        created,
-        owned_by: 'nimi-runtime',
-      })),
-    };
+    return projectOpenAIModelList(models, created);
   }
 
   async #createChatCompletion(request) {

@@ -1,14 +1,12 @@
-import { OpenAICompatibleGatewayError } from './errors.mjs';
 import {
   AUDIO_SYNTHESIZE_CAPABILITY,
   IMAGE_GENERATE_CAPABILITY,
+  OpenAICompatibleGatewayError,
   TEXT_EMBED_CAPABILITY,
   TEXT_GENERATE_CAPABILITY,
+  isRecord,
   listSupportedImageGenerationModels,
   listSupportedOpenAIModels,
-} from './model-inventory.mjs';
-import {
-  isRecord,
   modelNotFound,
   normalizeEmbeddingInput,
   normalizeOptionalImageSize,
@@ -27,7 +25,7 @@ import {
   requireBodyText,
   unsupportedFeature,
   validateAllowedKeys,
-} from './gateway-utils.mjs';
+} from '@nimiplatform/kit/core/openai-compat';
 
 const SUPPORTED_IMAGE_GENERATION_KEYS = new Set([
   'model',

@@ -1,4 +1,4 @@
-import { OpenAICompatibleGatewayError } from './errors.mjs';
+import { OpenAICompatibleGatewayError } from '@nimiplatform/kit/core/openai-compat';
 
 // Gateway-local response bytes, not Runtime artifact ownership. Eviction only
 // invalidates the temporary HTTP URL; it never deletes the Runtime artifact.
