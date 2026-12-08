@@ -9,11 +9,9 @@ const DENSITIES = new Set(['compact', 'regular', 'expressive']);
 export function assertNimiRendererThemeSnapshot(
   snapshot: NimiRendererThemeSnapshotV1,
 ): void {
-  assertExactOwnKeys(snapshot, ['accentPack', 'density', 'scheme']);
+  assertExactOwnKeys(snapshot, ['density', 'scheme']);
   if (!SCHEMES.has(snapshot.scheme)
-    || !DENSITIES.has(snapshot.density)
-    || typeof snapshot.accentPack !== 'string'
-    || snapshot.accentPack.length === 0) {
+    || !DENSITIES.has(snapshot.density)) {
     throw new Error('NIMI_RENDERER_HOST_THEME_INVALID');
   }
 }
@@ -41,7 +39,6 @@ export function createNimiRendererThemeController(
     setSnapshot(next: NimiRendererThemeSnapshotV1) {
       assertNimiRendererThemeSnapshot(next);
       if (snapshot.scheme === next.scheme
-        && snapshot.accentPack === next.accentPack
         && snapshot.density === next.density) {
         return;
       }
@@ -56,7 +53,6 @@ function freezeSnapshot(
 ): NimiRendererThemeSnapshotV1 {
   return Object.freeze({
     scheme: snapshot.scheme,
-    accentPack: snapshot.accentPack,
     density: snapshot.density,
   });
 }

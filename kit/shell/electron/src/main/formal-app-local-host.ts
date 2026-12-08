@@ -23,8 +23,11 @@ import {
   AppActivityOpenLaunchSourceClass,
   FinishReason,
   LocalAppSessionState,
+  RoutePolicyConstraint,
   RuntimeReasonCode as ReasonCode,
   getRuntimeWireCodec,
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
   type LocalAppAssetRecord,
   type OpenLocalAppSessionResponse,
   type ReadLocalAppAssetResponse,
@@ -319,17 +322,11 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     async renewTechnicalSession() {
       return renewFormalSession();
     },
-    aiConfigGet: () => aiConfig.get() as unknown as Promise<NimiElectronLocalAppRecord>,
+    aiConfigGet: (query) => aiConfig.get(query as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     aiConfigOverwrite: (record) => aiConfig.overwrite(formalAIConfigOverwriteInput(record) as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     aiConfigLocalOptions: (record) => aiConfig.listOptions(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
-    async textGenerateCandidate(record) {
-      const response = await runtime.generateLocalAppTextCandidate(record as never);
-      return {
-        text: response.text,
-        finishReason: finishReason(response.finishReason),
-        traceId: response.traceId,
-      };
-    },
+    aiConfigSeedFromAccountDefault: (record) => aiConfig.seedFromAccountDefault(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
+    aiConfigDeleteSlot: (record) => aiConfig.deleteSlot(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     textTurnSubscribe: async (record) => openPullStream(await ai.text.streamTurn(record as never)),
     textTurnStreamNext: nextPullStream,
     textTurnStreamClose: closePullStream,
@@ -337,7 +334,9 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     scenarioExecute: (record, options) => {
       const spec = record.spec;
       const timeoutMs = record.timeoutMs;
-      if (Object.keys(record).some((key) => key !== 'spec' && key !== 'timeoutMs')) {
+      const selection = record.selection;
+      const routePolicy = record.routePolicy;
+      if (Object.keys(record).some((key) => key !== 'spec' && key !== 'timeoutMs' && key !== 'selection' && key !== 'routePolicy')) {
         throw new NimiElectronLocalAppHostError('invalid-payload', false);
       }
       // The carrier text is canonical, so the public spec re-serializes to the same bytes.
@@ -348,6 +347,8 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       return ai.scenario.execute(publicSpec as never, {
         ...(options?.signal ? { signal: options.signal } : {}),
         ...(timeoutMs !== undefined ? { timeoutMs: timeoutMs as number } : {}),
+        ...(selection !== undefined ? { selection: selection as never } : {}),
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy: routePolicy as never } : {}),
       }).catch((error: unknown) => {
         throw formalScenarioExecuteError(error);
       }) as Promise<NimiElectronLocalAppRecord>;
@@ -356,7 +357,8 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       if (Object.hasOwn(record, 'timeoutMs')) throw new NimiElectronLocalAppHostError('invalid-payload', false);
       return ai.scenarioJobs.submit(record.spec as never, {
         ...(record.clientSubmissionId !== undefined ? { clientSubmissionId: requiredText(record.clientSubmissionId) } : {}),
-        ...(record.configRef !== undefined ? { configRef: exactFormalText(record.configRef) } : {}),
+        ...(record.selection !== undefined ? { selection: record.selection as never } : {}),
+        ...(record.routePolicy !== undefined && record.routePolicy !== 'unspecified' ? { routePolicy: record.routePolicy as never } : {}),
       }) as unknown as Promise<NimiElectronLocalAppRecord>;
     },
     scenarioJobGet: (record) => {
@@ -789,7 +791,21 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     }) as Promise<NimiElectronLocalAppRecord>,
     aiRealtimeOpen: (record) => aiRealtime.open(record as never) as Promise<NimiElectronLocalAppRecord>,
     async videoSessionOpen(record) {
-      const result = await runtime.openVideoSession({ referenceImageArtifactId: requiredText(record.referenceImageArtifactId), format: { width: Number(record.width), height: Number(record.height), pixelFormat: AiVideoPixelFormat.RGB8 } });
+      const selection = record.selection !== undefined ? validateAppAIConfigSelection(record.selection) : undefined;
+      const routePolicy = record.routePolicy !== undefined ? validateRoutePolicyConstraint(record.routePolicy) : 'unspecified';
+      const result = await runtime.openVideoSession({
+        referenceImageArtifactId: requiredText(record.referenceImageArtifactId),
+        format: { width: Number(record.width), height: Number(record.height), pixelFormat: AiVideoPixelFormat.RGB8 },
+        ...(selection ? {
+          selection: {
+            slotId: selection.slotId ?? '',
+            expectedRevision: selection.expectedRevision ?? '',
+            expectedLocalLoadoutRef: selection.expectedLocalLoadoutRef ?? '',
+            expectedLocalLoadoutRevision: selection.expectedLocalLoadoutRevision ?? '',
+          },
+        } : {}),
+        routePolicy: routePolicy === 'local-only' ? RoutePolicyConstraint.LOCAL_ONLY : RoutePolicyConstraint.UNSPECIFIED,
+      });
       if (!result.format) throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
       return { videoSessionId: result.videoSessionId, generation: result.generation, format: { width: result.format.width, height: result.format.height, pixelFormat: 'rgb8' }, maximumInFlightSubmissions: result.maximumInFlightSubmissions };
     },

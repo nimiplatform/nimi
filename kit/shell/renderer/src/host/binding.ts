@@ -158,7 +158,6 @@ function createReadOnlyThemeView(source: NimiRendererThemeViewV1): NimiRendererT
     getSnapshot(): NimiRendererThemeSnapshotV1 {
       const next = readThemeSnapshot(source);
       if (snapshot.scheme === next.scheme
-        && snapshot.accentPack === next.accentPack
         && snapshot.density === next.density) {
         return snapshot;
       }
@@ -198,7 +197,6 @@ function readThemeSnapshot(source: NimiRendererThemeViewV1): NimiRendererThemeSn
     assertNimiRendererThemeSnapshot(candidate);
     return Object.freeze({
       scheme: candidate.scheme,
-      accentPack: candidate.accentPack,
       density: candidate.density,
     });
   } catch {

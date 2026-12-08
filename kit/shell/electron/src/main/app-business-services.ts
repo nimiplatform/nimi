@@ -94,7 +94,12 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
   // outstanding call before it can settle for this service generation.
   const execute = async (
     spec: unknown,
-    options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } | undefined,
+    options: {
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+      readonly selection?: unknown;
+      readonly routePolicy?: string;
+    } | undefined,
   ) => {
     const expected = generation;
     check(expected);
@@ -108,6 +113,8 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
       const result = await host.scenarioExecute({
         spec: spec as NimiElectronLocalAppRecord[string],
         ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options?.selection !== undefined ? { selection: options.selection as NimiElectronLocalAppRecord[string] } : {}),
+        ...(options?.routePolicy !== undefined && options.routePolicy !== 'unspecified' ? { routePolicy: options.routePolicy } : {}),
       }, { signal: controller.signal });
       check(expected);
       return result;
@@ -126,7 +133,8 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
       submit: (spec, options) => request('scenarioJobSubmit', {
         spec,
         ...(options?.clientSubmissionId !== undefined ? { clientSubmissionId: options.clientSubmissionId } : {}),
-        ...(options?.configRef !== undefined ? { configRef: options.configRef } : {}),
+        ...(options?.selection !== undefined ? { selection: options.selection } : {}),
+        ...(options?.routePolicy !== undefined && options.routePolicy !== 'unspecified' ? { routePolicy: options.routePolicy } : {}),
       }),
       get: (jobId, clientSubmissionId) => request('scenarioJobGet', clientSubmissionId ? { clientSubmissionId } : { jobId }),
       subscribe: (jobId) => stream('scenarioJobSubscribe', 'scenarioJobStreamNext', 'scenarioJobStreamClose', { jobId }),
@@ -333,8 +341,10 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
       get: query => request('aiConfigGet', query ?? {}),
       overwrite: (input) => request('aiConfigOverwrite', input),
       listOptions: (input) => request('aiConfigLocalOptions', input.kind === 'preset-voices'
-        ? { kind: input.kind, capabilityContract: '', search: '' }
+        ? { kind: input.kind, capabilityContract: '', search: '', ...(input.slotId !== undefined ? { slotId: input.slotId } : {}) }
         : { ...input, search: input.search ?? '' }),
+      seedFromAccountDefault: (input) => request('aiConfigSeedFromAccountDefault', input),
+      deleteSlot: (input) => request('aiConfigDeleteSlot', input),
     }),
     storage: Object.freeze({
       ...createNimiAppRuntimeStorageClient({

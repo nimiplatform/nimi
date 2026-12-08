@@ -193,7 +193,8 @@ describe('standard shell capabilities', () => {
       'local-app.aiConfigGet',
       'local-app.aiConfigOverwrite',
       'local-app.aiConfigLocalOptions',
-      'local-app.textGenerateCandidate',
+      'local-app.aiConfigSeedFromAccountDefault',
+      'local-app.aiConfigDeleteSlot',
       'local-app.textTurnStream',
       'local-app.scenarioExecute',
       'local-app.scenarioJobSubmit',
@@ -397,26 +398,37 @@ describe('standard shell capabilities', () => {
       .toContain('shell-ui.hostLocaleGet');
   });
 
-  it('publishes text generation as one closed governed operation family', () => {
+  it('publishes text streaming and slot config mutations as closed governed operation families', () => {
     const catalog = readFileSync(catalogPath, 'utf8');
-    const family = readLocalAppOperationFamily(catalog, 'textGenerateCandidate');
-    const operation = NIMI_STANDARD_SHELL_CAPABILITIES
-      .find((capability) => capability.id === 'local-app')
-      ?.operations.find((candidate) => candidate.id === 'textGenerateCandidate');
+    expect(catalog).not.toContain('textGenerateCandidate');
+    expect(catalog).not.toContain('runtime.ai.text_candidate.generate');
+    const textFamily = readLocalAppOperationFamily(catalog, 'textTurnStream');
+    expect(textFamily).toContain('command: local-app.textTurnStream');
+    expect(textFamily).toContain('operation_id: runtime.ai.text-turn.stream');
+    expect(textFamily).not.toMatch(/authority_class|permission_id/u);
+    expect(textFamily).toContain('transport_boundary: server_stream');
+    expect(textFamily).toContain('effect_boundary: foreground_compute');
+    expect(textFamily).toContain('owner: runtime_ai_service');
 
-    expect(family).toContain('command: local-app.textGenerateCandidate');
-    expect(family).toContain('operation_id: runtime.ai.text_candidate.generate');
-    expect(family).not.toMatch(/authority_class|permission_id/u);
-    expect(family).toContain('transport_boundary: unary');
-    expect(family).toContain('effect_boundary: foreground_compute');
-    expect(family).toContain('owner: runtime_ai_service');
-    expect(readInlineYamlList('request_fields', family)).toEqual([
-      'messages', 'temperature', 'topP', 'maxTokens',
-    ]);
-    expect(readInlineYamlList('response_fields', family)).toEqual([
-      'text', 'finishReason', 'traceId',
-    ]);
-    expect(readInlineYamlList('typed_failures', family)).toEqual(operation?.negativeStates);
+    const seedFamily = readLocalAppOperationFamily(catalog, 'aiConfigSeedFromAccountDefault');
+    const seedOp = NIMI_STANDARD_SHELL_CAPABILITIES
+      .find((capability) => capability.id === 'local-app')
+      ?.operations.find((candidate) => candidate.id === 'aiConfigSeedFromAccountDefault');
+    expect(seedFamily).toContain('command: local-app.aiConfigSeedFromAccountDefault');
+    expect(seedFamily).toContain('operation_id: runtime.ai.app_config.seed_from_account_default');
+    expect(readInlineYamlList('request_fields', seedFamily)).toEqual(['slots']);
+    expect(readInlineYamlList('response_fields', seedFamily)).toEqual(['seededSlots', 'missingSlots']);
+    expect(readInlineYamlList('typed_failures', seedFamily)).toEqual(seedOp?.negativeStates);
+
+    const deleteFamily = readLocalAppOperationFamily(catalog, 'aiConfigDeleteSlot');
+    const deleteOp = NIMI_STANDARD_SHELL_CAPABILITIES
+      .find((capability) => capability.id === 'local-app')
+      ?.operations.find((candidate) => candidate.id === 'aiConfigDeleteSlot');
+    expect(deleteFamily).toContain('command: local-app.aiConfigDeleteSlot');
+    expect(deleteFamily).toContain('operation_id: runtime.ai.app_config.delete_slot');
+    expect(readInlineYamlList('request_fields', deleteFamily)).toEqual(['slotId', 'expectedRevision']);
+    expect(readInlineYamlList('response_fields', deleteFamily)).toEqual(['outcome', 'revision', 'reasonCode']);
+    expect(readInlineYamlList('typed_failures', deleteFamily)).toEqual(deleteOp?.negativeStates);
   });
 
   it('publishes the complete canonical Agent manager operation family', () => {

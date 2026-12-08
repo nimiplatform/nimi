@@ -1,8 +1,10 @@
 import { NIMI_STANDARD_SHELL_CAPABILITY_IDS, NIMI_STANDARD_SHELL_COMMANDS, type NimiStandardShellCapabilityId } from '@nimiplatform/kit/shell/capabilities';
 import {
+  DeleteAppAIConfigSlotRequest,
   GetAppAIConfigRequest,
   OverwriteAppAIConfigRequest,
   ListAppAIConfigOptionsRequest,
+  SeedAppAIConfigFromAccountDefaultRequest,
   InvokeRealmUnaryRequest,
 } from '@nimiplatform/sdk/runtime/host';
 import {
@@ -585,11 +587,20 @@ function isElectronFormalAppOnlyRuntimeMethod(request: ElectronRuntimeBridgeUnar
       case '/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions':
         owner = ListAppAIConfigOptionsRequest.fromBinary(fromBase64(request.requestBytesBase64)).owner;
         break;
+      case '/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault':
+        owner = SeedAppAIConfigFromAccountDefaultRequest.fromBinary(fromBase64(request.requestBytesBase64)).owner;
+        break;
+      case '/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot':
+        owner = DeleteAppAIConfigSlotRequest.fromBinary(fromBase64(request.requestBytesBase64)).owner;
+        break;
       default:
         return false;
     }
-    // Match Runtime's desktopManagedAppAIConfigAssertion: only the Desktop's
-    // explicit non-self App owner is a manager call. Avatar has no such branch.
+    // Match Runtime's desktopManagedAppAIConfigAssertion: Desktop manages
+    // account-default models and explicit non-self App owners. Avatar has no such branch.
+    if (owner?.owner.oneofKind === 'accountDefault') {
+      return avatar;
+    }
     const appId = owner?.owner.oneofKind === 'app' ? owner.owner.app.appId : '';
     return avatar || !appId || appId.trim() !== appId || appId === 'nimi.desktop';
   } catch {

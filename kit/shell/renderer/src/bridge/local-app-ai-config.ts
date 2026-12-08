@@ -1,17 +1,26 @@
 import {
+  projectNimiLocalAppAIConfigDeleteSlot,
   projectNimiLocalAppAIConfigOptions,
   projectNimiLocalAppAIConfigOverwrite,
+  projectNimiLocalAppAIConfigSeed,
   projectNimiLocalAppAIConfigSnapshot,
   projectNimiLocalAppSharedAgentAIConfigOptions,
   projectNimiLocalAppSharedAgentAIConfigOverwrite,
   projectNimiLocalAppSharedAgentAIConfigSnapshot,
   projectPlainCloudModelTarget,
+  validateAIConfigSlotId,
   validateNimiLocalAppAIConfigCapabilities,
+  validateNimiLocalAppAIConfigDeleteSlotInput,
+  validateNimiLocalAppAIConfigSeedInput,
+  type NimiAIConfigDeleteSlotInput,
+  type NimiAIConfigDeleteSlotResult,
   type NimiAIConfigOptionsQuery,
   type NimiAIConfigOptionsResult,
   type NimiAIConfigOverwriteInput,
   type NimiAIConfigOverwriteResult,
   type NimiAIConfigQuery,
+  type NimiAIConfigSeedInput,
+  type NimiAIConfigSeedResult,
   type NimiAIConfigSnapshot,
   type NimiLocalAppAIConfigIntentInput,
   type NimiSharedLocalAgentAIConfigOptionsQuery,
@@ -46,8 +55,16 @@ export function overwriteNimiLocalAppAIConfig(
   input: NimiAIConfigOverwriteInput,
 ): Promise<NimiAIConfigOverwriteResult> {
   const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigOverwrite'];
+  let slotId: string | undefined;
+  if (input.slotId !== undefined) {
+    try {
+      slotId = validateAIConfigSlotId(input.slotId);
+    } catch {
+      throw invalidInput(command, 'slotId is invalid');
+    }
+  }
   const payload = {
-    ...(input.record ? { record: input.record } : {}),
+    ...(slotId !== undefined ? { slotId } : {}),
     expectedRevision: requiredText(input.expectedRevision, 'expectedRevision', command, MAX_IDENTIFIER_LENGTH),
     capabilities: canonicalAIConfigCapabilities(input.capabilities, command),
   };
@@ -63,8 +80,16 @@ export function listNimiLocalAppAIConfigOptions(
   query: NimiAIConfigOptionsQuery,
 ): Promise<NimiAIConfigOptionsResult> {
   const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigLocalOptions'];
+  let presetSlotId: string | undefined;
+  if (query.kind === 'preset-voices' && query.slotId !== undefined) {
+    try {
+      presetSlotId = validateAIConfigSlotId(query.slotId);
+    } catch {
+      throw invalidInput(command, 'slotId is invalid');
+    }
+  }
   const payload = query.kind === 'preset-voices'
-    ? { kind: query.kind, capabilityContract: '', search: '' }
+    ? { kind: query.kind, capabilityContract: '', search: '', ...(presetSlotId !== undefined ? { slotId: presetSlotId } : {}) }
     : {
         kind: query.kind,
         capabilityContract: requiredText(query.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH),
@@ -80,6 +105,38 @@ export function listNimiLocalAppAIConfigOptions(
     const result = parseSafeProjection(value, command);
     rejectPortableAppAIConfigFields(result, command);
     return projectNimiLocalAppAIConfigOptions(result);
+  });
+}
+
+export function seedNimiLocalAppAIConfigFromAccountDefault(
+  input: NimiAIConfigSeedInput,
+): Promise<NimiAIConfigSeedResult> {
+  const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigSeedFromAccountDefault'];
+  let payload: JsonObject;
+  try {
+    payload = validateNimiLocalAppAIConfigSeedInput(input) as unknown as JsonObject;
+  } catch {
+    throw invalidInput(command, 'AIConfig seed input is invalid');
+  }
+  return invokeChecked(command, payload, (value) => {
+    const result = parseSafeProjection(value, command);
+    return projectNimiLocalAppAIConfigSeed(result);
+  });
+}
+
+export function deleteNimiLocalAppAIConfigSlot(
+  input: NimiAIConfigDeleteSlotInput,
+): Promise<NimiAIConfigDeleteSlotResult> {
+  const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigDeleteSlot'];
+  let payload: JsonObject;
+  try {
+    payload = validateNimiLocalAppAIConfigDeleteSlotInput(input) as unknown as JsonObject;
+  } catch {
+    throw invalidInput(command, 'AIConfig delete-slot input is invalid');
+  }
+  return invokeChecked(command, payload, (value) => {
+    const result = parseSafeProjection(value, command);
+    return projectNimiLocalAppAIConfigDeleteSlot(result);
   });
 }
 

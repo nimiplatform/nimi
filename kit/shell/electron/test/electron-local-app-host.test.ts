@@ -1054,14 +1054,14 @@ describe('Electron protected local-app host', () => {
   it('preserves exact Local owner composition failures', async () => {
     const candidate = {
       ...binding([]),
-      localAppTextGenerateCandidate: async () => ({
+      localAppScenarioExecute: async () => ({
         status: 'error' as const,
         reasonCode: 'ai-local-selection-not-found',
         retryable: false,
       }),
     };
-    await expect(createNimiElectronLocalAppHostForBinding(candidate).textGenerateCandidate({
-      messages: [{ role: 'user', text: 'hello' }], temperature: 0, topP: 1, maxTokens: 1,
+    await expect(createNimiElectronLocalAppHostForBinding(candidate).scenarioExecute({
+      spec: { type: 'text-generate', messages: [{ role: 'user', text: 'hello' }], temperature: 0, topP: 1, maxTokens: 1 },
     })).rejects.toMatchObject({
       reasonCode: 'ai-local-selection-not-found', retryable: false,
     });
@@ -1529,7 +1529,7 @@ describe('Electron protected local-app host', () => {
     for (const usage of [undefined, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, { promptTokens: 7, completionTokens: 2, totalTokens: 9 }]) {
       const output = { type: 'text-generate', items: [{ type: 'text', text: 'Answer.' }], finishReason: 'stop', ...(usage ? { usage } : {}) };
       const event = { type: 'completed', sequence: '1', traceId: 'trace-usage', finishReason: 'stop',
-        configuration: { configRef: 'main', revision: '2' }, ...(usage ? { usage } : {}) };
+        configuration: { slotId: 'main', revision: '2' }, ...(usage ? { usage } : {}) };
       const host = createNimiElectronLocalAppHostForBinding({
         ...binding([]),
         localAppScenarioExecute: async () => ({ status: 'ok' as const, value: { output, traceId: 'trace-usage' } }),
@@ -1738,7 +1738,8 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     }),
     localAppAIConfigOverwrite: record('localAppAIConfigOverwrite', {}),
     localAppAIConfigLocalOptions: record('localAppAIConfigLocalOptions', {}),
-    localAppTextGenerateCandidate: record('localAppTextGenerateCandidate', { text: 'hello', finishReason: 'stop', traceId: 'trace-1' }),
+    localAppAiConfigSeedFromAccountDefault: record('localAppAiConfigSeedFromAccountDefault', { seededSlots: ['default'], missingSlots: [] }),
+    localAppAiConfigDeleteSlot: record('localAppAiConfigDeleteSlot', { outcome: 'deleted', revision: '1' }),
     localAppTextTurnSubscribe: record('localAppTextTurnSubscribe', { streamId: 'text-turn-1' }),
     localAppTextTurnStreamNext: record('localAppTextTurnStreamNext', { completed: true }),
     localAppTextTurnStreamClose: record('localAppTextTurnStreamClose', { closed: true }),

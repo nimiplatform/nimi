@@ -345,7 +345,7 @@ export function createElectronExternalDaemonRequiredError(command: string): Nimi
     code: 'external-daemon-required',
     message: `Electron Runtime daemon command ${normalizeErrorToken(command, 'command')} requires an external daemon in Phase 1`,
     reasonCode: 'electron-runtime-daemon-managed-externally',
-    actionHint: 'start_runtime_daemon_outside_electron_or_use_tauri_host_lifecycle',
+    actionHint: 'start_runtime_daemon_outside_electron',
     details: { command },
   });
 }

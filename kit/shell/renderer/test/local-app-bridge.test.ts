@@ -305,7 +305,7 @@ describe('renderer local-app standard-shell surface', () => {
       { type: 'delta', sequence: '7', traceId: 'trace-1', itemIndex: 2, text: 'sources.' },
       { type: 'tool-call', sequence: '8', traceId: 'trace-1', itemIndex: 3, toolCall: call },
       { type: 'completed', sequence: '9', traceId: 'trace-1', finishReason: 'tool-calls',
-        usage: { promptTokens: 7, completionTokens: 2, totalTokens: 9 }, configuration: { configRef: 'main', revision: '2' } },
+        usage: { promptTokens: 7, completionTokens: 2, totalTokens: 9 }, configuration: { slotId: 'main', revision: '2' } },
     ]) {
       const next = iterator.next();
       emit!({ payload: { subscriptionId: 'text-1', eventType: 'next', event } });
@@ -648,7 +648,6 @@ describe('renderer local-app standard-shell surface', () => {
           supportsTimestamps: false,
           supportsDiarization: false,
           supportsVoiceCloning: true,
-          supportsLocalOnly: false,
           supportedVoiceRefKinds: [],
           supportsSemitoneShift: false,
           supportsRange: false,
@@ -745,8 +744,8 @@ describe('renderer local-app standard-shell surface', () => {
     await expect(aiConfig.overwrite({ expectedRevision: '3', capabilities: [intent] }))
       .resolves.toEqual({ outcome: 'committed', config, revision: '4' });
 
-    // Preserve record (including configRef) on AI_CONFIG_REVISION_CONFLICT
-    const conflictRecord = { configRef: 'a'.repeat(32), name: 'Studio Preset', revision: '5', isDefault: false };
+    // Preserve record (slotId + revision) on AI_CONFIG_REVISION_CONFLICT
+    const conflictRecord = { slotId: 'studio', revision: '5' };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => ({
         outcome: 'conflict',
@@ -1732,41 +1731,50 @@ describe('renderer local-app standard-shell surface', () => {
     expect(invocations).toHaveLength(2);
   });
 
-  it('forwards one exact bounded text-candidate request', async () => {
+  it('forwards bounded slot seed and deleteSlot commands and omits retired text.generateCandidate', async () => {
     const invocations: Array<{ command: string; payload: unknown }> = [];
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string, payload: unknown) => {
         invocations.push({ command, payload });
-        return { text: '  {"name":"Lin"}\n', finishReason: 'stop', traceId: 'trace-1' };
+        if (command === NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigSeedFromAccountDefault']) {
+          return { seededSlots: ['default'], missingSlots: ['fast'] };
+        }
+        return { outcome: 'deleted', revision: '4' };
       },
       listen: () => () => {},
     };
-    await expect(createNimiLocalAppStandardShellSurface().ai.text.generateCandidate({
-      messages: [
-        { role: 'system', text: 'Return JSON.' },
-        { role: 'user', text: 'Create one persona.' },
+    const surface = createNimiLocalAppStandardShellSurface();
+    expect(Object.hasOwn(surface.ai.text, 'generateCandidate')).toBe(false);
+    await expect(surface.aiConfig.seedFromAccountDefault({
+      slots: [
+        { slotId: 'default', capabilityContracts: ['text.generate'], routePolicy: 'local-only' },
+        { slotId: 'fast', capabilityContracts: ['text.generate'] },
       ],
-      temperature: 0,
-      topP: 0,
-      maxTokens: 0,
-    })).resolves.toEqual({ text: '  {"name":"Lin"}\n', finishReason: 'stop', traceId: 'trace-1' });
-    expect(invocations).toEqual([{
-      command: 'nimi.shell.localApp.textGenerateCandidate',
-      payload: { payload: {
-        messages: [
-          { role: 'system', text: 'Return JSON.' },
-          { role: 'user', text: 'Create one persona.' },
-        ],
-        temperature: 0,
-        topP: 0,
-        maxTokens: 0,
-      } },
-    }]);
-    expect(() => createNimiLocalAppStandardShellSurface().ai.text.generateCandidate({
-      messages: [{ role: 'user', text: 'Create one persona.' }],
-      topK: 0,
-    } as never)).toThrow(/unsupported fields/u);
-    expect(invocations).toHaveLength(1);
+    })).resolves.toEqual({ seededSlots: ['default'], missingSlots: ['fast'] });
+    await expect(surface.aiConfig.deleteSlot({
+      slotId: 'fast',
+      expectedRevision: '3',
+    })).resolves.toEqual({ outcome: 'deleted', revision: '4' });
+    expect(invocations).toEqual([
+      {
+        command: 'nimi.shell.localApp.aiConfigSeedFromAccountDefault',
+        payload: {
+          slots: [
+            { slotId: 'default', capabilityContracts: ['text.generate'], routePolicy: 'local-only' },
+            { slotId: 'fast', capabilityContracts: ['text.generate'] },
+          ],
+        },
+      },
+      {
+        command: 'nimi.shell.localApp.aiConfigDeleteSlot',
+        payload: { slotId: 'fast', expectedRevision: '3' },
+      },
+    ]);
+    expect(() => surface.aiConfig.deleteSlot({
+      slotId: 'INVALID SLOT',
+      expectedRevision: '3',
+    })).toThrow();
+    expect(invocations).toHaveLength(2);
   });
 
   it('projects exact WorldCore list/create commands without transport authority fields', async () => {

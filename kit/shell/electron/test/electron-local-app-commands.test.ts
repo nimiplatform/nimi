@@ -576,10 +576,13 @@ describe('Electron local-app standard-shell operations', () => {
     const host = localAppHost(calls);
     await dispatchElectronLocalAppCommand({
       host,
-      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.textGenerateCandidate'],
+      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'],
       payload: {
-        messages: [{ role: 'user', text: 'hello' }],
-        temperature: 0, topP: 0, maxTokens: 0,
+        spec: {
+          type: 'text-generate',
+          messages: [{ role: 'user', text: 'hello' }],
+          temperature: 0, topP: 0, maxTokens: 0,
+        },
       },
     });
     const imageSpec = {
@@ -619,9 +622,12 @@ describe('Electron local-app standard-shell operations', () => {
         voiceRef: null, timingMode: 'none', voiceRenderHints: null,
       } },
     });
-    expect(calls[0]).toEqual(['textGenerateCandidate', {
-      messages: [{ role: 'user', text: 'hello' }],
-      temperature: 0, topP: 0, maxTokens: 0,
+    expect(calls[0]).toEqual(['scenarioExecute', {
+      spec: {
+        type: 'text-generate',
+        messages: [{ role: 'user', text: 'hello' }],
+        temperature: 0, topP: 0, maxTokens: 0,
+      },
     }]);
     expect(calls[1]).toEqual(['scenarioJobSubmit', { spec: expect.objectContaining({ n: 0, seed: 0 }) }]);
     expect(calls[2]).toEqual(['textTurnSubscribe', {
@@ -639,8 +645,8 @@ describe('Electron local-app standard-shell operations', () => {
 
     await expect(dispatchElectronLocalAppCommand({
       host,
-      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.textGenerateCandidate'],
-      payload: { messages: [{ role: 'user', text: 'hello' }], topK: 0 },
+      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'],
+      payload: { spec: { type: 'text-generate', messages: [{ role: 'user', text: 'hello' }], selection: { slotId: 'main' } } },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
 
     await expect(dispatchElectronLocalAppCommand({
@@ -806,7 +812,7 @@ describe('Electron local-app standard-shell operations', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('admits 3 ordered MediaInputItem references + mask + n=16, speech-transcribe localOnly, and rejects retired media keys including renderOptions and audioSource', async () => {
+  it('admits 3 ordered MediaInputItem references + mask + n=16, speech-transcribe routePolicy local-only, and rejects retired media keys including localOnly, renderOptions and audioSource', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const imageSpec = {
@@ -828,17 +834,24 @@ describe('Electron local-app standard-shell operations', () => {
     await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: imageSpec } });
     expect(calls[0]).toEqual(['scenarioJobSubmit', { spec: imageSpec }]);
 
-    const transcribeLocalOnly = {
+    const transcribeSpec = {
       type: 'speech-transcribe',
       mimeType: 'audio/wav',
       language: 'en',
       prompt: '',
       responseFormat: '',
-      localOnly: true,
       inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'meeting-audio-1' } }],
     };
-    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: transcribeLocalOnly } });
-    expect(calls[1]).toEqual(['scenarioJobSubmit', { spec: transcribeLocalOnly }]);
+    await dispatchElectronLocalAppCommand({
+      host: localAppHost(calls),
+      command,
+      payload: { spec: transcribeSpec, routePolicy: 'local-only', selection: { slotId: 'dictation' } },
+    });
+    expect(calls[1]).toEqual(['scenarioJobSubmit', {
+      spec: transcribeSpec,
+      routePolicy: 'local-only',
+      selection: { slotId: 'dictation' },
+    }]);
 
     const retiredLocalTranscribe = {
       type: 'local-speech-transcribe',
@@ -846,7 +859,6 @@ describe('Electron local-app standard-shell operations', () => {
       language: 'en',
       prompt: '',
       responseFormat: '',
-      localOnly: true,
       inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'meeting-audio-1' } }],
     };
 
@@ -861,8 +873,9 @@ describe('Electron local-app standard-shell operations', () => {
       { ...imageSpec, markupArtifactId: 'markup-1' },
       { ...imageSpec, controlImage: { imageArtifactId: 'c1', type: 4 } },
       { ...imageSpec, responseFormat: 'b64_json' },
-      { ...transcribeLocalOnly, localOnly: 'yes' },
-      { ...transcribeLocalOnly, audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) } },
+      { ...transcribeSpec, localOnly: true },
+      { ...transcribeSpec, localOnly: 'yes' },
+      { ...transcribeSpec, audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) } },
       retiredLocalTranscribe,
       { ...retiredLocalTranscribe, localOnly: false },
     ]) {
@@ -1899,9 +1912,13 @@ function localAppHost(calls: unknown[]) {
     },
     aiConfigOverwrite: async (input: unknown) => { calls.push(['aiConfigOverwrite', input]); return {}; },
     aiConfigLocalOptions: async (input: unknown) => { calls.push(['aiConfigLocalOptions', input]); return {}; },
-    textGenerateCandidate: async (input: unknown) => {
-      calls.push(['textGenerateCandidate', input]);
-      return { text: 'hello', finishReason: 'stop', traceId: 'trace-1' };
+    aiConfigSeedFromAccountDefault: async (input: unknown) => {
+      calls.push(['aiConfigSeedFromAccountDefault', input]);
+      return { seededSlots: ['default'], missingSlots: [] };
+    },
+    aiConfigDeleteSlot: async (input: unknown) => {
+      calls.push(['aiConfigDeleteSlot', input]);
+      return { outcome: 'deleted', revision: '1' };
     },
     textTurnSubscribe: async (input: unknown) => {
       calls.push(['textTurnSubscribe', input]);

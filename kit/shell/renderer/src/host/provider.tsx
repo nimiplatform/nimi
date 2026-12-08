@@ -84,7 +84,6 @@ function applyTheme(
 ): () => void {
   return applyNimiThemeAttributesToTarget(target, {
     scheme: theme.scheme,
-    accentPack: theme.accentPack,
     density: theme.density,
   });
 }

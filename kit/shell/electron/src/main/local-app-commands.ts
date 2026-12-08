@@ -3,12 +3,14 @@ import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabiliti
 import {
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   isNimiLocalAppByteView,
-  validateAIConfigEdit,
+  validateAppAIConfigSelection,
   validateNimiAppActivityShellListInput,
   validateNimiAppActivityShellPutInput,
   validateNimiAppCharacterConnect,
   validateNimiAppCharacterQuery,
   validateNimiLocalAppAIConfigCapabilities,
+  validateNimiLocalAppAIConfigDeleteSlotInput,
+  validateNimiLocalAppAIConfigSeedInput,
   validateNimiLocalAppAgentWorkScope,
   validateNimiLocalAppAgentWorkStart,
   validateNimiLocalAppAgentWorkSubscribe,
@@ -18,8 +20,9 @@ import {
   validateNimiLocalAppConversationQuoteInput,
   validateNimiLocalAppIntegrationInput,
   validateNimiLocalAppScenarioSpec,
-  validateNimiLocalAppTextCandidateInput,
   validateNimiLocalAppTextInput,
+  validateRoutePolicyConstraint,
+  validateAIConfigSlotId,
   type NimiLocalAppIntegrationMethod,
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
@@ -99,7 +102,8 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigGet'], 'aiConfigGet'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigOverwrite'], 'aiConfigOverwrite'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigLocalOptions'], 'aiConfigLocalOptions'],
-  [NIMI_STANDARD_SHELL_COMMANDS['local-app.textGenerateCandidate'], 'textGenerateCandidate'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigSeedFromAccountDefault'], 'aiConfigSeedFromAccountDefault'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigDeleteSlot'], 'aiConfigDeleteSlot'],
   [AIC_COMMANDS.textTurnStream, 'textTurnSubscribe'],
   [AIC_COMMANDS.scenarioExecute, 'scenarioExecute'],
   [AIC_COMMANDS.scenarioJobSubmit, 'scenarioJobSubmit'],
@@ -294,6 +298,8 @@ export async function dispatchElectronLocalAppCommand(input: {
     if (method === 'aiConfigGet') return await input.host.aiConfigGet(payload);
     if (method === 'aiConfigOverwrite') return await input.host.aiConfigOverwrite(payload);
     if (method === 'aiConfigLocalOptions') return await input.host.aiConfigLocalOptions(payload);
+    if (method === 'aiConfigSeedFromAccountDefault') return await input.host.aiConfigSeedFromAccountDefault(payload);
+    if (method === 'aiConfigDeleteSlot') return await input.host.aiConfigDeleteSlot(payload);
     if (method === 'agentReferenceList') return await input.host.agentReferenceList();
     if (method === 'realmRealtimeOpen') return await input.host.realmRealtimeOpen();
     if (method === 'sharedAgentAIConfigGet') return await input.host.sharedAgentAIConfigGet();
@@ -452,17 +458,38 @@ function validatePayload(
     case 'sessionStatus':
       assertExactKeys(payload, [], command);
       return {};
-    case 'aiConfigGet':
-      assertExactKeys(payload, ['configRef','includeRecords'].filter(key=>Object.hasOwn(payload,key)), command);
-      if ((payload.configRef !== undefined && (typeof payload.configRef !== 'string' || !/^(main|[a-f0-9]{32})$/.test(payload.configRef)))
-        || (payload.includeRecords !== undefined && typeof payload.includeRecords !== 'boolean')) throw invalidPayload(command,'Invalid config selection');
-      return payload as NimiElectronLocalAppRecord;
+    case 'aiConfigGet': {
+      assertExactKeys(payload, ['slotId', 'includeRecords'].filter((key) => Object.hasOwn(payload, key)), command);
+      let slotId: string | undefined;
+      if (payload.slotId !== undefined) {
+        try {
+          slotId = validateAIConfigSlotId(payload.slotId);
+        } catch {
+          throw invalidPayload(command, 'Invalid slotId');
+        }
+      }
+      if (payload.includeRecords !== undefined && typeof payload.includeRecords !== 'boolean') {
+        throw invalidPayload(command, 'Invalid includeRecords');
+      }
+      return {
+        ...(slotId !== undefined ? { slotId } : {}),
+        ...(payload.includeRecords !== undefined ? { includeRecords: payload.includeRecords } : {}),
+      };
+    }
     case 'agentReferenceList':
     case 'sharedAgentAIConfigGet':
       assertExactKeys(payload, [], command);
       return {};
     case 'aiConfigOverwrite': {
-      assertExactKeys(payload, ['expectedRevision', 'capabilities', ...(payload.record===undefined?[]:['record'])], command);
+      assertExactKeys(payload, ['expectedRevision', 'capabilities', ...(payload.slotId === undefined ? [] : ['slotId'])], command);
+      let slotId: string | undefined;
+      if (payload.slotId !== undefined) {
+        try {
+          slotId = validateAIConfigSlotId(payload.slotId);
+        } catch {
+          throw invalidPayload(command, 'AIConfig overwrite slotId is invalid');
+        }
+      }
       if (typeof payload.expectedRevision !== 'string'
         || !/^(0|[1-9][0-9]*)$/u.test(payload.expectedRevision)
         || !Array.isArray(payload.capabilities)) {
@@ -472,13 +499,27 @@ function validatePayload(
       validateJsonValue(payload.capabilities, command, 4 * 1024 * 1024);
       const capabilities = validateAIConfigCapabilities(payload.capabilities, command);
       return {
-        ...(payload.record===undefined?{}:{record:validateAIConfigEdit(payload.record)}),
+        ...(slotId !== undefined ? { slotId } : {}),
         expectedRevision: payload.expectedRevision,
         capabilities,
       };
     }
     case 'aiConfigLocalOptions':
       return aiConfigOptionsPayload(payload, command);
+    case 'aiConfigSeedFromAccountDefault': {
+      try {
+        return validateNimiLocalAppAIConfigSeedInput(payload) as unknown as NimiElectronLocalAppRecord;
+      } catch {
+        throw invalidPayload(command, 'AIConfig seed input is invalid');
+      }
+    }
+    case 'aiConfigDeleteSlot': {
+      try {
+        return validateNimiLocalAppAIConfigDeleteSlotInput(payload) as unknown as NimiElectronLocalAppRecord;
+      } catch {
+        throw invalidPayload(command, 'AIConfig delete-slot input is invalid');
+      }
+    }
     case 'sharedAgentAIConfigOverwrite': {
       assertExactKeys(payload, ['expectedRevision', 'capabilities'], command);
       if (typeof payload.expectedRevision !== 'string'
@@ -496,8 +537,6 @@ function validatePayload(
     }
     case 'sharedAgentAIConfigLocalOptions':
       return sharedAIConfigOptionsPayload(payload, command);
-    case 'textGenerateCandidate':
-      return textCandidatePayload(payload, command);
     case 'textTurnSubscribe':
       if (payload.action === 'cancel') {
         return {
@@ -512,34 +551,38 @@ function validatePayload(
         assertExactKeys(payload, ['action', 'callId'], command);
         return { action: 'cancel', callId: scenarioCallId(payload.callId, command) };
       }
-      assertAllowedKeys(payload, ['spec', 'callId', 'timeoutMs'], ['spec'], command);
+      assertAllowedKeys(payload, ['spec', 'callId', 'timeoutMs', 'selection', 'routePolicy'], ['spec'], command);
+      const selection = optionalSelection(payload.selection, command);
+      const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
       return {
         spec: validateScenarioSpec(payload.spec, command, true),
         ...(payload.callId !== undefined ? { callId: scenarioCallId(payload.callId, command) } : {}),
         ...(payload.timeoutMs !== undefined
           ? { timeoutMs: boundedSafeInteger(payload.timeoutMs, 'timeoutMs', command, 1, MAX_SCENARIO_EXECUTE_TIMEOUT_MS) }
           : {}),
+        ...(selection !== undefined ? { selection } : {}),
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
       };
     }
     case 'scenarioJobSubmit': {
       assertExactKeys(payload, [
         'spec',
         ...(Object.hasOwn(payload, 'clientSubmissionId') ? ['clientSubmissionId'] : []),
-        ...(Object.hasOwn(payload, 'configRef') ? ['configRef'] : []),
+        ...(Object.hasOwn(payload, 'selection') ? ['selection'] : []),
+        ...(Object.hasOwn(payload, 'routePolicy') ? ['routePolicy'] : []),
       ], command);
       const spec = validateScenarioSpec(payload.spec, command, false);
       const clientSubmissionId = payload.clientSubmissionId;
       if (clientSubmissionId !== undefined && (typeof clientSubmissionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(clientSubmissionId))) {
         throw invalidPayload(command, 'invalid Job clientSubmissionId');
       }
-      const configRef = payload.configRef;
-      if (configRef !== undefined && (typeof configRef !== 'string' || !/^(main|[0-9a-f]{32})$/.test(configRef))) {
-        throw invalidPayload(command, 'invalid Job configRef');
-      }
+      const selection = optionalSelection(payload.selection, command);
+      const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
       return {
         spec,
         ...(clientSubmissionId !== undefined ? { clientSubmissionId } : {}),
-        ...(configRef !== undefined ? { configRef } : {}),
+        ...(selection !== undefined ? { selection } : {}),
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
       };
     }
     case 'scenarioJobGet': {
@@ -910,23 +953,37 @@ function validatePayload(
     case 'realmRealtimeChannelClose':
 	  return identifiers(payload, ['channelId'], command);
     case 'aiRealtimeOpen': {
-      assertAllowedKeys(payload, ['inputAudio', 'audioOutputEnabled', 'turnDetection', 'initialInstruction', 'interactionMode'], ['inputAudio', 'audioOutputEnabled', 'turnDetection', 'initialInstruction'], command);
+      assertAllowedKeys(payload, ['inputAudio', 'audioOutputEnabled', 'turnDetection', 'initialInstruction', 'interactionMode', 'selection', 'routePolicy'], ['inputAudio', 'audioOutputEnabled', 'turnDetection', 'initialInstruction'], command);
       if (typeof payload.audioOutputEnabled !== 'boolean') throw invalidPayload(command, 'audioOutputEnabled is invalid');
       const interactionMode = payload.interactionMode ?? 'owner-controlled';
       if (interactionMode !== 'owner-controlled' && interactionMode !== 'continuous') throw invalidPayload(command, 'Realtime interaction mode is invalid');
       if (interactionMode === 'continuous' && payload.turnDetection !== null) throw invalidPayload(command, 'Continuous mode has no turn detector');
+      const selection = optionalSelection(payload.selection, command);
+      const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
       return {
         interactionMode,
         inputAudio: realtimeAudioFormat(payload.inputAudio, command),
         audioOutputEnabled: payload.audioOutputEnabled,
         turnDetection: interactionMode === 'continuous' ? null : realtimeTurnDetection(payload.turnDetection, command),
         initialInstruction: optionalExactText(payload.initialInstruction, 'initialInstruction', command, 16 * 1024),
+        ...(selection !== undefined ? { selection } : {}),
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
       };
     }
-    case 'videoSessionOpen':
-      assertExactKeys(payload, ['referenceImageArtifactId', 'width', 'height', 'pixelFormat'], command);
+    case 'videoSessionOpen': {
+      assertAllowedKeys(payload, ['referenceImageArtifactId', 'width', 'height', 'pixelFormat', 'selection', 'routePolicy'], ['referenceImageArtifactId', 'width', 'height', 'pixelFormat'], command);
       if (payload.width !== 1280 || payload.height !== 720 || payload.pixelFormat !== 'rgb8') throw invalidPayload(command, 'video format is invalid');
-      return { referenceImageArtifactId: requiredText(payload.referenceImageArtifactId, 'referenceImageArtifactId', command, 128), width: 1280, height: 720, pixelFormat: 'rgb8' };
+      const selection = optionalSelection(payload.selection, command);
+      const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
+      return {
+        referenceImageArtifactId: requiredText(payload.referenceImageArtifactId, 'referenceImageArtifactId', command, 128),
+        width: 1280,
+        height: 720,
+        pixelFormat: 'rgb8',
+        ...(selection !== undefined ? { selection } : {}),
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
+      };
+    }
     case 'videoSessionSubmit': {
       assertExactKeys(payload, ['videoSessionId', 'generation', 'sequence', 'timestampUs', 'frameBase64'], command);
       if (typeof payload.frameBase64 !== 'string' || payload.frameBase64.length !== 1280 * 720 * 4) throw invalidPayload(command, 'video frame size is invalid');
@@ -1234,11 +1291,28 @@ function aiConfigOptionsPayload(
 ): NimiElectronLocalAppRecord {
   const kind = payload.kind;
   if (kind === 'preset-voices') {
-    assertExactKeys(payload, ['kind', 'capabilityContract', 'search'], command);
+    assertExactKeys(
+      payload,
+      ['kind', 'capabilityContract', 'search', ...(Object.hasOwn(payload, 'slotId') ? ['slotId'] : [])],
+      command,
+    );
     if (payload.capabilityContract !== '' || payload.search !== '') {
       throw invalidPayload(command, 'App preset voice options input is invalid');
     }
-    return { kind, capabilityContract: '', search: '' };
+    let slotId: string | undefined;
+    if (payload.slotId !== undefined) {
+      try {
+        slotId = validateAIConfigSlotId(payload.slotId);
+      } catch {
+        throw invalidPayload(command, 'App preset voice options slotId is invalid');
+      }
+    }
+    return {
+      kind,
+      capabilityContract: '',
+      search: '',
+      ...(slotId !== undefined ? { slotId } : {}),
+    };
   }
   if (
     kind !== 'local-loadouts'
@@ -1271,6 +1345,30 @@ function aiConfigOptionsPayload(
   };
 }
 
+function optionalSelection(
+  value: unknown,
+  command: string,
+): NimiElectronLocalAppRecord | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return validateAppAIConfigSelection(value) as unknown as NimiElectronLocalAppRecord;
+  } catch {
+    throw invalidPayload(command, 'invalid selection');
+  }
+}
+
+function optionalRoutePolicy(
+  value: unknown,
+  command: string,
+): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return validateRoutePolicyConstraint(value);
+  } catch {
+    throw invalidPayload(command, 'invalid routePolicy');
+  }
+}
+
 function sharedAIConfigOptionsPayload(
   payload: Readonly<Record<string, unknown>>,
   command: string,
@@ -1283,17 +1381,6 @@ function sharedAIConfigOptionsPayload(
     throw invalidPayload(command, 'shared voice options input is invalid');
   }
   return { kind: payload.kind, capabilityContract: '', search: '' };
-}
-
-function textCandidatePayload(
-  payload: Readonly<Record<string, unknown>>,
-  command: string,
-): NimiElectronLocalAppRecord {
-  try {
-    return validateNimiLocalAppTextCandidateInput(payload) as unknown as NimiElectronLocalAppRecord;
-  } catch {
-    throw invalidPayload(command, 'text candidate input is invalid');
-  }
 }
 
 function textTurnPayload(
@@ -1924,6 +2011,8 @@ async function dispatchScenarioExecute(
   const record: NimiElectronLocalAppRecord = {
     spec: payload.spec as NimiElectronLocalAppJson,
     ...(payload.timeoutMs !== undefined ? { timeoutMs: payload.timeoutMs } : {}),
+    ...(payload.selection !== undefined ? { selection: payload.selection } : {}),
+    ...(payload.routePolicy !== undefined && payload.routePolicy !== 'unspecified' ? { routePolicy: payload.routePolicy } : {}),
   };
   try {
     const run = () => {

@@ -29,11 +29,10 @@ export const NIMI_STANDARD_SHELL_ERROR_CODES = [
 
 export type NimiStandardShellErrorCode = (typeof NIMI_STANDARD_SHELL_ERROR_CODES)[number];
 
-export type NimiStandardShellErrorSource = 'renderer' | 'tauri' | 'electron' | 'runtime' | 'host';
+export type NimiStandardShellErrorSource = 'renderer' | 'electron' | 'runtime' | 'host';
 
 const NIMI_STANDARD_SHELL_ERROR_SOURCES: ReadonlySet<string> = new Set([
   'renderer',
-  'tauri',
   'electron',
   'runtime',
   'host',

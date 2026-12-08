@@ -31,7 +31,8 @@ const FINAL_LOCAL_APP_COMMANDS = [
   'nimi.shell.localApp.aiConfigGet',
   'nimi.shell.localApp.aiConfigOverwrite',
   'nimi.shell.localApp.aiConfigLocalOptions',
-  'nimi.shell.localApp.textGenerateCandidate',
+  'nimi.shell.localApp.aiConfigSeedFromAccountDefault',
+  'nimi.shell.localApp.aiConfigDeleteSlot',
   'nimi.shell.localApp.textTurnStream',
   'nimi.shell.localApp.scenarioExecute',
   'nimi.shell.localApp.scenarioJobSubmit',
@@ -426,10 +427,10 @@ describe('Electron local-app carrier behavior', () => {
     ]);
   });
 
-  it('maps AI Runtime failures to a declared text-candidate negative state', async () => {
-    const command = 'nimi.shell.localApp.textGenerateCandidate';
+  it('maps AI Runtime failures to a declared scenario-execute negative state', async () => {
+    const command = 'nimi.shell.localApp.scenarioExecute';
     const host = {
-      textGenerateCandidate: async () => {
+      scenarioExecute: async () => {
         throw new NimiElectronLocalAppHostError('ai-local-model-unavailable', false);
       },
     } as never;
@@ -437,10 +438,13 @@ describe('Electron local-app carrier behavior', () => {
       host,
       command,
       payload: {
-        messages: [{ role: 'user', text: 'Create one persona.' }],
-        temperature: 0.7,
-        topP: 0.9,
-        maxTokens: 512,
+        spec: {
+          type: 'text-generate',
+          messages: [{ role: 'user', text: 'Create one persona.' }],
+          temperature: 0.7,
+          topP: 0.9,
+          maxTokens: 512,
+        },
       },
     }).catch((caught) => caught);
 
@@ -450,7 +454,7 @@ describe('Electron local-app carrier behavior', () => {
     });
     const operation = NIMI_STANDARD_SHELL_CAPABILITIES
       .find((capability) => capability.id === 'local-app')
-      ?.operations.find((candidate) => candidate.id === 'textGenerateCandidate');
+      ?.operations.find((candidate) => candidate.id === 'scenarioExecute');
     expect(operation?.negativeStates).toContain((error as { code: string }).code);
   });
 

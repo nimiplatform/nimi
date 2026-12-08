@@ -1,5 +1,4 @@
 import type {
-  NimiAccentPack,
   NimiDensity,
   NimiThemeScheme,
 } from '@nimiplatform/kit/ui';
@@ -24,7 +23,6 @@ export interface NimiRendererSurfaceLifecycleV1 {
 
 export interface NimiRendererThemeSnapshotV1 {
   readonly scheme: NimiThemeScheme;
-  readonly accentPack: NimiAccentPack;
   readonly density: NimiDensity;
 }
 

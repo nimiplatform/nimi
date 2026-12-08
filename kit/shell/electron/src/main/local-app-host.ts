@@ -12,20 +12,26 @@ import {
   projectNimiLocalAppScenarioJobEvent,
   projectNimiLocalAppScenarioJobGetResult,
   projectNimiLocalAppScenarioJobSubmitResult,
-  projectNimiLocalAppTextCandidateResult,
   projectNimiLocalAppTextTurnEvent,
   projectNimiLocalAppVoiceAssetsListResult,
+  validateAppAIConfigSelection,
   validateNimiExecutionDiagnostic,
   validateNimiLocalAppArtifactUploadResult,
   validateNimiLocalAppArtifactUploadShellInput,
   validateNimiLocalAppSpeechAlignment,
   validateNimiLocalAppTextDecideShellSpec,
+  validateRoutePolicyConstraint,
   type NimiLocalAppArtifactUploadShellInput,
   type NimiExecutionDiagnostic,
   type NimiLocalAppTextDecideShellSpec,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
+import {
+  createProtectedLocalNapiTunnelTransport,
+  type NimiLocalAppTunnelTransport,
+  type NimiProtectedLocalNapiTunnelBinding,
+} from './local-app-tunnel-proxy.js';
 import {
   requestElectronAppActivitySourceLaunch,
   type NimiElectronAppActivitySourceLaunchResult,
@@ -46,7 +52,8 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppAIConfigGet',
   'localAppAIConfigOverwrite',
   'localAppAIConfigLocalOptions',
-  'localAppTextGenerateCandidate',
+  'localAppAiConfigSeedFromAccountDefault',
+  'localAppAiConfigDeleteSlot',
   'localAppTextTurnSubscribe',
   'localAppTextTurnStreamNext',
   'localAppTextTurnStreamClose',
@@ -421,6 +428,8 @@ type NimiElectronLocalAppScenarioExecuteBindingInput = {
   /** Host-generated native call identity; never supplied by a renderer. */
   readonly requestId: string;
   readonly timeoutMs?: number;
+  readonly selection?: NimiElectronLocalAppRecord;
+  readonly routePolicy?: string;
 };
 
 type NimiElectronLocalAppScenarioExecuteCallBindingInput = {
@@ -460,7 +469,8 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppAIConfigGet: (query?: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAIConfigOverwrite: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAIConfigLocalOptions: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
-  readonly localAppTextGenerateCandidate: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppAiConfigSeedFromAccountDefault: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppAiConfigDeleteSlot: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppTextTurnSubscribe: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppTextTurnStreamNext: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppTextTurnStreamClose: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -631,7 +641,8 @@ export type NimiElectronLocalAppHost = {
   readonly aiConfigGet: (query?: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly aiConfigOverwrite: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly aiConfigLocalOptions: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
-  readonly textGenerateCandidate: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly aiConfigSeedFromAccountDefault: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly aiConfigDeleteSlot: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly textTurnSubscribe: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly textTurnStreamNext: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly textTurnStreamClose: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -798,6 +809,14 @@ export type NimiElectronLocalAppHost = {
     readonly streamId: string;
   }) => Promise<{ readonly closed: boolean }>;
 };
+
+const hostTunnelTransports = new WeakMap<NimiElectronLocalAppHost, () => NimiLocalAppTunnelTransport>();
+
+export function createNimiElectronLocalAppHostTunnelTransport(
+  host: NimiElectronLocalAppHost,
+): NimiLocalAppTunnelTransport | undefined {
+  return hostTunnelTransports.get(host)?.();
+}
 
 export type NimiElectronLocalAppMaintenanceFailure = {
   readonly reasonCode: string;
@@ -1103,8 +1122,12 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     return invokePortableAppAIConfig(() => this.binding.localAppAIConfigLocalOptions(input));
   }
 
-  textGenerateCandidate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return invokeTextCandidate(() => this.binding.localAppTextGenerateCandidate(input));
+  aiConfigSeedFromAccountDefault(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
+    return invokePortableAppAIConfig(() => this.binding.localAppAiConfigSeedFromAccountDefault(input));
+  }
+
+  aiConfigDeleteSlot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
+    return invokePortableAppAIConfig(() => this.binding.localAppAiConfigDeleteSlot(input));
   }
 
   async textTurnSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -1152,7 +1175,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     } catch (error) {
       return Promise.reject(error);
     }
-    const { spec, timeoutMs, decide } = parsed;
+    const { spec, timeoutMs, selection, routePolicy, decide } = parsed;
     const signal = options.signal;
     if (signal?.aborted) return Promise.reject(scenarioExecuteCanceledError());
     const requestId = createScenarioExecuteRequestId();
@@ -1178,6 +1201,8 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
         spec,
         requestId,
         ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        ...(selection !== undefined ? { selection } : {}),
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
       }))();
       // The native registration is released exactly once after its call settles.
       void native.then(() => undefined, () => undefined).then(async () => {
@@ -1872,6 +1897,12 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     return Object.freeze({ closed: result.closed });
   }
 
+  createTunnelTransport(): NimiLocalAppTunnelTransport {
+    return createProtectedLocalNapiTunnelTransport(
+      this.binding as unknown as NimiProtectedLocalNapiTunnelBinding,
+    );
+  }
+
 }
 
 export function createNimiElectronLocalAppHost(
@@ -1892,7 +1923,7 @@ export function createNimiElectronLocalAppHost(
   };
   const proto = ElectronLocalAppHost.prototype as unknown as Record<string, unknown>;
   const isHostMethod = (prop: string | symbol): prop is string =>
-    typeof prop === 'string' && prop !== 'constructor' && Object.hasOwn(proto, prop) && typeof proto[prop] === 'function';
+    typeof prop === 'string' && prop !== 'constructor' && prop !== 'createTunnelTransport' && Object.hasOwn(proto, prop) && typeof proto[prop] === 'function';
   const proxy: NimiElectronLocalAppHost = new Proxy({} as NimiElectronLocalAppHost, {
     get(target, prop, receiver) {
       if (!isHostMethod(prop)) {
@@ -1907,6 +1938,7 @@ export function createNimiElectronLocalAppHost(
       return isHostMethod(prop);
     },
   });
+  hostTunnelTransports.set(proxy, () => resolve().createTunnelTransport());
   return proxy;
 }
 
@@ -2115,13 +2147,6 @@ function decodeNativeJobEnvelope(value: unknown): unknown {
   return { ...value, job: decodeNativeScenarioJob(value.job) };
 }
 
-async function invokeTextCandidate(
-  call: () => Promise<NativeLocalAppOutcome>,
-): Promise<NimiElectronLocalAppRecord> {
-  const value = await invoke(call);
-  return projectUntrusted(() => projectNimiLocalAppTextCandidateResult(value));
-}
-
 // @nimi-authority: rule.nimi.runtime.ai-provider.text-decision
 // @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
 async function invokeScenarioExecute(
@@ -2138,16 +2163,34 @@ let scenarioExecuteRequestSequence = 0;
 function scenarioExecuteInput(input: NimiElectronLocalAppRecord): {
   readonly spec: NimiElectronLocalAppJson;
   readonly timeoutMs?: number;
+  readonly selection?: NimiElectronLocalAppRecord;
+  readonly routePolicy?: string;
   readonly decide?: NimiLocalAppTextDecideShellSpec;
 } {
   if (!isPlainRecord(input) || !Object.hasOwn(input, 'spec')
-    || Object.keys(input).some((key) => key !== 'spec' && key !== 'timeoutMs')) {
+    || Object.keys(input).some((key) => key !== 'spec' && key !== 'timeoutMs' && key !== 'selection' && key !== 'routePolicy')) {
     throw new NimiElectronLocalAppHostError('invalid-payload', false);
   }
   const timeoutMs = input.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isSafeInteger(timeoutMs)
     || timeoutMs < 1 || timeoutMs > MAX_SCENARIO_EXECUTE_TIMEOUT_MS)) {
     throw new NimiElectronLocalAppHostError('invalid-payload', false);
+  }
+  let selection: NimiElectronLocalAppRecord | undefined;
+  if (input.selection !== undefined) {
+    try {
+      selection = validateAppAIConfigSelection(input.selection) as unknown as NimiElectronLocalAppRecord;
+    } catch {
+      throw new NimiElectronLocalAppHostError('invalid-payload', false);
+    }
+  }
+  let routePolicy: string | undefined;
+  if (input.routePolicy !== undefined) {
+    try {
+      routePolicy = validateRoutePolicyConstraint(input.routePolicy);
+    } catch {
+      throw new NimiElectronLocalAppHostError('invalid-payload', false);
+    }
   }
   let decide: NimiLocalAppTextDecideShellSpec | undefined;
   if (isPlainRecord(input.spec) && input.spec.type === 'text-decide') {
@@ -2161,6 +2204,8 @@ function scenarioExecuteInput(input: NimiElectronLocalAppRecord): {
     // The validated carrier form omits absent optional fields for the native parser.
     spec: (decide ?? input.spec) as NimiElectronLocalAppJson,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(selection !== undefined ? { selection } : {}),
+    ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
     ...(decide ? { decide } : {}),
   };
 }

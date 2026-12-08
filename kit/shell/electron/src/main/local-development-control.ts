@@ -13,7 +13,7 @@ const MAX_WEB_SDP_BYTES = 256 * 1024;
 const MAX_WEB_DISCONNECT_CONNECTION_IDS = 256;
 const LOCAL_DEV_WEB_SUBDOMAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.localhost$/u;
 
-export type NimiElectronLocalDevelopmentShell = 'electron' | 'tauri' | 'web';
+export type NimiElectronLocalDevelopmentShell = 'electron' | 'web';
 
 export type NimiElectronLocalDevelopmentProject = {
   readonly appId: string;
@@ -382,7 +382,7 @@ function integer(value: unknown, minimum: number): number {
 }
 
 function shell(value: unknown): NimiElectronLocalDevelopmentShell {
-  if (value !== 'electron' && value !== 'tauri' && value !== 'web') invalid();
+  if (value !== 'electron' && value !== 'web') invalid();
   return value;
 }
 

@@ -158,7 +158,7 @@ describe('Electron verified Desktop control host', () => {
       } }));
       const host = createNimiElectronFormalAppLocalHost({ profile: 'desktop', appId: 'nimi.desktop', control });
       await host.sessionStatus();
-      const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.textGenerateCandidate'];
+      const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'];
       retireNimiContentRefusalPresentation();
       (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
         invoke: async (name: string, input: { payload: unknown }) => {
@@ -167,8 +167,8 @@ describe('Electron verified Desktop control host', () => {
         },
       };
       try {
-        await expect(invoke(command, { payload: { messages: [{ role: 'user', text: 'synthetic boundary test' }] } })).rejects.toMatchObject({ reasonCode: 'AI_CONTENT_FILTER_BLOCKED' });
-        expect(calls).toEqual(['/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession', '/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate']);
+        await expect(invoke(command, { payload: { spec: { type: 'text-generate', messages: [{ role: 'user', text: 'synthetic boundary test' }] } } })).rejects.toMatchObject({ reasonCode: 'AI_CONTENT_FILTER_BLOCKED' });
+        expect(calls).toEqual(['/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession', '/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario']);
         expect(getNimiContentRefusalNotice()).toMatchObject({ reasonCode: 'AI_CONTENT_FILTER_BLOCKED', ...(reasonMetadata ? { ruleId: 'pem-private-key', stage: 'input' } : {}) });
       } finally {
         delete (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__;

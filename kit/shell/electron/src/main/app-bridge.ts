@@ -6,6 +6,7 @@ import { invalidateElectronLocalAppCommandResources } from './local-app-commands
 import { requestElectronAgentCenterResourcePackPlacement } from './agent-center-resource-pack-placement.js';
 import {
   createNimiElectronLocalAppHost,
+  createNimiElectronLocalAppHostTunnelTransport,
   NimiElectronLocalAppHostError,
   startNimiElectronLocalAppHostMaintenance,
   type NimiElectronLocalAppHost,
@@ -16,6 +17,17 @@ import {
 } from './app-asset-protocol.js';
 import { NIMI_APP_HOST_PROFILE_ENVIRONMENT_KEY } from './app-host-profile.js';
 import {
+  createNimiElectronLocalAiBridge,
+  type NimiElectronLocalAiBridge,
+  type NimiElectronLocalAiBridgeEnv,
+  type NimiElectronLocalAiBridgeOptions,
+} from './local-ai-bridge.js';
+import {
+  createNimiElectronLocalAppTunnelProxy,
+  type CreateNimiElectronLocalAppTunnelProxyOptions,
+  type NimiElectronLocalAppTunnelProxy,
+} from './local-app-tunnel-proxy.js';
+import {
   NimiElectronShellHostError,
   type NimiElectronCommandHandler,
   type NimiElectronIpcMain,
@@ -25,7 +37,8 @@ import {
 
 const LOCAL_APP_PROTECTED_CARRIER_SENTINEL = 'local-app-protected-carrier-only';
 const REQUIRED_INPUT_KEYS = ['allowedRendererUrls', 'appId', 'assetMediaPlatform', 'ipcMain'] as const;
-const OPTIONAL_INPUT_KEYS = ['agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost'] as const;
+const OPTIONAL_INPUT_KEYS = ['agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost', 'localAiBridge'] as const;
+const ALLOWED_LOCAL_AI_BRIDGE_KEYS = new Set(['enabled', 'slotIds', 'maxBodyBytes', 'routePolicy', 'createdUnixSeconds']);
 const RESERVED_COMMAND_PREFIX = 'nimi.shell.';
 const DESKTOP_PARENT_POLL_MS = 250;
 /** Mirrors the 2 s a Desktop stop gives a Host between SIGTERM and SIGKILL. */
@@ -52,6 +65,12 @@ export type RegisterNimiElectronAppBridgeInput = {
   readonly onSessionInvalidated?: () => void;
   /** Receive fresh scope-bound services after initial readiness or a real rebind. Never resumes old work. */
   readonly onSessionReady?: (services: NimiElectronAppBusinessServices) => void;
+  /**
+   * Optional main-process loopback OpenAI-compatible AI bridge backed directly by the
+   * active protected session. Strictly for Host-owned child backend/collector processes;
+   * never exposed to renderers or third-party stdio MCP servers.
+   */
+  readonly localAiBridge?: NimiElectronLocalAiBridgeOptions;
 };
 
 export type NimiElectronAgentCenterOpenFileDialog = NonNullable<
@@ -62,6 +81,20 @@ export type RegisteredNimiElectronAppBridge = RegisteredNimiElectronRuntimeBridg
   localAppHost: Pick<NimiElectronLocalAppHost, 'agentReferenceList' | 'conversationSnapshot'>;
   /** Current scope-bound clients. Captured old objects remain permanently retired after invalidation. */
   services: NimiElectronAppBusinessServices;
+  /** Opt-in in-process loopback OpenAI bridge when `localAiBridge: { enabled: true }` is configured. */
+  localAiBridge?: NimiElectronLocalAiBridge;
+  /**
+   * Returns `{ NIMI_AI_BASE_URL, NIMI_AI_API_KEY }` for child backend/collector processes ONLY.
+   * Never pass this to renderer globals or untrusted MCP stdio children.
+   */
+  getLocalAiBridgeEnv: () => NimiElectronLocalAiBridgeEnv | undefined;
+  /**
+   * Starts the Host-side `pc-app-tunnel` proxy against this active protected session,
+   * automatically aborting/closing it on session invalidation or bridge close.
+   */
+  startLocalAppTunnel: (
+    options: Omit<CreateNimiElectronLocalAppTunnelProxyOptions, 'transport'>,
+  ) => Promise<NimiElectronLocalAppTunnelProxy>;
   /** Check technical readiness before new Node work; never replay a business call. */
   prepareSession: (signal?: AbortSignal) => Promise<void>;
 }>;
@@ -90,6 +123,8 @@ export function registerNimiElectronAppBridge(
     );
   }
   let localAppAssetMediaHost: ReturnType<typeof createNimiElectronLocalAppAssetMediaHost> | undefined;
+  let localAiBridge: NimiElectronLocalAiBridge | undefined;
+  let activeTunnelProxy: NimiElectronLocalAppTunnelProxy | undefined;
   let business: ReturnType<typeof createAppBusinessServices> | undefined;
   let closed = false;
   let businessInvalidated = false;
@@ -105,6 +140,13 @@ export function registerNimiElectronAppBridge(
     if (closed || businessInvalidated) return;
     businessInvalidated = true;
     readyDelivered = false;
+    // Synchronously zero session nonce, abort in-flight AI streams, and close all loopback sockets.
+    localAiBridge?.invalidate();
+    if (activeTunnelProxy) {
+      const closingTunnel = activeTunnelProxy;
+      activeTunnelProxy = undefined;
+      void closingTunnel.close().catch(() => undefined);
+    }
     localAppAssetMediaHost?.invalidateAll();
     input.chromeHost?.invalidateAll();
     business?.close();
@@ -116,6 +158,9 @@ export function registerNimiElectronAppBridge(
     if (businessInvalidated) {
       business = createAppBusinessServices(localAppHost);
       businessInvalidated = false;
+      if (localAiBridge) {
+        void localAiBridge.restartForSession().catch(() => undefined);
+      }
     }
     readyDelivered = true;
     if (business) input.onSessionReady?.(business.services);
@@ -123,6 +168,12 @@ export function registerNimiElectronAppBridge(
   const lifetime = new AbortController();
   const localAppHost = createNimiElectronLocalAppHost(invalidate, ready, lifetime.signal);
   business = createAppBusinessServices(localAppHost);
+  if (input.localAiBridge?.enabled === true) {
+    localAiBridge = createNimiElectronLocalAiBridge({
+      getServices: () => (!closed && !businessInvalidated ? business?.services : undefined),
+      options: input.localAiBridge,
+    });
+  }
   localAppAssetMediaHost = createNimiElectronLocalAppAssetMediaHost({
     localAppHost,
     platform: input.assetMediaPlatform,
@@ -162,6 +213,12 @@ export function registerNimiElectronAppBridge(
     if (closed) return;
     closed = true;
     lifetime.abort();
+    void localAiBridge?.close().catch(() => undefined);
+    if (activeTunnelProxy) {
+      const closingTunnel = activeTunnelProxy;
+      activeTunnelProxy = undefined;
+      void closingTunnel.close().catch(() => undefined);
+    }
     maintenance?.close();
     business?.close();
     closeRendererResources();
@@ -180,6 +237,39 @@ export function registerNimiElectronAppBridge(
     invokeChannel: registered.invokeChannel,
     localAppHost: placementLocalAppHost,
     get services() { return business!.services; },
+    ...(localAiBridge ? { localAiBridge } : {}),
+    getLocalAiBridgeEnv: () => localAiBridge?.getLocalAiBridgeEnv(),
+    startLocalAppTunnel: async (options) => {
+      if (closed || businessInvalidated) {
+        throw new NimiElectronLocalAppHostError('session-invalid', false);
+      }
+      const transport = createNimiElectronLocalAppHostTunnelTransport(localAppHost);
+      if (!transport) {
+        throw new NimiElectronLocalAppHostError('tunnel-transport-unavailable', false);
+      }
+      if (activeTunnelProxy) {
+        const previous = activeTunnelProxy;
+        activeTunnelProxy = undefined;
+        await previous.close().catch(() => undefined);
+      }
+      const proxy = createNimiElectronLocalAppTunnelProxy({
+        ...options,
+        transport,
+        onClosed: (reason) => {
+          if (activeTunnelProxy === proxy) activeTunnelProxy = undefined;
+          options.onClosed?.(reason);
+        },
+      });
+      activeTunnelProxy = proxy;
+      try {
+        await proxy.start();
+      } catch (error) {
+        if (activeTunnelProxy === proxy) activeTunnelProxy = undefined;
+        await proxy.close().catch(() => undefined);
+        throw error;
+      }
+      return proxy;
+    },
     // @nimi-authority: rule.nimi.runtime.protected-session.r016
     prepareSession: async (signal) => {
       signal?.throwIfAborted();
@@ -294,6 +384,21 @@ function assertExactAppBridgeInput(input: RegisterNimiElectronAppBridgeInput): v
   }
   if (input.onSessionReady !== undefined && typeof input.onSessionReady !== 'function') {
     throw appBridgeInputError('Electron App session readiness callback must be a Host function', 'electron-local-app-readiness-callback-invalid', 'provide_host_session_readiness_callback');
+  }
+  if (input.localAiBridge !== undefined) {
+    if (
+      !input.localAiBridge
+      || typeof input.localAiBridge !== 'object'
+      || Array.isArray(input.localAiBridge)
+      || Object.keys(input.localAiBridge).some((key) => !ALLOWED_LOCAL_AI_BRIDGE_KEYS.has(key))
+      || (input.localAiBridge.enabled !== undefined && typeof input.localAiBridge.enabled !== 'boolean')
+    ) {
+      throw appBridgeInputError(
+        'Electron App localAiBridge configuration is invalid',
+        'electron-local-app-ai-bridge-config-invalid',
+        'provide_valid_local_ai_bridge_options',
+      );
+    }
   }
 }
 

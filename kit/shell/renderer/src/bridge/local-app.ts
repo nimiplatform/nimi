@@ -1,9 +1,13 @@
 import type {
+  NimiAIConfigDeleteSlotInput,
+  NimiAIConfigDeleteSlotResult,
   NimiAIConfigOptionsQuery,
   NimiAIConfigOptionsResult,
   NimiAIConfigOverwriteInput,
   NimiAIConfigOverwriteResult,
   NimiAIConfigQuery,
+  NimiAIConfigSeedInput,
+  NimiAIConfigSeedResult,
   NimiAIConfigSnapshot,
   NimiAppCharacterDiscoveryShell,
   NimiHostLocale,
@@ -58,18 +62,19 @@ import {
   type NimiLocalAppAgentReference,
 } from './local-app-agent-activity.js';
 import {
+  deleteNimiLocalAppAIConfigSlot,
   getNimiLocalAppAIConfig,
   getNimiLocalAppSharedAgentAIConfig,
   listNimiLocalAppAIConfigOptions,
   listNimiLocalAppSharedAgentAIConfigOptions,
   overwriteNimiLocalAppAIConfig,
   overwriteNimiLocalAppSharedAgentAIConfig,
+  seedNimiLocalAppAIConfigFromAccountDefault,
 } from './local-app-ai-config.js';
 import {
   cancelNimiLocalAppScenarioJob,
   deleteNimiLocalAppVoiceAsset,
   executeNimiLocalAppScenario,
-  generateNimiLocalAppTextCandidate,
   getNimiLocalAppScenarioJob,
   listNimiLocalAppVoiceAssets,
   readNimiLocalAppScenarioArtifact,
@@ -87,8 +92,6 @@ import {
   type NimiLocalAppScenarioJobSpec,
   type NimiLocalAppScenarioJobSubmitOptions,
   type NimiLocalAppScenarioJobSubmitResult,
-  type NimiLocalAppTextCandidateInput,
-  type NimiLocalAppTextCandidateResult,
   type NimiLocalAppTextTurnEvent,
   type NimiLocalAppTextTurnInput,
   type NimiLocalAppVoiceAsset,
@@ -175,9 +178,6 @@ export type NimiLocalAppStandardShellSurface = {
   };
   readonly ai: {
     readonly text: {
-      readonly generateCandidate: (
-        input: NimiLocalAppTextCandidateInput,
-      ) => Promise<NimiLocalAppTextCandidateResult>;
       readonly streamTurn: (
         input: NimiLocalAppTextTurnInput,
       ) => Promise<NimiLocalAppStream<NimiLocalAppTextTurnEvent>>;
@@ -224,6 +224,8 @@ export type NimiLocalAppStandardShellSurface = {
     readonly get: (query?: NimiAIConfigQuery) => Promise<NimiAIConfigSnapshot>;
     readonly overwrite: (input: NimiAIConfigOverwriteInput) => Promise<NimiAIConfigOverwriteResult>;
     readonly listOptions: (query: NimiAIConfigOptionsQuery) => Promise<NimiAIConfigOptionsResult>;
+    readonly seedFromAccountDefault: (input: NimiAIConfigSeedInput) => Promise<NimiAIConfigSeedResult>;
+    readonly deleteSlot: (input: NimiAIConfigDeleteSlotInput) => Promise<NimiAIConfigDeleteSlotResult>;
   };
   readonly storage: {
     readonly readJson: (relativePath: string) => Promise<NimiLocalAppStorageDocument>;
@@ -322,7 +324,6 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
     },
     ai: {
       text: {
-        generateCandidate: generateNimiLocalAppTextCandidate,
         streamTurn: streamNimiLocalAppTextTurn,
       },
       scenario: {
@@ -361,6 +362,8 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       get: getNimiLocalAppAIConfig,
       overwrite: overwriteNimiLocalAppAIConfig,
       listOptions: listNimiLocalAppAIConfigOptions,
+      seedFromAccountDefault: seedNimiLocalAppAIConfigFromAccountDefault,
+      deleteSlot: deleteNimiLocalAppAIConfigSlot,
     },
     storage: {
       readJson: readNimiLocalAppStorageJson,

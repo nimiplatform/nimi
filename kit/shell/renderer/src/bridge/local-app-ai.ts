@@ -5,15 +5,17 @@ import {
   projectNimiLocalAppScenarioJobEvent,
   projectNimiLocalAppScenarioJobGetResult,
   projectNimiLocalAppScenarioJobSubmitResult,
-  projectNimiLocalAppTextCandidateResult,
   projectNimiLocalAppTextTurnEvent,
   projectNimiLocalAppVoiceAssetsListResult,
+  validateAppAIConfigSelection,
   validateNimiLocalAppArtifactUploadResult,
   validateNimiLocalAppArtifactUploadShellInput,
   validateNimiLocalAppScenarioSpec,
-  validateNimiLocalAppTextCandidateInput,
   validateNimiLocalAppTextDecideShellSpec,
   validateNimiLocalAppTextInput,
+  validateNimiLocalAppTextSpecInput,
+  validateRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
   type NimiLocalAppArtifactUploadResult,
   type NimiLocalAppArtifactUploadShellInput,
   type NimiLocalAppImageGenerateSpec,
@@ -27,13 +29,12 @@ import {
   type NimiLocalAppScenarioJobSubmitOptions as SdkScenarioJobSubmitOptions,
   type NimiLocalAppScenarioJobSubmitResult,
   type NimiLocalAppScenarioTimestamp,
-  type NimiLocalAppTextCandidateInput,
-  type NimiLocalAppTextCandidateMessage,
-  type NimiLocalAppTextCandidateResult,
   type NimiLocalAppTextDecideShellSpec,
   type NimiLocalAppTextTurnEvent,
   type NimiLocalAppTextTurnInput,
+  type NimiLocalAppTextTurnSpecInput,
   type NimiLocalAppVoiceAsset,
+  type NimiRoutePolicyConstraint,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import {
@@ -68,11 +69,9 @@ export type {
   NimiLocalAppScenarioJobSpec,
   NimiLocalAppScenarioJobSubmitResult,
   NimiLocalAppScenarioTimestamp,
-  NimiLocalAppTextCandidateInput,
-  NimiLocalAppTextCandidateMessage,
-  NimiLocalAppTextCandidateResult,
   NimiLocalAppTextTurnEvent,
   NimiLocalAppTextTurnInput,
+  NimiLocalAppTextTurnSpecInput,
   NimiLocalAppVoiceAsset,
 };
 
@@ -82,6 +81,8 @@ export type NimiLocalAppScenarioExecuteSpec = NimiLocalAppScenarioExecuteShellSp
 export type NimiLocalAppScenarioExecuteOptions = {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 export type NimiLocalAppScenarioJobSubmitOptions = SdkScenarioJobSubmitOptions;
@@ -102,26 +103,6 @@ const AIC_COMMANDS = {
 const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
 let scenarioExecuteCallSequence = 0;
 
-export function generateNimiLocalAppTextCandidate(
-  input: NimiLocalAppTextCandidateInput,
-): Promise<NimiLocalAppTextCandidateResult> {
-  const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.textGenerateCandidate'];
-  let payload: JsonObject;
-  try {
-    payload = validateNimiLocalAppTextCandidateInput(input) as unknown as JsonObject;
-  } catch (error) {
-    throw invalidInput(command, error instanceof Error ? error.message : 'text candidate input is invalid');
-  }
-  return invokeChecked(
-    command,
-    { payload },
-    (value) => {
-      parseSafeProjection(value, command);
-      return projectNimiLocalAppTextCandidateResult(value);
-    },
-  );
-}
-
 function canonicalTextTurnInput(
   input: NimiLocalAppTextTurnInput,
   command: string,
@@ -129,6 +110,17 @@ function canonicalTextTurnInput(
   // @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
   try {
     return validateNimiLocalAppTextInput(input) as unknown as JsonObject;
+  } catch {
+    throw invalidInput(command, 'text input is invalid');
+  }
+}
+
+function canonicalTextTurnSpecInput(
+  input: NimiLocalAppTextTurnSpecInput,
+  command: string,
+): JsonObject {
+  try {
+    return validateNimiLocalAppTextSpecInput(input) as unknown as JsonObject;
   } catch {
     throw invalidInput(command, 'text input is invalid');
   }
@@ -172,6 +164,8 @@ export function executeNimiLocalAppScenario(
     spec: canonical,
     ...(callId ? { callId } : {}),
     ...(call.timeoutMs !== undefined ? { timeoutMs: call.timeoutMs } : {}),
+    ...(call.selection !== undefined ? { selection: call.selection } : {}),
+    ...(call.routePolicy !== undefined && call.routePolicy !== 'unspecified' ? { routePolicy: call.routePolicy } : {}),
   } }, (value) => parseScenarioExecute(value, command, canonical));
   if (!signal || !callId) return operation;
   return abortableScenarioExecute(command, callId, signal, operation);
@@ -182,17 +176,35 @@ function scenarioExecuteOptions(
   command: string,
 ): NimiLocalAppScenarioExecuteOptions {
   if (options === undefined) return {};
-  assertAllowedInputKeys(options, ['signal', 'timeoutMs'], [], command);
+  assertAllowedInputKeys(options, ['signal', 'timeoutMs', 'selection', 'routePolicy'], [], command);
   const signal = options.signal;
   if (signal !== undefined && (!signal || typeof signal !== 'object' || typeof signal.aborted !== 'boolean'
     || typeof signal.addEventListener !== 'function' || typeof signal.removeEventListener !== 'function')) {
     throw invalidInput(command, 'signal must be an AbortSignal');
+  }
+  let selection: NimiAppAIConfigSelection | undefined;
+  if (options.selection !== undefined) {
+    try {
+      selection = validateAppAIConfigSelection(options.selection);
+    } catch {
+      throw invalidInput(command, 'selection is invalid');
+    }
+  }
+  let routePolicy: NimiRoutePolicyConstraint | undefined;
+  if (options.routePolicy !== undefined) {
+    try {
+      routePolicy = validateRoutePolicyConstraint(options.routePolicy);
+    } catch {
+      throw invalidInput(command, 'routePolicy is invalid');
+    }
   }
   return {
     ...(signal !== undefined ? { signal } : {}),
     ...(options.timeoutMs !== undefined
       ? { timeoutMs: boundedSafeInteger(options.timeoutMs, 'timeoutMs', command, 1, MAX_SCENARIO_EXECUTE_TIMEOUT_MS) }
       : {}),
+    ...(selection !== undefined ? { selection } : {}),
+    ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
   };
 }
 
@@ -251,19 +263,32 @@ export function submitNimiLocalAppScenarioJob(
   const command = AIC_COMMANDS.scenarioJobSubmit;
   const refusalEpoch = getNimiContentRefusalPresentationEpoch();
   const startedAtMs = Date.now();
-  assertAllowedInputKeys(options, ['clientSubmissionId', 'configRef'], [], command);
+  assertAllowedInputKeys(options, ['clientSubmissionId', 'selection', 'routePolicy'], [], command);
   const clientSubmissionId = options.clientSubmissionId;
   if (clientSubmissionId !== undefined && (typeof clientSubmissionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(clientSubmissionId))) {
     throw invalidInput(command, 'clientSubmissionId requires a bounded Job action id');
   }
-  const configRef = options.configRef;
-  if (configRef !== undefined && (typeof configRef !== 'string' || !/^(main|[0-9a-f]{32})$/.test(configRef))) {
-    throw invalidInput(command, 'configRef requires main or a 32-hex record ref');
+  let selection: NimiAppAIConfigSelection | undefined;
+  if (options.selection !== undefined) {
+    try {
+      selection = validateAppAIConfigSelection(options.selection);
+    } catch {
+      throw invalidInput(command, 'selection is invalid');
+    }
+  }
+  let routePolicy: NimiRoutePolicyConstraint | undefined;
+  if (options.routePolicy !== undefined) {
+    try {
+      routePolicy = validateRoutePolicyConstraint(options.routePolicy);
+    } catch {
+      throw invalidInput(command, 'routePolicy is invalid');
+    }
   }
   return invokeChecked(command, { payload: {
     spec: canonicalScenarioSpec(spec, command),
     ...(clientSubmissionId !== undefined ? { clientSubmissionId } : {}),
-    ...(configRef !== undefined ? { configRef } : {}),
+    ...(selection !== undefined ? { selection } : {}),
+    ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
   } },
     (value) => {
       parseSafeProjection(value, command);
@@ -381,7 +406,7 @@ function canonicalScenarioSpec(spec: unknown, command: string): JsonObject {
   }
   if (record.type === 'text-generate' && execute) {
     const { type, ...input } = record;
-    return { type, ...canonicalTextTurnInput(input as unknown as NimiLocalAppTextTurnInput, command) };
+    return { type, ...canonicalTextTurnSpecInput(input as unknown as NimiLocalAppTextTurnSpecInput, command) };
   }
   validateProjectionValue(record as JsonValue, command);
   const encoded = JSON.stringify(record);

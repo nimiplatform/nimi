@@ -112,16 +112,15 @@ export type {
   NimiLocalAppConversationSubscription,
   NimiLocalAppRealtimeSubscription,
 } from './local-app-streams.js';
-export { generateNimiLocalAppTextCandidate } from './local-app-ai.js';
 export type {
-  NimiLocalAppTextCandidateInput,
   NimiLocalAppTextTurnInput,
-  NimiLocalAppTextCandidateMessage,
-  NimiLocalAppTextCandidateResult,
+  NimiLocalAppTextTurnSpecInput,
 } from './local-app-ai.js';
 export {
+  deleteNimiLocalAppAIConfigSlot,
   getNimiLocalAppSharedAgentAIConfig,
   overwriteNimiLocalAppSharedAgentAIConfig,
+  seedNimiLocalAppAIConfigFromAccountDefault,
 } from './local-app-ai-config.js';
 export {
   cancelNimiLocalAppConversationFollowUp,

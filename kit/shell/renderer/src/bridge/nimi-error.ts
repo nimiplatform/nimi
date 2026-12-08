@@ -47,7 +47,7 @@ const SHELL_BRIDGE_ERROR_CODE_MAP: Record<string, ShellBridgeUserMessageProjecti
 };
 
 const SHELL_BRIDGE_ERROR_PATTERNS: Array<{ pattern: RegExp } & ShellBridgeUserMessageProjection> = [
-  { pattern: /桥接不可用|Tauri.*不可用/i, key: 'BridgeErrors.patterns.runtimeUnavailable', defaultValue: 'Desktop runtime is not ready. Please restart the app.' },
+  { pattern: /桥接不可用/i, key: 'BridgeErrors.patterns.runtimeUnavailable', defaultValue: 'Desktop runtime is not ready. Please restart the app.' },
   { pattern: /LOCAL_LIFECYCLE_WRITE_DENIED/i, key: 'BridgeErrors.codes.LOCAL_LIFECYCLE_WRITE_DENIED', defaultValue: 'The current source is not allowed to perform local model lifecycle writes.' },
 ];
 

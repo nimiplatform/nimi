@@ -180,7 +180,6 @@ describe('nimi.renderer.host/v1', () => {
     await act(async () => {
       hostA.theme.setSnapshot({
         scheme: 'dark',
-        accentPack: 'nimi-accent',
         density: 'expressive',
       });
     });
@@ -257,7 +256,6 @@ describe('nimi.renderer.host/v1', () => {
     const overlayTarget = appendElement('normalize-overlay');
     const theme = createNimiRendererThemeController({
       scheme: 'light',
-      accentPack: 'nimi-accent',
       density: 'regular',
     });
     const binding = createNimiRendererHostBinding({
@@ -300,9 +298,13 @@ describe('nimi.renderer.host/v1', () => {
     const overlayTarget = appendElement('exact-overlay');
     const theme = createNimiRendererThemeController({
       scheme: 'light',
-      accentPack: 'nimi-accent',
       density: 'regular',
     });
+    expect(() => createNimiRendererThemeController({
+      scheme: 'light',
+      density: 'regular',
+      accentPack: 'nimi-accent',
+    } as never)).toThrow('NIMI_RENDERER_HOST_THEME_KEYS_INVALID');
     let registerCalls = 0;
     const lease: NimiRendererOverlayLease = {
       state: () => 'open',
@@ -408,7 +410,6 @@ function createHostFixture(
   const overlayTarget = appendElement(`${prefix}-overlay`);
   const theme = createNimiRendererThemeController({
     scheme,
-    accentPack: 'nimi-accent',
     density,
   });
   const calls: string[] = [];
