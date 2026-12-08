@@ -21,6 +21,7 @@ import {
 } from '@nimiplatform/sdk/ai';
 import {
   copyNimiLocalAppBytes,
+  createNimiAppRuntimeStorageClient,
   exactNimiLocalAppBytes,
   isNimiLocalAppByteView,
   parseNimiDesktopOpenRendererRequest,
@@ -87,7 +88,6 @@ import {
 } from '@nimiplatform/sdk/app';
 import {
   readNimiExecutionDiagnostic,
-  type JsonValue,
   type NimiExecutionDiagnostic,
 } from '@nimiplatform/sdk/types';
 
@@ -155,11 +155,9 @@ export class RendererBridgeError extends Error {
 
 const MAX_IDENTIFIER_LENGTH = 512;
 const MAX_TEXT_CANDIDATE_RESULT_BYTES = 256 * 1024;
-const MAX_STORAGE_PATH_BYTES = 240;
 const MAX_ASSET_PATH_BYTES = 1024;
 const MAX_ASSET_PATH_COMPONENTS = 32;
 const MAX_ASSET_COMPONENT_BYTES = 255;
-const MAX_STORAGE_DOCUMENT_BYTES = 256 * 1024;
 const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
 
 const FORBIDDEN_PROJECTION_KEYS = new Set([
@@ -787,20 +785,6 @@ async function openPullStream(
   return Object.freeze({ events: stream.events, cancel: () => stream.cancel() });
 }
 
-function canonicalStoragePath(value: string, command: string): string {
-  if (
-    !value
-    || value.trim() !== value
-    || new TextEncoder().encode(value).byteLength > MAX_STORAGE_PATH_BYTES
-    || !value.endsWith('.json')
-    || value.startsWith('/')
-    || /[\\:\0]/u.test(value)
-  ) {
-    throw invalidInput(command, 'relativePath is invalid');
-  }
-  return value;
-}
-
 function canonicalAssetPath(value: string, command: string): string {
   const components = value.split('/');
   if (
@@ -1157,29 +1141,11 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       },
     },
     storage: {
-      readJson: (relativePath: string) =>
-        invokeChecked(
-          CMD.storageReadJson,
-          { payload: { relativePath: canonicalStoragePath(relativePath, CMD.storageReadJson) } },
-          (value) => parseSafeProjection(value, CMD.storageReadJson),
-        ),
-      writeJson: (relativePath: string, value: JsonValue) => {
-        const normalizedPath = canonicalStoragePath(relativePath, CMD.storageWriteJson);
-        if (new TextEncoder().encode(JSON.stringify(value)).byteLength > MAX_STORAGE_DOCUMENT_BYTES) {
-          throw invalidInput(CMD.storageWriteJson, 'value exceeds the JSON document bound');
-        }
-        return invokeChecked(
-          CMD.storageWriteJson,
-          { payload: { relativePath: normalizedPath, value } },
-          (res) => parseSafeProjection(res, CMD.storageWriteJson),
-        );
-      },
-      removeJson: (relativePath: string) =>
-        invokeChecked(
-          CMD.storageRemoveJson,
-          { payload: { relativePath: canonicalStoragePath(relativePath, CMD.storageRemoveJson) } },
-          (value) => parseSafeProjection(value, CMD.storageRemoveJson),
-        ),
+      ...createNimiAppRuntimeStorageClient({
+        readJson: (relativePath) => invokeBridge(CMD.storageReadJson, { payload: { relativePath } }),
+        writeJson: (relativePath, value) => invokeBridge(CMD.storageWriteJson, { payload: { relativePath, value } }),
+        removeJson: (relativePath) => invokeBridge(CMD.storageRemoveJson, { payload: { relativePath } }),
+      }),
       assets: {
         stat: (relativePath: string) =>
           invokeChecked(

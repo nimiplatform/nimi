@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createDesktopNimiAppSession,
+  createNimiLocalAppStandardShellSurface,
   createNimiAppSession,
   hasElectronRuntime,
   NIMI_PRELOAD_BRIDGE_KEY,
@@ -16,6 +17,19 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     delete (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__;
     delete (globalThis as Record<string, unknown>).__NIMI_ELECTRON_TEST__;
     vi.restoreAllMocks();
+  });
+
+  it('round-trips application-owned chat identifiers inside a storage document', async () => {
+    const value = { threads: [{ sessionId: 'chat-1', title: 'Field notes' }] };
+    const document = { value, sizeBytes: new TextEncoder().encode(JSON.stringify(value)).length };
+    const invoke = vi.fn().mockResolvedValue(document);
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__ = { invoke };
+    const { storage } = createNimiLocalAppStandardShellSurface();
+
+    await expect(storage.writeJson('chats/notes.json', value)).resolves.toEqual(document);
+    await expect(storage.readJson('chats/notes.json')).resolves.toEqual(document);
+    invoke.mockResolvedValue({ ...document, unexpected: 'outside the document' });
+    await expect(storage.readJson('chats/notes.json')).rejects.toThrow();
   });
 
   it('connects createDesktopNimiAppSession via window.__NIMI_ELECTRON_RUNTIME__ using createNimiLocalAppClient', async () => {
