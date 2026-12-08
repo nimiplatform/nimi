@@ -329,13 +329,13 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect(json.object).toBe('list');
     expect(json.data).toHaveLength(2);
     expect(json.data[0]).toMatchObject({
-      id: 'main',
+      id: 'slot:main',
       context_window: 128_000,
       nimi_config_revision: '3',
       nimi: { slot_id: 'main', revision: '3', context_window: 128_000 },
     });
     expect(json.data[1]).toMatchObject({
-      id: 'embedding',
+      id: 'slot:embedding',
       nimi_config_revision: '5',
       nimi: { slot_id: 'embedding', revision: '5', embedding_dimensions: 1536 },
     });
@@ -1225,5 +1225,141 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect(jobSelections).toEqual([
       { type: 'speech-transcribe', slotId: undefined },
     ]);
+  });
+
+  it('publishes explicit slot:<id> model IDs in /v1/models and fails closed when a selected slot is deleted instead of falling back to main', async () => {
+    const activeSlots = new Map<string, { revision: string; modelId: string }>([
+      ['main', { revision: '1', modelId: 'gpt-main' }],
+      ['secondary', { revision: '2', modelId: 'gpt-secondary' }],
+    ]);
+    const dispatchedSlots: Array<string | undefined> = [];
+
+    const services = createFakeServices({
+      aiConfigGet: async (query) => {
+        const requestedSlot = query?.slotId ?? 'main';
+        const entry = activeSlots.get(requestedSlot);
+        if (!entry) {
+          throw Object.assign(new Error(`slot "${requestedSlot}" not found`), {
+            reasonCode: 'ai-config-not-found',
+          });
+        }
+        return {
+          record: { slotId: requestedSlot, revision: entry.revision },
+          ...(query?.includeRecords
+            ? {
+                records: [...activeSlots.entries()].map(([slotId, meta]) => ({
+                  slotId,
+                  revision: meta.revision,
+                })),
+              }
+            : {}),
+          revision: entry.revision,
+          config: { capabilities: [{ capabilityContract: 'text.generate' }] },
+          effectiveSelections: [
+            {
+              capabilityContract: 'text.generate',
+              state: 'ready',
+              resource: { oneofKind: 'cloud', cloud: { target: { modelId: entry.modelId } } },
+              reasons: [],
+              capabilityProfile: {
+                contextWindowTokens: 64_000,
+                wireDialect: 'openai_chat',
+                inputRoles: [],
+                silentIgnoreFields: [],
+              },
+            },
+          ],
+        };
+      },
+      execute: async (_spec, options) => {
+        const o = options as { selection?: { slotId?: string } } | undefined;
+        const selectedSlot = o?.selection?.slotId;
+        dispatchedSlots.push(selectedSlot);
+        const resolvedSlot = selectedSlot ?? 'main';
+        if (!activeSlots.has(resolvedSlot)) {
+          throw Object.assign(new Error(`slot "${resolvedSlot}" is not configured`), {
+            reasonCode: 'ai-config-not-found',
+          });
+        }
+        return {
+          traceId: `trace-${resolvedSlot}`,
+          output: {
+            type: 'text-generate',
+            items: [{ type: 'text', text: `reply-from-${resolvedSlot}` }],
+            finishReason: 'stop',
+            usage: { promptTokens: 2, completionTokens: 2, totalTokens: 4 },
+          },
+        };
+      },
+    });
+
+    const bridge = createNimiElectronLocalAiBridge({
+      getServices: () => services,
+      options: { createdUnixSeconds: () => 1_700_000_000 },
+    });
+    bridgesToClose.push(bridge);
+    const env = await bridge.ready;
+
+    // 1) /v1/models advertises explicit slot:<id> model IDs while preserving nimi.slot_id
+    const modelsBeforeRes = await fetch(`${env.NIMI_AI_BASE_URL}/models`, {
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}` },
+    });
+    expect(modelsBeforeRes.status).toBe(200);
+    const modelsBefore = await modelsBeforeRes.json();
+    expect(modelsBefore.data.map((m: { id: string; nimi?: { slot_id: string } }) => ({
+      id: m.id,
+      slotId: m.nimi?.slot_id,
+    }))).toEqual([
+      { id: 'slot:main', slotId: 'main' },
+      { id: 'slot:secondary', slotId: 'secondary' },
+    ]);
+
+    const secondaryModelId = modelsBefore.data[1].id as string;
+    expect(secondaryModelId).toBe('slot:secondary');
+
+    // 2) Chat request using the advertised model ID routes explicitly to secondary
+    const okRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.NIMI_AI_API_KEY}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: secondaryModelId,
+        messages: [{ role: 'user', content: 'hello secondary' }],
+      }),
+    });
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.model).toBe('slot:secondary');
+    expect(okJson.choices[0].message.content).toBe('reply-from-secondary');
+
+    // 3) Delete secondary slot -> /v1/models drops slot:secondary, and reusing slot:secondary FAILS CLOSED
+    activeSlots.delete('secondary');
+
+    const modelsAfterRes = await fetch(`${env.NIMI_AI_BASE_URL}/models`, {
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}` },
+    });
+    expect(modelsAfterRes.status).toBe(200);
+    const modelsAfter = await modelsAfterRes.json();
+    expect(modelsAfter.data.map((m: { id: string }) => m.id)).toEqual(['slot:main']);
+
+    const failClosedRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.NIMI_AI_API_KEY}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: secondaryModelId,
+        messages: [{ role: 'user', content: 'must not silently route to main' }],
+      }),
+    });
+    expect(failClosedRes.status).toBe(409);
+    const failClosedJson = await failClosedRes.json();
+    expect(failClosedJson.error.code).toBe('NIMI_AI_SLOT_NOT_CONFIGURED');
+
+    // Both calls explicitly requested slotId='secondary'; main was NEVER invoked!
+    expect(dispatchedSlots).toEqual(['secondary', 'secondary']);
   });
 });

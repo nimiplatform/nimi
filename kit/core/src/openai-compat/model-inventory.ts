@@ -286,7 +286,7 @@ export function projectLocalAppSlotModels(
     });
 
     data.push(Object.freeze({
-      id: slotId,
+      id: `slot:${slotId}`,
       object: 'model' as const,
       created,
       owned_by: 'nimi-runtime',

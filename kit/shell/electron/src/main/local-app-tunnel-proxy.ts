@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import http, { type ClientRequest, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
-import type { Duplex } from 'node:stream';
+import type { Duplex, Readable, Transform } from 'node:stream';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import {
   RemoteTunnelFrame as GeneratedRemoteTunnelFrame,
   RemoteTunnelFrameKind as GeneratedRemoteTunnelFrameKind,
@@ -962,6 +963,63 @@ export function createNimiElectronLocalAppTunnelProxy(
   });
 }
 
+type SupportedContentEncoding = 'gzip' | 'deflate' | 'br';
+
+type ParsedContentEncoding =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'decode'; readonly encodings: readonly SupportedContentEncoding[] }
+  | { readonly kind: 'unsupported'; readonly token: string };
+
+const MAX_STACKED_CONTENT_ENCODINGS = 4;
+
+function parseResponseContentEncoding(
+  rawHeader: string | readonly string[] | undefined,
+): ParsedContentEncoding {
+  if (rawHeader === undefined) {
+    return { kind: 'none' };
+  }
+  const rawValues = Array.isArray(rawHeader) ? rawHeader : [rawHeader];
+  const encodings: SupportedContentEncoding[] = [];
+  for (const raw of rawValues) {
+    for (const part of raw.split(',')) {
+      const token = part.trim().toLowerCase();
+      if (!token || token === 'identity') {
+        continue;
+      }
+      if (token === 'gzip' || token === 'x-gzip') {
+        encodings.push('gzip');
+      } else if (token === 'deflate') {
+        encodings.push('deflate');
+      } else if (token === 'br') {
+        encodings.push('br');
+      } else {
+        return { kind: 'unsupported', token };
+      }
+      if (encodings.length > MAX_STACKED_CONTENT_ENCODINGS) {
+        return {
+          kind: 'unsupported',
+          token: `excessive stacked encodings (>${MAX_STACKED_CONTENT_ENCODINGS})`,
+        };
+      }
+    }
+  }
+  if (encodings.length === 0) {
+    return { kind: 'none' };
+  }
+  return { kind: 'decode', encodings };
+}
+
+function createContentDecoder(encoding: SupportedContentEncoding): Transform {
+  switch (encoding) {
+    case 'gzip':
+      return createGunzip();
+    case 'deflate':
+      return createInflate();
+    case 'br':
+      return createBrotliDecompress();
+  }
+}
+
 function startHttpStream(input: {
   readonly frame: RemoteTunnelFrame;
   readonly method: string;
@@ -978,6 +1036,8 @@ function startHttpStream(input: {
   let finished = false;
   let localReq: ClientRequest | undefined;
   let localRes: IncomingMessage | undefined;
+  let responseReadStream: Readable | undefined;
+  const decoderStreams: Transform[] = [];
 
   // Host -> Peer response flow control.
   let peerSendWindow = clampWindow(input.frame.initialReceiveWindowBytes, input.windowCapBytes);
@@ -990,9 +1050,31 @@ function startHttpStream(input: {
   let consumedRequestBytes = 0;
   let requestEnded = false;
 
+  const destroyDecoders = () => {
+    const decoders = decoderStreams.splice(0);
+    if (decoders.length > 0) {
+      localRes?.unpipe();
+    }
+    for (const decoder of decoders) {
+      decoder.unpipe();
+      if (!decoder.destroyed) {
+        decoder.destroy();
+      }
+    }
+  };
+
+  const destroyResponseStreams = () => {
+    if (localRes) {
+      localRes.unpipe();
+      localRes.destroy();
+    }
+    destroyDecoders();
+  };
+
   const cleanup = () => {
     if (finished) return;
     finished = true;
+    destroyDecoders();
     if (!requestEnded) {
       localReq?.destroy();
     }
@@ -1002,7 +1084,7 @@ function startHttpStream(input: {
   const failStream = (resetCode: RemoteTunnelResetCode, detail?: string) => {
     if (finished) return;
     cleanup();
-    localRes?.destroy();
+    destroyResponseStreams();
     localReq?.destroy();
     void input.sendFrame({
       kind: REMOTE_TUNNEL_FRAME_KIND.RESET,
@@ -1068,11 +1150,11 @@ function startHttpStream(input: {
       return;
     }
 
-    if (localRes) {
+    if (responseReadStream) {
       if (peerSendWindow <= 0 && outboundQueue.length > 0) {
-        localRes.pause();
+        responseReadStream.pause();
       } else {
-        localRes.resume();
+        responseReadStream.resume();
       }
     }
   };
@@ -1099,12 +1181,74 @@ function startHttpStream(input: {
         }
         localRes = res;
         const statusCode = res.statusCode ?? 502;
-        const responseHeaders = sanitizeTunnelResponseHeaders(
+        const skipDecode =
+          input.method.toUpperCase() === 'HEAD'
+          || statusCode === 204
+          || statusCode === 304
+          || (statusCode >= 100 && statusCode < 200);
+        const parsedEncoding: ParsedContentEncoding = skipDecode
+          ? { kind: 'none' }
+          : parseResponseContentEncoding(res.headers['content-encoding']);
+
+        if (parsedEncoding.kind === 'unsupported') {
+          failStream(
+            REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE,
+            `Unsupported backend Content-Encoding: ${parsedEncoding.token}`,
+          );
+          return;
+        }
+
+        const decoding = parsedEncoding.kind === 'decode';
+        const sanitizedResponseHeaders = sanitizeTunnelResponseHeaders(
           res.headers,
           statusCode,
           input.locationPolicy,
           backendPort,
         );
+        const responseHeaders = decoding
+          ? Object.freeze(
+              sanitizedResponseHeaders.filter(
+                (header) => header.name !== 'content-encoding' && header.name !== 'content-length',
+              ),
+            )
+          : sanitizedResponseHeaders;
+
+        res.on('error', (error) => {
+          failStream(REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE, error.message);
+        });
+        res.on('close', () => {
+          if (!finished && !res.complete) {
+            failStream(
+              REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE,
+              'Backend HTTP response terminated prematurely',
+            );
+          }
+        });
+
+        const builtDecoders: Transform[] = [];
+        if (decoding) {
+          try {
+            for (let i = parsedEncoding.encodings.length - 1; i >= 0; i -= 1) {
+              const encoding = parsedEncoding.encodings[i]!;
+              const decoder = createContentDecoder(encoding);
+              decoder.on('error', (error) => {
+                failStream(
+                  REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE,
+                  `Backend ${encoding} decompression failed: ${error.message}`,
+                );
+              });
+              builtDecoders.push(decoder);
+              decoderStreams.push(decoder);
+            }
+          } catch (error) {
+            failStream(
+              REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE,
+              error instanceof Error ? error.message : 'Failed to initialize response decompressor',
+            );
+            return;
+          }
+        }
+
         void input.sendFrame({
           kind: REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD,
           streamId,
@@ -1113,20 +1257,24 @@ function startHttpStream(input: {
           initialReceiveWindowBytes: input.windowCapBytes,
         });
 
-        res.on('data', (chunk: Buffer | string) => {
+        let outputStream: Readable = res;
+        for (const decoder of builtDecoders) {
+          outputStream.pipe(decoder);
+          outputStream = decoder;
+        }
+        responseReadStream = outputStream;
+
+        outputStream.on('data', (chunk: Buffer | string) => {
           if (finished) return;
           const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           if (buf.byteLength === 0) return;
           outboundQueue.push(buf);
           flushOutboundResponse();
         });
-        res.on('end', () => {
+        outputStream.on('end', () => {
           if (finished) return;
           responseEnded = true;
           flushOutboundResponse();
-        });
-        res.on('error', (error) => {
-          failStream(REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE, error.message);
         });
       },
     );
@@ -1155,7 +1303,7 @@ function startHttpStream(input: {
       localReq.end();
     }
   } catch (error) {
-    localRes?.destroy();
+    destroyResponseStreams();
     localReq?.destroy();
     throw error;
   }
@@ -1195,7 +1343,7 @@ function startHttpStream(input: {
     abort(sendResetCode, detail) {
       if (finished) return;
       cleanup();
-      localRes?.destroy();
+      destroyResponseStreams();
       localReq?.destroy();
       if (sendResetCode !== undefined) {
         void input.sendFrame({

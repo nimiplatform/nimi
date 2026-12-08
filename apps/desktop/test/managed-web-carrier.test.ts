@@ -469,6 +469,51 @@ test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shel
       '<script id="nimi-shell-bootstrap">{}</script><script type="module" src="/app.js"></script><div id="root"></div>',
       'headless HTML without <head>/<body> must prepend injected shell tags before app scripts',
     );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<!DOCTYPE html><div id="app"></div>', '<script id="s"></script>'),
+      '<!DOCTYPE html><script id="s"></script><div id="app"></div>',
+      'HTML5 document with <!DOCTYPE html> and omitted <head>/<body> must keep <!DOCTYPE html> first',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<!DOCTYPE html><html><script src="app.js"></script></html>', '<script id="s"></script>'),
+      '<!DOCTYPE html><html><script id="s"></script><script src="app.js"></script></html>',
+      'HTML5 document with <!DOCTYPE html><html> and omitted <head>/<body> must inject right after <html> before app scripts',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<!doctype html>\n<html lang="en" data-mode="app">\n<script src="app.js"></script>\n</html>', '<script id="s"></script>'),
+      '<!doctype html>\n<html lang="en" data-mode="app"><script id="s"></script>\n<script src="app.js"></script>\n</html>',
+      'HTML5 document with attributes on <html> must inject right after opening <html ...> tag',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('\uFEFF  <!-- lead -->\n<!DOCTYPE html>\n<!-- after -->\n<div id="app"></div>', '<script id="s"></script>'),
+      '\uFEFF  <!-- lead -->\n<!DOCTYPE html>\n<!-- after -->\n<script id="s"></script><div id="app"></div>',
+      'UTF-8 BOM, whitespace, leading/trailing comments, and <!DOCTYPE html> must all precede injected shell tags',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('\uFEFF<!-- lead -->\n<div id="app"></div>', '<script id="s"></script>'),
+      '\uFEFF<!-- lead -->\n<script id="s"></script><div id="app"></div>',
+      'UTF-8 BOM and leading comments without doctype must precede injected shell tags',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<!DOCTYPE html><!-- <head> fake --><!-- <html> fake --><div id="app"></div>', '<script id="s"></script>'),
+      '<!DOCTYPE html><!-- <head> fake --><!-- <html> fake --><script id="s"></script><div id="app"></div>',
+      'commented <head> and <html> tags must be skipped while preserving <!DOCTYPE html> first',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<!DOCTYPE html><head><title>T</title></head><body>ok</body>', '<script id="s"></script>'),
+      '<!DOCTYPE html><head><script id="s"></script><title>T</title></head><body>ok</body>',
+      'normal document with <head> keeps <!DOCTYPE html> first and injects inside <head>',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<!DOCTYPE html><html><body>ok</body></html>', '<script id="s"></script>'),
+      '<!DOCTYPE html><html><head><script id="s"></script></head><body>ok</body></html>',
+      'normal document with <body> and no <head> keeps <!DOCTYPE html> first and injects <head> before <body>',
+    );
+    assert.equal(
+      injectManagedWebShellIntoHtml('<script>const s = "<html>";</script><div id="app"></div>', '<script id="s"></script>'),
+      '<script id="s"></script><script>const s = "<html>";</script><div id="app"></div>',
+      '<html> literal inside app <script> must not trick preamble detection',
+    );
 
     // Payload containing reserved payload/__nimi/** MUST fail closed!
     mkdirSync(path.join(dir, 'payload', '__nimi', 'shell', '1.2.3'), { recursive: true });

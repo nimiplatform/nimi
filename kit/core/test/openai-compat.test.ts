@@ -326,10 +326,11 @@ describe('@nimiplatform/kit/core/openai-compat pure codecs', () => {
 
     expect(projected.data).toHaveLength(1);
     const model = projected.data[0]!;
-    expect(model.id).toBe('main');
+    expect(model.id).toBe('slot:main');
     expect(model.context_window).toBe(128_000);
     expect(model.nimi_config_revision).toBe('7');
     expect(Object.isFrozen(model.nimi)).toBe(true);
+    expect(model.nimi?.slot_id).toBe('main');
     expect(model.nimi?.context_window).toBe(128_000);
 
     const voice = extractAudioSynthesizeDefaultVoice({

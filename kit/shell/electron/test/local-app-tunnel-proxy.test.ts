@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import http, { type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   RemoteTunnelFrame as GeneratedRemoteTunnelFrame,
@@ -1802,5 +1803,299 @@ describe('Electron Host local-app-tunnel-proxy', () => {
       'rewrite-loopback-only',
       4321,
     )).toEqual([{ name: 'location', value: '/ipv6' }]);
+  });
+
+  it('streams decompressed JSON for proactive gzip/x-gzip/deflate/br/stacked responses, handles backpressure, fails closed on corrupt/unsupported encodings, and skips HEAD/204/304', async () => {
+    const observedAcceptEncodings: Array<string | undefined> = [];
+    const bigPayloadJson = JSON.stringify({
+      items: Array.from({ length: 1_500 }, (_, i) => ({ index: i, text: 'compressible-tunnel-row-payload' })),
+    });
+    const bigGzip = gzipSync(Buffer.from(bigPayloadJson, 'utf8'));
+
+    const server = http.createServer((req, res) => {
+      observedAcceptEncodings.push(req.headers['accept-encoding']);
+      if (req.url === '/api/gzip') {
+        const body = gzipSync(Buffer.from(JSON.stringify({ encoding: 'gzip', ok: true }), 'utf8'));
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-encoding': 'GZIP',
+          'content-length': String(body.byteLength),
+          'x-preserved': 'yes-gzip',
+        });
+        res.end(req.method === 'HEAD' ? undefined : body);
+        return;
+      }
+      if (req.url === '/api/x-gzip') {
+        const body = gzipSync(Buffer.from(JSON.stringify({ encoding: 'x-gzip', ok: true }), 'utf8'));
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'x-gzip, identity',
+          'content-length': String(body.byteLength),
+        });
+        res.end(body);
+        return;
+      }
+      if (req.url === '/api/deflate') {
+        const body = deflateSync(Buffer.from(JSON.stringify({ encoding: 'deflate', ok: true }), 'utf8'));
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'deflate',
+          'content-length': String(body.byteLength),
+        });
+        res.end(body);
+        return;
+      }
+      if (req.url === '/api/br') {
+        const body = brotliCompressSync(Buffer.from(JSON.stringify({ encoding: 'br', ok: true }), 'utf8'));
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'br',
+          'content-length': String(body.byteLength),
+        });
+        res.end(body);
+        return;
+      }
+      if (req.url === '/api/stacked') {
+        // Applied order: deflate first, then gzip -> Content-Encoding: deflate, gzip
+        const inner = deflateSync(Buffer.from(JSON.stringify({ encoding: 'deflate+gzip', ok: true }), 'utf8'));
+        const outer = gzipSync(inner);
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'deflate, gzip',
+          'content-length': String(outer.byteLength),
+        });
+        res.end(outer);
+        return;
+      }
+      if (req.url === '/api/big-gzip') {
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'gzip',
+          'content-length': String(bigGzip.byteLength),
+        });
+        res.end(bigGzip);
+        return;
+      }
+      if (req.url === '/api/corrupt-gzip') {
+        const bogus = Buffer.from('not-actually-gzip-bytes', 'utf8');
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'gzip',
+          'content-length': String(bogus.byteLength),
+        });
+        res.end(bogus);
+        return;
+      }
+      if (req.url === '/api/unsupported-encoding') {
+        const raw = Buffer.from('raw-zstd-placeholder', 'utf8');
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'content-encoding': 'zstd',
+          'content-length': String(raw.byteLength),
+        });
+        res.end(raw);
+        return;
+      }
+      if (req.url === '/api/no-content') {
+        res.writeHead(204, {
+          'content-encoding': 'gzip',
+          'x-empty': '204',
+        });
+        res.end();
+        return;
+      }
+      if (req.url === '/api/not-modified') {
+        res.writeHead(304, {
+          'content-encoding': 'gzip',
+          etag: '"v1"',
+        });
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    serversToClose.push(server);
+    const port = await listenServer(server);
+
+    const transport = new InMemoryTunnelTransport();
+    const proxy = createNimiElectronLocalAppTunnelProxy({
+      transport: transport.asTransport(),
+      baseUrl: `http://127.0.0.1:${port}`,
+      routes: [
+        { path: '/api/gzip', methods: ['GET', 'HEAD'], websocket: false },
+        { path: '/api/x-gzip', methods: ['GET'], websocket: false },
+        { path: '/api/deflate', methods: ['GET'], websocket: false },
+        { path: '/api/br', methods: ['GET'], websocket: false },
+        { path: '/api/stacked', methods: ['GET'], websocket: false },
+        { path: '/api/big-gzip', methods: ['GET'], websocket: false },
+        { path: '/api/corrupt-gzip', methods: ['GET'], websocket: false },
+        { path: '/api/unsupported-encoding', methods: ['GET'], websocket: false },
+        { path: '/api/no-content', methods: ['GET'], websocket: false },
+        { path: '/api/not-modified', methods: ['GET'], websocket: false },
+      ],
+    });
+    proxiesToClose.push(proxy);
+    await proxy.start();
+
+    const collectBody = (streamId: number): Buffer => Buffer.concat(
+      transport.sentByHost
+        .filter((f) => f.streamId === streamId && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.payload)
+        .map((f) => Buffer.from(f.payload!)),
+    );
+
+    // 1) Proactive gzip, x-gzip, deflate, br, and stacked deflate+gzip -> clean decoded JSON, headers stripped
+    const cases: Array<{ streamId: number; path: string; expectedEncoding: string }> = [
+      { streamId: 1, path: '/api/gzip', expectedEncoding: 'gzip' },
+      { streamId: 2, path: '/api/x-gzip', expectedEncoding: 'x-gzip' },
+      { streamId: 3, path: '/api/deflate', expectedEncoding: 'deflate' },
+      { streamId: 4, path: '/api/br', expectedEncoding: 'br' },
+      { streamId: 5, path: '/api/stacked', expectedEncoding: 'deflate+gzip' },
+    ];
+    for (const tc of cases) {
+      transport.pushToHost({
+        kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+        streamId: tc.streamId,
+        streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+        method: 'GET',
+        pathAndQuery: tc.path,
+        headers: [{ name: 'Accept-Encoding', value: 'gzip, deflate, br' }],
+        endOfStream: true,
+      });
+      await transport.waitForSent((frames) => frames.some((f) => f.streamId === tc.streamId && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream));
+
+      const head = transport.sentByHost.find((f) => f.streamId === tc.streamId && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)!;
+      expect(head.statusCode).toBe(200);
+      expect(head.headers?.some((h) => h.name === 'content-encoding')).toBe(false);
+      expect(head.headers?.some((h) => h.name === 'content-length')).toBe(false);
+      expect(head.headers?.find((h) => h.name === 'content-type')?.value).toContain('application/json');
+
+      // Verify remote-client ReadableStream -> new Response(stream).json() parses cleanly!
+      const decodedBytes = collectBody(tc.streamId);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(decodedBytes));
+          controller.close();
+        },
+      });
+      const parsed = await new Response(stream, {
+        status: head.statusCode,
+        headers: head.headers?.map((h) => [h.name, h.value]),
+      }).json();
+      expect(parsed).toEqual({ encoding: tc.expectedEncoding, ok: true });
+    }
+    const gzipHead = transport.sentByHost.find((f) => f.streamId === 1 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)!;
+    expect(gzipHead.headers?.find((h) => h.name === 'x-preserved')?.value).toBe('yes-gzip');
+    // Outbound Accept-Encoding was stripped on every request to backend.
+    expect(observedAcceptEncodings.every((v) => v === undefined)).toBe(true);
+
+    // 2) Backpressure on decompressed response (compressed payload < 4 KiB, decompressed > 80 KiB, initial window 8 KiB)
+    expect(bigGzip.byteLength).toBeLessThan(8 * 1024);
+    expect(Buffer.byteLength(bigPayloadJson, 'utf8')).toBeGreaterThan(64 * 1024);
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 6,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'GET',
+      pathAndQuery: '/api/big-gzip',
+      initialReceiveWindowBytes: 8 * 1024,
+      endOfStream: true,
+    });
+    await transport.waitForSent((frames) => {
+      const sent = frames
+        .filter((f) => f.streamId === 6 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA)
+        .reduce((sum, f) => sum + (f.payload?.byteLength ?? 0), 0);
+      return sent >= 8 * 1024;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const pausedBytes = collectBody(6).byteLength;
+    expect(pausedBytes).toBe(8 * 1024);
+    expect(transport.sentByHost.some((f) => f.streamId === 6 && f.endOfStream)).toBe(false);
+
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.CREDIT,
+      streamId: 6,
+      windowBytes: 256 * 1024,
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 6 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream));
+    expect(collectBody(6).toString('utf8')).toBe(bigPayloadJson);
+
+    // 3) Corrupted gzip payload -> RESET(BACKEND_UNAVAILABLE), zero active stream leak
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 7,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'GET',
+      pathAndQuery: '/api/corrupt-gzip',
+      endOfStream: true,
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 7 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET));
+    const corruptReset = transport.sentByHost.find((f) => f.streamId === 7 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET)!;
+    expect(corruptReset.resetCode).toBe(REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE);
+    expect(corruptReset.detail).toContain('gzip decompression failed');
+    expect(transport.sentByHost.some((f) => f.streamId === 7 && f.endOfStream)).toBe(false);
+
+    // 4) Unsupported Content-Encoding (zstd) -> fail closed with RESET(BACKEND_UNAVAILABLE) BEFORE sending RESPONSE_HEAD
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 8,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'GET',
+      pathAndQuery: '/api/unsupported-encoding',
+      endOfStream: true,
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 8 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET));
+    const unsupportedReset = transport.sentByHost.find((f) => f.streamId === 8 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET)!;
+    expect(unsupportedReset.resetCode).toBe(REMOTE_TUNNEL_RESET_CODE.BACKEND_UNAVAILABLE);
+    expect(unsupportedReset.detail).toContain('zstd');
+    expect(transport.sentByHost.some((f) => f.streamId === 8 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)).toBe(false);
+
+    // 5) HEAD, 204, and 304 skip decoding, keep headers intact, and end cleanly with empty body
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 9,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'HEAD',
+      pathAndQuery: '/api/gzip',
+      endOfStream: true,
+    });
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 10,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'GET',
+      pathAndQuery: '/api/no-content',
+      endOfStream: true,
+    });
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 11,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'GET',
+      pathAndQuery: '/api/not-modified',
+      endOfStream: true,
+    });
+    await transport.waitForSent((frames) => (
+      frames.some((f) => f.streamId === 9 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream)
+      && frames.some((f) => f.streamId === 10 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream)
+      && frames.some((f) => f.streamId === 11 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream)
+    ));
+    const head9 = transport.sentByHost.find((f) => f.streamId === 9 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)!;
+    expect(head9.statusCode).toBe(200);
+    expect(head9.headers?.find((h) => h.name === 'content-encoding')?.value).toBe('GZIP');
+    expect(Number(head9.headers?.find((h) => h.name === 'content-length')?.value)).toBeGreaterThan(0);
+    expect(collectBody(9).byteLength).toBe(0);
+
+    const head10 = transport.sentByHost.find((f) => f.streamId === 10 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)!;
+    expect(head10.statusCode).toBe(204);
+    expect(head10.headers?.find((h) => h.name === 'content-encoding')?.value).toBe('gzip');
+    expect(collectBody(10).byteLength).toBe(0);
+
+    const head11 = transport.sentByHost.find((f) => f.streamId === 11 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)!;
+    expect(head11.statusCode).toBe(304);
+    expect(head11.headers?.find((h) => h.name === 'content-encoding')?.value).toBe('gzip');
+    expect(collectBody(11).byteLength).toBe(0);
+
+    expect(proxy.activeStreamCount).toBe(0);
   });
 });

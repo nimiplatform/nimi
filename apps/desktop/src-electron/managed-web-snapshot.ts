@@ -280,6 +280,53 @@ export function buildManagedWebInjectedHeadHtml(safeBootstrapJson: string, shell
   ].join('');
 }
 
+const LEADING_HTML_WS_RE = /\s+/yu;
+const LEADING_HTML_DOCTYPE_RE = /<!doctype(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>/iyu;
+const LEADING_HTML_OPEN_RE = /<html(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>/iyu;
+
+function matchStickyAt(pattern: RegExp, input: string, pos: number): number {
+  pattern.lastIndex = pos;
+  return pattern.exec(input) ? pattern.lastIndex : -1;
+}
+
+function findHtmlPreambleInsertionIndex(html: string): number {
+  let pos = html.startsWith('\uFEFF') ? 1 : 0;
+
+  const skipWhitespaceAndComments = () => {
+    while (pos < html.length) {
+      const wsEnd = matchStickyAt(LEADING_HTML_WS_RE, html, pos);
+      if (wsEnd !== -1) {
+        pos = wsEnd;
+        continue;
+      }
+      if (html.startsWith('<!--', pos)) {
+        const commentEnd = html.indexOf('-->', pos + 4);
+        if (commentEnd === -1) {
+          break;
+        }
+        pos = commentEnd + 3;
+        continue;
+      }
+      break;
+    }
+  };
+
+  skipWhitespaceAndComments();
+
+  const doctypeEnd = matchStickyAt(LEADING_HTML_DOCTYPE_RE, html, pos);
+  if (doctypeEnd !== -1) {
+    pos = doctypeEnd;
+    skipWhitespaceAndComments();
+  }
+
+  const htmlOpenEnd = matchStickyAt(LEADING_HTML_OPEN_RE, html, pos);
+  if (htmlOpenEnd !== -1) {
+    pos = htmlOpenEnd;
+  }
+
+  return pos;
+}
+
 export function injectManagedWebShellIntoHtml(html: string, injectedHtml: string): string {
   const tokenPattern = /<!--[\s\S]*?-->|<head(?:\s[^>]*)?>|<body(?:\s[^>]*)?>/giu;
   let bodyStart = -1;
@@ -298,7 +345,8 @@ export function injectManagedWebShellIntoHtml(html: string, injectedHtml: string
   if (bodyStart !== -1) {
     return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
   }
-  return injectedHtml + html;
+  const insertAt = findHtmlPreambleInsertionIndex(html);
+  return html.slice(0, insertAt) + injectedHtml + html.slice(insertAt);
 }
 
 function assertV2ManagedWebDeclaration(
