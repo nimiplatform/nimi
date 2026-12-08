@@ -1,6 +1,6 @@
 # Remote Runtime website reference
 
-A separate ecosystem website with real website passwords, verified per-user Nimi association, and direct browser-to-PC AI. It uses only the public TypeScript SDK. The website server is a narrow identity/signaling adapter; it has no AI proxy endpoint or Runtime credential.
+A separate ecosystem website with real website passwords, verified per-user Nimi association, and direct browser-to-PC AI. Its frontend uses `@nimiplatform/app-shell` (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id="write">` and `<nimi-model-pill slot-id="annotate">`) together with the public TypeScript SDK. The website server is a narrow identity/signaling adapter; it has no AI proxy endpoint or Runtime credential.
 
 The reference defaults to loopback and can bind an explicitly selected LAN address for cross-device acceptance. It is not an internet-ready account service: there is no email recovery, deployment automation or general identity product. Website passwords use salted scrypt; website users and associations persist in SQLite, while website and Nimi sessions remain in process memory. A server restart requires signing in again. Nimi context tokens never enter the browser. Logout/unlink report failed Realm revocation and allow an explicit retry without reopening the old local context.
 

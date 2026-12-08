@@ -1,47 +1,183 @@
+import '@nimiplatform/app-shell/runtime';
+import {
+  getNimiShell,
+  type NimiAppSession,
+  type NimiAppSessionSnapshot,
+  type NimiShellConnectStage,
+} from '@nimiplatform/app-shell';
 import { connectRemoteRuntime, type RemoteRuntimeConnection } from '@nimiplatform/sdk/runtime/remote';
 import type { RuntimeClientSession, RuntimeClientIdentity } from '@nimiplatform/sdk/realm/runtime-client';
-import { createNimiClientId } from '@nimiplatform/sdk/types';
-import type { NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
-import { createNimiCloudAIConfigCapabilityIntent, createNimiLocalAIConfigCapabilityIntent, projectPlainCloudModelTarget,
-  type NimiAIConfigSnapshot, type NimiAIConfigCloudTargetOption } from '@nimiplatform/sdk/ai';
+import { createNimiClientId, extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import type { NimiAppRuntimeClient, NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
 
-type SiteState = { user: { id: string; username: string; nimiAccountId: string | null } | null; context: string | null; nimi: RuntimeClientIdentity | null };
+type SiteState = {
+  user: { id: string; username: string; nimiAccountId: string | null } | null;
+  context: string | null;
+  nimi: RuntimeClientIdentity | null;
+};
+
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
 const text = (id: string, value: string) => { element(id).textContent = value; };
+
 let state: SiteState = { user: null, context: null, nimi: null };
 let connection: RemoteRuntimeConnection | undefined;
-let session: RuntimeClientSession | undefined;
+let runtimeSession: RuntimeClientSession | undefined;
 let sessionAbort: AbortController | undefined;
 let connecting: AbortController | undefined;
-let snapshot: NimiAIConfigSnapshot | undefined;
-let cloudTargets: readonly NimiAIConfigCloudTargetOption[] = [];
 let cancelGeneration: (() => Promise<void>) | undefined;
 let lastJob: NimiLocalAppScenarioJob | undefined;
+let connectStage: NimiShellConnectStage | undefined;
+let lastIssue: NimiAppSessionSnapshot['issue'] = null;
+let viewCounter = 0;
+let activeIdentityAbort: AbortController | undefined;
+let activeIdentityViewKey = 'signed-out';
+
 const changes = new BroadcastChannel('website-account');
 const performing = new Map<HTMLButtonElement, () => boolean>();
+const sessionListeners = new Set<() => void>();
 let refreshSequence = 0;
 
-function notice(error: unknown): void { text('notice-text', error instanceof Error ? error.message : String(error)); show('notice', true); }
-function clearNotice(): void { show('notice', false); }
-element('notice-dismiss').addEventListener('click', clearNotice);
-function resetConnectionView(status: string): void {
-  connection = undefined; snapshot = undefined; cancelGeneration = undefined;
-  show('configuration', false); show('disconnect', false); show('cancel', false);
-  element<HTMLButtonElement>('generate').disabled = true;
-  text('connection-state', status); text('generation-state', '先连接主 Runtime');
-  updateTaskControls();
+function buildSnapshot(): NimiAppSessionSnapshot {
+  const identity: NimiAppSessionSnapshot['identity'] = state.nimi
+    ? {
+        status: 'signed-in',
+        user: {
+          displayName: state.nimi.displayName || state.nimi.accountId,
+          accountId: state.nimi.accountId,
+        },
+        viewKey: activeIdentityViewKey,
+        signal: (activeIdentityAbort ??= new AbortController()).signal,
+      }
+    : { status: 'signed-out' };
+
+  let runtime: NimiAppSessionSnapshot['runtime'];
+  if (connection && !connection.closed && connection.role === 'app' && runtimeSession?.active) {
+    const scope = {
+      client: connection as unknown as NimiAppRuntimeClient,
+      signal: runtimeSession.signal,
+      viewKey: `${activeIdentityViewKey}:rt`,
+    };
+    runtime = { status: 'connected', scope };
+  } else if (connecting) {
+    runtime = { status: 'connecting', ...(connectStage ? { stage: connectStage } : {}) };
+  } else {
+    runtime = { status: 'disconnected' };
+  }
+
+  return {
+    identity,
+    runtime,
+    busy: 'none',
+    issue: lastIssue,
+    pendingRevocation: false,
+    webView:
+      identity.status === 'signed-in' && runtime.status === 'connected'
+        ? { viewKey: activeIdentityViewKey, scope: runtime.scope }
+        : null,
+  };
 }
+
+function notifyShell(): void {
+  for (const listener of [...sessionListeners]) listener();
+}
+
+function notice(error: unknown): void {
+  text('notice-text', error instanceof Error ? error.message : String(error));
+  show('notice', true);
+}
+
+function clearNotice(): void {
+  show('notice', false);
+}
+
+element('notice-dismiss').addEventListener('click', clearNotice);
+
+function isCurrentConnection(active: RemoteRuntimeConnection | undefined): boolean {
+  return !!active && connection === active && !active.closed && !!runtimeSession?.active;
+}
+
+function appConnection() {
+  if (!connection || connection.closed || connection.role !== 'app' || !runtimeSession?.active) {
+    throw new Error('请先连接自己的主 Runtime。');
+  }
+  return connection;
+}
+
+function updateWorkspaceControls(): void {
+  const available = isCurrentConnection(connection) && connection?.role === 'app';
+  const shell = getNimiShell();
+  const writeSlot = shell?.getSlotState('write') ?? null;
+  const annotateSlot = shell?.getSlotState('annotate') ?? null;
+  const writeReady = available && writeSlot?.posture === 'ready';
+  const annotateReady = available && annotateSlot?.posture === 'ready';
+
+  const disable = (id: string, unavailable: boolean) => {
+    const button = element<HTMLButtonElement>(id);
+    button.disabled = unavailable || !!performing.get(button)?.();
+  };
+
+  element<HTMLButtonElement>('generate').disabled = !writeReady || Boolean(cancelGeneration);
+  text(
+    'generation-state',
+    !available
+      ? '先连接主 Runtime'
+      : writeReady
+        ? `使用写作槽位（${writeSlot?.modelName || 'Local'}）`
+        : '请点击右侧模型胶囊为写作槽位选择模型',
+  );
+
+  disable('submit-job', !annotateReady);
+  disable('read-job', !available || !element<HTMLInputElement>('job-reference').value.trim());
+  disable('cancel-job', !available || !lastJob || ['completed', 'failed', 'canceled', 'timeout'].includes(lastJob.status));
+  text(
+    'job-config',
+    !available
+      ? '先连接主 Runtime'
+      : annotateReady
+        ? `本地文本标注已就绪（${annotateSlot?.modelName || 'Local'}）。请使用与该配置匹配的语言。`
+        : '请点击右侧模型胶囊为本地文本标注槽位配置可用的 Local 模型。',
+  );
+}
+
+function resetConnectionView(status: string): void {
+  connection = undefined;
+  cancelGeneration = undefined;
+  connectStage = undefined;
+  show('disconnect', false);
+  show('cancel', false);
+  text('connection-state', status);
+  notifyShell();
+  updateWorkspaceControls();
+}
+
 function closeConnection(): void {
   const cancel = cancelGeneration;
-  connecting?.abort(); connecting = undefined; connection?.close();
-  sessionAbort?.abort(); sessionAbort = undefined; session = undefined;
+  connecting?.abort();
+  connecting = undefined;
+  connection?.close();
+  sessionAbort?.abort();
+  sessionAbort = undefined;
+  runtimeSession = undefined;
   if (cancel) void cancel().catch(() => undefined);
   resetConnectionView('未连接主 Runtime');
 }
-function isCurrentConnection(active: RemoteRuntimeConnection | undefined): boolean {
-  return !!active && connection === active && !active.closed && !!session?.active;
+
+async function api<T>(path: string, body: Record<string, string> = {}, expected = state.context): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(expected ? { 'x-site-context': expected } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || `请求失败（${response.status}）。`);
+  if (expected !== state.context) throw new Error('网站账号已改变，旧请求的结果已丢弃。');
+  return result as T;
 }
+
 async function refresh(): Promise<void> {
   const sequence = ++refreshSequence;
   const response = await fetch('/api/session', { cache: 'no-store' });
@@ -49,28 +185,172 @@ async function refresh(): Promise<void> {
   const next = await response.json() as SiteState;
   if (sequence !== refreshSequence) return;
   if (next.context !== state.context || next.nimi?.contextId !== state.nimi?.contextId) {
+    activeIdentityAbort?.abort();
+    activeIdentityAbort = next.nimi ? new AbortController() : undefined;
+    activeIdentityViewKey = next.nimi ? `nimi-${++viewCounter}` : 'signed-out';
+    lastIssue = null;
     closeConnection();
     if (next.user?.id !== state.user?.id) clearNotice();
-    text('output', '生成的内容会出现在这里。当前草稿仅保留在此页面。'); element<HTMLTextAreaElement>('prompt').value = '';
-    lastJob = undefined; element<HTMLInputElement>('job-reference').value = ''; element<HTMLTextAreaElement>('job-text').value = '';
-    text('job-state', '尚未查询任务。'); text('job-result', '');
+    text('output', '生成的内容会出现在这里。当前草稿仅保留在此页面。');
+    element<HTMLTextAreaElement>('prompt').value = '';
+    lastJob = undefined;
+    element<HTMLInputElement>('job-reference').value = '';
+    element<HTMLTextAreaElement>('job-text').value = '';
+    text('job-state', '尚未查询任务。');
+    text('job-result', '');
   }
   state = next;
-  show('sign-in', !state.user); show('account', !!state.user);
+  show('sign-in', !state.user);
+  show('account', !!state.user);
   text('site-user', state.user?.username ?? '');
-  text('nimi-user', state.nimi ? `${state.nimi.displayName || state.nimi.accountId} · 已验证`
-    : state.user?.nimiAccountId ? '已关联 Nimi 账号，请重新验证身份以连接。' : '尚未关联 Nimi');
-  show('link', !state.nimi); show('unlink', !!state.user?.nimiAccountId); show('connect', !!state.nimi && !connection && !connecting);
+  text(
+    'nimi-user',
+    state.nimi
+      ? `${state.nimi.displayName || state.nimi.accountId} · 已验证`
+      : state.user?.nimiAccountId
+        ? '已关联 Nimi 账号，请重新验证身份以连接。'
+        : '尚未关联 Nimi',
+  );
+  show('link', !state.nimi);
+  show('unlink', !!state.user?.nimiAccountId);
+  show('connect', !!state.nimi && !connection && !connecting);
   show('pc-help', !!state.nimi && !connection);
-  updateTaskControls();
+  notifyShell();
+  updateWorkspaceControls();
 }
-async function api<T>(path: string, body: Record<string, string> = {}, expected = state.context): Promise<T> {
-  const response = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(expected ? { 'x-site-context': expected } : {}) }, body: JSON.stringify(body) });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || `请求失败（${response.status}）。`);
-  if (expected !== state.context) throw new Error('网站账号已改变，旧请求的结果已丢弃。');
-  return result as T;
+
+async function connectRuntimeNow(): Promise<void> {
+  closeConnection();
+  lastIssue = null;
+  const identity = state.nimi;
+  const owner = state.context;
+  if (!identity || !owner) throw new Error('请先通过 Nimi 登录。');
+  const abort = new AbortController();
+  sessionAbort = abort;
+  const current = () =>
+    !abort.signal.aborted
+    && state.context === owner
+    && state.nimi?.contextId === identity.contextId
+    && Date.parse(identity.expiresAt) > Date.now();
+  const expiry = setTimeout(() => abort.abort(), Math.max(0, Date.parse(identity.expiresAt) - Date.now()));
+  abort.signal.addEventListener('abort', () => clearTimeout(expiry), { once: true });
+
+  const nextSession: RuntimeClientSession = {
+    identity,
+    get closed() { return !current(); },
+    get active() { return current(); },
+    signal: abort.signal,
+    read: () => api('/api/runtime/context', {}, owner),
+    createConnection: (offerSdp, bindingId) => api('/api/runtime/offer', { offerSdp, bindingId }, owner),
+    readConnection: (connectionId, bindingId) => api('/api/runtime/answer', { connectionId, bindingId }, owner),
+    detach: () => { abort.abort(); },
+    end: async () => { abort.abort(); await api('/api/runtime/end', {}, owner); },
+  };
+  runtimeSession = nextSession;
+  const attempt = new AbortController();
+  connecting = attempt;
+  connectStage = 'gathering';
+  show('connect', false);
+  notifyShell();
+  try {
+    const connected = await connectRemoteRuntime(nextSession, {
+      signal: attempt.signal,
+      onState(value) {
+        if (sessionAbort !== abort) return;
+        connectStage = value;
+        const labels: Record<NimiShellConnectStage, string> = {
+          gathering: '正在准备直连…',
+          'waiting-for-pc': '正在等待 PC；首次接入请在 Home 确认。',
+          'awaiting-pc-approval': '等待 PC 端在 Nimi Home 确认此次接入…',
+          connecting: '正在建立直连…',
+          connected: '已直连主 Runtime',
+          closed: '连接已关闭，需要时可重新连接。',
+        };
+        if (value === 'closed') {
+          resetConnectionView(labels.closed);
+          show('connect', !!state.nimi);
+        } else {
+          text('connection-state', labels[value]);
+          notifyShell();
+        }
+      },
+    });
+    if (!current()) {
+      connected.close();
+      throw new Error('网站账号上下文已改变。');
+    }
+    if (connected.role !== 'app') {
+      connected.close();
+      throw new Error('此网站需要普通生态应用身份，不能使用管理客户端登记。');
+    }
+    connection = connected;
+    connecting = undefined;
+    connectStage = 'connected';
+    show('disconnect', true);
+    show('pc-help', false);
+    notifyShell();
+    await getNimiShell()?.refreshSlots();
+    updateWorkspaceControls();
+  } catch (error) {
+    const fields = extractNimiErrorFields(error);
+    lastIssue = {
+      area: 'runtime',
+      reasonCode: fields.reasonCode || 'REMOTE_CONNECTION_FAILED',
+      message: error instanceof Error ? error.message : String(error),
+    };
+    notifyShell();
+    throw error;
+  } finally {
+    if (connecting === attempt) connecting = undefined;
+  }
 }
+
+async function startNimiSignIn(): Promise<void> {
+  if (!state.user) {
+    throw new Error('请先登录或创建写作台网站账号，再关联 Nimi。');
+  }
+  closeConnection();
+  changes.postMessage('account-changed');
+  const result = await api<{ authorizationUrl: string }>('/api/connect');
+  location.assign(result.authorizationUrl);
+}
+
+async function signOutNimi(): Promise<void> {
+  closeConnection();
+  changes.postMessage('account-changed');
+  await api('/api/runtime/end');
+  await refresh();
+}
+
+const websiteShellSession: NimiAppSession = Object.freeze({
+  getSnapshot: buildSnapshot,
+  subscribe(listener: () => void) {
+    sessionListeners.add(listener);
+    return () => { sessionListeners.delete(listener); };
+  },
+  start: async () => { await refresh(); },
+  acceptCallback: async () => false,
+  recheck: async () => { await refresh(); },
+  connectRuntime: async () => { await connectRuntimeNow().catch(notice); },
+  cancelSignIn: () => { connecting?.abort(); },
+  disconnectRuntime: () => { closeConnection(); },
+  suspendRuntime: () => { closeConnection(); },
+  account: {
+    kind: 'app-session' as const,
+    signIn: async () => { await startNimiSignIn().catch(notice); },
+    signOut: async () => { await signOutNimi().catch(notice); },
+  },
+  dispose: () => { closeConnection(); },
+});
+
+const shellElement = getNimiShell();
+if (shellElement) {
+  shellElement.attachSession(websiteShellSession, { autoStart: false });
+  shellElement.addEventListener('nimi:scope-change', () => updateWorkspaceControls());
+  shellElement.addEventListener('nimi:slot-change', () => updateWorkspaceControls());
+  shellElement.addEventListener('nimi:state-change', () => updateWorkspaceControls());
+}
+
 function action(id: string, run: () => Promise<void>, scope: 'site' | 'runtime' = 'site'): void {
   const button = element<HTMLButtonElement>(id);
   button.addEventListener('click', () => {
@@ -78,10 +358,13 @@ function action(id: string, run: () => Promise<void>, scope: 'site' | 'runtime' 
     void perform(button, run, () => scope === 'site' || isCurrentConnection(active));
   });
 }
+
 async function perform(button: HTMLButtonElement, run: () => Promise<void>, current = () => true): Promise<void> {
   if (performing.get(button)?.()) return;
   const owner = state.context;
-  performing.set(button, current); button.disabled = true; clearNotice();
+  performing.set(button, current);
+  button.disabled = true;
+  clearNotice();
   const report = (error: unknown) => { if (state.context === owner && current()) notice(error); };
   try {
     await run();
@@ -92,161 +375,65 @@ async function perform(button: HTMLButtonElement, run: () => Promise<void>, curr
       performing.delete(button);
       if (current()) {
         button.disabled = false;
-        updateTaskControls();
+        updateWorkspaceControls();
         await refresh().catch(report);
       }
     }
   }
 }
-element<HTMLFormElement>('credentials').addEventListener('submit', event => {
+
+element<HTMLFormElement>('credentials').addEventListener('submit', (event) => {
   event.preventDefault();
   const button = (event as SubmitEvent).submitter as HTMLButtonElement;
   if (!button) return;
-  const form = event.currentTarget as HTMLFormElement, fields = new FormData(form);
-  void perform(button, async () => { await api(`/api/${button.value}`, { username: String(fields.get('username')), password: String(fields.get('password')) });
-    form.reset(); changes.postMessage('account-changed'); });
-});
-action('logout', async () => { closeConnection(); changes.postMessage('account-changed'); await api('/api/logout'); });
-action('unlink', async () => { closeConnection(); changes.postMessage('account-changed'); await api('/api/unlink'); });
-action('link', async () => {
-  closeConnection(); changes.postMessage('account-changed');
-  const result = await api<{ authorizationUrl: string }>('/api/connect'); location.assign(result.authorizationUrl);
-});
-action('disconnect', async () => { closeConnection(); });
-action('connect', async () => {
-  closeConnection();
-  const identity = state.nimi, owner = state.context;
-  if (!identity || !owner) throw new Error('请先通过 Nimi 登录。');
-  const abort = new AbortController(); sessionAbort = abort;
-  const current = () => !abort.signal.aborted && state.context === owner && state.nimi?.contextId === identity.contextId && Date.parse(identity.expiresAt) > Date.now();
-  const expiry = setTimeout(() => abort.abort(), Math.max(0, Date.parse(identity.expiresAt) - Date.now()));
-  abort.signal.addEventListener('abort', () => clearTimeout(expiry), { once: true });
-  const nextSession: RuntimeClientSession = {
-    identity, get closed() { return !current(); }, get active() { return current(); }, signal: abort.signal,
-    read: () => api('/api/runtime/context', {}, owner),
-    createConnection: (offerSdp, bindingId) => api('/api/runtime/offer', { offerSdp, bindingId }, owner),
-    readConnection: (connectionId, bindingId) => api('/api/runtime/answer', { connectionId, bindingId }, owner),
-    detach: () => { abort.abort(); },
-    end: async () => { abort.abort(); await api('/api/runtime/end', {}, owner); },
-  };
-  session = nextSession;
-  const attempt = new AbortController(); connecting = attempt; show('connect', false);
-  try {
-    const connected = await connectRemoteRuntime(nextSession, { signal: attempt.signal, onState(value) {
-      if (sessionAbort !== abort) return;
-      const labels = { gathering: '正在准备直连…', 'waiting-for-pc': '正在等待 PC；首次接入请在 Home 确认。', connecting: '正在建立直连…', connected: '已直连主 Runtime', closed: '连接已关闭，需要时可重新连接。' };
-      if (value === 'closed') {
-        resetConnectionView(labels.closed);
-        show('connect', !!state.nimi);
-      } else {
-        text('connection-state', labels[value]);
-      }
-    } });
-    if (!current()) { connected.close(); throw new Error('网站账号上下文已改变。'); }
-    if (connected.role !== 'app') { connected.close(); throw new Error('此网站需要普通生态应用身份，不能使用管理客户端登记。'); }
-    connection = connected; connecting = undefined;
-    show('disconnect', true); show('pc-help', false);
-    await readConfig();
-  } finally { if (connecting === attempt) connecting = undefined; }
-});
-function appConnection() {
-  if (!connection || connection.closed || connection.role !== 'app' || !session?.active) throw new Error('请先连接自己的主 Runtime。');
-  return connection;
-}
-async function readConfig(): Promise<void> {
-  const active = appConnection(), current = await active.aiConfig.get();
-  if (connection !== active || active.closed) return;
-  snapshot = current;
-  updateTaskControls();
-  const effective = current.effectiveSelections.find(item => item.capabilityContract === 'text.generate');
-  const labels = { ready: '可以生成', missing: '尚未配置', blocked: '配置受限', unavailable: '资源不可用' };
-  const resource = effective?.resource;
-  const applied = resource?.oneofKind === 'cloud' ? `Cloud · ${resource.cloud.connector.label} / ${resource.cloud.target.label}`
-    : resource?.oneofKind === 'local' ? `Local · ${resource.local.label}` : '';
-  text('effective-config', effective ? `${labels[effective.state]}${applied ? ' · 当前配置：' + applied : ''}${effective.reasons.length ? ' · ' + effective.reasons.join('，') : ''}` : '尚未配置文本生成。');
-  const intent = current.config?.capabilities.find(item => item.capabilityContract === 'text.generate');
-  element<HTMLSelectElement>('route').value = intent?.route.oneofKind === 'cloud' ? 'cloud' : 'local';
-  show('configuration', true);
-  element<HTMLButtonElement>('generate').disabled = effective?.state !== 'ready';
-  text('generation-state', effective?.state === 'ready' ? '通过已连接的 PC 执行' : '请完成此网站的 AI 配置');
-  await loadRoute(true);
-}
-function selectOptions(id: string, options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>): void {
-  const select = element<HTMLSelectElement>(id); select.replaceChildren();
-  if (!options.length) options = [{ value: '', label: '没有可用选项', disabled: true }];
-  for (const option of options) { const node = document.createElement('option'); node.value = option.value; node.textContent = option.label; node.disabled = !!option.disabled; select.append(node); }
-  const available = options.find(item => !item.disabled); if (available) select.value = available.value;
-}
-function savedCloudIntent() {
-  const route = snapshot?.config?.capabilities.find(item => item.capabilityContract === 'text.generate')?.route;
-  return route?.oneofKind === 'cloud' ? route.cloud : undefined;
-}
-async function loadRoute(preserveSaved = false): Promise<void> {
-  const cloud = element<HTMLSelectElement>('route').value === 'cloud'; show('cloud-fields', cloud);
-  if (!cloud) return;
-  const active = appConnection(), result = await active.aiConfig.listOptions({ kind: 'cloud-connectors', capabilityContract: 'text.generate' });
-  if (connection !== active || result.kind !== 'cloud-connectors') return;
-  selectOptions('connector', result.options.map(item => ({ value: item.connectorRef, label: item.label, disabled: item.state !== 'ready' })));
-  const saved = preserveSaved ? savedCloudIntent() : undefined;
-  if (saved) {
-    if (result.options.some(item => item.connectorRef === saved.connectorRef)) element<HTMLSelectElement>('connector').value = saved.connectorRef;
-    else { unavailableSelection('connector', '已保存的连接当前不可用'); cloudTargets = []; selectOptions('target', []); return; }
-  }
-  await loadTargets(preserveSaved);
-}
-function unavailableSelection(id: string, label: string): void {
-  const select = element<HTMLSelectElement>(id), option = document.createElement('option');
-  option.value = ''; option.textContent = label; option.disabled = true; select.append(option); select.value = '';
-}
-async function loadTargets(preserveSaved = false): Promise<void> {
-  const connectorRef = element<HTMLSelectElement>('connector').value;
-  cloudTargets = []; selectOptions('target', []);
-  if (!connectorRef) return;
-  const active = appConnection(), result = await active.aiConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef });
-  if (connection !== active || result.kind !== 'cloud-targets' || element<HTMLSelectElement>('connector').value !== connectorRef) return;
-  cloudTargets = result.options;
-  selectOptions('target', result.options.map((item, index) => ({ value: String(index), label: item.label, disabled: item.state !== 'ready' })));
-  const saved = preserveSaved ? savedCloudIntent() : undefined;
-  if (saved && saved.connectorRef === connectorRef && saved.target) {
-    const savedTarget = projectPlainCloudModelTarget(saved.target);
-    const index = result.options.findIndex(item => item.target.provider === savedTarget.provider
-      && item.target.modelId === savedTarget.modelId
-      && item.target.wireDialect === savedTarget.wireDialect
-      && item.target.targetSource === savedTarget.targetSource
-      && (item.target.providerBindingId ?? '') === (savedTarget.providerBindingId ?? ''));
-    if (index >= 0) element<HTMLSelectElement>('target').value = String(index);
-    else unavailableSelection('target', '已保存的模型当前不可用');
-  }
-}
-action('refresh-config', readConfig);
-element('route').addEventListener('change', () => { void loadRoute().catch(notice); });
-element('connector').addEventListener('change', () => { void loadTargets().catch(notice); });
-action('save-config', async () => {
-  const active = appConnection(); if (!snapshot) return;
-  let intent = createNimiLocalAIConfigCapabilityIntent({ capabilityContract: 'text.generate' });
-  if (element<HTMLSelectElement>('route').value === 'cloud') {
-    const selected = element<HTMLSelectElement>('target').value, target = selected ? cloudTargets[Number(selected)] : undefined;
-    if (!target || target.state !== 'ready') throw new Error('请先选择已配置的 Cloud Connector 和可用模型。');
-    intent = createNimiCloudAIConfigCapabilityIntent({
-      capabilityContract: 'text.generate',
-      connectorRef: target.connectorRef,
-      target: target.target,
+  const form = event.currentTarget as HTMLFormElement;
+  const fields = new FormData(form);
+  void perform(button, async () => {
+    await api(`/api/${button.value}`, {
+      username: String(fields.get('username')),
+      password: String(fields.get('password')),
     });
-  }
-  const result = await active.aiConfig.overwrite({ expectedRevision: snapshot.revision,
-    capabilities: [...(snapshot.config?.capabilities ?? []).filter(item => item.capabilityContract !== 'text.generate'), intent] });
-  if (result.outcome === 'conflict') notice(new Error('配置已被其它管理入口修改。已读取最新状态，请检查后再保存。'));
-  await readConfig();
+    form.reset();
+    changes.postMessage('account-changed');
+  });
 });
+
+action('logout', async () => {
+  closeConnection();
+  changes.postMessage('account-changed');
+  await api('/api/logout');
+});
+action('unlink', async () => {
+  closeConnection();
+  changes.postMessage('account-changed');
+  await api('/api/unlink');
+});
+action('link', startNimiSignIn);
+action('disconnect', async () => { closeConnection(); });
+action('connect', connectRuntimeNow);
+
 async function generate(): Promise<void> {
-  const active = appConnection(), prompt = element<HTMLTextAreaElement>('prompt').value.trim();
+  const active = appConnection();
+  const prompt = element<HTMLTextAreaElement>('prompt').value.trim();
   if (!prompt) return;
-  element<HTMLButtonElement>('generate').disabled = true; text('output', ''); text('generation-state', '正在生成…');
+  element<HTMLButtonElement>('generate').disabled = true;
+  text('output', '');
+  text('generation-state', '正在生成…');
   let canceled = false;
   try {
-    const stream = await active.ai.text.streamTurn({ messages: [{ role: 'user', text: prompt }] });
-    if (!isCurrentConnection(active)) { await stream.cancel(); return; }
-    cancelGeneration = async () => { canceled = true; await stream.cancel(); }; show('cancel', true);
+    const stream = await active.ai.text.streamTurn({
+      messages: [{ role: 'user', text: prompt }],
+      selection: { slotId: 'write' },
+    });
+    if (!isCurrentConnection(active)) {
+      await stream.cancel();
+      return;
+    }
+    cancelGeneration = async () => {
+      canceled = true;
+      await stream.cancel();
+    };
+    show('cancel', true);
     for await (const event of stream) {
       if (!isCurrentConnection(active)) break;
       if (event.type === 'delta') element('output').append(document.createTextNode(event.text));
@@ -263,79 +450,103 @@ async function generate(): Promise<void> {
       if (canceled) text('generation-state', '已停止本次生成');
       cancelGeneration = undefined;
       show('cancel', false);
-      element<HTMLButtonElement>('generate').disabled = false;
+      updateWorkspaceControls();
     }
   }
 }
-element<HTMLFormElement>('compose').addEventListener('submit', event => {
-  event.preventDefault(); clearNotice();
+
+element<HTMLFormElement>('compose').addEventListener('submit', (event) => {
+  event.preventDefault();
+  clearNotice();
   void generate().catch(notice);
 });
+
 element<HTMLButtonElement>('cancel').addEventListener('click', () => {
-  const active = connection, cancel = cancelGeneration;
-  void cancel?.().catch(error => {
+  const active = connection;
+  const cancel = cancelGeneration;
+  void cancel?.().catch((error) => {
     if (isCurrentConnection(active) && cancelGeneration === cancel) notice(error);
   });
 });
 
-function updateTaskControls(): void {
-  const available = !!connection && !connection.closed && connection.role === 'app' && !!session?.active;
-  const annotation = snapshot?.effectiveSelections.find(item => item.capabilityContract === 'text.annotate');
-  const annotationLabel = annotation?.resource?.oneofKind === 'local' ? annotation.resource.local.label : '';
-  const disable = (id: string, unavailable: boolean) => { const button = element<HTMLButtonElement>(id); button.disabled = unavailable || !!performing.get(button)?.(); };
-  disable('prepare-job', !available);
-  disable('submit-job', !available || annotation?.state !== 'ready');
-  disable('read-job', !available || !element<HTMLInputElement>('job-reference').value.trim());
-  disable('cancel-job', !available || !lastJob || ['completed', 'failed', 'canceled', 'timeout'].includes(lastJob.status));
-  text('job-config', !available ? '先连接主 Runtime' : annotation?.state === 'ready' ? `本地文本标注可以执行${annotationLabel ? ' · 当前配置：' + annotationLabel : ''}。请使用与该配置匹配的语言。`
-    : `文本标注尚不可用${annotation?.reasons.length ? '：' + annotation.reasons.join('，') : '，请检查 App 配置和 PC 上的本地能力。'}`);
-}
 function displayJob(job: NimiLocalAppScenarioJob): void {
   lastJob = job;
-  const status = { submitted: '已提交', queued: '排队中', running: '执行中', completed: '已完成', failed: '失败', canceled: '已取消', timeout: '超时' };
-  text('job-state', `${status[job.status]} · ${job.jobId}${job.reasonCode ? ' · ' + job.reasonCode : ''}${job.stopOutcome === 'unconfirmed' ? ' · 取消尚未确认' : ''}`);
+  const status = {
+    submitted: '已提交',
+    queued: '排队中',
+    running: '执行中',
+    completed: '已完成',
+    failed: '失败',
+    canceled: '已取消',
+    timeout: '超时',
+  };
+  text(
+    'job-state',
+    `${status[job.status]} · ${job.jobId}${job.reasonCode ? ' · ' + job.reasonCode : ''}${job.stopOutcome === 'unconfirmed' ? ' · 取消尚未确认' : ''}`,
+  );
   text('job-result', job.textAnnotation ? JSON.stringify(job.textAnnotation, null, 2) : job.reasonDetail || '');
-  updateTaskControls();
+  updateWorkspaceControls();
 }
-element('job-reference').addEventListener('input', () => { lastJob = undefined; updateTaskControls(); });
-action('prepare-job', async () => {
-  const active = appConnection(), current = await active.aiConfig.get();
-  const intent = createNimiLocalAIConfigCapabilityIntent({ capabilityContract: 'text.annotate' });
-  const saved = await active.aiConfig.overwrite({ expectedRevision: current.revision,
-    capabilities: [...(current.config?.capabilities ?? []).filter(item => item.capabilityContract !== intent.capabilityContract), intent] });
-  if (!isCurrentConnection(active)) return;
-  if (saved.outcome === 'conflict') notice(new Error('配置已改变。请检查当前配置后再保存。'));
-  await readConfig();
-}, 'runtime');
+
+element('job-reference').addEventListener('input', () => {
+  lastJob = undefined;
+  updateWorkspaceControls();
+});
+
 action('submit-job', async () => {
   const active = appConnection();
-  const content = element<HTMLTextAreaElement>('job-text').value.trim(), language = element<HTMLInputElement>('job-language').value.trim();
+  const content = element<HTMLTextAreaElement>('job-text').value.trim();
+  const language = element<HTMLInputElement>('job-language').value.trim();
   if (!content || !language) throw new Error('请填写待标注文本和语言。');
   const clientSubmissionId = createNimiClientId('web-annotation');
-  element<HTMLInputElement>('job-reference').value = clientSubmissionId; lastJob = undefined; text('job-result', '');
-  text('job-state', '正在提交；若响应中断，请用此编号查询。'); updateTaskControls();
+  element<HTMLInputElement>('job-reference').value = clientSubmissionId;
+  lastJob = undefined;
+  text('job-result', '');
+  text('job-state', '正在提交；若响应中断，请用此编号查询。');
+  updateWorkspaceControls();
   try {
-    const result = await active.ai.scenarioJobs.submit({ type: 'text-annotate', language, texts: [content] }, { clientSubmissionId });
+    const result = await active.ai.scenarioJobs.submit(
+      { type: 'text-annotate', language, texts: [content] },
+      { clientSubmissionId, selection: { slotId: 'annotate' }, routePolicy: 'local-only' },
+    );
     if (isCurrentConnection(active)) displayJob(result.job);
   } catch (error) {
     if (isCurrentConnection(active)) text('job-state', '未取得任务结果。可按此提交编号查询；不会自动重新提交。');
     throw error;
   }
 }, 'runtime');
+
 action('read-job', async () => {
-  const active = appConnection(), reference = element<HTMLInputElement>('job-reference').value.trim();
+  const active = appConnection();
+  const reference = element<HTMLInputElement>('job-reference').value.trim();
   if (!reference) throw new Error('请填写提交编号。');
   const result = await active.ai.scenarioJobs.lookupSubmission(reference);
-  if (isCurrentConnection(active) && reference === element<HTMLInputElement>('job-reference').value.trim()) displayJob(result.job);
+  if (isCurrentConnection(active) && reference === element<HTMLInputElement>('job-reference').value.trim()) {
+    displayJob(result.job);
+  }
 }, 'runtime');
+
 action('cancel-job', async () => {
-  const active = appConnection(), job = lastJob;
+  const active = appConnection();
+  const job = lastJob;
   if (!job) return;
   const result = await active.ai.scenarioJobs.cancel(job.jobId, 'User requested cancellation in the reference website.');
   if (isCurrentConnection(active) && lastJob === job) displayJob(result.job);
 }, 'runtime');
-changes.onmessage = () => { closeConnection(); void refresh().catch(notice); };
+
+changes.onmessage = () => {
+  closeConnection();
+  void refresh().catch(notice);
+};
 window.addEventListener('pagehide', closeConnection);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh().catch(notice); });
-setInterval(() => { if (document.hidden) return; void refresh().catch(error => { closeConnection(); notice(error); }); }, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void refresh().catch(notice);
+});
+setInterval(() => {
+  if (document.hidden) return;
+  void refresh().catch((error) => {
+    closeConnection();
+    notice(error);
+  });
+}, 5000);
 void refresh().catch(notice);

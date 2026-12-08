@@ -22,10 +22,10 @@ When you launch your app with `pnpm dev`, it executes inside Desktop's supervise
 
 | File | Scenario | What It Shows |
 | :--- | :--- | :--- |
-| [`sdk/01-first-call.ts`](sdk/01-first-call.ts) | Basic Text Generation | Single-turn prompt-and-response using `client.ai.text.generateCandidate` |
+| [`sdk/01-first-call.ts`](sdk/01-first-call.ts) | Basic Text Generation | Single-turn prompt-and-response using `client.ai.scenario.execute` (`text-generate`) with optional `slotId` |
 | [`sdk/02-streaming.ts`](sdk/02-streaming.ts) | Streaming & Cancellation | Token-by-token streaming with `streamTurn`, plus graceful abort handling |
-| [`sdk/03-ai-config.ts`](sdk/03-ai-config.ts) | AI Capability Intents | Persisting app-specific model preferences without touching system defaults |
-| [`sdk/04-vercel-ai-sdk.ts`](sdk/04-vercel-ai-sdk.ts) | Vercel AI SDK Integration | Using `@nimiplatform/sdk-adapter-vercel-ai` to power standard Vercel AI models |
+| [`sdk/03-ai-config.ts`](sdk/03-ai-config.ts) | AI Slot Intents | Persisting per-slot (`slotId`) model preferences without touching system defaults |
+| [`sdk/04-vercel-ai-sdk.ts`](sdk/04-vercel-ai-sdk.ts) | Vercel AI SDK Integration | Using `createNimiLocalAppVercelLanguageModel` (`@nimiplatform/sdk-adapter-vercel-ai`) with `slotId` |
 | [`sdk/05-scenario-job.ts`](sdk/05-scenario-job.ts) | Async Scenario Jobs | Submitting background tasks (`text-annotate`), observing status, and polling results |
 | [`sdk/06-errors.ts`](sdk/06-errors.ts) | Structured Error Handling | Catching and inspecting typed errors using `isNimiError` and reason codes |
 | [`sdk/07-voice-create.ts`](sdk/07-voice-create.ts) | Voice Cloning & Persona | Creating a voice asset from a text description via async job submission |
@@ -36,7 +36,7 @@ When you launch your app with `pnpm dev`, it executes inside Desktop's supervise
 
 ## Remote Apps
 
-[`sdk/08-remote-runtime.ts`](sdk/08-remote-runtime.ts) is a typechecked one-shot recipe using an officially established Runtime-client session. The executable [Web reference](remote-runtime-web/README.md) has its own `check`, `test` and `build`; the [React Native peer adapter](remote-runtime-mobile/README.md) stays in its independent dependency workspace. The maintained Android product entry is [Zhiyu with Kit Capacitor](../apps/zhiyu/README.md#android-普通开发与本地联调). These checks do not establish source admission or real AI acceptance.
+[`sdk/08-remote-runtime.ts`](sdk/08-remote-runtime.ts) is a typechecked one-shot recipe using an officially established Runtime-client session. The executable [Web reference](remote-runtime-web/README.md) uses `@nimiplatform/app-shell` (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id="...">`) alongside its own SQLite website-account-binding server, and has its own `check`, `test` and `build`; the [React Native peer adapter](remote-runtime-mobile/README.md) stays in its independent dependency workspace. The maintained Android product entry is [Zhiyu with `@nimiplatform/app-shell/mobile`](../apps/zhiyu/README.md#android-普通开发与本地联调). These checks do not establish source admission or real AI acceptance.
 
 ## Local Media Example
 
@@ -50,7 +50,6 @@ To scaffold a complete standalone application containing these primitives and UI
 pnpm dlx --package @nimiplatform/app-tools nimi-app create \
   --dir my-nimi-app \
   --profile standalone \
-  --features studio-create \
   --app-id com.example.myapp \
   --title "My Nimi App"
 ```

@@ -1,10 +1,11 @@
 /**
- * Save a Local `text.generate` intent for this App.
+ * Save a Local `text.generate` intent for a named AI slot in this App.
  *
- * AIConfig is one complete value per App: an overwrite replaces every
- * capability, so keep the ones the App already has. The intent names no model,
- * connector or machine selection; Runtime captures the machine-selected Loadout at
- * submission. A revision conflict means another writer saved first.
+ * AIConfig is keyed per `(app, slotId)` (defaulting to `"main"`): an overwrite
+ * replaces every capability in that slot, so keep the ones the slot already has.
+ * The intent names no model, connector or machine selection; Runtime captures
+ * the machine-selected Loadout at submission. A revision conflict means another
+ * writer saved first.
  */
 
 import type {
@@ -13,8 +14,11 @@ import type {
   NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk';
 
-export async function useLocalTextGeneration(client: NimiLocalAppClient): Promise<NimiAIConfigOverwriteResult> {
-  const current = await client.aiConfig.get();
+export async function useLocalTextGeneration(
+  client: NimiLocalAppClient,
+  slotId = 'main',
+): Promise<NimiAIConfigOverwriteResult> {
+  const current = await client.aiConfig.get({ slotId });
   const textGeneration: NimiPortableAppAIConfigIntent = {
     capabilityContract: 'text.generate',
     requiredFeatures: [],
@@ -23,6 +27,7 @@ export async function useLocalTextGeneration(client: NimiLocalAppClient): Promis
   const otherCapabilities = (current.config?.capabilities ?? [])
     .filter((capability) => capability.capabilityContract !== textGeneration.capabilityContract);
   const result = await client.aiConfig.overwrite({
+    slotId,
     expectedRevision: current.revision,
     capabilities: [...otherCapabilities, textGeneration],
   });

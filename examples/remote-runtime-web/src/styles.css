@@ -31,7 +31,13 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 0.9375rem; }
 [hidden] { display: none !important; }
-header { min-height: 76px; display: flex; align-items: center; gap: 24px; padding: 20px clamp(20px, 4vw, 64px); border-bottom: 1px solid var(--border); background: var(--surface); }
+header { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px clamp(20px, 4vw, 64px); border-bottom: 1px solid var(--border); background: var(--surface); }
+.brand-group { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+.header-shell { display: flex; align-items: center; gap: 12px; }
+.slot-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.slot-toolbar > label { margin-top: 0; }
+.slot-toolbar--compact { margin-top: 12px; }
+.slot-toolbar--compact > p { margin-top: 0; flex: 1 1 260px; }
 header span { color: var(--muted); font-size: 0.8125rem; }
 a { color: var(--accent); text-underline-offset: 4px; }
 .brand { font-size: 1.3125rem; font-weight: 650; text-decoration: none; color: inherit; }
