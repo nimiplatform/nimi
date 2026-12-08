@@ -1,3341 +1,717 @@
 import assert from 'node:assert/strict';
-import { stripTypeScriptTypes } from 'node:module';
-import vm from 'node:vm';
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import ts from 'typescript';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-
-import { APP_ACCESS_DOMAINS, resolveAppAccessDeclaration } from '../lib/app-access-declaration.mjs';
+import YAML from 'yaml';
+import { APP_ACCESS_DOMAINS, TIER1_APP_ACCESS_DOMAINS } from '../lib/app-access-declaration.mjs';
+import { runAppAstChecks } from '../lib/app-ast-checks.mjs';
+import { initApp, validateAppProject } from '../lib/app-doctor-update.mjs';
 import {
-  assertIdentityNeutralProductSource,
-  buildAppScaffoldCandidateCreatePlan,
-  buildAppScaffoldCandidateSnapshot,
-  buildAppScaffoldSnapshot,
-  buildAppScaffoldSnapshotFromIntent,
-  createAppScaffold,
-  createAppScaffoldCandidate,
-  hashScaffoldContent,
-  renderInitialAppLicense,
-  resolveAppScaffoldCreateInput,
-  SCAFFOLD_APP_OWNED_HANDOVER_PATHS,
-  SCAFFOLD_INTENT_PATH,
-  SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH,
-  SCAFFOLD_INTENT_VERSION,
+  DEFAULT_BUILD_OUTPUT_DIR,
+  MANIFEST_SCHEMA_VERSION,
+  assertNoForbiddenIntroductionFiles,
+  parseAppManifestV2,
+  resolveBuildTargetsFromManifest,
+  resolveTestCommandFromManifest,
+} from '../lib/app-manifest-v2.mjs';
+import { resolveWindowsResourceVersion } from '../lib/app-scaffold-profiles.mjs';
+import {
+  APP_AUTHOR_DECLARATION_FIELDS,
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_LOCK_VERSION,
+  SCAFFOLD_RETIRED_INTENT_PATH,
+  SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH,
   SCAFFOLD_VERSION,
-  SUPPORTED_APP_SCAFFOLD_PROFILES,
+  hashScaffoldManagedContent,
+  renderInitialAppLicense,
   validateScaffoldFileOwnership,
 } from '../lib/app-scaffold.mjs';
-import {
-  APP_SCAFFOLD_MODULE_REGISTRY,
-  APP_SCAFFOLD_FEATURE_IDS,
-  APP_SCAFFOLD_REFERENCE_APP_FEATURE_IDS,
-  resolveAppScaffoldCandidateFeatures,
-  resolveAppScaffoldFeatures,
-  resolveAppScaffoldIntentFeatures,
-  validateAppScaffoldModuleRegistry,
-} from '../lib/app-scaffold-capabilities.mjs';
-import { resolveWindowsResourceVersion } from '../lib/app-scaffold-profiles.mjs';
-import { initApp } from '../lib/app-doctor-update.mjs';
-import { resolveAppCreatePlan, resolveCandidateAppCreatePlan } from '../lib/index.mjs';
-import { resolveAppSource } from '../scripts/sync-app-source.mjs';
+import { appScaffoldVersions, createApp, resolveAppCreateInput } from '../lib/index.mjs';
 
-const testDir = path.dirname(fileURLToPath(import.meta.url));
-const nimiAppBinPath = path.join(testDir, '..', 'bin', 'nimi-app.mjs');
+const CLI_PATH = path.resolve(import.meta.dirname, '../bin/nimi-app.mjs');
 
-const versions = {
-  sdkVersion: '0.0.0-sdk',
-  appToolsVersion: '0.0.0-app-tools',
-  nimicodingVersion: '0.0.0-nimicoding',
-  kitVersion: '^0.21.0',
-  reactVersion: '19.0.0',
-  reactDomVersion: '19.0.0',
-  i18nextVersion: '25.0.0',
-  lucideReactVersion: '0.577.0',
-  nodeTypesVersion: '24.0.0',
-  reactTypesVersion: '19.0.0',
-  reactDomTypesVersion: '19.0.0',
-  viteVersion: '7.0.0',
-  viteReactPluginVersion: '5.0.0',
-  tailwindcssVersion: '4.0.0',
-  tailwindcssViteVersion: '4.0.0',
-  electronPackagerVersion: '20.0.0-packager',
-  electronVersion: '42.0.0-electron',
-  esbuildVersion: '0.28.0-esbuild',
-  typescriptVersion: '5.0.0',
-  yamlVersion: '2.0.0-yaml',
-  pngjsVersion: '^7.0.0',
-  packageManager: 'pnpm@10.32.1',
-};
+function makeTempDir(prefix = 'nimi-app-scaffold-') {
+  return mkdtempSync(path.join(tmpdir(), prefix));
+}
 
-const LAB_SOURCE_IDENTITY_LITERALS = [
-  'nimi.lab',
-  '@nimiplatform/lab',
-  'ai.nimi.apps.nimi.lab',
-  'nimiapp-lab-shell',
-];
-
-test('generated renderer configuration accepts CSS imports and Vite environment types', () => {
-  const currentVersions = JSON.parse(readFileSync(path.join(testDir, '..', 'package.json'), 'utf8')).nimiScaffoldVersions;
-  const snapshot = buildAppScaffoldSnapshot({
-    profile: 'standalone', versions: currentVersions, appId: 'test.renderer-types',
-    appTitle: 'Renderer Types Test', packageName: 'test-renderer-types', features: [],
-  });
-  const config = JSON.parse(snapshot.filesByPath.get('tsconfig.json').content);
-  const options = {
-    ...ts.convertCompilerOptionsFromJson(config.compilerOptions, testDir).options,
-    noUncheckedSideEffectImports: true,
-  };
-  const entry = path.join(testDir, '__generated-renderer-types.ts');
-  const source = 'import "./styles.css"; export const isProduction = import.meta.env.PROD;';
-  const host = ts.createCompilerHost(options);
-  const getSourceFile = host.getSourceFile;
-  host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) => (
-    path.normalize(file) === entry
-      ? ts.createSourceFile(file, source, languageVersion, true)
-      : getSourceFile(file, languageVersion, onError, shouldCreateNewSourceFile)
-  );
-  const program = ts.createProgram([entry], options, host);
-  assert.deepEqual(ts.getPreEmitDiagnostics(program).map((diagnostic) => (
-    ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
-  )), []);
-});
-
-test('generated AI Studio initializer typechecks against the installed i18next API', () => {
-  const currentVersions = JSON.parse(readFileSync(path.join(testDir, '..', 'package.json'), 'utf8')).nimiScaffoldVersions;
-  const snapshot = buildAppScaffoldSnapshot({
-    profile: 'standalone', versions: currentVersions, appId: 'test.i18n', appTitle: 'I18n Test',
-    packageName: 'test-i18n', features: ['studio-create'],
-  });
-  const entry = path.join(testDir, '__generated-i18n.ts');
-  const registry = path.join(testDir, 'capability-registry.ts');
-  const virtualFiles = new Map([
-    [entry, snapshot.filesByPath.get('src/scaffold/generated/i18n.ts').content],
-    // Message values do not affect the initializer's external API types.
-    [registry, 'export const generatedAIStudioMessageBundles = { en: { ready: "Ready" }, zh: { ready: "就绪" } };'],
-  ]);
-  const options = {
-    noEmit: true, strict: true, skipLibCheck: true,
-    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-  };
-  const host = ts.createCompilerHost(options);
-  const fileExists = host.fileExists;
-  const readFile = host.readFile;
-  const getSourceFile = host.getSourceFile;
-  host.fileExists = (file) => virtualFiles.has(path.normalize(file)) || fileExists(file);
-  host.readFile = (file) => virtualFiles.get(path.normalize(file)) ?? readFile(file);
-  host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) => (
-    virtualFiles.has(path.normalize(file))
-      ? ts.createSourceFile(file, host.readFile(file), languageVersion, true)
-      : getSourceFile(file, languageVersion, onError, shouldCreateNewSourceFile)
-  );
-  const program = ts.createProgram([entry], options, host);
-  assert.deepEqual(ts.getPreEmitDiagnostics(program).map((diagnostic) => (
-    ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
-  )), []);
-});
-const RETIRED_REFERENCE_PROFILE = `${'tes'}${'ter'}-${'reference'}`;
-
-function createFileTree(baseDir, files) {
-  for (const file of files) {
-    const targetPath = path.join(baseDir, file.path);
-    mkdirSync(path.dirname(targetPath), { recursive: true });
-    writeFileSync(targetPath, file.content);
+function collectRelativeFiles(rootDir, currentDir = rootDir) {
+  const out = [];
+  for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+    const full = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectRelativeFiles(rootDir, full));
+    } else if (entry.isFile()) {
+      out.push(path.relative(rootDir, full).split(path.sep).join('/'));
+    }
   }
+  return out.sort();
 }
 
-function fakeNimicodingRunners() {
+function stubRunners() {
+  const calls = [];
   return {
-    runNimicodingSync(targetDir, mode) {
-      mkdirSync(path.join(targetDir, '.nimi', 'methodology'), { recursive: true });
-      writeFileSync(path.join(targetDir, '.nimi', 'methodology', 'authority-authoring.yaml'), 'source: fake-nimicoding-sync\n');
-      return {
-        ok: true,
-        mode,
-        summary: {
-          total: 1,
-          created: mode === 'apply' ? 1 : 0,
-        },
-      };
+    calls,
+    runNimicodingSync(_targetDir, mode) {
+      calls.push(mode);
+      return { ok: true, summary: { mode, managed: 0 } };
     },
   };
 }
 
-function scaffold(profile, options = {}) {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-test-'));
-  const target = path.join(tempRoot, 'app');
-  createAppScaffold({
-    cwd: tempRoot,
-    options: {
-      dir: target,
-      profile,
-      carrier: options.carrier,
-      appId: options.appId || 'acme.widget',
-      title: options.title || 'Acme Widget',
-      packageName: options.packageName || 'acme-widget',
-      features: options.features,
-    },
-    versions,
-    createFileTree,
-    ensureDirEmptyOrMissing: () => {},
-    mkdirSync,
-  });
-  initApp(tempRoot, { dir: target }, versions, fakeNimicodingRunners());
+function minimalV2Manifest(overrides = {}) {
   return {
-    tempRoot,
-    target,
-    read(relativePath) {
-      return readFileSync(path.join(target, relativePath), 'utf8');
-    },
-    readBytes(relativePath) {
-      return readFileSync(path.join(target, relativePath));
-    },
-    lock() {
-      return JSON.parse(this.read('.nimi/app-scaffold/lock.json'));
-    },
-    cleanup() {
-      rmSync(tempRoot, { recursive: true, force: true });
-    },
-  };
-}
-
-function candidateSnapshot(features, carrier = 'native') {
-  return buildAppScaffoldCandidateSnapshot({
+    schema_version: 2,
+    app_id: 'acme.demo',
     profile: 'standalone',
-    carrier,
-    versions,
-    appId: 'candidate.target',
-    appTitle: 'Candidate Target',
-    packageName: 'candidate-target',
-    features,
-  });
-}
-
-function assertGeneratedPathMissing(generated, relativePath) {
-  assert.equal(existsSync(path.join(generated.target, relativePath)), false, `${relativePath} must not be generated`);
-}
-
-function assertGeneratedPathExists(generated, relativePath) {
-  assert.equal(existsSync(path.join(generated.target, relativePath)), true, `${relativePath} must be generated`);
-}
-
-function fakePnpmEnv(tempRoot) {
-  const binDir = path.join(tempRoot, 'fake-bin');
-  mkdirSync(binDir, { recursive: true });
-  const fakePnpm = path.join(binDir, 'pnpm');
-  writeFileSync(
-    fakePnpm,
-    [
-      '#!/bin/sh',
-      'if [ "$1" = "--silent" ]; then shift; fi',
-      'if [ "$1" = "exec" ] && [ "$2" = "nimicoding" ] && [ "$3" = "sync" ]; then',
-      '  mkdir -p .nimi/methodology',
-      '  printf "source: fake-nimicoding-sync\\n" > .nimi/methodology/authority-authoring.yaml',
-      '  printf "{\\"ok\\":true,\\"summary\\":{\\"total\\":1,\\"created\\":1}}\\n"',
-      '  exit 0',
-      'fi',
-      'printf "unexpected fake pnpm command: %s\\n" "$*" >&2',
-      'exit 1',
-      '',
-    ].join('\n'),
-  );
-  chmodSync(fakePnpm, 0o755);
-  writeFileSync(
-    path.join(binDir, 'pnpm.cmd'),
-    [
-      '@ECHO off',
-      'IF "%~1"=="--silent" SHIFT',
-      'IF "%~1"=="exec" IF "%~2"=="nimicoding" IF "%~3"=="sync" (',
-      '  MKDIR .nimi\\methodology 2>NUL',
-      '  > .nimi\\methodology\\authority-authoring.yaml ECHO source: fake-nimicoding-sync',
-      '  ECHO {"ok":true,"summary":{"total":1,"created":1}}',
-      '  EXIT /B 0',
-      ')',
-      'ECHO unexpected fake pnpm command: %* 1>&2',
-      'EXIT /B 1',
-      '',
-    ].join('\r\n'),
-  );
-  const fakeCorepack = path.join(binDir, 'corepack');
-  writeFileSync(
-    fakeCorepack,
-    [
-      '#!/bin/sh',
-      'if [ "$1" = "pnpm" ]; then',
-      '  shift',
-      '  exec pnpm "$@"',
-      'fi',
-      'printf "unexpected fake corepack command: %s\\n" "$*" >&2',
-      'exit 1',
-      '',
-    ].join('\n'),
-  );
-  chmodSync(fakeCorepack, 0o755);
-  writeFileSync(
-    path.join(binDir, 'corepack.cmd'),
-    [
-      '@ECHO off',
-      'IF "%~1"=="pnpm" (',
-      `  CALL "${path.join(binDir, 'pnpm.cmd')}" %2 %3 %4 %5 %6 %7 %8 %9`,
-      '  EXIT /B %ERRORLEVEL%',
-      ')',
-      'ECHO unexpected fake corepack command: %* 1>&2',
-      'EXIT /B 1',
-      '',
-    ].join('\r\n'),
-  );
-  return {
-    ...process.env,
-    PATH: `${binDir}${path.delimiter}${process.env.PATH || ''}`,
+    manifest_role: 'submitted-input',
+    carriers: ['managed-web'],
+    locales: {
+      en: {
+        display_name: 'Acme Demo',
+        summary: 'A clean Nimi App v2.',
+      },
+    },
+    app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    ...overrides,
   };
 }
 
-function cliScaffold(profile, extraArgs = [], tempRootParent = os.tmpdir()) {
-  const tempRoot = mkdtempSync(path.join(tempRootParent, 'nimi-app-scaffold-cli-'));
-  const target = path.join(tempRoot, 'app');
-  const env = fakePnpmEnv(tempRoot);
-  const result = runNimiApp(['create', '--dir', target, '--profile', profile, ...extraArgs], tempRoot, { env });
-  assert.equal(result.status, 0, result.stderr);
-  writeInstalledLock(target);
-  const init = runNimiApp(['init', '--dir', target], tempRoot, { env });
-  assert.equal(init.status, 0, init.stderr);
-  return {
-    tempRoot,
-    target,
-    env,
-    read(relativePath) {
-      return readFileSync(path.join(target, relativePath), 'utf8');
-    },
-    cleanup() {
-      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
-    },
-  };
-}
+test('createApp defaults to managed-web with a lean <10-file @nimiplatform/app-shell starter', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const versions = appScaffoldVersions();
+    const targetDir = path.join(tempRoot, 'demo-app');
+    const result = createApp(tempRoot, {
+      dir: targetDir,
+      appId: 'acme.demo-app',
+      name: 'Acme Demo <App>',
+      author: 'Acme Studio',
+      silent: true,
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.carriers, ['managed-web']);
 
-function writeInstalledLock(target) {
-  const codingPackage = path.join(target, 'node_modules/@nimiplatform/nimi-coding');
-  mkdirSync(path.join(codingPackage, 'bin'), { recursive: true });
-  const packageJson = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8'));
-  writeFileSync(path.join(codingPackage, 'package.json'), JSON.stringify({ name: '@nimiplatform/nimi-coding', version: packageJson.devDependencies['@nimiplatform/nimi-coding'], bin: { nimicoding: 'bin/nimicoding.mjs' } }));
-  writeFileSync(path.join(codingPackage, 'bin/nimicoding.mjs'), [
-    'import { mkdirSync, writeFileSync } from "node:fs";',
-    'if (process.argv.slice(2).join(" ") === "sync --apply --json") { mkdirSync(".nimi/methodology", { recursive: true }); writeFileSync(".nimi/methodology/authority-authoring.yaml", "source: fake-nimicoding-sync\\n"); }',
-    'process.stdout.write(JSON.stringify({ ok: true, summary: { total: 1, created: 1 } }) + "\\n");',
-  ].join('\n'));
-  const importer = {};
-  for (const sectionName of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
-    const entries = Object.entries(packageJson[sectionName] || {});
-    if (entries.length === 0) continue;
-    importer[sectionName] = Object.fromEntries(entries.map(([name, specifier]) => [name, { specifier, version: specifier.replace(/^[~^]/u, '') }]));
+    const files = collectRelativeFiles(targetDir);
+    assert.ok(files.length < 10, `expected <10 starter files, got ${files.length}: ${files.join(', ')}`);
+    assert.deepEqual(files, [
+      '.gitignore',
+      'LICENSE',
+      'NIMI_APP.md',
+      'index.html',
+      'nimi.app.yaml',
+      'package.json',
+      'src/main.ts',
+      'tsconfig.json',
+      'vite.config.ts',
+    ]);
+
+    // Total starter source LOC stays compact (~<= 250 LOC across html/ts/vite/yaml/md)
+    const starterLoc = ['index.html', 'src/main.ts', 'vite.config.ts', 'nimi.app.yaml', 'NIMI_APP.md']
+      .reduce((sum, rel) => sum + readFileSync(path.join(targetDir, rel), 'utf8').split(/\r?\n/u).length, 0);
+    assert.ok(starterLoc <= 250, `expected starter <=250 LOC, got ${starterLoc}`);
+
+    // Zero retired legacy scaffold state files created
+    for (const retired of [
+      SCAFFOLD_RETIRED_INTENT_PATH,
+      '.nimi/config/app-identity.yaml',
+      '.nimi/config/build-profile.yaml',
+      '.nimi/admission/submission.yaml',
+      '.nimi/contracts/scaffold-boundary.yaml',
+    ]) {
+      assert.equal(existsSync(path.join(targetDir, retired)), false, `retired file should not exist: ${retired}`);
+    }
+
+    const indexHtml = readFileSync(path.join(targetDir, 'index.html'), 'utf8');
+    assert.match(indexHtml, /<title>Acme Demo &lt;App&gt;<\/title>/u);
+    assert.match(indexHtml, /<nimi-shell><\/nimi-shell>/u);
+    assert.match(indexHtml, /<nimi-status-pill><\/nimi-status-pill>/u);
+    assert.match(indexHtml, /<nimi-model-pill slot-id="main"><\/nimi-model-pill>/u);
+
+    const mainTs = readFileSync(path.join(targetDir, 'src/main.ts'), 'utf8');
+    assert.match(mainTs, /from '@nimiplatform\/app-shell'/u);
+    assert.match(mainTs, /\bwaitForNimiShell\s*\(/u);
+    assert.match(mainTs, /item\.type === 'delta'/u);
+    assert.doesNotMatch(mainTs, /@nimiplatform\/app-shell\/runtime/u);
+    assert.doesNotMatch(mainTs, /@nimiplatform\/kit/u);
+
+    const viteConfig = readFileSync(path.join(targetDir, 'vite.config.ts'), 'utf8');
+    assert.match(viteConfig, /from '@nimiplatform\/app-tools\/vite'/u);
+    assert.match(viteConfig, /\bnimiAppVitePlugin\s*\(/u);
+
+    const pkg = JSON.parse(readFileSync(path.join(targetDir, 'package.json'), 'utf8'));
+    assert.equal(pkg.private, true);
+    assert.equal(pkg.version, '0.1.0');
+    assert.equal(pkg.author, 'Acme Studio');
+    assert.equal(pkg.packageManager, versions.packageManager);
+    assert.equal(pkg.dependencies['@nimiplatform/sdk'], versions.sdkVersion);
+    assert.equal(pkg.dependencies['@nimiplatform/app-shell'], versions.appShellVersion);
+    assert.equal(pkg.dependencies['@nimiplatform/kit'], undefined);
+    assert.equal(pkg.devDependencies['@nimiplatform/app-tools'], versions.appToolsVersion);
+    assert.equal(pkg.devDependencies['@nimiplatform/nimi-coding'], versions.nimicodingVersion);
+    assert.equal(pkg.devDependencies.electron, undefined);
+    assert.equal(pkg.scripts.pack, 'nimi-app pack');
+
+    const rawManifest = YAML.parse(readFileSync(path.join(targetDir, 'nimi.app.yaml'), 'utf8'));
+    assert.equal(rawManifest.schema_version, MANIFEST_SCHEMA_VERSION);
+    assert.deepEqual(rawManifest.carriers, ['managed-web']);
+    assert.equal(rawManifest.locales.en.display_name, 'Acme Demo <App>');
+    assert.equal(rawManifest.surface_tone, 'auto');
+    assert.equal(rawManifest.build.output_dir, DEFAULT_BUILD_OUTPUT_DIR);
+    assert.equal(rawManifest.desktop.window.title_bar_style, 'hidden');
+    assert.equal(rawManifest.ai_slots[0].slot_id, 'main');
+    assert.equal(rawManifest.platform, undefined);
+    assert.equal(rawManifest.version, undefined);
+    assert.equal(rawManifest.display_name, undefined);
+    assert.equal(rawManifest.summary, undefined);
+    assert.equal(rawManifest.storage, undefined);
+    assert.equal(rawManifest.ai_config_ui, undefined);
+
+    const license = readFileSync(path.join(targetDir, 'LICENSE'), 'utf8');
+    assert.match(license, /Copyright \(c\) \d{4} Acme Studio/u);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
   }
-  writeFileSync(path.join(target, 'pnpm-lock.yaml'), stringifyYaml({
-    lockfileVersion: '9.0',
-    importers: { '.': importer },
+});
+
+test('createApp supports web, native, and multi-carrier combinations cleanly', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const versions = appScaffoldVersions();
+
+    // 1. web-only carrier (<10 files, no Electron, no pack script, has build:release)
+    const webDir = path.join(tempRoot, 'web-app');
+    createApp(tempRoot, { dir: webDir, appId: 'acme.web', name: 'Acme Web', carrier: 'web', silent: true });
+    assert.ok(collectRelativeFiles(webDir).length < 10);
+    const webManifest = YAML.parse(readFileSync(path.join(webDir, 'nimi.app.yaml'), 'utf8'));
+    assert.deepEqual(webManifest.carriers, ['web']);
+    assert.ok(webManifest.local_development?.web);
+    assert.equal(webManifest.local_development?.electron, undefined);
+    assert.equal(webManifest.desktop, undefined);
+    const webPkg = JSON.parse(readFileSync(path.join(webDir, 'package.json'), 'utf8'));
+    assert.equal(webPkg.scripts.dev, 'nimi-app dev --platform web');
+    assert.equal(webPkg.scripts.pack, undefined);
+    assert.ok(webPkg.scripts['build:release']);
+
+    // 2. native carrier (includes @nimiplatform/kit, Electron host, @nimiplatform/app-shell/runtime import)
+    const nativeDir = path.join(tempRoot, 'native-app');
+    createApp(tempRoot, { dir: nativeDir, appId: 'acme.native', name: 'Acme Native', carrier: 'native', silent: true });
+    const nativePkg = JSON.parse(readFileSync(path.join(nativeDir, 'package.json'), 'utf8'));
+    assert.equal(nativePkg.dependencies['@nimiplatform/kit'], versions.kitVersion);
+    assert.equal(nativePkg.devDependencies.electron, versions.electronVersion);
+    assert.ok(existsSync(path.join(nativeDir, 'src-electron/main.ts')));
+    assert.ok(existsSync(path.join(nativeDir, 'src-electron/preload.cts')));
+    assert.ok(existsSync(path.join(nativeDir, 'scripts/package-electron-production.mjs')));
+    const nativeMain = readFileSync(path.join(nativeDir, 'src/main.ts'), 'utf8');
+    assert.match(nativeMain, /^import '@nimiplatform\/app-shell\/runtime';/u);
+    const nativeManifest = YAML.parse(readFileSync(path.join(nativeDir, 'nimi.app.yaml'), 'utf8'));
+    assert.deepEqual(nativeManifest.carriers, ['native']);
+    assert.equal(nativeManifest.build.build_command, 'pnpm run build:electron:production');
+    assert.equal(nativeManifest.desktop, undefined);
+
+    // 3. multi-carrier managed-web,web
+    const hybridDir = path.join(tempRoot, 'hybrid-app');
+    createApp(tempRoot, { dir: hybridDir, appId: 'acme.hybrid', name: 'Acme Hybrid', carrier: 'managed-web,web', silent: true });
+    const hybridManifest = YAML.parse(readFileSync(path.join(hybridDir, 'nimi.app.yaml'), 'utf8'));
+    assert.deepEqual(hybridManifest.carriers, ['managed-web', 'web']);
+    assert.ok(hybridManifest.local_development?.electron);
+    assert.ok(hybridManifest.local_development?.web);
+    const hybridPkg = JSON.parse(readFileSync(path.join(hybridDir, 'package.json'), 'utf8'));
+    assert.equal(hybridPkg.scripts.pack, 'nimi-app pack');
+    assert.ok(hybridPkg.scripts['build:release']);
+    assert.equal(hybridPkg.dependencies['@nimiplatform/kit'], undefined);
+
+    // 4. hybrid native,web: clean carrier separation (src/main.ts vs src/main.desktop.ts) and explicit build.targets
+    const nativeWebDir = path.join(tempRoot, 'native-web-app');
+    createApp(tempRoot, { dir: nativeWebDir, appId: 'acme.native-web', name: 'Acme Native Web', carrier: 'native,web', silent: true });
+    const nativeWebMain = readFileSync(path.join(nativeWebDir, 'src/main.ts'), 'utf8');
+    assert.match(nativeWebMain, /from '@nimiplatform\/app-shell'/u);
+    assert.doesNotMatch(nativeWebMain, /@nimiplatform\/app-shell\/runtime/u, 'shared src/main.ts must NOT import /runtime on native,web');
+    const nativeWebDesktopMain = readFileSync(path.join(nativeWebDir, 'src/main.desktop.ts'), 'utf8');
+    assert.match(nativeWebDesktopMain, /^import '@nimiplatform\/app-shell\/runtime';/u);
+    assert.match(nativeWebDesktopMain, /import '\.\/main';/u);
+    const nativeWebVite = readFileSync(path.join(nativeWebDir, 'vite.config.ts'), 'utf8');
+    assert.match(nativeWebVite, /\/src\/main\.desktop\.ts/u);
+    assert.match(nativeWebVite, /outDir: isWebRelease \? 'dist-web' : 'dist\/renderer'/u);
+    const nativeWebPkg = JSON.parse(readFileSync(path.join(nativeWebDir, 'package.json'), 'utf8'));
+    assert.match(nativeWebPkg.scripts['dev:renderer'], /--mode desktop/u);
+    assert.equal(nativeWebPkg.scripts['build:desktop'], 'tsc --noEmit && vite build --mode desktop-release');
+    assert.match(nativeWebPkg.scripts['build:electron:production'], /pnpm run build:desktop/u);
+    assert.equal(nativeWebPkg.scripts['build:web:release'], 'tsc --noEmit && vite build --mode web-release');
+    const nativeWebManifestRaw = YAML.parse(readFileSync(path.join(nativeWebDir, 'nimi.app.yaml'), 'utf8'));
+    assert.deepEqual(nativeWebManifestRaw.carriers, ['native', 'web']);
+    assert.equal(nativeWebManifestRaw.build.build_command, undefined);
+    assert.equal(nativeWebManifestRaw.build.targets['windows-x86_64'].build_command, 'pnpm run build:electron:production');
+    assert.equal(nativeWebManifestRaw.build.targets['macos-aarch64'].build_command, 'pnpm run build:electron:production');
+    assert.equal(nativeWebManifestRaw.build.targets.web.build_command, 'pnpm run build:web:release');
+    assert.equal(nativeWebManifestRaw.build.targets.web.payload_path, 'dist-web');
+    const nativeWebParsed = parseAppManifestV2(readFileSync(path.join(nativeWebDir, 'nimi.app.yaml'), 'utf8'));
+    const nativeWebResolvedTargets = resolveBuildTargetsFromManifest(nativeWebParsed, nativeWebPkg);
+    assert.equal(nativeWebResolvedTargets['windows-x86_64'].build_command, 'pnpm run build:electron:production');
+    assert.equal(nativeWebResolvedTargets['macos-aarch64'].build_command, 'pnpm run build:electron:production');
+    assert.equal(nativeWebResolvedTargets.web.build_command, 'pnpm run build:web:release');
+    assert.equal(nativeWebResolvedTargets.web.payload_path, 'dist-web');
+    const nativeWebAst = runAppAstChecks(nativeWebDir, nativeWebParsed);
+    assert.equal(nativeWebAst.ok, true, `unexpected AST errors on native,web scaffold: ${nativeWebAst.errors.join('; ')}`);
+    const nativeWebInit = initApp(tempRoot, { dir: nativeWebDir }, versions, stubRunners());
+    assert.equal(nativeWebInit.ok, true);
+    const nativeWebChecked = validateAppProject(tempRoot, { dir: nativeWebDir, silent: true }, versions, stubRunners());
+    assert.equal(nativeWebChecked.ok, true);
+
+    // 5. hybrid native,managed-web: clean carrier separation and explicit build.targets
+    const nativeManagedDir = path.join(tempRoot, 'native-managed-app');
+    createApp(tempRoot, { dir: nativeManagedDir, appId: 'acme.native-managed', name: 'Acme Native Managed', carrier: 'native,managed-web', silent: true });
+    assert.doesNotMatch(readFileSync(path.join(nativeManagedDir, 'src/main.ts'), 'utf8'), /@nimiplatform\/app-shell\/runtime/u);
+    assert.match(readFileSync(path.join(nativeManagedDir, 'src/main.desktop.ts'), 'utf8'), /^import '@nimiplatform\/app-shell\/runtime';/u);
+    const nativeManagedParsed = parseAppManifestV2(readFileSync(path.join(nativeManagedDir, 'nimi.app.yaml'), 'utf8'));
+    const nativeManagedTargets = resolveBuildTargetsFromManifest(
+      nativeManagedParsed,
+      JSON.parse(readFileSync(path.join(nativeManagedDir, 'package.json'), 'utf8')),
+    );
+    assert.equal(nativeManagedTargets['desktop-universal'].build_command, 'pnpm run build');
+    assert.equal(nativeManagedTargets['windows-x86_64'].build_command, 'pnpm run build:electron:production');
+    assert.equal(nativeManagedTargets['macos-aarch64'].build_command, 'pnpm run build:electron:production');
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('createApp rejects retired --platform and --features flags and duplicate/unknown carriers', () => {
+  const tempRoot = makeTempDir();
+  try {
+    assert.throws(
+      () => resolveAppCreateInput(tempRoot, { appId: 'acme.old', platform: 'desktop' }),
+      /--platform is retired on create; use --carrier/u,
+    );
+    assert.throws(
+      () => resolveAppCreateInput(tempRoot, { appId: 'acme.old', features: 'conversation' }),
+      /--features is retired in nimi\.app\.yaml v2; declare ai_slots/u,
+    );
+    assert.throws(
+      () => resolveAppCreateInput(tempRoot, { appId: 'acme.dup', carrier: 'web,web' }),
+      /Duplicate App carrier: web/u,
+    );
+    assert.throws(
+      () => resolveAppCreateInput(tempRoot, { appId: 'acme.bad', carrier: 'electron' }),
+      /Unsupported App carrier: electron/u,
+    );
+
+    const help = execFileSync(process.execPath, [CLI_PATH, '--help'], { encoding: 'utf8' });
+    assert.match(help, /--carrier/u);
+    assert.doesNotMatch(help, /--features/u);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('parseAppManifestV2 enforces schema_version 2, retired fields, ai_slots, remote_access, and optional native build fields', () => {
+  // Reject schema_version 1
+  assert.throws(() => parseAppManifestV2(minimalV2Manifest({ schema_version: 1 })), /requires schema_version: 2/u);
+
+  // Reject every retired top-level field explicitly
+  for (const [field, value, pattern] of [
+    ['platform', 'desktop', /platform is retired/u],
+    ['storage', { kind: 'nimi-mediated-default' }, /storage is not supported; use storage_policy/u],
+    ['version', '0.1.0', /version is retired/u],
+    ['display_name', 'Acme', /top-level display_name is retired/u],
+    ['summary', 'Acme', /top-level summary is retired/u],
+    ['required_standardized_feature_refs', ['x'], /required_standardized_feature_refs is retired/u],
+    ['capability_contract_refs', ['text.generate'], /capability_contract_refs is superseded by ai_slots/u],
+    ['ai_config_ui', { allowed_routes: ['local'] }, /ai_config_ui is retired/u],
+  ]) {
+    assert.throws(() => parseAppManifestV2(minimalV2Manifest({ [field]: value })), pattern);
+  }
+
+  // Reject retired nested fields
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({ remote_access: { mode: 'direct', wake_on_demand: true } })),
+    /wake_on_demand is retired/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({ metadata: { readme: 'README.md' } })),
+    /metadata\.readme is not supported/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({ metadata: { summary: 'dup' } })),
+    /metadata\.summary is retired/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({ metadata: { storefront: { schema_version: 1 } } })),
+    /Storefront v1 is retired/u,
+  );
+
+  // Validate ai_slots rules
+  const withSlots = parseAppManifestV2(minimalV2Manifest({
+    ai_slots: [
+      { slot_id: 'main', capability_contract: 'text.generate', label: 'Chat', required: true, allowed_routes: ['local', 'cloud'] },
+      { slot_id: 'embed_local', capability_contract: 'text.embed', local_only: true },
+    ],
   }));
-}
+  assert.deepEqual(withSlots.capability_contract_refs, ['text.generate', 'text.embed']);
 
-function devPortFromScript(script) {
-  const match = script.match(/--port\s+(\d+)\s+--strictPort/);
-  assert.ok(match, `dev renderer script must declare a strict port: ${script}`);
-  return Number(match[1]);
-}
-
-function runNimiApp(args, cwd, options = {}) {
-  const env = options.env || process.env;
-  return spawnSync(process.execPath, [nimiAppBinPath, ...args], {
-    cwd,
-    encoding: 'utf8',
-    env,
-  });
-}
-
-function runGit(cwd, args) {
-  return spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-  });
-}
-
-function requireGitSuccess(result, args) {
-  assert.equal(
-    result.status,
-    0,
-    `git ${args.join(' ')} failed:\n${result.stdout}\n${result.stderr}`,
-  );
-  return result.stdout.trim();
-}
-
-function runGeneratedNodeScript(generated, scriptPath) {
-  return spawnSync(process.execPath, [scriptPath], {
-    cwd: generated.target,
-    encoding: 'utf8',
-    env: generated.env ? generated.env : process.env,
-  });
-}
-
-test('Electron production maps exact App SemVer to bounded Windows resource metadata', () => {
-  const appVersion = '1.2.3-alpha.1.2+build.9.8';
-  assert.equal(resolveWindowsResourceVersion(appVersion), '1.2.3.0');
-  assert.equal(resolveWindowsResourceVersion('65535.0.42'), '65535.0.42.0');
   assert.throws(
-    () => resolveWindowsResourceVersion('65536.0.0'),
-    /core components in the 0\.\.65535 range/u,
+    () => parseAppManifestV2(minimalV2Manifest({
+      ai_slots: [{ slot_id: 'BadSlot', capability_contract: 'text.generate' }],
+    })),
+    /slot_id must match/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      ai_slots: [
+        { slot_id: 'main', capability_contract: 'text.generate' },
+        { slot_id: 'main', capability_contract: 'text.embed' },
+      ],
+    })),
+    /duplicate slot_id: main/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      ai_slots: [{ slot_id: 'main', capability_contract: 'not.a.real.capability' }],
+    })),
+    /capability_contract is unknown/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      ai_slots: [{ slot_id: 'main', capability_contract: 'text.generate', local_only: true, allowed_routes: ['cloud'] }],
+    })),
+    /local_only: true and cannot include non-local/u,
   );
 
-  const snapshot = buildAppScaffoldSnapshot({
-    profile: 'standalone',
-    carrier: 'native',
-    versions,
-    appId: 'acme.prerelease',
-    appTitle: 'Acme Prerelease',
-    version: appVersion,
-    packageName: 'acme-prerelease',
-  });
-  const packageJson = JSON.parse(snapshot.filesByPath.get('package.json').content);
-  const packagerSource = snapshot.filesByPath.get('scripts/package-electron-production.mjs').content;
+  // Validate remote_access.routes allowlist safety (explicit segments and :param only; same-path HTTP + WS allowed)
+  const withTunnel = parseAppManifestV2(minimalV2Manifest({
+    app_access: ['runtime.consume', 'remote.tunnel'],
+    remote_access: {
+      mode: 'pc-app-tunnel',
+      routes: [
+        { path: '/api/chat/:id', methods: ['GET', 'POST'], kind: 'http' },
+        { path: '/api/session/:id', methods: ['GET'], kind: 'http' },
+        { path: '/api/session/:id', kind: 'websocket' },
+        { path: '/ws/stream', kind: 'websocket' },
+      ],
+    },
+  }));
+  assert.equal(withTunnel.remote_access.mode, 'pc-app-tunnel');
+  assert.equal(withTunnel.remote_access.routes.length, 4);
 
-  assert.equal(packageJson.version, appVersion, 'package metadata must retain the exact product SemVer');
-  assert.match(packagerSource, /const APP_VERSION = appPackage\.version;/u);
-  assert.match(packagerSource, /const RESOURCE_VERSION = MACOS_BUILD \? APP_VERSION : resolveWindowsResourceVersion\(APP_VERSION\);/u);
-  assert.match(packagerSource, /appVersion: RESOURCE_VERSION,/u);
-  assert.match(packagerSource, /buildVersion: RESOURCE_VERSION,/u);
-  assert.match(packagerSource, /strictVerify: true, continueOnError: false/u);
-  assert.match(packagerSource, /beforeAsar: \[async \(\{ buildPath \}\) => \{/u);
-  assert.match(packagerSource, /packagedManifest\.version = APP_VERSION;/u);
-});
+  // Duplicate same-path + same-kind route is still rejected
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      app_access: ['runtime.consume', 'remote.tunnel'],
+      remote_access: {
+        mode: 'pc-app-tunnel',
+        routes: [
+          { path: '/api/session/:id', methods: ['GET'], kind: 'http' },
+          { path: '/api/session/:id', methods: ['POST'], kind: 'http' },
+        ],
+      },
+    })),
+    /duplicate route/u,
+  );
 
-test('standalone scaffold creates a generic starter with rewritten identity', async () => {
-  const generated = scaffold('standalone', { carrier: 'native' });
-  try {
-    const packageJson = JSON.parse(generated.read('package.json'));
-    assert.equal(packageJson.name, 'acme-widget');
-    assert.equal(packageJson.version, '0.1.0');
-    assert.equal(packageJson.private, true);
-    assert.equal(packageJson.packageManager, versions.packageManager);
-    assert.equal(Object.hasOwn(packageJson, 'publishConfig'), false);
-    assert.match(generated.read('.gitignore'), /^dist-electron-package\/$/m);
-    assert.match(generated.read('.gitignore'), /^dist-mobile\/$/m);
-    assert.doesNotMatch(generated.read('.gitignore'), /^src-tauri\/target\/$/m);
-    assert.match(generated.read('.gitattributes'), /^LICENSE -text$/m);
-    assert.equal(packageJson.dependencies['@nimiplatform/sdk'], versions.sdkVersion);
-    assert.equal(packageJson.dependencies['@nimiplatform/kit'], versions.kitVersion);
-    for (const dependency of ['i18next', 'lucide-react', 'react-i18next', '@tauri-apps/api']) {
-      assert.equal(Object.hasOwn(packageJson.dependencies, dependency), false);
-    }
-    assert.equal(packageJson.devDependencies['@nimiplatform/app-tools'], versions.appToolsVersion);
-    assert.equal(packageJson.devDependencies['@electron/packager'], versions.electronPackagerVersion);
-    assert.equal(Object.hasOwn(packageJson.devDependencies, '@types/three'), false);
-    assert.equal(packageJson.devDependencies.yaml, versions.yamlVersion);
-    assert.match(packageJson.scripts['dev:renderer'], /^vite --host 127\.0\.0\.1 --port \d+ --strictPort$/);
-    const devPort = devPortFromScript(packageJson.scripts['dev:renderer']);
-    assert.ok(devPort >= 1430 && devPort < 1530);
-    assert.match(
-      generated.read('nimi.app.yaml'),
-      new RegExp(`^    renderer_origin: http://127\\.0\\.0\\.1:${devPort}$`, 'm'),
-    );
+  // pc-app-tunnel requires remote.tunnel in app_access
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/api/chat/:id', methods: ['GET'] }] },
+    })),
+    /requires remote\.tunnel in app_access/u,
+  );
 
-    // Identity is rewritten everywhere; no Nimi Lab source identity leaks through.
-    assert.equal(generated.lock().appIdentity.nativeBundleIdentifier, 'ai.nimi.apps.acme.widget');
-    assert.match(generated.read('nimi.app.yaml'), /app_id: acme\.widget/);
-    assert.match(generated.read('nimi.app.yaml'), /profile: standalone/);
-    assert.match(generated.read('src/shell/auth/app-identity.ts'), /appId = "acme\.widget"/);
-    assert.match(generated.read('src/shell/auth/runtime-platform.ts'), /export \{ appId, appTitle, scaffoldProfile \} from '\.\/app-identity\.js'/);
-    assert.match(generated.read('nimi.app.yaml'), /^app_access: \[\]$/m);
-    assert.doesNotMatch(generated.read('nimi.app.yaml'), /scope:|qualifier:|operation_id:|resource_ref:/);
-
-    const identityScannedFiles = [
-      'nimi.app.yaml',
-      'src/shell/auth/app-identity.ts',
-      'src/shell/auth/runtime-platform.ts',
-      'src/main.tsx',
-      'src/shell/routes/product-area.tsx',
-    ];
-    for (const relativePath of identityScannedFiles) {
-      const content = generated.read(relativePath);
-      for (const literal of LAB_SOURCE_IDENTITY_LITERALS) {
-        assert.equal(content.includes(literal), false, `${literal} must not survive in ${relativePath}`);
-      }
-    }
-
-    // Default profiles are generic starters. Lab-only product code is never copied.
-    assert.match(generated.read('src/shell/routes/product-area.tsx'), /WorkbenchCore/);
-    assert.match(generated.read('src/shell/routes/product-area.tsx'), /WorkbenchEmptyState/);
-    assert.doesNotMatch(generated.read('src/shell/routes/product-area.tsx'), /LabWorkbench|WorldTourViewerRoute/);
-    assert.doesNotMatch(generated.read('src/shell/routes/product-area.tsx'), /DemoSurfaces|Kit Demo/);
-    assert.match(generated.read('src/main.tsx'), /entry:acme-widget-app/);
-    assert.doesNotMatch(generated.read('vite.config.ts'), /repoRoot|path\.join\(repoRoot|\.\.\/\.\.\/kit|kit\/ui\/src/);
-    assert.match(generated.read('vite.config.ts'), /cacheDir: '\.vite'/);
-    assert.ok(generated.read('vite.config.ts').includes("'**/.nimi/local/**', '**/dist/**', '**/dist-electron/**', '**/dist-electron-package/**'"));
-    assert.ok(generated.read('vite.config.ts').includes("optimizeDeps: { entries: ['index.html'] }"));
-    assert.ok(generated.read('vite.config.ts').includes("'**/android/app/src/main/assets/public/**'"));
-    assertGeneratedPathMissing(generated, 'src/lab');
-    assertGeneratedPathMissing(generated, 'src/capabilities');
-    assertGeneratedPathExists(generated, 'src/workbench-core/workbench-core.tsx');
-    assertGeneratedPathExists(generated, 'src/workbench-core/runtime-gate.tsx');
-    assertGeneratedPathMissing(generated, 'src/shell/ai');
-    assertGeneratedPathMissing(generated, 'src/shell/routes/settings.tsx');
-    assertGeneratedPathMissing(generated, 'src/shell/routes/settings');
-    assertGeneratedPathMissing(generated, 'src-tauri/src/world_tour.rs');
-    assertGeneratedPathExists(generated, 'src-electron/main.ts');
-    assertGeneratedPathExists(generated, 'src-electron/preload.cts');
-    assertGeneratedPathExists(generated, 'scripts/clean-electron-production.mjs');
-    assertGeneratedPathMissing(generated, 'scripts/electron-production-copy-filter.mjs');
-    assertGeneratedPathExists(generated, 'scripts/package-electron-production.mjs');
-    assertGeneratedPathMissing(generated, 'dist-electron');
-    assertGeneratedPathMissing(generated, 'dist-electron-package');
-    assertGeneratedPathMissing(generated, 'test/lab-contract.test.mjs');
-    assertGeneratedPathMissing(generated, 'ADMISSION.md');
-    assertGeneratedPathExists(generated, '.nimi/admission/submission.yaml');
-    assertGeneratedPathExists(generated, '.nimi/config/build-profile.yaml');
-    assertGeneratedPathExists(generated, '.github/workflows/nimi-app-release.yml');
-
-    // Taxonomy: product source and developer-owned package/build/submission inputs remain editable.
-    const lock = generated.lock();
-    const appOwned = lock.managedFileTaxonomy.appOwnedProductCode;
-    assert.ok(appOwned.includes('src/shell/routes/product-area.tsx'));
-    assert.ok(appOwned.includes('src/workbench-core/workbench-core.tsx'));
-    assert.equal(appOwned.some((file) => file.startsWith('src/lab/')), false);
-    assert.equal(appOwned.some((file) => file.startsWith('src/capabilities/')), false);
-    assert.equal(appOwned.some((file) => file.startsWith('src/shell/ai/')), false);
-    assert.equal(appOwned.some((file) => file.startsWith('src-electron/')), false);
-    const electronMain = generated.read('src-electron/main.ts');
-    // The Host profile binding runs before the rest of Kit loads, so a module
-    // that fails to load cannot leave Electron on its default OS-profile paths.
-    assert.match(electronMain, /import \{ configureNimiElectronAppHostProfile \} from '@nimiplatform\/kit\/shell\/electron\/host-profile';/);
-    assert.doesNotMatch(electronMain, /^import[^;]*from '@nimiplatform\/kit\/shell\/electron\/main';/mu);
-    const hostProfileCall = electronMain.indexOf('configureNimiElectronAppHostProfile(app);');
-    const kitMainLoad = electronMain.indexOf("await import('@nimiplatform/kit/shell/electron/main')");
-    assert.ok(hostProfileCall > 0 && kitMainLoad > hostProfileCall, 'Host profile binding must precede loading Kit main');
-    assert.match(electronMain, /configureNimiElectronAppHostProfile\(app\);\n\} catch \(error\) \{\n[^\n]*\n  app\.exit\(78\);\n  throw error;\n\}/);
-    assert.match(electronMain, /registerNimiElectronAppBridge/);
-    assert.match(electronMain, /const allowedRendererUrls = \[rendererUrl\];/);
-    assert.match(electronMain, /allowedRendererUrls,\n    assetMediaPlatform: \{ protocol, webRequest: session\.defaultSession\.webRequest, webContents \},\n    ipcMain,/);
-    assert.match(electronMain, /isAllowedElectronRendererUrl\(url, allowedRendererUrls\)/);
-    assert.equal(electronMain.match(/\[rendererUrl\]/g)?.length, 1);
-    assert.match(electronMain, /registerNimiElectronAppAssetProtocolScheme\(protocol\)/);
-    assert.match(electronMain, /createNimiElectronAppChromeHost/);
-    assert.match(electronMain, /chromeHost\.bindWindow\(window\)/);
-    assert.match(electronMain, /app\.setAppUserModelId\(IS_PRODUCTION_BUNDLE \? NATIVE_BUNDLE_IDENTIFIER : `ai\.nimi\.dev\.apps\.\$\{APP_ID\}`\)/);
-    assert.match(electronMain, /declare const __NIMI_ELECTRON_PRODUCTION__: boolean/);
-    assert.match(electronMain, /IS_PRODUCTION_BUNDLE && hasDevelopmentRendererArgument/);
-    assert.match(electronMain, /production Electron bundle rejects --nimi-dev-renderer-url/);
-    assert.doesNotMatch(electronMain, /app\.isPackaged/);
-    assert.match(electronMain, /pathToFileURL\(path\.join\(appRoot, 'dist', 'index\.html'\)\)/);
-    assert.doesNotMatch(electronMain, /onProtectedSessionFailure/);
-    assert.doesNotMatch(electronMain, /runtimeEndpoint|sessionProof|launchTicket/);
-    const electronProductionPackager = generated.read('scripts/package-electron-production.mjs');
-    const staleProductionPath = path.join(
-      generated.target,
-      'dist-electron-package',
-      'acme-widget-shell-win32-x64',
-      'stale.txt',
+  for (const unsafePath of [
+    '/*',
+    '/api/*',
+    '/api/chat/*',
+    '/api/*/messages',
+    '/api/chat/**',
+    '/api/chat/foo*bar',
+    '/__nimi/bootstrap.json',
+    '/admin/users',
+    '/api/admin/users',
+    '/api/system/status',
+    '/api/mcp/tools',
+    '/api/runtime-access/token',
+    '/api/v1/chat/completions',
+    '/api/internal/health',
+  ]) {
+    assert.throws(
+      () => parseAppManifestV2(minimalV2Manifest({
+        app_access: ['runtime.consume', 'remote.tunnel'],
+        remote_access: { mode: 'pc-app-tunnel', routes: [{ path: unsafePath, methods: ['GET'] }] },
+      })),
+      /forbidden|wildcard|blanket/iu,
+      `expected unsafe tunnel path to be rejected: ${unsafePath}`,
     );
-    mkdirSync(path.dirname(staleProductionPath), { recursive: true });
-    writeFileSync(staleProductionPath, 'stale\n');
-    const productionClean = runGeneratedNodeScript(
-      generated,
-      path.join(generated.target, 'scripts/clean-electron-production.mjs'),
-    );
-    assert.equal(productionClean.status, 0, productionClean.stderr);
-    assert.equal(
-      existsSync(path.join(generated.target, 'dist-electron-package')),
-      false,
-      'the first production-build step must remove every stale package before later commands can fail',
-    );
-    const productionPackagerSyntax = spawnSync(
-      process.execPath,
-      ['--check', path.join(generated.target, 'scripts/package-electron-production.mjs')],
-      { cwd: generated.target, encoding: 'utf8' },
-    );
-    assert.equal(productionPackagerSyntax.status, 0, productionPackagerSyntax.stderr);
-    assert.match(electronProductionPackager, /import \{ packager \} from '@electron\/packager'/);
-    assert.match(electronProductionPackager, /define: \{ __NIMI_ELECTRON_PRODUCTION__: 'true' \}/);
-    assert.match(electronProductionPackager, /await rm\(outputRoot, \{ recursive: true, force: true \}\)/);
-    // Nimi-created staging stays in this project's ignored work area, never OS
-    // temp, and is its own single-package workspace boundary for pnpm.
-    assert.match(electronProductionPackager, /const stagingParent = path\.join\(appRoot, '\.nimi', 'local', 'build'\)/);
-    assert.match(electronProductionPackager, /mkdtemp\(path\.join\(stagingParent, 'electron-'\)\)/);
-    assert.doesNotMatch(electronProductionPackager, /\btmpdir\(\)|from 'node:os'/);
-    assert.doesNotMatch(electronProductionPackager, /pnpm install --prod|packages:\s*'external'|@grpc\/grpc-js/);
-    assert.match(electronProductionPackager, /createRequire as __nimiCreateRequire/);
-    assert.match(electronProductionPackager, /verifyNodeSyntax\(mainBundlePath\)/);
-    assert.match(electronProductionPackager, /const mainBundlePath = path\.join\(stagingRoot, 'production-main\.mjs'\)/);
-    assert.match(electronProductionPackager, /assertCleanAppBundle\(resourcesRoot\)/);
-    assert.match(electronProductionPackager, /metafile: true/);
-    assert.match(electronProductionPackager, /const productionSourceRoot = path\.join\(stagingRoot, 'app'\)/);
-    assert.match(electronProductionPackager, /tmpdir: packagerTempRoot/);
-    assert.doesNotMatch(electronProductionPackager, /\.nimi['"], ['"]local['"], ['"]electron-packager-stage/);
-    assert.match(electronProductionPackager, /platform: NATIVE_PLATFORM/);
-    assert.match(electronProductionPackager, /arch: NATIVE_ARCH/);
-    // Staging sits under '.nimi'; only a slash-free (file name) pattern unpacks
-    // native files there, since '**' does not cross dot directories.
-    assert.match(electronProductionPackager, /asar: \{ unpack: '\*\.\{node,dylib,dll\}' \}/);
-    assert.match(electronProductionPackager, /path\.join\(stagingRoot, 'nimi-native', 'protected-local'\)/);
-    assert.match(electronProductionPackager, /extraResource: \[path\.join\(stagingRoot, 'nimi-native'\)\]/);
-    assert.match(electronProductionPackager, /name: APP_EXECUTABLE_NAME/);
-    assert.match(electronProductionPackager, /executableName: APP_EXECUTABLE_NAME/);
-    assert.match(electronProductionPackager, /Kit does not declare the current-platform protected native binding as optional/);
-    assert.match(electronProductionPackager, /dir: productionSourceRoot/);
-    assert.match(electronProductionPackager, /prune: false/);
-    assert.match(electronProductionPackager, /main: 'dist-electron\/main\.js'/);
-    assert.match(electronProductionPackager, /license: appPackage\.license/);
-    assert.match(electronProductionPackager, /author: appPackage\.author/);
-    assert.match(electronProductionPackager, /await cp\(nativePackageRoot, nativeDestination/);
-    assert.match(electronProductionPackager, /const APP_DECLARES_SHARP = Object\.hasOwn\(appPackage\.dependencies \|\| \{\}, 'sharp'\)/);
-    assert.match(electronProductionPackager, /if \(APP_DECLARES_SHARP\) \{\s*await stageDeclaredSharpRuntime\(productionSourceRoot\);/);
-    assert.match(electronProductionPackager, /async function stageDeclaredSharpRuntime\(sourceRoot\)/);
-    assert.match(electronProductionPackager, /let packageCompleted = false/);
-    assert.match(electronProductionPackager, /packageCompleted = true/);
-    assert.match(electronProductionPackager, /if \(!packageCompleted\) cleanupTasks\.push\(rm\(outputRoot, \{ recursive: true, force: true \}\)\)/);
-    assert.match(electronProductionPackager, /await Promise\.all\(cleanupTasks\)/);
-    assert.doesNotMatch(electronProductionPackager, /afterPrune|ignoreElectronProductionSource|dir: appRoot|prune: true/);
-    assert.doesNotMatch(electronProductionPackager, /path\.relative\(appRoot, candidate\)/);
-    for (const sectionName of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
-      assert.equal(
-        Object.hasOwn(packageJson[sectionName] || {}, '@nimiplatform/kit-protected-local-win32-x64'),
-        false,
-        `App must not directly declare the Kit-owned native binding in ${sectionName}`,
-      );
-    }
-    const buildProfile = parseYaml(generated.read('.nimi/config/build-profile.yaml'));
-    assert.equal(buildProfile.build_profile_ref, 'electron-packager-pnpm-vite');
-    assert.equal(buildProfile.build_command, 'pnpm run build:electron:production');
-    assert.equal(buildProfile.output_path, 'dist-electron-package');
-    assert.deepEqual(buildProfile.targets['windows-x86_64'], {
-      os: 'windows',
-      arch: 'x86_64',
-      build_command: 'pnpm run build:electron:production',
-      payload_path: 'dist-electron-package/acme-widget-shell-win32-x64',
-      runtime_entry: 'payload/acme-widget-shell.exe',
-    });
-    assert.equal(lock.managedFileHashes['src/shell/workbench-target-adapter.ts'].class, 'scaffold-managed glue');
-    assert.match(lock.managedFileHashes['src/shell/workbench-target-adapter.ts'].sha256, /^[0-9a-f]{64}$/u);
-    assert.equal(Object.hasOwn(lock.managedFileHashes, 'src/shell/auth/auth-gate.tsx'), false);
-    assert.equal(lock.appOwnedInitialHashes['package.json'].class, 'app-owned product code');
-    assert.equal(Object.hasOwn(lock.appOwnedInitialHashes['package.json'], 'sha256'), false);
-    assert.equal(lock.appOwnedInitialHashes['.nimi/config/build-profile.yaml'].class, 'app-owned product code');
-    assert.equal(lock.appOwnedInitialHashes['.nimi/admission/submission.yaml'].class, 'app-owned product code');
-    assert.equal(lock.managedFileHashes['.github/workflows/nimi-app-release.yml'].class, 'scaffold-managed glue');
-    const workflowSource = generated.read('.github/workflows/nimi-app-release.yml');
-    const workflow = parseYaml(workflowSource);
-    for (const job of ['prepare', 'build-target', 'aggregate']) {
-      const checkout = workflow.jobs[job].steps.find(step => step.uses?.startsWith('actions/checkout@'));
-      assert.equal(checkout.with.submodules, 'recursive');
-    }
-    const tagVersionPreflight = workflow.jobs.prepare.steps.find((step) => step.name === 'Require tag/version lockstep');
-    assert.ok(tagVersionPreflight, 'generated workflow must enforce tag/version lockstep');
-    const bashExecutable = process.platform === 'win32'
-      ? path.resolve(runGit(generated.target, ['--exec-path']).stdout.trim(), '..', '..', '..', 'bin', 'bash.exe')
-      : 'bash';
-    const generatedVersion = JSON.parse(generated.read('package.json')).version;
-    for (const [tag, expectedStatus] of [[`v${generatedVersion}`, 0], ['v99.99.99', 1]]) {
-      const tagCheck = spawnSync(bashExecutable, ['--noprofile', '--norc', '-c', tagVersionPreflight.run], {
-        cwd: generated.target,
-        env: { ...process.env, GITHUB_REF_NAME: tag },
-        encoding: 'utf8',
-      });
-      assert.ifError(tagCheck.error);
-      assert.equal(tagCheck.status, expectedStatus, tagCheck.stderr);
-      if (expectedStatus !== 0) assert.match(tagCheck.stderr, /tag_version_mismatch/u);
-    }
-    assert.deepEqual(workflow.on.push.tags, ['v*']);
-    assert.deepEqual(workflow.on.workflow_dispatch, {});
-    const repositoryProtectionPreflight = workflow.jobs.prepare.steps.find(
-      (step) => step.name === 'Require protected tags and immutable releases',
-    );
-    assert.equal(repositoryProtectionPreflight.env.GH_TOKEN, '${{ secrets.NIMI_REPOSITORY_ADMIN_TOKEN }}');
-    const missingToken = spawnSync(bashExecutable, ['--noprofile', '--norc', '-c', repositoryProtectionPreflight.run], {
-      cwd: generated.target,
-      env: { ...process.env, GH_TOKEN: '', GITHUB_REPOSITORY: 'publisher/example-app' },
-      encoding: 'utf8',
-    });
-    assert.ifError(missingToken.error);
-    assert.equal(missingToken.status, 1);
-    assert.match(missingToken.stdout, /NIMI_REPOSITORY_ADMIN_TOKEN/u);
-    assert.match(missingToken.stdout, /Administration: Read-only/u);
-    assert.match(missingToken.stdout, /publisher\/example-app\/settings\/secrets\/actions/u);
-    assert.match(missingToken.stdout, /Re-run failed jobs/u);
-    assert.doesNotMatch(workflowSource, /secrets\.GITHUB_/u);
-    assert.match(workflowSource, /pack --target \$env:NIMI_APP_TARGET --production/u);
-    assert.match(workflowSource, /actions\/attest@1e69f48acb82d1966a394da916b4c1698aa569d6/u);
-    assert.doesNotMatch(workflowSource, /^\s*- uses: [^\s]+@v\d+/mu);
-    assert.equal((workflowSource.match(/persist-credentials: false/gu) ?? []).length, 3);
-    assert.doesNotMatch(workflowSource, /run: .*\$\{\{ matrix\.target \}\}/u);
-    assert.match(workflowSource, /gh release create/u);
-    assert.match(workflowSource, /git status --porcelain/u);
-    assert.equal((workflowSource.match(/git status --porcelain/gu) ?? []).length, 2);
-    assert.doesNotMatch(workflowSource, /git diff --exit-code/u);
-    assert.match(workflowSource, /github\.event_name == 'push' && github\.ref_type == 'tag'/u);
-    assert.doesNotMatch(workflowSource, /^\s*if:\s*github\.ref_type == 'tag'\s*$/mu);
-    const canonicalMainPreflight = workflow.jobs.prepare.steps.find(
-      (step) => step.name === 'Require tagged commit on canonical default branch',
-    );
-    assert.ok(canonicalMainPreflight, 'generated workflow must enforce canonical-default-branch ancestry');
-    assert.match(canonicalMainPreflight.if, /event_name == 'push'/u);
-    assert.deepEqual(canonicalMainPreflight.env, {
-      NIMI_APP_CANONICAL_BRANCH: '${{ github.event.repository.default_branch }}',
-    });
-    assert.match(
-      canonicalMainPreflight.run,
-      /git fetch --no-tags origin "refs\/heads\/\$NIMI_APP_CANONICAL_BRANCH:refs\/remotes\/origin\/\$NIMI_APP_CANONICAL_BRANCH"/u,
-    );
-    assert.match(
-      canonicalMainPreflight.run,
-      /git merge-base --is-ancestor "\$GITHUB_SHA" "refs\/remotes\/origin\/\$NIMI_APP_CANONICAL_BRANCH"/u,
-    );
-    const productionPreflight = workflow.jobs.prepare.steps.find((step) => step.name === 'Run production release preflight');
-    assert.equal(productionPreflight.run, 'pnpm exec nimi-app check --production');
-    assert.ok(
-      workflow.jobs.prepare.steps.indexOf(canonicalMainPreflight)
-        < workflow.jobs.prepare.steps.indexOf(productionPreflight),
-      'canonical-main ancestry must fail before production preflight',
-    );
-    assert.deepEqual(workflow.jobs['build-target'].permissions, { contents: 'read' });
-    const productionBuild = workflow.jobs['build-target'].steps.find((step) => step.name === 'Build production target');
-    const targetTest = workflow.jobs['build-target'].steps.find((step) => step.name === 'Test declared target');
-    assert.equal(targetTest.run, 'pnpm exec nimi-app test');
-    assert.ok(workflow.jobs['build-target'].steps.indexOf(targetTest) < workflow.jobs['build-target'].steps.indexOf(productionBuild));
-    assert.equal(workflow.jobs.prepare.steps.some((step) => step.run === 'pnpm exec nimi-app test'), false);
-    assert.ok(productionBuild, 'generated workflow must include the tag-only production build');
-    assert.match(productionBuild.if, /event_name == 'push'/u);
-    assert.match(productionBuild.run, /build --target .* --production/u);
-    assert.deepEqual(productionBuild.env, {
-      NIMI_APP_TARGET: '${{ matrix.target }}',
-      NIMI_APP_PRODUCTION: true,
-    });
-    assert.doesNotMatch(
-      workflowSource,
-      /WINDOWS_CERTIFICATE_BASE64|WINDOWS_CERTIFICATE_PASSWORD|\bPFX\b|Build and sign production target/iu,
-    );
-    const developmentBuild = workflow.jobs['build-target'].steps.find((step) => step.name === 'Build development target');
-    assert.deepEqual(developmentBuild.env, { NIMI_APP_TARGET: '${{ matrix.target }}' });
-    assert.doesNotMatch(developmentBuild.run, /--production/u);
-    assert.equal(workflow.jobs['attest-target'].permissions['id-token'], 'write');
-    assert.equal(workflow.jobs.release.needs.includes('attest-target'), true);
-    assert.match(workflowSource, /repos\/\$GITHUB_REPOSITORY\/immutable-releases/u);
-    assert.match(workflowSource, /index\("update"\).*index\("deletion"\)/u);
-    assert.doesNotMatch(workflowSource, /index\("creation"\)/u);
-    assert.match(workflowSource, /conditions\.ref_name\.exclude/u);
-    const releaseStep = workflow.jobs.release.steps.find((step) => step.name === 'Publish the immutable GitHub Release set');
-    const verificationFunction = releaseStep.run.match(/verify_release\(\) \{[\s\S]*?\n\}/u)?.[0];
-    assert.ok(verificationFunction);
-    for (const [failureText, expectedStatus, expectedCalls] of [
-      ['no attestations for tag v0.1.0', 0, 2],
-      ['signature verification failed', 1, 1],
-    ]) {
-      const verification = spawnSync(bashExecutable, ['--noprofile', '--norc', '-c', [
-        'calls=0',
-        `gh() { calls=$((calls + 1)); if test "$calls" = 1; then echo "${failureText}" >&2; return 1; fi; return 0; }`,
-        'sleep() { :; }',
-        verificationFunction,
-        'verify_release; result=$?',
-        'echo "verification_calls=$calls"',
-        'exit "$result"',
-      ].join('\n')], {
-        cwd: generated.target,
-        env: { ...process.env, GITHUB_REF_NAME: 'v0.1.0', GITHUB_REPOSITORY: 'publisher/example-app' },
-        encoding: 'utf8',
-      });
-      assert.ifError(verification.error);
-      assert.equal(verification.status, expectedStatus, verification.stderr);
-      assert.match(verification.stdout, new RegExp(`verification_calls=${expectedCalls}`, 'u'));
-    }
-    const releaseCreate = releaseStep.run.split('\n').find((line) => line.trimStart().startsWith('gh release create '));
-    assert.ok(releaseCreate);
-    assert.equal(/--repo\b/u.test(releaseCreate) && /--notes-from-tag\b/u.test(releaseCreate), false,
-      'gh release create rejects combining --repo with --notes-from-tag');
-    assert.doesNotMatch(releaseStep.run, /releases\/tags\//u,
-      'draft lookup must not use the published-release-only tag endpoint');
-    assert.doesNotMatch(workflowSource, /candidate-uploads|Account|Bearer|--clobber|publish:\s*true/u);
-    assert.equal(Object.hasOwn(lock.managedFileHashes, 'src/lab/lab-workbench.tsx'), false);
-
-    assertGeneratedPathMissing(generated, 'src-tauri');
-    const runtimePlatform = generated.read('src/shell/auth/runtime-platform.ts');
-    assert.match(runtimePlatform, /getTargetAppSession/);
-    assert.match(runtimePlatform, /snapshot\.runtime\.status === 'connected'/);
-    assert.doesNotMatch(runtimePlatform, /auth\.status|runtimeProjection|runtimeAccountLoginEnabled/);
-    assert.doesNotMatch(runtimePlatform, /createNimiClient|developerRegistration|developer-registered-local-app/);
-  } finally {
-    generated.cleanup();
   }
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      app_access: ['runtime.consume', 'remote.tunnel'],
+      remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/ws/stream', kind: 'websocket', methods: ['GET'] }] },
+    })),
+    /methods is not allowed for websocket routes/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2(minimalV2Manifest({
+      remote_access: { mode: 'direct', routes: [{ path: '/api/chat', methods: ['GET'] }] },
+    })),
+    /must not declare tunnel routes/u,
+  );
+
+  // Default build.output_dir and optional build.targets + build.test_command for native
+  const nativeMin = parseAppManifestV2(minimalV2Manifest({ carriers: ['native'] }));
+  assert.equal(nativeMin.build.output_dir, 'dist/renderer');
+  const inferredTargets = resolveBuildTargetsFromManifest(nativeMin, { name: 'acme-native' });
+  assert.deepEqual(Object.keys(inferredTargets).sort(), ['macos-aarch64', 'windows-x86_64']);
+  assert.equal(inferredTargets['windows-x86_64'].runtime_entry, 'payload/acme-native-shell.exe');
+  assert.equal(resolveTestCommandFromManifest(nativeMin, { scripts: {} }), null);
+  assert.equal(resolveTestCommandFromManifest(nativeMin, { scripts: { test: 'vitest run' } }), 'pnpm run test');
 });
 
-test('managed release ancestry preflight rejects an unmerged tag and accepts the same tag on canonical main', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-release-ancestry-'));
-  const origin = path.join(tempRoot, 'origin.git');
-  const publisher = path.join(tempRoot, 'publisher');
+test('assertNoForbiddenIntroductionFiles enforces canonical root NIMI_APP.md and strictly bans NIMI_APP.en.md', () => {
+  const tempRoot = makeTempDir();
   try {
-    requireGitSuccess(runGit(tempRoot, ['init', '--bare', origin]), ['init', '--bare', origin]);
-    requireGitSuccess(runGit(tempRoot, ['clone', origin, publisher]), ['clone', origin, publisher]);
-    requireGitSuccess(runGit(publisher, ['config', 'user.name', 'Nimi App Test']), ['config', 'user.name']);
-    requireGitSuccess(runGit(publisher, ['config', 'user.email', 'app-test@example.invalid']), ['config', 'user.email']);
-    requireGitSuccess(runGit(publisher, ['switch', '-c', 'main']), ['switch', '-c', 'main']);
-    requireGitSuccess(runGit(publisher, ['commit', '--allow-empty', '-m', 'reviewed main']), ['commit', '--allow-empty']);
-    requireGitSuccess(runGit(publisher, ['push', '-u', 'origin', 'main']), ['push', '-u', 'origin', 'main']);
-    requireGitSuccess(
-      runGit(publisher, ['commit', '--allow-empty', '-m', 'unmerged release candidate']),
-      ['commit', '--allow-empty'],
-    );
-    const tagCommit = requireGitSuccess(runGit(publisher, ['rev-parse', 'HEAD']), ['rev-parse', 'HEAD']);
-    requireGitSuccess(runGit(publisher, ['tag', '-a', 'v0.1.0', '-m', 'v0.1.0']), ['tag', '-a', 'v0.1.0']);
-    assert.equal(
-      requireGitSuccess(runGit(publisher, ['cat-file', '-t', 'refs/tags/v0.1.0']), ['cat-file', '-t']),
-      'tag',
-    );
-    assert.equal(
-      requireGitSuccess(runGit(publisher, ['rev-parse', 'refs/tags/v0.1.0^{}']), ['rev-parse']),
-      tagCommit,
-    );
+    writeFileSync(path.join(tempRoot, 'NIMI_APP.md'), '# English Intro\n');
+    writeFileSync(path.join(tempRoot, 'NIMI_APP.zh.md'), '# 中文介绍\n');
+    assert.doesNotThrow(() => assertNoForbiddenIntroductionFiles(tempRoot));
 
-    const rejected = runGit(publisher, [
-      'merge-base', '--is-ancestor', tagCommit, 'refs/remotes/origin/main',
-    ]);
-    assert.equal(rejected.status, 1, 'an unmerged tag commit must fail canonical-main ancestry');
-
-    requireGitSuccess(runGit(publisher, ['push', 'origin', 'HEAD:main']), ['push', 'origin', 'HEAD:main']);
-    requireGitSuccess(runGit(publisher, [
-      'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main',
-    ]), ['fetch', '--no-tags', 'origin']);
-    requireGitSuccess(runGit(publisher, [
-      'merge-base', '--is-ancestor', tagCommit, 'refs/remotes/origin/main',
-    ]), ['merge-base', '--is-ancestor']);
+    writeFileSync(path.join(tempRoot, 'NIMI_APP.en.md'), '# Duplicate English\n');
+    assert.throws(
+      () => assertNoForbiddenIntroductionFiles(tempRoot),
+      /NIMI_APP\.en\.md is strictly forbidden/u,
+    );
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
 
-test('standalone scaffold base remains empty while the public catalog exposes the admitted features', () => {
-  assert.deepEqual(SUPPORTED_APP_SCAFFOLD_PROFILES, ['standalone']);
-  assert.deepEqual(APP_SCAFFOLD_FEATURE_IDS, [
-    'studio-create',
-    'studio-media',
-    'studio-voice',
-    'kit-recipes',
-    'agent-center',
-    'agent-conversation',
-    'agent-realtime',
-  ]);
-  const generated = scaffold('standalone');
+test('APP_AUTHOR_DECLARATION_FIELDS stay author-editable without triggering managed nimi.app.yaml drift', () => {
+  const tempRoot = makeTempDir();
   try {
-    assertGeneratedPathMissing(generated, 'src/capabilities');
-    assertGeneratedPathMissing(generated, 'src/scaffold/generated/host-adapters.tsx');
-    assert.equal(generated.read('src/scaffold/generated/module-styles.css'), '');
-    assert.match(generated.read('src/scaffold/generated/navigation.ts'), /generatedInitialViewId = generatedNavigationGroups\[0\]\?\.items\[0\]\?\.id \?\? null/);
-    for (const relativePath of [
-      'src/scaffold/generated/capability-registry.ts',
-      'src/scaffold/generated/runtime-registry.ts',
-      'src/scaffold/generated/route-registry.tsx',
-      'src/scaffold/generated/navigation.ts',
-      'src/scaffold/generated/module-styles.css',
-    ]) {
-      assert.doesNotMatch(generated.read(relativePath), /from ['"].*(?:ai-studio-core|studio-create|studio-media|studio-voice)/);
+    const targetDir = path.join(tempRoot, 'author-edit');
+    createApp(tempRoot, { dir: targetDir, appId: 'acme.author', name: 'Acme Author', silent: true });
+    const manifestPath = path.join(targetDir, 'nimi.app.yaml');
+    const original = readFileSync(manifestPath, 'utf8');
+    const originalHash = hashScaffoldManagedContent('nimi.app.yaml', original);
+
+    const edited = YAML.parse(original);
+    edited.locales.en.display_name = 'Renamed Author App';
+    edited.locales.en.summary = 'Author-supplied description.';
+    edited.surface_tone = 'dark';
+    edited.access_mode = 'guest-preview';
+    edited.routing_mode = 'static-pages';
+    edited.ai_slots.push({ slot_id: 'embed', capability_contract: 'text.embed', local_only: true });
+    edited.remote_access = { mode: 'pc-app-tunnel', routes: [{ path: '/api/items/:id', methods: ['GET'] }] };
+    edited.storage_policy = {
+      kind: 'app-owned-os-storage',
+      os_storage_disclosure: [{ path_pattern: '~/AcmeData/**', purpose: 'Projects', expected_size_band: '<50MB' }],
+    };
+    const editedHash = hashScaffoldManagedContent('nimi.app.yaml', YAML.stringify(edited, { lineWidth: 0 }));
+    assert.equal(editedHash, originalHash);
+
+    // Changing managed identity fields DOES change the hash
+    edited.app_id = 'acme.mutated';
+    const mutatedHash = hashScaffoldManagedContent('nimi.app.yaml', YAML.stringify(edited, { lineWidth: 0 }));
+    assert.notEqual(mutatedHash, originalHash);
+
+    for (const field of ['ai_slots', 'remote_access', 'surface_tone', 'access_mode', 'routing_mode', 'storage_policy']) {
+      assert.ok(APP_AUTHOR_DECLARATION_FIELDS.includes(field), `missing author field: ${field}`);
     }
-    assert.match(generated.read('nimi.app.yaml'), /^app_access: \[\]$/m);
-    const intent = JSON.parse(generated.read('.nimi/app-scaffold/intent.json'));
-    const lock = generated.lock();
-    assert.equal(intent.intentVersion, SCAFFOLD_INTENT_VERSION);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('initApp dry-run and apply initialize lock v5, lifecycle guidance, and pass validateAppProject', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const versions = appScaffoldVersions();
+    const targetDir = path.join(tempRoot, 'init-app');
+    createApp(tempRoot, { dir: targetDir, appId: 'acme.init', name: 'Acme Init', silent: true });
+
+    // Author edits surface_tone + locales summary before init
+    const manifestPath = path.join(targetDir, 'nimi.app.yaml');
+    const manifest = YAML.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.locales.en.summary = 'Initialized summary.';
+    manifest.surface_tone = 'light';
+    writeFileSync(manifestPath, YAML.stringify(manifest, { lineWidth: 0 }));
+
+    // Dry-run leaves disk clean
+    const preview = initApp(tempRoot, { dir: targetDir, dryRun: true, json: false }, versions, stubRunners());
+    assert.equal(preview.ok, true);
+    assert.equal(preview.dryRun, true);
+    assert.equal(existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH)), false);
+    assert.ok(preview.changes.some((c) => c.path === SCAFFOLD_LOCK_PATH));
+    assert.ok(preview.changes.some((c) => c.path === SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH));
+    assert.ok(preview.changes.some((c) => c.path === '.github/workflows/nimi-app-release.yml'));
+    assert.ok(preview.changes.some((c) => c.path === 'AGENTS.md'));
+
+    // Apply writes lock v5, guidance, workflow, license notice; preserves author fields
+    const runners = stubRunners();
+    const applied = initApp(tempRoot, { dir: targetDir }, versions, runners);
+    assert.equal(applied.ok, true);
+    assert.equal(applied.scaffoldVersion, SCAFFOLD_VERSION);
+    assert.deepEqual(applied.carriers, ['managed-web']);
+    assert.deepEqual(runners.calls, ['apply', 'check', 'check']);
+
+    const lock = JSON.parse(readFileSync(path.join(targetDir, SCAFFOLD_LOCK_PATH), 'utf8'));
     assert.equal(lock.lockVersion, SCAFFOLD_LOCK_VERSION);
-    assert.equal(intent.scaffoldVersion, SCAFFOLD_VERSION);
     assert.equal(lock.scaffoldVersion, SCAFFOLD_VERSION);
-    assert.deepEqual(intent.features, []);
-    assert.deepEqual(intent.directFeatures, []);
-    assert.deepEqual(intent.resolvedModules, []);
-    assert.deepEqual(lock.features, []);
-    assert.deepEqual(lock.directFeatures, []);
-    assert.deepEqual(lock.resolvedModules, []);
-    assert.deepEqual(lock.appAccessItems, []);
-    assert.equal(lock.dependencyMatrix.toolchain.node, '>=24');
-    assert.equal(lock.dependencyMatrix.toolchain.pnpm, versions.packageManager.replace(/^pnpm@/u, ''));
+    assert.deepEqual(lock.carriers, ['managed-web']);
+    assert.equal(existsSync(path.join(targetDir, SCAFFOLD_RETIRED_INTENT_PATH)), false);
+    assert.equal(existsSync(path.join(targetDir, SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH)), true);
+    assert.equal(existsSync(path.join(targetDir, '.agents/skills/nimi-app-lifecycle/SKILL.md')), true);
+    assert.match(readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf8'), /nimi-app-lifecycle/u);
+
+    const postManifest = YAML.parse(readFileSync(manifestPath, 'utf8'));
+    assert.equal(postManifest.locales.en.summary, 'Initialized summary.');
+    assert.equal(postManifest.surface_tone, 'light');
+
+    // validateAppProject passes cleanly
+    const checked = validateAppProject(tempRoot, { dir: targetDir, silent: true }, versions, stubRunners());
+    assert.equal(checked.ok, true);
+    assert.deepEqual(checked.carriers, ['managed-web']);
+
+    // Managed file drift fails validateAppProject
+    writeFileSync(path.join(targetDir, 'vite.config.ts'), 'export default {};\n');
+    assert.throws(
+      () => validateAppProject(tempRoot, { dir: targetDir, silent: true }, versions, stubRunners()),
+      /Managed scaffold drift detected: vite\.config\.ts/u,
+    );
   } finally {
-    generated.cleanup();
+    rmSync(tempRoot, { recursive: true, force: true });
   }
 });
 
-test('standalone scaffold exposes every admitted feature while keeping internal modules private', () => {
-  assert.deepEqual(
-    resolveAppScaffoldFeatures('all').directFeatureIds,
-    [
-      'studio-create', 'studio-media', 'studio-voice', 'kit-recipes',
-      'agent-center', 'agent-conversation', 'agent-realtime',
-    ],
-  );
-  for (const featureId of APP_SCAFFOLD_FEATURE_IDS) {
-    assert.deepEqual(resolveAppScaffoldFeatures(featureId).directFeatureIds, [featureId]);
-  }
-  assert.throws(
-    () => resolveAppScaffoldFeatures('ai-studio-core'),
-    /App scaffold internal module cannot be selected directly/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldFeatures('ai-consume'),
-    /Unknown app scaffold feature: ai-consume/,
-  );
-});
-
-test('selected feature closure projects exact capability review inputs', () => {
-  const generated = scaffold('standalone', { features: ['studio-create'] });
+test('identity validation, Nimi Lab reservation, license rendering, Windows resource version, ownership, and access domains', () => {
+  const tempRoot = makeTempDir();
   try {
-    const submission = parseYaml(generated.read('.nimi/admission/submission.yaml'));
-    assert.deepEqual(submission.capability_contract_refs, ['text.generate', 'text.embed']);
-    assert.deepEqual(submission.required_standardized_feature_refs, []);
-    assert.deepEqual(generated.lock().capabilityContractRefs, ['text.generate', 'text.embed']);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('default starter AGENTS stays generic and does not inherit Lab ownership', () => {
-  const generated = scaffold('standalone');
-  try {
-    const agents = generated.read('AGENTS.md');
-    assert.equal(generated.lock().appOwnedInitialHashes['AGENTS.md'].class, 'app-owned product code');
-    assert.match(agents, /src\/shell\/routes\/product-area\.tsx/);
-    for (const forbidden of [
-      /src\/lab/,
-      /src-electron/,
-      /lab_storage/,
-      /world_tour/,
-      /this same Lab app/,
+    // Reserved Nimi Lab identities rejected
+    for (const opts of [
+      { appId: 'nimi.lab', name: 'Other' },
+      { appId: 'acme.other', name: 'Nimi Lab' },
+      { appId: 'acme.other', name: 'Other', packageName: '@nimiplatform/lab' },
+      { appId: 'acme.other', name: 'Other', packageName: 'nimiapp-lab' },
     ]) {
-      assert.doesNotMatch(agents, forbidden);
+      assert.throws(() => resolveAppCreateInput(tempRoot, opts), /Nimi Lab canonical identity is reserved/u);
     }
-  } finally {
-    generated.cleanup();
-  }
-});
 
-test('dotted app id maps losslessly to the Electron OS bundle identifier', () => {
-  const generated = scaffold('standalone', {
-    appId: 'acme.widget',
-    title: 'Acme Widget',
-    packageName: 'acme-widget',
-  });
-  try {
-    assert.match(generated.read('nimi.app.yaml'), /app_id: acme\.widget/);
-    assert.match(generated.read('src/shell/auth/app-identity.ts'), /appId = "acme\.widget"/);
-  } finally {
-    generated.cleanup();
-  }
-});
+    // Native bundle identifier preserves hyphens (required by check-app-identity-surfaces.mjs)
+    const targetDir = path.join(tempRoot, 'hyphen-app');
+    const created = createApp(tempRoot, { dir: targetDir, appId: 'my.nimi-app', name: 'My App', silent: true });
+    assert.equal(created.preview.identity.nativeBundleIdentifier, 'ai.nimi.apps.my.nimi-app');
 
-test('identity replacement never reprocesses target values containing starter literals', () => {
-  const generated = scaffold('standalone', {
-    appId: 'acme.widget2',
-    title: 'Acme Widget2',
-    packageName: 'acme-widget2',
-  });
-  try {
-    assert.equal(generated.lock().appIdentity.cargoPackageName, 'acme-widget2-shell');
-    assert.match(generated.read('README.md'), /Acme Widget2/);
-    assert.doesNotMatch(generated.read('README.md'), /Acme Widget22/);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('app id rejects lossy underscore identity', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-invalid-app-id-'));
-  try {
-    assert.throws(
-      () => createAppScaffold({
-        cwd: tempRoot,
-        options: {
-          dir: path.join(tempRoot, 'app'),
-          profile: 'standalone',
-          appId: 'acme_widget',
-          title: 'Acme Widget',
-          packageName: 'acme-widget',
-        },
-        versions,
-        createFileTree,
-        ensureDirEmptyOrMissing: () => {},
-        mkdirSync,
-      }),
-      /Invalid app id: acme_widget/,
-    );
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('generated package.json scripts reference only commands and existing local scripts', () => {
-  const generated = scaffold('standalone', { carrier: 'native' });
-  try {
-    const packageJson = JSON.parse(generated.read('package.json'));
-    assert.deepEqual(packageJson.pnpm?.onlyBuiltDependencies, ['electron', 'esbuild', 'protobufjs']);
-    assert.equal(packageJson.scripts.dev, 'nimi-app dev --shell electron');
-    assert.equal(packageJson.scripts['dev:shell'], 'nimi-app dev');
-    assert.equal(packageJson.scripts['dev:electron'], 'nimi-app dev --shell electron');
-    assert.equal(packageJson.main, 'dist-electron/main.js');
-    assert.equal(packageJson.scripts['build:electron'], 'tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs');
-    assert.equal(packageJson.scripts['build:electron:production'], 'node scripts/clean-electron-production.mjs && pnpm run build && pnpm run build:electron && node scripts/package-electron-production.mjs');
-    assert.match(packageJson.scripts['build:electron:production'], /^node scripts\/clean-electron-production\.mjs && /);
-    assert.equal(packageJson.scripts['build:tauri:production'], undefined);
-    assert.equal(packageJson.devDependencies['@tauri-apps/cli'], undefined);
-    assert.equal(packageJson.scripts['build:shell'], undefined);
-    assert.equal(packageJson.scripts.postinstall, 'install-electron --no');
-    assert.doesNotMatch(JSON.stringify(packageJson.scripts), /--shell\s+tauri/);
-    assert.doesNotMatch(JSON.stringify(packageJson.scripts), /(?:^|\s)tauri dev(?:\s|$)/);
-    // Any `node scripts/<file>` script must point at a file the scaffold actually
-    // emits — a dangling reference (e.g. a deleted dev-shell.mjs) makes the
-    // documented command fail on first run.
-    for (const [name, command] of Object.entries(packageJson.scripts)) {
-      const match = /\bnode\s+(scripts\/\S+)/.exec(String(command));
-      if (!match) continue;
-      assert.ok(
-        existsSync(path.join(generated.target, match[1])),
-        `dev script "${name}" references missing file ${match[1]}`,
-      );
-    }
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('generated app installs the Kit app-host bridge at renderer bootstrap', () => {
-  // Streaming (chat.stream) needs the renderer to publish the scoped invoke+listen
-  // runtime hook. That is a single Kit platform contract, so every scaffolded app
-  // must call the Kit bootstrap before render — not hand-roll its own hook.
-  const generated = scaffold('standalone');
-  try {
-    const main = generated.read('src/main.tsx');
-    assert.match(main, /import \{[^}]*installNimiShellRuntimeBridge[^}]*\} from '@nimiplatform\/kit\/shell\/renderer\/bridge'/);
-    const bootstrapAt = main.indexOf('installNimiShellRuntimeBridge()');
-    const renderAt = main.indexOf('.render(');
-    assert.ok(bootstrapAt > -1, 'generated main.tsx must call installNimiShellRuntimeBridge()');
-    assert.ok(renderAt > -1, 'generated main.tsx must render the app');
-    assert.ok(bootstrapAt < renderAt, 'bootstrap must run before render');
-    assert.doesNotMatch(main, /__NIMI_TAURI_RUNTIME__/);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('standalone scaffold always uses public dependency declarations', () => {
-  const generated = scaffold('standalone');
-  try {
-    const packageJson = JSON.parse(generated.read('package.json'));
-    assert.equal(packageJson.dependencies['@nimiplatform/sdk'], versions.sdkVersion);
-    assert.equal(packageJson.dependencies['@nimiplatform/kit'], versions.kitVersion);
-    assert.equal(packageJson.devDependencies['@nimiplatform/app-tools'], versions.appToolsVersion);
-    assert.equal(packageJson.devDependencies['@nimiplatform/nimi-coding'], versions.nimicodingVersion);
-    assert.equal(packageJson.devDependencies.yaml, versions.yamlVersion);
-    assert.doesNotMatch(generated.read('vite.config.ts'), /repoRoot|path\.join\(repoRoot|\.\.\/\.\.\/kit|kit\/ui\/src/);
-    assert.match(generated.read('nimi.app.yaml'), /profile: standalone/);
-    assert.match(generated.read('src/shell/auth/app-identity.ts'), /scaffoldProfile = "standalone"/);
-    assert.match(generated.read('README.md'), /Profile: `standalone`/);
-    assertGeneratedPathMissing(generated, 'src-tauri');
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('cli standalone scaffold uses current public dependency version sources', () => {
-  const generated = cliScaffold('standalone', ['--carrier', 'native']);
-  try {
-    const packageJson = JSON.parse(generated.read('package.json'));
-    const lock = JSON.parse(generated.read('.nimi/app-scaffold/lock.json'));
-    const appToolsPackageJson = JSON.parse(readFileSync(path.join(testDir, '..', 'package.json'), 'utf8'));
-    const rootPackageJson = JSON.parse(readFileSync(path.join(testDir, '..', '..', 'package.json'), 'utf8'));
-    const expectedAppToolsVersion = `^${appToolsPackageJson.version}`;
-    const expectedSdkVersion = appToolsPackageJson.nimiScaffoldVersions.sdkVersion;
-    const expectedKitVersion = appToolsPackageJson.nimiScaffoldVersions.kitVersion;
-    const expectedNimicodingVersion = appToolsPackageJson.nimiScaffoldVersions.nimicodingVersion;
-    const expectedElectronPackagerVersion = appToolsPackageJson.nimiScaffoldVersions.electronPackagerVersion;
-    assert.equal(expectedNimicodingVersion, rootPackageJson.devDependencies['@nimiplatform/nimi-coding']);
-    assert.equal(packageJson.dependencies['@nimiplatform/sdk'], expectedSdkVersion);
-    assert.equal(packageJson.dependencies['@nimiplatform/kit'], expectedKitVersion);
-    assert.equal(packageJson.devDependencies['@nimiplatform/app-tools'], expectedAppToolsVersion);
-    assert.equal(packageJson.devDependencies['@nimiplatform/nimi-coding'], expectedNimicodingVersion);
-    assert.equal(packageJson.devDependencies['@electron/packager'], expectedElectronPackagerVersion);
-    assert.equal(packageJson.devDependencies.yaml, appToolsPackageJson.nimiScaffoldVersions.yamlVersion);
-    assert.equal(lock.dependencyMatrix.npm['@nimiplatform/sdk'], expectedSdkVersion);
-    assert.equal(lock.dependencyMatrix.npm['@nimiplatform/app-tools'], expectedAppToolsVersion);
-    assert.equal(lock.dependencyMatrix.npm['@electron/packager'], expectedElectronPackagerVersion);
-    assert.equal(lock.dependencyMatrix.npm.yaml, appToolsPackageJson.nimiScaffoldVersions.yamlVersion);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('cli help projects the current registry lifecycle and honest workflow without running lifecycle commands', () => {
-  const result = runNimiApp(['--help'], testDir);
-  assert.equal(result.status, 0, result.stderr);
-  const help = result.stdout;
-  for (const expected of [
-    'Admitted features: studio-create (Create), studio-media (Media), studio-voice (Voice), kit-recipes (UI Recipes), agent-center (Agent Center), agent-conversation (Agent Conversation), agent-realtime (Agent Realtime)',
-    'studio-create (Create)',
-    'studio-media (Media)',
-    'studio-voice (Voice)',
-    'kit-recipes (UI Recipes)',
-    'Candidate features (not public-selectable): (none)',
-    'Internal modules (dependency-only): ai-studio-core',
-    '--features all expands in order to: studio-create, studio-media, studio-voice, kit-recipes, agent-center, agent-conversation, agent-realtime',
-    'nimi-app check [--dir path] [--production] [--json]',
-    '--author person-or-team',
-    'identity-neutral Lab-derived workbench-core',
-    'standalone: any empty target directory using public dependency version declarations.',
-    'Development may resolve complete local npm tarballs through documented overrides; no additional create mode is needed.',
-    'Source-workspace paths, parent-source aliases and private validation topology are not public create modes.',
-    'App-owned: workbench-core and selected module product code',
-    'Scaffold-managed: carrier, identity, manifest/native wiring, and generated composition glue.',
-    'create -> dependency install -> init -> sync -> check -> dev/test/build -> pack',
-    'remain NOT-VERIFIED',
-  ]) {
-    assert.match(help, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  }
-  assert.doesNotMatch(help, /workspace-app|direct apps\/\*/u);
-
-  const readme = readFileSync(path.join(testDir, '..', 'README.md'), 'utf8');
-  const starterReadme = readFileSync(path.join(testDir, '..', 'templates', 'default-starter', 'README.md'), 'utf8');
-  const starterAgents = readFileSync(path.join(testDir, '..', 'templates', 'default-starter', 'AGENTS.md'), 'utf8');
-  for (const content of [readme, starterReadme, starterAgents]) {
-    assert.match(content, /NOT-VERIFIED/u);
-  }
-  assert.match(readme, /Use Desktop-supervised Electron for native App development and acceptance/u);
-  for (const content of [readme, starterReadme, starterAgents]) {
-    assert.doesNotMatch(content, /conformance simulator|Simulator/u);
-  }
-  assert.match(readme, /author.*person.*team/isu);
-  assert.match(readme, /Electron on Windows x64 and macOS arm64/iu);
-  assert.match(readme, /complete `\.tgz` archives via `pnpm-workspace.yaml` overrides/u);
-  assert.match(readme, /never point dependencies at a Nimi source checkout/u);
-  assert.match(starterReadme, /App-owned product code/u);
-  assert.match(starterReadme, /publishers? may sign[\s\S]*explicit unsigned posture/iu);
-  assert.doesNotMatch(starterReadme, /WINDOWS_CERTIFICATE_BASE64|WINDOWS_CERTIFICATE_PASSWORD|publisher PFX/iu);
-  assert.match(starterAgents, /create -> dependency install -> init -> sync -> check -> dev\/test\/build -> pack/u);
-  for (const content of [readme, starterReadme]) {
-    const installAt = content.indexOf('pnpm install');
-    const initAt = content.indexOf('pnpm run init');
-    const syncAt = content.indexOf('pnpm run sync');
-    const checkAt = content.indexOf('pnpm run check');
-    const buildAt = content.search(/pnpm (?:run app:build|exec nimi-app build)/u);
-    const devAt = content.indexOf('pnpm dev');
-    assert.ok(installAt > -1 && installAt < initAt, 'install must be documented before init');
-    assert.ok(initAt < syncAt, 'init must be documented before sync');
-    assert.ok(syncAt < checkAt, 'sync must be documented before check');
-    assert.ok(checkAt < buildAt, 'check must be documented before build');
-    assert.ok(checkAt < devAt, 'check must be documented before dev');
-  }
-});
-
-test('cli standalone scaffold expands all to the admitted ordered set', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-all-'));
-  const target = path.join(tempRoot, 'app');
-  try {
-    const result = runNimiApp([
-      'create', '--dir', target, '--profile', 'standalone', '--carrier', 'native', '--features', 'all',
-    ], tempRoot);
-    assert.equal(result.status, 0, result.stderr);
-    const intent = JSON.parse(readFileSync(path.join(target, SCAFFOLD_INTENT_PATH), 'utf8'));
-    assert.deepEqual(intent.directFeatures, [
-      'studio-create',
-      'studio-media',
-      'studio-voice',
-      'kit-recipes',
-      'agent-center',
-      'agent-conversation',
-      'agent-realtime',
-    ]);
-    assert.deepEqual(intent.resolvedModules, [
-      'ai-studio-core',
-      'studio-create',
-      'studio-media',
-      'studio-voice',
-      'kit-recipes',
-      'agent-center',
-      'agent-conversation',
-      'agent-realtime',
-    ]);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create accepts explicit identity through structured carrier surfaces and canonical lock state', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-identity-'));
-  const target = path.join(tempRoot, 'app');
-  const env = fakePnpmEnv(tempRoot);
-  try {
-    const result = runNimiApp([
-      'create', '--dir', target, '--profile', 'standalone',
-      '--app-id', 'studio.canvas', '--title', 'Studio Canvas', '--package-name', 'studio-canvas',
-    ], tempRoot, { env });
-    assert.equal(result.status, 0, result.stderr);
-    writeInstalledLock(target);
-    const init = runNimiApp(['init', '--dir', target], tempRoot, { env });
-    assert.equal(init.status, 0, init.stderr);
-
-    const lock = JSON.parse(readFileSync(path.join(target, '.nimi/app-scaffold/lock.json'), 'utf8'));
-    const intent = JSON.parse(readFileSync(path.join(target, '.nimi/app-scaffold/intent.json'), 'utf8'));
-    assert.equal(lock.appId, 'studio.canvas');
-    assert.equal(lock.appTitle, 'Studio Canvas');
-    assert.equal(lock.packageName, 'studio-canvas');
-    assert.equal(lock.cargoPackageName, 'studio-canvas-shell');
-    assert.equal(lock.nativeBundleIdentifier, 'ai.nimi.apps.studio.canvas');
-    assert.equal(lock.tauriIdentifier, undefined);
-    assert.equal(lock.appIdentity.nativeBundleIdentifier, 'ai.nimi.apps.studio.canvas');
-    assert.equal(lock.appIdentity.tauriIdentifier, undefined);
-    assert.equal(intent.appId, 'studio.canvas');
-    assert.equal(intent.nativeBundleIdentifier, 'ai.nimi.apps.studio.canvas');
-    assert.equal(intent.tauriIdentifier, undefined);
-
-    assert.match(readFileSync(path.join(target, 'nimi.app.yaml'), 'utf8'), /app_id: studio\.canvas/);
-    assert.match(readFileSync(path.join(target, 'src/shell/auth/app-identity.ts'), 'utf8'), /appId = "studio\.canvas"/);
-
-    const doctor = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.equal(doctor.status, 0, doctor.stderr);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create accepts package author and scoped npm package metadata', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-metadata-'));
-  const target = path.join(tempRoot, 'app');
-  const env = fakePnpmEnv(tempRoot);
-  try {
-    const result = runNimiApp([
-      'create', '--dir', target, '--profile', 'standalone',
-      '--app-id', 'studio.canvas', '--title', 'Studio Canvas',
-      '--package-name', '@studio/canvas', '--author', 'Studio Maintainers',
-    ], tempRoot, { env });
-    assert.equal(result.status, 0, result.stderr);
-    writeInstalledLock(target);
-    const init = runNimiApp(['init', '--dir', target], tempRoot, { env });
-    assert.equal(init.status, 0, init.stderr);
-
-    const packageJson = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8'));
-    const lock = JSON.parse(readFileSync(path.join(target, '.nimi/app-scaffold/lock.json'), 'utf8'));
-    assert.equal(packageJson.name, '@studio/canvas');
-    assert.equal(packageJson.author, 'Studio Maintainers');
-    assert.equal(lock.cargoPackageName, 'studio-canvas-shell');
-
-    const doctor = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.equal(doctor.status, 0, doctor.stderr);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create accepts equivalent TTY-answer and flag input through one canonical resolver', () => {
-  const raw = {
-    dir: 'apps/studio-canvas',
-    profile: 'standalone',
-    appId: 'studio.canvas',
-    title: 'Studio: Canvas #1',
-    packageName: '@studio/canvas',
-    author: 'Studio Team',
-    features: '',
-  };
-  const ttyResolved = resolveAppScaffoldCreateInput({ cwd: 'D:/repo', options: { ...raw } });
-  const flagsResolved = resolveAppScaffoldCreateInput({ cwd: 'D:/repo', options: { ...raw } });
-  assert.deepEqual(ttyResolved, flagsResolved);
-  assert.deepEqual(ttyResolved.directFeatures, []);
-  assert.deepEqual(ttyResolved.resolvedModules, []);
-});
-
-test('create accepts safely serialized Display Name and one person-or-team author field', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-safe-identity-'));
-  const target = path.join(tempRoot, 'app');
-  const displayName = 'Studio: Canvas # "Prime" & <One>';
-  try {
-    const result = runNimiApp([
-      'create', '--dir', target, '--profile', 'standalone',
-      '--app-id', 'studio.canvas', '--title', displayName,
-      '--package-name', '@studio/canvas', '--author', 'Studio Team',
-    ], tempRoot);
-    assert.equal(result.status, 0, result.stderr);
-    const manifest = parseYaml(readFileSync(path.join(target, 'nimi.app.yaml'), 'utf8'));
-    const packageJson = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8'));
-    const identityModule = readFileSync(path.join(target, 'src/shell/auth/app-identity.ts'), 'utf8');
-    const intent = JSON.parse(readFileSync(path.join(target, '.nimi/app-scaffold/intent.json'), 'utf8'));
-    assert.equal(manifest.display_name, displayName);
-    assert.equal(packageJson.author, 'Studio Team');
-    assert.match(identityModule, new RegExp(`appTitle = ${JSON.stringify(displayName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-    assert.equal(intent.appIdentity.displayName, displayName);
-    assert.equal(intent.appIdentity.nativeBundleIdentifier, 'ai.nimi.apps.studio.canvas');
-    assert.equal(Object.hasOwn(intent, 'team'), false);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create rejects every reserved Nimi Lab identity before target materialization', () => {
-  const cases = [
-    { appId: 'nimi.lab', title: 'Example App', packageName: 'example-app' },
-    { appId: 'example.app', title: 'Nimi Lab', packageName: 'example-app' },
-    { appId: 'example.app', title: 'Example App', packageName: '@nimiplatform/lab' },
-    { appId: 'example.app', title: 'Example App', packageName: 'nimiapp-lab' },
-  ];
-  for (const [index, identity] of cases.entries()) {
-    const events = [];
-    assert.throws(
-      () => createAppScaffold({
-        cwd: os.tmpdir(),
-        options: { dir: `reserved-lab-${index}`, profile: 'standalone', ...identity },
-        versions,
-        createFileTree: () => events.push('write'),
-        ensureDirEmptyOrMissing: () => events.push('ensure'),
-        mkdirSync: () => events.push('mkdir'),
-      }),
-      /Nimi Lab canonical identity is reserved/,
-    );
-    assert.deepEqual(events, []);
-  }
-});
-
-test('create accepts third-party workspaces without reading unrelated sibling App manifests', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-port-collision-'));
-  const existingDir = path.join(tempRoot, 'apps', 'existing');
-  const target = path.join(tempRoot, 'apps', 'new-app');
-  try {
-    writeFileSync(path.join(tempRoot, 'pnpm-workspace.yaml'), [
-      'packages:',
-      "  - 'apps/*'",
-      "  - 'kit'",
-      "  - 'app-tools'",
-      "  - 'sdks/typescript'",
-      '',
-    ].join('\n'));
-    mkdirSync(existingDir, { recursive: true });
-    mkdirSync(path.join(tempRoot, 'kit', 'shell', 'tauri'), { recursive: true });
-    writeFileSync(path.join(existingDir, 'nimi.app.yaml'), [
-      'app_id: existing.app',
-      'display_name: Existing App',
-      'version: 0.1.0',
-      'local_development:',
-      '  electron:',
-      '    renderer_origin: not-a-url',
-      '',
-    ].join('\n'));
-    const plan = resolveAppCreatePlan(tempRoot, {
-      dir: target,
-      profile: 'standalone',
-      appId: 'collision.app',
-      title: 'Collision App',
-      packageName: 'collision-app',
-    });
-    assert.deepEqual(plan.preview.topology, { profile: 'standalone' });
-    assert.equal(existsSync(target), false);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('standalone scaffold CLI accepts arbitrary repositories and hard-cuts workspace-app', () => {
-  const thirdPartyRepo = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-third-party-repo-'));
-  try {
-    const target = path.join(thirdPartyRepo, 'packages', 'third-party-app');
-    const created = runNimiApp([
-      'create', '--dir', target, '--profile', 'standalone',
-      '--app-id', 'third.party', '--title', 'Third Party', '--package-name', 'third-party',
-    ], thirdPartyRepo);
-    assert.equal(created.status, 0, created.stderr);
-    const packageJson = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8'));
-    const scaffoldVersions = JSON.parse(readFileSync(path.join(testDir, '..', 'package.json'), 'utf8')).nimiScaffoldVersions;
-    assert.equal(packageJson.dependencies['@nimiplatform/sdk'], scaffoldVersions.sdkVersion);
-    assert.equal(packageJson.dependencies['@nimiplatform/kit'], scaffoldVersions.kitVersion);
-    assert.equal(packageJson.devDependencies['@nimiplatform/app-tools'], scaffoldVersions.appToolsVersion);
-  } finally {
-    rmSync(thirdPartyRepo, { recursive: true, force: true });
-  }
-
-  const retired = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-retired-workspace-profile-'));
-  try {
-    const target = path.join(retired, 'app');
-    const result = runNimiApp(['create', '--dir', target, '--profile', 'workspace-app'], retired);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unsupported app scaffold profile: workspace-app/);
-    assert.equal(existsSync(target), false);
-  } finally {
-    rmSync(retired, { recursive: true, force: true });
-  }
-});
-
-test('candidate high-level plan reuses standalone output without exposing a workspace profile', () => {
-  const workspace = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-candidate-workspace-plan-'));
-  const target = path.join(workspace, 'apps', 'candidate');
-  try {
-    writeFileSync(path.join(workspace, 'pnpm-workspace.yaml'), [
-      'packages:',
-      "  - 'apps/*'",
-      "  - 'kit'",
-      "  - 'app-tools'",
-      "  - 'sdks/typescript'",
-      '',
-    ].join('\n'));
-    const options = {
-      dir: target,
-      profile: 'standalone',
-      appId: 'candidate.workspace',
-      title: 'Candidate Workspace',
-      packageName: 'candidate-workspace',
-    };
-    const publicPlan = resolveAppCreatePlan(workspace, options);
-    const candidatePlan = resolveCandidateAppCreatePlan(workspace, {
-      ...options,
-      features: ['studio-create'],
-    });
-    assert.deepEqual(candidatePlan.preview.topology, { profile: 'standalone' });
-    assert.deepEqual(candidatePlan.preview.topology, publicPlan.preview.topology);
-    assert.equal(candidatePlan.resolvedInput.targetDir, target);
-    assert.equal(candidatePlan.preview.profile, 'standalone');
-    assert.equal(candidatePlan.preview.cargoDependencies, undefined);
-    assert.equal(candidatePlan.preview.identity.devPort, publicPlan.preview.identity.devPort);
-    assert.deepEqual(candidatePlan.preview.directFeatures, ['studio-create']);
-    assert.equal(existsSync(target), false);
-
-    const existing = path.join(workspace, 'apps', 'existing');
-    mkdirSync(existing, { recursive: true });
-    writeFileSync(path.join(existing, 'nimi.app.yaml'), [
-      'app_id: existing.app',
-      'display_name: Existing App',
-      'local_development:',
-      '  electron:',
-      `    renderer_origin: http://127.0.0.1:${candidatePlan.preview.identity.devPort}`,
-      '',
-    ].join('\n'));
-    const repeatedCandidatePlan = resolveCandidateAppCreatePlan(workspace, { ...options, features: ['studio-create'] });
-    assert.deepEqual(repeatedCandidatePlan.preview.topology, { profile: 'standalone' });
-    assert.equal(existsSync(target), false);
-
-    const outsideTarget = path.join(workspace, 'packages', 'outside');
-    const outsidePlan = resolveCandidateAppCreatePlan(workspace, {
-      ...options,
-      dir: outsideTarget,
-      appId: 'candidate.outside',
-      packageName: 'candidate-outside',
-      features: ['studio-create'],
-    });
-    assert.equal(outsidePlan.preview.profile, 'standalone');
-    assert.equal(outsidePlan.resolvedInput.targetDir, outsideTarget);
-    assert.equal(existsSync(outsideTarget), false);
-  } finally {
-    rmSync(workspace, { recursive: true, force: true });
-  }
-});
-
-test('create rejects invalid npm package metadata', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-invalid-metadata-'));
-  try {
-    const result = runNimiApp([
-      'create', '--dir', path.join(tempRoot, 'app'), '--profile', 'standalone', '--package-name', 'Invalid Package',
-    ], tempRoot);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Invalid npm package name/);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('unsupported app scaffold profiles, including the retired reference profile, are rejected', () => {
-  for (const profile of ['unsupported-profile', RETIRED_REFERENCE_PROFILE]) {
-    assert.throws(
-      () => createAppScaffold({
-        cwd: os.tmpdir(),
-        options: { dir: `reject-${profile}`, profile },
-        versions,
-        createFileTree,
-        ensureDirEmptyOrMissing: () => {},
-        mkdirSync,
-      }),
-      /Unsupported app scaffold profile/,
-    );
-  }
-
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-retired-profile-'));
-  try {
-    const result = runNimiApp([
-      'create', '--dir', path.join(tempRoot, 'app'), '--profile', RETIRED_REFERENCE_PROFILE,
-    ], tempRoot);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unsupported app scaffold profile/);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create rejects unknown and invalid feature selections', () => {
-  const cases = [
-    { features: 'future-capability', pattern: /Unknown app scaffold feature: future-capability/ },
-    { features: 'ai-studio-core', pattern: /App scaffold internal module cannot be selected directly/ },
-    { features: 'all,ai-consume', pattern: /Feature selection "all" cannot be combined with explicit feature ids/ },
-  ];
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-feature-rejection-'));
-  try {
-    for (const [index, testCase] of cases.entries()) {
-      const target = path.join(tempRoot, `app-${index}`);
-      assert.throws(
-        () => createAppScaffold({
-          cwd: tempRoot,
-          options: {
-            dir: target,
-            profile: 'standalone',
-            features: testCase.features,
-          },
-          versions,
-          createFileTree,
-          ensureDirEmptyOrMissing: () => {},
-          mkdirSync,
-        }),
-        testCase.pattern,
-      );
-      assert.equal(existsSync(target), false, 'prevalidation failure must not materialize the target');
-    }
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create accepts the admitted registry and keeps validation on the same de-duplicating resolver', () => {
-  assert.equal(APP_SCAFFOLD_MODULE_REGISTRY['ai-studio-core'].kind, 'internal');
-  assert.equal(Object.hasOwn(APP_SCAFFOLD_MODULE_REGISTRY['ai-studio-core'], 'lifecycle'), false);
-  for (const id of [
-    'studio-create', 'studio-media', 'studio-voice', 'kit-recipes',
-    'agent-center', 'agent-conversation', 'agent-realtime',
-  ]) {
-    assert.equal(APP_SCAFFOLD_MODULE_REGISTRY[id].kind, 'feature');
-    assert.equal(APP_SCAFFOLD_MODULE_REGISTRY[id].lifecycle, 'admitted');
-  }
-  assert.deepEqual(
-    Object.fromEntries(Object.entries(APP_SCAFFOLD_MODULE_REGISTRY).map(([id, module]) => (
-      [id, module.sourceMappings.map((mapping) => mapping.targetRoot)]
-    ))),
-    {
-      'ai-studio-core': ['src/capabilities/ai-studio-core'],
-      'studio-create': ['src/capabilities/studio-create'],
-      'studio-media': ['src/capabilities/studio-media'],
-      'studio-voice': ['src/capabilities/studio-voice'],
-      'kit-recipes': ['src/capabilities/kit-recipes'],
-      'agent-center': ['src/capabilities/agent-center'],
-      'agent-conversation': ['src/capabilities/agent-conversation'],
-      'agent-realtime': ['src/capabilities/agent-realtime'],
-    },
-  );
-
-  const create = resolveAppScaffoldCandidateFeatures(['studio-create']);
-  assert.deepEqual(create.directFeatureIds, ['studio-create']);
-  assert.deepEqual(create.resolvedFeatureIds, ['studio-create']);
-  assert.deepEqual(create.resolvedModuleIds, ['ai-studio-core', 'studio-create']);
-  assert.deepEqual(create.appAccessItems, ['runtime.consume']);
-  assert.deepEqual(resolveAppScaffoldFeatures('studio-create'), create);
-
-  const multi = resolveAppScaffoldCandidateFeatures([
-    'studio-media',
-    'studio-create',
-    'studio-media',
-  ]);
-  assert.deepEqual(multi.directFeatureIds, ['studio-create', 'studio-media']);
-  assert.deepEqual(multi.resolvedFeatureIds, ['studio-create', 'studio-media']);
-  assert.deepEqual(multi.resolvedModuleIds, ['ai-studio-core', 'studio-create', 'studio-media']);
-  assert.equal(multi.resolvedModuleIds.filter((id) => id === 'ai-studio-core').length, 1);
-  assert.deepEqual(multi.appAccessItems, ['runtime.consume']);
-
-  const kit = resolveAppScaffoldCandidateFeatures(['kit-recipes']);
-  assert.deepEqual(kit.directFeatureIds, ['kit-recipes']);
-  assert.deepEqual(kit.resolvedFeatureIds, ['kit-recipes']);
-  assert.deepEqual(kit.resolvedModuleIds, ['kit-recipes']);
-  assert.deepEqual(kit.appAccessItems, []);
-
-  const agentCenter = resolveAppScaffoldCandidateFeatures(['agent-center']);
-  assert.deepEqual(agentCenter.directFeatureIds, ['agent-center']);
-  assert.deepEqual(agentCenter.resolvedFeatureIds, ['agent-center']);
-  assert.deepEqual(agentCenter.resolvedModuleIds, ['agent-center']);
-  assert.deepEqual(agentCenter.appAccessItems, ['agent.local', 'agent.configure']);
-  assert.equal(APP_SCAFFOLD_MODULE_REGISTRY['agent-center'].lifecycle, 'admitted');
-  assert.deepEqual(resolveAppScaffoldFeatures('agent-center'), agentCenter);
-
-  const agentRealtime = resolveAppScaffoldCandidateFeatures(['agent-realtime']);
-  assert.deepEqual(agentRealtime.resolvedModuleIds, ['agent-realtime']);
-  assert.deepEqual(agentRealtime.appAccessItems, ['agent.local']);
-  assert.equal(APP_SCAFFOLD_MODULE_REGISTRY['agent-realtime'].lifecycle, 'admitted');
-
-  const agentConversation = resolveAppScaffoldCandidateFeatures(['agent-conversation']);
-  assert.deepEqual(agentConversation.resolvedModuleIds, ['agent-conversation']);
-  assert.deepEqual(agentConversation.appAccessItems, ['agent.local']);
-  assert.equal(APP_SCAFFOLD_MODULE_REGISTRY['agent-conversation'].lifecycle, 'admitted');
-
-  assert.deepEqual(APP_SCAFFOLD_REFERENCE_APP_FEATURE_IDS, [
-    'studio-create', 'studio-media', 'studio-voice',
-    'agent-center', 'agent-conversation', 'agent-realtime',
-  ]);
-  const referenceApp = resolveAppScaffoldCandidateFeatures(APP_SCAFFOLD_REFERENCE_APP_FEATURE_IDS);
-  assert.deepEqual(referenceApp.directFeatureIds, APP_SCAFFOLD_REFERENCE_APP_FEATURE_IDS);
-  assert.deepEqual(referenceApp.appAccessItems, ['runtime.consume', 'agent.local', 'agent.configure']);
-
-  assert.throws(
-    () => resolveAppScaffoldCandidateFeatures('studio-create'),
-    /explicit feature id array/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldCandidateFeatures(['all']),
-    /does not accept "all"/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldCandidateFeatures(['ai-studio-core']),
-    /internal module cannot be selected directly/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldCandidateFeatures(['unknown']),
-    /Unknown app scaffold feature: unknown/,
-  );
-});
-
-test('create accepts public post-admission output that exactly matches candidate materialization', () => {
-  const selections = [
-    ['studio-create'],
-    ['studio-media'],
-    ['studio-voice'],
-    ['kit-recipes'],
-    ['agent-center'],
-    ['agent-conversation'],
-    ['agent-realtime'],
-    ['studio-create', 'studio-media'],
-    [
-      'studio-create', 'studio-media', 'studio-voice', 'kit-recipes',
-      'agent-center', 'agent-conversation', 'agent-realtime',
-    ],
-  ];
-  for (const [index, features] of selections.entries()) {
-    const input = {
-      profile: 'standalone',
-      carrier: 'native',
-      versions,
-      appId: `post-admission-${index}`,
-      appTitle: `Post Admission ${index}`,
-      packageName: `post-admission-${index}`,
-    };
-    const candidate = buildAppScaffoldCandidateSnapshot({ ...input, features });
-    const publicSnapshot = buildAppScaffoldSnapshot({
-      ...input,
-      features: index === selections.length - 1 ? 'all' : features,
-    });
-    assert.deepEqual(publicSnapshot.createFiles, candidate.createFiles);
-    assert.deepEqual(publicSnapshot.lock, candidate.lock);
-  }
-});
-
-test('create accepts candidate studio-create as one shared AI Studio route with target-only host wiring', () => {
-  const snapshot = candidateSnapshot(['studio-create']);
-  const read = (relativePath) => snapshot.filesByPath.get(relativePath)?.content ?? '';
-  const packageJson = JSON.parse(read('package.json'));
-  assert.equal(packageJson.dependencies.i18next, versions.i18nextVersion);
-  assert.equal(packageJson.dependencies['lucide-react'], versions.lucideReactVersion);
-  assert.equal(Object.hasOwn(packageJson.dependencies, 'react-i18next'), false);
-  for (const relativePath of [
-    'src/scaffold/generated/capability-registry.ts',
-    'src/scaffold/generated/runtime-registry.ts',
-    'src/scaffold/generated/route-registry.tsx',
-    'src/scaffold/generated/navigation.ts',
-    'src/scaffold/generated/module-styles.css',
-    'src/scaffold/generated/i18n.ts',
-    'src/scaffold/generated/host-adapters.tsx',
-  ]) {
-    assert.ok(snapshot.filesByPath.has(relativePath), `${relativePath} must be generated`);
-  }
-  assert.match(read('src/scaffold/generated/capability-registry.ts'), /from '\.\.\/\.\.\/capabilities\/ai-studio-core\/index\.js'/);
-  assert.match(read('src/scaffold/generated/capability-registry.ts'), /studioCreateModule, studioCreateMessageBundles/);
-  assert.doesNotMatch(read('src/scaffold/generated/capability-registry.ts'), /studioMediaModule|studioVoiceModule/);
-  assert.match(read('src/scaffold/generated/runtime-registry.ts'), /studioCreateRuntimeHandlers/);
-  assert.match(read('src/scaffold/generated/route-registry.tsx'), /content = <GeneratedAIStudioRoute capabilityId=\{activeViewId\}/);
-  assert.equal(read('src/scaffold/generated/route-registry.tsx').match(/GeneratedAIStudioRoute/g)?.length, 2);
-  assert.match(read('src/scaffold/generated/route-registry.tsx'), /export function GeneratedModuleHost/);
-  assert.match(read('src/scaffold/generated/route-registry.tsx'), /<GeneratedAIStudioHost onSelectCapability=\{onSelectView\}>\{children\}/);
-  assert.match(read('src/scaffold/generated/route-registry.tsx'), /tabIndex=\{-1\}/);
-  assert.doesNotMatch(read('src/shell/routes/product-area.tsx'), /VIEW_STORAGE_KEY|setActiveViewId|localStorage/);
-  assert.match(read('src/shell/routes/product-area.tsx'), /useNimiNavigationSnapshot\(\)\.current\.destination\.id/);
-  assert.match(read('src/shell/routes/product-area.tsx'), /<GeneratedModuleHost onSelectView=\{selectView\}>/);
-  assert.match(read('src/scaffold/generated/navigation.ts'), /translateGeneratedMessage\(registration\.descriptor\.labelKey\)/);
-  assert.match(read('src/scaffold/generated/i18n.ts'), /generatedAIStudioMessageBundles/);
-  assert.match(read('src/scaffold/generated/module-styles.css'), /capabilities\/ai-studio-core\/ai-studio-core\.css/);
-
-  const host = read('src/scaffold/generated/host-adapters.tsx');
-  const core = ts.createSourceFile('index.ts', read('src/capabilities/ai-studio-core/index.ts'), ts.ScriptTarget.Latest, true);
-  const coreExports = new Set(core.statements.flatMap((statement) => (
-    ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)
-      ? statement.exportClause.elements.map((element) => element.name.text)
-      : []
-  )));
-  const hostModule = ts.createSourceFile('host-adapters.tsx', host, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const coreImports = hostModule.statements.filter((statement) => (
-    ts.isImportDeclaration(statement)
-      && statement.moduleSpecifier.text === '../../capabilities/ai-studio-core/index.js'
-  )).flatMap((statement) => statement.importClause?.namedBindings?.elements ?? []);
-  assert.ok(coreImports.length > 0, 'generated Host must consume the admitted AI Studio core');
-  for (const element of coreImports) {
-    const name = (element.propertyName ?? element.name).text;
-    assert.ok(coreExports.has(name), `generated Host imports missing admitted core export: ${name}`);
-  }
-  for (const expected of [
-    'AIStudioWorkspace',
-    'runStudioCapability',
-    'createStudioNonSuccess',
-    'createStudioRunTargetSummary',
-    'createStudioPromptDraftRepository',
-    'createNimiAppRecordStore',
-    'loadStudioAIConfig',
-    'projectStudioManagedHistory',
-    'subscribeStudioAIConfigRefresh',
-    'useAIStudioWorkspaceController',
-    'ModelConfigAIConfigSurface',
-    'openDesktopIntent',
-    'getNimiLocalAppClient',
-    'storage.assets.remove',
-    'storage.assets.stat',
-    'ai.voiceAssets.list',
-    'deleteLocalAppVoiceAsset',
-    'ai.voiceAssets.delete',
-    'ai.artifacts.upload',
-    'navigator.clipboard.writeText',
-  ]) {
-    assert.match(host, new RegExp(expected.replaceAll('.', '\\.')));
-  }
-  assert.doesNotMatch(host, /apps\/lab|nimi\.lab|lab-|WorldTour|Simulator/);
-  assert.doesNotMatch(host, /type PromptDraftStore|if \(enabled && prompt\)|mediaHistory\.push\(/);
-  assert.doesNotMatch(host, /HISTORY_LIMIT_PER_CAPABILITY|function parseHistory|DEFAULT_HISTORY_PANEL|stored\.sha256/);
-  assert.match(host, /_STORAGE_JSON_NOT_FOUND/);
-  assert.match(host, /_LOCAL_ASSET_NOT_FOUND/);
-  assert.match(host, /section: 'ai-models'/);
-  assert.match(host, /aiConfig\.listOptions\(query\)/);
-  assert.match(host, /aiConfig\.overwrite\(input\)/);
-  // Commits reach every mounted consumer; an App-owned core without commit
-  // reporting keeps the panel's own refresh.
-  assert.match(host, /readonly onCommitted\?: \(\) => void;/);
-  assert.match(host, /if \(result\.outcome === 'committed'\) \{\s*if \(onCommitted\) onCommitted\(\);\s*else void refresh\(\);\s*\}/);
-  assert.match(host, /revision=\{snapshot\?\.revision\}/);
-  assert.match(host, /effectiveSelections=\{snapshot\?\.effectiveSelections\}/);
-  assert.doesNotMatch(host, /effectiveSelections\.map/);
-  assert.doesNotMatch(host, /modelConfig\.localSelections|consumer: 'third-party-app'/);
-  assert.match(host, /renderAIConfigPanel=\{\(input\) => <GeneratedAIConfigPanel/);
-  assert.match(host, /load: loadVerifiedHistory/);
-  assert.match(host, /persist: persistHistory/);
-  assert.match(host, /appendRecord,/);
-  assert.match(host, /cleanupArtifacts,/);
-  assert.match(host, /loadPanelPreferences,/);
-  assert.match(host, /savePanelPreferences,/);
-  assert.match(host, /exportAsset: async \(relativePath\) => \{ await client\.storage\.assets\.reveal\(relativePath\); \}/);
-  assert.doesNotMatch(host, /exportArtifact/);
-  assert.match(host, /status: 'unavailable'/);
-  assert.match(host, /retryRecord: true, remainingCleanupPaths: \[\]/);
-  assert.doesNotMatch(host, /cleanupArtifacts\(paths\)/);
-  assert.match(host, /controller=\{controller\}/);
-  assert.doesNotMatch(host, /historyRepository=\{historyRepository\}/);
-  assert.match(read('src/shell/App.tsx'), /<NimiToaster \/>/);
-});
-
-test('create accepts candidate multi in module order with one AI Studio plus an independent Kit view', () => {
-  const snapshot = candidateSnapshot(['studio-create', 'studio-media', 'studio-voice', 'kit-recipes']);
-  const read = (relativePath) => snapshot.filesByPath.get(relativePath)?.content ?? '';
-  const capabilityRegistry = read('src/scaffold/generated/capability-registry.ts');
-  assert.ok(capabilityRegistry.indexOf('studioCreateModule') < capabilityRegistry.indexOf('studioMediaModule'));
-  assert.ok(capabilityRegistry.indexOf('studioMediaModule') < capabilityRegistry.indexOf('studioVoiceModule'));
-  assert.equal(capabilityRegistry.match(/aiStudioCoreMessageBundles/g)?.length, 3);
-  const runtimeRegistry = read('src/scaffold/generated/runtime-registry.ts');
-  assert.ok(runtimeRegistry.indexOf('studioCreateRuntimeHandlers') < runtimeRegistry.indexOf('studioMediaRuntimeHandlers'));
-  assert.ok(runtimeRegistry.indexOf('studioMediaRuntimeHandlers') < runtimeRegistry.indexOf('studioVoiceRuntimeHandlers'));
-  assert.ok(snapshot.lock.resolvedViews.includes('music.generate'));
-  assert.ok(snapshot.lock.resolvedNavigation.includes('music.generate'));
-  const routeRegistry = read('src/scaffold/generated/route-registry.tsx');
-  assert.equal(routeRegistry.match(/content = <GeneratedAIStudioRoute/g)?.length, 1);
-  assert.match(routeRegistry, /content = <KitRecipesCapability exampleAppId=\{appId\} \/>/);
-  const navigation = read('src/scaffold/generated/navigation.ts');
-  assert.ok(navigation.indexOf('generatedAIStudioModules.map') < navigation.indexOf('id: "kit-recipes"'));
-});
-
-test('create accepts candidate Kit-only output without AI source imports or an AI host adapter', () => {
-  const snapshot = candidateSnapshot(['kit-recipes']);
-  const packageJson = JSON.parse(snapshot.filesByPath.get('package.json').content);
-  assert.equal(packageJson.dependencies['lucide-react'], versions.lucideReactVersion);
-  assert.equal(Object.hasOwn(packageJson.dependencies, 'i18next'), false);
-  assert.equal(snapshot.filesByPath.has('src/scaffold/generated/host-adapters.tsx'), false);
-  assert.equal(snapshot.filesByPath.has('src/scaffold/generated/i18n.ts'), false);
-  for (const relativePath of [
-    'src/scaffold/generated/capability-registry.ts',
-    'src/scaffold/generated/runtime-registry.ts',
-    'src/scaffold/generated/route-registry.tsx',
-    'src/scaffold/generated/navigation.ts',
-    'src/scaffold/generated/module-styles.css',
-  ]) {
-    const content = snapshot.filesByPath.get(relativePath)?.content ?? '';
-    assert.doesNotMatch(content, /from ['"].*(?:ai-studio-core|studio-create|studio-media|studio-voice)/);
-  }
-  assert.equal(snapshot.filesByPath.get('src/scaffold/generated/module-styles.css')?.content, '');
-  assert.match(snapshot.filesByPath.get('src/scaffold/generated/route-registry.tsx')?.content ?? '', /KitRecipesCapability/);
-});
-
-test('candidate Agent Center slice mounts the canonical Kit entry with one formal App client', () => {
-  const snapshot = candidateSnapshot(['agent-center']);
-  const read = (relativePath) => snapshot.filesByPath.get(relativePath)?.content ?? '';
-  const packageJson = JSON.parse(read('package.json'));
-  assert.equal(packageJson.dependencies['lucide-react'], versions.lucideReactVersion);
-  assert.deepEqual(snapshot.lock.appAccessItems, ['agent.local', 'agent.configure']);
-  assert.ok(snapshot.filesByPath.has('src/capabilities/agent-center/index.tsx'));
-  assert.match(read('src/capabilities/agent-center/index.tsx'), /AppAgentCenterEntry/);
-  assert.doesNotMatch(read('src/capabilities/agent-center/index.tsx'), /getLabLocalAppClient|apps\/lab|Nimi Lab/);
-  const route = read('src/scaffold/generated/route-registry.tsx');
-  assert.match(route, /import \{ getNimiLocalAppClient \} from '\.\.\/\.\.\/shell\/auth\/local-app-client\.js'/);
-  assert.match(route, /<AgentCenterCapability client=\{getNimiLocalAppClient\(\)\} \/>/);
-  assert.equal(snapshot.filesByPath.has('src/scaffold/generated/host-adapters.tsx'), false);
-});
-
-test('candidate Agent Realtime slice mounts Kit-owned session and Host media mechanics', () => {
-  const snapshot = candidateSnapshot(['agent-realtime']);
-  const read = (relativePath) => snapshot.filesByPath.get(relativePath)?.content ?? '';
-  const packageJson = JSON.parse(read('package.json'));
-  assert.equal(packageJson.dependencies['lucide-react'], versions.lucideReactVersion);
-  assert.deepEqual(snapshot.lock.appAccessItems, ['agent.local']);
-  const source = read('src/capabilities/agent-realtime/index.tsx');
-  assert.match(source, /AgentRealtimeEntry/);
-  assert.match(source, /createBrowserAgentRealtimeHostMediaPort/);
-  assert.doesNotMatch(source, /getUserMedia|AudioContext|MediaRecorder|apps\/lab|Nimi Lab/);
-  const route = read('src/scaffold/generated/route-registry.tsx');
-  assert.match(route, /<AgentRealtimeCapability client=\{getNimiLocalAppClient\(\)\} \/>/);
-});
-
-test('candidate Agent Conversation slice mounts Kit-owned projection and Host media mechanics', () => {
-  const snapshot = candidateSnapshot(['agent-conversation']);
-  const read = (relativePath) => snapshot.filesByPath.get(relativePath)?.content ?? '';
-  const packageJson = JSON.parse(read('package.json'));
-  assert.equal(packageJson.dependencies['lucide-react'], versions.lucideReactVersion);
-  assert.deepEqual(snapshot.lock.appAccessItems, ['agent.local']);
-  const source = read('src/capabilities/agent-conversation/index.tsx');
-  assert.match(source, /AppConversationEntry/);
-  assert.match(source, /createBrowserAppConversationHostPort/);
-  assert.doesNotMatch(source, /readArtifact|uploadAttachment|transcribeVoice|MediaRecorder|apps\/lab|Nimi Lab/);
-  const route = read('src/scaffold/generated/route-registry.tsx');
-  assert.match(route, /<AgentConversationCapability client=\{getNimiLocalAppClient\(\)\} \/>/);
-});
-
-test('exact fresh reference App input materializes the fixed AI and Agent closure', () => {
-  const snapshot = candidateSnapshot(APP_SCAFFOLD_REFERENCE_APP_FEATURE_IDS);
-  assert.deepEqual(snapshot.lock.directFeatures, APP_SCAFFOLD_REFERENCE_APP_FEATURE_IDS);
-  assert.deepEqual(snapshot.lock.appAccessItems, ['runtime.consume', 'agent.local', 'agent.configure']);
-  for (const moduleId of [
-    'studio-create', 'studio-media', 'studio-voice',
-    'agent-center', 'agent-conversation', 'agent-realtime',
-  ]) {
-    assert.ok(snapshot.lock.resolvedModules.includes(moduleId), `${moduleId} must be in the reference closure`);
-    assert.ok(snapshot.filesByPath.has(`src/capabilities/${moduleId}/index.tsx`)
-      || snapshot.filesByPath.has(`src/capabilities/${moduleId}/index.ts`), `${moduleId} source must materialize`);
-  }
-  const route = snapshot.filesByPath.get('src/scaffold/generated/route-registry.tsx')?.content ?? '';
-  for (const component of ['AgentCenterCapability', 'AgentConversationCapability', 'AgentRealtimeCapability']) {
-    assert.match(route, new RegExp(`<${component} client=\\{getNimiLocalAppClient\\(\\)\\}`));
-  }
-});
-
-test('phase 7 candidate product imports map wholly into capabilities and reject Lab source residue prewrite', () => {
-  const snapshot = buildAppScaffoldCandidateSnapshot({
-    profile: 'standalone',
-    versions,
-    appId: 'candidate.closure',
-    appTitle: 'Candidate Closure',
-    packageName: 'candidate-closure',
-    features: ['studio-create', 'studio-media', 'studio-voice', 'kit-recipes'],
-  });
-  const productFiles = snapshot.createFiles.filter((file) => file.path.startsWith('src/capabilities/'));
-  assert.ok(productFiles.length > 0);
-  const importPattern = /\b(?:from|import)\s*(?:\(\s*)?['"](\.\.?\/[^'"]+)['"]/gu;
-  for (const file of productFiles) {
-    assert.doesNotMatch(file.content, /apps\/lab|src\/ai-studio-core|src\/studio-modules|nimi\.lab|Nimi Lab|Lab-only/);
-    for (const match of file.content.matchAll(importPattern)) {
-      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file.path), match[1]));
-      assert.match(resolved, /^src\/capabilities\//, `${file.path}: ${match[1]} -> ${resolved}`);
-    }
-  }
-
-  const manifest = resolveAppSource({ resolvedModuleIds: ['kit-recipes'] }).manifest;
-  for (const [field, content] of [
-    ['appId', 'export const owner = "nimi.lab";'],
-    ['appTitle', 'export const title = "Nimi Lab";'],
-    ['nativeBundleIdentifier', 'export const native = "ai.nimi.apps.nimi.lab";'],
-  ]) {
-    assert.throws(
-      () => assertIdentityNeutralProductSource('src/capabilities/test.ts', content, manifest),
-      new RegExp(`reserved Lab identity: src/capabilities/test\\.ts: ${field}`),
-    );
-  }
-  assert.throws(
-    () => assertIdentityNeutralProductSource(
-      'src/capabilities/test.ts',
-      'export const ownership = "Lab-only diagnostics";',
-      manifest,
-    ),
-    /Lab-only marker: src\/capabilities\/test\.ts/,
-  );
-});
-
-test('create accepts only canonical existing-intent feature order after admission', () => {
-  const resolved = resolveAppScaffoldIntentFeatures(['studio-create', 'studio-media']);
-  assert.deepEqual(resolved.resolvedModuleIds, ['ai-studio-core', 'studio-create', 'studio-media']);
-  assert.throws(
-    () => resolveAppScaffoldIntentFeatures(['studio-media', 'studio-create']),
-    /must be canonical registry order/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldIntentFeatures(['studio-create', 'studio-create']),
-    /must be canonical registry order/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldIntentFeatures([' studio-create']),
-    /canonical feature id array/,
-  );
-  assert.throws(
-    () => resolveAppScaffoldIntentFeatures(['ai-studio-core']),
-    /internal module cannot be selected directly/,
-  );
-
-  const selected = buildAppScaffoldSnapshot({
-    profile: 'standalone',
-    versions,
-    appId: 'candidate.intent',
-    appTitle: 'Candidate Intent',
-    packageName: 'candidate-intent',
-    features: ['kit-recipes'],
-  });
-  const intent = JSON.parse(selected.filesByPath.get(SCAFFOLD_INTENT_PATH).content);
-  const rebuilt = buildAppScaffoldSnapshotFromIntent({ intent, versions });
-  assert.deepEqual(rebuilt.lock.directFeatures, ['kit-recipes']);
-  assert.deepEqual(rebuilt.lock.resolvedModules, ['kit-recipes']);
-  assert.ok(rebuilt.filesByPath.has('src/capabilities/kit-recipes/index.tsx'));
-  assert.equal(rebuilt.filesByPath.has('src/product-modules/kit-recipes/index.tsx'), false);
-});
-
-test('scaffold capability references must be canonical without requiring every capability to be scaffolded', () => {
-  assert.equal(validateAppScaffoldModuleRegistry(), true);
-  const original = APP_SCAFFOLD_MODULE_REGISTRY['studio-create'];
-  const withRefs = (capabilityContractRefs) => ({
-    ...APP_SCAFFOLD_MODULE_REGISTRY,
-    'studio-create': { ...original, capabilityContractRefs },
-  });
-  assert.throws(
-    () => validateAppScaffoldModuleRegistry(withRefs(['text.generate', 'tools'])),
-    /unknown canonical capability: studio-create: tools/,
-  );
-  assert.equal(validateAppScaffoldModuleRegistry(withRefs(['text.generate'])), true);
-});
-
-test('create rejects catalog dependency cycles and target collisions', () => {
-  const capability = (id, requires, targetRoot, order, lifecycle = 'candidate') => ({
-    id,
-    kind: 'feature',
-    lifecycle,
-    order,
-    label: id,
-    requires,
-    appAccessItems: [],
-    sourceMappings: [{ sourceRoot: `src/modules/${id}`, targetRoot }],
-    npmDependencies: {},
-    hostAdapterContract: 'test-host-v1',
-    views: [`${id}.view`],
-    navigation: [`${id}.view`],
-    styles: [],
-    assets: [],
-    productEntry: { kind: 'component', modulePath: `src/modules/${id}/index.tsx`, componentExport: 'TestComponent' },
-  });
-  const cycleCatalog = {
-    alpha: capability('alpha', ['beta'], 'src/capabilities/alpha', 10),
-    beta: capability('beta', ['alpha'], 'src/capabilities/beta', 20),
-  };
-  assert.throws(
-    () => resolveAppScaffoldCandidateFeatures(['alpha'], cycleCatalog),
-    /App scaffold module dependency cycle: alpha -> beta -> alpha/,
-  );
-
-  const admittedCatalog = {
-    alpha: capability('alpha', [], 'src/capabilities/alpha', 10, 'admitted'),
-    beta: capability('beta', [], 'src/capabilities/beta', 20, 'admitted'),
-  };
-  assert.deepEqual(
-    resolveAppScaffoldFeatures('all', admittedCatalog).directFeatureIds,
-    ['alpha', 'beta'],
-  );
-  assert.deepEqual(
-    resolveAppScaffoldFeatures(['beta', 'alpha', 'beta'], admittedCatalog).directFeatureIds,
-    ['alpha', 'beta'],
-  );
-
-  const collisionCatalog = {
-    alpha: capability('alpha', [], 'src/capabilities/shared', 10),
-    beta: capability('beta', [], 'src/capabilities/shared/nested', 20),
-  };
-  assert.throws(
-    () => validateAppScaffoldModuleRegistry(collisionCatalog),
-    /App scaffold module target collision: alpha and beta/,
-  );
-});
-
-test('phase 7 file ownership rejects exact case-folded and file-prefix collisions', () => {
-  const owned = (pathValue, ownerId) => ({
-    path: pathValue,
-    content: '',
-    mutationClass: 'app-owned product code',
-    ownerKind: 'module',
-    ownerId,
-  });
-  assert.throws(
-    () => validateScaffoldFileOwnership([
-      owned('src/capabilities/shared.ts', 'alpha'),
-      owned('src/capabilities/shared.ts', 'beta'),
-    ]),
-    /ownership collision: src\/capabilities\/shared\.ts and src\/capabilities\/shared\.ts: module\/alpha and module\/beta/,
-  );
-  assert.throws(
-    () => validateScaffoldFileOwnership([
-      owned('src/capabilities/Feature.ts', 'alpha'),
-      owned('src/capabilities/feature.ts', 'beta'),
-    ]),
-    /ownership collision: src\/capabilities\/Feature\.ts and src\/capabilities\/feature\.ts: module\/alpha and module\/beta/,
-  );
-  assert.throws(
-    () => validateScaffoldFileOwnership([
-      owned('src/capabilities/feature', 'alpha'),
-      owned('src/capabilities/feature/index.ts', 'beta'),
-    ]),
-    /file\/directory prefix collision: src\/capabilities\/feature: module\/alpha and module\/beta/,
-  );
-});
-
-test('feature modules only admit public registry npm dependencies', () => {
-  const moduleEntry = (id, order) => ({
-    id,
-    kind: 'feature',
-    lifecycle: 'candidate',
-    order,
-    label: id,
-    requires: [],
-    sourceMappings: [{ sourceRoot: `src/modules/${id}`, targetRoot: `src/capabilities/${id}` }],
-    appAccessItems: [],
-    npmDependencies: {},
-    hostAdapterContract: 'test-host-v1',
-    views: [`${id}.view`],
-    navigation: [`${id}.view`],
-    styles: [],
-    assets: [],
-    productEntry: {
-      kind: 'component',
-      modulePath: `src/modules/${id}/index.tsx`,
-      componentExport: 'TestComponent',
-    },
-  });
-  assert.throws(
-    () => resolveAppScaffoldCandidateFeatures(['alpha'], {
-      alpha: { ...moduleEntry('alpha', 10), npmDependencies: { local: 'workspace:*' } },
-    }),
-    /npm dependency must use a public registry version: alpha:local/,
-  );
-  for (const spec of [
-    'github:owner/repo',
-    'gitlab:owner/repo',
-    'git@github.com:owner/repo.git',
-    'owner/repo',
-    'ssh://git@example.test/repo.git',
-    '~/local-package',
-    'not a version',
-    'ftp://example.test/package',
-    'registry.example.test/owner/package',
-  ]) {
-    assert.throws(
-      () => resolveAppScaffoldCandidateFeatures(['alpha'], {
-        alpha: { ...moduleEntry('alpha', 10), npmDependencies: { vcs: spec } },
-      }),
-      /npm dependency must use a public registry version: alpha:vcs/,
-    );
-  }
-  for (const spec of ['^1.2.3', '>=1 <2', 'latest', 'npm:@scope/renamed-package@~2.1.0']) {
-    assert.doesNotThrow(() => resolveAppScaffoldCandidateFeatures(['alpha'], {
-      alpha: { ...moduleEntry('alpha', 10), npmDependencies: { registry: spec } },
-    }));
-  }
-
-});
-
-test('phase 7 candidate materialization reports the exact residual target after filesystem failure', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-candidate-residual-'));
-  const target = path.join(tempRoot, 'candidate');
-  const options = {
-    dir: target,
-    profile: 'standalone',
-    appId: 'candidate.residual',
-    title: 'Candidate Residual',
-    packageName: 'candidate-residual',
-    features: ['studio-create'],
-    silent: true,
-  };
-  try {
-    const plan = buildAppScaffoldCandidateCreatePlan({ cwd: tempRoot, options, versions });
-    let failure;
-    try {
-      createAppScaffoldCandidate({
-        cwd: tempRoot,
-        options,
-        versions,
-        plan,
-        ensureDirEmptyOrMissing: () => {},
-        mkdirSync,
-        createFileTree(targetDir) {
-          writeFileSync(path.join(targetDir, 'partial-write.txt'), 'residual');
-          throw new Error('controlled-filesystem-failure');
-        },
-      });
-    } catch (error) {
-      failure = error;
-    }
-    assert.ok(failure instanceof Error);
+    // renderInitialAppLicense
     assert.equal(
-      failure.message,
-      `Scaffold materialization failed; inspect the exact residual target ${target}: controlled-filesystem-failure`,
+      renderInitialAppLicense('MIT License\n\nCopyright (c) 2026 Nimi\n\nPermission is hereby granted.', 'Acme Corp'),
+      'MIT License\n\nCopyright (c) 2026 Acme Corp\n\nPermission is hereby granted.',
     );
-    assert.equal(existsSync(target), true);
-    assert.equal(readFileSync(path.join(target, 'partial-write.txt'), 'utf8'), 'residual');
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
+    assert.throws(() => renderInitialAppLicense('No copyright line', 'Acme Corp'), /exactly one copyright line/u);
 
-test('unsupported previous app scaffold lock and intent fail closed', () => {
-  const legacyLock = cliScaffold('standalone');
-  try {
-    const lockPath = path.join(legacyLock.target, '.nimi/app-scaffold/lock.json');
-    const lock = JSON.parse(legacyLock.read('.nimi/app-scaffold/lock.json'));
-    lock.lockVersion = 2;
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    const result = runNimiApp(['check', '--dir', legacyLock.target], legacyLock.tempRoot, { env: legacyLock.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unsupported scaffold lock version: 2/);
-  } finally {
-    legacyLock.cleanup();
-  }
+    // resolveWindowsResourceVersion
+    assert.equal(resolveWindowsResourceVersion('1.2.3-rc.1+build.4'), '1.2.3.0');
+    assert.throws(() => resolveWindowsResourceVersion('65536.0.0'), /0\.\.65535/u);
+    assert.throws(() => resolveWindowsResourceVersion('not-semver'), /exact semantic App version/u);
 
-  const legacyIntent = cliScaffold('standalone');
-  try {
-    const intentPath = path.join(legacyIntent.target, '.nimi/app-scaffold/intent.json');
-    const intent = JSON.parse(legacyIntent.read('.nimi/app-scaffold/intent.json'));
-    intent.intentVersion = 2;
-    writeFileSync(intentPath, `${JSON.stringify(intent, null, 2)}\n`);
-    const result = runNimiApp(['sync', '--dir', legacyIntent.target], legacyIntent.tempRoot, { env: legacyIntent.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unsupported scaffold intent version: 2/);
+    // validateScaffoldFileOwnership detects case-insensitive & prefix collisions
     assert.throws(
-      () => buildAppScaffoldSnapshotFromIntent({ intent, versions }),
-      /Unsupported scaffold intent version: 2/,
+      () => validateScaffoldFileOwnership([
+        { path: 'src/Main.ts', ownerKind: 'a', ownerId: '1' },
+        { path: 'src/main.ts', ownerKind: 'b', ownerId: '2' },
+      ]),
+      /ownership collision/u,
     );
-  } finally {
-    legacyIntent.cleanup();
-  }
-
-  const retiredProfile = cliScaffold('standalone');
-  try {
-    const intentPath = path.join(retiredProfile.target, '.nimi/app-scaffold/intent.json');
-    const lockPath = path.join(retiredProfile.target, '.nimi/app-scaffold/lock.json');
-    const intent = JSON.parse(retiredProfile.read('.nimi/app-scaffold/intent.json'));
-    const lock = JSON.parse(retiredProfile.read('.nimi/app-scaffold/lock.json'));
-    const managedPath = path.join(retiredProfile.target, 'src/scaffold/generated/navigation.ts');
-    const managedBefore = readFileSync(managedPath, 'utf8');
-    intent.profile = 'workspace-app';
-    lock.profile = 'workspace-app';
-    writeFileSync(intentPath, `${JSON.stringify(intent, null, 2)}\n`);
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    const result = runNimiApp(['sync', '--dir', retiredProfile.target], retiredProfile.tempRoot, { env: retiredProfile.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unsupported scaffold profile: workspace-app/);
-    assert.equal(readFileSync(managedPath, 'utf8'), managedBefore);
     assert.throws(
-      () => buildAppScaffoldSnapshotFromIntent({ intent, versions }),
-      /Unsupported scaffold profile: workspace-app/,
+      () => validateScaffoldFileOwnership([
+        { path: 'src', ownerKind: 'a', ownerId: '1' },
+        { path: 'src/main.ts', ownerKind: 'b', ownerId: '2' },
+      ]),
+      /prefix collision/u,
     );
-  } finally {
-    retiredProfile.cleanup();
-  }
-});
 
-test('unknown flags and retired Simulator conformance are rejected', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-cli-test-'));
-  try {
-    for (const args of [
-      ['create', '--dir', path.join(tempRoot, 'app'), '--unsupported', 'standalone'],
-      ['check', '--dir', tempRoot, '--conformance', 'simulator'],
-    ]) {
-      const result = runNimiApp(args, tempRoot);
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /Unknown option/);
-    }
+    // APP_ACCESS_DOMAINS includes remote.tunnel (18 domains) and TIER1 closed whitelist
+    assert.equal(APP_ACCESS_DOMAINS.length, 18);
+    assert.ok(APP_ACCESS_DOMAINS.includes('remote.tunnel'));
+    assert.deepEqual(TIER1_APP_ACCESS_DOMAINS, ['runtime.consume', 'realm.data', 'app.activity']);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
 
-test('dev accepts the package-manager argument separator used by dev:shell', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-dev-separator-'));
+test('generated tsconfig.json compiles starter TypeScript options with DOM and strict mode', () => {
+  const tempRoot = makeTempDir();
   try {
-    const result = runNimiApp(['dev', '--', '--shell', 'electron', '--cdp-port', '9334'], tempRoot);
-    assert.notEqual(result.status, 0);
-    assert.doesNotMatch(result.stderr, /Unknown option: --/);
-    assert.doesNotMatch(result.stderr, /Unknown option: --cdp-port/);
-    assert.match(result.stderr, /nimi\.app\.yaml is required/);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('dev accepts one explicit CDP configuration', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-dev-cdp-'));
-  try {
-    const duplicate = runNimiApp([
-      'dev',
-      '--cdp-port',
-      '9334',
-      '--cdp-port',
-      '9335',
-    ], tempRoot);
-    assert.notEqual(duplicate.status, 0);
-    assert.match(duplicate.stderr, /Duplicate option: --cdp-port/u);
-
-    const missing = runNimiApp(['dev', '--cdp-port'], tempRoot);
-    assert.notEqual(missing.status, 0);
-    assert.match(missing.stderr, /--cdp-port requires a value/u);
-
-    const noCdp = runNimiApp(['dev', '--no-cdp'], tempRoot);
-    assert.notEqual(noCdp.status, 0);
-    assert.doesNotMatch(noCdp.stderr, /Unknown option: --no-cdp/u);
-
-    const conflict = runNimiApp(['dev', '--no-cdp', '--cdp-port', '9334'], tempRoot);
-    assert.notEqual(conflict.status, 0);
-    assert.match(conflict.stderr, /--cdp-port and --no-cdp cannot be combined/u);
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('create may target an otherwise empty git root but refuses other non-empty roots', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-git-root-'));
-  try {
-    const emptyGitRoot = path.join(tempRoot, 'empty-git-root');
-    mkdirSync(path.join(emptyGitRoot, '.git'), { recursive: true });
-    writeFileSync(path.join(emptyGitRoot, '.git', 'HEAD'), 'ref: refs/heads/main\n');
-    let result = runNimiApp(['create', '--dir', emptyGitRoot, '--profile', 'standalone'], tempRoot);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(path.join(emptyGitRoot, '.git', 'HEAD'), 'utf8'), 'ref: refs/heads/main\n');
-    assert.ok(readFileSync(path.join(emptyGitRoot, 'package.json'), 'utf8'));
-
-    const ordinaryNonEmpty = path.join(tempRoot, 'ordinary-non-empty');
-    mkdirSync(ordinaryNonEmpty, { recursive: true });
-    writeFileSync(path.join(ordinaryNonEmpty, 'README.md'), 'existing readme\n');
-    result = runNimiApp(['create', '--dir', ordinaryNonEmpty, '--profile', 'standalone'], tempRoot);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Refusing to scaffold into non-empty directory/);
-    assert.doesNotMatch(result.stdout, /resolved create preview/);
-    assert.equal(readFileSync(path.join(ordinaryNonEmpty, 'README.md'), 'utf8'), 'existing readme\n');
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('sync rejects missing or incomplete current intent before projection or managed writes', () => {
-  const incomplete = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-scaffold-incomplete-intent-'));
-  const incompleteTarget = path.join(incomplete, 'app');
-  const incompleteEnv = fakePnpmEnv(incomplete);
-  try {
-    const created = runNimiApp(['create', '--dir', incompleteTarget, '--profile', 'standalone'], incomplete, { env: incompleteEnv });
-    assert.equal(created.status, 0, created.stderr);
-    const intentPath = path.join(incompleteTarget, SCAFFOLD_INTENT_PATH);
-    const intent = JSON.parse(readFileSync(intentPath, 'utf8'));
-    delete intent.resolvedModules;
-    writeFileSync(intentPath, `${JSON.stringify(intent, null, 2)}\n`);
-    const init = runNimiApp(['init', '--dir', incompleteTarget], incomplete, { env: incompleteEnv });
-    assert.notEqual(init.status, 0);
-    assert.match(init.stderr, /canonical resolved intent/);
-    assert.equal(existsSync(path.join(incompleteTarget, SCAFFOLD_LOCK_PATH)), false);
-    assert.equal(existsSync(path.join(incompleteTarget, '.nimi', 'methodology')), false);
-  } finally {
-    rmSync(incomplete, { recursive: true, force: true });
-  }
-
-  const generated = cliScaffold('standalone');
-  try {
-    const intentPath = path.join(generated.target, SCAFFOLD_INTENT_PATH);
-    const managedPath = path.join(generated.target, 'src', 'shell', 'auth', 'app-identity.ts');
-    rmSync(intentPath);
-    writeFileSync(managedPath, '// existing managed drift must not be overwritten\n');
-    const update = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(update.status, 0);
-    assert.match(update.stderr, /Missing scaffold init intent/);
-    assert.equal(existsSync(intentPath), false);
-    assert.equal(readFileSync(managedPath, 'utf8'), '// existing managed drift must not be overwritten\n');
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('sync rejects scaffold identity drift before managed writes', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const intentPath = path.join(generated.target, '.nimi/app-scaffold/intent.json');
-    const originalIntent = JSON.parse(readFileSync(intentPath, 'utf8'));
-    const managedPath = path.join(generated.target, 'src', 'shell', 'auth', 'app-identity.ts');
-    const managedBefore = readFileSync(managedPath, 'utf8');
-    for (const [field, value] of [
-      ['profile', 'workspace-app'],
-      ['appId', 'other.app'],
-      ['appTitle', 'Other App'],
-      ['packageName', 'other-app'],
-      ['packageAuthor', 'Other Maintainers'],
-      ['cargoPackageName', 'other-app-shell'],
-      ['nativeBundleIdentifier', 'ai.nimi.apps.other.app'],
-      ['accentPack', 'other-accent'],
-    ]) {
-      writeFileSync(intentPath, `${JSON.stringify({ ...originalIntent, [field]: value }, null, 2)}\n`);
-      const result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0, `${field} drift must fail`);
-      assert.match(result.stderr, /is immutable; create a fresh scaffold/u);
-      assert.equal(readFileSync(managedPath, 'utf8'), managedBefore);
-    }
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('sync advances the App version while preserving immutable scaffold identity', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const intentPath = path.join(generated.target, '.nimi/app-scaffold/intent.json');
-    const packagePath = path.join(generated.target, 'package.json');
-    const intent = JSON.parse(readFileSync(intentPath, 'utf8'));
-    const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
-    const sourceManifest = parseYaml(generated.read('nimi.app.yaml'));
-    sourceManifest.app_access = ['agent.local', 'app.activity', 'realm.data'];
-    sourceManifest.metadata = { summary: 'Author-maintained description.', icon: 'artwork/custom.png', release_notes: 'NOTES.md' };
-    sourceManifest.capability_contract_refs = ['text.generate'];
-    sourceManifest.required_standardized_feature_refs = ['text.generate.text'];
-    writeFileSync(path.join(generated.target, 'nimi.app.yaml'), stringifyYaml(sourceManifest));
-    packageJson.version = '0.1.1';
-    writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
-
-    const sync = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(sync.status, 0, sync.stderr);
-    const check = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(check.status, 0, check.stderr);
-
-    assert.equal(JSON.parse(generated.read('package.json')).version, '0.1.1');
-    assert.equal(parseYaml(generated.read('nimi.app.yaml')).version, '0.1.1');
-    assert.deepEqual(parseYaml(generated.read('nimi.app.yaml')).metadata, sourceManifest.metadata);
-    assert.deepEqual(parseYaml(generated.read('nimi.app.yaml')).app_access, sourceManifest.app_access);
-    for (const field of ['capability_contract_refs', 'required_standardized_feature_refs']) {
-      assert.deepEqual(parseYaml(generated.read('nimi.app.yaml'))[field], sourceManifest[field]);
-      assert.deepEqual(parseYaml(generated.read('.nimi/admission/submission.yaml'))[field], sourceManifest[field]);
-    }
-    assert.equal(parseYaml(generated.read('.nimi/config/app-identity.yaml')).version, '0.1.1');
-    assert.equal(parseYaml(generated.read('.nimi/admission/submission.yaml')).version, '0.1.1');
-    const synchronizedIntent = JSON.parse(generated.read('.nimi/app-scaffold/intent.json'));
-    assert.equal(synchronizedIntent.version, '0.1.1');
-    assert.equal(synchronizedIntent.appIdentity.version, '0.1.1');
-    const synchronizedLock = JSON.parse(generated.read('.nimi/app-scaffold/lock.json'));
-    assert.equal(synchronizedLock.version, '0.1.1');
-    assert.equal(synchronizedLock.appId, intent.appId);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('sync rejects an empty or invalid declaration before refreshing managed files', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const manifestPath = path.join(generated.target, 'nimi.app.yaml');
-    const workflowPath = path.join(generated.target, '.github/workflows/nimi-app-release.yml');
-    const oldWorkflow = generated.read('.github/workflows/nimi-app-release.yml').split('\n').filter((line) => !line.includes('*.app-info.json')).join('\n');
-    writeFileSync(workflowPath, oldWorkflow);
-    const lock = generated.read(SCAFFOLD_LOCK_PATH);
-    for (const source of ['', '# temporary comment\n', '- not-an-app\n', 'broken: [']) {
-      writeFileSync(manifestPath, source);
-      const result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /nimi.app.yaml/u);
-      assert.doesNotMatch(result.stderr, /Cannot convert undefined or null/u);
-      assert.equal(readFileSync(workflowPath, 'utf8'), oldWorkflow);
-      assert.equal(generated.read(SCAFFOLD_LOCK_PATH), lock);
-    }
-  } finally { generated.cleanup(); }
-});
-
-test('check fails closed on managed drift and sync preserves app-owned product code', () => {
-  const generated = cliScaffold('standalone', ['--carrier', 'native']);
-  try {
-    let result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-
-    const targetAdapterPath = path.join(generated.target, 'src/shell/workbench-target-adapter.ts');
-    writeFileSync(targetAdapterPath, `${generated.read('src/shell/workbench-target-adapter.ts')}\n// drift\n`);
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Managed scaffold drift detected/);
-
-    const productPath = path.join(generated.target, 'src/shell/routes/product-area.tsx');
-    const productEdit = [
-      "import { Surface } from '@nimiplatform/kit/ui';",
-      '',
-      'export function ProductArea() {',
-      '  return <Surface className="product-area"><h1>Developer owned edit</h1></Surface>;',
+    const targetDir = path.join(tempRoot, 'ts-app');
+    createApp(tempRoot, { dir: targetDir, appId: 'acme.ts', name: 'Acme TS', silent: true });
+    // Provide ambient shims for @nimiplatform/app-shell & vite/client so tsc checks starter syntax & types standalone
+    const typesDir = path.join(targetDir, 'node_modules/@types/node');
+    mkdirSync(typesDir, { recursive: true });
+    writeFileSync(path.join(typesDir, 'package.json'), JSON.stringify({ name: '@types/node', types: 'index.d.ts' }));
+    writeFileSync(path.join(typesDir, 'index.d.ts'), 'declare const process: { env: Record<string, string | undefined> };\n');
+    const viteDir = path.join(targetDir, 'node_modules/vite');
+    mkdirSync(viteDir, { recursive: true });
+    writeFileSync(path.join(viteDir, 'package.json'), JSON.stringify({ name: 'vite', exports: { './client': './client.d.ts' } }));
+    writeFileSync(path.join(viteDir, 'client.d.ts'), '/// <reference lib="dom" />\ninterface ImportMeta { readonly env: Record<string, string>; }\n');
+    const shellDir = path.join(targetDir, 'node_modules/@nimiplatform/app-shell');
+    mkdirSync(shellDir, { recursive: true });
+    writeFileSync(path.join(shellDir, 'package.json'), JSON.stringify({
+      name: '@nimiplatform/app-shell',
+      exports: {
+        '.': { types: './index.d.ts' },
+        './runtime': { types: './runtime.d.ts' },
+      },
+    }));
+    writeFileSync(path.join(shellDir, 'runtime.d.ts'), 'export {};\n');
+    writeFileSync(path.join(shellDir, 'index.d.ts'), [
+      'export type NimiAppScope = Readonly<{',
+      '  signal: AbortSignal;',
+      '  client: { ai: { text: { streamTurn(input: { messages: Array<{ role: string; text: string }> }): Promise<AsyncIterable<{ type: "delta"; text: string } | { type: "failed"; reasonCode: string; actionHint: string }>> } } };',
+      '}>;',
+      'export interface NimiShellElement extends HTMLElement {',
+      '  readonly scope: NimiAppScope | null;',
+      '  addEventListener(type: "nimi:scope-change", listener: (ev: CustomEvent<{ scope: NimiAppScope | null }>) => void): void;',
+      '  addEventListener(type: "nimi:slot-change", listener: (ev: CustomEvent<{ slotId: string; slot: { modelName: string } }>) => void): void;',
       '}',
-      '',
-    ].join('\n');
-    writeFileSync(productPath, productEdit);
-
-    const packagePath = path.join(generated.target, 'package.json');
-    const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
-    packageJson.dependencies['app-owned-library'] = '^1.0.0';
-    packageJson.scripts['test:app'] = 'node --test test/product.test.mjs';
-    writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
-    const buildProfilePath = path.join(generated.target, '.nimi/config/build-profile.yaml');
-    const buildProfile = parseYaml(readFileSync(buildProfilePath, 'utf8'));
-    buildProfile.test_command = 'pnpm run test:app';
-    buildProfile.targets['windows-x86_64'].payload_path = 'custom-output/app.exe';
-    buildProfile.targets['windows-x86_64'].runtime_entry = 'payload/app.exe';
-    writeFileSync(buildProfilePath, stringifyYaml(buildProfile));
-    const submissionPath = path.join(generated.target, '.nimi/admission/submission.yaml');
-    const submission = parseYaml(readFileSync(submissionPath, 'utf8'));
-    submission.support_manifest.escalation_path = 'https://example.test/support';
-    writeFileSync(submissionPath, stringifyYaml(submission));
-
-    result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(generated.read('src/shell/routes/product-area.tsx'), productEdit);
-    assert.doesNotMatch(generated.read('src/shell/workbench-target-adapter.ts'), /\/\/ drift/);
-    const preservedPackage = JSON.parse(generated.read('package.json'));
-    assert.equal(preservedPackage.dependencies['app-owned-library'], '^1.0.0');
-    assert.equal(preservedPackage.scripts['test:app'], 'node --test test/product.test.mjs');
-    assert.equal(parseYaml(generated.read('.nimi/config/build-profile.yaml')).targets['windows-x86_64'].payload_path, 'custom-output/app.exe');
-    assert.equal(parseYaml(generated.read('.nimi/admission/submission.yaml')).support_manifest.escalation_path, 'https://example.test/support');
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('phase 7 check rejects tampered resolved ownership projections in the scaffold lock', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const lockPath = path.join(generated.target, SCAFFOLD_LOCK_PATH);
-    const original = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-    const cases = [
-      ['resolvedViews', 'Resolved scaffold views'],
-      ['resolvedNavigation', 'Resolved scaffold navigation'],
-      ['resolvedStyles', 'Resolved scaffold styles'],
-      ['resolvedAssets', 'Resolved scaffold assets'],
-      ['hostAdapterContracts', 'Scaffold host adapter contracts'],
-    ];
-    for (const [field, label] of cases) {
-      const tampered = structuredClone(original);
-      tampered[field] = [...tampered[field], `tampered-${field}`];
-      writeFileSync(lockPath, `${JSON.stringify(tampered, null, 2)}\n`);
-      const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0, `${field} tamper unexpectedly passed`);
-      assert.match(result.stderr, new RegExp(`${label} does not match current scaffold generator`));
-      writeFileSync(lockPath, `${JSON.stringify(original, null, 2)}\n`);
-    }
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('App access declaration activates the closed canonical domains and keeps unknown items inert', () => {
-  assert.deepEqual(APP_ACCESS_DOMAINS, [
-    'realm.data',
-    'runtime.consume',
-    'agent.local',
-    'agent.acquire',
-    'agent.configure',
-    'agent.utopia.read',
-    'agent.utopia.manage',
-    'app.activity',
-  ]);
-  assert.deepEqual(resolveAppAccessDeclaration([]), { rawItems: [], activatedDomains: [] });
-  assert.deepEqual(resolveAppAccessDeclaration([
-    'runtime.consume',
-    'future.experimental',
-    'agent.local',
-    'agent.configure',
-  ]), {
-    rawItems: ['runtime.consume', 'future.experimental', 'agent.local', 'agent.configure'],
-    activatedDomains: ['runtime.consume', 'agent.local', 'agent.configure'],
-  });
-});
-
-test('sync regenerates App access from canonical selected features', () => {
-  const generated = cliScaffold('standalone', [], testDir);
-  try {
-    const intentPath = path.join(generated.target, '.nimi/app-scaffold/intent.json');
-    const intent = JSON.parse(generated.read('.nimi/app-scaffold/intent.json'));
-    intent.appAccessItems = ['realm.data', 'future.experimental', 'agent.local', 'agent.configure'];
-    writeFileSync(intentPath, `${JSON.stringify(intent, null, 2)}\n`);
-    let result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(
-      generated.read('nimi.app.yaml'),
-      /^app_access: \[\]$/m,
-    );
-    const lock = JSON.parse(generated.read('.nimi/app-scaffold/lock.json'));
-    assert.deepEqual(lock.features, []);
-    assert.deepEqual(lock.appAccessItems, []);
-    assert.deepEqual(resolveAppAccessDeclaration(lock.appAccessItems).activatedDomains, []);
-
-    const validatorPath = path.join(generated.target, 'scripts/validate.mjs');
-    const validation = runGeneratedNodeScript(generated, validatorPath);
-    assert.equal(validation.status, 0, validation.stderr);
-    assert.match(validation.stdout, /validate local-development checks passed/);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('sync adopts and check audits an existing submitted App without creating a managed scaffold lock', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-existing-doctor-'));
-  const target = path.join(tempRoot, 'existing-app');
-  const env = fakePnpmEnv(tempRoot);
-  const lifecycleVersions = JSON.parse(readFileSync(path.join(testDir, '..', 'package.json'), 'utf8')).nimiScaffoldVersions;
-  try {
-    mkdirSync(path.join(target, 'src'), { recursive: true });
-    mkdirSync(path.join(target, 'src-tauri'), { recursive: true });
-    mkdirSync(path.join(target, '.nimi', 'config'), { recursive: true });
-    writeFileSync(path.join(target, 'package.json'), `${JSON.stringify({
-      name: 'existing-app',
-      version: '0.1.0',
-      private: true,
-      type: 'module',
-      packageManager: lifecycleVersions.packageManager,
-      scripts: {
-        dev: 'nimi-app dev --shell electron',
-        'dev:shell': 'nimi-app dev',
-        'dev:electron': 'nimi-app dev --shell electron',
-        'dev:renderer': 'vite --host 127.0.0.1 --port 1468 --strictPort',
-        'build:electron': 'tsc -p tsconfig.electron.json',
-        'build:shell': 'node -e "process.exit(0)"',
-        'test:app': 'node -e "process.exit(0)"',
-      },
-      dependencies: {
-        '@nimiplatform/sdk': lifecycleVersions.sdkVersion,
-        '@nimiplatform/kit': lifecycleVersions.kitVersion,
-      },
-      devDependencies: {
-        '@nimiplatform/app-tools': lifecycleVersions.appToolsVersion,
-        '@nimiplatform/nimi-coding': lifecycleVersions.nimicodingVersion,
-      },
-    }, null, 2)}\n`);
-    const manifestPath = path.join(target, 'nimi.app.yaml');
-    const manifest = [
-      'app_id: existing.app',
-      'display_name: Existing App',
-      'version: 0.1.0',
-      'profile: standalone',
-      'manifest_role: submitted-input',
-      'app_access: []',
-      'local_development:',
-      '  electron:',
-      '    renderer_origin: http://127.0.0.1:1468',
-      '',
-    ].join('\n');
-    writeFileSync(manifestPath, manifest);
-    writeFileSync(path.join(target, 'src', 'main.ts'), 'export const app = true;\n');
-    writeFileSync(path.join(target, '.nimi', 'config', 'build-profile.yaml'), [
-      'build_profile_ref: electron-packager-pnpm-vite',
-      'test_command: pnpm run test:app',
-      'build_command: pnpm run build:shell',
-      'targets:',
-      '  windows-x86_64:',
-      '    os: windows',
-      '    arch: x86_64',
-      '    build_command: pnpm run build:shell',
-      '    payload_path: build/windows',
-      '    runtime_entry: payload/existing-app.exe',
-      'profile_role: developer-workflow-input',
-      '',
+      'export function waitForNimiShell(): Promise<NimiShellElement>;',
     ].join('\n'));
-    writeInstalledLock(target);
 
-    writeFileSync(path.join(target, 'NIMI_APP.md'), '# Existing App\n\nUse this App to create your work.\n');
-    const vendorExample = 'fetch("/api/vendor-example");\nconst url = "https://vendor.example/v1/chat/completions";\n';
-    for (const referencePath of [
-      '.next/server/chunks/previous-build.js',
-      '.agents/skills/vendor/references/example.md',
-      '.claude/skills/vendor/SKILL.md',
-      '.agents/skills/vendor/scripts/tests/fixtures/example.tsx',
-      'tests/fixtures/provider-response.json',
-    ]) {
-      const destination = path.join(target, referencePath);
-      mkdirSync(path.dirname(destination), { recursive: true });
-      writeFileSync(destination, vendorExample);
-    }
+    const configPath = path.join(targetDir, 'tsconfig.json');
+    const readResult = ts.readConfigFile(configPath, ts.sys.readFile);
+    assert.equal(readResult.error, undefined);
+    const parsed = ts.parseJsonConfigFileContent(readResult.config, ts.sys, targetDir);
+    assert.deepEqual(parsed.errors, []);
+    const host = ts.createCompilerHost(parsed.options);
+    host.getCurrentDirectory = () => targetDir;
+    const program = ts.createProgram(parsed.fileNames, parsed.options, host);
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    assert.deepEqual(
+      diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+      [],
+    );
 
-    let result = runNimiApp(['sync', '--dir', target], tempRoot, { env });
-    assert.equal(result.status, 0, result.stderr);
-    result = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(existsSync(path.join(target, '.nimi', 'app-scaffold', 'lock.json')), false);
-
-    writeFileSync(manifestPath, manifest.replace(':1468', ':1469'));
-    result = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /dev:renderer.*1469/);
-    writeFileSync(manifestPath, manifest);
-
-    writeFileSync(path.join(target, 'src', 'bypass.ts'), vendorExample);
-    result = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.equal(result.status, 0, result.stderr);
-
-    writeFileSync(path.join(target, 'src', 'bypass.ts'), 'fetch("/api/human/me/permission-grants");\nconst endpoint = process.env.NIMI_RUNTIME_ENDPOINT;\n');
-    result = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Realm permission grant REST bypass endpoint/);
-    assert.match(result.stderr, /Runtime endpoint custody/);
-
-    writeFileSync(path.join(target, 'src', 'bypass.ts'), "import '@grpc/grpc-js';\n");
-    result = runNimiApp(['check', '--dir', target], tempRoot, { env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /protected Runtime gRPC client/);
+    // Also verify native,web hybrid scaffold (src/main.ts + src/main.desktop.ts) compiles cleanly
+    const hybridTargetDir = path.join(tempRoot, 'ts-hybrid-app');
+    createApp(tempRoot, { dir: hybridTargetDir, appId: 'acme.ts-hybrid', name: 'Acme TS Hybrid', carrier: 'native,web', silent: true });
+    mkdirSync(path.join(hybridTargetDir, 'node_modules/@types/node'), { recursive: true });
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/@types/node/package.json'), JSON.stringify({ name: '@types/node', types: 'index.d.ts' }));
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/@types/node/index.d.ts'), 'declare const process: { env: Record<string, string | undefined> };\n');
+    mkdirSync(path.join(hybridTargetDir, 'node_modules/vite'), { recursive: true });
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/vite/package.json'), JSON.stringify({ name: 'vite', exports: { './client': './client.d.ts' } }));
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/vite/client.d.ts'), '/// <reference lib="dom" />\ninterface ImportMeta { readonly env: Record<string, string>; }\n');
+    mkdirSync(path.join(hybridTargetDir, 'node_modules/@nimiplatform/app-shell'), { recursive: true });
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/@nimiplatform/app-shell/package.json'), readFileSync(path.join(shellDir, 'package.json')));
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/@nimiplatform/app-shell/index.d.ts'), readFileSync(path.join(shellDir, 'index.d.ts')));
+    writeFileSync(path.join(hybridTargetDir, 'node_modules/@nimiplatform/app-shell/runtime.d.ts'), 'export {};\n');
+    const hybridConfig = ts.readConfigFile(path.join(hybridTargetDir, 'tsconfig.json'), ts.sys.readFile);
+    const hybridParsed = ts.parseJsonConfigFileContent(hybridConfig.config, ts.sys, hybridTargetDir);
+    const hybridHost = ts.createCompilerHost(hybridParsed.options);
+    hybridHost.getCurrentDirectory = () => hybridTargetDir;
+    const hybridProgram = ts.createProgram(hybridParsed.fileNames, hybridParsed.options, hybridHost);
+    assert.deepEqual(
+      ts.getPreEmitDiagnostics(hybridProgram).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+      [],
+    );
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
-});
-
-test('check fails closed on a missing scaffold lock', () => {
-  const missingLock = cliScaffold('standalone');
-  try {
-    rmSync(path.join(missingLock.target, '.nimi/app-scaffold/lock.json'), { force: true });
-    const result = runNimiApp(['check', '--dir', missingLock.target], missingLock.tempRoot, { env: missingLock.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Missing initialized scaffold lock/);
-  } finally {
-    missingLock.cleanup();
-  }
-
-});
-
-test('check and sync exclude packaged Electron output and markdown prose from source pattern scans', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const directory = path.join(generated.target, 'dist-electron-package', 'Ref.app', 'Contents', 'Frameworks');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(path.join(directory, 'bundle.js'), "const route = { provider: 'anthropic' };\n");
-    writeFileSync(path.join(generated.target, 'NOTES.md'), "Docs mention provider: 'openai', NIMI_RUNTIME_TOKEN, and launchBinding.\n");
-    for (const command of ['sync', 'check']) {
-      const result = runNimiApp([command, '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.equal(result.status, 0, result.stderr);
-    }
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('check fails closed on provider/model hardcoding in product code but not in prose or tests', () => {
-  const cases = [
-    "export const route = { provider: 'anthropic', model: 'gpt-4o' };\n",
-  ];
-  for (const source of cases) {
-    const generated = cliScaffold('standalone');
-    try {
-      writeFileSync(path.join(generated.target, 'src/shell/routes/product-area.tsx'), source);
-      const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0, source);
-      assert.match(result.stderr, /provider\/model hardcoding/, source);
-    } finally {
-      generated.cleanup();
-    }
-  }
-
-  // Brand-name prose and slash-qualified examples without provider/model key assignment
-  // must not trip the hardcoding scan, and the generated contract test remains clean.
-  const clean = cliScaffold('standalone');
-  try {
-    writeFileSync(
-      path.join(clean.target, 'src/shell/routes/product-area.tsx'),
-      "export function ProductArea() { return <div>Supports OpenAI, Claude, and openai/gpt-4o via Runtime.</div>; }\n",
-    );
-    const result = runNimiApp(['check', '--dir', clean.target], clean.tempRoot, { env: clean.env });
-    assert.equal(result.status, 0, result.stderr);
-  } finally {
-    clean.cleanup();
-  }
-});
-
-test('check fails closed on app-owned Realm permission grant shortcuts', () => {
-  const cases = [
-    { source: 'export async function bypass(realm) { return realm.permissionGrants.requestMyAppPermissionGrant({ path: {}, body: {} }); }\n', pattern: /Realm permission grant/ },
-    { source: "export const endpoint = '/api/human/me/permission-grants';\n", pattern: /Realm permission grant REST bypass endpoint/ },
-  ];
-  for (const { source, pattern } of cases) {
-    const generated = cliScaffold('standalone');
-    try {
-      writeFileSync(path.join(generated.target, 'src/shell/routes/product-area.tsx'), source);
-      const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0, source);
-      assert.match(result.stderr, pattern, source);
-    } finally {
-      generated.cleanup();
-    }
-  }
-});
-
-test('check fails closed on installed-app custody bypasses', () => {
-  const cases = [
-    { source: "export const mode = 'ACCOUNT_CALLER_MODE_EXTERNAL_PRINCIPAL';\n", pattern: /external principal installed-app posture/ },
-    { source: "import grpc from '@grpc/grpc-js';\nexport const client = grpc;\n", pattern: /protected Runtime gRPC client/ },
-    { source: "localStorage.setItem('nimi-access-token', value);\n", pattern: /storage of protected material/ },
-    { source: "export const token = process.env.NIMI_REPOSITORY_ADMIN_TOKEN;\n", pattern: /environment custody of protected material/ },
-    { source: "export const command = 'auth.sessionLoad';\n", pattern: /forbidden installed-app shell capability/ },
-  ];
-
-  for (const { source, pattern } of cases) {
-    const generated = cliScaffold('standalone');
-    try {
-      writeFileSync(path.join(generated.target, 'src/shell/routes/product-area.tsx'), source);
-      const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0, source);
-      assert.match(result.stderr, pattern, source);
-    } finally {
-      generated.cleanup();
-    }
-  }
-});
-
-test('check requires official Desktop-supervised development scripts', () => {
-  const cases = [
-    {
-      mutate(scripts) {
-        scripts.dev = 'tauri dev';
-      },
-      pattern: /official local-development launcher|Electron development supervisor/,
-    },
-    {
-      mutate(scripts) {
-        scripts['dev:tauri'] = 'nimi-app dev --shell tauri';
-      },
-      pattern: /retired Tauri local-development carrier/,
-    },
-    {
-      mutate(scripts) {
-        scripts['dev:electron'] = 'electron dist-electron/main.js';
-      },
-      pattern: /official local-development launcher|Electron development supervisor/,
-    },
-  ];
-  for (const testCase of cases) {
-    const generated = cliScaffold('standalone');
-    try {
-      const packagePath = path.join(generated.target, 'package.json');
-      const packageJson = JSON.parse(generated.read('package.json'));
-      testCase.mutate(packageJson.scripts);
-      writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
-      const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, testCase.pattern);
-    } finally {
-      generated.cleanup();
-    }
-  }
-});
-
-test('check rejects malformed App access declaration items', () => {
-  const cases = [
-    {
-      replace: 'app_access: []',
-      with: 'app_access:\n  domain: realm.data',
-      pattern: /App access declaration must be an array/,
-    },
-    {
-      replace: 'app_access: []',
-      with: 'app_access:\n  - realm.data\n  - realm.data',
-      pattern: /Duplicate App access declaration item/,
-    },
-    {
-      replace: 'app_access: []',
-      with: 'app_access:\n  - " realm.data"',
-      pattern: /Invalid App access declaration item/,
-    },
-  ];
-  for (const testCase of cases) {
-    const generated = cliScaffold('standalone');
-    try {
-      const manifestPath = path.join(generated.target, 'nimi.app.yaml');
-      const nextManifest = generated.read('nimi.app.yaml').replace(testCase.replace, testCase.with);
-      writeFileSync(manifestPath, nextManifest);
-      const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.notEqual(result.status, 0, testCase.with);
-      assert.match(result.stderr, testCase.pattern, testCase.with);
-    } finally {
-      generated.cleanup();
-    }
-  }
-});
-
-test('sync fails closed on unsupported locks and classification conflicts', () => {
-  const unsupported = cliScaffold('standalone');
-  try {
-    const lockPath = path.join(unsupported.target, '.nimi/app-scaffold/lock.json');
-    const lock = JSON.parse(unsupported.read('.nimi/app-scaffold/lock.json'));
-    lock.scaffoldVersion = 'unsupported-version';
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    const result = runNimiApp(['sync', '--dir', unsupported.target], unsupported.tempRoot, { env: unsupported.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unsupported scaffold version/);
-  } finally {
-    unsupported.cleanup();
-  }
-
-  const conflict = cliScaffold('standalone');
-  try {
-    const lockPath = path.join(conflict.target, '.nimi/app-scaffold/lock.json');
-    const lock = JSON.parse(conflict.read('.nimi/app-scaffold/lock.json'));
-    lock.managedFileHashes['src/shell/routes/product-area.tsx'] = {
-      class: 'scaffold-managed glue',
-      sha256: 'conflict',
-    };
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    const result = runNimiApp(['sync', '--dir', conflict.target], conflict.tempRoot, { env: conflict.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Scaffold classification conflict/);
-  } finally {
-    conflict.cleanup();
-  }
-});
-
-const TEMPLATE_LICENSE = readFileSync(path.join(testDir, '..', 'templates', 'default-starter', 'LICENSE'), 'utf8');
-const withoutCopyrightLine = (license) => license.replace(/^Copyright \(c\) .*$/mu, '');
-
-test('create gives the App its own initial LICENSE and keeps the template notice scaffold-managed', () => {
-  const titled = buildAppScaffoldSnapshot({ profile: 'standalone', versions, appId: 'acme.license', appTitle: 'Acme License', packageName: 'acme-license' });
-  const authored = buildAppScaffoldSnapshot({ profile: 'standalone', versions, appId: 'acme.license', appTitle: 'Acme License', packageName: 'acme-license', author: 'Jane $& Doe <jane@example.test>' });
-  const titledLicense = titled.filesByPath.get('LICENSE').content;
-  assert.match(titledLicense, /^Copyright \(c\) \d{4} Acme License$/mu, 'without an author the App title holds the copyright');
-  assert.equal(titledLicense.match(/^Copyright /gmu).length, 1);
-  assert.equal(withoutCopyrightLine(titledLicense), withoutCopyrightLine(TEMPLATE_LICENSE), 'the initial App license keeps the complete template license terms');
-  assert.match(authored.filesByPath.get('LICENSE').content, /^Copyright \(c\) \d{4} Jane \$& Doe <jane@example\.test>$/mu, 'the package author holds the copyright verbatim');
-  assert.throws(() => renderInitialAppLicense('MIT License\n', 'Acme'), /exactly one copyright line/u);
-
-  for (const snapshot of [titled, authored]) {
-    assert.equal(JSON.parse(snapshot.filesByPath.get('package.json').content).license, 'MIT');
-    assert.equal(snapshot.lock.appOwnedInitialHashes.LICENSE.class, 'app-owned product code');
-    assert.equal(Object.hasOwn(snapshot.lock.managedFileHashes, 'LICENSE'), false, 'the App LICENSE is never hash-locked');
-    assert.ok(snapshot.lock.managedFileTaxonomy.appOwnedProductCode.includes('LICENSE'));
-    const notice = snapshot.filesByPath.get(SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH).content;
-    assert.ok(notice.endsWith(TEMPLATE_LICENSE), 'the template notice keeps the template license verbatim');
-    assert.match(notice, /The App's own license is the LICENSE file at the project root\./u);
-    assert.equal(snapshot.lock.managedFileHashes[SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH].class, 'scaffold-managed glue');
-  }
-  assert.deepEqual([...SCAFFOLD_APP_OWNED_HANDOVER_PATHS], ['LICENSE', 'README.md', 'SECURITY.md']);
-});
-
-test('the App edits its LICENSE while sync and check keep the edit and still guard the template notice', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const licensePath = path.join(generated.target, 'LICENSE');
-    const edited = 'Copyright (c) 2026 Example Publisher\n\nLicensed under the Example Public License.\n';
-    writeFileSync(licensePath, edited);
-    let result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.doesNotMatch(result.stdout, /now belongs to the App/u, 'a current lock reports no ownership handover');
-    assert.equal(readFileSync(licensePath, 'utf8'), edited);
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-
-    writeFileSync(path.join(generated.target, SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH), 'edited notice\n');
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /licenses\/nimi-app-template\.txt: sha256 drift/u);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('sync hands a LICENSE that an earlier scaffold managed to the App without rewriting it', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    // Reproduce the lock and files an earlier app-tools version wrote: LICENSE
-    // was the template license under a managed hash and no notice existed.
-    const lockPath = path.join(generated.target, SCAFFOLD_LOCK_PATH);
-    const lock = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-    const licensePath = path.join(generated.target, 'LICENSE');
-    const noticePath = path.join(generated.target, SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH);
-    const checkedOutLicense = TEMPLATE_LICENSE.replaceAll('\n', '\r\n');
-    writeFileSync(licensePath, checkedOutLicense);
-    rmSync(path.dirname(noticePath), { recursive: true, force: true });
-    delete lock.appOwnedInitialHashes.LICENSE;
-    delete lock.managedFileHashes[SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH];
-    lock.managedFileHashes.LICENSE = { class: 'scaffold-managed glue', sha256: hashScaffoldContent(TEMPLATE_LICENSE) };
-    const taxonomy = lock.managedFileTaxonomy;
-    taxonomy.appOwnedProductCode = taxonomy.appOwnedProductCode.filter((file) => file !== 'LICENSE');
-    taxonomy.scaffoldManagedGlue = [...taxonomy.scaffoldManagedGlue.filter((file) => file !== SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH), 'LICENSE']
-      .sort((left, right) => left.localeCompare(right));
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    const earlierLock = generated.read(SCAFFOLD_LOCK_PATH);
-
-    let result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /LICENSE now belongs to the App and is no longer scaffold-managed\. Run nimi-app sync/u);
-
-    result = runNimiApp(['sync', '--dir', generated.target, '--dry-run', '--json'], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    const preview = JSON.parse(result.stdout);
-    assert.deepEqual(preview.ownershipHandover, [{ path: 'LICENSE', owner: 'app', file: 'kept', earlierScaffoldContent: true }]);
-    assert.equal(preview.changes.some((change) => change.path === 'LICENSE'), false, 'sync never plans a write to the handed-over file');
-    assert.deepEqual(preview.changes.find((change) => change.path === SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH)?.action, 'create');
-    assert.equal(generated.read(SCAFFOLD_LOCK_PATH), earlierLock, 'dry-run writes nothing');
-
-    result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /LICENSE now belongs to the App; sync keeps it unchanged and will not rewrite it\. It still holds the text the earlier scaffold wrote/u);
-    assert.equal(readFileSync(licensePath, 'utf8'), checkedOutLicense, 'the handed-over LICENSE keeps its exact bytes');
-    assert.ok(readFileSync(noticePath, 'utf8').endsWith(TEMPLATE_LICENSE));
-    const handedOver = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-    assert.equal(Object.hasOwn(handedOver.managedFileHashes, 'LICENSE'), false);
-    assert.equal(handedOver.appOwnedInitialHashes.LICENSE.class, 'app-owned product code');
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-
-    const edited = 'Copyright (c) 2026 Example Publisher\n\nPermission is granted under the Example terms.\n';
-    writeFileSync(licensePath, edited);
-    result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.doesNotMatch(result.stdout, /now belongs to the App/u, 'the handover is reported once');
-    assert.equal(readFileSync(licensePath, 'utf8'), edited);
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('sync reports an edited or missing earlier managed LICENSE without creating one', () => {
-  for (const variant of ['edited', 'missing']) {
-    const generated = cliScaffold('standalone');
-    try {
-      const lockPath = path.join(generated.target, SCAFFOLD_LOCK_PATH);
-      const lock = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-      const licensePath = path.join(generated.target, 'LICENSE');
-      delete lock.appOwnedInitialHashes.LICENSE;
-      lock.managedFileHashes.LICENSE = { class: 'scaffold-managed glue', sha256: hashScaffoldContent(TEMPLATE_LICENSE) };
-      const taxonomy = lock.managedFileTaxonomy;
-      taxonomy.appOwnedProductCode = taxonomy.appOwnedProductCode.filter((file) => file !== 'LICENSE');
-      taxonomy.scaffoldManagedGlue = [...taxonomy.scaffoldManagedGlue, 'LICENSE'].sort((left, right) => left.localeCompare(right));
-      writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-      if (variant === 'edited') writeFileSync(licensePath, 'Copyright (c) 2026 Example Publisher\n');
-      else rmSync(licensePath);
-
-      const result = runNimiApp(['sync', '--dir', generated.target, '--json'], generated.tempRoot, { env: generated.env });
-      assert.equal(result.status, 0, result.stderr);
-      const payload = JSON.parse(result.stdout);
-      assert.deepEqual(payload.ownershipHandover, variant === 'edited'
-        ? [{ path: 'LICENSE', owner: 'app', file: 'kept', earlierScaffoldContent: false }]
-        : [{ path: 'LICENSE', owner: 'app', file: 'missing' }]);
-      if (variant === 'edited') assert.equal(readFileSync(licensePath, 'utf8'), 'Copyright (c) 2026 Example Publisher\n');
-      else assert.equal(existsSync(licensePath), false, 'sync never creates an App-owned file');
-    } finally {
-      generated.cleanup();
-    }
-  }
-});
-
-test('app source resolves only scaffoldable slices: neutral skeleton and admitted roots from live Nimi Lab and packaged prepack', () => {
-  const packageJson = JSON.parse(readFileSync(path.join(testDir, '..', 'package.json'), 'utf8'));
-  // The version projection and snapshot are release artifacts refreshed at pack.
-  assert.ok(packageJson.files.includes('templates'));
-  assert.ok(packageJson.files.includes('scripts'));
-  assert.equal(packageJson.scripts.prepack, 'pnpm run build');
-  assert.equal(packageJson.scripts.prepublishOnly, 'pnpm run build');
-  assert.equal(
-    packageJson.scripts.build,
-    'node scripts/sync-scaffold-versions.mjs --apply && node scripts/sync-app-source.mjs --apply',
-  );
-
-  // In the monorepo there is no baked snapshot; prepack reads the neutral
-  // skeleton plus the exact admitted positive source inventory from apps/lab.
-  const { baseDir, manifest } = resolveAppSource();
-  assert.match(baseDir, /apps[/\\]lab$/);
-  assert.equal(manifest.manifestVersion, 2);
-  assert.equal(manifest.sourceApp, 'apps/lab');
-  assert.deepEqual(manifest.resolvedModules, [
-    'ai-studio-core',
-    'studio-create',
-    'studio-media',
-    'studio-voice',
-    'kit-recipes',
-    'agent-center',
-    'agent-conversation',
-    'agent-realtime',
-  ]);
-  assert.equal(manifest.sourceIdentity.appId, 'nimi.lab');
-  assert.equal(manifest.sourceIdentity.packageName, '@nimiplatform/lab');
-  assert.equal(manifest.sourceIdentity.nativeBundleIdentifier, 'ai.nimi.apps.nimi.lab');
-  assert.equal(manifest.sourceIdentity.cargoPackageName, 'nimiapp-lab-shell');
-  assert.equal(manifest.sourceIdentity.rendererEntryId, 'lab-app');
-  assert.equal(manifest.sourceIdentity.appTitle, 'Nimi Lab');
-  for (const expected of [
-    'src/workbench-core/empty-state.tsx',
-    'src/workbench-core/index.ts',
-    'src/workbench-core/runtime-gate.tsx',
-    'src/workbench-core/workbench-core.css',
-    'src/workbench-core/workbench-core.tsx',
-    'src/ai-studio-core/index.ts',
-    'src/studio-modules/studio-create/index.ts',
-    'src/studio-modules/studio-media/index.ts',
-    'src/studio-modules/studio-voice/index.ts',
-    'src/product-modules/kit-recipes/index.tsx',
-    'src/product-modules/agent-center/index.tsx',
-    'src/product-modules/agent-conversation/index.tsx',
-    'src/product-modules/agent-realtime/index.tsx',
-  ]) {
-    assert.ok(manifest.files.some((entry) => entry.path === expected), expected);
-  }
-  assert.ok(manifest.files.every((entry) => entry.class === 'app-owned product code'));
-  assert.deepEqual(APP_SCAFFOLD_FEATURE_IDS, [
-    'studio-create',
-    'studio-media',
-    'studio-voice',
-    'kit-recipes',
-    'agent-center',
-    'agent-conversation',
-    'agent-realtime',
-  ]);
-
-  const candidate = resolveAppScaffoldCandidateFeatures(['studio-create']);
-  const candidateSource = resolveAppSource({ resolvedModuleIds: candidate.resolvedModuleIds });
-  assert.deepEqual(candidateSource.manifest.resolvedModules, ['ai-studio-core', 'studio-create']);
-  assert.ok(candidateSource.manifest.files.some((entry) => entry.path === 'src/ai-studio-core/index.ts'));
-  assert.ok(candidateSource.manifest.files.some((entry) => entry.path === 'src/studio-modules/studio-create/index.ts'));
-  assert.equal(candidateSource.manifest.files.some((entry) => entry.path.startsWith('src/studio-modules/studio-media/')), false);
-  assert.equal(candidateSource.manifest.files.some((entry) => entry.path.startsWith('src/studio-modules/studio-voice/')), false);
-  assert.equal(candidateSource.manifest.files.some((entry) => entry.path.startsWith('src/product-modules/kit-recipes/')), false);
-  assert.ok(candidateSource.manifest.files.every((entry) => entry.class === 'app-owned product code'));
-
-  const fullCandidate = resolveAppScaffoldCandidateFeatures([
-    'studio-create',
-    'studio-media',
-    'studio-voice',
-    'kit-recipes',
-  ]);
-  const fullCandidateSource = resolveAppSource({ resolvedModuleIds: fullCandidate.resolvedModuleIds });
-  assert.deepEqual(fullCandidateSource.manifest.resolvedModules, [
-    'ai-studio-core',
-    'studio-create',
-    'studio-media',
-    'studio-voice',
-    'kit-recipes',
-  ]);
-  for (const root of [
-    'src/ai-studio-core/',
-    'src/studio-modules/studio-create/',
-    'src/studio-modules/studio-media/',
-    'src/studio-modules/studio-voice/',
-    'src/product-modules/kit-recipes/',
-  ]) {
-    assert.ok(fullCandidateSource.manifest.files.some((entry) => entry.path.startsWith(root)), root);
-  }
-  assert.throws(
-    () => resolveAppSource({ resolvedModuleIds: ['studio-create'] }),
-    /source module closure is missing dependency: studio-create -> ai-studio-core/,
-  );
-});
-
-test('generated scaffold mechanically excludes forbidden shortcuts', () => {
-  const generated = scaffold('standalone');
-  try {
-    assert.match(generated.read('.gitignore'), /^node_modules\/$/m);
-    assert.match(generated.read('.gitignore'), /^\.nimi\/local\/$/m);
-    const joined = [
-      'src/shell/auth/runtime-platform.ts',
-      'src/shell/workbench-target-adapter.ts',
-      'src/shell/routes/product-area.tsx',
-      'src/workbench-core/runtime-gate.tsx',
-      'README.md',
-      'SECURITY.md',
-      'nimi.app.yaml',
-    ].map((relativePath) => generated.read(relativePath)).join('\n');
-
-    for (const forbidden of [
-      'createPlatformClient(',
-      'createLocalFirstPartyRuntimePlatformClient',
-      '/api/auth/login',
-      '/api/auth/refresh',
-      '/api/human/me/permission-grants',
-      'requestMyAppPermissionGrant(',
-      "fetch('/api/",
-      '/v1/chat/completions',
-      'sessionStore',
-      'refreshTokenProvider',
-      'raw JWT',
-      ['kit', 'features', 'model-test'].join('/'),
-    ]) {
-      assert.equal(joined.includes(forbidden), false, `${forbidden} must not be generated`);
-    }
-  } finally {
-    generated.cleanup();
-  }
-});
-
-test('default profiles generate local-app carrier boundaries without Lab-only or fixture truth', () => {
-  for (const profile of SUPPORTED_APP_SCAFFOLD_PROFILES) {
-    const generated = scaffold(profile);
-    try {
-      const runtimePlatform = generated.read('src/shell/auth/runtime-platform.ts');
-      const localAppClient = generated.read('src/shell/auth/local-app-client.ts');
-      const targetAdapter = generated.read('src/shell/workbench-target-adapter.ts');
-      const runtimeGate = generated.read('src/workbench-core/runtime-gate.tsx');
-      const main = generated.read('src/main.tsx');
-      const joined = [runtimePlatform, localAppClient, targetAdapter, runtimeGate, main].join('\n');
-
-      assert.doesNotMatch(runtimePlatform, /developer-registered-local-app|developerRegistration/, `${profile} must not retain developer registration`);
-      assert.match(runtimePlatform, /'local-app'/, `${profile} keeps the final local-app mode`);
-      assert.match(runtimePlatform, /getTargetAppSession/, `${profile} observes the shared Kit session`);
-      assert.match(localAppClient, /runtime\.scope\.client/, `${profile} uses the actual current native client`);
-      assert.match(targetAdapter, /createDesktopNimiAppSession/, `${profile} delegates Host composition to Kit`);
-      assert.match(localAppClient, /runtime\.status !== 'connected'/, `${profile} requires a current connected scope`);
-      assert.doesNotMatch(runtimePlatform, /runtimeProjection|auth\.status/, `${profile} keeps no second startup posture cache`);
-      assert.match(generated.read('src/shell/App.tsx'), /NimiAppAccessGate/, `${profile} consumes the shared account gate`);
-      assert.doesNotMatch(runtimePlatform, /createNimiClient|RuntimeOptions|runtime\.account|runtime\.ai|bootstrapArtifact/i, `${profile} must keep non-carrier operations absent`);
-
-    } finally {
-      generated.cleanup();
-    }
-  }
-});
-
-test('generated Studio export reports actual saved facts, write failure and reveal failure through the typed host port', async () => {
-  const snapshot = buildAppScaffoldSnapshot({ profile: 'standalone', versions, appId: 'acme.export',
-    appTitle: 'Export App', packageName: 'export-app', features: ['studio-create'] });
-  const adapter = [...snapshot.filesByPath].find(([name]) => name.endsWith('/host-adapters.tsx'))[1].content;
-  assert.doesNotMatch(adapter, /downloadBlob|anchor\.click/u);
-  const start = adapter.indexOf('const exportText:');
-  const end = adapter.indexOf('const RUN_STATUS_LABEL_KEYS', start);
-  assert.ok(start >= 0 && end > start);
-  const source = stripTypeScriptTypes(adapter.slice(start, end), { mode: 'strip' });
-  for (const outcome of ['success', 'write-failed', 'reveal-failed']) {
-    const writes = [], reveals = [];
-    const run = vm.runInNewContext(`${source}\nexportText;`, { Blob, crypto, client: { storage: { assets: {
-      async write(input) {
-        if (outcome === 'write-failed') throw Error('storage rejected');
-        assert.equal(input.mediaType, 'text/plain');
-        assert.equal(input.overwrite, false);
-        const bytes = Buffer.from(await input.body.arrayBuffer());
-        writes.push({ ...input, bytes });
-        return { relativePath: input.relativePath, sizeBytes: bytes.length };
-      },
-      async reveal(relativePath) { reveals.push(relativePath); if (outcome === 'reveal-failed') throw Error('host unavailable'); return { revealed: true }; },
-    } } } });
-    const result = await run({ filename: 'selected.txt', body: '真实已选结果' });
-    assert.equal(result.ok, outcome !== 'write-failed');
-    if (result.ok) {
-      assert.equal(writes.length, 1);
-      assert.equal(writes[0].bytes.toString('utf8'), '真实已选结果');
-      assert.equal(result.value.artifactPath, writes[0].relativePath);
-      assert.equal(result.value.byteSize, writes[0].bytes.length);
-      assert.equal(result.value.revealed, outcome === 'success');
-      assert.deepEqual(reveals, [writes[0].relativePath]);
-    } else { assert.equal(writes.length, 0); assert.equal(reveals.length, 0); }
-  }
-});
-
-
-test('generated Desktop access reuses one Kit session, rejects stale scope and recreates only after disposal', async () => {
-  const snapshot = buildAppScaffoldSnapshot({ profile: 'standalone', versions, appId: 'acme.gate', appTitle: 'Gate App', packageName: 'gate-app' });
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-session-adapter-'));
-  try {
-    writeFileSync(path.join(tempRoot, 'factory.mjs'), 'export const createDesktopNimiAppSession = () => globalThis.__sessionTest.create();');
-    const instances = [];
-    globalThis.__sessionTest = { create() {
-      const instance = { value: { runtime: { status: 'disconnected' }, issue: null }, disposed: 0,
-        getSnapshot() { return this.value; }, dispose() { this.disposed++; } };
-      instances.push(instance); return instance;
-    } };
-    const source = stripTypeScriptTypes(snapshot.filesByPath.get('src/shell/workbench-target-adapter.ts').content, { mode: 'strip' })
-      .replace("'@nimiplatform/kit/auth/app/desktop'", "'./factory.mjs'");
-    writeFileSync(path.join(tempRoot, 'adapter.mjs'), source);
-    const clientSource = stripTypeScriptTypes(snapshot.filesByPath.get('src/shell/auth/local-app-client.ts').content, { mode: 'strip' })
-      .replace("'../workbench-target-adapter.js'", "'./adapter.mjs'");
-    writeFileSync(path.join(tempRoot, 'client.mjs'), clientSource);
-    const adapter = await import(pathToFileURL(path.join(tempRoot, 'adapter.mjs')).href);
-    const { getNimiLocalAppClient } = await import(pathToFileURL(path.join(tempRoot, 'client.mjs')).href);
-    assert.equal(instances.length, 0, 'importing the module does not establish a session');
-    const first = adapter.getTargetAppSession();
-    assert.equal(adapter.getTargetAppSession(), first);
-    assert.throws(getNimiLocalAppClient, /Connect through Nimi Home/);
-    const controller = new AbortController(), client = { native: true };
-    first.value.runtime = { status: 'connected', scope: { client, signal: controller.signal, viewKey: 'one' } };
-    assert.equal(getNimiLocalAppClient(), client);
-    controller.abort(); assert.throws(getNimiLocalAppClient, { name: 'AbortError' });
-    adapter.endTargetAppSession(first);
-    const second = adapter.getTargetAppSession();
-    assert.notEqual(second, first);
-    adapter.endTargetAppSession(first);
-    assert.equal(adapter.getTargetAppSession(), second, 'late cleanup never clears the replacement');
-    assert.equal(second.disposed, 0);
-    adapter.endTargetAppSession(second);
-  } finally { delete globalThis.__sessionTest; rmSync(tempRoot, { recursive: true, force: true }); }
-});
-
-test('Desktop sync preserves and validates an App-owned Web entry without changing its native platform', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const manifestPath = path.join(generated.target, 'nimi.app.yaml');
-    const manifest = parseYaml(generated.read('nimi.app.yaml'));
-    const originalElectron = manifest.local_development.electron;
-    manifest.local_development.web = { origin: 'https://127.0.0.1:4475', redirect_uri: 'https://127.0.0.1:4475/', client_id: 'unit.app.web', realm_environment_id: 'production', realm_url: 'https://realm.nimi.ai', official_web_url: 'https://nimi.ai', command: 'pnpm run dev:web-renderer' };
-    writeFileSync(manifestPath, stringifyYaml(manifest));
-    const packagePath = path.join(generated.target, 'package.json');
-    const pkg = JSON.parse(generated.read('package.json'));
-    pkg.scripts['dev:web-renderer'] = 'vite --config vite.web.config.ts';
-    writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
-    const synced = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(synced.status, 0, synced.stderr);
-    const actual = parseYaml(generated.read('nimi.app.yaml'));
-    assert.deepEqual(actual.local_development.web, manifest.local_development.web);
-    assert.deepEqual(actual.local_development.electron, originalElectron);
-    assert.equal(actual.platform, manifest.platform);
-    const checked = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(checked.status, 0, checked.stderr);
-    actual.local_development.web.origin = 'http://127.0.0.1:4475';
-    writeFileSync(manifestPath, stringifyYaml(actual));
-    const invalid = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(invalid.status, 0);
-    assert.match(invalid.stderr, /HTTPS|https/);
-  } finally { generated.cleanup(); }
-});
-
-test('generated Host destroys old renderer state on invalidation before creating a fresh renderer', async () => {
-  const snapshot = buildAppScaffoldSnapshot({ profile: 'standalone', carrier: 'native', versions, appId: 'acme.scope', appTitle: 'Scope App', packageName: 'scope-app' });
-  let source = stripTypeScriptTypes(snapshot.filesByPath.get('src-electron/main.ts').content, { mode: 'strip' });
-  source = source.replace(/^import .+ from '[^']+';$/gm, '')
-    .replace("await import('@nimiplatform/kit/shell/electron/main')", 'kitMain')
-    .replaceAll('import.meta.url', JSON.stringify(pathToFileURL(path.join(os.tmpdir(), 'scope-app', 'dist-electron', 'main.js')).href));
-  const windows = [], events = new Map(), order = []; let invalidated, quits = 0;
-  class Window {
-    static getAllWindows() { return [...windows]; }
-    constructor() { this.webContents = { setWindowOpenHandler() {}, on() {} }; this.oldBusinessState = null; windows.push(this); order.push('create'); }
-    async loadURL() { if (order.length === 1) await new Promise((_, reject) => { this.abortLoad = reject; }); }
-    isDestroyed() { return !windows.includes(this); }
-    destroy() { this.oldBusinessState = null; windows.splice(windows.indexOf(this), 1); order.push('destroy'); this.abortLoad?.(new Error('ERR_ABORTED')); if (!windows.length) events.get('window-all-closed')?.(); }
-  }
-  const app = { setName() {}, setAppUserModelId() {}, exit() {}, quit() { quits++; }, whenReady: async () => {}, on: (name, listener) => events.set(name, listener) };
-  const chromeRequests = [], boundWindows = [];
-  const chromeHost = { bindWindow(window) { boundWindows.push(window); } };
-  const Menu = {
-    buildFromTemplate(template) { return { template }; },
-    setApplicationMenu() {},
-  };
-  await vm.runInNewContext(`(async () => {${source}})()`, {
-    path, fileURLToPath, existsSync: () => false, app, BrowserWindow: Window, ipcMain: {}, Menu, protocol: {}, session: { defaultSession: { webRequest: {} } }, webContents: {},
-    configureNimiElectronAppHostProfile() {}, URL, process: { platform: 'win32', argv: [], stderr: { write() {} } },
-    pathToFileURL,
-    kitMain: {
-      createNimiElectronAppChromeHost(options) { chromeRequests.push(options); return chromeHost; },
-      createNimiElectronAppChromeWindowOptions() { return {}; },
-      isAllowedElectronRendererUrl: () => true, registerNimiElectronAppAssetProtocolScheme() {}, registerNimiElectronAppBridge(input) { assert.equal(input.chromeHost, chromeHost); invalidated = input.onSessionInvalidated; },
-    },
-  });
-  await new Promise(resolve => setImmediate(resolve));
-  // Options are created inside the vm realm; compare their plain fields.
-  assert.equal(chromeRequests[0].metadata.name, 'Scope App');
-  assert.deepEqual(JSON.parse(JSON.stringify(chromeRequests[0].appCommands)), [
-    { id: 'app.nimi-account', menu: 'file', labels: { en: 'Nimi account', zh: 'Nimi 账号' } },
-  ]);
-  assert.deepEqual(boundWindows, windows, 'each actual Host window is bound before loading');
-  assert.equal(windows.length, 1); const old = windows[0]; old.oldBusinessState = { dirty: 'account A private' };
-  assert.equal(typeof invalidated, 'function'); invalidated();
-  assert.equal(old.oldBusinessState, null); assert.notEqual(windows[0], old);
-  assert.deepEqual(order, ['create', 'destroy', 'create']); assert.equal(quits, 0);
-  assert.equal(boundWindows[1], windows[0], 'the replacement has its own exact binding');
-  await new Promise(resolve => setImmediate(resolve));
-  events.get('before-quit')(); invalidated();
-  assert.equal(order.length, 3, 'quitting must not resurrect a renderer');
-});
-
-for (const documentPath of ['README.md', 'SECURITY.md']) {
-  test(`fresh ${documentPath} belongs to the App and sync preserves authored content`, () => {
-    const generated = cliScaffold('standalone');
-    try {
-      const lock = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-      assert.equal(lock.appOwnedInitialHashes[documentPath].class, 'app-owned product code');
-      assert.equal(Object.hasOwn(lock.managedFileHashes, documentPath), false);
-      const authored = '# App-owned document\n\nEnglish guidance. 中文指引。\n';
-      writeFileSync(path.join(generated.target, documentPath), authored);
-      const sync = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.equal(sync.status, 0, sync.stderr);
-      assert.equal(generated.read(documentPath), authored);
-      const check = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-      assert.equal(check.status, 0, check.stderr);
-    } finally { generated.cleanup(); }
-  });
-
-  test(`sync transfers earlier managed ${documentPath} without replacing or recreating it`, () => {
-    for (const variant of ['unchanged', 'edited', 'missing']) {
-      const generated = cliScaffold('standalone');
-      try {
-        const lockPath = path.join(generated.target, SCAFFOLD_LOCK_PATH);
-        const lock = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-        const initial = generated.read(documentPath);
-        lock.managedFileHashes[documentPath] = { class: 'scaffold-managed glue', sha256: hashScaffoldContent(initial) };
-        delete lock.appOwnedInitialHashes[documentPath];
-        lock.managedFileTaxonomy.appOwnedProductCode = lock.managedFileTaxonomy.appOwnedProductCode.filter(file => file !== documentPath);
-        lock.managedFileTaxonomy.scaffoldManagedGlue.push(documentPath);
-        lock.managedFileTaxonomy.scaffoldManagedGlue.sort((a, b) => a.localeCompare(b));
-        writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-        const filePath = path.join(generated.target, documentPath);
-        const authored = variant === 'edited' ? '# Authored document\n\nPreserve this exact content. 保留原文。\n' : initial;
-        if (variant === 'missing') rmSync(filePath); else writeFileSync(filePath, authored);
-        const check = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-        assert.notEqual(check.status, 0);
-        assert.match(check.stderr, /now belongs to the App.*Run nimi-app sync/u);
-        const preview = runNimiApp(['sync', '--dir', generated.target, '--dry-run', '--json'], generated.tempRoot, { env: generated.env });
-        assert.equal(preview.status, 0, preview.stderr);
-        const plan = JSON.parse(preview.stdout);
-        assert.equal(plan.changes.some(change => change.path === documentPath), false);
-        assert.equal(plan.ownershipHandover[0].path, documentPath);
-        const sync = runNimiApp(['sync', '--dir', generated.target, '--json'], generated.tempRoot, { env: generated.env });
-        assert.equal(sync.status, 0, sync.stderr);
-        const updated = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-        assert.equal(Object.hasOwn(updated.managedFileHashes, documentPath), false);
-        assert.equal(updated.appOwnedInitialHashes[documentPath].class, 'app-owned product code');
-        if (variant === 'missing') assert.equal(existsSync(filePath), false);
-        else {
-          assert.equal(generated.read(documentPath), authored);
-          const next = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-          assert.equal(next.status, 0, next.stderr);
-        }
-      } finally { generated.cleanup(); }
-    }
-  });
-}
-
-
-test('NIMI_APP.md is authored by the App, required by check and never recreated by sync', () => {
-  const generated = cliScaffold('standalone');
-  try {
-    const file = path.join(generated.target, 'NIMI_APP.md');
-    const lock = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
-    assert.equal(lock.appOwnedInitialHashes['NIMI_APP.md'].class, 'app-owned product code');
-    assert.equal(Object.hasOwn(lock.managedFileHashes, 'NIMI_APP.md'), false);
-    assert.equal(Object.hasOwn(parseYaml(generated.read('nimi.app.yaml')).metadata, 'readme'), false);
-    const authored = '# My App\n\nCreate and save your work.\n';
-    writeFileSync(file, authored);
-    let result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(generated.read('NIMI_APP.md'), authored);
-    rmSync(file);
-    result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /NIMI_APP.md/);
-    result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(result.status, 0);
-    assert.equal(existsSync(file), false);
-  } finally { generated.cleanup(); }
 });

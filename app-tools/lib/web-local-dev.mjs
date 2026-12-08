@@ -854,16 +854,22 @@ function renderAuthorizePage({ lang, app, account, origin, requestId, csrf, unav
 }
 
 function parseInitialAppMeta(env, manifest) {
+  const displayNameFromLocales = typeof manifest?.locales?.en?.display_name === 'string' && manifest.locales.en.display_name.trim()
+    ? manifest.locales.en.display_name.trim()
+    : '';
+  const displayName = displayNameFromLocales
+    || (typeof manifest?.display_name === 'string' && manifest.display_name.trim() ? manifest.display_name.trim() : manifest.app_id);
+  const derivedCaps = Array.isArray(manifest?.capability_contract_refs)
+    ? manifest.capability_contract_refs.filter(x => typeof x === 'string')
+    : Array.isArray(manifest?.ai_slots)
+      ? [...new Set(manifest.ai_slots.map((slot) => slot?.capability_contract).filter((x) => typeof x === 'string' && x.trim()))]
+      : [];
   const fallback = {
     app: {
       appId: manifest.app_id,
-      displayName: typeof manifest.display_name === 'string' && manifest.display_name.trim()
-        ? manifest.display_name.trim()
-        : manifest.app_id,
+      displayName,
       appAccess: Array.isArray(manifest.app_access) ? manifest.app_access.filter(x => typeof x === 'string') : ['runtime.consume'],
-      capabilityContractRefs: Array.isArray(manifest.capability_contract_refs)
-        ? manifest.capability_contract_refs.filter(x => typeof x === 'string')
-        : [],
+      capabilityContractRefs: derivedCaps,
     },
     sourceRevision: 1,
   };
@@ -877,6 +883,17 @@ function parseInitialAppMeta(env, manifest) {
   }
 }
 
+export function createUnmatchedApiFallbackMiddleware() {
+  return (req, res, next) => {
+    const pathname = (req.url || '/').split('?')[0];
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      writeJson(res, 404, { reasonCode: 'NOT_FOUND', message: 'Not found.' });
+      return;
+    }
+    next();
+  };
+}
+
 export function createLocalWebDevMiddleware({
   root,
   publicDir,
@@ -885,6 +902,7 @@ export function createLocalWebDevMiddleware({
   env = process.env,
   bridge,
   now = () => Date.now(),
+  failClosedApi = false,
 }) {
   const { site, official, config } = localWeb;
   const runId = typeof env.NIMI_WEB_LOCAL_DEV_RUN_ID === 'string' ? env.NIMI_WEB_LOCAL_DEV_RUN_ID.trim() : '';
@@ -1587,6 +1605,10 @@ export function createLocalWebDevMiddleware({
       if (url.pathname === RUNTIME_ACCESS_PREFIX || url.pathname.startsWith(`${RUNTIME_ACCESS_PREFIX}/`)) {
         res.writeHead(404, { 'Cache-Control': 'no-store' });
         res.end();
+        return;
+      }
+      if (failClosedApi && (url.pathname === '/api' || url.pathname.startsWith('/api/'))) {
+        writeJson(res, 404, { reasonCode: 'NOT_FOUND', message: 'Not found.' });
         return;
       }
 

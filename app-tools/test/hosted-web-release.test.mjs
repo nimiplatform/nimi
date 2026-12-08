@@ -7,8 +7,20 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { nimiWebViteConfig } from '../lib/web-development.mjs';
 import { isAppId, isClientId, hostedWebIdentity } from '../lib/app-identifiers.mjs';
-import { assertPublishedNimiDependencies, packHostedWeb } from '../lib/hosted-web-release.mjs';
+import { assertPublishedNimiDependencies, hostedWebViteConfig, packHostedWeb } from '../lib/hosted-web-release.mjs';
 import { readNimiAppArchive } from '../lib/app-pack.mjs';
+
+const PUBLISHED_LOCK = JSON.stringify({
+  lockfileVersion: '9.0',
+  importers: {
+    '.': {
+      dependencies: {
+        '@nimiplatform/sdk': { specifier: '^0.24.0-rc.20', version: '0.24.0-rc.20' },
+        '@nimiplatform/app-shell': { specifier: '^0.24.0-rc.32', version: '0.24.0-rc.32' },
+      },
+    },
+  },
+});
 
 test('Web release checks out nested product dependencies and permits only published Nimi dependencies', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-web-lock-'));
@@ -69,8 +81,31 @@ test('hosted input pins product, official account and release asset paths togeth
   const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-app-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(
+    path.join(root, 'package.json'),
+    JSON.stringify({ name: '3d-studio', version: '1.0.0', private: true }),
+  );
+  await writeFile(path.join(root, 'pnpm-lock.yaml'), PUBLISHED_LOCK);
+  await writeFile(
     path.join(root, 'nimi.app.yaml'),
-    'app_id: 3d.studio\npublic_slug: studio\nversion: 1.0.0\napp_access: [runtime.consume]\n',
+    [
+      'schema_version: 2',
+      'app_id: 3d.studio',
+      'profile: standalone',
+      'manifest_role: submitted-input',
+      'carriers: [web]',
+      'locales:',
+      '  en:',
+      '    display_name: 3D Studio',
+      '    summary: 3D Studio web app',
+      'public_slug: studio',
+      'app_access: [runtime.consume]',
+      'ai_slots:',
+      '  - slot_id: main',
+      '    capability_contract: text.generate',
+      'storage_policy:',
+      '  kind: nimi-mediated-default',
+      '',
+    ].join('\n'),
   );
   const options = { root, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} },
     vite = nimiWebViteConfig(options);
@@ -89,7 +124,11 @@ test('hosted input pins product, official account and release asset paths togeth
     /conflicts/,
   );
   assert.equal(vite.base, '/');
+  assert.equal(vite.build.outDir, 'dist/renderer');
   assert.equal(vite.build.assetsDir, '_releases/1.0.0/assets');
+  const customOutVite = nimiWebViteConfig({ ...options, outDir: 'dist-web' });
+  assert.equal(customOutVite.build.outDir, 'dist-web');
+  assert.equal(customOutVite.build.assetsDir, '_releases/1.0.0/assets');
   let info;
   vite.plugins[0].generateBundle.call({
     emitFile(file) {
@@ -99,6 +138,12 @@ test('hosted input pins product, official account and release asset paths togeth
   assert.equal(info.client_id, config.clientId);
   assert.equal(info.coordination_protocol, undefined);
   assert.equal(info.official_web_url, config.officialWebBaseUrl);
+  assert.equal(info.shell_bootstrap.appId, '3d.studio');
+  assert.equal(info.shell_bootstrap.slug, 'studio');
+  assert.equal(info.shell_bootstrap.displayName, '3D Studio');
+  assert.equal(info.shell_bootstrap.accessMode, 'auth-required');
+  assert.equal(info.shell_bootstrap.surfaceTone, 'auto');
+  assert.equal(info.shell_bootstrap.aiSlots[0].slotId, 'main');
   const bearer = nimiWebViteConfig({ ...options, credentialMode: undefined });
   assert.equal(JSON.parse(bearer.define.__NIMI_APP_WEB_CONFIG__).credentialMode, undefined);
   const dir = path.join(root, 'dist-web');
@@ -115,10 +160,30 @@ test('hosted input pins product, official account and release asset paths togeth
 test('hosted Web release validates optional routing_mode in bundle metadata and archive packing', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-routing-'));
   t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(
+    path.join(root, 'package.json'),
+    JSON.stringify({ name: '3d-studio', version: '1.0.0', private: true }),
+  );
+  await writeFile(path.join(root, 'pnpm-lock.yaml'), PUBLISHED_LOCK);
   const writeManifest = (extra = '') =>
     writeFile(
       path.join(root, 'nimi.app.yaml'),
-      `app_id: 3d.studio\npublic_slug: studio\nversion: 1.0.0\napp_access: [runtime.consume]\n${extra}`,
+      [
+        'schema_version: 2',
+        'app_id: 3d.studio',
+        'profile: standalone',
+        'manifest_role: submitted-input',
+        'carriers: [web]',
+        'locales:',
+        '  en:',
+        '    display_name: 3D Studio',
+        '    summary: 3D Studio web app',
+        'public_slug: studio',
+        'app_access: [runtime.consume]',
+        'storage_policy:',
+        '  kind: nimi-mediated-default',
+        extra,
+      ].join('\n'),
     );
   const emitInfo = (vite) => {
     let info;
@@ -176,10 +241,123 @@ test('hosted Web release validates optional routing_mode in bundle metadata and 
   await writeFile(path.join(staticDir, 'nimi-web-bundle.json'), JSON.stringify({ ...spaInfo, routing_mode: 'static-pages' }));
   await packHostedWeb(staticDir, path.join(root, 'static.zip'));
 
-  const spaDir = path.join(root, 'dist-spa');
-  await mkdir(path.join(spaDir, '_releases/1.0.0/assets'), { recursive: true });
-  await writeFile(path.join(spaDir, 'index.html'), '<main>App</main>');
-  await writeFile(path.join(spaDir, '_releases/1.0.0/assets/template.html'), '<p>chunk</p>');
-  await writeFile(path.join(spaDir, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
-  await packHostedWeb(spaDir, path.join(root, 'spa.zip'));
+  // packHostedWeb hard-blocks __nimi/** and _releases/**/*.html entries.
+  const forbiddenReleaseHtmlDir = path.join(root, 'dist-forbidden-release-html');
+  await mkdir(path.join(forbiddenReleaseHtmlDir, '_releases/1.0.0/assets'), { recursive: true });
+  await writeFile(path.join(forbiddenReleaseHtmlDir, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(forbiddenReleaseHtmlDir, '_releases/1.0.0/assets/template.html'), '<p>chunk</p>');
+  await writeFile(path.join(forbiddenReleaseHtmlDir, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
+  await assert.rejects(
+    packHostedWeb(forbiddenReleaseHtmlDir, path.join(root, 'forbidden-release-html.zip')),
+    /_releases\//,
+  );
+
+  const forbiddenNimiDir = path.join(root, 'dist-forbidden-nimi');
+  await mkdir(path.join(forbiddenNimiDir, '__nimi/shell'), { recursive: true });
+  await writeFile(path.join(forbiddenNimiDir, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(forbiddenNimiDir, '__nimi/shell/spoof.js'), 'console.log(1);');
+  await writeFile(path.join(forbiddenNimiDir, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
+  await assert.rejects(
+    packHostedWeb(forbiddenNimiDir, path.join(root, 'forbidden-nimi.zip')),
+    /__nimi\//,
+  );
+
+  // Local .tgz override in pnpm-workspace.yaml is rejected by hostedWebViteConfig, nimiWebViteConfig, and packHostedWeb.
+  await writeFile(
+    path.join(root, 'pnpm-workspace.yaml'),
+    'overrides:\n  "@nimiplatform/app-shell": "file:./local/app-shell.tgz"\n',
+  );
+  assert.throws(
+    () => nimiWebViteConfig({ root, serve: false, release: true, env: {} }),
+    /published Nimi dependencies|local override/iu,
+  );
+  assert.throws(
+    () => hostedWebViteConfig(
+      {
+        schema_version: 2,
+        app_id: '3d.studio',
+        profile: 'standalone',
+        manifest_role: 'submitted-input',
+        carriers: ['web'],
+        locales: { en: { display_name: '3D Studio', summary: '3D Studio web app' } },
+        public_slug: 'studio',
+        app_access: ['runtime.consume'],
+        storage_policy: { kind: 'nimi-mediated-default' },
+      },
+      { NIMI_WEB_VERSION: '1.0.0' },
+      'same-origin-cookie',
+      { root, outDir: 'dist-web' },
+    ),
+    /published Nimi dependencies|local override/iu,
+  );
+  await assert.rejects(
+    packHostedWeb(staticDir, path.join(root, 'tgz-blocked.zip')),
+    /published Nimi dependencies|local override/iu,
+  );
+
+  // Staging directory outside any project root fails closed in production packHostedWeb.
+  const orphanStaging = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-orphan-'));
+  t.after(() => rm(orphanStaging, { recursive: true, force: true }));
+  await writeFile(path.join(orphanStaging, 'index.html'), '<main>Orphan</main>');
+  await writeFile(path.join(orphanStaging, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
+  await assert.rejects(
+    packHostedWeb(orphanStaging, path.join(orphanStaging, '..', 'orphan.zip')),
+    /requires options\.root/iu,
+  );
+
+  // packHostedWeb blocks JS chunks leaking @nimiplatform/app-shell/runtime.
+  const cleanRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-leak-'));
+  t.after(() => rm(cleanRoot, { recursive: true, force: true }));
+  await writeFile(path.join(cleanRoot, 'pnpm-lock.yaml'), PUBLISHED_LOCK);
+  const leakOut = path.join(cleanRoot, 'dist-web');
+  await mkdir(path.join(leakOut, 'assets'), { recursive: true });
+  await writeFile(path.join(leakOut, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(leakOut, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
+  await writeFile(path.join(leakOut, 'assets', 'index.js'), "Symbol.for('@nimiplatform/app-shell/runtime-loaded');");
+  await assert.rejects(
+    packHostedWeb(leakOut, path.join(cleanRoot, 'leak.zip'), { root: cleanRoot }),
+    /leaks host-injected shell runtime/iu,
+  );
+
+  // packHostedWeb strictly requires complete canonical shell_bootstrap (rejects omitted, {}, and partial objects before writing archive).
+  const strictRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-strict-bootstrap-'));
+  t.after(() => rm(strictRoot, { recursive: true, force: true }));
+  await writeFile(path.join(strictRoot, 'pnpm-lock.yaml'), PUBLISHED_LOCK);
+  const omitField = (field) => {
+    const copy = { ...spaInfo.shell_bootstrap };
+    delete copy[field];
+    return copy;
+  };
+  const badBootstraps = [
+    ['omitted', undefined, /Missing or invalid hosted Web shell_bootstrap/u],
+    ['null', null, /Missing or invalid hosted Web shell_bootstrap/u],
+    ['empty-object', {}, /shell_bootstrap\.appId/u],
+    ['mismatched-appId', { ...spaInfo.shell_bootstrap, appId: 'other.app' }, /shell_bootstrap\.appId must match/u],
+    ['missing-slug', omitField('slug'), /shell_bootstrap\.slug/u],
+    ['missing-displayName', omitField('displayName'), /shell_bootstrap\.displayName/u],
+    ['missing-accessMode', omitField('accessMode'), /shell_bootstrap\.accessMode/u],
+    ['invalid-accessMode', { ...spaInfo.shell_bootstrap, accessMode: 'required' }, /shell_bootstrap\.accessMode/u],
+    ['missing-surfaceTone', omitField('surfaceTone'), /shell_bootstrap\.surfaceTone/u],
+    ['missing-aiSlots', omitField('aiSlots'), /shell_bootstrap\.aiSlots/u],
+    ['missing-remoteAccess', omitField('remoteAccess'), /shell_bootstrap\.remoteAccess/u],
+    ['missing-remoteAccess-mode', { ...spaInfo.shell_bootstrap, remoteAccess: {} }, /shell_bootstrap\.remoteAccess\.mode/u],
+  ];
+  for (const [label, badBootstrap, expectedPattern] of badBootstraps) {
+    const caseDir = path.join(strictRoot, `dist-${label}`);
+    const outZip = path.join(strictRoot, `${label}.zip`);
+    await mkdir(caseDir, { recursive: true });
+    await writeFile(path.join(caseDir, 'index.html'), '<main>App</main>');
+    const bundlePayload = { ...spaInfo };
+    if (badBootstrap === undefined) {
+      delete bundlePayload.shell_bootstrap;
+    } else {
+      bundlePayload.shell_bootstrap = badBootstrap;
+    }
+    await writeFile(path.join(caseDir, 'nimi-web-bundle.json'), JSON.stringify(bundlePayload));
+    await assert.rejects(
+      packHostedWeb(caseDir, outZip, { root: strictRoot }),
+      expectedPattern,
+      `expected packHostedWeb rejection for shell_bootstrap=${label}`,
+    );
+  }
 });

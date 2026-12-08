@@ -1,13 +1,31 @@
 import { parse as parseYaml } from 'yaml';
 
+// @nimi-authority: definition.nimi.platform.app-ecosystem.app-access-domain
+// @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-002
 export const APP_ACCESS_DOMAINS = Object.freeze([
   'realm.data',
   'runtime.consume',
   'agent.local',
+  'agent.session.manage',
+  'agent.companion',
   'agent.acquire',
   'agent.configure',
   'agent.utopia.read',
   'agent.utopia.manage',
+  'app.activity',
+  'agent.work',
+  'agent.body.pc',
+  'agent.body.app',
+  'agent.trigger.delegate',
+  'integration.consume',
+  'integration.provide',
+  'integration.manage',
+  'remote.tunnel',
+]);
+
+export const TIER1_APP_ACCESS_DOMAINS = Object.freeze([
+  'runtime.consume',
+  'realm.data',
   'app.activity',
 ]);
 

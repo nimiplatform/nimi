@@ -7,6 +7,16 @@ export {
   parseLocalWebPort, readLocalWebDevelopment, resolveLocalWebDevOrigin,
   type NimiWebClientConfig,
 } from './web-server.mjs';
+export {
+  DEV_SHELL_JS_PATH,
+  DEV_SHELL_PRELOAD_PATH,
+  DEV_SHELL_PREFIX,
+  buildDevInjectedHeadHtml,
+  nimiAppVitePlugin,
+  resolveAppShellBrowserDir,
+  serializeSafeJsonForScript,
+  type NimiAppVitePluginOptions,
+} from './vite-plugin.mjs';
 
 export function readWebDevelopment(manifest: unknown, options?: { realm?: 'official' | 'local'; env?: Record<string, string | undefined> }): Readonly<{
   site: URL; realm: URL; official: URL; command: string; script: string;
@@ -21,4 +31,5 @@ export function nimiWebViteConfig(options: {
   serve?: boolean;
   release?: boolean;
   credentialMode?: 'same-origin-cookie';
+  outDir?: string;
 }): UserConfig;

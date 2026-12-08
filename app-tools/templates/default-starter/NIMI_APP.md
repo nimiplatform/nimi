@@ -6,8 +6,8 @@ Acme Widget helps you [describe the main task in one clear sentence].
 
 ## Get Started
 
-1. Open Acme Widget from Nimi Home while Nimi is running.
-2. Choose a local or cloud AI model in Settings when a task needs AI.
+1. Open Acme Widget from Nimi Home or its hosted Web URL while Nimi Runtime is running.
+2. Select a local or cloud AI model from the model selector pill when a task needs AI.
 
 ## Data, Limits & Help
 

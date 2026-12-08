@@ -4,9 +4,34 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Acme Widget</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
+      body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+      main { flex: 1; max-width: 720px; width: 100%; margin: 0 auto; padding: 24px 20px; box-sizing: border-box; }
+      form { display: flex; gap: 8px; margin-top: 16px; }
+      input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); background: transparent; color: inherit; }
+      button { padding: 10px 16px; border-radius: 8px; border: 0; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+      pre { white-space: pre-wrap; margin-top: 16px; padding: 14px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); min-height: 80px; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <nimi-shell></nimi-shell>
+    <header>
+      <strong>Acme Widget</strong>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <nimi-model-pill slot-id="main"></nimi-model-pill>
+        <nimi-status-pill></nimi-status-pill>
+      </div>
+    </header>
+    <main>
+      <p id="app-status">Connecting to Nimi Runtime...</p>
+      <form id="prompt-form">
+        <input id="prompt-input" type="text" placeholder="Ask something..." autocomplete="off" />
+        <button type="submit">Send</button>
+      </form>
+      <pre id="app-output"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

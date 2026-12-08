@@ -1,6 +1,13 @@
-import { assertDesktopHostSupport } from './app-host-support.mjs';
 import { validateManifestDesktop } from './desktop-window.mjs';
 import { isAppId } from './app-identifiers.mjs';
+import {
+  CURRENT_APP_TARGETS as TARGETS,
+  SEMVER_PATTERN,
+  isForbiddenBundleEntry,
+  parseAppManifestV2,
+  projectPackagedRuntimeDeclaration,
+  resolveBuildTargetsFromManifest,
+} from './app-manifest-v2.mjs';
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-009b
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-014a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-018a
@@ -35,8 +42,7 @@ import {
   inflateRawSync,
 } from 'node:zlib';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { APP_INFO_DECLARATION_FIELDS, APP_INFO_MAX_BYTES, readAppInfo, readAppStorefront, validateAppInfo } from './app-info.mjs';
-import { STOREFRONT_ARCHIVE_MAX_BYTES } from './storefront-media.mjs';
+import { APP_INFO_MAX_BYTES, readAppInfo, validateAppInfo } from './app-info.mjs';
 import { observeWindowsExecutableFacts } from './windows-powershell.mjs';
 import { MAX_SYMLINK_TARGET_BYTES, SYMBOLIC_LINK_MODE, validatePayloadLinks } from './payload-links.mjs';
 import { observeMacOSExecutableFacts } from './macos-native.mjs';
@@ -44,8 +50,6 @@ import { observeMacOSExecutableFacts } from './macos-native.mjs';
 const PACKAGE_FORMAT = 'nimi.app-package/v2';
 const TARGET_METADATA_FORMAT = 'nimi.app-target-candidate/v1';
 const AGGREGATE_FORMAT = 'nimi.app-release-candidate/v1';
-const BUILD_PROFILE_PATH = '.nimi/config/build-profile.yaml';
-const MANAGED_WEB_BUILD_PROFILE_REF = 'managed-web-pnpm-vite';
 const MANAGED_WEB_EXECUTION_PROFILE_REF = 'nimi-managed-web-v1';
 const MANAGED_WEB_RUNTIME_ENTRY = 'payload/index.html';
 export const NATIVE_MAX_ARCHIVE_BYTES = 2000 * 1024 * 1024;
@@ -75,15 +79,7 @@ const EXT_ATTR_REGULAR_0644 = 0x81A40000;
 const EXT_ATTR_REGULAR_0755 = 0x81ED0000;
 const EXT_ATTR_SYMLINK_0777 = 0xA1FF0000;
 const DEFLATE_LEVEL = 6;
-const ELECTRON_BUILD_PROFILE_REF = 'electron-packager-pnpm-vite';
-const APP_OWNED_ELECTRON_BUILD_PROFILE_REF = 'electron-pnpm';
 const OUTPUT_DIR = 'dist/nimi-app';
-const SEMVER_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
-const TARGETS = Object.freeze({
-  'windows-x86_64': Object.freeze({ os: 'windows', arch: 'x86_64' }),
-  'macos-aarch64': Object.freeze({ os: 'macos', arch: 'arm64' }),
-  'desktop-universal': Object.freeze({ os: 'any', arch: 'any' }),
-});
 const WINDOWS_RESERVED_BASES = new Set(['CON', 'PRN', 'AUX', 'NUL', 'CLOCK$', 'CONIN$', 'CONOUT$']);
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const NIMIAPP_CONTROL_LIMITS = new Map([
@@ -305,17 +301,6 @@ function resolveInside(root, relative, field) {
 function readJson(filePath, label) {
   try {
     const value = JSON.parse(readFileSync(filePath, 'utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('root must be an object');
-    return value;
-  } catch (error) {
-    throw new Error(`Invalid ${label}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
-function readYaml(filePath, label) {
-  if (!existsSync(filePath)) throw new Error(`${label} is missing: ${filePath}`);
-  try {
-    const value = parseYaml(readFileSync(filePath, 'utf8'));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('root must be an object');
     return value;
   } catch (error) {
@@ -1258,56 +1243,59 @@ export async function readNimiAppArchiveFromFile(source, options = {}) {
   }
 }
 
-function readNativePackProfile(targetDir) {
-  const profile = readYaml(path.join(targetDir, BUILD_PROFILE_PATH), BUILD_PROFILE_PATH);
-  assertDesktopHostSupport(profile.build_profile_ref);
-  if (![MANAGED_WEB_BUILD_PROFILE_REF, ELECTRON_BUILD_PROFILE_REF, APP_OWNED_ELECTRON_BUILD_PROFILE_REF].includes(profile.build_profile_ref)) {
-    throw new Error(`${BUILD_PROFILE_PATH} build_profile_ref is unsupported: ${String(profile.build_profile_ref)}`);
+function readPackManifest(targetDir) {
+  const manifestPath = path.join(targetDir, 'nimi.app.yaml');
+  if (!existsSync(manifestPath)) throw new Error(`nimi.app.yaml is missing: ${manifestPath}`);
+  const manifest = parseAppManifestV2(readFileSync(manifestPath, 'utf8'), { requireSummary: true });
+  if (!manifest.hasDesktopCarrier) {
+    throw new Error('nimi-app pack requires a desktop carrier (managed-web or native) in nimi.app.yaml carriers');
   }
-  return profile;
+  return { manifestPath, manifest };
 }
 
 function readPackInputs(targetDir, targetId) {
-  const buildProfile = readNativePackProfile(targetDir);
   const target = TARGETS[targetId];
   if (!target) throw new Error(`Unsupported App package target: ${targetId}`);
-  const isManagedWeb = buildProfile.build_profile_ref === MANAGED_WEB_BUILD_PROFILE_REF;
-  if (isManagedWeb && targetId !== 'desktop-universal') {
-    throw new Error(`managed-web-pnpm-vite only supports target desktop-universal, got: ${targetId}`);
-  }
-  if (!isManagedWeb && targetId === 'desktop-universal') {
-    throw new Error(`Target desktop-universal requires build_profile_ref ${MANAGED_WEB_BUILD_PROFILE_REF}`);
-  }
+  const { manifestPath, manifest } = readPackManifest(targetDir);
   const packageJson = readJson(path.join(targetDir, 'package.json'), 'package.json');
+  const targets = resolveBuildTargetsFromManifest(manifest, packageJson);
+  const isManagedWeb = targetId === 'desktop-universal';
+  if (isManagedWeb && !manifest.hasManagedWeb) {
+    throw new Error('Target desktop-universal requires managed-web in nimi.app.yaml carriers');
+  }
+  if (!isManagedWeb && !manifest.hasNative) {
+    throw new Error(`Target ${targetId} requires native in nimi.app.yaml carriers`);
+  }
   const licensePath = path.join(targetDir, 'LICENSE');
   if (!existsSync(licensePath)) throw new Error('App package LICENSE is missing');
   const licenseStat = lstatSync(licensePath);
   if (!licenseStat.isFile() || licenseStat.isSymbolicLink() || licenseStat.size === 0 || licenseStat.size > MAX_LICENSE_BYTES) {
     throw new Error(`App package LICENSE must be a non-empty direct regular file within ${MAX_LICENSE_BYTES} bytes`);
   }
-  const manifestPath = path.join(targetDir, 'nimi.app.yaml');
-  const manifest = readYaml(manifestPath, 'nimi.app.yaml');
-  const desktop = validateManifestDesktop(manifest.desktop, 'nimi.app.yaml desktop');
   const appInfo = readAppInfo(targetDir, targetId);
   if (isManagedWeb && appInfo.storage_policy?.kind !== 'nimi-mediated-default') {
     throw new Error('managed-web packages require storage_policy.kind: nimi-mediated-default');
   }
-  const appId = String(manifest.app_id || '');
+  const appId = manifest.app_id;
   const version = String(packageJson.version || '');
   if (!isAppId(appId)) throw new Error('nimi.app.yaml app_id must be canonical and dotted');
-  if (!SEMVER_PATTERN.test(version) || manifest.version !== version) {
-    throw new Error('package.json and nimi.app.yaml versions must be exact and lockstep before pack');
+  if (!SEMVER_PATTERN.test(version)) {
+    throw new Error('package.json version must be an exact semantic version before pack');
   }
-  const configured = buildProfile.targets?.[targetId];
-  if (!configured || typeof configured !== 'object' || Array.isArray(configured)) throw new Error(`Build profile does not declare target: ${targetId}`);
-  if (configured.os !== target.os || configured.arch !== target.arch) throw new Error(`Build profile target identity mismatch: ${targetId}`);
-  const payload = resolveInside(targetDir, configured.payload_path, `targets.${targetId}.payload_path`);
+  const configured = targets[targetId];
+  if (!configured || typeof configured !== 'object' || Array.isArray(configured)) {
+    throw new Error(`Manifest build configuration does not declare target: ${targetId}`);
+  }
+  if (configured.os !== target.os || configured.arch !== target.arch) {
+    throw new Error(`Target identity mismatch: ${targetId}`);
+  }
+  const payload = resolveInside(targetDir, configured.payload_path, `build.targets.${targetId}.payload_path`);
   const outputDir = path.join(targetDir, OUTPUT_DIR);
   if (pathsOverlapOrEqual(payload.resolved, outputDir)) {
     throw new Error(`Pack payload_path (${payload.normalized}) must not overlap ${OUTPUT_DIR}; emit build output to a sibling directory such as dist/renderer`);
   }
   if (!existsSync(payload.resolved)) throw new Error(`Built target payload is missing: ${payload.normalized}`);
-  const runtimeEntry = canonicalRelative(configured.runtime_entry, `targets.${targetId}.runtime_entry`);
+  const runtimeEntry = canonicalRelative(configured.runtime_entry, `build.targets.${targetId}.runtime_entry`);
   if (!runtimeEntry.startsWith('payload/')) throw new Error('runtime_entry must resolve inside the packaged payload');
   if (isManagedWeb && runtimeEntry !== MANAGED_WEB_RUNTIME_ENTRY) {
     throw new Error(`managed-web runtime_entry must be ${MANAGED_WEB_RUNTIME_ENTRY}`);
@@ -1316,8 +1304,23 @@ function readPackInputs(targetDir, targetId) {
   const runtimeRelative = runtimeEntry.slice('payload/'.length);
   const runtimeHostPath = payloadStat.isFile()
     ? payload.resolved
-    : resolveInside(payload.resolved, runtimeRelative, `targets.${targetId}.runtime_entry`).resolved;
-  return { buildProfile, desktop, target, targetId, targetDir, packageJson, licensePath, manifestPath, appInfo, appId, version, payloadPath: payload.resolved, runtimeEntry, runtimeHostPath };
+    : resolveInside(payload.resolved, runtimeRelative, `build.targets.${targetId}.runtime_entry`).resolved;
+  return {
+    manifest,
+    desktop: manifest.desktop,
+    target,
+    targetId,
+    targetDir,
+    packageJson,
+    licensePath,
+    manifestPath,
+    appInfo,
+    appId,
+    version,
+    payloadPath: payload.resolved,
+    runtimeEntry,
+    runtimeHostPath,
+  };
 }
 
 export function classifyWindowsNativeTrustObservation(observation) {
@@ -1479,6 +1482,10 @@ export async function packAppTarget(cwd, options = {}) {
   const isManagedWeb = input.target.os === 'any';
   const payloadEntries = collectPayload(input.payloadPath, input.target.os).map((entry) => {
     const name = `payload/${entry.relative.replaceAll('\\', '/')}`;
+    if (isManagedWeb) {
+      const forbidden = isForbiddenBundleEntry(name);
+      if (forbidden) throw new Error(forbidden);
+    }
     if (name === input.runtimeEntry && entry.mode === SYMBOLIC_LINK_MODE) throw new Error('Runtime entry must be a direct regular file');
     const mode = isManagedWeb
       ? 0o644
@@ -1508,12 +1515,9 @@ export async function packAppTarget(cwd, options = {}) {
   };
   const infoBytes = Buffer.from(canonicalJson(input.appInfo));
   if (infoBytes.length > APP_INFO_MAX_BYTES) throw new Error('App info exceeds 1 MiB');
-  // An undeclared safety_profile stays absent from the declaration copy; it is
-  // never serialized as an empty or default declaration.
-  const declaration = {
-    ...Object.fromEntries(APP_INFO_DECLARATION_FIELDS.filter((key) => input.appInfo[key] !== undefined).map((key) => [key, input.appInfo[key]])),
-    ...(input.desktop !== undefined ? { desktop: input.desktop } : {}),
-  };
+  // Single v2 parser -> integrity-checked packaged runtime declaration retaining
+  // ai_slots, carriers, remote_access.routes, surface_tone, and desktop.window.
+  const declaration = projectPackagedRuntimeDeclaration(input.manifest, input.version);
   const licenseBytes = readFileSync(input.licensePath);
   const manifestBytes = Buffer.from(canonicalJson(packageManifest));
   const declarationBytes = Buffer.from(stringifyYaml(declaration));
@@ -1576,8 +1580,7 @@ export async function packAppTarget(cwd, options = {}) {
 
 export async function aggregateAppTargetCandidates(cwd, options = {}) {
   const targetDir = path.resolve(cwd, String(options.dir || '').trim() || '.');
-  const buildProfile = readNativePackProfile(targetDir);
-  const isManagedWebProfile = buildProfile.build_profile_ref === MANAGED_WEB_BUILD_PROFILE_REF;
+  const { manifest: repoManifest } = readPackManifest(targetDir);
   const outputDir = path.join(targetDir, OUTPUT_DIR);
   if (!existsSync(outputDir)) throw new Error('No target metadata exists to aggregate');
   const files = readdirSync(outputDir).filter((name) => name.endsWith('.target.json')).sort();
@@ -1592,11 +1595,11 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
     if (target.format !== TARGET_METADATA_FORMAT || target.app_id !== appId || target.version !== version) throw new Error('Target metadata cannot be aggregated across App releases');
     if (seen.has(target.target_id)) throw new Error(`Duplicate target metadata: ${target.target_id}`);
     seen.add(target.target_id);
-    if (isManagedWebProfile && target.target_id !== 'desktop-universal') {
-      throw new Error(`managed-web-pnpm-vite cannot aggregate non-universal target: ${target.target_id}`);
+    if (target.target_id === 'desktop-universal' && !repoManifest.hasManagedWeb) {
+      throw new Error('Cannot aggregate desktop-universal target without managed-web carrier');
     }
-    if (!isManagedWebProfile && target.target_id === 'desktop-universal') {
-      throw new Error('Native build profile cannot aggregate desktop-universal target');
+    if (target.target_id !== 'desktop-universal' && !repoManifest.hasNative) {
+      throw new Error(`Cannot aggregate native target ${target.target_id} without native carrier`);
     }
     const expectedTarget = TARGETS[target.target_id];
     if (!expectedTarget || target.os !== expectedTarget.os || target.arch !== expectedTarget.arch) {
@@ -1649,10 +1652,21 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
     parsedInfos.push({ targetId: target.target_id, info });
     validatePayloadLinks(entries, target.os);
     validateCrossPlatformArchiveEntries([...entries.entries()].map(([name, entry]) => ({ name, size: entry.size, mode: entry.mode })), target.os);
+    if (target.os === 'any') {
+      for (const name of entries.keys()) {
+        if (name.startsWith('payload/')) {
+          const forbidden = isForbiddenBundleEntry(name);
+          if (forbidden) throw new Error(forbidden);
+        }
+      }
+    }
     const declarationEntry = entries.get('nimi.app.yaml');
     if (declarationEntry?.bytes) {
       const declarationYamlText = declarationEntry.bytes.toString('utf8');
       const archivedDeclaration = parseYaml(declarationYamlText);
+      if (archivedDeclaration?.schema_version !== 2 || archivedDeclaration?.app_id !== appId || archivedDeclaration?.version !== version) {
+        throw new Error(`Target archive declaration identity mismatch: ${target.asset_name}`);
+      }
       validateManifestDesktop(archivedDeclaration?.desktop, `${target.asset_name} nimi.app.yaml desktop`, declarationYamlText);
     }
     const manifest = readPackageManifestFromArchive(entries, metadataLabel);
@@ -1682,44 +1696,16 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
   }
   const firstInfo = parsedInfos[0].info;
   for (const entry of parsedInfos.slice(1)) {
-    for (const field of ['display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown', 'safety_profile', 'storefront', 'localization']) {
+    for (const field of ['display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown', 'carriers', 'surface_tone', 'access_mode', 'ai_slots', 'remote_access', 'safety_profile', 'localization']) {
       if (!sameCanonicalValue(entry.info[field], firstInfo[field])) {
         throw new Error(`Target App info ${field} differs between ${parsedInfos[0].targetId} and ${entry.targetId}; one release shares one presentation`);
       }
     }
   }
-  let storefrontMedia;
-  if (firstInfo.storefront?.media !== undefined) {
-    const repoManifest = readYaml(path.join(targetDir, 'nimi.app.yaml'), 'nimi.app.yaml');
-    const { storefront: repoStorefront, mediaEntries } = readAppStorefront(targetDir, repoManifest);
-    if (!sameCanonicalValue(repoStorefront?.media, firstInfo.storefront.media)) {
-      throw new Error('Repository storefront media changed after target packing; rebuild targets and aggregate from the same commit');
-    }
-    const archiveEntries = [...mediaEntries.entries()]
-      .sort(([left], [right]) => compareUtf8(left, right))
-      .map(([name, bytes]) => ({ name, bytes, mode: 0o644 }));
-    const mediaArchive = writeNimiAppArchive(archiveEntries, {
-      compress: false,
-      maxArchiveBytes: STOREFRONT_ARCHIVE_MAX_BYTES,
-      maxTotalUncompressedBytes: STOREFRONT_ARCHIVE_MAX_BYTES,
-    });
-    if (mediaArchive.length > STOREFRONT_ARCHIVE_MAX_BYTES) {
-      throw new Error(`Storefront media archive exceeds ${STOREFRONT_ARCHIVE_MAX_BYTES} bytes`);
-    }
-    const mediaAssetName = `${appId}-${version}-storefront-media.zip`;
-    const mediaArchivePath = path.join(outputDir, mediaAssetName);
-    writeAppArchiveFile(mediaArchivePath, mediaArchive);
-    storefrontMedia = {
-      asset_name: mediaAssetName,
-      size: mediaArchive.length,
-      sha256: hashAppArchive(mediaArchive),
-    };
-  }
   const candidate = {
     format: AGGREGATE_FORMAT,
     app_id: appId,
     version,
-    ...(storefrontMedia ? { storefront_media: storefrontMedia } : {}),
     targets: targets.sort((left, right) => compareUtf8(left.target_id, right.target_id)),
   };
   const candidatePath = path.join(outputDir, `${appId}-${version}.candidate.json`);
@@ -1730,7 +1716,6 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
     aggregate: true,
     dir: targetDir,
     candidatePath,
-    ...(storefrontMedia ? { storefrontMediaPath: path.join(outputDir, storefrontMedia.asset_name) } : {}),
     ...candidate,
   };
 }

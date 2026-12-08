@@ -1,5 +1,5 @@
 {
-  "manifestVersion": 1,
+  "manifestVersion": 2,
   "sourceApp": "app-tools/default-starter",
   "sourceIdentity": {
     "nativeBundleIdentifier": "ai.nimi.apps.acme.widget",
@@ -8,15 +8,12 @@
     "appId": "acme.widget",
     "appTitle": "Acme Widget",
     "appSlug": "acme-widget",
-    "rendererEntryId": "acme-widget-app",
-    "accentPack": "nimi-accent",
     "devPort": "1466"
   },
   "identityReplacementOrder": [
     "nativeBundleIdentifier",
     "cargoPackageName",
     "packageName",
-    "rendererEntryId",
     "appTitle",
     "appSlug",
     "appId",
@@ -24,60 +21,16 @@
   ],
   "files": [
     {
-      "path": ".gitattributes",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "AGENTS.md",
-      "class": "app-owned product code"
-    },
-    {
-      "path": "index.html",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "README.md",
-      "class": "app-owned product code"
-    },
-    {
       "path": "NIMI_APP.md",
       "class": "app-owned product code"
     },
     {
-      "path": "scripts/validate.mjs",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "SECURITY.md",
+      "path": "index.html",
       "class": "app-owned product code"
     },
     {
-      "path": "src/shell/App.tsx",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "src/shell/auth/app-identity.ts",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "src/shell/auth/local-app-client.ts",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "src/shell/auth/runtime-platform.ts",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "src/shell/authenticated-shell.tsx",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "src/shell/workbench-target-adapter.ts",
-      "class": "scaffold-managed glue"
-    },
-    {
-      "path": "src/styles.css",
-      "class": "scaffold-managed glue"
+      "path": "src/main.ts",
+      "class": "app-owned product code"
     },
     {
       "path": "tsconfig.json",

@@ -15,8 +15,8 @@ import {
   readNimiAppArchive,
   writeNimiAppArchive,
 } from '../lib/app-pack.mjs';
+import { SCAFFOLD_LOCK_PATH, SCAFFOLD_RETIRED_INTENT_PATH } from '../lib/app-scaffold.mjs';
 import { validateManifestDesktop } from '../lib/desktop-window.mjs';
-import { SCAFFOLD_INTENT_PATH, SCAFFOLD_LOCK_PATH } from '../lib/app-scaffold.mjs';
 import { isManagedWebProject } from '../scripts/dev-shell.mjs';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -61,35 +61,55 @@ function writeFakeNimicodingAndLock(target) {
     importer[sectionName] = Object.fromEntries(
       entries.map(([name, specifier]) => [name, { specifier, version: specifier.replace(/^[~^]/u, '') }]),
     );
+    for (const [name, specifier] of entries) {
+      if (!name.startsWith('@nimiplatform/') || name === '@nimiplatform/nimi-coding') continue;
+      const pkgDir = path.join(target, 'node_modules', ...name.split('/'));
+      mkdirSync(pkgDir, { recursive: true });
+      writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name, version: specifier.replace(/^[~^]/u, '') }));
+    }
   }
-  writeFileSync(
-    path.join(target, 'pnpm-lock.yaml'),
-    stringifyYaml({ lockfileVersion: '9.0', importers: { '.': importer } }),
-  );
+  const lockText = stringifyYaml({ lockfileVersion: '9.0', importers: { '.': importer } });
+  writeFileSync(path.join(target, 'pnpm-lock.yaml'), lockText);
+  mkdirSync(path.join(target, 'node_modules', '.pnpm'), { recursive: true });
+  writeFileSync(path.join(target, 'node_modules', '.modules.yaml'), stringifyYaml({ virtualStoreDir: '.pnpm' }));
+  writeFileSync(path.join(target, 'node_modules', '.pnpm', 'lock.yaml'), lockText);
 }
 
 function createManagedWebPackFixture(options = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-pack-'));
-  mkdirSync(path.join(root, '.nimi', 'config'), { recursive: true });
-  mkdirSync(path.join(root, 'dist', 'renderer', 'assets'), { recursive: true });
+  const outputDir = options.payloadPath || 'dist/renderer';
+  mkdirSync(path.join(root, ...outputDir.split('/'), 'assets'), { recursive: true });
   writeFileSync(
     path.join(root, 'package.json'),
-    `${JSON.stringify({ name: 'example-managed-web', version: '0.1.12', license: 'Apache-2.0', private: true }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'example-managed-web', version: options.version || '0.1.12', license: 'Apache-2.0', private: true }, null, 2)}\n`,
   );
   writeFileSync(path.join(root, 'LICENSE'), 'Apache License 2.0\n');
   writeFileSync(path.join(root, 'icon.png'), PNG.sync.write({ width: 128, height: 128, data: Buffer.alloc(128 * 128 * 4, 255) }));
   writeFileSync(path.join(root, 'NIMI_APP.md'), '# Example Managed Web App\nUse the app.\n');
   writeFileSync(path.join(root, 'RELEASE_NOTES.md'), 'Release 0.1.12.\n');
   const manifestDoc = {
+    schema_version: 2,
     app_id: 'example.managed-web',
-    display_name: 'Example Managed Web',
-    version: '0.1.12',
     profile: 'standalone',
     manifest_role: 'submitted-input',
-    app_access: [],
-    capability_contract_refs: [],
-    required_standardized_feature_refs: [],
+    carriers: ['managed-web'],
+    locales: {
+      en: {
+        display_name: 'Example Managed Web',
+        summary: 'A lightweight managed-web App.',
+      },
+    },
+    surface_tone: 'auto',
+    app_access: ['runtime.consume'],
+    ai_slots: [
+      { slot_id: 'main', capability_contract: 'text.generate', label: 'Main Model', required: true },
+    ],
     storage_policy: options.storagePolicy || { kind: 'nimi-mediated-default' },
+    build: {
+      output_dir: outputDir,
+      build_command: 'pnpm run build',
+      test_command: 'node --test',
+    },
     ...(options.desktop === undefined ? {
       desktop: {
         window: {
@@ -102,51 +122,39 @@ function createManagedWebPackFixture(options = {}) {
       },
     } : options.desktop === null ? {} : { desktop: options.desktop }),
     metadata: {
-      summary: 'A lightweight managed-web App.',
       icon: 'icon.png',
       release_notes: 'RELEASE_NOTES.md',
     },
   };
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifestDoc));
-  writeFileSync(
-    path.join(root, '.nimi', 'config', 'build-profile.yaml'),
-    stringifyYaml({
-      build_profile_ref: 'managed-web-pnpm-vite',
-      test_command: 'node --test',
-      build_command: 'pnpm run build',
-      output_path: options.payloadPath || 'dist/renderer',
-      targets: {
-        'desktop-universal': {
-          os: 'any',
-          arch: 'any',
-          build_command: 'pnpm run build',
-          payload_path: options.payloadPath || 'dist/renderer',
-          runtime_entry: options.runtimeEntry || 'payload/index.html',
-        },
-      },
-      profile_role: 'developer-workflow-input',
-    }),
-  );
-  writeFileSync(path.join(root, 'dist', 'renderer', 'index.html'), '<!doctype html><html><body>ok</body></html>\n');
-  writeFileSync(path.join(root, 'dist', 'renderer', 'assets', 'app.js'), 'export const ready = true;\n');
+  writeFileSync(path.join(root, ...outputDir.split('/'), 'index.html'), '<!doctype html><html><body>ok</body></html>\n');
+  writeFileSync(path.join(root, ...outputDir.split('/'), 'assets', 'app.js'), 'export const ready = true;\n');
   return root;
 }
 
-test('default desktop create produces managed-web-pnpm-vite without Electron host files and survives init/sync/check with custom desktop.window', () => {
+test('default create produces clean <10-file managed-web @nimiplatform/app-shell starter and survives init/sync/check with custom desktop.window', () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-create-'));
   const target = path.join(tempRoot, 'app');
   try {
     const created = runCli([
-      'create', '--dir', target, '--platform', 'desktop', '--app-id', 'acme.shijing-like', '--title', 'Shijing Like',
+      'create', '--dir', target, '--app-id', 'acme.shijing-like', '--title', 'Shijing Like', '--json',
     ], tempRoot);
     assert.equal(created.status, 0, created.stderr);
+    const createdPayload = JSON.parse(created.stdout);
+    assert.ok(createdPayload.createFileCount < 10, `expected <10 starter files, got ${createdPayload.createFileCount}`);
+    assert.deepEqual(createdPayload.carriers, ['managed-web']);
 
     assert.equal(existsSync(path.join(target, 'src-electron')), false);
     assert.equal(existsSync(path.join(target, 'tsconfig.electron.json')), false);
     assert.equal(existsSync(path.join(target, 'scripts', 'package-electron-production.mjs')), false);
+    assert.equal(existsSync(path.join(target, SCAFFOLD_RETIRED_INTENT_PATH)), false);
+    assert.equal(existsSync(path.join(target, '.nimi/config/build-profile.yaml')), false);
 
     const pkg = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8'));
     assert.equal(pkg.main, undefined);
+    assert.ok(pkg.dependencies['@nimiplatform/app-shell']);
+    assert.ok(pkg.dependencies['@nimiplatform/sdk']);
+    assert.equal(pkg.dependencies['@nimiplatform/kit'], undefined);
     assert.equal(pkg.devDependencies.electron, undefined);
     assert.equal(pkg.devDependencies['@electron/packager'], undefined);
     assert.equal(pkg.scripts.postinstall, undefined);
@@ -155,44 +163,40 @@ test('default desktop create produces managed-web-pnpm-vite without Electron hos
     assert.equal(pkg.scripts.dev, 'nimi-app dev --shell electron');
 
     const viteConfig = readFileSync(path.join(target, 'vite.config.ts'), 'utf8');
+    assert.match(viteConfig, /nimiAppVitePlugin/);
     assert.match(viteConfig, /outDir: 'dist\/renderer'/);
     assert.match(viteConfig, /emptyOutDir: true/);
 
-    const buildProfile = parseYaml(readFileSync(path.join(target, '.nimi/config/build-profile.yaml'), 'utf8'));
-    const readme = readFileSync(path.join(target, 'README.md'), 'utf8');
-    assert.match(readme, /nimi-app pack --target desktop-universal/u);
-    assert.doesNotMatch(readme, /dist-electron-package|--target windows-x86_64|<!-- carrier:/u);
-    assert.equal(buildProfile.build_profile_ref, 'managed-web-pnpm-vite');
-    assert.equal(buildProfile.output_path, 'dist/renderer');
-    assert.deepEqual(Object.keys(buildProfile.targets), ['desktop-universal']);
-    assert.deepEqual(buildProfile.targets['desktop-universal'], {
-      os: 'any',
-      arch: 'any',
-      build_command: 'pnpm run build',
-      payload_path: 'dist/renderer',
-      runtime_entry: 'payload/index.html',
-    });
+    const indexHtml = readFileSync(path.join(target, 'index.html'), 'utf8');
+    assert.match(indexHtml, /<nimi-shell><\/nimi-shell>/);
+    assert.match(indexHtml, /<nimi-status-pill><\/nimi-status-pill>/);
+    assert.match(indexHtml, /<nimi-model-pill slot-id="main"><\/nimi-model-pill>/);
 
     const manifest = parseYaml(readFileSync(path.join(target, 'nimi.app.yaml'), 'utf8'));
+    assert.equal(manifest.schema_version, 2);
+    assert.deepEqual(manifest.carriers, ['managed-web']);
+    assert.equal(manifest.version, undefined);
+    assert.equal(manifest.platform, undefined);
+    assert.equal(manifest.locales.en.display_name, 'Shijing Like');
+    assert.equal(manifest.ai_slots[0].slot_id, 'main');
     assert.deepEqual(manifest.desktop, { window: { title_bar_style: 'hidden' } });
-
-    const workflow = readFileSync(path.join(target, '.github/workflows/nimi-app-release.yml'), 'utf8');
-    assert.match(workflow, /if \. == "desktop-universal" then "ubuntu-latest"/);
-
-    const intent = JSON.parse(readFileSync(path.join(target, SCAFFOLD_INTENT_PATH), 'utf8'));
-    assert.equal(intent.carrier, 'managed-web');
 
     writeFakeNimicodingAndLock(target);
     const initialized = runCli(['init', '--dir', target], tempRoot);
     assert.equal(initialized.status, 0, initialized.stderr);
 
-    const lock = JSON.parse(readFileSync(path.join(target, SCAFFOLD_LOCK_PATH), 'utf8'));
-    assert.equal(lock.carrier, 'managed-web');
+    const workflow = readFileSync(path.join(target, '.github/workflows/nimi-app-release.yml'), 'utf8');
+    assert.match(workflow, /if \. == "desktop-universal" then "ubuntu-latest"/);
+    assert.doesNotMatch(workflow, /storefront-media\.zip/);
 
-    // Author customizes desktop.window; sync & check preserve it without scaffold drift.
+    const lock = JSON.parse(readFileSync(path.join(target, SCAFFOLD_LOCK_PATH), 'utf8'));
+    assert.deepEqual(lock.carriers, ['managed-web']);
+
+    // Author customizes desktop.window, surface_tone, and ai_slots; sync & check preserve them without drift.
     manifest.desktop = {
       window: { width: 1320, height: 900, min_width: 390, min_height: 620, title_bar_style: 'hidden' },
     };
+    manifest.surface_tone = 'dark';
     writeFileSync(path.join(target, 'nimi.app.yaml'), stringifyYaml(manifest));
     const synced = runCli(['sync', '--dir', target], tempRoot);
     assert.equal(synced.status, 0, synced.stderr);
@@ -200,6 +204,7 @@ test('default desktop create produces managed-web-pnpm-vite without Electron hos
     assert.equal(checked.status, 0, checked.stderr);
     const afterSync = parseYaml(readFileSync(path.join(target, 'nimi.app.yaml'), 'utf8'));
     assert.deepEqual(afterSync.desktop, manifest.desktop);
+    assert.equal(afterSync.surface_tone, 'dark');
 
     // Invalid desktop.window fails check closed.
     manifest.desktop = { window: { width: 500, min_width: 600 } };
@@ -212,47 +217,25 @@ test('default desktop create produces managed-web-pnpm-vite without Electron hos
   }
 });
 
-test('managed-web --features all keeps text-only agent-conversation, passes hostMechanics={null} to agent-center, and rejects native-only agent-realtime prewrite', () => {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-features-'));
-  const allTarget = path.join(tempRoot, 'all-app');
+test('create rejects retired --features and --platform flags pre-write', () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-retired-'));
   const rejectedTarget = path.join(tempRoot, 'rejected-app');
   try {
-    const ok = runCli(['create', '--dir', allTarget, '--platform', 'desktop', '--features', 'all'], tempRoot);
-    assert.equal(ok.status, 0, ok.stderr);
-    const intent = JSON.parse(readFileSync(path.join(allTarget, SCAFFOLD_INTENT_PATH), 'utf8'));
-    assert.deepEqual(intent.directFeatures, [
-      'studio-create',
-      'studio-media',
-      'studio-voice',
-      'kit-recipes',
-      'agent-center',
-      'agent-conversation',
-    ]);
-    const agentCenter = readFileSync(path.join(allTarget, 'src/capabilities/agent-center/index.tsx'), 'utf8');
-    assert.match(agentCenter, /hostMechanics=\{null\}/);
-    assert.doesNotMatch(agentCenter, /createAgentCenterShellBridge|hasElectronInvoke/);
-
-    const agentConversation = readFileSync(path.join(allTarget, 'src/capabilities/agent-conversation/index.tsx'), 'utf8');
-    assert.match(agentConversation, /CanonicalTranscriptView/);
-    assert.match(agentConversation, /CanonicalComposer/);
-    assert.match(agentConversation, /createAppConversationEntrySession/);
-    assert.match(agentConversation, /reference\.agentHandle/);
-    assert.doesNotMatch(agentConversation, /recordVoice|recordAndTranscribe|<AppConversationEntry\b/);
-
-    const denied = runCli(['create', '--dir', rejectedTarget, '--platform', 'desktop', '--features', 'agent-realtime'], tempRoot);
-    assert.notEqual(denied.status, 0);
-    assert.match(denied.stderr, /--carrier native/u);
+    const feat = runCli(['create', '--dir', rejectedTarget, '--features', 'studio-create'], tempRoot);
+    assert.notEqual(feat.status, 0);
+    assert.match(feat.stderr, /--features is retired/u);
     assert.equal(existsSync(rejectedTarget), false, 'must fail before writing files');
 
-    const webCarrier = runCli(['create', '--dir', rejectedTarget, '--platform', 'web', '--carrier', 'managed-web'], tempRoot);
-    assert.notEqual(webCarrier.status, 0);
-    assert.match(webCarrier.stderr, /only for desktop Apps/u);
+    const plat = runCli(['create', '--dir', rejectedTarget, '--platform', 'web'], tempRoot);
+    assert.notEqual(plat.status, 0);
+    assert.match(plat.stderr, /--platform is retired on create/u);
+    assert.equal(existsSync(rejectedTarget), false);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
 
-test('managed-web pack is byte-identical across consecutive runs, emits 0o644 payload/index.html, preserves desktop.window, and enforces all SEC-4 red lines', async () => {
+test('managed-web pack is byte-identical across consecutive runs, projects v2 ai_slots/carriers/surface_tone, and enforces SEC-4 red lines', async () => {
   const root = createManagedWebPackFixture();
   try {
     const first = await packAppTarget(root, { target: 'desktop-universal', production: true });
@@ -272,14 +255,17 @@ test('managed-web pack is byte-identical across consecutive runs, emits 0o644 pa
     assert.deepEqual(manifest.native_trust, { posture: 'nimi-managed-carrier', certificate_subject: null });
     assert.deepEqual(manifest.execution_profile, { launch_mode: 'nimi-managed-web-v1' });
     const declaration = parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8'));
+    assert.equal(declaration.schema_version, 2);
+    assert.deepEqual(declaration.carriers, ['managed-web']);
+    assert.equal(declaration.ai_slots[0].slot_id, 'main');
     assert.deepEqual(declaration.desktop, {
       window: { width: 1320, height: 900, min_width: 390, min_height: 620, title_bar_style: 'hidden' },
     });
     const appInfo = JSON.parse(entries.get('app-info.json').bytes.toString('utf8'));
-    const mediatedStorage = { kind: 'nimi-mediated-default', os_storage_disclosure: null };
-    assert.deepEqual(appInfo.storage_policy, mediatedStorage);
-    assert.deepEqual(declaration.storage_policy, mediatedStorage);
-    assert.equal(Object.hasOwn(appInfo, 'desktop'), false, 'app-info.json must remain unchanged');
+    assert.deepEqual(appInfo.carriers, ['managed-web']);
+    assert.equal(appInfo.ai_slots[0].slot_id, 'main');
+    assert.deepEqual(appInfo.capability_contract_refs, ['text.generate']);
+    assert.equal(Object.hasOwn(appInfo, 'desktop'), false, 'app-info.json omits desktop window geometry');
 
     const aggregate = await aggregateAppTargetCandidates(root);
     assert.equal(aggregate.targets.length, 1);
@@ -300,7 +286,7 @@ test('managed-web pack is byte-identical across consecutive runs, emits 0o644 pa
   }
 });
 
-test('managed-web pack and aggregation enforce snapshot path and directory constraints', async (t) => {
+test('managed-web pack and aggregation enforce snapshot path, directory, and forbidden __nimi/_releases HTML constraints', async (t) => {
   const root = createManagedWebPackFixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const deepest = path.join(root, 'dist', 'renderer', ...Array(63).fill('d'));
@@ -312,6 +298,13 @@ test('managed-web pack and aggregation enforce snapshot path and directory const
   mkdirSync(path.join(deepest, 'extra'));
   writeFileSync(path.join(deepest, 'extra', 'asset.txt'), 'over depth');
   await assert.rejects(() => packAppTarget(root, { target: 'desktop-universal' }), /directory depth exceeds 64/u);
+  rmSync(path.join(deepest, 'extra'), { recursive: true, force: true });
+
+  // Forbidden __nimi/** payload entry fails pack
+  mkdirSync(path.join(root, 'dist', 'renderer', '__nimi', 'shell'), { recursive: true });
+  writeFileSync(path.join(root, 'dist', 'renderer', '__nimi', 'shell', 'spoof.js'), 'bad');
+  await assert.rejects(() => packAppTarget(root, { target: 'desktop-universal' }), /reserved __nimi\//u);
+  rmSync(path.join(root, 'dist', 'renderer', '__nimi'), { recursive: true, force: true });
 
   const entries = [...readNimiAppArchive(readFileSync(packaged.artifactPath))]
     .map(([name, entry]) => ({ name, ...entry }));
@@ -322,8 +315,6 @@ test('managed-web pack and aggregation enforce snapshot path and directory const
     writeFileSync(packaged.metadataPath, JSON.stringify({ ...metadata, size: bytes.length, sha256: hashAppArchive(bytes) }));
     await assert.rejects(() => aggregateAppTargetCandidates(root), expectedError);
   }
-  // Write the two spellings into the archive directly. A case-insensitive
-  // volume would overwrite the first file while creating an on-disk fixture.
   await checkAggregate([
     { name: 'payload/Straße.txt', mode: 0o644, bytes: Buffer.from('lower') },
     { name: 'payload/STRAẞE.txt', mode: 0o644, bytes: Buffer.from('upper') },
@@ -339,8 +330,7 @@ test('managed-web pack and aggregation enforce snapshot path and directory const
   await checkAggregate(wideTree, /exceeds 10000 directories/u);
 });
 
-test('managed-web pack rejects overlapping output directory, app-owned-os-storage, Windows reserved names, and >64 MiB payloads', async () => {
-  // Overlapping payload_path: dist contains dist/nimi-app
+test('managed-web pack rejects overlapping output directory, app-owned-os-storage, Windows reserved names, invalid semver, and >64 MiB payloads', async () => {
   const overlapRoot = createManagedWebPackFixture({ payloadPath: 'dist' });
   try {
     writeFileSync(path.join(overlapRoot, 'dist', 'index.html'), '<html></html>');
@@ -349,7 +339,6 @@ test('managed-web pack rejects overlapping output directory, app-owned-os-storag
     rmSync(overlapRoot, { recursive: true, force: true });
   }
 
-  // app-owned-os-storage rejected
   const storageRoot = createManagedWebPackFixture({
     storagePolicy: {
       kind: 'app-owned-os-storage',
@@ -362,7 +351,6 @@ test('managed-web pack rejects overlapping output directory, app-owned-os-storag
     rmSync(storageRoot, { recursive: true, force: true });
   }
 
-  // Invalid desktop.window bounds, unknown key, and float YAML integer syntax
   assert.throws(() => validateManifestDesktop({ extra: true }), /unsupported field/u);
   assert.throws(() => validateManifestDesktop({ window: { title_bar_style: 'frameless' } }), /native.*hidden/u);
   assert.throws(() => validateManifestDesktop({ window: { width: 399 } }), /400 and 2560/u);
@@ -372,7 +360,6 @@ test('managed-web pack rejects overlapping output directory, app-owned-os-storag
     /base-10 YAML integer/u,
   );
 
-  // Windows reserved segment check on archive entries
   const badRoot = createManagedWebPackFixture();
   try {
     writeFileSync(path.join(badRoot, 'dist', 'renderer', 'CON.js'), 'bad');
@@ -381,19 +368,13 @@ test('managed-web pack rejects overlapping output directory, app-owned-os-storag
     rmSync(badRoot, { recursive: true, force: true });
   }
 
-  // Leading-zero numeric prerelease SemVer (0.1.12-01) rejected
-  const badSemverRoot = createManagedWebPackFixture();
+  const badSemverRoot = createManagedWebPackFixture({ version: '0.1.12-01' });
   try {
-    const manifestPath = path.join(badSemverRoot, 'nimi.app.yaml');
-    writeFileSync(manifestPath, readFileSync(manifestPath, 'utf8').replace('version: 0.1.12', 'version: 0.1.12-01'));
-    const pkgPath = path.join(badSemverRoot, 'package.json');
-    writeFileSync(pkgPath, readFileSync(pkgPath, 'utf8').replace('"0.1.12"', '"0.1.12-01"'));
-    await assert.rejects(() => packAppTarget(badSemverRoot, { target: 'desktop-universal' }), /exact and lockstep/u);
+    await assert.rejects(() => packAppTarget(badSemverRoot, { target: 'desktop-universal' }), /exact semantic version/u);
   } finally {
     rmSync(badSemverRoot, { recursive: true, force: true });
   }
 
-  // > 64 MiB payload rejected
   const hugeRoot = createManagedWebPackFixture();
   try {
     writeFileSync(path.join(hugeRoot, 'dist', 'renderer', 'huge.bin'), Buffer.alloc(64 * 1024 * 1024 + 1));
@@ -403,14 +384,20 @@ test('managed-web pack rejects overlapping output directory, app-owned-os-storag
   }
 });
 
-test('dev-shell detects managed-web projects to bypass project-local Electron requirement', async () => {
+test('dev-shell detects managed-web projects from nimi.app.yaml v2 carriers without build-profile.yaml', async () => {
   const managedRoot = createManagedWebPackFixture();
   const nativeRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-native-dev-check-'));
   try {
-    mkdirSync(path.join(nativeRoot, '.nimi', 'config'), { recursive: true });
     writeFileSync(
-      path.join(nativeRoot, '.nimi', 'config', 'build-profile.yaml'),
-      'build_profile_ref: electron-packager-pnpm-vite\n',
+      path.join(nativeRoot, 'nimi.app.yaml'),
+      stringifyYaml({
+        schema_version: 2,
+        app_id: 'example.native',
+        carriers: ['native'],
+        locales: { en: { display_name: 'Native', summary: '' } },
+        app_access: ['runtime.consume'],
+        storage_policy: { kind: 'nimi-mediated-default' },
+      }),
     );
     assert.equal(await isManagedWebProject(managedRoot), true);
     assert.equal(await isManagedWebProject(nativeRoot), false);

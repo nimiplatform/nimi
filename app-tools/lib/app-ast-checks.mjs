@@ -1,0 +1,1109 @@
+// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-016b
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
+import { validateRemoteAccess } from './app-manifest-v2.mjs';
+
+const EXCLUDED_ANY_DEPTH_DIRS = new Set([
+  '.git',
+  'node_modules',
+  '.nuxt',
+  '.output',
+  '.next',
+  '.svelte-kit',
+  '.turbo',
+  '.vite',
+  '.tmp',
+]);
+const EXCLUDED_ROOT_DIRS = new Set([
+  'build',
+  'coverage',
+  'dist',
+  'dist-electron',
+  'dist-electron-package',
+  'dist-mobile',
+  'dist-mobile-release',
+  'dist-web',
+  'docs',
+  'out',
+  'target',
+]);
+
+const SCRIPT_EXTENSIONS = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.vue']);
+const HTML_MARKUP_EXTENSIONS = new Set(['.html', '.htm', '.vue']);
+const STYLE_EXTENSIONS = new Set(['.css', '.scss', '.less', '.html', '.htm', '.vue']);
+const SCANNED_EXTENSIONS = new Set([...SCRIPT_EXTENSIONS, ...HTML_MARKUP_EXTENSIONS, ...STYLE_EXTENSIONS]);
+const DIST_WEB_JS_EXTENSIONS = new Set(['.js', '.mjs', '.cjs']);
+const DIST_WEB_MAX_CHUNK_BYTES = 16 * 1024 * 1024;
+const DIST_WEB_RUNTIME_LEAK_PATTERNS = Object.freeze([
+  {
+    label: "customElements.define('nimi-shell', ...)",
+    pattern: /\bcustomElements\.define\s*\(\s*['"`]nimi-shell['"`]/u,
+  },
+  {
+    label: 'NimiShellCustomElement',
+    pattern: /\bNimiShellCustomElement\b/u,
+  },
+  {
+    label: '@nimiplatform/app-shell/runtime',
+    pattern: /@nimiplatform\/app-shell\/runtime(?:-loaded)?\b/u,
+  },
+]);
+
+export const RETIRED_NIMI_MODULE_SPECIFIERS = Object.freeze([
+  '@nimiplatform/kit/auth/app',
+  '@nimiplatform/kit/core/app-session',
+  '@nimiplatform/kit/core/remote-app-session',
+  '@nimiplatform/sdk/ai-runner',
+  '@nimiplatform/sdk/core/ai-runner',
+  '@nimiplatform/sdk/text-runner',
+]);
+
+export const RETIRED_NIMI_IMPORT_SYMBOLS = Object.freeze(new Set([
+  'AppModelConfigSurface',
+  'ModelConfigPanel',
+  'ModelConfigAIConfigSurface',
+  'AIConfigRecordControls',
+  'NimiAppClient',
+  'createNimiRuntimePlatformClient',
+  'createNimiVercelProvider',
+  'NimiAppAccessGate',
+  'NimiAppSessionProvider',
+  'NimiConnectionDock',
+  'WorkbenchRuntimeGate',
+  'GeneratedAIConfigPanel',
+  'createPlatformClient',
+  'generateLocalAppTextCandidate',
+  'createLocalAppTextRunner',
+]));
+
+function isExcludedRelativeDir(relativeDir) {
+  if (!relativeDir || relativeDir === '.') return false;
+  const normalized = relativeDir.replace(/\\/gu, '/');
+  const segments = normalized.split('/');
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
+    if (EXCLUDED_ANY_DEPTH_DIRS.has(seg) || seg.startsWith('.next-')) return true;
+    if (i === 0 && (EXCLUDED_ROOT_DIRS.has(seg) || seg.startsWith('dist-'))) return true;
+  }
+  return (
+    /(?:^|\/)android\/app\/src\/main\/assets\/public(?:\/|$)/u.test(normalized)
+    || /(?:^|\/)android\/(?:.+\/)?build(?:\/|$)/u.test(normalized)
+    || /(?:^|\/)apps\/[^/]+\/out(?:\/|$)/u.test(normalized)
+    || /(?:^|\/)src\/dist(?:\/|$)/u.test(normalized)
+  );
+}
+
+function isExplicitDesktopOnlyPath(relativePath) {
+  const normalized = relativePath.replace(/\\/gu, '/');
+  return (
+    /(?:^|\/)(?:[^/]+[._-])?(?:desktop|electron|native)(?:[._-][^/]+)?\.(?:[cm]?[jt]sx?|vue)$/iu.test(normalized)
+    || /(?:^|\/)[^/]*(?:Desktop|Electron|Native)[^/]*\.(?:[cm]?[jt]sx?|vue)$/u.test(normalized)
+    || /(?:^|\/)(?:[^/]*-)?(?:desktop|electron|src-electron|native)\//iu.test(normalized)
+  );
+}
+
+function isWebOnlyPath(relativePath) {
+  const normalized = relativePath.replace(/\\/gu, '/');
+  if (isExplicitDesktopOnlyPath(normalized)) return false;
+  return (
+    /(?:^|\/)(?:web|src-web)\//iu.test(normalized)
+    || /(?:^|\/)[^/]+[._-]web(?:\.[cm]?[jt]sx?|\.vue|\.html?)$/iu.test(normalized)
+    || /(?:^|\/)web[._-][^/]+\.(?:[cm]?[jt]sx?|vue|html?)$/iu.test(normalized)
+    || /(?:^|\/)web\.html?$/iu.test(normalized)
+  );
+}
+
+function isMobileOnlyPath(relativePath) {
+  const normalized = relativePath.replace(/\\/gu, '/');
+  return (
+    /(?:^|\/)(?:mobile|src-mobile|android)\//iu.test(normalized)
+    || /(?:^|\/)[^/]+[._-]mobile(?:\.[cm]?[jt]sx?|\.vue|\.html?)$/iu.test(normalized)
+    || /(?:^|\/)mobile[._-][^/]+\.(?:[cm]?[jt]sx?|vue|html?)$/iu.test(normalized)
+    || /(?:^|\/)mobile\.(?:[cm]?[jt]sx?|vue|html?)$/iu.test(normalized)
+    || /(?:^|\/)[^/]*Mobile[^/]*\.(?:[cm]?[jt]sx?|vue)$/u.test(normalized)
+  );
+}
+
+function resolveCandidateInFileSet(basePath, fileSet) {
+  const clean = basePath.replace(/\\/gu, '/').replace(/^\/+/u, '');
+  if (!clean) return null;
+  if (fileSet.has(clean)) return clean;
+  const stem = clean.replace(/\.(?:[cm]?js|jsx)$/iu, '');
+  const exts = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.vue'];
+  for (const ext of exts) {
+    if (fileSet.has(`${stem}${ext}`)) return `${stem}${ext}`;
+  }
+  for (const ext of exts) {
+    if (fileSet.has(`${clean}${ext}`)) return `${clean}${ext}`;
+  }
+  for (const ext of exts) {
+    if (fileSet.has(`${clean}/index${ext}`)) return `${clean}/index${ext}`;
+  }
+  return null;
+}
+
+function resolveLocalSpecifier(fromFile, specifier, fileSet, aliasReplacements, authoritativeSubRoot = null) {
+  if (!specifier || typeof specifier !== 'string') return null;
+  const cleanSpec = specifier.split(/[?#]/u, 1)[0];
+  if (!cleanSpec) return null;
+  for (const rule of aliasReplacements) {
+    if (rule.pattern.test(cleanSpec)) {
+      const resolved = resolveCandidateInFileSet(rule.target, fileSet);
+      if (resolved) return resolved;
+      return null;
+    }
+  }
+  if (cleanSpec.startsWith('./') || cleanSpec.startsWith('../')) {
+    const dir = path.posix.dirname(fromFile);
+    const joined = path.posix.normalize(dir === '.' ? cleanSpec : `${dir}/${cleanSpec}`);
+    if (joined.startsWith('..')) return null;
+    return resolveCandidateInFileSet(joined, fileSet);
+  }
+  if (cleanSpec.startsWith('@/')) {
+    const sub = cleanSpec.slice(2);
+    const roots = authoritativeSubRoot
+      ? [`${authoritativeSubRoot}/src/`, `${authoritativeSubRoot}/`, 'src/', 'frontend/src/', 'servers/nextjs/', 'app/']
+      : ['src/', 'frontend/src/', 'servers/nextjs/', 'app/'];
+    for (const rootPrefix of roots) {
+      const found = resolveCandidateInFileSet(`${rootPrefix}${sub}`, fileSet);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (cleanSpec.startsWith('/')) {
+    const sub = cleanSpec.slice(1);
+    if (authoritativeSubRoot) {
+      const underSubRoot = resolveCandidateInFileSet(`${authoritativeSubRoot}/${sub}`, fileSet);
+      if (underSubRoot) return underSubRoot;
+      return null;
+    }
+    return resolveCandidateInFileSet(sub, fileSet) ?? resolveCandidateInFileSet(`web/${sub}`, fileSet);
+  }
+  return null;
+}
+
+function isDedicatedWebEntryPath(relativePath) {
+  const normalized = relativePath.replace(/\\/gu, '/');
+  if (isExplicitDesktopOnlyPath(normalized)) return false;
+  return (
+    /(?:^|\/)web\.html?$/iu.test(normalized)
+    || /(?:^|\/)(?:web|src-web)\/index\.html?$/iu.test(normalized)
+    || /(?:^|\/)(?:main|entry|index|app)[._-]web\.[cm]?[jt]sx?$/iu.test(normalized)
+    || /(?:^|\/)(?:web|src-web)\/(?:main|entry|index)\.[cm]?[jt]sx?$/iu.test(normalized)
+  );
+}
+
+function normalizeStaticSubRoot(raw) {
+  if (typeof raw !== 'string') return null;
+  const slash = raw.replace(/\\/gu, '/').trim();
+  if (!slash) return null;
+  const normalized = path.posix.normalize(slash).replace(/^\.\//u, '').replace(/^\/+|\/+$/gu, '');
+  if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
+    return null;
+  }
+  return normalized;
+}
+
+function isJoinOrResolveCall(node) {
+  if (!ts.isCallExpression(node)) return false;
+  const callee = unwrapExpr(node.expression);
+  if (!callee) return false;
+  if (ts.isIdentifier(callee)) {
+    return callee.text === 'join' || callee.text === 'resolve';
+  }
+  if (ts.isPropertyAccessExpression(callee)) {
+    return callee.name.text === 'join' || callee.name.text === 'resolve';
+  }
+  return false;
+}
+
+function resolveStaticPathExpression(node, knownBindings) {
+  const expr = unwrapExpr(node);
+  if (!expr) return null;
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text;
+  }
+  if (ts.isIdentifier(expr)) {
+    return knownBindings.has(expr.text) ? knownBindings.get(expr.text) : null;
+  }
+  if (isJoinOrResolveCall(expr) && expr.arguments.length >= 1) {
+    const args = expr.arguments;
+    if (args.length === 1) {
+      return resolveStaticPathExpression(args[0], knownBindings);
+    }
+    const segments = [];
+    const first = resolveStaticPathExpression(args[0], knownBindings);
+    if (first !== null) {
+      segments.push(first);
+    }
+    for (let i = 1; i < args.length; i += 1) {
+      const seg = resolveStaticPathExpression(args[i], knownBindings);
+      if (seg === null) return null;
+      segments.push(seg);
+    }
+    return segments.length > 0 ? segments.join('/') : null;
+  }
+  return null;
+}
+
+function isNimiPluginOptionsObject(objectNode) {
+  const parent = objectNode.parent;
+  if (!parent || !ts.isCallExpression(parent)) return false;
+  const callee = unwrapExpr(parent.expression);
+  if (!callee) return false;
+  const calleeName = ts.isIdentifier(callee)
+    ? callee.text
+    : ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : null;
+  return calleeName === 'nimiAppVitePlugin' || calleeName === 'nimiWebViteConfig';
+}
+
+function extractStaticViteSubRoot(configText, configFile, fileSet) {
+  const ext = path.extname(configFile || 'vite.web.config.ts').toLowerCase();
+  const kind = ext === '.ts' || ext === '.mts' || ext === '.cts' ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+  const sourceFile = ts.createSourceFile(configFile || 'vite.web.config.ts', configText, ts.ScriptTarget.Latest, true, kind);
+
+  const reassigned = new Set();
+  const declarations = [];
+  const objectLiterals = [];
+
+  const collect = (node) => {
+    if (
+      ts.isBinaryExpression(node)
+      && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      && ts.isIdentifier(node.left)
+    ) {
+      reassigned.add(node.left.text);
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      declarations.push(node);
+    } else if (ts.isObjectLiteralExpression(node)) {
+      objectLiterals.push(node);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(sourceFile);
+
+  const knownBindings = new Map();
+  for (let pass = 0; pass < 3; pass += 1) {
+    let changed = false;
+    for (const decl of declarations) {
+      const name = decl.name.text;
+      if (reassigned.has(name) || knownBindings.has(name)) continue;
+      const resolved = resolveStaticPathExpression(decl.initializer, knownBindings);
+      if (resolved !== null) {
+        knownBindings.set(name, resolved);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  for (const obj of objectLiterals) {
+    if (isNimiPluginOptionsObject(obj)) continue;
+    for (const prop of obj.properties) {
+      let rawSubRoot = null;
+      if (ts.isPropertyAssignment(prop) && propertyNameText(prop.name) === 'root') {
+        rawSubRoot = resolveStaticPathExpression(prop.initializer, knownBindings);
+      } else if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'root') {
+        rawSubRoot = knownBindings.has('root') ? knownBindings.get('root') : null;
+      }
+      const subRoot = normalizeStaticSubRoot(rawSubRoot);
+      if (subRoot && fileSet.has(`${subRoot}/index.html`)) {
+        return {
+          authoritativeRootSeed: `${subRoot}/index.html`,
+          authoritativeSubRoot: subRoot,
+        };
+      }
+    }
+  }
+  return { authoritativeRootSeed: null, authoritativeSubRoot: null };
+}
+
+function extractViteWebHints(files, textByFile, fileSet) {
+  const aliasReplacements = [];
+  const extraSeeds = [];
+  const htmlReplacements = [];
+  let authoritativeRootSeed = null;
+  let authoritativeSubRoot = null;
+  let webConfigText = '';
+  let webConfigFile = '';
+  for (const candidate of ['vite.web.config.ts', 'vite.web.config.mts', 'vite.web.config.mjs', 'vite.web.config.js', 'vite-nimi-web.config.ts']) {
+    if (textByFile.has(candidate)) {
+      webConfigText = textByFile.get(candidate);
+      webConfigFile = candidate;
+      break;
+    }
+  }
+  if (!webConfigText) {
+    for (const candidate of ['vite.config.ts', 'vite.config.mts', 'vite.config.mjs', 'vite.config.js']) {
+      if (!textByFile.has(candidate)) continue;
+      const baseCfg = textByFile.get(candidate);
+      if (/\bweb-release\b|\bnimi-web\b/u.test(baseCfg)) {
+        webConfigText = baseCfg;
+        webConfigFile = candidate;
+        break;
+      }
+    }
+  }
+  if (webConfigText) {
+    // Detect explicit web alias overrides such as `@/components/NimiSessionBoundary` -> `WebNimiSessionBoundary.tsx`
+    const aliasBlocks = webConfigText.matchAll(/find\s*:\s*(?:\/((?:\\\/|[^/\n])+)\/|['"`]([^'"`\n]+)['"`])\s*,\s*replacement\s*:([^}]+)/gu);
+    for (const m of aliasBlocks) {
+      const regexSrc = m[1];
+      const literal = m[2];
+      const replacementExpr = m[3] || '';
+      const targetMatch = /['"`]([^'"`\n]*Web[^'"`\n]*)['"`]/u.exec(replacementExpr);
+      if (!targetMatch) continue;
+      const targetHint = targetMatch[1];
+      let matchedTarget = null;
+      for (const f of files) {
+        if (f.endsWith(targetHint) || f.endsWith(targetHint.replace(/^\/+/u, ''))) {
+          matchedTarget = f;
+          break;
+        }
+      }
+      if (!matchedTarget) continue;
+      try {
+        const pattern = regexSrc
+          ? new RegExp(regexSrc, 'u')
+          : new RegExp(`^${literal.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'u');
+        aliasReplacements.push({ pattern, target: matchedTarget });
+      } catch {
+        // Ignore non-standard regex literal in config.
+      }
+    }
+    // Pure static AST extraction of Vite `root` (literal, path.join/resolve, named constant, or `{ root }` shorthand).
+    const staticSubRoot = extractStaticViteSubRoot(webConfigText, webConfigFile, fileSet);
+    authoritativeRootSeed = staticSubRoot.authoritativeRootSeed;
+    authoritativeSubRoot = staticSubRoot.authoritativeSubRoot;
+    // Detect HTML entry replacement targets like `.replace('/src/main.tsx', '/src/main.web.tsx')` or `.replace('/desktop.tsx', '/web.tsx')`
+    for (const m of webConfigText.matchAll(/\.replace\s*\(\s*['"`]([^'"`]+)['"`]\s*,\s*['"`]([^'"`]+)['"`]\s*\)/gu)) {
+      const fromStr = m[1];
+      const toStr = m[2];
+      const cleanTo = toStr.replace(/^\.?\//u, '');
+      const resolved = (authoritativeSubRoot
+        ? resolveCandidateInFileSet(`${authoritativeSubRoot}/${cleanTo}`, fileSet)
+        : null) ?? resolveCandidateInFileSet(cleanTo, fileSet);
+      if (resolved && !isExplicitDesktopOnlyPath(resolved) && !isMobileOnlyPath(resolved)) {
+        extraSeeds.push(resolved);
+        htmlReplacements.push([fromStr, toStr]);
+      }
+    }
+  }
+  const hasWebHtmlSwap = extraSeeds.length > 0;
+  return { aliasReplacements, extraSeeds, htmlReplacements, authoritativeRootSeed, authoritativeSubRoot, hasWebHtmlSwap };
+}
+
+function computeHybridWebReachable(files, textByFile, localSpecifiersByFile) {
+  const fileSet = new Set(files);
+  const {
+    aliasReplacements,
+    extraSeeds,
+    htmlReplacements,
+    authoritativeRootSeed,
+    authoritativeSubRoot,
+    hasWebHtmlSwap,
+  } = extractViteWebHints(files, textByFile, fileSet);
+  const webSeeds = new Set(extraSeeds);
+  if (authoritativeRootSeed) {
+    webSeeds.add(authoritativeRootSeed);
+  } else {
+    let hasDedicatedWebEntry = false;
+    for (const relativePath of files) {
+      if (isWebOnlyPath(relativePath)) {
+        webSeeds.add(relativePath);
+      }
+      if (isDedicatedWebEntryPath(relativePath)) {
+        hasDedicatedWebEntry = true;
+      }
+    }
+    const indexHtmlHasScripts = (localSpecifiersByFile.get('index.html')?.length ?? 0) > 0;
+    if (!hasDedicatedWebEntry && !hasWebHtmlSwap && indexHtmlHasScripts) {
+      webSeeds.add('index.html');
+    }
+  }
+  const reachable = new Map();
+  const queue = [];
+  for (const seed of webSeeds) {
+    reachable.set(seed, seed);
+    queue.push(seed);
+  }
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const chain = reachable.get(current);
+    const specs = localSpecifiersByFile.get(current) || [];
+    const isHtml = current.endsWith('.html') || current.endsWith('.htm');
+    for (let spec of specs) {
+      if (isHtml && htmlReplacements.length > 0) {
+        for (const [fromStr, toStr] of htmlReplacements) {
+          if (spec.includes(fromStr)) {
+            spec = spec.replace(fromStr, toStr);
+          }
+        }
+      }
+      const target = resolveLocalSpecifier(current, spec, fileSet, aliasReplacements, authoritativeSubRoot);
+      if (!target || reachable.has(target)) continue;
+      reachable.set(target, `${chain} -> ${target}`);
+      queue.push(target);
+    }
+  }
+  return { webSeeds, reachable };
+}
+
+function isTestOrSkillPath(relativePath) {
+  return /^(?:test|tests)\//u.test(relativePath)
+    || /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(relativePath)
+    || /^(?:\.agents|\.claude)\/skills\//u.test(relativePath)
+    || /^\.nimi\/(?:config|contracts|methodology|spec|local|cache)\//u.test(relativePath);
+}
+
+function collectAstProjectFiles(rootDir, plannedSources) {
+  const relativePaths = new Set();
+  const walk = (currentDir) => {
+    for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+      const fullPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        const relativeDir = path.relative(rootDir, fullPath).split(path.sep).join('/');
+        if (isExcludedRelativeDir(relativeDir)) continue;
+        if (existsSync(path.join(fullPath, '.git'))) continue;
+        if (existsSync(path.join(fullPath, 'pyvenv.cfg'))) continue;
+        walk(fullPath);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const relativePath = path.relative(rootDir, fullPath).split(path.sep).join('/');
+      if (isTestOrSkillPath(relativePath)) continue;
+      const ext = path.extname(relativePath).toLowerCase();
+      if (!SCANNED_EXTENSIONS.has(ext)) continue;
+      const stat = statSync(fullPath);
+      if (stat.size > 1024 * 1024) continue;
+      relativePaths.add(relativePath);
+    }
+  };
+  if (existsSync(rootDir)) walk(rootDir);
+  for (const [relativePath, content] of plannedSources || []) {
+    if (content === null) {
+      relativePaths.delete(relativePath);
+      continue;
+    }
+    const normalized = relativePath.replace(/\\/gu, '/');
+    if (isExcludedRelativeDir(path.posix.dirname(normalized))) continue;
+    if (isTestOrSkillPath(normalized)) continue;
+    const ext = path.extname(normalized).toLowerCase();
+    if (!SCANNED_EXTENSIONS.has(ext)) continue;
+    if (Buffer.byteLength(content) <= 1024 * 1024) {
+      relativePaths.add(normalized);
+    }
+  }
+  return [...relativePaths].sort((a, b) => a.localeCompare(b));
+}
+
+export function scanDirectoryRuntimeLeaks(directory) {
+  const root = path.resolve(directory);
+  const errors = [];
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    return errors;
+  }
+  const chunkPaths = [];
+  const walk = (currentDir) => {
+    for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+      const fullPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === '.git' || entry.name === 'node_modules') continue;
+        walk(fullPath);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!DIST_WEB_JS_EXTENSIONS.has(ext)) continue;
+      const stat = statSync(fullPath);
+      if (stat.size > DIST_WEB_MAX_CHUNK_BYTES) continue;
+      chunkPaths.push(path.relative(root, fullPath).split(path.sep).join('/'));
+    }
+  };
+  walk(root);
+  for (const relativePath of chunkPaths.sort((a, b) => a.localeCompare(b))) {
+    const text = readFileSync(path.join(root, relativePath), 'utf8');
+    const matched = DIST_WEB_RUNTIME_LEAK_PATTERNS.find(({ pattern }) => pattern.test(text));
+    if (matched) {
+      errors.push(
+        `${relativePath}: web bundle leaks host-injected shell runtime (${matched.label}); keep @nimiplatform/app-shell/runtime out of web builds`,
+      );
+    }
+  }
+  return errors;
+}
+
+function scanDistWebRuntimeLeaks(targetDir, manifest, plannedSources, errors) {
+  const carriers = Array.isArray(manifest?.carriers) ? manifest.carriers : [];
+  const hasNative = carriers.includes('native');
+  const candidateDirs = new Set(['dist-web']);
+  if (!hasNative) {
+    const outDir = typeof manifest?.build?.output_dir === 'string' && manifest.build.output_dir.trim()
+      ? manifest.build.output_dir.trim().replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '')
+      : 'dist/renderer';
+    if (outDir) candidateDirs.add(outDir);
+  }
+  const targetWebPayload = manifest?.build?.targets?.web?.payload_path
+    ?? manifest?.targets?.web?.payload_path;
+  const webPayloadDir = typeof targetWebPayload === 'string'
+    ? targetWebPayload.trim().replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '')
+    : '';
+  if (webPayloadDir && (!hasNative || webPayloadDir !== 'dist/renderer')) {
+    candidateDirs.add(webPayloadDir);
+  }
+  if (!hasNative) {
+    const managedTargetPayload = manifest?.build?.targets?.['desktop-universal']?.payload_path
+      ?? manifest?.targets?.['desktop-universal']?.payload_path;
+    const managedPayloadDir = typeof managedTargetPayload === 'string'
+      ? managedTargetPayload.trim().replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '')
+      : '';
+    if (managedPayloadDir) {
+      candidateDirs.add(managedPayloadDir);
+    }
+  }
+
+  const prefixes = [...candidateDirs].map((dir) => `${dir}/`);
+  const standaloneShellPaths = manifest?.public_slug
+    ? new Set()
+    : new Set(
+        [...candidateDirs].flatMap((dir) => [
+          `${dir}/__nimi/shell/standalone/shell.js`,
+          `${dir}/__nimi/shell/standalone/shell-preload.js`,
+        ]),
+      );
+  const chunkPaths = new Set();
+  const walk = (currentDir) => {
+    for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+      const fullPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === '.git' || entry.name === 'node_modules') continue;
+        walk(fullPath);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!DIST_WEB_JS_EXTENSIONS.has(ext)) continue;
+      const stat = statSync(fullPath);
+      if (stat.size > DIST_WEB_MAX_CHUNK_BYTES) continue;
+      chunkPaths.add(path.relative(targetDir, fullPath).split(path.sep).join('/'));
+    }
+  };
+  for (const dir of candidateDirs) {
+    const absDir = path.join(targetDir, dir);
+    if (existsSync(absDir) && statSync(absDir).isDirectory()) {
+      walk(absDir);
+    }
+  }
+  for (const [relativePath, content] of plannedSources || []) {
+    const normalized = relativePath.replace(/\\/gu, '/');
+    if (!prefixes.some((prefix) => normalized.startsWith(prefix))) continue;
+    if (content === null) {
+      chunkPaths.delete(normalized);
+      continue;
+    }
+    const ext = path.extname(normalized).toLowerCase();
+    if (!DIST_WEB_JS_EXTENSIONS.has(ext)) continue;
+    if (Buffer.byteLength(content) <= DIST_WEB_MAX_CHUNK_BYTES) {
+      chunkPaths.add(normalized);
+    }
+  }
+  for (const relativePath of [...chunkPaths].sort((a, b) => a.localeCompare(b))) {
+    if (standaloneShellPaths.has(relativePath)) continue;
+    const raw = plannedSources?.has(relativePath)
+      ? Buffer.from(plannedSources.get(relativePath))
+      : readFileSync(path.join(targetDir, relativePath));
+    const text = raw.toString('utf8');
+    const matched = DIST_WEB_RUNTIME_LEAK_PATTERNS.find(({ pattern }) => pattern.test(text));
+    if (matched) {
+      errors.push(
+        `${relativePath}: dist-web bundle leaks host-injected shell runtime (${matched.label}); keep @nimiplatform/app-shell/runtime out of web builds`,
+      );
+    }
+  }
+}
+
+function unwrapExpr(node) {
+  let current = node;
+  while (current && (
+    ts.isParenthesizedExpression(current)
+    || ts.isAwaitExpression(current)
+    || ts.isAsExpression(current)
+    || ts.isSatisfiesExpression(current)
+    || ts.isNonNullExpression(current)
+    || ts.isTypeAssertionExpression(current)
+  )) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function stringLiteralText(node) {
+  const expr = unwrapExpr(node);
+  if (!expr) return null;
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text;
+  }
+  return null;
+}
+
+function propertyNameText(node) {
+  if (!node) return null;
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isComputedPropertyName(node)) return stringLiteralText(node.expression);
+  return stringLiteralText(node);
+}
+
+function isRetiredNimiModule(specifier) {
+  if (typeof specifier !== 'string') return false;
+  return RETIRED_NIMI_MODULE_SPECIFIERS.some((prefix) => (
+    specifier === prefix || specifier.startsWith(`${prefix}/`)
+  ));
+}
+
+function extractScriptBlocks(text, relativePath) {
+  const ext = path.extname(relativePath).toLowerCase();
+  if (ext === '.vue') {
+    return [...text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)].map(([, attrs, code]) => ({
+      code,
+      kind: /\blang\s*=\s*['"]?tsx/iu.test(attrs)
+        ? ts.ScriptKind.TSX
+        : /\blang\s*=\s*['"]?ts/iu.test(attrs)
+          ? ts.ScriptKind.TS
+          : ts.ScriptKind.JSX,
+    }));
+  }
+  if (!SCRIPT_EXTENSIONS.has(ext)) return [];
+  const kind = ext === '.ts' || ext === '.mts' || ext === '.cts'
+    ? ts.ScriptKind.TS
+    : ext === '.tsx'
+      ? ts.ScriptKind.TSX
+      : ext === '.jsx'
+        ? ts.ScriptKind.JSX
+        : ts.ScriptKind.JS;
+  return [{ code: text, kind }];
+}
+
+function extractBindingSymbols(pattern) {
+  if (!pattern || !ts.isObjectBindingPattern(pattern)) return [];
+  const names = [];
+  for (const element of pattern.elements) {
+    const name = propertyNameText(element.propertyName ?? element.name);
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+function templateExpressionText(node) {
+  let out = node.head.text;
+  for (const span of node.templateSpans) {
+    const staticPart = stringLiteralText(span.expression);
+    out += staticPart !== null ? staticPart : '${expr}';
+    out += span.literal.text;
+  }
+  return out;
+}
+
+function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlotIds, runtimeImportFiles, localSpecifiers }) {
+  const hasNative = carriers.includes('native');
+  const hasWeb = carriers.includes('web');
+  const hasManagedWeb = carriers.includes('managed-web');
+  const hasMobile = carriers.includes('mobile');
+  const isHybridNative = hasNative && (hasWeb || hasManagedWeb);
+  const blocks = extractScriptBlocks(text, relativePath);
+  if (blocks.length === 0) return;
+
+  const checkModuleSpecifier = (specifier, { isTypeOnly = false } = {}) => {
+    if (!specifier) return;
+    if (
+      !isTypeOnly
+      && localSpecifiers
+      && (specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('@/') || specifier.startsWith('/'))
+    ) {
+      localSpecifiers.push(specifier);
+    }
+    if (specifier === '@nimiplatform/app-shell/runtime') {
+      if (!hasNative) {
+        errors.push(`${relativePath}: importing @nimiplatform/app-shell/runtime is forbidden for web/managed-web carriers (shell runtime is host-injected; use @nimiplatform/app-shell)`);
+      } else if (isMobileOnlyPath(relativePath)) {
+        errors.push(`${relativePath}: importing @nimiplatform/app-shell/runtime is forbidden in mobile files (use @nimiplatform/app-shell/mobile)`);
+      } else if (isHybridNative && runtimeImportFiles) {
+        runtimeImportFiles.add(relativePath);
+      }
+    }
+    if (specifier === '@nimiplatform/app-shell/mobile' && !hasMobile) {
+      errors.push(`${relativePath}: importing @nimiplatform/app-shell/mobile is forbidden unless carriers includes mobile`);
+    }
+    if (isRetiredNimiModule(specifier)) {
+      errors.push(`${relativePath}: retired Nimi module import is forbidden: ${specifier}`);
+    }
+  };
+
+  for (const { code, kind } of blocks) {
+    const sourceFile = ts.createSourceFile(relativePath, code, ts.ScriptTarget.Latest, false, kind);
+    const nimiNamespaceBindings = new Set();
+
+    const checkSymbolFromNimi = (symbolName, specifier) => {
+      if (RETIRED_NIMI_IMPORT_SYMBOLS.has(symbolName)) {
+        errors.push(`${relativePath}: retired Nimi symbol import "${symbolName}" from ${specifier} is forbidden`);
+      }
+    };
+
+    const getDynamicNimiModuleLoad = (node) => {
+      const expr = unwrapExpr(node);
+      if (!expr || !ts.isCallExpression(expr) || expr.arguments.length === 0) return null;
+      const callee = expr.expression;
+      const isLoad = callee.kind === ts.SyntaxKind.ImportKeyword
+        || (ts.isIdentifier(callee) && callee.text === 'require');
+      if (!isLoad) return null;
+      return stringLiteralText(expr.arguments[0]);
+    };
+
+    const inspectJsxModelPill = (node) => {
+      const tagName = ts.isIdentifier(node.tagName) ? node.tagName.text : null;
+      if (tagName !== 'nimi-model-pill') return;
+      let hasSlotAttr = false;
+      let hasSlotIdAttr = false;
+      for (const prop of node.attributes.properties) {
+        if (!ts.isJsxAttribute(prop)) continue;
+        const attrName = ts.isIdentifier(prop.name) ? prop.name.text : prop.name.getText(sourceFile);
+        if (attrName === 'slot') {
+          hasSlotAttr = true;
+          errors.push(`${relativePath}: <nimi-model-pill slot=...> is forbidden; use <nimi-model-pill slot-id="...">`);
+        } else if (attrName === 'slot-id') {
+          hasSlotIdAttr = true;
+          let literal = null;
+          if (prop.initializer && ts.isStringLiteral(prop.initializer)) {
+            literal = prop.initializer.text;
+          } else if (prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+            literal = stringLiteralText(prop.initializer.expression);
+          }
+          if (literal !== null) {
+            if (!literal.trim()) {
+              errors.push(`${relativePath}: <nimi-model-pill slot-id=""> must reference a non-empty declared ai_slots slot_id`);
+            } else {
+              referencedSlotIds.push({ file: relativePath, slotId: literal.trim(), kind: 'pill' });
+            }
+          }
+        }
+      }
+      if (!hasSlotIdAttr && !hasSlotAttr) {
+        errors.push(`${relativePath}: <nimi-model-pill> requires a slot-id attribute matching a declared ai_slots entry`);
+      }
+    };
+
+    const visit = (node) => {
+      if (ts.isImportDeclaration(node)) {
+        const specifier = stringLiteralText(node.moduleSpecifier);
+        if (specifier) {
+          const isTypeOnlyImport = Boolean(node.importClause?.isTypeOnly)
+            || (
+              Boolean(node.importClause)
+              && !node.importClause.name
+              && Boolean(node.importClause.namedBindings)
+              && ts.isNamedImports(node.importClause.namedBindings)
+              && node.importClause.namedBindings.elements.length > 0
+              && node.importClause.namedBindings.elements.every((el) => el.isTypeOnly)
+            );
+          checkModuleSpecifier(specifier, { isTypeOnly: isTypeOnlyImport });
+          if (specifier.startsWith('@nimiplatform/') && node.importClause) {
+            if (node.importClause.name) {
+              nimiNamespaceBindings.add(node.importClause.name.text);
+            }
+            const bindings = node.importClause.namedBindings;
+            if (bindings && ts.isNamespaceImport(bindings)) {
+              nimiNamespaceBindings.add(bindings.name.text);
+            } else if (bindings && ts.isNamedImports(bindings)) {
+              for (const el of bindings.elements) {
+                const imported = propertyNameText(el.propertyName ?? el.name);
+                if (imported) checkSymbolFromNimi(imported, specifier);
+              }
+            }
+          }
+        }
+      } else if (ts.isExportDeclaration(node)) {
+        const specifier = stringLiteralText(node.moduleSpecifier);
+        if (specifier) {
+          const isTypeOnlyExport = Boolean(node.isTypeOnly)
+            || (
+              Boolean(node.exportClause)
+              && ts.isNamedExports(node.exportClause)
+              && node.exportClause.elements.length > 0
+              && node.exportClause.elements.every((el) => el.isTypeOnly)
+            );
+          checkModuleSpecifier(specifier, { isTypeOnly: isTypeOnlyExport });
+          if (specifier.startsWith('@nimiplatform/') && node.exportClause && ts.isNamedExports(node.exportClause)) {
+            for (const el of node.exportClause.elements) {
+              const exported = propertyNameText(el.propertyName ?? el.name);
+              if (exported) checkSymbolFromNimi(exported, specifier);
+            }
+          }
+        }
+      } else if (ts.isCallExpression(node)) {
+        const dynamicSpecifier = getDynamicNimiModuleLoad(node);
+        if (dynamicSpecifier) {
+          checkModuleSpecifier(dynamicSpecifier);
+        }
+        // Check openModelDrawer('slotId') calls as valid slot references
+        if (
+          ts.isPropertyAccessExpression(node.expression)
+          && node.expression.name.text === 'openModelDrawer'
+          && node.arguments.length >= 1
+        ) {
+          const slotArg = stringLiteralText(node.arguments[0]);
+          if (slotArg && slotArg.trim()) {
+            referencedSlotIds.push({ file: relativePath, slotId: slotArg.trim(), kind: 'drawer' });
+          }
+        }
+        // Check el.setAttribute('slot', ...) on nimi-model-pill creation/selection
+        if (
+          ts.isPropertyAccessExpression(node.expression)
+          && node.expression.name.text === 'setAttribute'
+          && node.arguments.length >= 2
+          && stringLiteralText(node.arguments[0]) === 'slot'
+          && /nimi-model-pill/u.test(node.expression.expression.getText(sourceFile))
+        ) {
+          errors.push(`${relativePath}: setting "slot" attribute on <nimi-model-pill> is forbidden; use "slot-id"`);
+        }
+        // Check dynamic import('@nimiplatform/...').then(({ RetiredSymbol }) => ...)
+        if (
+          ts.isPropertyAccessExpression(node.expression)
+          && node.expression.name.text === 'then'
+        ) {
+          const thenSpecifier = getDynamicNimiModuleLoad(node.expression.expression);
+          if (thenSpecifier?.startsWith('@nimiplatform/')) {
+            const cb = node.arguments[0];
+            if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters[0]) {
+              const paramName = cb.parameters[0].name;
+              if (ts.isIdentifier(paramName)) {
+                nimiNamespaceBindings.add(paramName.text);
+              } else {
+                for (const sym of extractBindingSymbols(paramName)) {
+                  checkSymbolFromNimi(sym, thenSpecifier);
+                }
+              }
+            }
+          }
+        }
+      } else if (ts.isVariableDeclaration(node) && node.initializer) {
+        const dynamicSpecifier = getDynamicNimiModuleLoad(node.initializer);
+        if (dynamicSpecifier?.startsWith('@nimiplatform/')) {
+          if (ts.isIdentifier(node.name)) {
+            nimiNamespaceBindings.add(node.name.text);
+          } else {
+            for (const sym of extractBindingSymbols(node.name)) {
+              checkSymbolFromNimi(sym, dynamicSpecifier);
+            }
+          }
+        } else if (ts.isObjectBindingPattern(node.name)) {
+          const rhs = unwrapExpr(node.initializer);
+          if (rhs && ts.isIdentifier(rhs) && nimiNamespaceBindings.has(rhs.text)) {
+            for (const sym of extractBindingSymbols(node.name)) {
+              checkSymbolFromNimi(sym, '@nimiplatform/*');
+            }
+          }
+        }
+      } else if (ts.isPropertyAccessExpression(node)) {
+        const base = unwrapExpr(node.expression);
+        if (base && ts.isIdentifier(base) && nimiNamespaceBindings.has(base.text)) {
+          checkSymbolFromNimi(node.name.text, '@nimiplatform/*');
+        }
+      } else if (ts.isElementAccessExpression(node)) {
+        const base = unwrapExpr(node.expression);
+        const prop = stringLiteralText(node.argumentExpression);
+        if (prop && base && ts.isIdentifier(base) && nimiNamespaceBindings.has(base.text)) {
+          checkSymbolFromNimi(prop, '@nimiplatform/*');
+        }
+      } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        inspectJsxModelPill(node);
+      } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+        if (node.text.includes('<nimi-model-pill')) {
+          inspectHtmlFragmentModelPills(relativePath, node.text, { errors, referencedSlotIds });
+        }
+      } else if (ts.isTemplateExpression(node)) {
+        const reconstructed = templateExpressionText(node);
+        if (reconstructed.includes('<nimi-model-pill')) {
+          inspectHtmlFragmentModelPills(relativePath, reconstructed, { errors, referencedSlotIds });
+        }
+      }
+
+      ts.forEachChild(node, visit);
+    };
+
+    visit(sourceFile);
+  }
+}
+
+function inspectHtmlFragmentModelPills(relativePath, text, { errors, referencedSlotIds }) {
+  const tagPattern = /<nimi-model-pill\b([^>]*)>/giu;
+  for (const match of text.matchAll(tagPattern)) {
+    const attrs = match[1] || '';
+    if (/(?:^|\s)slot\s*=/iu.test(attrs)) {
+      errors.push(`${relativePath}: <nimi-model-pill slot=...> is forbidden; use <nimi-model-pill slot-id="...">`);
+      continue;
+    }
+    const slotIdMatch = /(?:^|\s):?slot-id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/iu.exec(attrs);
+    if (!slotIdMatch) {
+      if (attrs.includes('${')) continue;
+      errors.push(`${relativePath}: <nimi-model-pill> requires a slot-id attribute matching a declared ai_slots entry`);
+      continue;
+    }
+    const rawValue = (slotIdMatch[1] ?? slotIdMatch[2] ?? slotIdMatch[3] ?? '').trim();
+    const isDynamicVueExpr = /(?:^|\s):slot-id\s*=/iu.test(attrs) || rawValue.includes('${');
+    if (isDynamicVueExpr) continue;
+    if (!rawValue) {
+      errors.push(`${relativePath}: <nimi-model-pill slot-id=""> must reference a non-empty declared ai_slots slot_id`);
+    } else {
+      referencedSlotIds.push({ file: relativePath, slotId: rawValue, kind: 'pill' });
+    }
+  }
+}
+
+function inspectMarkupModelPills(relativePath, text, { errors, referencedSlotIds }) {
+  const ext = path.extname(relativePath).toLowerCase();
+  if (!HTML_MARKUP_EXTENSIONS.has(ext)) return;
+  const markup = ext === '.vue'
+    ? text.replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu, '')
+    : text;
+  inspectHtmlFragmentModelPills(relativePath, markup, { errors, referencedSlotIds });
+}
+
+function inspectSurfaceToneConsistency(relativePath, text, surfaceTone, warnings) {
+  const ext = path.extname(relativePath).toLowerCase();
+  if (!STYLE_EXTENSIONS.has(ext)) return;
+  if (surfaceTone === 'dark') {
+    const forcedLightColorScheme = /color-scheme\s*:\s*light\s*(?:;|!important|\})/iu.test(text);
+    const forcedLightDataTheme = /<(?:html|body)\b[^>]*\bdata-theme\s*=\s*["']light["']/iu.test(text);
+    const forcedLightShellAttr = /<nimi-shell\b[^>]*\bsurface-tone\s*=\s*["']light["']/iu.test(text);
+    const forcedLightBodyBg = /(?:^|[\s,}])(?:html|body|:root)\s*\{[^}]*background(?:-color)?\s*:\s*(?:#fff(?:fff)?\b|white\b|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))/iu.test(text);
+    if (forcedLightColorScheme || forcedLightDataTheme || forcedLightShellAttr || forcedLightBodyBg) {
+      warnings.push({
+        code: 'surface_tone_mismatch',
+        file: relativePath,
+        message: `${relativePath}: nimi.app.yaml declares surface_tone: dark, but source forces light color-scheme/background`,
+      });
+    }
+  } else if (surfaceTone === 'light') {
+    const forcedDarkColorScheme = /color-scheme\s*:\s*dark\s*(?:;|!important|\})/iu.test(text);
+    const forcedDarkDataTheme = /<(?:html|body)\b[^>]*\bdata-theme\s*=\s*["']dark["']/iu.test(text);
+    const forcedDarkShellAttr = /<nimi-shell\b[^>]*\bsurface-tone\s*=\s*["']dark["']/iu.test(text);
+    if (forcedDarkColorScheme || forcedDarkDataTheme || forcedDarkShellAttr) {
+      warnings.push({
+        code: 'surface_tone_mismatch',
+        file: relativePath,
+        message: `${relativePath}: nimi.app.yaml declares surface_tone: light, but source forces dark color-scheme/theme`,
+      });
+    }
+  }
+}
+
+export function runAppAstChecks(targetDir, manifest, { plannedSources } = {}) {
+  const errors = [];
+  const warnings = [];
+  const carriers = Array.isArray(manifest?.carriers) ? manifest.carriers : ['managed-web'];
+  const aiSlots = Array.isArray(manifest?.ai_slots) ? manifest.ai_slots : [];
+  const surfaceTone = manifest?.surface_tone ?? 'auto';
+
+  // Re-validate remote_access.routes allowlist safety if present
+  if (manifest?.remote_access !== undefined) {
+    try {
+      validateRemoteAccess(manifest.remote_access, manifest.app_access || []);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  const files = collectAstProjectFiles(targetDir, plannedSources);
+  const referencedSlotIds = [];
+  const textByFile = new Map();
+  const localSpecifiersByFile = new Map();
+  const runtimeImportFiles = new Set();
+
+  for (const relativePath of files) {
+    const raw = plannedSources?.has(relativePath)
+      ? Buffer.from(plannedSources.get(relativePath))
+      : readFileSync(path.join(targetDir, relativePath));
+    const text = raw.toString('utf8');
+    textByFile.set(relativePath, text);
+
+    if (/\bnimi-ui-module--lab\b/u.test(text)) {
+      errors.push(`${relativePath}: retired Lab CSS scope "nimi-ui-module--lab" is forbidden`);
+    }
+
+    const localSpecifiers = [];
+    const ext = path.extname(relativePath).toLowerCase();
+    if (ext === '.html' || ext === '.htm') {
+      for (const m of text.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/giu)) {
+        if (m[1]) localSpecifiers.push(m[1]);
+      }
+    }
+
+    inspectScriptAst(relativePath, text, {
+      carriers,
+      errors,
+      referencedSlotIds,
+      runtimeImportFiles,
+      localSpecifiers,
+    });
+    if (localSpecifiers.length > 0) {
+      localSpecifiersByFile.set(relativePath, localSpecifiers);
+    }
+    inspectMarkupModelPills(relativePath, text, { errors, referencedSlotIds });
+    inspectSurfaceToneConsistency(relativePath, text, surfaceTone, warnings);
+  }
+
+  const isHybridNative = carriers.includes('native') && (carriers.includes('web') || carriers.includes('managed-web'));
+  if (isHybridNative && runtimeImportFiles.size > 0) {
+    const { webSeeds, reachable } = computeHybridWebReachable(files, textByFile, localSpecifiersByFile);
+    for (const relativePath of [...runtimeImportFiles].sort((a, b) => a.localeCompare(b))) {
+      if (isWebOnlyPath(relativePath) || isMobileOnlyPath(relativePath)) {
+        errors.push(
+          `${relativePath}: importing @nimiplatform/app-shell/runtime is forbidden in web/mobile files of hybrid native+web apps (use @nimiplatform/app-shell for web or @nimiplatform/app-shell/mobile for mobile)`,
+        );
+      } else if (reachable.has(relativePath)) {
+        errors.push(
+          `${relativePath}: importing @nimiplatform/app-shell/runtime is reachable from Web entry (${reachable.get(relativePath)}); keep @nimiplatform/app-shell/runtime out of Web-reachable modules`,
+        );
+      } else if (webSeeds.size === 0 && !isExplicitDesktopOnlyPath(relativePath)) {
+        errors.push(
+          `${relativePath}: importing @nimiplatform/app-shell/runtime is forbidden in shared files of hybrid native+web apps without a separate Web entry (keep @nimiplatform/app-shell/runtime in desktop-only files such as src/main.desktop.ts or desktop/electron directories)`,
+        );
+      }
+    }
+  }
+
+  if (carriers.includes('web') || carriers.includes('managed-web')) {
+    scanDistWebRuntimeLeaks(targetDir, manifest, plannedSources, errors);
+  }
+
+  const declaredSlotIds = new Set(aiSlots.map((slot) => slot.slot_id));
+  const usedSlotIds = new Set();
+
+  for (const ref of referencedSlotIds) {
+    usedSlotIds.add(ref.slotId);
+    if (!declaredSlotIds.has(ref.slotId)) {
+      errors.push(
+        `${ref.file}: <nimi-model-pill slot-id="${ref.slotId}"> references undeclared ai_slots entry "${ref.slotId}"`,
+      );
+    }
+  }
+
+  for (const slot of aiSlots) {
+    if (!usedSlotIds.has(slot.slot_id)) {
+      warnings.push({
+        code: 'unused_ai_slot',
+        slotId: slot.slot_id,
+        message: `nimi.app.yaml ai_slots declares "${slot.slot_id}" (${slot.capability_contract}), but no <nimi-model-pill slot-id="${slot.slot_id}"> or openModelDrawer("${slot.slot_id}") reference was found`,
+      });
+    }
+  }
+
+  return Object.freeze({
+    ok: errors.length === 0,
+    errors: Object.freeze(errors),
+    warnings: Object.freeze(warnings),
+    checkedFiles: files.length,
+  });
+}

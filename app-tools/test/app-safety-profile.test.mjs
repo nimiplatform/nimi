@@ -112,27 +112,31 @@ test('declaration diff reports changed fields and undeclared sides only', () => 
   assert.ok(fromUndeclared.some((entry) => entry.field === 'intended_audience' && entry.after === 'general'));
 });
 
-test('the current Host rejects old SDK/Kit combinations before generating new glue', () => {
-  const fallback = defaultDependencyCombination(versions);
-  assert.equal(fallback.source, 'default');
+test('the single mainline contract rejects old SDK/Kit combinations before generating new glue', () => {
+  const fallback = defaultDependencyCombination(versions, { includeKit: true });
+  assert.equal(fallback.source, 'mainline');
   for (const [sdk, kit] of [
     ['^0.11.0', '^0.7.0'], ['^0.12.0', '^0.8.0'], ['^0.13.0', '^0.9.0'],
     ['^0.14.0', '^0.10.0'], ['^0.15.0', '^0.11.0'], ['^0.16.0', '^0.12.0'],
   ]) {
     assert.throws(() => resolveDependencyCombination({ dependencies: {
       '@nimiplatform/sdk': sdk, '@nimiplatform/kit': kit,
-    } }, versions), /Select a verified pair explicitly/u);
+    } }, versions, { requireKit: true }), /single mainline contract/u);
   }
-  assert.equal(resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': fallback.sdkVersion, '@nimiplatform/kit': fallback.kitVersion } }, versions).source, 'default');
+  assert.equal(resolveDependencyCombination({ dependencies: {
+    '@nimiplatform/sdk': fallback.sdkVersion,
+    '@nimiplatform/app-shell': fallback.appShellVersion,
+    '@nimiplatform/kit': fallback.kitVersion,
+  } }, versions, { requireKit: true }).source, 'mainline');
   for (const local of [
     { '@nimiplatform/sdk': 'link:../nimi/sdks/typescript', '@nimiplatform/kit': 'workspace:*' },
     {},
   ]) {
-    assert.equal(resolveDependencyCombination({ dependencies: local }, versions).source, 'default', 'local or missing selections normalize to the tool default');
+    assert.equal(resolveDependencyCombination({ dependencies: local }, versions).source, 'mainline', 'local or missing selections normalize to the mainline contract');
   }
   assert.throws(
-    () => resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': '^0.11.0', '@nimiplatform/kit': fallback.kitVersion } }, versions),
-    (error) => error.message.startsWith(`Unsupported SDK/Kit combination: @nimiplatform/sdk@^0.11.0 with @nimiplatform/kit@${fallback.kitVersion}. Select a verified pair explicitly`),
+    () => resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': '^0.11.0', '@nimiplatform/kit': fallback.kitVersion } }, versions, { requireKit: true }),
+    /Unsupported @nimiplatform\/sdk declaration/u,
   );
-  assert.throws(() => resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': '^0.9.0', '@nimiplatform/kit': '^0.5.0' } }, versions), /Unsupported SDK\/Kit combination/u);
+  assert.throws(() => resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': '^0.9.0', '@nimiplatform/kit': '^0.5.0' } }, versions, { requireKit: true }), /single mainline contract/u);
 });

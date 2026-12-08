@@ -211,9 +211,11 @@ export async function assertProjectElectronRuntime(projectRoot, platform = proce
 
 export async function isManagedWebProject(projectRoot) {
   try {
-    const raw = await readFile(path.join(projectRoot, '.nimi', 'config', 'build-profile.yaml'), 'utf8');
+    const raw = await readFile(path.join(projectRoot, 'nimi.app.yaml'), 'utf8');
     const parsed = parseYaml(raw);
-    return parsed?.build_profile_ref === 'managed-web-pnpm-vite';
+    return Array.isArray(parsed?.carriers)
+      && parsed.carriers.includes('managed-web')
+      && !parsed.carriers.includes('native');
   } catch {
     return false;
   }

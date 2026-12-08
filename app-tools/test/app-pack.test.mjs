@@ -89,14 +89,26 @@ test('production macOS pack observes a real ad-hoc bundle and rejects tampering'
     const facts = observeMacOSExecutableFacts(binary);
     assert.equal(facts.nativeTrust.posture, 'production-unsigned');
     assert.deepEqual(facts.executionProfile, { launch_mode: 'current-user' });
-    writeFileSync(path.join(root, '.nimi', 'config', 'build-profile.yaml'), [
-      'build_profile_ref: electron-packager-pnpm-vite',
-      'targets:',
-      '  macos-aarch64:',
-      '    os: macos',
-      '    arch: arm64',
-      '    payload_path: build/macos',
-      '    runtime_entry: payload/Example.app/Contents/MacOS/example-app',
+    writeFileSync(path.join(root, 'nimi.app.yaml'), [
+      'schema_version: 2',
+      'app_id: example.app',
+      'profile: standalone',
+      'manifest_role: submitted-input',
+      'carriers: [native]',
+      'locales:',
+      '  en:',
+      '    display_name: Example App',
+      '    summary: An example App for package verification.',
+      'app_access: []',
+      'storage_policy: { kind: nimi-mediated-default }',
+      'build:',
+      '  targets:',
+      '    macos-aarch64:',
+      '      payload_path: build/macos',
+      '      runtime_entry: payload/Example.app/Contents/MacOS/example-app',
+      'metadata:',
+      '  icon: icon.png',
+      '  release_notes: RELEASE_NOTES.md',
       '',
     ].join('\n'));
     const packed = await packAppTarget(root, { target: 'macos-aarch64', production: true });
@@ -121,47 +133,39 @@ test('Windows PowerShell child processes do not inherit PowerShell 7 module path
   });
 });
 
-function fixture(options = {}) {
+function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-pack-'));
-  mkdirSync(path.join(root, '.nimi', 'config'), { recursive: true });
   mkdirSync(path.join(root, 'build', 'windows'), { recursive: true });
-  mkdirSync(path.join(root, 'src-tauri'), { recursive: true });
   writeFileSync(path.join(root, 'package.json'), `${JSON.stringify({ name: 'example-app', version: '0.1.0', license: 'LicenseRef-Example', private: true }, null, 2)}\n`);
   writeFileSync(path.join(root, 'LICENSE'), 'Example App License\n');
   writeFileSync(path.join(root, 'icon.png'), PNG.sync.write({ width: 128, height: 128, data: Buffer.alloc(128 * 128 * 4, 255) }));
   writeFileSync(path.join(root, 'NIMI_APP.md'), '# Example App\nUse the app.\n');
   writeFileSync(path.join(root, 'RELEASE_NOTES.md'), 'Initial release.\n');
   writeFileSync(path.join(root, 'nimi.app.yaml'), [
+    'schema_version: 2',
     'app_id: example.app',
-    'display_name: Example App',
-    'version: 0.1.0',
     'profile: standalone',
     'manifest_role: submitted-input',
+    'carriers: [native]',
+    'locales:',
+    '  en:',
+    '    display_name: Example App',
+    '    summary: An example App for package verification.',
     'app_access: []',
-    'capability_contract_refs: []',
-    'required_standardized_feature_refs: []',
+    'ai_slots: []',
     'storage_policy: { kind: nimi-mediated-default }',
+    'build:',
+    '  build_command: node build.mjs',
+    '  test_command: node --test',
+    '  targets:',
+    '    windows-x86_64:',
+    '      payload_path: build/windows',
+    '      runtime_entry: payload/example-app.exe',
     'metadata:',
-    '  summary: An example App for package verification.',
     '  icon: icon.png',
     '  release_notes: RELEASE_NOTES.md',
     '',
   ].join('\n'));
-  writeFileSync(path.join(root, '.nimi', 'config', 'build-profile.yaml'), [
-    `build_profile_ref: ${options.buildProfileRef || 'electron-packager-pnpm-vite'}`,
-    'test_command: node --test',
-    'build_command: node build.mjs',
-    'targets:',
-    '  windows-x86_64:',
-    '    os: windows',
-    '    arch: x86_64',
-    '    payload_path: build/windows',
-    '    runtime_entry: payload/example-app.exe',
-    'profile_role: developer-workflow-input',
-    '',
-  ].join('\n'));
-  writeFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), '[package]\nname = "example-app"\nversion = "0.1.0"\n');
-  writeFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), '{"version":"0.1.0"}\n');
   writeFileSync(path.join(root, 'build', 'windows', 'example-app.exe'), Buffer.from([0, 1, 2, 3, 4]));
   writeFileSync(path.join(root, 'build', 'windows', 'resource.txt'), 'resource\n');
   return root;
@@ -582,10 +586,10 @@ test('aggregate reopens the archive and rejects native or execution lineage drif
 test('pack fails when runtime entry is absent and never invents cross-target output', async () => {
   const root = fixture();
   try {
-    const profilePath = path.join(root, '.nimi', 'config', 'build-profile.yaml');
-    writeFileSync(profilePath, readFileSync(profilePath, 'utf8').replace('payload/example-app.exe', 'payload/missing.exe'));
+    const manifestPath = path.join(root, 'nimi.app.yaml');
+    writeFileSync(manifestPath, readFileSync(manifestPath, 'utf8').replace('payload/example-app.exe', 'payload/missing.exe'));
     await assert.rejects(() => packAppTarget(root, { target: 'windows-x86_64' }), /runtime_entry is missing/u);
-    await assert.rejects(() => packAppTarget(root, { target: 'macos-aarch64' }), /Build profile does not declare target/u);
+    await assert.rejects(() => packAppTarget(root, { target: 'macos-aarch64' }), /does not declare target/u);
     await assert.rejects(() => packAppTarget(root, { target: 'linux-x86_64' }), /Unsupported App package target/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -620,50 +624,38 @@ test('aggregate verifies final target bytes and creates one version candidate', 
   }
 });
 
-test('Tauri primary profile rejects pack and aggregate even with a previous valid target', async () => {
+test('pack allows optional build.targets for native carriers and infers default Electron package layout', async () => {
   const root = fixture();
   try {
-    await packAppTarget(root, { target: 'windows-x86_64' });
-    const profile = path.join(root, '.nimi/config/build-profile.yaml');
-    writeFileSync(profile, readFileSync(profile, 'utf8').replace('electron-packager-pnpm-vite', 'tauri-pnpm-vite'));
-    await assert.rejects(() => packAppTarget(root, { target: 'windows-x86_64' }), /tauri-pnpm-vite is unsupported/);
-    await assert.rejects(() => aggregateAppTargetCandidates(root), /tauri-pnpm-vite is unsupported/);
+    const manifestPath = path.join(root, 'nimi.app.yaml');
+    writeFileSync(manifestPath, [
+      'schema_version: 2',
+      'app_id: example.app',
+      'profile: standalone',
+      'manifest_role: submitted-input',
+      'carriers: [native]',
+      'locales:',
+      '  en:',
+      '    display_name: Example App',
+      '    summary: Native app with inferred targets.',
+      'app_access: []',
+      'storage_policy: { kind: nimi-mediated-default }',
+      'metadata:',
+      '  icon: icon.png',
+      '  release_notes: RELEASE_NOTES.md',
+      '',
+    ].join('\n'));
+    mkdirSync(path.join(root, 'dist-electron-package', 'example-app-shell-win32-x64'), { recursive: true });
+    writeFileSync(path.join(root, 'dist-electron-package', 'example-app-shell-win32-x64', 'example-app-shell.exe'), Buffer.from([1, 2, 3]));
+    const packed = await packAppTarget(root, { target: 'windows-x86_64' });
+    assert.equal(packed.target_id, 'windows-x86_64');
+    assert.equal(packed.runtime_entry, 'payload/example-app-shell.exe');
+    // Local pack --target <t> --production explicitly allows .tgz overrides in pnpm-workspace.yaml
+    writeFileSync(path.join(root, 'pnpm-workspace.yaml'), 'overrides:\n  "@nimiplatform/sdk": "file:../sdk.tgz"\n');
+    const localWithTgz = await packAppTarget(root, { target: 'windows-x86_64' });
+    assert.equal(localWithTgz.target_id, 'windows-x86_64');
   } finally {
     rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('pack rejects unknown build profile refs and accepts both Electron profiles without a Tauri tree', async () => {
-  const electronRoot = fixture();
-  const appOwnedRoot = fixture({ buildProfileRef: 'electron-pnpm' });
-  const tauriRoot = fixture({ buildProfileRef: 'tauri-pnpm-vite' });
-  try {
-    rmSync(path.join(electronRoot, 'src-tauri'), { recursive: true, force: true });
-    assert.equal((await packAppTarget(electronRoot, { target: 'windows-x86_64' })).target_id, 'windows-x86_64');
-    rmSync(path.join(appOwnedRoot, 'src-tauri'), { recursive: true, force: true });
-    const appOwnedPackage = await packAppTarget(appOwnedRoot, { target: 'windows-x86_64' });
-    assert.equal(appOwnedPackage.target_id, 'windows-x86_64');
-    assert.equal((await aggregateAppTargetCandidates(appOwnedRoot)).targets[0].sha256, appOwnedPackage.sha256);
-
-    const electronProfilePath = path.join(electronRoot, '.nimi', 'config', 'build-profile.yaml');
-    writeFileSync(electronProfilePath, readFileSync(electronProfilePath, 'utf8').replace(
-      'electron-packager-pnpm-vite',
-      'unknown-packager',
-    ));
-    await assert.rejects(
-      () => packAppTarget(electronRoot, { target: 'windows-x86_64' }),
-      /build_profile_ref is unsupported: unknown-packager/u,
-    );
-
-    rmSync(path.join(tauriRoot, 'src-tauri'), { recursive: true, force: true });
-    await assert.rejects(
-      () => packAppTarget(tauriRoot, { target: 'windows-x86_64' }),
-      /tauri-pnpm-vite is unsupported/u,
-    );
-  } finally {
-    rmSync(electronRoot, { recursive: true, force: true });
-    rmSync(appOwnedRoot, { recursive: true, force: true });
-    rmSync(tauriRoot, { recursive: true, force: true });
   }
 });
 
@@ -814,7 +806,21 @@ test('a declared safety_profile is projected one way into info, archive declarat
     assert.deepEqual(JSON.parse(entries.get('app-info.json').bytes.toString('utf8')).safety_profile, info.safety_profile);
     const declaration = parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8'));
     assert.deepEqual(declaration.safety_profile, info.safety_profile);
-    assert.deepEqual(Object.keys(declaration).sort(), ['app_access', 'app_id', 'capability_contract_refs', 'display_name', 'required_standardized_feature_refs', 'safety_profile', 'storage_policy', 'version']);
+    assert.deepEqual(Object.keys(declaration).sort(), [
+      'access_mode',
+      'ai_slots',
+      'app_access',
+      'app_id',
+      'capability_contract_refs',
+      'carriers',
+      'display_name',
+      'locales',
+      'safety_profile',
+      'schema_version',
+      'storage_policy',
+      'surface_tone',
+      'version',
+    ]);
     const aggregate = await aggregateAppTargetCandidates(root);
     assert.equal(aggregate.targets[0].sha256, packed.sha256);
     // The business payload and every other App file are untouched by the declaration.
@@ -835,8 +841,10 @@ test('an invalid declaration names the field and does not block dev-only inputs,
     const manifest = path.join(root, 'nimi.app.yaml');
     writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('intended_audience: everyone', 'intended_audience: general').replace('  high_impact_decision_uses: []\n', '  high_impact_decision_uses: []\n  certified_safe: true\n'));
     assert.throws(() => readAppInfo(root, 'windows-x86_64'), /safety_profile\.certified_safe is not a supported safety_profile field/u);
-    // A voice capability never implies an audio output entry.
-    writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('  certified_safe: true\n', '').replace('capability_contract_refs: []', 'capability_contract_refs: [voice.create]'));
+    // A voice capability in ai_slots never implies an audio output entry.
+    writeFileSync(manifest, readFileSync(manifest, 'utf8')
+      .replace('  certified_safe: true\n', '')
+      .replace('ai_slots: []', 'ai_slots:\n  - slot_id: voice\n    capability_contract: voice.create'));
     const info = readAppInfo(root, 'windows-x86_64');
     assert.deepEqual(info.capability_contract_refs, ['voice.create']);
     assert.deepEqual(info.safety_profile.ai.outputs.map((entry) => entry.modality), ['text', 'image']);
@@ -851,7 +859,7 @@ test('the info document rejects unsupported top-level keys and a non-canonical d
     const info = readAppInfo(root, 'windows-x86_64');
     assert.throws(() => validateAppInfo({ ...info, safety_score: 1 }), /App info contains unsupported field: safety_score/u);
     const reordered = { ...info, safety_profile: { intended_audience: 'general', ...info.safety_profile } };
-    assert.throws(() => validateAppInfo(reordered), /safety_profile is not canonical; run nimi-app sync/u);
+    assert.throws(() => validateAppInfo(reordered), /safety_profile is not canonical/u);
     assert.deepEqual(validateAppInfo(info), info);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

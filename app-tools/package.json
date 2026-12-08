@@ -19,23 +19,13 @@
   },
   "nimiScaffoldVersions": {
     "sdkVersion": "^0.24.0-rc.20",
+    "appShellVersion": "^0.24.0-rc.32",
     "appToolsVersion": "^0.16.0-rc.37",
     "nimicodingVersion": "0.7.1",
-    "aiSdkVersion": "^7.0.171",
     "kitVersion": "^0.24.0-rc.32",
-    "reactVersion": "^19.3.1",
-    "reactDomVersion": "^19.3.1",
-    "i18nextVersion": "^26.7.2",
-    "lucideReactVersion": "^1.70.0",
-    "tsxVersion": "^4.23.15",
     "typescriptVersion": "^6.0.3",
     "nodeTypesVersion": "^24.19.2",
-    "reactTypesVersion": "^19.3.0",
-    "reactDomTypesVersion": "^19.3.0",
     "viteVersion": "^8.3.8",
-    "viteReactPluginVersion": "^6.2.1",
-    "tailwindcssVersion": "^4.3.5",
-    "tailwindcssViteVersion": "^4.3.5",
     "yamlVersion": "^2.9.1",
     "pngjsVersion": "^7.0.0",
     "electronPackagerVersion": "^20.3.0",
@@ -55,6 +45,11 @@
       "import": "./lib/development-environment.mjs",
       "default": "./lib/development-environment.mjs"
     },
+    "./vite": {
+      "types": "./lib/vite-plugin.d.mts",
+      "import": "./lib/vite-plugin.mjs",
+      "default": "./lib/vite-plugin.mjs"
+    },
     "./web/release": "./lib/hosted-web-release.mjs",
     "./web/coordination": "./lib/web-coordination.mjs",
     "./web/server": {
@@ -69,14 +64,13 @@
     }
   },
   "scripts": {
-    "build": "node scripts/sync-scaffold-versions.mjs --apply && node scripts/sync-app-source.mjs --apply",
+    "build": "node scripts/sync-scaffold-versions.mjs --apply",
     "sync:versions": "node scripts/sync-scaffold-versions.mjs --apply",
-    "sync:app-source": "node scripts/sync-app-source.mjs --apply",
     "prepack": "pnpm run build",
     "prepublishOnly": "pnpm run build",
     "test": "node ../scripts/with-workspace-surfaces.mjs -- pnpm run test:prepared",
     "test:large-archive": "node --test test/app-pack-large.test.mjs",
-    "test:prepared": "node scripts/sync-scaffold-versions.mjs --check && node --test test/dev-shell.test.mjs && node --test test/app-icons.test.mjs test/app-storefront.test.mjs test/storefront-release.test.mjs test/app-dependency-combinations.test.mjs test/app-safety-profile.test.mjs test/app-project-lifecycle.test.mjs test/app-pack.test.mjs test/app-pack-deflate.test.mjs test/app-pack-large.test.mjs test/app-scaffold.test.mjs test/managed-web-carrier.test.mjs test/web-carrier.test.mjs test/web-local-dev.test.mjs test/hosted-web-release.test.mjs test/mobile-development.test.mjs"
+    "test:prepared": "node scripts/sync-scaffold-versions.mjs --check && node --test test/dev-shell.test.mjs && node --test test/app-icons.test.mjs test/app-storefront.test.mjs test/storefront-release.test.mjs test/app-dependency-combinations.test.mjs test/app-safety-profile.test.mjs test/app-project-lifecycle.test.mjs test/app-pack.test.mjs test/app-pack-deflate.test.mjs test/app-pack-large.test.mjs test/app-scaffold.test.mjs test/managed-web-carrier.test.mjs test/web-carrier.test.mjs test/web-local-dev.test.mjs test/hosted-web-release.test.mjs test/mobile-development.test.mjs test/app-ast-checks.test.mjs test/vite-plugin.test.mjs"
   },
   "files": [
     "bin",

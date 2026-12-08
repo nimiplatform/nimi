@@ -1,30 +1,13 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042a
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042b
+// @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042e
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { PNG } from 'pngjs';
 
 const require = createRequire(import.meta.url);
 
-export const STOREFRONT_CATEGORIES = Object.freeze([
-  'companions-worlds',
-  'lifestyle',
-  'writing-notes',
-  'design-diagrams',
-  'audio-music',
-  'video-media',
-  'research-learning',
-  'productivity-automation',
-  'developer-tools',
-]);
-
 export const STOREFRONT_IMAGE_MAX_BYTES = 512 * 1024;
-export const STOREFRONT_ARCHIVE_MAX_BYTES = 8 * 1024 * 1024;
-export const STOREFRONT_COVER_BOUNDS = Object.freeze({ minW: 800, maxW: 2560, minH: 450, maxH: 1600 });
-export const STOREFRONT_GALLERY_BOUNDS = Object.freeze({ minW: 640, maxW: 2560, minH: 360, maxH: 1600 });
-
 export const STOREFRONT_LOCALE_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u;
-export const STOREFRONT_GALLERY_ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
 export const STOREFRONT_SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -141,18 +124,4 @@ function assertImageBounds(width, height, bounds, label) {
   if (width < bounds.minW || width > bounds.maxW || height < bounds.minH || height > bounds.maxH) {
     throw new Error(`${label} dimensions ${width}x${height} are outside allowed bounds (${bounds.minW}-${bounds.maxW} x ${bounds.minH}-${bounds.maxH})`);
   }
-}
-
-export function collectStorefrontImageRefs(media) {
-  const refs = [];
-  if (!media) return refs;
-  if (media.cover) {
-    refs.push(media.cover.default);
-    for (const ref of Object.values(media.cover.locales || {})) refs.push(ref);
-  }
-  for (const item of media.gallery || []) {
-    refs.push(item.default);
-    for (const ref of Object.values(item.locales || {})) refs.push(ref);
-  }
-  return refs;
 }

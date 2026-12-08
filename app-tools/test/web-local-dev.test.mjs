@@ -160,17 +160,25 @@ test('minimal Web manifest with only local_development.web.command passes check 
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const versions = appScaffoldVersions();
   const manifest = {
+    schema_version: 2,
     app_id: 'com.minimal.webdemo',
-    display_name: 'Minimal Web Demo',
-    version: '0.1.0',
     profile: 'standalone',
-    platform: 'web',
     manifest_role: 'submitted-input',
+    carriers: ['web'],
+    locales: {
+      en: {
+        display_name: 'Minimal Web Demo',
+        summary: 'Minimal local-dev Web app.',
+      },
+    },
+    surface_tone: 'auto',
     app_access: ['runtime.consume'],
-    capability_contract_refs: [],
-    required_standardized_feature_refs: [],
     storage_policy: { kind: 'nimi-mediated-default' },
-    metadata: { summary: 'Minimal local-dev Web app.' },
+    build: {
+      output_dir: 'dist/renderer',
+      build_command: 'pnpm run build',
+      test_command: 'pnpm run test',
+    },
     local_development: {
       web: {
         command: 'pnpm run dev:web',
@@ -183,6 +191,7 @@ test('minimal Web manifest with only local_development.web.command passes check 
     private: true,
     type: 'module',
     license: 'MIT',
+    packageManager: versions.packageManager,
     scripts: {
       dev: 'nimi-app dev --platform web',
       'dev:web': 'vite',
@@ -191,7 +200,7 @@ test('minimal Web manifest with only local_development.web.command passes check 
     },
     dependencies: {
       '@nimiplatform/sdk': versions.sdkVersion,
-      '@nimiplatform/kit': versions.kitVersion,
+      '@nimiplatform/app-shell': versions.appShellVersion,
     },
     devDependencies: {
       '@nimiplatform/app-tools': versions.appToolsVersion,
@@ -201,36 +210,42 @@ test('minimal Web manifest with only local_development.web.command passes check 
   };
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
   writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2));
-  writeFileSync(path.join(root, 'pnpm-lock.yaml'), stringifyYaml({
+  const sdkVer = versions.sdkVersion.replace(/^\^/u, '');
+  const shellVer = versions.appShellVersion.replace(/^\^/u, '');
+  const toolsVer = versions.appToolsVersion.replace(/^\^/u, '');
+  const viteVer = versions.viteVersion.replace(/^\^/u, '');
+  const lockDoc = stringifyYaml({
     lockfileVersion: '9.0',
     importers: {
       '.': {
         dependencies: {
-          '@nimiplatform/sdk': { specifier: versions.sdkVersion, version: versions.sdkVersion.replace(/^\^/u, '') },
-          '@nimiplatform/kit': { specifier: versions.kitVersion, version: versions.kitVersion.replace(/^\^/u, '') },
+          '@nimiplatform/sdk': { specifier: versions.sdkVersion, version: sdkVer },
+          '@nimiplatform/app-shell': { specifier: versions.appShellVersion, version: shellVer },
         },
         devDependencies: {
-          '@nimiplatform/app-tools': { specifier: versions.appToolsVersion, version: versions.appToolsVersion.replace(/^\^/u, '') },
+          '@nimiplatform/app-tools': { specifier: versions.appToolsVersion, version: toolsVer },
           '@nimiplatform/nimi-coding': { specifier: versions.nimicodingVersion, version: versions.nimicodingVersion },
-          vite: { specifier: versions.viteVersion, version: versions.viteVersion.replace(/^\^/u, '') },
+          vite: { specifier: versions.viteVersion, version: viteVer },
         },
       },
     },
-  }));
+  });
+  writeFileSync(path.join(root, 'pnpm-lock.yaml'), lockDoc);
+  mkdirSync(path.join(root, 'node_modules', '.pnpm'), { recursive: true });
+  writeFileSync(path.join(root, 'node_modules', '.modules.yaml'), stringifyYaml({ virtualStoreDir: '.pnpm' }));
+  writeFileSync(path.join(root, 'node_modules', '.pnpm', 'lock.yaml'), lockDoc);
+  for (const [pkgName, ver] of [
+    ['@nimiplatform/sdk', sdkVer],
+    ['@nimiplatform/app-shell', shellVer],
+    ['@nimiplatform/app-tools', toolsVer],
+    ['@nimiplatform/nimi-coding', versions.nimicodingVersion],
+  ]) {
+    const pkgDir = path.join(root, 'node_modules', ...pkgName.split('/'));
+    mkdirSync(pkgDir, { recursive: true });
+    writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: pkgName, version: ver }));
+  }
   writeFileSync(path.join(root, 'NIMI_APP.md'), '# Minimal Web Demo\n\nHelps test minimal Web manifests.\n');
   writeFileSync(path.join(root, 'LICENSE'), 'MIT License\n');
-  mkdirSync(path.join(root, '.nimi/config'), { recursive: true });
-  writeFileSync(path.join(root, '.nimi/config/build-profile.yaml'), stringifyYaml({
-    build_profile_ref: 'web-pnpm',
-    test_command: 'pnpm run test',
-    build_command: 'pnpm run build',
-    output_path: 'dist',
-    lockfile_path: 'pnpm-lock.yaml',
-    lockfile_policy: 'author-install-generates-lockfile',
-    ci_install_command: 'pnpm install --frozen-lockfile',
-    targets: { web: { build_command: 'pnpm run build', payload_path: 'dist', runtime_entry: 'payload/index.html' } },
-    profile_role: 'developer-workflow-input',
-  }));
 
   // Validates cleanly without public_slug or official origin/redirect_uri/client_id.
   assert.doesNotThrow(() => validateAppProjectInputs(root, manifest, pkg, false));
@@ -240,11 +255,11 @@ test('minimal Web manifest with only local_development.web.command passes check 
   const preview = adoptAppProject(root, { dryRun: true }, versions, runners);
   assert.equal(preview.ok, true);
 
-  // Apply adopt so lifecycle guidance and admission files exist, then run checkAppProject.
+  // Apply adopt so lifecycle guidance exists, then run checkAppProject.
   adoptAppProject(root, {}, versions, runners);
   const checked = checkAppProject(root, {}, versions, runners);
   assert.equal(checked.ok, true);
-  assert.equal(checked.platform, 'web');
+  assert.deepEqual(checked.carriers, ['web']);
 
   // If official origin IS declared with invalid http://, validation still rejects it.
   const badManifest = {
@@ -260,9 +275,15 @@ test('local Web dev CLI default starts Desktop run, passes env vars, stops on ex
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-cli-local-web-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = {
+    schema_version: 2,
     app_id: 'nimi.shijing',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['web'],
+    locales: { en: { display_name: 'ShiJing', summary: 'ShiJing web app' } },
     public_slug: 'shijing',
-    display_name: 'ShiJing',
+    app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
     local_development: { web: { command: 'pnpm run dev:web-renderer' } },
   };
   const pkg = {
@@ -1297,12 +1318,29 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
 test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve builds and never loads web-local-dev.mjs', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-release-firewall-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'shijing', version: '1.0.0', private: true }));
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml({
+    schema_version: 2,
     app_id: 'nimi.shijing',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['web'],
+    locales: { en: { display_name: 'ShiJing', summary: 'ShiJing web app' } },
     public_slug: 'shijing',
-    version: '1.0.0',
     app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
     local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  }));
+  writeFileSync(path.join(root, 'pnpm-lock.yaml'), stringifyYaml({
+    lockfileVersion: '9.0',
+    importers: {
+      '.': {
+        dependencies: {
+          '@nimiplatform/sdk': { specifier: '^0.24.0-rc.20', version: '0.24.0-rc.20' },
+          '@nimiplatform/app-shell': { specifier: '^0.24.0-rc.32', version: '0.24.0-rc.32' },
+        },
+      },
+    },
   }));
 
   // 1. release: true + NIMI_WEB_LOCAL_DEV=1 MUST throw immediately
@@ -1580,12 +1618,29 @@ test('App-owned Node servers mount the supervised carrier before their framework
 test('nimiWebViteConfig async configureServer dynamically loads web-local-dev.mjs and serves live HTTP loopback routes', async (t) => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-vite-local-live-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'shijing', version: '1.0.0', private: true }));
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml({
+    schema_version: 2,
     app_id: 'nimi.shijing',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['web'],
+    locales: { en: { display_name: 'ShiJing', summary: 'ShiJing web app' } },
     public_slug: 'shijing',
-    display_name: 'ShiJing',
     app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
     local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  }));
+  writeFileSync(path.join(root, 'pnpm-lock.yaml'), stringifyYaml({
+    lockfileVersion: '9.0',
+    importers: {
+      '.': {
+        dependencies: {
+          '@nimiplatform/sdk': { specifier: '^0.24.0-rc.20', version: '0.24.0-rc.20' },
+          '@nimiplatform/app-shell': { specifier: '^0.24.0-rc.32', version: '0.24.0-rc.32' },
+        },
+      },
+    },
   }));
   const desktop = http.createServer((req, res) => {
     const chunks = [];

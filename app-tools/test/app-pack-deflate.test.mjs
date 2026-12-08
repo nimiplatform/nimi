@@ -326,15 +326,11 @@ function writeMinimalAsar(asarPath, filePaths) {
 
 test('L1-B generated Electron packager stages host-declared sharp closure and enforces platform sharp boundary', async () => {
   const starter = buildDefaultStarterFiles({
-    platform: 'desktop',
-    carrier: 'electron',
+    carriers: ['native'],
     appTitle: 'Sharp Host',
     cargoPackageName: 'sharp-host-shell',
     nativeBundleIdentifier: 'org.example.sharphost',
     appId: 'org.example.sharphost',
-    capabilityResolution: { modules: [], styles: [], views: [], navigation: [] },
-    appAccess: [],
-    features: [],
   });
   const packagerFile = starter.find((item) => item.path === 'scripts/package-electron-production.mjs');
   assert.ok(packagerFile, 'generated starter must include scripts/package-electron-production.mjs');

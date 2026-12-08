@@ -1,0 +1,711 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { runAppAstChecks } from '../lib/app-ast-checks.mjs';
+import { validateAppProjectInputs } from '../lib/app-doctor-update.mjs';
+import { parseAppManifestV2 } from '../lib/app-manifest-v2.mjs';
+
+function makeProject(files = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'nimi-ast-check-'));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(dir, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, content, 'utf8');
+  }
+  return dir;
+}
+
+function baseManifest(overrides = {}) {
+  return parseAppManifestV2({
+    schema_version: 2,
+    app_id: 'acme.demo',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['managed-web'],
+    locales: { en: { display_name: 'Acme Demo', summary: 'Demo app' } },
+    surface_tone: 'auto',
+    app_access: ['runtime.consume'],
+    ai_slots: [
+      { slot_id: 'main', capability_contract: 'text.generate', label: 'Main Model', required: true },
+    ],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    ...overrides,
+  });
+}
+
+test('passes clean @nimiplatform/app-shell starter with third-party relative /api/* fetches (ZERO false positives)', () => {
+  const dir = makeProject({
+    'index.html': '<!doctype html><html><body><nimi-shell></nimi-shell><nimi-status-pill></nimi-status-pill><nimi-model-pill slot-id="main"></nimi-model-pill></body></html>',
+    'src/main.ts': [
+      "import { waitForNimiShell } from '@nimiplatform/app-shell';",
+      'export async function run() {',
+      '  const shell = await waitForNimiShell();',
+      "  const res = await fetch('/api/workspaces');",
+      "  const events = new EventSource('/api/events');",
+      "  const ws = new WebSocket('/api/agent-invocation/123');",
+      '  return { shell, res, events, ws };',
+      '}',
+    ].join('\n'),
+  });
+  try {
+    const result = runAppAstChecks(dir, baseManifest());
+    assert.equal(result.ok, true, `unexpected errors: ${result.errors.join('; ')}`);
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.warnings.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('hard error on <nimi-model-pill slot=...> in HTML, JSX, template string, and setAttribute', () => {
+  const cases = [
+    { file: 'index.html', content: '<nimi-model-pill slot="main"></nimi-model-pill>' },
+    { file: 'src/App.tsx', content: 'export const App = () => <nimi-model-pill slot="main" />;' },
+    { file: 'src/render.ts', content: 'export const html = `<nimi-model-pill slot="main"></nimi-model-pill>`;' },
+    { file: 'src/dom.ts', content: "document.querySelector('nimi-model-pill')?.setAttribute('slot', 'main');" },
+  ];
+  for (const item of cases) {
+    const dir = makeProject({ [item.file]: item.content });
+    try {
+      const result = runAppAstChecks(dir, baseManifest());
+      assert.equal(result.ok, false, `expected hard error for ${item.file}`);
+      assert.ok(result.errors.some((err) => err.includes('slot-id')), `expected slot-id guidance for ${item.file}: ${result.errors.join('; ')}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('allows standard HTML slot="..." on non-pill elements while enforcing slot-id on <nimi-model-pill>', () => {
+  const dir = makeProject({
+    'index.html': '<div><span slot="header">Title</span><nimi-model-pill slot-id="main"></nimi-model-pill></div>',
+  });
+  try {
+    const result = runAppAstChecks(dir, baseManifest());
+    assert.equal(result.ok, true, result.errors.join('; '));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('blocks importing @nimiplatform/app-shell/runtime in web/managed-web carriers, allows in native', () => {
+  const dir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.ts': "import '@nimiplatform/app-shell/runtime';\n",
+  });
+  try {
+    for (const carriers of [['web'], ['managed-web'], ['managed-web', 'web']]) {
+      const blocked = runAppAstChecks(dir, baseManifest({ carriers }));
+      assert.equal(blocked.ok, false, `expected runtime import blocked for ${carriers.join(',')}`);
+      assert.ok(blocked.errors.some((err) => err.includes('@nimiplatform/app-shell/runtime')));
+    }
+    const allowed = runAppAstChecks(dir, baseManifest({ carriers: ['native'] }));
+    assert.equal(allowed.ok, true, allowed.errors.join('; '));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('blocks importing @nimiplatform/app-shell/mobile unless carriers includes mobile', () => {
+  const dir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/mobile.ts': "import { createMobileNimiAppSession } from '@nimiplatform/app-shell/mobile';\nvoid createMobileNimiAppSession;\n",
+  });
+  try {
+    const blocked = runAppAstChecks(dir, baseManifest({ carriers: ['web'] }));
+    assert.equal(blocked.ok, false);
+    assert.ok(blocked.errors.some((err) => err.includes('@nimiplatform/app-shell/mobile')));
+
+    const allowed = runAppAstChecks(dir, baseManifest({ carriers: ['mobile'] }));
+    assert.equal(allowed.ok, true, allowed.errors.join('; '));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('blocks all retired legacy Kit/SDK modules, symbols, and nimi-ui-module--lab', () => {
+  const retiredSnippets = [
+    "import { NimiAppAccessGate } from '@nimiplatform/kit/auth/app';",
+    "import { createWebNimiAppSession } from '@nimiplatform/kit/auth/app/web';",
+    "import type { NimiAppScope } from '@nimiplatform/kit/core/app-session';",
+    "import { x } from '@nimiplatform/sdk/ai-runner';",
+    "import { AppModelConfigSurface } from '@nimiplatform/kit/ui';",
+    "import { ModelConfigPanel } from '@nimiplatform/kit/features/model-picker';",
+    "import { AIConfigRecordControls } from '@nimiplatform/kit/features/model-picker';",
+    "import { NimiAppClient, createNimiRuntimePlatformClient } from '@nimiplatform/sdk/app';",
+    "import { createNimiVercelProvider } from '@nimiplatform/sdk-adapter-vercel-ai';",
+    "const mod = await import('@nimiplatform/kit/auth/app/desktop');",
+    "import * as kit from '@nimiplatform/kit/ui'; export const C = kit.ModelConfigPanel;",
+    "document.body.classList.add('nimi-ui-module--lab');",
+  ];
+  for (const snippet of retiredSnippets) {
+    const dir = makeProject({
+      'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+      'src/legacy.ts': snippet,
+    });
+    try {
+      const result = runAppAstChecks(dir, baseManifest());
+      assert.equal(result.ok, false, `expected hard error for retired snippet: ${snippet}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('cross-checks declared ai_slots against <nimi-model-pill slot-id="..."> and warns on unused slots', () => {
+  const undeclaredDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="vision"></nimi-model-pill>',
+  });
+  try {
+    const res = runAppAstChecks(undeclaredDir, baseManifest());
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((err) => err.includes('undeclared ai_slots entry "vision"')));
+  } finally {
+    rmSync(undeclaredDir, { recursive: true, force: true });
+  }
+
+  const unusedDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+  });
+  try {
+    const res = runAppAstChecks(unusedDir, baseManifest({
+      ai_slots: [
+        { slot_id: 'main', capability_contract: 'text.generate' },
+        { slot_id: 'embed', capability_contract: 'text.embed' },
+      ],
+    }));
+    assert.equal(res.ok, true, res.errors.join('; '));
+    assert.ok(res.warnings.some((w) => w.code === 'unused_ai_slot' && w.slotId === 'embed'));
+  } finally {
+    rmSync(unusedDir, { recursive: true, force: true });
+  }
+});
+
+test('warns on surface_tone: dark mismatch with light-only HTML/CSS', () => {
+  const dir = makeProject({
+    'index.html': '<html data-theme="light"><body><nimi-model-pill slot-id="main"></nimi-model-pill></body></html>',
+    'src/styles.css': 'body { color-scheme: light; background: #ffffff; }\n',
+  });
+  try {
+    const res = runAppAstChecks(dir, baseManifest({ surface_tone: 'dark' }));
+    assert.equal(res.ok, true, res.errors.join('; '));
+    assert.ok(res.warnings.some((w) => w.code === 'surface_tone_mismatch'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('validates remote_access.routes allowlist safety (blocks all * wildcards and privileged prefixes; allows same-path HTTP + WS)', () => {
+  const forbiddenRoutes = [
+    { path: '/*' },
+    { path: '/api/*' },
+    { path: '/api/chat/*' },
+    { path: '/api/*/messages' },
+    { path: '/api/chat/**' },
+    { path: '/api/chat/a*b' },
+    { path: '/api/admin/users' },
+    { path: '/api/system/env' },
+    { path: '/api/mcp-servers/list' },
+    { path: '/api/internal/health' },
+    { path: '/__nimi/shell/v1/shell.js' },
+    { path: '/api/workspace/:slug/upload-link', methods: ['POST'] },
+  ];
+  for (const route of forbiddenRoutes) {
+    assert.throws(
+      () => baseManifest({
+        app_access: ['runtime.consume', 'remote.tunnel'],
+        remote_access: { mode: 'pc-app-tunnel', routes: [route] },
+      }),
+      /forbidden|wildcard/iu,
+      `expected route rejection for ${route.path}`,
+    );
+  }
+
+  const valid = baseManifest({
+    app_access: ['runtime.consume', 'remote.tunnel'],
+    remote_access: {
+      mode: 'pc-app-tunnel',
+      routes: [
+        { path: '/api/workspaces', methods: ['GET', 'POST'] },
+        { path: '/api/workspace/:slug/stream-chat', methods: ['POST'] },
+        { path: '/api/agent-invocation/:uuid', methods: ['GET'], kind: 'http' },
+        { path: '/api/agent-invocation/:uuid', kind: 'websocket' },
+      ],
+    },
+  });
+  assert.equal(valid.remote_access.mode, 'pc-app-tunnel');
+  assert.equal(valid.remote_access.routes.length, 4);
+});
+
+test('hybrid native+web apps block @nimiplatform/app-shell/runtime in web-only files, shared main.ts when main.desktop.ts exists, and dist-web JS chunks', () => {
+  // 1. Clean hybrid layout passes (main.desktop.ts imports /runtime, main.ts & dist-web do not)
+  const cleanHybrid = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.ts': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+    'src/main.desktop.ts': "import '@nimiplatform/app-shell/runtime';\nimport './main';\n",
+    'dist-web/assets/index-abc.js': 'export const ok = true;\n',
+  });
+  try {
+    const res = runAppAstChecks(cleanHybrid, baseManifest({ carriers: ['native', 'web'] }));
+    assert.equal(res.ok, true, res.errors.join('; '));
+  } finally {
+    rmSync(cleanHybrid, { recursive: true, force: true });
+  }
+
+  // 2. Explicit web-only entries importing /runtime are blocked on native,web and native,managed-web
+  for (const webFile of ['src/main.web.ts', 'src/entry.web.tsx', 'src-web/main.ts', 'src/web/main.tsx', 'web/app.ts']) {
+    const dir = makeProject({
+      'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+      [webFile]: "import '@nimiplatform/app-shell/runtime';\n",
+    });
+    try {
+      for (const carriers of [['native', 'web'], ['native', 'managed-web']]) {
+        const res = runAppAstChecks(dir, baseManifest({ carriers }));
+        assert.equal(res.ok, false, `expected /runtime leak blocked in ${webFile} for ${carriers.join(',')}`);
+        assert.ok(res.errors.some((err) => err.includes(webFile) && err.includes('@nimiplatform/app-shell/runtime')));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // 3. Shared src/main.ts importing /runtime is blocked when src/main.desktop.ts exists
+  const splitLeak = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.ts': "import '@nimiplatform/app-shell/runtime';\n",
+    'src/main.desktop.ts': "import './main';\n",
+  });
+  try {
+    const res = runAppAstChecks(splitLeak, baseManifest({ carriers: ['native', 'web'] }));
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((err) => err.includes('src/main.ts') && err.includes('@nimiplatform/app-shell/runtime')));
+  } finally {
+    rmSync(splitLeak, { recursive: true, force: true });
+  }
+
+  // 4. Leaked shell runtime markers inside dist-web/ JS chunks are blocked
+  for (const leakedChunk of [
+    "customElements.define('nimi-shell', class extends HTMLElement {});",
+    'export class NimiShellCustomElement extends HTMLElement {}',
+    "Symbol.for('@nimiplatform/app-shell/runtime-loaded');",
+  ]) {
+    const dir = makeProject({
+      'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+      'src/main.ts': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+      'dist-web/assets/app.js': leakedChunk,
+    });
+    try {
+      const res = runAppAstChecks(dir, baseManifest({ carriers: ['native', 'web'] }));
+      assert.equal(res.ok, false, `expected dist-web leak blocked for: ${leakedChunk}`);
+      assert.ok(res.errors.some((err) => err.includes('dist-web/assets/app.js')));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('ignores nested build artifact directories (Capacitor android assets, .nuxt, .output, apps/*/out, src/dist)', () => {
+  const forbiddenCode = "import '@nimiplatform/app-shell/runtime';\nimport { ModelConfigPanel } from '@nimiplatform/kit/ui';\nvoid ModelConfigPanel;\n";
+  const dir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.ts': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+    'android/app/src/main/assets/public/assets/index.js': forbiddenCode,
+    'frontend/.nuxt/dist/server.mjs': forbiddenCode,
+    'frontend/.output/public/app.js': forbiddenCode,
+    'apps/desktop/out/renderer/index.js': forbiddenCode,
+    'packages/ui/src/dist/bundle.js': forbiddenCode,
+  });
+  try {
+    const res = runAppAstChecks(dir, baseManifest({ carriers: ['web'] }));
+    assert.equal(res.ok, true, `nested build artifacts caused false positives: ${res.errors.join('; ')}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('inspects <nimi-model-pill> inside template literals with substitutions cleanly in .ts and .tsx', () => {
+  const validDir = makeProject({
+    'src/render.tsx': [
+      'export function render(title: string, dynSlot: string) {',
+      '  const a = `<nimi-model-pill slot-id="main">${title}</nimi-model-pill>`;',
+      '  const b = `<nimi-model-pill slot-id="${dynSlot}"></nimi-model-pill>`;',
+      '  return a + b;',
+      '}',
+    ].join('\n'),
+  });
+  try {
+    const res = runAppAstChecks(validDir, baseManifest());
+    assert.equal(res.ok, true, res.errors.join('; '));
+    assert.equal(res.warnings.length, 0, 'slot-id="main" inside template expression must count as used');
+  } finally {
+    rmSync(validDir, { recursive: true, force: true });
+  }
+
+  const badSlotAttrDir = makeProject({
+    'src/bad-attr.tsx': 'export const render = (t: string) => `<nimi-model-pill slot="main">${t}</nimi-model-pill>`;\n',
+  });
+  try {
+    const res = runAppAstChecks(badSlotAttrDir, baseManifest());
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((err) => err.includes('slot-id')));
+  } finally {
+    rmSync(badSlotAttrDir, { recursive: true, force: true });
+  }
+
+  const undeclaredDir = makeProject({
+    'src/bad-slot.ts': 'export const render = (t: string) => `<nimi-model-pill slot-id="vision">${t}</nimi-model-pill>`;\n',
+  });
+  try {
+    const res = runAppAstChecks(undeclaredDir, baseManifest());
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((err) => err.includes('undeclared ai_slots entry "vision"')));
+  } finally {
+    rmSync(undeclaredDir, { recursive: true, force: true });
+  }
+});
+
+test('hybrid apps allow explicit *.desktop.* / *Desktop.* entries under apps/web or src/web and doctor scanner skips nested build dirs', () => {
+  const rawManifest = {
+    schema_version: 2,
+    app_id: 'acme.demo',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['native', 'web'],
+    locales: { en: { display_name: 'Demo', summary: 'Demo app' } },
+    surface_tone: 'auto',
+    access_mode: 'auth-required',
+    app_access: ['runtime.consume'],
+    ai_slots: [{ slot_id: 'main', capability_contract: 'text.generate', label: 'Main', required: true }],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    local_development: {
+      electron: { renderer_origin: 'http://127.0.0.1:1420' },
+      web: { command: 'pnpm run dev:web' },
+    },
+  };
+  const hybridManifest = parseAppManifestV2(rawManifest);
+  const dir = makeProject({
+    'NIMI_APP.md': '# Demo\n\nEnglish user guide for Demo.\n',
+    'src/web/shell/desktop.tsx': "import '@nimiplatform/app-shell/runtime';\nexport const ui = '<nimi-model-pill slot-id=\"main\"></nimi-model-pill>';\n",
+    'apps/web/src/nimi/main.desktop.tsx': "import '@nimiplatform/app-shell/runtime';\n",
+    'apps/web/src/mainDesktop.ts': "import '@nimiplatform/app-shell/runtime';\n",
+    'src/web/shell/web.tsx': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nexport { waitForNimiShell };\n",
+    'android/app/src/main/assets/public/assets/remote-abc.js': 'const launchNonce = 1; const releaseDescriptorRef = 2;\n',
+    'src/dist/assets/remote-abc.js': 'const launchNonce = 1; const releaseDescriptorRef = 2;\n',
+    'frontend/.output/public/assets/remote-abc.js': 'const launchNonce = 1; const releaseDescriptorRef = 2;\n',
+  });
+  try {
+    const ast = runAppAstChecks(dir, hybridManifest);
+    assert.equal(ast.ok, true, `unexpected AST errors: ${ast.errors.join('; ')}`);
+    const result = validateAppProjectInputs(
+      dir,
+      rawManifest,
+      {
+        name: 'demo',
+        version: '0.1.0',
+        scripts: {
+          dev: 'nimi-app dev --shell electron',
+          'dev:shell': 'nimi-app dev',
+          'dev:renderer': 'vite --mode desktop --host 127.0.0.1 --port 1420 --strictPort',
+          'build:electron': 'tsc -p tsconfig.electron.json',
+          'dev:web': 'vite --config vite.web.config.ts',
+        },
+      },
+      false,
+    );
+    assert.equal(result.manifest.app_id, 'acme.demo');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Hybrid native+web must reject @nimiplatform/app-shell/runtime in shared files and *.mobile.* files,
+  // and must reject any file transitively imported by a Web entry while permitting isolated desktop entries.
+  for (const badFile of ['src/shared-shell.ts', 'src/mobile.tsx', 'src/AppMobile.ts']) {
+    const badDir = makeProject({
+      [badFile]: "import '@nimiplatform/app-shell/runtime';\n",
+    });
+    try {
+      const res = runAppAstChecks(badDir, hybridManifest);
+      assert.equal(res.ok, false, `expected ${badFile} importing /runtime to fail`);
+      assert.ok(res.errors.some((err) => err.includes(badFile) && err.includes('@nimiplatform/app-shell/runtime')));
+    } finally {
+      rmSync(badDir, { recursive: true, force: true });
+    }
+  }
+
+  // Transitive reachability: src/main.web.tsx -> src/shared.ts -> @nimiplatform/app-shell/runtime MUST fail!
+  const transitiveLeakDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.tsx': "import '@nimiplatform/app-shell/runtime';\n",
+    'src/main.web.tsx': "import { helper } from './shared.js';\nvoid helper;\n",
+    'src/shared.ts': "import '@nimiplatform/app-shell/runtime';\nexport const helper = 1;\n",
+  });
+  try {
+    const res = runAppAstChecks(transitiveLeakDir, hybridManifest);
+    assert.equal(res.ok, false, 'expected transitive Web -> shared -> /runtime import to fail');
+    assert.ok(res.errors.some((err) => err.includes('src/shared.ts') && err.includes('src/main.web.tsx')));
+  } finally {
+    rmSync(transitiveLeakDir, { recursive: true, force: true });
+  }
+
+  // Separate entries: src/main.tsx (Desktop) importing /runtime while src/main.web.tsx (Web) does NOT reach it MUST pass!
+  const cleanSeparateEntriesDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.tsx': "import '@nimiplatform/app-shell/runtime';\n",
+    'src/main.web.tsx': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+  });
+  try {
+    const res = runAppAstChecks(cleanSeparateEntriesDir, hybridManifest);
+    assert.equal(res.ok, true, `isolated desktop main.tsx should pass when main.web.tsx does not reach it: ${res.errors.join('; ')}`);
+  } finally {
+    rmSync(cleanSeparateEntriesDir, { recursive: true, force: true });
+  }
+
+  // Regression: native+mobile (without web) MUST still reject /runtime in mobile entries.
+  const nativeMobileDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.mobile.ts': "import '@nimiplatform/app-shell/runtime';\n",
+  });
+  try {
+    const res = runAppAstChecks(nativeMobileDir, baseManifest({ carriers: ['native', 'mobile'] }));
+    assert.equal(res.ok, false, 'expected native+mobile main.mobile.ts importing /runtime to fail');
+    assert.ok(res.errors.some((err) => err.includes('src/main.mobile.ts')));
+  } finally {
+    rmSync(nativeMobileDir, { recursive: true, force: true });
+  }
+
+  // Regression: build.targets.web.payload_path custom output directory is scanned for runtime leaks.
+  const customWebPayloadDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'custom-web-out/assets/app.js': "customElements.define('nimi-shell', class extends HTMLElement {});\n",
+  });
+  try {
+    const customManifest = parseAppManifestV2({
+      ...rawManifest,
+      build: {
+        targets: {
+          web: {
+            payload_path: 'custom-web-out',
+            runtime_entry: 'payload/index.html',
+          },
+        },
+      },
+    });
+    const res = runAppAstChecks(customWebPayloadDir, customManifest);
+    assert.equal(res.ok, false, 'expected build.targets.web.payload_path runtime leak to fail');
+    assert.ok(res.errors.some((err) => err.includes('custom-web-out/assets/app.js')));
+  } finally {
+    rmSync(customWebPayloadDir, { recursive: true, force: true });
+  }
+
+  // Regression: official native,web starter (index.html -> src/main.ts, desktop transformIndexHtml -> main.desktop.ts):
+  // (a) desktop-private helper src/session.ts imported ONLY by src/main.desktop.ts MUST pass;
+  // (b) src/main.ts importing /runtime MUST fail even if an unrelated src/web/helper.ts exists.
+  const starterDesktopHelperDir = makeProject({
+    'index.html': '<!doctype html><html><body><nimi-model-pill slot-id="main"></nimi-model-pill><script type="module" src="/src/main.ts"></script></body></html>',
+    'vite.config.ts': "export default { plugins: [{ transformIndexHtml: { order: 'pre', handler: (h: string) => h.replace('/src/main.ts', '/src/main.desktop.ts') } }] };\n",
+    'src/main.ts': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+    'src/main.desktop.ts': "import { initDesktop } from './session.js';\ninitDesktop();\n",
+    'src/session.ts': "import '@nimiplatform/app-shell/runtime';\nexport function initDesktop() {}\n",
+  });
+  try {
+    const res = runAppAstChecks(starterDesktopHelperDir, hybridManifest);
+    assert.equal(res.ok, true, `desktop-private src/session.ts should pass: ${res.errors.join('; ')}`);
+  } finally {
+    rmSync(starterDesktopHelperDir, { recursive: true, force: true });
+  }
+
+  const starterWebMainLeakDir = makeProject({
+    'index.html': '<!doctype html><html><body><nimi-model-pill slot-id="main"></nimi-model-pill><script type="module" src="/src/main.ts"></script></body></html>',
+    'vite.config.ts': "export default { plugins: [{ transformIndexHtml: { order: 'pre', handler: (h: string) => h.replace('/src/main.ts', '/src/main.desktop.ts') } }] };\n",
+    'src/web/helper.ts': 'export const ok = true;\n',
+    'src/main.ts': "import '@nimiplatform/app-shell/runtime';\n",
+  });
+  try {
+    const res = runAppAstChecks(starterWebMainLeakDir, hybridManifest);
+    assert.equal(res.ok, false, 'expected index.html -> src/main.ts -> /runtime to fail even with src/web/helper.ts');
+    assert.ok(res.errors.some((err) => err.includes('src/main.ts') && err.includes('index.html')));
+  } finally {
+    rmSync(starterWebMainLeakDir, { recursive: true, force: true });
+  }
+
+  // Regression: vite.web.config.ts subRoot resolves /src/main.tsx under subRoot, NOT repo root.
+  const subRootDir = makeProject({
+    'vite.web.config.ts': "import path from 'node:path';\nexport default { root: path.join(import.meta.dirname, 'apps/web/nimi') };\n",
+    'src/main.tsx': "import '@nimiplatform/app-shell/runtime';\n",
+    'apps/web/nimi/index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill><script type="module" src="/src/main.tsx"></script>',
+    'apps/web/nimi/src/main.tsx': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+  });
+  try {
+    const cleanRes = runAppAstChecks(subRootDir, hybridManifest);
+    assert.equal(cleanRes.ok, true, `subRoot web app must not falsely resolve repo root desktop src/main.tsx: ${cleanRes.errors.join('; ')}`);
+    const leakedRes = runAppAstChecks(subRootDir, hybridManifest, {
+      plannedSources: new Map([['apps/web/nimi/src/main.tsx', "import '@nimiplatform/app-shell/runtime';\n"]]),
+    });
+    assert.equal(leakedRes.ok, false, 'expected leak inside subRoot apps/web/nimi/src/main.tsx to fail');
+    assert.ok(leakedRes.errors.some((err) => err.includes('apps/web/nimi/src/main.tsx')));
+  } finally {
+    rmSync(subRootDir, { recursive: true, force: true });
+  }
+
+  // Regression: plain string literal `root: 'frontend'` in vite.web.config.ts resolves frontend/index.html + frontend/src/main.tsx.
+  const plainStringSubRootDir = makeProject({
+    'vite.web.config.ts': "export default { root: 'frontend' };\n",
+    'src/main.tsx': "import '@nimiplatform/app-shell/runtime';\n",
+    'frontend/index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill><script type="module" src="/src/main.tsx"></script>',
+    'frontend/src/main.tsx': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+  });
+  try {
+    const cleanRes = runAppAstChecks(plainStringSubRootDir, hybridManifest);
+    assert.equal(cleanRes.ok, true, `plain string root: 'frontend' must resolve frontend/index.html cleanly: ${cleanRes.errors.join('; ')}`);
+    const leakedRes = runAppAstChecks(plainStringSubRootDir, hybridManifest, {
+      plannedSources: new Map([['frontend/src/main.tsx', "import '@nimiplatform/app-shell/runtime';\n"]]),
+    });
+    assert.equal(leakedRes.ok, false, 'expected leak inside frontend/src/main.tsx to fail');
+    assert.ok(leakedRes.errors.some((err) => err.includes('frontend/src/main.tsx')));
+  } finally {
+    rmSync(plainStringSubRootDir, { recursive: true, force: true });
+  }
+
+  // Regression: pure static constant resolution for Vite `root` (named identifier & ES object shorthand)
+  // while ensuring desktop repo-root index.html -> src/main.tsx is NOT mistakenly traced!
+  for (const [label, configSource] of [
+    [
+      'named-const-resolve',
+      "import path from 'node:path';\nconst spaRoot = path.resolve(__dirname, 'frontend');\nexport default { root: spaRoot };\n",
+    ],
+    [
+      'shorthand-root-literal',
+      "const root = 'frontend';\nexport default { root };\n",
+    ],
+    [
+      'shorthand-let-join',
+      "import path from 'node:path';\nlet root = path.join(import.meta.dirname, 'frontend');\nexport default defineConfig({ root });\n",
+    ],
+  ]) {
+    const constSubRootDir = makeProject({
+      'vite.web.config.ts': configSource,
+      'index.html': '<!doctype html><html><body><script type="module" src="/src/main.tsx"></script></body></html>',
+      'src/main.tsx': "import '@nimiplatform/app-shell/runtime';\n",
+      'frontend/index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill><script type="module" src="/src/main.tsx"></script>',
+      'frontend/src/main.tsx': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+    });
+    try {
+      const cleanRes = runAppAstChecks(constSubRootDir, hybridManifest);
+      assert.equal(
+        cleanRes.ok,
+        true,
+        `${label}: static Vite root must resolve frontend/index.html and skip desktop root index.html: ${cleanRes.errors.join('; ')}`,
+      );
+      const leakedRes = runAppAstChecks(constSubRootDir, hybridManifest, {
+        plannedSources: new Map([['frontend/src/main.tsx', "import '@nimiplatform/app-shell/runtime';\n"]]),
+      });
+      assert.equal(leakedRes.ok, false, `${label}: expected leak inside frontend/src/main.tsx to fail`);
+      assert.ok(leakedRes.errors.some((err) => err.includes('frontend/src/main.tsx')));
+    } finally {
+      rmSync(constSubRootDir, { recursive: true, force: true });
+    }
+  }
+
+  // Regression: multi-mode vite.config.ts with mobile transformIndexHtml swap must NOT pollute Web extraSeeds/htmlReplacements!
+  const multiModeMobileSwapDir = makeProject({
+    'index.html': '<!doctype html><html><body><nimi-model-pill slot-id="main"></nimi-model-pill><script type="module" src="/src/main.tsx"></script></body></html>',
+    'vite.config.ts': [
+      'export default ({ mode }: { mode: string }) => ({',
+      '  plugins: [',
+      "    mode === 'mobile' && {",
+      "      name: 'mobile-entry',",
+      "      transformIndexHtml: (html: string) => html.replace('/src/main.tsx', '/src/mobile/main.tsx'),",
+      '    },',
+      "    mode === 'web-release' && { name: 'web-release-marker' },",
+      '  ].filter(Boolean),',
+      '});',
+    ].join('\n'),
+    'src/main.tsx': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+    'src/mobile/main.tsx': "import { createMobileNimiAppSession } from '@nimiplatform/app-shell/mobile';\nvoid createMobileNimiAppSession;\n",
+  });
+  try {
+    const multiCarrierManifest = parseAppManifestV2({
+      ...rawManifest,
+      carriers: ['native', 'web', 'mobile'],
+    });
+    const cleanRes = runAppAstChecks(multiModeMobileSwapDir, multiCarrierManifest);
+    assert.equal(cleanRes.ok, true, `multi-mode mobile swap must not pollute Web checks: ${cleanRes.errors.join('; ')}`);
+
+    // Proves mobile swap did NOT set hasWebHtmlSwap=true or shadow index.html -> src/main.tsx!
+    const webLeakRes = runAppAstChecks(multiModeMobileSwapDir, multiCarrierManifest, {
+      plannedSources: new Map([['src/main.tsx', "import '@nimiplatform/app-shell/runtime';\n"]]),
+    });
+    assert.equal(webLeakRes.ok, false, 'expected Web entry index.html -> src/main.tsx importing /runtime to still be caught');
+    assert.ok(webLeakRes.errors.some((err) => err.includes('src/main.tsx') && err.includes('index.html')));
+  } finally {
+    rmSync(multiModeMobileSwapDir, { recursive: true, force: true });
+  }
+
+  // Pure web/managed-web apps also scan dist/renderer for runtime leaks.
+  const webManifest = parseAppManifestV2({
+    schema_version: 2,
+    app_id: 'acme.webonly',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['managed-web'],
+    locales: { en: { display_name: 'WebOnly', summary: 'Web only app' } },
+    surface_tone: 'auto',
+    access_mode: 'auth-required',
+    app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
+  });
+  const leakDir = makeProject({
+    'dist/renderer/assets/index.js': "const s = Symbol.for('@nimiplatform/app-shell/runtime-loaded');\n",
+  });
+  try {
+    const res = runAppAstChecks(leakDir, webManifest);
+    assert.equal(res.ok, false, 'expected dist/renderer runtime leak to be caught for managed-web');
+    assert.ok(res.errors.some((err) => err.includes('dist/renderer/assets/index.js')));
+  } finally {
+    rmSync(leakDir, { recursive: true, force: true });
+  }
+
+  // Standalone Web (!public_slug) allows emitted dist-web/__nimi/shell/standalone/shell.js while still catching app chunk leaks;
+  // Hosted Web (with public_slug) still rejects __nimi/shell/standalone/shell.js as a leak.
+  const standaloneShellDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/main.ts': "import { waitForNimiShell } from '@nimiplatform/app-shell';\nvoid waitForNimiShell;\n",
+    'dist-web/__nimi/shell/standalone/shell.js': "customElements.define('nimi-shell', class extends HTMLElement {});\n",
+    'dist-web/assets/index.js': 'export const ok = true;\n',
+  });
+  try {
+    const standaloneRes = runAppAstChecks(standaloneShellDir, baseManifest({ carriers: ['native', 'web'] }));
+    assert.equal(standaloneRes.ok, true, `standalone dist-web shell.js should pass: ${standaloneRes.errors.join('; ')}`);
+
+    const hostedWithSlugRes = runAppAstChecks(standaloneShellDir, baseManifest({ carriers: ['native', 'web'], public_slug: 'demo' }));
+    assert.equal(hostedWithSlugRes.ok, false, 'hosted web (public_slug) must still reject __nimi/shell/standalone/shell.js');
+
+    const appChunkLeakRes = runAppAstChecks(standaloneShellDir, baseManifest({ carriers: ['native', 'web'] }), {
+      plannedSources: new Map([['dist-web/assets/index.js', "Symbol.for('@nimiplatform/app-shell/runtime-loaded');\n"]]),
+    });
+    assert.equal(appChunkLeakRes.ok, false, 'standalone app chunk leak must still be rejected');
+    assert.ok(appChunkLeakRes.errors.some((err) => err.includes('dist-web/assets/index.js')));
+  } finally {
+    rmSync(standaloneShellDir, { recursive: true, force: true });
+  }
+
+  // HTTP tunnel routes require non-empty methods and reject ASCII control chars / %5c.
+  assert.throws(
+    () => parseAppManifestV2({
+      ...rawManifest,
+      app_access: ['runtime.consume', 'remote.tunnel'],
+      remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/api/items', kind: 'http' }] },
+    }),
+    /methods is required/,
+  );
+  assert.throws(
+    () => parseAppManifestV2({
+      ...rawManifest,
+      app_access: ['runtime.consume', 'remote.tunnel'],
+      remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/api/items\x01', methods: ['GET'], kind: 'http' }] },
+    }),
+    /clean absolute path/,
+  );
+});

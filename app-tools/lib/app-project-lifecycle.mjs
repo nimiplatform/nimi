@@ -1,66 +1,77 @@
-import { assertDesktopHostSupport } from './app-host-support.mjs';
-import { validateManifestDesktop } from './desktop-window.mjs';
-import { hostedWebIdentity, isAppId } from './app-identifiers.mjs';
-import { readLocalWebDevelopment, readWebDevelopment } from './web-development.mjs';
-import { readAppInfo } from './app-info.mjs';
-import { CANONICAL_CAPABILITY_IDS } from './canonical-capability-ids.generated.mjs';
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-009b
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-043a
 
-import { existsSync, globSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire, findPackageJSON } from 'node:module';
 import path from 'node:path';
 import { satisfies, validRange } from 'semver';
-import { lockedRegistryVersion, planToolchainUpdates } from './app-toolchain-updates.mjs';
 import { parse as parseYaml, parseDocument as parseYamlDocument, stringify as stringifyYaml } from 'yaml';
-
-import { assertManifestAppAccessDeclaration } from './app-access-declaration.mjs';
-import { appToolsDeclaration, assertCompatibleLockedDependencies, defaultDependencyCombination, isLocalDependencySpec, resolveDependencyCombination } from './app-dependency-combinations.mjs';
-import { SAFETY_PROFILE_FIELD, normalizeSafetyProfile } from './app-safety-profile.mjs';
+import {
+  NIMI_APP_SHELL_PACKAGE,
+  NIMI_KIT_PACKAGE,
+  NIMI_SDK_PACKAGE,
+  appToolsDeclaration,
+  assertCompatibleLockedDependencies,
+  defaultMainlineDependencies,
+  isLocalDependencySpec,
+  resolveDependencyCombination,
+  validateAppScaffoldNpmRegistryVersion,
+} from './app-dependency-combinations.mjs';
 import { planManagedAppSync, validateAppProject, validateAppProjectInputs, validateManagedAppFiles } from './app-doctor-update.mjs';
+import { readAppInfo } from './app-info.mjs';
 import { LIFECYCLE_SKILL_PATH, hasLifecycleGuidanceOwner, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
+import {
+  SEMVER_PATTERN,
+  parseAppManifestV2,
+  resolveBuildTargetsFromManifest,
+  resolveTestCommandFromManifest,
+} from './app-manifest-v2.mjs';
 import { applyProjectFiles, describeChanges, matchesProjectContent, plannedFile } from './app-project-files.mjs';
 import {
-  SCAFFOLD_INTENT_PATH,
   SCAFFOLD_LOCK_PATH,
-  SUPPORTED_APP_SCAFFOLD_PROFILES,
+  SCAFFOLD_RETIRED_INTENT_PATH,
   hashScaffoldContent,
   managedAppReleaseWorkflowSource,
-  renderAppBuildProfile,
-  renderAppIdentityInput,
-  renderAppSubmissionInput,
-  renderScaffoldBoundary,
 } from './app-scaffold.mjs';
-import { validateAppScaffoldNpmRegistryVersion } from './app-scaffold-capabilities.mjs';
+import { lockedRegistryVersion, planToolchainUpdates } from './app-toolchain-updates.mjs';
+import { assertPublishedNimiDependencies } from './release-dependencies.mjs';
 
-const LEGACY_SCAFFOLD_LOCK_PATH = '.nimi/scaffold.lock.json';
+const RETIRED_SCAFFOLD_FILES = Object.freeze([
+  '.nimi/scaffold.lock.json',
+  SCAFFOLD_RETIRED_INTENT_PATH,
+  '.nimi/config/app-identity.yaml',
+  '.nimi/config/build-profile.yaml',
+  '.nimi/admission/submission.yaml',
+  '.nimi/contracts/scaffold-boundary.yaml',
+]);
+
 const NPM_DEPENDENCY_SECTIONS = Object.freeze([
   'dependencies',
   'devDependencies',
   'optionalDependencies',
   'peerDependencies',
 ]);
+
 const KIT_OWNED_NATIVE_CARRIERS = Object.freeze([
   '@nimiplatform/kit-protected-local-darwin-arm64',
   '@nimiplatform/kit-protected-local-win32-x64',
 ]);
+
 const SYNCHRONIZED_NIMI_PACKAGES = new Set([
-  '@nimiplatform/sdk',
-  '@nimiplatform/kit',
+  NIMI_SDK_PACKAGE,
+  '@nimiplatform/sdk-adapter-vercel-ai',
+  NIMI_APP_SHELL_PACKAGE,
+  NIMI_KIT_PACKAGE,
   '@nimiplatform/app-tools',
   '@nimiplatform/nimi-coding',
-  '@nimiplatform/sdk-adapter-vercel-ai',
   ...KIT_OWNED_NATIVE_CARRIERS,
 ]);
-const BUILD_PROFILE_PATH = '.nimi/config/build-profile.yaml';
-const MANAGED_WEB_BUILD_PROFILE_REF = 'managed-web-pnpm-vite';
-const ELECTRON_BUILD_PROFILE_REF = 'electron-packager-pnpm-vite';
-const APP_OWNED_ELECTRON_BUILD_PROFILE_REF = 'electron-pnpm';
-const SUPPORTED_BUILD_PROFILE_REFS = new Set([MANAGED_WEB_BUILD_PROFILE_REF, ELECTRON_BUILD_PROFILE_REF, APP_OWNED_ELECTRON_BUILD_PROFILE_REF, 'web-pnpm']);
+
 const MANAGED_WORKFLOW_PATH = '.github/workflows/nimi-app-release.yml';
 const HOSTED_WEB_WORKFLOW_PATH = '.github/workflows/nimi-web-release.yml';
 const STOREFRONT_WORKFLOW_PATH = '.github/workflows/nimi-storefront-release.yml';
+
 function storefrontWorkflowSource() {
   return readFileSync(new URL('../templates/storefront-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 }
@@ -86,18 +97,10 @@ function planReleaseWorkflow(targetDir, name, content, previousHashes) {
   const file = plannedFile(targetDir, name, content);
   const previous = file.previous?.toString('utf8').replaceAll('\r\n', '\n');
   if (previous !== undefined && previous !== content && !previousHashes.includes(hashScaffoldContent(previous))) {
-    throw new Error('Unknown release workflow collision: ' + name);
+    throw new Error(`Unknown release workflow collision: ${name}`);
   }
   return file;
 }
-const APP_IDENTITY_PATH = '.nimi/config/app-identity.yaml';
-const SUBMISSION_PATH = '.nimi/admission/submission.yaml';
-const SEMVER_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
-const CURRENT_APP_TARGETS = Object.freeze({
-  'windows-x86_64': Object.freeze({ os: 'windows', arch: 'x86_64' }),
-  'macos-aarch64': Object.freeze({ os: 'macos', arch: 'arm64' }),
-  'desktop-universal': Object.freeze({ os: 'any', arch: 'any' }),
-});
 
 function resolveTargetDir(cwd, options = {}) {
   return path.resolve(cwd, String(options.dir || '').trim() || '.');
@@ -122,133 +125,91 @@ function readProjectText(targetDir, relativePath, sources) {
     : readFileSync(path.join(targetDir, relativePath), 'utf8');
 }
 
-function readSubmittedManifest(targetDir, sources) {
-  const manifestPath = path.join(targetDir, 'nimi.app.yaml');
+function assertNoRetiredScaffoldState(targetDir) {
+  for (const retiredPath of RETIRED_SCAFFOLD_FILES) {
+    if (existsSync(path.join(targetDir, retiredPath))) {
+      throw new Error(
+        `Retired legacy scaffold file is unsupported: ${retiredPath}. Remove retired .nimi scaffold files and use nimi.app.yaml schema_version 2.`,
+      );
+    }
+  }
+}
+
+function readProjectManifest(targetDir, sources) {
   if (!hasProjectFile(targetDir, 'nimi.app.yaml', sources)) {
     throw new Error('Existing submitted app requires nimi.app.yaml');
   }
   const source = readProjectText(targetDir, 'nimi.app.yaml', sources);
-  assertManifestAppAccessDeclaration(source, manifestPath);
-  let document;
+  return parseAppManifestV2(source);
+}
+
+function readProjectPackage(targetDir, sources) {
+  const packagePath = path.join(targetDir, 'package.json');
+  if (!hasProjectFile(targetDir, 'package.json', sources)) {
+    throw new Error('Required App lifecycle file is missing: package.json');
+  }
+  const packageSource = readProjectText(targetDir, 'package.json', sources);
+  let packageJson;
   try {
-    document = parseYaml(source);
+    packageJson = JSON.parse(packageSource);
   } catch (error) {
-    throw new Error(`Submitted manifest YAML cannot be parsed: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`Invalid package.json: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const appId = typeof document?.app_id === 'string' ? document.app_id.trim() : '';
-  const displayName = typeof document?.display_name === 'string' ? document.display_name : '';
-  const profile = typeof document?.profile === 'string' ? document.profile.trim() : '';
-  if (
-    !appId
-    || appId !== document?.app_id
-    || !displayName.trim()
-    || displayName !== displayName.trim()
-    || !isAppId(appId)
-    || !SUPPORTED_APP_SCAFFOLD_PROFILES.includes(profile)
-  ) {
-    throw new Error('Existing submitted app requires canonical app_id and supported profile');
-  }
-  if (document?.manifest_role !== 'submitted-input') {
-    throw new Error('Submitted manifest marker missing');
-  }
-  const platform = document.platform || 'desktop';
-  if (!['desktop', 'web'].includes(platform)) throw new Error('Unsupported App platform.');
-  const hosted = Object.hasOwn(document, 'public_slug') ? hostedWebIdentity(appId, document.public_slug) : null;
-  const hasOfficialWebSource = Boolean(
-    document?.local_development?.web?.origin
-    || document?.local_development?.web?.redirect_uri
-    || document?.local_development?.web?.client_id,
-  );
-  const rendererOrigin = platform === 'web'
-    ? (hosted?.origin ?? (hasOfficialWebSource ? readWebDevelopment(document).site.origin : readLocalWebDevelopment(document, { root: targetDir }).site.origin))
-    : document?.local_development?.electron?.renderer_origin;
-  let parsedOrigin;
-  try {
-    parsedOrigin = new URL(rendererOrigin);
-  } catch {
-    throw new Error('nimi.app.yaml local_development.electron.renderer_origin must be a canonical loopback origin');
-  }
-  if (
-    typeof rendererOrigin !== 'string'
-    || rendererOrigin.trim() !== rendererOrigin
-    || (platform === 'desktop' && (parsedOrigin.protocol !== 'http:' || parsedOrigin.hostname !== '127.0.0.1' || !parsedOrigin.port))
-    || parsedOrigin.username
-    || parsedOrigin.password
-    || parsedOrigin.pathname !== '/'
-    || parsedOrigin.search
-    || parsedOrigin.hash
-    || rendererOrigin !== parsedOrigin.origin
-  ) {
-    throw new Error('nimi.app.yaml local_development.electron.renderer_origin must be a canonical 127.0.0.1 origin');
-  }
-  const version = typeof document?.version === 'string' ? document.version : '';
-  if (!SEMVER_PATTERN.test(version) || version !== document.version) {
-    throw new Error('Existing submitted app version must be an exact semantic version');
-  }
-  let safetyProfile;
-  if (document.capability_contract_refs !== undefined) {
-    canonicalInputList(document.capability_contract_refs, 'nimi.app.yaml capability_contract_refs');
-  }
-  if (document[SAFETY_PROFILE_FIELD] !== undefined) {
-    try {
-      safetyProfile = normalizeSafetyProfile(document[SAFETY_PROFILE_FIELD]);
-    } catch (error) {
-      throw new Error(`nimi.app.yaml ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-    }
-  }
-  const desktop = validateManifestDesktop(document.desktop, 'nimi.app.yaml desktop', source);
-  const publishesStorefront = document.metadata?.storefront?.schema_version === 2 && Boolean(document.metadata.storefront.media);
-  return Object.freeze({ appId, displayName, profile, platform, version, publishesStorefront, publicSlug: hosted?.slug, rendererOrigin: parsedOrigin.origin, capabilityContractRefs: document.capability_contract_refs, requiredStandardizedFeatureRefs: document.required_standardized_feature_refs, storagePolicy: document.storage_policy, safetyProfile, desktop });
+  return { packagePath, packageSource, packageJson };
 }
 
-function assertNoRetiredScaffoldState(targetDir) {
-  if (existsSync(path.join(targetDir, LEGACY_SCAFFOLD_LOCK_PATH))) {
-    throw new Error(`Unsupported legacy scaffold lock: ${LEGACY_SCAFFOLD_LOCK_PATH}`);
+function assertPackageVersion(packageJson) {
+  const version = packageJson.version;
+  if (typeof version !== 'string' || !SEMVER_PATTERN.test(version)) {
+    throw new Error('package.json version must be an exact semantic version');
   }
-  if (
-    existsSync(path.join(targetDir, SCAFFOLD_INTENT_PATH))
-    && !existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH))
-  ) {
-    throw new Error(`Missing initialized scaffold lock: ${SCAFFOLD_LOCK_PATH}`);
-  }
+  return version;
 }
 
-// The SDK/Kit pair comes from the App's resolved combination; the tool
-// dependencies come from the selected tool version. Both are one judgment
-// shared by manifest, lock and workflow checks.
-function expectedNimiDependencies(versions, combination, packageJson) {
-  return Object.freeze([
-    Object.freeze({ name: '@nimiplatform/sdk', section: 'dependencies', version: combination.sdkVersion }),
-    Object.freeze({ name: '@nimiplatform/kit', section: 'dependencies', version: combination.kitVersion }),
+function expectedNimiDependencies(versions, combination, packageJson, { requireKit = false } = {}) {
+  const entries = [
+    Object.freeze({ name: NIMI_SDK_PACKAGE, section: 'dependencies', version: combination.sdkVersion }),
+    Object.freeze({ name: NIMI_APP_SHELL_PACKAGE, section: 'dependencies', version: combination.appShellVersion }),
+  ];
+  if (requireKit || combination.kitVersion !== undefined) {
+    entries.push(Object.freeze({ name: NIMI_KIT_PACKAGE, section: 'dependencies', version: combination.kitVersion ?? versions.kitVersion }));
+  }
+  entries.push(
     Object.freeze({ name: '@nimiplatform/app-tools', section: 'devDependencies', version: appToolsDeclaration(packageJson.devDependencies?.['@nimiplatform/app-tools'], versions.appToolsVersion) }),
     Object.freeze({ name: '@nimiplatform/nimi-coding', section: 'devDependencies', version: versions.nimicodingVersion }),
-  ]);
+  );
+  return Object.freeze(entries);
 }
 
-// Managed (scaffold-locked) projects derive glue, matrix and package fields
-// from `versions`; `managedProjectVersions` has already pinned those to the
-// project's own supported combination, so the default of the effective
-// versions is that combination. Existing submitted Apps resolve theirs directly.
-function selectDependencyCombination(packageJson, versions, managed) {
-  return managed ? defaultDependencyCombination(versions) : resolveDependencyCombination(packageJson, versions);
+function selectDependencyCombination(packageJson, versions, managed, { requireKit = false } = {}) {
+  if (managed) {
+    return defaultMainlineDependencies(versions, { includeKit: requireKit || packageJson?.dependencies?.[NIMI_KIT_PACKAGE] !== undefined });
+  }
+  return resolveDependencyCombination(packageJson, versions, { requireKit });
 }
 
-// Validate the App's explicit SDK/Kit selection before deriving or writing
-// managed glue. A previous Host contract must be upgraded by the App first;
-// selecting a newer tool never silently changes business dependencies.
-function managedProjectVersions(targetDir, versions) {
+function managedProjectVersions(targetDir, versions, { upgradeToMainline = false } = {}) {
   const packagePath = path.join(targetDir, 'package.json');
   if (!existsSync(packagePath)) return versions;
   const pkg = readJsonFile(packagePath, 'package.json');
-  const combination = resolveDependencyCombination(pkg, versions);
+  const manifest = existsSync(path.join(targetDir, 'nimi.app.yaml'))
+    ? parseAppManifestV2(readFileSync(path.join(targetDir, 'nimi.app.yaml'), 'utf8'))
+    : null;
+  const requireKit = Boolean(manifest?.hasNative);
+  const combination = upgradeToMainline
+    ? defaultMainlineDependencies(versions, { includeKit: requireKit || pkg?.dependencies?.[NIMI_KIT_PACKAGE] !== undefined })
+    : resolveDependencyCombination(pkg, versions, { requireKit });
   const appToolsVersion = appToolsDeclaration(pkg.devDependencies?.['@nimiplatform/app-tools'], versions.appToolsVersion);
   return Object.freeze({ ...versions, ...combination, appToolsVersion });
 }
 
-function describeCombination(combination, toolVersions) {
-  const dependencies = { '@nimiplatform/sdk': combination.sdkVersion, '@nimiplatform/kit': combination.kitVersion };
-  const { source } = resolveDependencyCombination({ dependencies }, toolVersions);
-  return { sdk: combination.sdkVersion, kit: combination.kitVersion, source };
+function describeCombination(combination) {
+  return {
+    sdk: combination.sdkVersion,
+    appShell: combination.appShellVersion,
+    ...(combination.kitVersion ? { kit: combination.kitVersion } : {}),
+    source: 'mainline',
+  };
 }
 
 function dependencySection(packageJson, sectionName) {
@@ -299,7 +260,7 @@ function assertPublicNimiDependencySpecs(packageJson) {
   }
 }
 
-function assertPackageManifestCurrent(packageJson, versions, combination, platform = 'desktop') {
+function assertPackageManifestCurrent(packageJson, versions, combination, manifest) {
   if (packageJson.private !== true || Object.hasOwn(packageJson, 'publishConfig')) {
     throw new Error('Nimi App package.json must be private and must not declare npm publishConfig');
   }
@@ -307,7 +268,7 @@ function assertPackageManifestCurrent(packageJson, versions, combination, platfo
     throw new Error(`package.json packageManager must be ${versions.packageManager}`);
   }
   assertPublicNimiDependencySpecs(packageJson);
-  for (const expected of expectedNimiDependencies(versions, combination, packageJson)) {
+  for (const expected of expectedNimiDependencies(versions, combination, packageJson, { requireKit: manifest.hasNative })) {
     const section = dependencySection(packageJson, expected.section);
     if (section?.[expected.name] !== expected.version) {
       throw new Error(`package.json ${expected.section}.${expected.name} must be ${expected.version}`);
@@ -340,16 +301,16 @@ function assertPackageManifestCurrent(packageJson, versions, combination, platfo
       throw new Error(`package.json scripts.${name} must not mutate managed App state during dependency installation`);
     }
   }
-  if (platform === 'desktop' && scripts.pack !== 'nimi-app pack') {
+  if (manifest.hasDesktopCarrier && scripts.pack !== 'nimi-app pack') {
     throw new Error('package.json scripts.pack must use the canonical nimi-app pack owner');
   }
-  if (platform === 'desktop' && scripts.publish !== undefined) {
+  if (manifest.hasDesktopCarrier && scripts.publish !== undefined) {
     throw new Error('package.json scripts.publish is unavailable until publisher GitHub and registry orchestration is implemented');
   }
   return combination;
 }
 
-function normalizePackageManifest(packageJson, descriptor, versions, buildProfileRef, packageSource, combination, toolchainUpdates) {
+function normalizePackageManifest(packageJson, manifest, versions, packageSource, combination, toolchainUpdates) {
   if (!packageJson || typeof packageJson !== 'object' || Array.isArray(packageJson)) {
     throw new Error('package.json must contain an object');
   }
@@ -358,7 +319,7 @@ function normalizePackageManifest(packageJson, descriptor, versions, buildProfil
   delete normalized.publishConfig;
   for (const { section, name, to } of toolchainUpdates) normalized[section][name] = to;
   for (const sectionName of NPM_DEPENDENCY_SECTIONS) dependencySection(normalized, sectionName);
-  for (const expected of expectedNimiDependencies(versions, combination, packageJson)) {
+  for (const expected of expectedNimiDependencies(versions, combination, packageJson, { requireKit: manifest.hasNative })) {
     for (const sectionName of NPM_DEPENDENCY_SECTIONS) {
       const section = dependencySection(normalized, sectionName);
       if (section) delete section[expected.name];
@@ -377,30 +338,27 @@ function normalizePackageManifest(packageJson, descriptor, versions, buildProfil
   if (!normalized.scripts || typeof normalized.scripts !== 'object' || Array.isArray(normalized.scripts)) {
     throw new Error('package.json scripts must be an object');
   }
-  if (descriptor.platform === 'web') {
+  if (!manifest.hasDesktopCarrier) {
     normalized.scripts.dev = 'nimi-app dev --platform web';
     normalized.scripts.sync ||= 'nimi-app sync';
     if (normalized.scripts.pack === 'nimi-app pack') delete normalized.scripts.pack;
-  } else if (buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF) {
+  } else {
+    if (manifest.hasNative && (typeof normalized.scripts['build:electron'] !== 'string' || !normalized.scripts['build:electron'].trim())) {
+      throw new Error('package.json build:electron must build the Desktop-supervised Electron host');
+    }
     normalized.scripts.dev = 'nimi-app dev --shell electron';
     normalized.scripts['dev:shell'] = 'nimi-app dev';
-    normalized.scripts['dev:renderer'] = `vite --host 127.0.0.1 --port ${new URL(descriptor.rendererOrigin).port} --strictPort`;
+    if (manifest.hasNative) normalized.scripts['dev:electron'] = 'nimi-app dev --shell electron';
+    const rendererOrigin = manifest.local_development?.electron?.renderer_origin;
+    if (rendererOrigin && !normalized.scripts['dev:renderer']) {
+      const isHybridNative = manifest.hasNative && (manifest.hasWeb || manifest.hasManagedWeb);
+      normalized.scripts['dev:renderer'] = isHybridNative
+        ? `vite --mode desktop --host 127.0.0.1 --port ${new URL(rendererOrigin).port} --strictPort`
+        : `vite --host 127.0.0.1 --port ${new URL(rendererOrigin).port} --strictPort`;
+    }
     normalized.scripts.sync ||= 'nimi-app sync';
     normalized.scripts.pack = 'nimi-app pack';
     delete normalized.scripts.publish;
-  } else {
-  if (typeof normalized.scripts['build:electron'] !== 'string' || !normalized.scripts['build:electron'].trim()) {
-    throw new Error('package.json build:electron must build the Desktop-supervised Electron host');
-  }
-  normalized.scripts.dev = 'nimi-app dev --shell electron';
-  normalized.scripts['dev:shell'] = 'nimi-app dev';
-  normalized.scripts['dev:electron'] = 'nimi-app dev --shell electron';
-  if (buildProfileRef !== APP_OWNED_ELECTRON_BUILD_PROFILE_REF) {
-    normalized.scripts['dev:renderer'] = `vite --host 127.0.0.1 --port ${new URL(descriptor.rendererOrigin).port} --strictPort`;
-  }
-  normalized.scripts.sync ||= 'nimi-app sync';
-  normalized.scripts.pack = 'nimi-app pack';
-  delete normalized.scripts.publish;
   }
   for (const name of ['doctor', 'update']) {
     if (/^nimi-app\s+(?:doctor|update)$/u.test(String(normalized.scripts[name] || '').trim())) {
@@ -413,9 +371,7 @@ function normalizePackageManifest(packageJson, descriptor, versions, buildProfil
       .replace(/\bpnpm\s+run\s+doctor\s*&&\s*/gu, '')
       .replace(/\bnimi-app\s+doctor\s*&&\s*/gu, '');
   }
-  assertPackageManifestCurrent(normalized, versions, combination, descriptor.platform);
-  // Project formatters may use different whitespace or key order. Only managed
-  // value changes require rewriting this App-owned manifest.
+  assertPackageManifestCurrent(normalized, versions, combination, manifest);
   if (stableInputJson(normalized) === stableInputJson(packageJson)) return packageSource;
   return `${JSON.stringify(normalized, null, 2)}\n`;
 }
@@ -426,94 +382,6 @@ function parseYamlFile(source, filePath) {
   } catch (error) {
     throw new Error(`Invalid ${path.basename(filePath)}: ${error instanceof Error ? error.message : String(error)}`);
   }
-}
-
-function requireObject(value, label) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} must contain an object`);
-  return value;
-}
-
-function assertExactKeys(value, label, required, optional = []) {
-  const object = requireObject(value, label);
-  const allowed = new Set([...required, ...optional]);
-  for (const key of Object.keys(object)) {
-    if (!allowed.has(key)) throw new Error(`${label} contains unsupported field: ${key}`);
-  }
-  for (const key of required) {
-    if (!Object.hasOwn(object, key)) throw new Error(`${label} is missing required field: ${key}`);
-  }
-  return object;
-}
-
-function canonicalInputText(value, label) {
-  if (typeof value !== 'string' || !value || value !== value.trim() || /[\0\r\n]/u.test(value)) {
-    throw new Error(`${label} must be a non-empty canonical string`);
-  }
-  return value;
-}
-
-function packageAuthorName(author) {
-  if (author == null) return null;
-  if (typeof author === 'object' && !Array.isArray(author)) {
-    return canonicalInputText(author.name, 'package.json author.name');
-  }
-  return canonicalInputText(author, 'package.json author');
-}
-
-function canonicalInputList(value, label, allowEmpty = true) {
-  if (!Array.isArray(value) || (!allowEmpty && value.length === 0)) throw new Error(`${label} must be ${allowEmpty ? 'an array' : 'a non-empty array'}`);
-  const entries = value.map((item, index) => canonicalInputText(item, `${label}[${index}]`));
-  if (new Set(entries).size !== entries.length) throw new Error(`${label} must not contain duplicates`);
-  if (label.endsWith('capability_contract_refs')) {
-    for (const entry of entries) {
-      if (!CANONICAL_CAPABILITY_IDS.includes(entry)) throw new Error(`${label} contains unknown CapabilityContract: ${entry}`);
-    }
-  }
-  return entries;
-}
-
-function normalizeSupportInput(value, label) {
-  const support = assertExactKeys(value, label, [
-    'diagnostics_bundle_fields',
-    'redaction_rules',
-    'user_visible_issue_categories',
-    'escalation_path',
-    'kill_switch_visibility',
-    'recovery_instructions',
-  ]);
-  if (support.kill_switch_visibility !== 'visible') throw new Error(`${label}.kill_switch_visibility must be visible`);
-  return {
-    diagnostics_bundle_fields: canonicalInputList(support.diagnostics_bundle_fields, `${label}.diagnostics_bundle_fields`, false),
-    redaction_rules: canonicalInputList(support.redaction_rules, `${label}.redaction_rules`, false),
-    user_visible_issue_categories: canonicalInputList(support.user_visible_issue_categories, `${label}.user_visible_issue_categories`, false),
-    escalation_path: canonicalInputText(support.escalation_path, `${label}.escalation_path`),
-    kill_switch_visibility: 'visible',
-    recovery_instructions: canonicalInputText(support.recovery_instructions, `${label}.recovery_instructions`),
-  };
-}
-
-function normalizeStorageInput(value, label) {
-  const storage = requireObject(value, label);
-  if (storage.kind === 'nimi-mediated-default') {
-    assertExactKeys(storage, label, ['kind']);
-    return { kind: 'nimi-mediated-default' };
-  }
-  if (storage.kind !== 'app-owned-os-storage') throw new Error(`${label}.kind is unsupported`);
-  assertExactKeys(storage, label, ['kind', 'os_storage_disclosure']);
-  if (!Array.isArray(storage.os_storage_disclosure) || storage.os_storage_disclosure.length === 0) {
-    throw new Error(`${label}.os_storage_disclosure must be a non-empty array`);
-  }
-  return {
-    kind: storage.kind,
-    os_storage_disclosure: storage.os_storage_disclosure.map((entry, index) => {
-      const item = assertExactKeys(entry, `${label}.os_storage_disclosure[${index}]`, ['path_pattern', 'purpose', 'expected_size_band']);
-      return {
-        path_pattern: canonicalInputText(item.path_pattern, `${label}.os_storage_disclosure[${index}].path_pattern`),
-        purpose: canonicalInputText(item.purpose, `${label}.os_storage_disclosure[${index}].purpose`),
-        expected_size_band: canonicalInputText(item.expected_size_band, `${label}.os_storage_disclosure[${index}].expected_size_band`),
-      };
-    }),
-  };
 }
 
 function normalizePnpmWorkspace(targetDir) {
@@ -558,10 +426,16 @@ function assertPnpmWorkspaceCurrent(targetDir, sources, production = false) {
   for (const key of Object.keys(overrides || {})) {
     const packageName = synchronizedNimiPackageName(key);
     if (packageName && localPackageArchive(overrides[key])) {
-      if (production) throw new Error('Production release preflight requires registry dependencies. Remove local Nimi tarball overrides only when preparing a public release; use check without --production for local development.');
+      if (production) {
+        throw new Error(
+          'Production release preflight requires published registry dependencies. Remove local Nimi tarball overrides only when preparing a public release; use check without --production for local development.',
+        );
+      }
       if (key !== packageName) throw new Error(`Local Nimi tarball overrides must name the exact package: ${key}`);
       const target = archivePath(targetDir, overrides[key]);
-      if (!existsSync(target) || !lstatSync(target).isFile()) throw installRequiredError(`Local Nimi package archive is missing: ${overrides[key]}`);
+      if (!existsSync(target) || !lstatSync(target).isFile()) {
+        throw installRequiredError(`Local Nimi package archive is missing: ${overrides[key]}`);
+      }
       localPackages.set(packageName, overrides[key]);
     } else if (packageName) {
       throw installRequiredError(`pnpm-workspace.yaml retains a Nimi dependency override: ${key}`);
@@ -613,7 +487,7 @@ function readInstalledPnpmLock(targetDir) {
 
 function selectedLocalPackageRecord(lock, name, selected, targetDir) {
   const matches = Object.entries(lock?.packages || {}).filter(([key, entry]) =>
-    key.startsWith(name + '@') && archivePath(targetDir, entry?.resolution?.tarball) === archivePath(targetDir, selected));
+    key.startsWith(`${name}@`) && archivePath(targetDir, entry?.resolution?.tarball) === archivePath(targetDir, selected));
   if (matches.length !== 1 || typeof matches[0][1]?.version !== 'string'
     || typeof matches[0][1]?.resolution?.integrity !== 'string' || !matches[0][1].resolution.integrity) {
     throw installRequiredError(`Local Nimi package installation is stale or has no complete locked tarball resolution: ${name}`);
@@ -630,26 +504,41 @@ function importerDirectory(targetDir, name) {
   return directory;
 }
 
+function resolveInstalledPackageManifest(targetDir, importerDir, packageName) {
+  const importerPackagePath = path.join(importerDir, 'package.json');
+  let manifestPath = null;
+  try {
+    manifestPath = findPackageJSON(packageName, importerPackagePath);
+  } catch (error) {
+    if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+  }
+  if (!manifestPath) {
+    const direct = path.join(importerDir, 'node_modules', ...packageName.split('/'), 'package.json');
+    if (existsSync(direct)) manifestPath = direct;
+  }
+  if (!manifestPath) return null;
+  const relative = path.relative(targetDir, manifestPath);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return null;
+  }
+  return manifestPath;
+}
+
 function localDependencyConsumers(targetDir, importers, packageJson, name, requiredVersion) {
   const consumers = [];
   for (const [importerName, importer] of Object.entries(importers)) {
-    const sections = NPM_DEPENDENCY_SECTIONS.filter(section => Object.hasOwn(importer?.[section] || {}, name));
+    const sections = NPM_DEPENDENCY_SECTIONS.filter((section) => Object.hasOwn(importer?.[section] || {}, name));
     if (!sections.length) continue;
     const directory = importerDirectory(targetDir, importerName);
     const packagePath = path.join(directory, 'package.json');
     const manifest = importerName === '.' ? packageJson : readJsonFile(packagePath, importerName);
-    const declared = sections.map(section => dependencySection(manifest, section)?.[name]);
+    const declared = sections.map((section) => dependencySection(manifest, section)?.[name]);
     const expected = importerName === '.' && requiredVersion ? requiredVersion : declared[0];
-    if (!expected || declared.some(version => version !== expected)) {
+    if (!expected || declared.some((version) => version !== expected)) {
       throw installRequiredError(`Local Nimi package has no consistent declared version: ${name} in ${importerName}`);
     }
-    let manifestPath;
-    try {
-      manifestPath = findPackageJSON(name, packagePath);
-    } catch (error) {
-      if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-    }
-    if (!manifestPath || path.relative(targetDir, manifestPath).startsWith('..' + path.sep)) {
+    const manifestPath = resolveInstalledPackageManifest(targetDir, directory, name);
+    if (!manifestPath) {
       throw installRequiredError(`Local Nimi package is not installed: ${name} in ${importerName}`);
     }
     consumers.push({ manifestPath, expected });
@@ -658,15 +547,13 @@ function localDependencyConsumers(targetDir, importers, packageJson, name, requi
   return consumers;
 }
 
-function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, combination, toolVersions = versions) {
+function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, combination, toolVersions = versions, { requireKit = false } = {}) {
   const lockPath = path.join(targetDir, 'pnpm-lock.yaml');
   if (!existsSync(lockPath)) {
     throw installRequiredError('pnpm-lock.yaml is missing');
   }
   const lock = parseYamlFile(readFileSync(lockPath, 'utf8'), lockPath);
   const allowedArchive = (name, value, location = []) => {
-    // pnpm rebases importer specifiers to the member directory; resolved
-    // versions and package/snapshot keys stay relative to the workspace root.
     let base = targetDir;
     if (location.length === 5 && location[0] === 'importers'
       && NPM_DEPENDENCY_SECTIONS.includes(location[2]) && location[4] === 'specifier') {
@@ -685,13 +572,21 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
     throw installRequiredError('pnpm-lock.yaml root importer is missing');
   }
   for (const update of planToolchainUpdates(packageJson, importer, versions)) {
-    if (update.lockedAffected) throw installRequiredError(`pnpm-lock.yaml resolves ${update.name}@${update.locked}. Select a patched release (fixed in ${update.fixedVersion})`);
+    if (update.lockedAffected) {
+      throw installRequiredError(`pnpm-lock.yaml resolves ${update.name}@${update.locked}. Select a patched release (fixed in ${update.fixedVersion})`);
+    }
   }
-  const requiredPackages = expectedNimiDependencies(versions, combination, packageJson);
-  const installedLock = localPackages.size > 0 ? readInstalledPnpmLock(targetDir) : null;
+
+  // Unconditional installed node_modules staleness check for ALL @nimiplatform/*
+  // dependencies (both public registry resolutions and local .tgz overrides).
+  const installedLock = readInstalledPnpmLock(targetDir);
+  const requiredPackages = expectedNimiDependencies(versions, combination, packageJson, { requireKit });
   const lockedNimiVersions = new Map();
+
   for (const [name, selected] of localPackages) {
-    if (lock.overrides?.[name] !== selected) throw installRequiredError(`pnpm-lock.yaml local package override does not match pnpm-workspace.yaml: ${name}`);
+    if (lock.overrides?.[name] !== selected) {
+      throw installRequiredError(`pnpm-lock.yaml local package override does not match pnpm-workspace.yaml: ${name}`);
+    }
     if (archivePath(targetDir, installedLock?.overrides?.[name]) !== archivePath(targetDir, selected)) {
       throw installRequiredError(`Local Nimi package installation is stale: ${name}`);
     }
@@ -710,7 +605,7 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
         throw installRequiredError(`Installed Kit does not declare a version for its native binding: ${name}`);
       }
       try {
-        consumers = [{ manifestPath: createRequire(realpathSync(kitManifest)).resolve(name + '/package.json'), expected }];
+        consumers = [{ manifestPath: createRequire(realpathSync(kitManifest)).resolve(`${name}/package.json`), expected }];
       } catch {
         throw installRequiredError(`Local Nimi native package is not installed for Kit: ${name}`);
       }
@@ -723,12 +618,16 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
       if (installed.name !== name || !satisfies(installed.version, expected, { includePrerelease: true })) {
         throw installRequiredError(`Installed local Nimi package must be ${name}@${expected}`);
       }
-      if (installed.version !== locked.version) throw installRequiredError(`Local Nimi package installation is stale: ${name}`);
+      if (installed.version !== locked.version) {
+        throw installRequiredError(`Local Nimi package installation is stale: ${name}`);
+      }
     }
   }
+
   for (const sectionName of NPM_DEPENDENCY_SECTIONS) {
     const packageSection = dependencySection(packageJson, sectionName) || {};
     const lockSection = importer[sectionName] || {};
+    const installedSection = installedLock?.importers?.['.']?.[sectionName] || {};
     for (const [name, specifier] of Object.entries(packageSection)) {
       if ((name === 'vite' || name === 'electron') && sectionName !== 'peerDependencies' && validRange(specifier)) {
         const entry = lockSection[name];
@@ -742,12 +641,26 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
       if (!entry || (!localPackages.has(name) && entry.specifier !== specifier)) {
         throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} specifier does not match package.json`);
       }
-      if (!localPackages.has(name) && requiredPackages.some(dep => dep.name === name)) {
-        const resolved = lockedRegistryVersion(lockSection[name]);
-        if (!satisfies(resolved, specifier)) {
+      if (!localPackages.has(name)) {
+        const resolved = lockedRegistryVersion(entry);
+        if (!resolved || !satisfies(resolved, specifier)) {
           throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} does not resolve the declared range ${specifier}`);
         }
-        if (sectionName === 'dependencies' && resolved) {
+        const installedEntry = installedSection[name];
+        if (!installedEntry || installedEntry.specifier !== entry.specifier || installedEntry.version !== entry.version) {
+          throw installRequiredError(`Installed Nimi package lock is stale: ${sectionName}.${name}`);
+        }
+        const manifestPath = resolveInstalledPackageManifest(targetDir, targetDir, name);
+        if (!manifestPath) {
+          throw installRequiredError(`Nimi package is not installed in node_modules: ${name}`);
+        }
+        const installedPkg = readJsonFile(manifestPath, name);
+        if (installedPkg.name !== name || installedPkg.version !== resolved) {
+          throw installRequiredError(
+            `Installed Nimi package is stale: ${name} (lock=${resolved}, installed=${String(installedPkg.version || 'missing')})`,
+          );
+        }
+        if (sectionName === 'dependencies') {
           lockedNimiVersions.set(name, resolved);
         }
       }
@@ -758,21 +671,43 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
       }
     }
   }
-  const lockedSdk = lockedNimiVersions.get('@nimiplatform/sdk');
-  const lockedKit = lockedNimiVersions.get('@nimiplatform/kit');
-  if (lockedSdk && lockedKit) {
-    assertCompatibleLockedDependencies(lockedSdk, lockedKit, toolVersions);
-  }
+
+  assertCompatibleLockedDependencies(
+    {
+      sdk: lockedNimiVersions.get(NIMI_SDK_PACKAGE),
+      appShell: lockedNimiVersions.get(NIMI_APP_SHELL_PACKAGE),
+      kit: lockedNimiVersions.get(NIMI_KIT_PACKAGE),
+    },
+    toolVersions,
+    { requireKit },
+  );
+
   for (const [importerName, child] of Object.entries(lock.importers)) {
+    const dir = importerDirectory(targetDir, importerName);
     for (const sectionName of NPM_DEPENDENCY_SECTIONS) {
       for (const [name, dependency] of Object.entries(child?.[sectionName] || {})) {
-        if (!localPackages.has(name)) continue;
-        const location = ['importers', importerName, sectionName, name, 'specifier'];
+        if (!name.startsWith('@nimiplatform/')) continue;
         const installed = installedLock?.importers?.[importerName]?.[sectionName]?.[name];
-        if (!allowedArchive(name, dependency?.version) || installed?.version !== dependency.version
-          || !allowedArchive(name, dependency?.specifier, location)
-          || !allowedArchive(name, installed?.specifier, location)) {
-          throw installRequiredError(`Local Nimi package installation is stale: importers.${importerName}.${sectionName}.${name}`);
+        if (localPackages.has(name)) {
+          const location = ['importers', importerName, sectionName, name, 'specifier'];
+          if (!allowedArchive(name, dependency?.version) || installed?.version !== dependency.version
+            || !allowedArchive(name, dependency?.specifier, location)
+            || !allowedArchive(name, installed?.specifier, location)) {
+            throw installRequiredError(`Local Nimi package installation is stale: importers.${importerName}.${sectionName}.${name}`);
+          }
+        } else if (importerName !== '.') {
+          const resolved = lockedRegistryVersion(dependency);
+          if (!installed || installed.version !== dependency?.version || installed.specifier !== dependency?.specifier) {
+            throw installRequiredError(`Installed Nimi package lock is stale: importers.${importerName}.${sectionName}.${name}`);
+          }
+          const manifestPath = resolveInstalledPackageManifest(targetDir, dir, name);
+          if (!manifestPath) {
+            throw installRequiredError(`Nimi package is not installed in node_modules: ${name} in ${importerName}`);
+          }
+          const installedPkg = readJsonFile(manifestPath, name);
+          if (installedPkg.name !== name || (resolved && installedPkg.version !== resolved)) {
+            throw installRequiredError(`Installed Nimi package is stale: ${name} in ${importerName}`);
+          }
         }
       }
     }
@@ -795,21 +730,11 @@ function normalizeStandaloneSourceFiles(targetDir, sources) {
     if (!content.includes('appRoot')) content = content.replace(/^const appRoot\s*=.*\r?\n/gmu, '');
     planned.push({ path: filePath, content, previous });
   }
-  const stylesPath = path.join(targetDir, 'src', 'styles.css');
-  if (hasProjectFile(targetDir, 'src/styles.css', sources)) {
-    const previous = readProjectText(targetDir, 'src/styles.css', sources);
-    const content = previous.replace(
-      /^@source\s+["'][^"']*\/nimi\/kit\/\*\*\/\*\.\{ts,tsx\}["'];?\r?$/gmu,
-      '@source "../node_modules/@nimiplatform/kit/**/*.{js,mjs,ts,tsx}";',
-    );
-    planned.push({ path: stylesPath, content, previous });
-  }
   return planned;
 }
 
 function assertNoStandaloneParentSources(targetDir, sources) {
   for (const relativePath of ['vite.config.ts', 'vite.config.js', 'vite.config.mjs', 'src/styles.css']) {
-    const filePath = path.join(targetDir, ...relativePath.split('/'));
     if (!hasProjectFile(targetDir, relativePath, sources)) continue;
     const source = readProjectText(targetDir, relativePath, sources);
     if (
@@ -824,132 +749,12 @@ function assertNoStandaloneParentSources(targetDir, sources) {
   }
 }
 
-function cargoPackageNameFromNpmPackageName(packageName) {
-  const normalized = String(packageName || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^@/u, '')
-    .replace(/\//gu, '-')
-    .replace(/[^a-z0-9-]+/gu, '-')
-    .replace(/^-+|-+$/gu, '');
-  if (!normalized) throw new Error('package.json name must produce a canonical cargo_package_name');
-  return `${normalized}-shell`;
-}
-
-function nativeBundleIdentifierFromAppId(appId) {
-  return `ai.nimi.apps.${appId}`;
-}
-
-function readProjectLifecycleFiles(targetDir, sources) {
-  const packagePath = path.join(targetDir, 'package.json');
-  if (!existsSync(packagePath)) throw new Error('Required App lifecycle file is missing: package.json');
-  const packageSource = readProjectText(targetDir, 'package.json', sources);
-  return {
-    packagePath,
-    packageSource,
-    packageJson: JSON.parse(packageSource),
-  };
-}
-
-function assertVersionLockstep(files, descriptor) {
-  const version = files.packageJson.version;
-  if (typeof version !== 'string' || !SEMVER_PATTERN.test(version)) {
-    throw new Error('package.json version must be an exact semantic version');
-  }
-  if (descriptor.version != null && descriptor.version !== version) {
-    throw new Error(`nimi.app.yaml version must match package.json version ${version}`);
-  }
-  return version;
-}
-
-function assertCanonicalAuthoringInputs(targetDir, descriptor, files, version, nativeIdentity, sources) {
-  const identityPath = path.join(targetDir, APP_IDENTITY_PATH);
-  const submissionPath = path.join(targetDir, SUBMISSION_PATH);
-  if (!hasProjectFile(targetDir, APP_IDENTITY_PATH, sources)) throw new Error(`Required App lifecycle file is missing: ${APP_IDENTITY_PATH}`);
-  if (!hasProjectFile(targetDir, SUBMISSION_PATH, sources)) throw new Error(`Required App lifecycle file is missing: ${SUBMISSION_PATH}`);
-  const identity = assertExactKeys(parseYamlFile(readProjectText(targetDir, APP_IDENTITY_PATH, sources), identityPath), APP_IDENTITY_PATH, [
-    'app_id', 'display_name', 'version', 'npm_package_name', 'cargo_package_name', 'native_bundle_identifier', 'package_author', 'identity_role',
-  ]);
-  const packageAuthor = packageAuthorName(files.packageJson.author);
-  const expectedIdentity = {
-    app_id: descriptor.appId,
-    display_name: descriptor.displayName,
-    version,
-    npm_package_name: canonicalInputText(files.packageJson.name, 'package.json name'),
-    cargo_package_name: nativeIdentity.cargoPackageName,
-    native_bundle_identifier: nativeIdentity.nativeBundleIdentifier,
-    package_author: packageAuthor,
-    identity_role: 'scaffold-generated-authoring-input',
-  };
-  for (const [key, expected] of Object.entries(expectedIdentity)) {
-    if (identity[key] !== expected) throw new Error(`${APP_IDENTITY_PATH} ${key} must match its canonical owner`);
-  }
-
-  const submission = assertExactKeys(parseYamlFile(readProjectText(targetDir, SUBMISSION_PATH, sources), submissionPath), SUBMISSION_PATH, [
-    'app_id',
-    'display_name',
-    'version',
-    'profile',
-    'npm_package_name',
-    'cargo_package_name',
-    'native_bundle_identifier',
-    'package_author',
-    'submission_role',
-    'capability_contract_refs',
-    'required_standardized_feature_refs',
-    'storage_policy',
-    'support_manifest',
-    'review_inputs',
-    'admission_truth',
-  ], ['ai_profile_recommendation_ref', SAFETY_PROFILE_FIELD, 'platform']);
-  const expectedSubmissionIdentity = {
-    app_id: descriptor.appId,
-    display_name: descriptor.displayName,
-    version,
-    profile: descriptor.profile,
-    ...(descriptor.platform === 'web' ? { platform: 'web' } : {}),
-    npm_package_name: expectedIdentity.npm_package_name,
-    cargo_package_name: expectedIdentity.cargo_package_name,
-    native_bundle_identifier: expectedIdentity.native_bundle_identifier,
-    package_author: packageAuthor,
-    submission_role: 'developer-submitted-input',
-    admission_truth: 'platform-owned-after-review',
-  };
-  for (const [key, expected] of Object.entries(expectedSubmissionIdentity)) {
-    if (submission[key] !== expected) throw new Error(`${SUBMISSION_PATH} ${key} must match its canonical owner`);
-  }
-  canonicalInputList(submission.capability_contract_refs, `${SUBMISSION_PATH} capability_contract_refs`);
-  canonicalInputList(submission.required_standardized_feature_refs, `${SUBMISSION_PATH} required_standardized_feature_refs`);
-  if (submission.ai_profile_recommendation_ref !== undefined) {
-    canonicalInputText(submission.ai_profile_recommendation_ref, `${SUBMISSION_PATH} ai_profile_recommendation_ref`);
-  }
-  normalizeStorageInput(submission.storage_policy, `${SUBMISSION_PATH} storage_policy`);
-  normalizeSupportInput(submission.support_manifest, `${SUBMISSION_PATH} support_manifest`);
-  // nimi.app.yaml is the only declaration author; the submission copy must be
-  // the tool projection of it, never an independently edited second source.
-  if (JSON.stringify(submission[SAFETY_PROFILE_FIELD]) !== JSON.stringify(descriptor.safetyProfile)) {
-    throw new Error(`${SUBMISSION_PATH} ${SAFETY_PROFILE_FIELD} must match the nimi.app.yaml declaration; run nimi-app sync to project it`);
-  }
-  const reviewInputs = assertExactKeys(submission.review_inputs, `${SUBMISSION_PATH} review_inputs`, ['manifest', 'build_profile', 'scaffold_boundary']);
-  const expectedReviewInputs = {
-    manifest: 'nimi.app.yaml',
-    build_profile: BUILD_PROFILE_PATH,
-    scaffold_boundary: '.nimi/contracts/scaffold-boundary.yaml',
-  };
-  for (const [key, expected] of Object.entries(expectedReviewInputs)) {
-    if (reviewInputs[key] !== expected) throw new Error(`${SUBMISSION_PATH} review_inputs.${key} must be ${expected}`);
-  }
-  return { identity, submission };
-}
-
 function isScopedComponentReleaseWorkflow(source, targetDir) {
-  // A separate, non-latest component tag with matching bounded asset names is
-  // not the App release. Unclassified releases still require owner review.
   if (/candidate-uploads|\/api\/platform\/apps\/candidates|\.nimiapp\b|\bnimi-app\s+(?:build|pack)\b|\belectron-builder\b|\btauri\s+build\b/iu.test(source)
     || /\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu.test(source)) return false;
   const packageJson = JSON.parse(readFileSync(path.join(targetDir, 'package.json'), 'utf8'));
   const inspectedScripts = new Set();
-  const invokesAppBuild = command => {
+  const invokesAppBuild = (command) => {
     if (/\bnimi-app\s+(?:build|pack)\b|\belectron-builder\b|\btauri\s+build\b/u.test(command)) return true;
     for (const match of command.matchAll(/\b(?:npm|pnpm)\s+(?:run\s+)?([\w:-]+)/gu)) {
       if (inspectedScripts.has(match[1])) continue;
@@ -962,18 +767,18 @@ function isScopedComponentReleaseWorkflow(source, targetDir) {
   if (invokesAppBuild(source)) return false;
   let workflow;
   try { workflow = parseYaml(source); } catch { return false; }
-  const releaseSteps = Object.values(workflow?.jobs ?? {}).flatMap(job => job?.steps ?? [])
-    .filter(step => /(?:softprops\/action-gh-release|ncipollo\/release-action|actions\/create-release)/iu.test(String(step?.uses ?? '')));
+  const releaseSteps = Object.values(workflow?.jobs ?? {}).flatMap((job) => job?.steps ?? [])
+    .filter((step) => /(?:softprops\/action-gh-release|ncipollo\/release-action|actions\/create-release)/iu.test(String(step?.uses ?? '')));
   if (releaseSteps.length === 0) return false;
-  return releaseSteps.every(step => {
+  return releaseSteps.every((step) => {
     if (!/^softprops\/action-gh-release@/u.test(String(step.uses)) || step.with?.make_latest !== false) return false;
     const tag = String(step.with?.tag_name ?? '');
     const prefix = /^([a-zA-Z0-9][a-zA-Z0-9._-]*)-v?(?=\$\{\{|\d)/u.exec(tag)?.[1];
     if (!prefix || /^(?:v|web-v|storefront-v)(?=\d|\$\{\{)/u.test(tag) || ['v', 'web', 'storefront'].includes(prefix)
       || prefix === packageJson.name || prefix === packageJson.name?.replace(/^@[^/]+\//u, '')) return false;
     const files = typeof step.with?.files === 'string' ? step.with.files.trim().split(/\r?\n/u) : [];
-    const archives = files.filter(file => file !== 'checksums.sha256');
-    return archives.length > 0 && archives.every(file => (
+    const archives = files.filter((file) => file !== 'checksums.sha256');
+    return archives.length > 0 && archives.every((file) => (
       (file.startsWith(`${prefix}-`) || file.startsWith(`${prefix}.`))
       && !/[\\/]/u.test(file) && !file.includes('..')
       && /\.(?:zip|tar\.gz|exe|dll|node|\*)$/u.test(file)
@@ -981,9 +786,11 @@ function isScopedComponentReleaseWorkflow(source, targetDir) {
   });
 }
 
-function assertManagedWorkflowCurrent(targetDir, sources, descriptor) {
+function assertManagedWorkflowCurrent(targetDir, sources, manifest) {
   const workflowPath = path.join(targetDir, MANAGED_WORKFLOW_PATH);
-  if (!hasProjectFile(targetDir, MANAGED_WORKFLOW_PATH, sources)) throw new Error(`Required App lifecycle file is missing: ${MANAGED_WORKFLOW_PATH}`);
+  if (!hasProjectFile(targetDir, MANAGED_WORKFLOW_PATH, sources)) {
+    throw new Error(`Required App lifecycle file is missing: ${MANAGED_WORKFLOW_PATH}`);
+  }
   if (!matchesProjectContent(managedAppReleaseWorkflowSource(), readProjectText(targetDir, MANAGED_WORKFLOW_PATH, sources))) {
     throw new Error(`${MANAGED_WORKFLOW_PATH} must match the app-tools managed workflow`);
   }
@@ -991,8 +798,8 @@ function assertManagedWorkflowCurrent(targetDir, sources, descriptor) {
   for (const name of existsSync(workflowDir) ? readdirSync(workflowDir).sort() : []) {
     const candidatePath = path.join(workflowDir, name);
     if (candidatePath === workflowPath || !/\.ya?ml$/iu.test(name)) continue;
-    if (descriptor.publicSlug && name === path.basename(HOSTED_WEB_WORKFLOW_PATH)) continue;
-    if (descriptor.publishesStorefront && name === path.basename(STOREFRONT_WORKFLOW_PATH)) continue;
+    if (manifest.public_slug && name === path.basename(HOSTED_WEB_WORKFLOW_PATH)) continue;
+    if (manifest.publishesStorefront && name === path.basename(STOREFRONT_WORKFLOW_PATH)) continue;
     const source = readFileSync(candidatePath, 'utf8');
     if (!isScopedComponentReleaseWorkflow(source, targetDir) && (
       /\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu.test(source)
@@ -1007,108 +814,35 @@ function assertManagedWorkflowCurrent(targetDir, sources, descriptor) {
   }
 }
 
-function canonicalOwnerCommand(value, field) {
-  if (typeof value !== 'string' || !value.trim() || value !== value.trim() || /[\r\n\0]/u.test(value)) {
-    throw new Error(`${field} must be a non-empty single-line command`);
-  }
-  if (/\bnimi-app\s+(?:test|build)\b/u.test(value)) {
-    throw new Error(`${field} must not recursively invoke nimi-app test or build`);
-  }
-  return value;
-}
-
-function canonicalProjectPath(value, field) {
-  if (typeof value !== 'string' || !value || value !== value.trim() || value.includes('\\')) {
-    throw new Error(`${field} must be a canonical relative path`);
-  }
-  const parts = value.split('/');
-  if (value.startsWith('/') || parts.some((part) => !part || part === '.' || part === '..')) {
-    throw new Error(`${field} must be a canonical relative path`);
-  }
-  return value;
-}
-
-function readBuildProfile(targetDir, sources) {
-  const filePath = path.join(targetDir, BUILD_PROFILE_PATH);
-  if (!hasProjectFile(targetDir, BUILD_PROFILE_PATH, sources)) throw new Error(`Required App lifecycle file is missing: ${BUILD_PROFILE_PATH}`);
-  const profile = parseYamlFile(readProjectText(targetDir, BUILD_PROFILE_PATH, sources), filePath);
-  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
-    throw new Error(`${BUILD_PROFILE_PATH} must contain an object`);
-  }
-  if (profile.profile_role !== 'developer-workflow-input') {
-    throw new Error(`${BUILD_PROFILE_PATH} profile_role must be developer-workflow-input`);
-  }
-  const buildProfileRef = typeof profile.build_profile_ref === 'string'
-    ? profile.build_profile_ref
-    : '';
-  assertDesktopHostSupport(buildProfileRef);
-  if (!SUPPORTED_BUILD_PROFILE_REFS.has(buildProfileRef)) {
-    throw new Error(`${BUILD_PROFILE_PATH} build_profile_ref is unsupported: ${String(profile.build_profile_ref)}`);
-  }
-  const targets = profile.targets === undefined ? {} : profile.targets;
-  if (!targets || typeof targets !== 'object' || Array.isArray(targets)) {
-    throw new Error(`${BUILD_PROFILE_PATH} targets must be an object`);
-  }
-  if (Object.keys(targets).length === 0) {
-    throw new Error(`${BUILD_PROFILE_PATH} must declare at least one target`);
-  }
-  if (buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF) {
-    const keys = Object.keys(targets);
-    if (keys.length !== 1 || keys[0] !== 'desktop-universal') {
-      throw new Error(`${BUILD_PROFILE_PATH} managed-web-pnpm-vite must declare only the desktop-universal target`);
-    }
-  }
-  for (const [targetId, target] of Object.entries(targets)) {
-    const expected = buildProfileRef === 'web-pnpm'
-      ? (targetId === 'web' ? {} : null)
-      : buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF
-        ? (targetId === 'desktop-universal' ? CURRENT_APP_TARGETS['desktop-universal'] : null)
-        : (targetId === 'desktop-universal' ? null : CURRENT_APP_TARGETS[targetId]);
-    if (!expected || !target || typeof target !== 'object' || Array.isArray(target)) {
-      throw new Error(`${BUILD_PROFILE_PATH} declares unsupported target: ${targetId}`);
-    }
-    if (buildProfileRef !== 'web-pnpm' && (target.os !== expected.os || target.arch !== expected.arch)) {
-      throw new Error(`${BUILD_PROFILE_PATH} target identity mismatch: ${targetId}`);
-    }
-    if (buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF && target.runtime_entry !== 'payload/index.html') {
-      throw new Error(`${BUILD_PROFILE_PATH} desktop-universal runtime_entry must be payload/index.html`);
-    }
-  }
-  return {
-    buildProfileRef,
-    testCommand: canonicalOwnerCommand(profile.test_command, `${BUILD_PROFILE_PATH} test_command`),
-    buildCommand: canonicalOwnerCommand(profile.build_command, `${BUILD_PROFILE_PATH} build_command`),
-    targets,
-  };
-}
-
 function currentTargetId() {
   if (process.platform === 'win32' && process.arch === 'x64') return 'windows-x86_64';
   if (process.platform === 'darwin' && process.arch === 'arm64') return 'macos-aarch64';
   throw new Error(`Unsupported App build host: ${process.platform}-${process.arch}`);
 }
 
-function selectBuildOwner(profile, requestedTarget) {
+function selectBuildOwner(manifest, packageJson, requestedTarget) {
+  const targets = resolveBuildTargetsFromManifest(manifest, packageJson);
+  const targetKeys = Object.keys(targets);
+  if (targetKeys.length === 0) {
+    throw new Error('nimi.app.yaml declares no buildable target carriers');
+  }
   const target = String(requestedTarget || '').trim() || (
-    profile.buildProfileRef === 'web-pnpm'
-      ? 'web'
-      : profile.buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF
-        ? 'desktop-universal'
-        : currentTargetId()
+    manifest.hasManagedWeb
+      ? 'desktop-universal'
+      : manifest.hasNative
+        ? currentTargetId()
+        : 'web'
   );
-  const targetProfile = profile.targets[target];
-  if (Object.keys(profile.targets).length > 0 && (!targetProfile || typeof targetProfile !== 'object' || Array.isArray(targetProfile))) {
+  const targetConfig = targets[target];
+  if (!targetConfig) {
     throw new Error(`Unsupported App build target: ${target}`);
   }
-  const command = targetProfile?.build_command === undefined
-    ? profile.buildCommand
-    : canonicalOwnerCommand(targetProfile.build_command, `${BUILD_PROFILE_PATH} targets.${target}.build_command`);
-  const payloadPath = canonicalProjectPath(targetProfile?.payload_path, `${BUILD_PROFILE_PATH} targets.${target}.payload_path`);
-  const runtimeEntry = canonicalProjectPath(targetProfile?.runtime_entry, `${BUILD_PROFILE_PATH} targets.${target}.runtime_entry`);
-  if (!runtimeEntry.startsWith('payload/')) {
-    throw new Error(`${BUILD_PROFILE_PATH} targets.${target}.runtime_entry must resolve inside the packaged payload`);
-  }
-  return { target, command, payloadPath, runtimeEntry };
+  return {
+    target,
+    command: targetConfig.build_command,
+    payloadPath: targetConfig.payload_path,
+    runtimeEntry: targetConfig.runtime_entry,
+  };
 }
 
 function assertBuiltRuntimeEntry(targetDir, selected) {
@@ -1129,10 +863,7 @@ function assertBuiltRuntimeEntry(targetDir, selected) {
     throw new Error(`Build payload is not a direct file or directory: ${selected.payloadPath}`);
   }
   const payloadPrefix = `${payloadPath}${path.sep}`;
-  if (
-    !existsSync(runtimeTarget)
-    || (!payloadStat.isFile() && !runtimeTarget.startsWith(payloadPrefix))
-  ) {
+  if (!existsSync(runtimeTarget) || (!payloadStat.isFile() && !runtimeTarget.startsWith(payloadPrefix))) {
     throw new Error(`Build Runtime entry is missing or noncanonical: ${selected.runtimeEntry}`);
   }
   const runtimeTargetStat = lstatSync(runtimeTarget);
@@ -1153,139 +884,51 @@ async function runOwnerCommand(targetDir, kind, command, options, runners) {
 
 function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
   const sources = options.sources;
-  const descriptor = readSubmittedManifest(targetDir, sources);
-  const buildProfile = readBuildProfile(targetDir, sources);
-  if ((descriptor.platform === 'web') !== (buildProfile.buildProfileRef === 'web-pnpm')) throw new Error('Manifest platform and build owner disagree.');
-  if (buildProfile.buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF && descriptor.storagePolicy?.kind !== 'nimi-mediated-default') {
-    throw new Error('managed-web Apps must declare storage_policy.kind: nimi-mediated-default (use --carrier native for app-owned-os-storage).');
-  }
-  const files = readProjectLifecycleFiles(targetDir, sources);
-  const combination = selectDependencyCombination(files.packageJson, versions, options.managed === true);
-  assertPackageManifestCurrent(files.packageJson, versions, combination, descriptor.platform);
-  const version = assertVersionLockstep(files, descriptor);
-  const nativeIdentity = {
-    cargoPackageName: cargoPackageNameFromNpmPackageName(files.packageJson.name),
-    nativeBundleIdentifier: nativeBundleIdentifierFromAppId(descriptor.appId),
-  };
+  const manifest = readProjectManifest(targetDir, sources);
+  const files = readProjectPackage(targetDir, sources);
+  const combination = selectDependencyCombination(files.packageJson, versions, options.managed === true, { requireKit: manifest.hasNative });
+  assertPackageManifestCurrent(files.packageJson, versions, combination, manifest);
+  const version = assertPackageVersion(files.packageJson);
   assertNoStandaloneParentSources(targetDir, sources);
-  const authoring = assertCanonicalAuthoringInputs(targetDir, descriptor, files, version, nativeIdentity, sources);
-  if (descriptor.publishesStorefront && (!hasProjectFile(targetDir, STOREFRONT_WORKFLOW_PATH, sources) ||
-    readProjectText(targetDir, STOREFRONT_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== storefrontWorkflowSource())) {
+  const targets = resolveBuildTargetsFromManifest(manifest, files.packageJson);
+  if (manifest.publishesStorefront && (!hasProjectFile(targetDir, STOREFRONT_WORKFLOW_PATH, sources)
+    || readProjectText(targetDir, STOREFRONT_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== storefrontWorkflowSource())) {
     throw new Error('Use nimi-app sync to install the reviewed storefront workflow.');
   }
-  if (descriptor.publicSlug && (!hasProjectFile(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources) || readProjectText(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== hostedWorkflowSource())) {
+  if (manifest.public_slug && (!hasProjectFile(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources)
+    || readProjectText(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== hostedWorkflowSource())) {
     throw new Error('The hosted Web workflow must match App Tools. Use nimi-app sync to install its reviewed template.');
   }
-  if (descriptor.platform !== 'web') assertManagedWorkflowCurrent(targetDir, sources, descriptor);
+  if (manifest.hasDesktopCarrier) assertManagedWorkflowCurrent(targetDir, sources, manifest);
   const localPackages = assertPnpmWorkspaceCurrent(targetDir, sources, options.production === true);
-  if (options.requireInstalledLock === true) {
-    assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination, options.toolVersions ?? versions);
+  if (options.production === true) {
+    assertPublishedNimiDependencies(targetDir);
   }
-  return { descriptor, files, version, buildProfile, authoring, combination };
+  if (options.requireInstalledLock === true) {
+    assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination, options.toolVersions ?? versions, { requireKit: manifest.hasNative });
+  }
+  return { manifest, files, version, targets, combination };
 }
 
 function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed = false) {
-  const descriptor = readSubmittedManifest(targetDir, sources);
-  const buildProfile = readBuildProfile(targetDir, sources);
-  if ((descriptor.platform === 'web') !== (buildProfile.buildProfileRef === 'web-pnpm')) throw new Error('Manifest platform and build owner disagree.');
-  if (buildProfile.buildProfileRef === MANAGED_WEB_BUILD_PROFILE_REF && descriptor.storagePolicy?.kind !== 'nimi-mediated-default') {
-    throw new Error('managed-web Apps must declare storage_policy.kind: nimi-mediated-default (use --carrier native for app-owned-os-storage).');
-  }
-  const files = readProjectLifecycleFiles(targetDir, sources);
-  const version = files.packageJson.version;
-  if (typeof version !== 'string' || !SEMVER_PATTERN.test(version)) {
-    throw new Error('package.json version must be an exact semantic version before sync');
-  }
-  const combination = selectDependencyCombination(files.packageJson, versions, managed);
+  const manifest = readProjectManifest(targetDir, sources);
+  const files = readProjectPackage(targetDir, sources);
+  assertPackageVersion(files.packageJson);
+  const combination = selectDependencyCombination(files.packageJson, versions, managed, { requireKit: manifest.hasNative });
   const lockPath = path.join(targetDir, 'pnpm-lock.yaml');
   const importer = existsSync(lockPath) ? parseYamlFile(readFileSync(lockPath, 'utf8'), lockPath)?.importers?.['.'] : null;
   const toolchainUpdates = planToolchainUpdates(files.packageJson, importer, versions);
-  const identity = {
-    appId: descriptor.appId,
-    appTitle: descriptor.displayName,
-    version,
-    profile: descriptor.profile,
-    ...(descriptor.platform === 'web' ? { platform: 'web' } : {}),
-    packageName: files.packageJson.name,
-    cargoPackageName: cargoPackageNameFromNpmPackageName(files.packageJson.name),
-    nativeBundleIdentifier: nativeBundleIdentifierFromAppId(descriptor.appId),
-    author: packageAuthorName(files.packageJson.author) ?? '',
-  };
+
   const planned = [
-    { path: files.packagePath, content: normalizePackageManifest(files.packageJson, descriptor, versions, buildProfile.buildProfileRef, files.packageSource, combination, toolchainUpdates), previous: files.packageSource },
+    {
+      path: files.packagePath,
+      content: normalizePackageManifest(files.packageJson, manifest, versions, files.packageSource, combination, toolchainUpdates),
+      previous: files.packageSource,
+    },
+    ...normalizeStandaloneSourceFiles(targetDir, sources),
   ];
-  planned.push(...normalizeStandaloneSourceFiles(targetDir, sources));
-  const identityPath = path.join(targetDir, APP_IDENTITY_PATH);
-  planned.push({
-    path: identityPath,
-    content: renderAppIdentityInput(identity),
-    previous: existsSync(identityPath) ? readFileSync(identityPath, 'utf8') : '',
-  });
-  const submissionPath = path.join(targetDir, SUBMISSION_PATH);
-  const currentSubmissionSource = hasProjectFile(targetDir, SUBMISSION_PATH, sources) ? readProjectText(targetDir, SUBMISSION_PATH, sources) : '';
-  const currentSubmission = currentSubmissionSource ? parseYamlFile(currentSubmissionSource, submissionPath) : null;
-  let supportManifest;
-  if (currentSubmission) {
-    assertExactKeys(currentSubmission, SUBMISSION_PATH, [
-      'app_id',
-      'display_name',
-      'version',
-      'profile',
-      'npm_package_name',
-      'cargo_package_name',
-      'native_bundle_identifier',
-      'package_author',
-      'submission_role',
-      'capability_contract_refs',
-      'required_standardized_feature_refs',
-      'storage_policy',
-      'support_manifest',
-      'review_inputs',
-      'admission_truth',
-    ], ['ai_profile_recommendation_ref', SAFETY_PROFILE_FIELD, 'platform']);
-    canonicalInputList(currentSubmission.capability_contract_refs, `${SUBMISSION_PATH} capability_contract_refs`);
-    canonicalInputList(currentSubmission.required_standardized_feature_refs, `${SUBMISSION_PATH} required_standardized_feature_refs`);
-    normalizeStorageInput(currentSubmission.storage_policy, `${SUBMISSION_PATH} storage_policy`);
-    supportManifest = normalizeSupportInput(currentSubmission.support_manifest, `${SUBMISSION_PATH} support_manifest`);
-  }
-  const submissionContent = renderAppSubmissionInput(identity, {
-    capabilityContractRefs: descriptor.capabilityContractRefs ?? currentSubmission?.capability_contract_refs ?? [],
-    requiredStandardizedFeatureRefs: descriptor.requiredStandardizedFeatureRefs ?? currentSubmission?.required_standardized_feature_refs ?? [],
-    aiProfileRecommendationRef: currentSubmission?.ai_profile_recommendation_ref,
-    storagePolicy: descriptor.storagePolicy ?? currentSubmission?.storage_policy ?? { kind: 'nimi-mediated-default' },
-    safetyProfile: descriptor.safetyProfile,
-    supportManifest,
-  });
-  planned.push({ path: submissionPath, content: submissionContent, previous: currentSubmissionSource });
-  const buildProfilePath = path.join(targetDir, BUILD_PROFILE_PATH);
-  const currentBuildProfile = hasProjectFile(targetDir, BUILD_PROFILE_PATH, sources) ? readProjectText(targetDir, BUILD_PROFILE_PATH, sources) : '';
-  const buildProfileInput = currentBuildProfile
-    ? parseYamlFile(currentBuildProfile, buildProfilePath)
-    : {};
-  const scripts = files.packageJson.scripts || {};
-  const testCommand = buildProfileInput.test_command
-    || (typeof scripts['test:app'] === 'string' ? 'pnpm run test:app' : null)
-    || (typeof scripts.test === 'string' && !/\bnimi-app\s+test\b/u.test(scripts.test) ? 'pnpm run test' : null);
-  const buildCommand = buildProfileInput.build_command
-    || (typeof scripts['build:shell'] === 'string' ? 'pnpm run build:shell' : null)
-    || (typeof scripts.build === 'string' && !/\bnimi-app\s+build\b/u.test(scripts.build) ? 'pnpm run build' : null);
-  if (!testCommand || !buildCommand) {
-    throw new Error('Existing submitted App requires declared test and build owner commands');
-  }
-  const normalizedBuildProfile = currentBuildProfile
-    ? stringifyYaml({
-      ...buildProfileInput,
-      test_command: testCommand,
-      build_command: buildCommand,
-      profile_role: 'developer-workflow-input',
-    }, { lineWidth: 0 })
-    : renderAppBuildProfile({ testCommand, buildCommand });
-  planned.push({
-    path: buildProfilePath,
-    content: normalizedBuildProfile,
-    previous: currentBuildProfile,
-  });
-  if (descriptor.platform !== 'web') {
+
+  if (manifest.hasDesktopCarrier) {
     const workflowPath = path.join(targetDir, MANAGED_WORKFLOW_PATH);
     planned.push({
       path: workflowPath,
@@ -1293,11 +936,18 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed
       previous: existsSync(workflowPath) ? readFileSync(workflowPath, 'utf8') : '',
     });
   }
-  if (descriptor.publicSlug) planned.push(planHostedWorkflow(targetDir));
-  if (descriptor.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
+  if (manifest.public_slug) planned.push(planHostedWorkflow(targetDir));
+  if (manifest.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
   const workspace = normalizePnpmWorkspace(targetDir);
   if (workspace) planned.push(workspace);
-  return { descriptor, planned: planned.map((file) => plannedFile(targetDir, path.relative(targetDir, file.path), file.content)), buildProfileRef: buildProfile.buildProfileRef, combination, toolchainUpdates, packageJson: files.packageJson };
+
+  return {
+    manifest,
+    planned: planned.map((file) => plannedFile(targetDir, path.relative(targetDir, file.path), file.content)),
+    combination,
+    toolchainUpdates,
+    packageJson: files.packageJson,
+  };
 }
 
 function runNimicodingSync(targetDir, mode, runners) {
@@ -1322,23 +972,27 @@ function planSources(targetDir, planned) {
 function validateProjectPlan(targetDir, versions, planned, managed) {
   const sources = planSources(targetDir, planned);
   const current = assertProjectLifecycleCurrent(targetDir, versions, { sources, managed });
-  for (const target of Object.keys(current.buildProfile.targets)) selectBuildOwner(current.buildProfile, target);
-  validateAppProjectInputs(targetDir, parseYaml(readProjectText(targetDir, 'nimi.app.yaml', sources)), current.files.packageJson, managed, sources);
+  for (const target of Object.keys(current.targets)) selectBuildOwner(current.manifest, current.files.packageJson, target);
+  validateAppProjectInputs(targetDir, readProjectText(targetDir, 'nimi.app.yaml', sources), current.files.packageJson, managed, sources);
   return current;
 }
 
 export function validateAppInitialization(targetDir, versions) {
+  assertNoRetiredScaffoldState(targetDir);
   const effective = managedProjectVersions(targetDir, versions);
-  const descriptor = readSubmittedManifest(targetDir);
-  const planned = descriptor.publicSlug ? [planHostedWorkflow(targetDir)] : [];
-  if (descriptor.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
+  const manifest = readProjectManifest(targetDir);
+  const planned = [];
+  if (manifest.hasDesktopCarrier) {
+    planned.push(plannedFile(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource()));
+  }
+  if (manifest.public_slug) planned.push(planHostedWorkflow(targetDir));
+  if (manifest.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
   const current = assertProjectLifecycleCurrent(targetDir, effective, { managed: true, sources: planSources(targetDir, planned) });
-  for (const target of Object.keys(current.buildProfile.targets)) selectBuildOwner(current.buildProfile, target);
+  for (const target of Object.keys(current.targets)) selectBuildOwner(current.manifest, current.files.packageJson, target);
   return planned;
 }
 
 function ownershipHandoverMessage(handover) {
-  if (handover.path.startsWith('src-tauri/')) return `${handover.path} leaves scaffold management (${handover.file}).`;
   if (handover.file === 'missing') {
     return `${handover.path} now belongs to the App and is missing; add the App's own ${handover.path} before packaging.`;
   }
@@ -1353,30 +1007,50 @@ function emitOwnershipHandovers(handovers, options) {
   for (const handover of handovers) process.stdout.write(`[nimi-app] ${ownershipHandoverMessage(handover)}\n`);
 }
 
-function executeProjectPlan(targetDir, options, versions, runners, plan, scaffold, toolVersions = versions) {
-  if (scaffold) validateManagedAppFiles(targetDir, scaffold.snapshot, planSources(targetDir, plan.planned));
-  validateProjectPlan(targetDir, versions, plan.planned, Boolean(scaffold));
+function stableInputJson(value) {
+  if (Array.isArray(value)) return JSON.stringify(value.map((item) => JSON.parse(stableInputJson(item))));
+  if (value && typeof value === 'object') {
+    return JSON.stringify(Object.fromEntries(Object.keys(value).sort().map((key) => [key, JSON.parse(stableInputJson(value[key]))])));
+  }
+  return JSON.stringify(value);
+}
+
+function executeProjectPlan(targetDir, options, versions, runners, plan, scaffold) {
+  const uniquePlanned = [...new Map(plan.planned.map((entry) => [entry.path, entry])).values()];
+  if (scaffold) validateManagedAppFiles(targetDir, scaffold.snapshot, planSources(targetDir, uniquePlanned));
+  validateProjectPlan(targetDir, versions, uniquePlanned, Boolean(scaffold));
   const handovers = scaffold?.handovers ?? [];
-  const dependencyChanges = expectedNimiDependencies(versions, plan.combination, plan.packageJson).flatMap(({ name, section, version }) => {
-    const declared = plan.packageJson[section]?.[name] ?? null;
-    const from = declared === version ? scaffold?.previousDependencies?.[name] ?? declared : declared;
-    return from === version ? [] : [{ name, from, to: version, kind: section === 'devDependencies' ? 'tool' : 'sdk-kit' }];
-  });
-  const manual = plan.toolchainUpdates.filter(update => update.manual);
+  const dependencyChanges = expectedNimiDependencies(versions, plan.combination, plan.packageJson, { requireKit: plan.manifest.hasNative })
+    .flatMap(({ name, section, version }) => {
+      const declared = plan.packageJson[section]?.[name] ?? null;
+      const from = declared === version ? scaffold?.previousDependencies?.[name] ?? declared : declared;
+      return from === version ? [] : [{ name, from, to: version, kind: section === 'devDependencies' ? 'tool' : 'mainline' }];
+    });
+  const manual = plan.toolchainUpdates.filter((update) => update.manual);
   const preview = {
-    dependencyChanges, toolchainUpdates: plan.toolchainUpdates, readyToApply: manual.length === 0,
-    ok: true, command: options.adopt ? 'init' : 'sync', dir: targetDir,
-    managed: Boolean(scaffold), appId: plan.descriptor.appId,
-    dryRun: options.dryRun === true, skillPath: LIFECYCLE_SKILL_PATH,
-    changes: describeChanges(targetDir, plan.planned), ownerSteps: lifecycleOwnerSteps(versions),
-    nextSteps: [...plan.toolchainUpdates.filter(dep => dep.lockedAffected && dep.from === dep.to && !dep.manual)
-      .map(dep => `pnpm update ${dep.name}`), 'pnpm install', 'nimi-app sync', 'nimi-app check'],
-    dependencyCombination: describeCombination(plan.combination, toolVersions),
-    ...(scaffold ? { retainedHostFiles: scaffold.snapshot.retainedHostFiles ?? [] } : {}),
+    dependencyChanges,
+    toolchainUpdates: plan.toolchainUpdates,
+    readyToApply: manual.length === 0,
+    ok: true,
+    command: options.adopt ? 'init' : 'sync',
+    dir: targetDir,
+    managed: Boolean(scaffold),
+    appId: plan.manifest.app_id,
+    carriers: [...plan.manifest.carriers],
+    dryRun: options.dryRun === true,
+    skillPath: LIFECYCLE_SKILL_PATH,
+    changes: describeChanges(targetDir, uniquePlanned),
+    ownerSteps: lifecycleOwnerSteps(versions),
+    nextSteps: [
+      ...plan.toolchainUpdates.filter((dep) => dep.lockedAffected && dep.from === dep.to && !dep.manual).map((dep) => `pnpm update ${dep.name}`),
+      'pnpm install',
+      'nimi-app sync',
+      'nimi-app check',
+    ],
+    dependencyCombination: describeCombination(plan.combination),
     ...(scaffold ? { ownershipHandover: handovers } : {}),
   };
   if (!options.json) {
-    if (preview.retainedHostFiles?.length) process.stdout.write(`[nimi-app] Retained ${preview.retainedHostFiles.length} locked Host files for the selected SDK/Kit combination.\n`);
     for (const dep of dependencyChanges) process.stdout.write(`[nimi-app] ${dep.kind}: ${dep.name} ${dep.from ?? '(unset)'} -> ${dep.to}\n`);
     for (const dep of plan.toolchainUpdates) {
       const action = dep.manual ? 'select a patched range manually' : `sync target ${dep.to}`;
@@ -1387,66 +1061,75 @@ function executeProjectPlan(targetDir, options, versions, runners, plan, scaffol
     emitOwnershipHandovers(handovers, options);
     return emitResult(preview, options, `${preview.command} preview: ${preview.changes.map((file) => `${file.action} ${file.path}`).join(', ') || 'no app-tools changes'}`);
   }
-  if (manual.length) throw new Error('Select a patched dependency in package.json before sync: ' + manual.map(dep => `${dep.name}@${dep.from} (fixed in ${dep.fixedVersion})`).join(', '));
+  if (manual.length) {
+    throw new Error(`Select a patched dependency in package.json before sync: ${manual.map((dep) => `${dep.name}@${dep.from} (fixed in ${dep.fixedVersion})`).join(', ')}`);
+  }
   const nimicoding = runNimicodingSync(targetDir, 'apply', runners);
   const lockPath = path.join(targetDir, SCAFFOLD_LOCK_PATH);
-  const lockFile = plan.planned.find((file) => file.path === lockPath);
+  const lockFile = uniquePlanned.find((file) => file.path === lockPath);
   const synchronizedFiles = applyProjectFiles(targetDir, [
-    ...plan.planned.filter((file) => file !== lockFile),
+    ...uniquePlanned.filter((file) => file !== lockFile),
     ...planLifecycleGuidance(targetDir),
   ]);
   assertProjectLifecycleCurrent(targetDir, versions, { managed: Boolean(scaffold) });
-  if (scaffold) {
+  if (scaffold && lockFile) {
     validateManagedAppFiles(targetDir, scaffold.snapshot);
     synchronizedFiles.push(...applyProjectFiles(targetDir, [lockFile]));
   }
   validateAppProject(targetDir, { silent: true }, versions, runners);
   emitOwnershipHandovers(handovers, options);
-  if (!options.json && (dependencyChanges.length || plan.toolchainUpdates.length)) process.stdout.write(`[nimi-app] Next: ${preview.nextSteps.join(' -> ')}\n`);
+  if (!options.json && (dependencyChanges.length || plan.toolchainUpdates.length)) {
+    process.stdout.write(`[nimi-app] Next: ${preview.nextSteps.join(' -> ')}\n`);
+  }
   return emitResult({ ...preview, synchronizedFiles, nimicodingSync: nimicoding?.summary || null }, options, `${preview.command} completed for ${targetDir}`);
 }
 
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
 export function syncAppProject(cwd, options = {}, versions, runners = {}) {
   const targetDir = resolveTargetDir(cwd, options);
   assertNoRetiredScaffoldState(targetDir);
   const guidance = planLifecycleGuidance(targetDir);
   const managed = existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH));
-  const effective = managed ? managedProjectVersions(targetDir, versions) : versions;
+  const effective = managed ? managedProjectVersions(targetDir, versions, { upgradeToMainline: true }) : versions;
   const scaffold = managed ? planManagedAppSync(targetDir, {}, effective) : null;
   const base = scaffold?.planned || [];
   const plan = buildExistingSubmittedAppSyncPlan(targetDir, effective, planSources(targetDir, base), managed);
   plan.planned = [...base, ...plan.planned, ...guidance];
-  return executeProjectPlan(targetDir, options, effective, runners, plan, scaffold, versions);
+  return executeProjectPlan(targetDir, options, effective, runners, plan, scaffold);
 }
 
 function adoptionSources(targetDir, options) {
   const input = options.input ? readJsonFile(path.resolve(targetDir, options.input), 'adoption input') : {};
-  assertExactKeys(input, 'adoption input', [], ['manifest', 'build_profile']);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('adoption input must contain an object');
+  }
+  for (const key of Object.keys(input)) {
+    if (key !== 'manifest') {
+      throw new Error(`adoption input contains unsupported field: ${key} (only manifest is supported)`);
+    }
+  }
   const sources = new Map();
-  for (const [key, relativePath] of [['manifest', 'nimi.app.yaml'], ['build_profile', BUILD_PROFILE_PATH]]) {
-    if (!Object.hasOwn(input, key)) continue;
-    requireObject(input[key], `adoption input ${key}`);
-    if (existsSync(path.join(targetDir, relativePath))) {
-      const existing = parseYamlFile(readProjectText(targetDir, relativePath), relativePath);
-      if (stableInputJson(existing) !== stableInputJson(input[key])) throw new Error(`Adoption input conflicts with ${relativePath}`);
-    } else sources.set(relativePath, stringifyYaml(input[key], { lineWidth: 0 }));
+  if (Object.hasOwn(input, 'manifest')) {
+    if (!input.manifest || typeof input.manifest !== 'object' || Array.isArray(input.manifest)) {
+      throw new Error('adoption input manifest must contain an object');
+    }
+    if (existsSync(path.join(targetDir, 'nimi.app.yaml'))) {
+      const existing = parseYamlFile(readProjectText(targetDir, 'nimi.app.yaml'), 'nimi.app.yaml');
+      if (stableInputJson(existing) !== stableInputJson(input.manifest)) {
+        throw new Error('Adoption input conflicts with nimi.app.yaml');
+      }
+    } else {
+      sources.set('nimi.app.yaml', stringifyYaml(input.manifest, { lineWidth: 0 }));
+    }
   }
   return sources;
-}
-
-function stableInputJson(value) {
-  if (Array.isArray(value)) return JSON.stringify(value.map((item) => JSON.parse(stableInputJson(item))));
-  if (value && typeof value === 'object') return JSON.stringify(Object.fromEntries(Object.keys(value).sort().map((key) => [key, JSON.parse(stableInputJson(value[key]))])));
-  return JSON.stringify(value);
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-008
 export function adoptAppProject(cwd, options = {}, versions, runners = {}) {
   const targetDir = resolveTargetDir(cwd, options);
   assertNoRetiredScaffoldState(targetDir);
-  if (existsSync(path.join(targetDir, SCAFFOLD_INTENT_PATH)) || existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH))) {
-    throw new Error('Existing-App adoption cannot replace fresh scaffold intent/lock. Use nimi-app init or sync for this scaffold.');
+  if (existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH))) {
+    throw new Error('Existing-App adoption cannot replace fresh scaffold lock. Use nimi-app init or sync for this scaffold.');
   }
   const guidance = planLifecycleGuidance(targetDir);
   const sources = adoptionSources(targetDir, options);
@@ -1456,20 +1139,29 @@ export function adoptAppProject(cwd, options = {}, versions, runners = {}) {
   } catch (cause) {
     throw new Error(`${cause.message}. Prepare the real App-owned Host and build/test inputs using ${LIFECYCLE_SKILL_PATH}`, { cause });
   }
-  const files = readProjectLifecycleFiles(targetDir, sources);
-  const profile = readBuildProfile(targetDir, sources);
-  for (const command of [profile.testCommand, profile.buildCommand, ...Object.keys(profile.targets).map((target) => selectBuildOwner(profile, target).command)]) {
+  const files = readProjectPackage(targetDir, sources);
+  const targets = resolveBuildTargetsFromManifest(plan.manifest, files.packageJson);
+  const testCommand = resolveTestCommandFromManifest(plan.manifest, files.packageJson);
+  const commands = [
+    ...(testCommand ? [testCommand] : []),
+    ...Object.values(targets).map((entry) => entry.build_command),
+  ];
+  for (const command of commands) {
     const script = command.match(/^pnpm\s+run\s+([^\s]+)(?:\s|$)/u)?.[1];
     if (script && (!files.packageJson.scripts?.[script] || /\bnimi-app\s+(?:test|build)\b/u.test(files.packageJson.scripts[script]))) {
       throw new Error(`Adoption requires an actual non-recursive package script: ${script}`);
     }
   }
   const established = hasLifecycleGuidanceOwner(targetDir);
-  const boundary = plannedFile(targetDir, '.nimi/contracts/scaffold-boundary.yaml', renderScaffoldBoundary());
-  plan.planned.push(boundary, ...[...sources].map(([relativePath, content]) => plannedFile(targetDir, relativePath, content)), ...guidance);
+  plan.planned.push(
+    ...[...sources].map(([relativePath, content]) => plannedFile(targetDir, relativePath, content)),
+    ...guidance,
+  );
   if (!established) {
-    for (const file of plan.planned.filter((file) => [MANAGED_WORKFLOW_PATH, APP_IDENTITY_PATH, '.nimi/contracts/scaffold-boundary.yaml'].includes(path.relative(targetDir, file.path).split(path.sep).join('/')))) {
-      if (file.previous !== null && !matchesProjectContent(file.content, file.previous)) throw new Error(`Unknown adoption file collision: ${path.relative(targetDir, file.path)}`);
+    for (const file of plan.planned.filter((entry) => path.relative(targetDir, entry.path).split(path.sep).join('/') === MANAGED_WORKFLOW_PATH)) {
+      if (file.previous !== null && !matchesProjectContent(file.content, file.previous)) {
+        throw new Error(`Unknown adoption file collision: ${MANAGED_WORKFLOW_PATH}`);
+      }
     }
   }
   return executeProjectPlan(targetDir, { ...options, adopt: true }, versions, runners, plan, null);
@@ -1480,18 +1172,33 @@ export function checkAppProject(cwd, options = {}, versions, runners = {}) {
   assertNoRetiredScaffoldState(targetDir);
   const managed = existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH));
   const effective = managed ? managedProjectVersions(targetDir, versions) : versions;
-  const existingState = managed ? null : assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
+  const existingState = managed
+    ? null
+    : assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
   const validation = validateAppProject(cwd, { dir: targetDir, silent: true }, effective, runners);
   let nimicoding = null;
   if (!managed) nimicoding = runNimicodingSync(targetDir, 'check', runners);
-  const { descriptor, buildProfile, combination } = existingState || assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
+  const { manifest, targets, combination } = existingState
+    || assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
+
   if (options.production === true) {
-    if (descriptor.platform === 'web' && !descriptor.publicSlug) throw new Error('Web release preflight requires a hosted public_slug; use development check for other Web sources.');
-    if (descriptor.platform !== 'web') for (const target of Object.keys(buildProfile.targets)) readAppInfo(targetDir, target);
+    if (!manifest.hasDesktopCarrier && manifest.hasWeb && !manifest.public_slug) {
+      throw new Error('Web release preflight requires a hosted public_slug; use development check for other Web sources.');
+    }
+    for (const target of Object.keys(targets)) {
+      if (target !== 'web') readAppInfo(targetDir, target);
+    }
   }
-  const safetyProfile = descriptor.safetyProfile ? 'declared' : 'undeclared';
+
+  const safetyProfile = manifest.safety_profile ? 'declared' : 'undeclared';
   if (options.production === true && !options.json && safetyProfile === 'undeclared') {
     process.stdout.write('[nimi-app] safety_profile is not declared in nimi.app.yaml; local builds, private packages and local import remain usable. Whether a public submission requires the declaration is determined by the current Registry admission policy.\n');
+  }
+  const warnings = validation.warnings ?? [];
+  if (!options.json) {
+    for (const warning of warnings) {
+      process.stdout.write(`[nimi-app] warning (${warning.code}): ${warning.message}\n`);
+    }
   }
   return emitResult({
     ok: true,
@@ -1499,12 +1206,13 @@ export function checkAppProject(cwd, options = {}, versions, runners = {}) {
     dir: targetDir,
     production: options.production === true,
     managed,
-    appId: descriptor.appId,
-    profile: descriptor.profile,
-    ...(descriptor.platform === 'web' ? { platform: 'web' } : {}),
+    appId: manifest.app_id,
+    profile: manifest.profile,
+    carriers: [...manifest.carriers],
     safetyProfile,
-    dependencyCombination: describeCombination(combination, versions),
-    targets: Object.keys(buildProfile.targets).sort(),
+    dependencyCombination: describeCombination(combination),
+    targets: Object.keys(targets).sort(),
+    warnings,
     checkedManagedFiles: validation.checkedManagedFiles,
     checkedExistingFiles: validation.checkedExistingFiles,
     nimicodingSync: nimicoding?.summary || null,
@@ -1513,28 +1221,50 @@ export function checkAppProject(cwd, options = {}, versions, runners = {}) {
 
 export async function testAppProject(cwd, options = {}, runners = {}) {
   const targetDir = resolveTargetDir(cwd, options);
-  const profile = readBuildProfile(targetDir);
-  if (profile.testCommand === 'pnpm run test:app'
-    && readJsonFile(path.join(targetDir, 'package.json'), 'package.json').scripts?.['test:app'] === 'node --test test/*.test.mjs'
-    && globSync('test/*.test.mjs', { cwd: targetDir }).length === 0) {
+  assertNoRetiredScaffoldState(targetDir);
+  const manifest = readProjectManifest(targetDir);
+  const { packageJson } = readProjectPackage(targetDir);
+  const testCommand = resolveTestCommandFromManifest(manifest, packageJson);
+  if (!testCommand) {
+    return emitResult({
+      ok: true,
+      command: 'test',
+      dir: targetDir,
+      skipped: true,
+      ownerCommand: null,
+      reason: 'build.test_command is optional for native carriers and no test script is configured',
+    }, options, `test skipped (no test_command configured for native carrier) for ${targetDir}`);
+  }
+  if (
+    testCommand === 'pnpm run test:app'
+    && packageJson.scripts?.['test:app'] === 'node --test test/*.test.mjs'
+    && globSync('test/*.test.mjs', { cwd: targetDir }).length === 0
+  ) {
     throw new Error('No App tests found. Add a business test under test/*.test.mjs or configure the App-owned test:app script.');
   }
-  const result = await runOwnerCommand(targetDir, 'test', profile.testCommand, options, runners);
+  const result = await runOwnerCommand(targetDir, 'test', testCommand, options, runners);
   return emitResult({
     ok: true,
     command: 'test',
     dir: targetDir,
-    ownerCommand: profile.testCommand,
+    ownerCommand: testCommand,
     ...(options.json ? { stdout: result.stdout || '', stderr: result.stderr || '' } : {}),
   }, options, `test passed for ${targetDir}`);
 }
 
 export async function buildAppProject(cwd, options = {}, runners = {}) {
   const targetDir = resolveTargetDir(cwd, options);
-  const profile = readBuildProfile(targetDir);
-  const selected = selectBuildOwner(profile, options.target);
-  if (options.production === true && profile.buildProfileRef === 'web-pnpm') throw new Error('For a hosted Web release, use nimi-app check --production and your build:release script. Use nimi-app build for ordinary static output.');
-  if (options.production === true) readAppInfo(targetDir, selected.target);
+  assertNoRetiredScaffoldState(targetDir);
+  const manifest = readProjectManifest(targetDir);
+  const { packageJson } = readProjectPackage(targetDir);
+  const selected = selectBuildOwner(manifest, packageJson, options.target);
+  if (options.production === true && selected.target === 'web') {
+    throw new Error('For a hosted Web release, use nimi-app check --production and your build:release script. Use nimi-app build for ordinary static output.');
+  }
+  if (options.production === true) {
+    assertPublishedNimiDependencies(targetDir);
+    readAppInfo(targetDir, selected.target);
+  }
   const result = await runOwnerCommand(targetDir, 'build', selected.command, options, runners);
   assertBuiltRuntimeEntry(targetDir, selected);
   return emitResult({

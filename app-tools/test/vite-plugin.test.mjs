@@ -1,0 +1,427 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import YAML from 'yaml';
+import { normalizeReleaseShellBootstrap } from '../../apps/hosted-web/shell-bootstrap.mjs';
+import {
+  DEV_SHELL_JS_PATH,
+  DEV_SHELL_PRELOAD_PATH,
+  buildDevInjectedHeadHtml,
+  nimiAppVitePlugin,
+  resolveAppShellBrowserDir,
+  serializeSafeJsonForScript,
+} from '../lib/vite-plugin.mjs';
+
+const PUBLISHED_LOCK_YAML = YAML.stringify({
+  lockfileVersion: '9.0',
+  importers: {
+    '.': {
+      dependencies: {
+        '@nimiplatform/sdk': { specifier: '^0.24.0-rc.20', version: '0.24.0-rc.20' },
+        '@nimiplatform/app-shell': { specifier: '^0.24.0-rc.32', version: '0.24.0-rc.32' },
+      },
+    },
+  },
+});
+
+function writeV2Project(manifestOverrides = {}, files = {}) {
+  const root = mkdtempSync(path.join(tmpdir(), 'nimi-vite-plugin-'));
+  const manifest = {
+    schema_version: 2,
+    app_id: 'acme.viewer',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['managed-web', 'web'],
+    locales: {
+      en: {
+        display_name: 'Acme </script> & Viewer',
+        summary: 'Test viewer',
+      },
+    },
+    surface_tone: 'dark',
+    access_mode: 'guest-preview',
+    app_access: ['runtime.consume'],
+    ai_slots: [
+      { slot_id: 'main', capability_contract: 'text.generate', label: 'Main Model', required: true },
+    ],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    ...manifestOverrides,
+  };
+  writeFileSync(path.join(root, 'nimi.app.yaml'), YAML.stringify(manifest), 'utf8');
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'acme-viewer', version: '0.2.0', private: true }), 'utf8');
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(root, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, content, 'utf8');
+  }
+  return root;
+}
+
+function createFakeShellDist() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'nimi-shell-dist-'));
+  writeFileSync(path.join(dir, 'shell.js'), 'export const nimiShellDev = true;\n', 'utf8');
+  writeFileSync(path.join(dir, 'shell-preload.js'), 'globalThis.__NIMI_PRELOAD__ = true;\n', 'utf8');
+  return dir;
+}
+
+async function runMiddlewareChain(middlewares, method, urlPath) {
+  let finalStatus = 200;
+  let finalHeaders = {};
+  let body = '';
+  let ended = false;
+
+  const res = {
+    writeHead(status, headers = {}) {
+      finalStatus = status;
+      finalHeaders = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+      return res;
+    },
+    end(chunk) {
+      if (chunk !== undefined) body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+      ended = true;
+    },
+  };
+  const req = { method, url: urlPath, headers: {} };
+
+  let index = 0;
+  const next = () => {
+    if (ended || index >= middlewares.length) return;
+    const fn = middlewares[index++];
+    fn(req, res, next);
+  };
+  next();
+  return { status: finalStatus, headers: finalHeaders, body, ended };
+}
+
+test('serializeSafeJsonForScript escapes script-breaking characters', () => {
+  const escaped = serializeSafeJsonForScript({ name: '</script><img src=x>&\u2028\u2029' });
+  assert.equal(escaped.includes('</script>'), false);
+  assert.equal(escaped.includes('<'), false);
+  assert.equal(escaped.includes('>'), false);
+  assert.equal(escaped.includes('&'), false);
+  assert.equal(escaped.includes('\u2028'), false);
+  assert.equal(escaped.includes('\u2029'), false);
+  assert.deepEqual(JSON.parse(escaped), { name: '</script><img src=x>&\u2028\u2029' });
+});
+
+test('injects #nimi-shell-bootstrap and shell.js in dev, plus single-track shell-preload.js ONLY for pc-app-tunnel (ZERO SW)', async () => {
+  const directRoot = writeV2Project();
+  const tunnelRoot = writeV2Project({
+    app_access: ['runtime.consume', 'remote.tunnel'],
+    remote_access: {
+      mode: 'pc-app-tunnel',
+      routes: [{ path: '/api/workspaces', methods: ['GET'] }],
+    },
+  });
+  const nativeRoot = writeV2Project({ carriers: ['native'] });
+
+  try {
+    const directPlugin = nimiAppVitePlugin({ root: directRoot });
+    await directPlugin.config({}, { command: 'serve', mode: 'development' });
+    const directHtml = directPlugin.transformIndexHtml('<!doctype html><html><head><title>App</title></head><body></body></html>');
+    assert.ok(directHtml.includes('id="nimi-shell-bootstrap"'));
+    assert.ok(directHtml.includes(`<script type="module" src="${DEV_SHELL_JS_PATH}"></script>`));
+    assert.equal(directHtml.includes('shell-preload.js'), false, 'direct mode must not inject shell-preload.js');
+    assert.equal(directHtml.includes('tunnel-sw.js'), false, 'Service Worker tunnel must never be injected (1A)');
+    assert.equal(directHtml.includes('</script> & Viewer'), false, 'displayName must be XSS-escaped inside JSON script');
+
+    const tunnelPlugin = nimiAppVitePlugin({ root: tunnelRoot });
+    await tunnelPlugin.config({}, { command: 'serve', mode: 'development' });
+    const tunnelHtml = tunnelPlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
+    const preloadIdx = tunnelHtml.indexOf(`<script src="${DEV_SHELL_PRELOAD_PATH}"></script>`);
+    const shellIdx = tunnelHtml.indexOf(`<script type="module" src="${DEV_SHELL_JS_PATH}"></script>`);
+    assert.ok(preloadIdx > 0, 'pc-app-tunnel must inject blocking shell-preload.js');
+    assert.ok(shellIdx > preloadIdx, 'shell-preload.js must precede shell.js');
+    assert.equal(tunnelHtml.includes('tunnel-sw.js'), false, 'zero SW in pc-app-tunnel (1A)');
+
+    const nativePlugin = nimiAppVitePlugin({ root: nativeRoot });
+    await nativePlugin.config({}, { command: 'serve', mode: 'development' });
+    const nativeHtml = nativePlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
+    assert.ok(nativeHtml.includes('id="nimi-shell-bootstrap"'));
+    assert.equal(nativeHtml.includes(DEV_SHELL_JS_PATH), false, 'native carrier bundles @nimiplatform/app-shell/runtime instead of dev shell.js');
+  } finally {
+    rmSync(directRoot, { recursive: true, force: true });
+    rmSync(tunnelRoot, { recursive: true, force: true });
+    rmSync(nativeRoot, { recursive: true, force: true });
+  }
+});
+
+test('serves /__nimi/shell/dev/{shell.js,shell-preload.js}, fails closed 404 on other /__nimi/* and unmatched /api/* while preserving app /api/* routes', async () => {
+  const root = writeV2Project();
+  const shellDir = createFakeShellDist();
+  try {
+    const plugin = nimiAppVitePlugin({ root, shellDistDir: shellDir });
+    await plugin.config({}, { command: 'serve', mode: 'development' });
+
+    const preMiddlewares = [];
+    const postMiddlewares = [];
+    const fakeServer = {
+      config: { publicDir: path.join(root, 'public') },
+      middlewares: {
+        use(fn) {
+          preMiddlewares.push(fn);
+        },
+      },
+    };
+    const registerPost = await plugin.configureServer(fakeServer);
+    // Simulate an App-owned middleware registered BEFORE post-middleware
+    const appApiMiddleware = (req, res, next) => {
+      if (req.url === '/api/workspaces') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      next();
+    };
+    const fakePostServer = {
+      middlewares: {
+        use(fn) {
+          postMiddlewares.push(fn);
+        },
+      },
+    };
+    const origMiddlewares = fakeServer.middlewares;
+    fakeServer.middlewares = fakePostServer.middlewares;
+    registerPost();
+    fakeServer.middlewares = origMiddlewares;
+
+    const chain = [...preMiddlewares, appApiMiddleware, ...postMiddlewares];
+
+    const shellJs = await runMiddlewareChain(chain, 'GET', DEV_SHELL_JS_PATH);
+    assert.equal(shellJs.status, 200);
+    assert.equal(shellJs.headers['x-nimi-shell-version'], 'dev');
+    assert.ok(shellJs.body.includes('nimiShellDev'));
+
+    const preloadJs = await runMiddlewareChain(chain, 'GET', DEV_SHELL_PRELOAD_PATH);
+    assert.equal(preloadJs.status, 200);
+    assert.ok(preloadJs.body.includes('__NIMI_PRELOAD__'));
+
+    const swProbe = await runMiddlewareChain(chain, 'GET', '/__nimi/tunnel-sw.js');
+    assert.equal(swProbe.status, 404);
+
+    const otherNimi = await runMiddlewareChain(chain, 'GET', '/__nimi/shell/v1/shell.js');
+    assert.equal(otherNimi.status, 404);
+
+    const appRoute = await runMiddlewareChain(chain, 'GET', '/api/workspaces');
+    assert.equal(appRoute.status, 200);
+    assert.deepEqual(JSON.parse(appRoute.body), { ok: true });
+
+    const unmatchedApi = await runMiddlewareChain(chain, 'GET', '/api/does-not-exist');
+    assert.equal(unmatchedApi.status, 404);
+    assert.equal(JSON.parse(unmatchedApi.body).reasonCode, 'NOT_FOUND');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(shellDir, { recursive: true, force: true });
+  }
+});
+
+test('web-release bundle metadata aligns 100% with apps/hosted-web/shell-bootstrap.mjs normalizeReleaseShellBootstrap', async () => {
+  const root = writeV2Project({
+    public_slug: 'acme-viewer',
+    app_access: ['runtime.consume', 'remote.tunnel'],
+    remote_access: {
+      mode: 'pc-app-tunnel',
+      routes: [{ path: '/api/workspaces', methods: ['GET'] }],
+    },
+  }, {
+    'pnpm-lock.yaml': PUBLISHED_LOCK_YAML,
+  });
+  try {
+    const plugin = nimiAppVitePlugin({
+      root,
+      release: true,
+      env: { NIMI_WEB_VERSION: '1.2.3' },
+    });
+    const releaseConfig = await plugin.config({}, { command: 'build', mode: 'web-release' });
+    assert.equal(releaseConfig.build.outDir, 'dist/renderer');
+    const emitted = [];
+    plugin.generateBundle.call({
+      emitFile(file) {
+        emitted.push(file);
+      },
+    });
+    const bundleFile = emitted.find((f) => f.fileName === 'nimi-web-bundle.json');
+    assert.ok(bundleFile, 'expected nimi-web-bundle.json to be emitted');
+    const bundleInfo = JSON.parse(bundleFile.source);
+    assert.equal(bundleInfo.shell_bootstrap.appId, 'acme.viewer');
+    assert.equal(bundleInfo.shell_bootstrap.slug, 'acme-viewer');
+    assert.equal(bundleInfo.shell_bootstrap.accessMode, 'guest-preview');
+    assert.equal(bundleInfo.shell_bootstrap.surfaceTone, 'dark');
+    assert.equal(bundleInfo.shell_bootstrap.remoteAccess.mode, 'pc-app-tunnel');
+    assert.equal(bundleInfo.shell_bootstrap.aiSlots.length, 1);
+
+    // Cross-verify against the REAL apps/hosted-web/shell-bootstrap.mjs validator on HEAD!
+    const normalizedJson = normalizeReleaseShellBootstrap(bundleInfo, {
+      product: {
+        app_id: 'acme.viewer',
+        slug: 'acme-viewer',
+        display_name: 'Acme </script> & Viewer',
+      },
+      web: {
+        client_id: bundleInfo.client_id,
+        source_revision: 1,
+      },
+      officialRealm: {
+        webOrigin: bundleInfo.official_web_url,
+        environmentId: bundleInfo.realm_environment_id,
+      },
+    });
+    const parsed = JSON.parse(normalizedJson);
+    assert.equal(parsed.accessMode, 'guest-preview');
+    assert.equal(parsed.surfaceTone, 'dark');
+    assert.equal(parsed.remoteAccess.mode, 'pc-app-tunnel');
+    assert.equal(parsed.aiSlots[0].slotId, 'main');
+    assert.equal(buildDevInjectedHeadHtml(parsed).includes(DEV_SHELL_PRELOAD_PATH), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('resolveAppShellBrowserDir resolves external app-shell via exported root entry without ./package.json export or monorepo fallback', async () => {
+  const externalRoot = writeV2Project({}, {
+    'node_modules/@nimiplatform/app-shell/package.json': JSON.stringify({
+      name: '@nimiplatform/app-shell',
+      version: '0.24.0-rc.32',
+      type: 'module',
+      exports: {
+        '.': {
+          types: './dist/index.d.ts',
+          import: './dist/index.js',
+          default: './dist/index.js',
+        },
+        './runtime': {
+          types: './dist/runtime.d.ts',
+          import: './dist/runtime.js',
+          default: './dist/runtime.js',
+        },
+        './mobile': {
+          types: './dist/mobile.d.ts',
+          import: './dist/mobile.js',
+          default: './dist/mobile.js',
+        },
+      },
+    }, null, 2),
+    'node_modules/@nimiplatform/app-shell/dist/index.js': 'export const waitForNimiShell = async () => null;\n',
+    'node_modules/@nimiplatform/app-shell/dist/browser/shell.js': 'export const externalShell = true;\n',
+    'node_modules/@nimiplatform/app-shell/dist/browser/shell-preload.js': 'globalThis.__EXTERNAL_PRELOAD__ = true;\n',
+  });
+  const emptyExternalRoot = writeV2Project();
+  try {
+    const expectedBrowserDir = path.join(externalRoot, 'node_modules', '@nimiplatform', 'app-shell', 'dist', 'browser');
+    assert.equal(resolveAppShellBrowserDir(externalRoot), expectedBrowserDir);
+    assert.equal(resolveAppShellBrowserDir(emptyExternalRoot), null, 'must not fall back to monorepo packages/app-shell layout');
+
+    const plugin = nimiAppVitePlugin({ root: externalRoot });
+    await plugin.config({}, { command: 'serve', mode: 'development' });
+    const preMiddlewares = [];
+    const postMiddlewares = [];
+    const fakeServer = {
+      config: { publicDir: path.join(externalRoot, 'public') },
+      middlewares: {
+        use(fn) {
+          preMiddlewares.push(fn);
+        },
+      },
+    };
+    const registerPost = await plugin.configureServer(fakeServer);
+    fakeServer.middlewares = { use(fn) { postMiddlewares.push(fn); } };
+    registerPost();
+
+    const chain = [...preMiddlewares, ...postMiddlewares];
+    const shellJs = await runMiddlewareChain(chain, 'GET', DEV_SHELL_JS_PATH);
+    assert.equal(shellJs.status, 200);
+    assert.ok(shellJs.body.includes('externalShell'));
+
+    const preloadJs = await runMiddlewareChain(chain, 'GET', DEV_SHELL_PRELOAD_PATH);
+    assert.equal(preloadJs.status, 200);
+    assert.ok(preloadJs.body.includes('__EXTERNAL_PRELOAD__'));
+  } finally {
+    rmSync(externalRoot, { recursive: true, force: true });
+    rmSync(emptyExternalRoot, { recursive: true, force: true });
+  }
+});
+
+test('web-release preserves userConfig.build.outDir and enforces published Nimi dependencies (rejects local .tgz)', async () => {
+  const customOutRoot = writeV2Project({
+    public_slug: 'acme-viewer',
+    build: { output_dir: 'custom-manifest-out' },
+  }, {
+    'pnpm-lock.yaml': PUBLISHED_LOCK_YAML,
+  });
+  const tgzOverrideRoot = writeV2Project({
+    public_slug: 'acme-viewer',
+  }, {
+    'pnpm-workspace.yaml': YAML.stringify({
+      overrides: {
+        '@nimiplatform/app-shell': 'file:./vendor/nimi-app-shell.tgz',
+      },
+    }),
+    'pnpm-lock.yaml': PUBLISHED_LOCK_YAML,
+  });
+  const noSlugTgzRoot = writeV2Project({}, {
+    'pnpm-workspace.yaml': YAML.stringify({
+      overrides: {
+        '@nimiplatform/sdk': 'file:./vendor/nimi-sdk.tgz',
+      },
+    }),
+    'pnpm-lock.yaml': PUBLISHED_LOCK_YAML,
+  });
+  const missingLockRoot = writeV2Project({ public_slug: 'acme-viewer' });
+  try {
+    // Honors userConfig.build.outDir over manifest build.output_dir / DEFAULT_BUILD_OUTPUT_DIR
+    const plugin1 = nimiAppVitePlugin({ root: customOutRoot, env: { NIMI_WEB_VERSION: '1.2.3' } });
+    const cfgUserOut = await plugin1.config(
+      { build: { outDir: 'dist-web', emptyOutDir: false } },
+      { command: 'build', mode: 'web-release' },
+    );
+    assert.equal(cfgUserOut.build.outDir, 'dist-web');
+    assert.equal(cfgUserOut.build.emptyOutDir, false);
+    assert.equal(cfgUserOut.build.assetsDir, '_releases/1.2.3/assets');
+
+    // Falls back to manifest build.output_dir when userConfig.build.outDir is omitted
+    const plugin2 = nimiAppVitePlugin({ root: customOutRoot, env: { NIMI_WEB_VERSION: '1.2.3' } });
+    const cfgManifestOut = await plugin2.config({}, { command: 'build', mode: 'web-release' });
+    assert.equal(cfgManifestOut.build.outDir, 'custom-manifest-out');
+
+    // Hard-blocks local .tgz overrides during web-release (both with and without public_slug)
+    const tgzPlugin = nimiAppVitePlugin({ root: tgzOverrideRoot, env: { NIMI_WEB_VERSION: '1.2.3' } });
+    await assert.rejects(
+      () => tgzPlugin.config({}, { command: 'build', mode: 'web-release' }),
+      /published Nimi dependencies|local override/iu,
+    );
+
+    const noSlugTgzPlugin = nimiAppVitePlugin({ root: noSlugTgzRoot, env: { NIMI_WEB_VERSION: '1.2.3' } });
+    await assert.rejects(
+      () => noSlugTgzPlugin.config({}, { command: 'build', mode: 'web-release' }),
+      /published Nimi dependencies|local override/iu,
+    );
+
+    // Hard-blocks missing pnpm-lock.yaml during web-release
+    const missingLockPlugin = nimiAppVitePlugin({ root: missingLockRoot, env: { NIMI_WEB_VERSION: '1.2.3' } });
+    await assert.rejects(
+      () => missingLockPlugin.config({}, { command: 'build', mode: 'web-release' }),
+      /pnpm-lock\.yaml/u,
+    );
+
+    // resolveId hard-blocks @nimiplatform/app-shell/runtime during web-release builds
+    assert.throws(
+      () => plugin2.resolveId('@nimiplatform/app-shell/runtime'),
+      /forbidden in Web/iu,
+    );
+  } finally {
+    rmSync(customOutRoot, { recursive: true, force: true });
+    rmSync(tgzOverrideRoot, { recursive: true, force: true });
+    rmSync(noSlugTgzRoot, { recursive: true, force: true });
+    rmSync(missingLockRoot, { recursive: true, force: true });
+  }
+});
+
+test('renderStarterViteConfig emits pre-order transformIndexHtml for hybrid native+web desktop builds', async () => {
+  const { renderStarterViteConfig } = await import('../lib/web-scaffold.mjs');
+  const rendered = renderStarterViteConfig({ hasNative: true, hasWeb: true, hasManagedWeb: false });
+  assert.ok(rendered.includes("order: 'pre' as const"), 'hybrid desktop HTML hook must declare order: pre');
+  assert.ok(rendered.includes("handler(html: string)"), 'hybrid desktop HTML hook must use object handler syntax');
+});

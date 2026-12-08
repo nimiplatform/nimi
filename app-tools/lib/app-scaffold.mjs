@@ -1,54 +1,57 @@
-import { isAppId } from './app-identifiers.mjs';
-import { WEB_BASE_TEMPLATE_PATHS, webDevelopmentInput, webBuildProfile, webPackage, webDependencyMatrix } from './web-scaffold.mjs';
-import { resolveDesktopAppScaffoldFeatures, resolveWebAppScaffoldFeatures } from './app-scaffold-capabilities.mjs';
-import path from 'node:path';
+// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-009b
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import YAML from 'yaml';
-import { gte, minVersion } from 'semver';
+import { normalizeAppAccessItems } from './app-access-declaration.mjs';
+import { validateAppScaffoldNpmRegistryVersion } from './app-dependency-combinations.mjs';
+import { isAppId } from './app-identifiers.mjs';
 import { lifecycleSkillFiles } from './app-lifecycle-guidance.mjs';
 import {
-  WORKBENCH_CORE_SOURCE_ROOT,
-  readAppSourceFile,
-  resolveAppSource,
-} from '../scripts/sync-app-source.mjs';
+  DEFAULT_BUILD_OUTPUT_DIR,
+  MANIFEST_SCHEMA_VERSION,
+  SEMVER_PATTERN,
+  SUPPORTED_CARRIERS,
+  parseAppManifestV2,
+} from './app-manifest-v2.mjs';
 import { loadDefaultStarterSource, readDefaultStarterSourceFile } from './app-scaffold-default-source.mjs';
-import { normalizeAppAccessItems } from './app-access-declaration.mjs';
-import {
-  resolveAppScaffoldCandidateFeatures,
-  resolveAppScaffoldFeatures,
-  resolveAppScaffoldIntentFeatures,
-  validateAppScaffoldNpmRegistryVersion,
-} from './app-scaffold-capabilities.mjs';
 import {
   SUPPORTED_APP_SCAFFOLD_PROFILES,
   buildDefaultStarterFiles,
 } from './app-scaffold-profiles.mjs';
+import { webDevelopmentInput } from './web-scaffold.mjs';
 
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-009b
 export { SUPPORTED_APP_SCAFFOLD_PROFILES };
+
 const DEFAULT_APP_ID = 'my.nimi-app';
 const DEFAULT_APP_TITLE = 'My Nimi App';
 const DEFAULT_APP_VERSION = '0.1.0';
-const SEMVER_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
-export const SCAFFOLD_INTENT_VERSION = 4;
-export const SCAFFOLD_LOCK_VERSION = 4;
-export const SCAFFOLD_VERSION = '2026-10-13.standard-app-navigation-v1';
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-021
-export function assertStandardNavigationKit(spec) {
-  const minimum = typeof spec === 'string' ? minVersion(spec) : null;
-  if (!minimum || !gte(minimum, '0.21.0')) {
-    throw new Error('Standard App navigation requires Kit >=0.21.0. Complete the manual navigation, managed Host, Kit and scaffold contract migration together before sync; no files were written.');
-  }
-}
+
+export const SCAFFOLD_LOCK_VERSION = 5;
+export const SCAFFOLD_VERSION = '2026-12-07.app-shell-v2';
 export const SCAFFOLD_STATE_DIR = '.nimi/app-scaffold';
-export const SCAFFOLD_INTENT_PATH = `${SCAFFOLD_STATE_DIR}/intent.json`;
 export const SCAFFOLD_LOCK_PATH = `${SCAFFOLD_STATE_DIR}/lock.json`;
-// The template's own license notice, kept for the template-derived portions of
-// a generated project. The project root LICENSE is the App's own file.
+export const SCAFFOLD_RETIRED_INTENT_PATH = `${SCAFFOLD_STATE_DIR}/intent.json`;
 export const SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH = 'licenses/nimi-app-template.txt';
-// Files that earlier scaffold versions managed and that now belong to the App.
-// Sync records the new owner and leaves the existing file exactly as it is.
 export const SCAFFOLD_APP_OWNED_HANDOVER_PATHS = Object.freeze(['LICENSE', 'README.md', 'SECURITY.md']);
+export const SUPPORTED_DESKTOP_CARRIERS = Object.freeze(['managed-web', 'native']);
+
+export const APP_AUTHOR_DECLARATION_FIELDS = Object.freeze([
+  'locales',
+  'ai_slots',
+  'remote_access',
+  'surface_tone',
+  'access_mode',
+  'routing_mode',
+  'public_slug',
+  'app_access',
+  'storage_policy',
+  'safety_profile',
+  'desktop',
+  'metadata',
+  'build',
+]);
+
+const LOCKFILE_POLICY = 'author-install-generates-lockfile';
 const TEMPLATE_LICENSE_COPYRIGHT_LINE = /^Copyright \(c\) (\d{4}) \S.*$/gmu;
 const TEMPLATE_LICENSE_NOTICE_HEADER = [
   'Nimi App template notice',
@@ -59,7 +62,7 @@ const TEMPLATE_LICENSE_NOTICE_HEADER = [
   '',
   '',
 ].join('\n');
-const LOCKFILE_POLICY = 'author-install-generates-lockfile';
+
 const GENERATED_GITIGNORE = [
   'node_modules/',
   'dist/',
@@ -133,46 +136,46 @@ const APP_RELEASE_WORKFLOW = [
   '          GH_TOKEN: ${{ secrets.NIMI_REPOSITORY_ADMIN_TOKEN }}',
   '        shell: bash',
   '        run: |',
-  "          if test -z \"$GH_TOKEN\"; then",
-  "            echo \"::error title=Missing release setup::Add the repository Actions secret NIMI_REPOSITORY_ADMIN_TOKEN before publishing.\"",
-  "            echo \"Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new\"",
-  "            echo \"Select the repository owner and only $GITHUB_REPOSITORY. Grant repository Administration: Read-only.\"",
-  "            echo \"Save its value as NIMI_REPOSITORY_ADMIN_TOKEN at https://github.com/$GITHUB_REPOSITORY/settings/secrets/actions\"",
-  "            echo \"Guide: https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#publishing-on-github\"",
-  "            echo \"Then open this Actions run and choose Re-run failed jobs. Keep the existing tag.\"",
-  "            exit 1",
-  "          fi",
-  "          if ! immutable=$(gh api \"repos/$GITHUB_REPOSITORY/immutable-releases\" --jq .enabled); then",
-  "            echo \"::error title=Release settings inaccessible::Check token expiration, repository selection, Administration: Read-only, and any required organization approval.\"",
-  "            exit 1",
-  "          fi",
-  "          if test \"$immutable\" != true; then",
-  "            echo \"::error title=Immutable releases required::Enable release immutability in repository Settings > General > Releases, then re-run failed jobs.\"",
-  "            exit 1",
-  "          fi",
+  '          if test -z "$GH_TOKEN"; then',
+  '            echo "::error title=Missing release setup::Add the repository Actions secret NIMI_REPOSITORY_ADMIN_TOKEN before publishing."',
+  '            echo "Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new"',
+  '            echo "Select the repository owner and only $GITHUB_REPOSITORY. Grant repository Administration: Read-only."',
+  '            echo "Save its value as NIMI_REPOSITORY_ADMIN_TOKEN at https://github.com/$GITHUB_REPOSITORY/settings/secrets/actions"',
+  '            echo "Guide: https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#publishing-on-github"',
+  '            echo "Then open this Actions run and choose Re-run failed jobs. Keep the existing tag."',
+  '            exit 1',
+  '          fi',
+  '          if ! immutable=$(gh api "repos/$GITHUB_REPOSITORY/immutable-releases" --jq .enabled); then',
+  '            echo "::error title=Release settings inaccessible::Check token expiration, repository selection, Administration: Read-only, and any required organization approval."',
+  '            exit 1',
+  '          fi',
+  '          if test "$immutable" != true; then',
+  '            echo "::error title=Immutable releases required::Enable release immutability in repository Settings > General > Releases, then re-run failed jobs."',
+  '            exit 1',
+  '          fi',
   '          protected=false',
   '          while read -r ruleset_id; do',
   '            ruleset=$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$ruleset_id")',
   '            excluded=false',
   '            while read -r pattern; do',
   '              if [[ "refs/tags/$GITHUB_REF_NAME" == $pattern ]]; then excluded=true; break; fi',
-  '            done < <(jq -r \'.conditions.ref_name.exclude[]?\' <<<"$ruleset")',
+  "            done < <(jq -r '.conditions.ref_name.exclude[]?' <<<\"$ruleset\")",
   '            if test "$excluded" = true; then continue; fi',
   "            if jq -e '(.conditions.ref_name.include | index(\"refs/tags/v*\")) != null and ([.rules[].type] | index(\"update\") != null and index(\"deletion\") != null)' <<<\"$ruleset\" >/dev/null; then",
   '              protected=true',
   '              break',
   '            fi',
   '          done < <(gh api "repos/$GITHUB_REPOSITORY/rulesets" --jq \'.[] | select(.target == "tag" and .enforcement == "active") | .id\')',
-  "          if test \"$protected\" != true; then",
-  "            echo \"::error title=Version tag protection required::Create an active tag ruleset for v* with Restrict updates and Restrict deletions in repository Settings > Rules > Rulesets.\"",
-  "            echo \"After saving the ruleset, re-run failed jobs. Do not move or replace the existing tag.\"",
-  "            exit 1",
-  "          fi",
+  '          if test "$protected" != true; then',
+  '            echo "::error title=Version tag protection required::Create an active tag ruleset for v* with Restrict updates and Restrict deletions in repository Settings > Rules > Rulesets."',
+  '            echo "After saving the ruleset, re-run failed jobs. Do not move or replace the existing tag."',
+  '            exit 1',
+  '          fi',
   '      - name: Resolve declared target matrix',
   '        id: matrix',
   '        shell: bash',
   '        run: |',
-  "          matrix=$(jq -c '{include: [.targets[] | {target: ., runner: (if . == \"desktop-universal\" then \"ubuntu-latest\" elif . == \"windows-x86_64\" then \"windows-latest\" elif . == \"macos-aarch64\" then \"macos-15\" else error(\"unsupported target\") end)}]}' .nimi-targets.json)",
+  "          matrix=$(jq -c '{include: [.targets[] | select(. != \"web\") | {target: ., runner: (if . == \"desktop-universal\" then \"ubuntu-latest\" elif . == \"windows-x86_64\" then \"windows-latest\" elif . == \"macos-aarch64\" then \"macos-15\" else error(\"unsupported target\") end)}]}' .nimi-targets.json)",
   '          test "$(jq \'.include | length\' <<<"$matrix")" -gt 0',
   '          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"',
   '  build-target:',
@@ -280,7 +283,6 @@ const APP_RELEASE_WORKFLOW = [
   '            dist/nimi-app/*.target.json',
   '            dist/nimi-app/*.app-info.json',
   '            dist/nimi-app/*.candidate.json',
-  '            dist/nimi-app/*-storefront-media.zip',
   '          if-no-files-found: error',
   '  release:',
   "    if: github.event_name == 'push' && github.ref_type == 'tag'",
@@ -300,26 +302,26 @@ const APP_RELEASE_WORKFLOW = [
   '        run: |',
   '          set -euo pipefail',
   '          shopt -s nullglob',
-  "          verify_release() {",
-  "            local verification_log",
-  "            verification_log=$(mktemp)",
-  "            for attempt in 1 2 3 4 5 6; do",
-  "              if gh release verify \"$GITHUB_REF_NAME\" --repo \"$GITHUB_REPOSITORY\" >\"$verification_log\" 2>&1; then",
-  "                cat \"$verification_log\"",
-  "                rm \"$verification_log\"",
-  "                return 0",
-  "              fi",
-  "              cat \"$verification_log\"",
-  "              if ! grep -q \"no attestations for tag\" \"$verification_log\" || test \"$attempt\" = 6; then",
-  "                rm \"$verification_log\"",
-  "                echo \"::error title=Release verification failed::Inspect the error above. A published immutable Release must not be replaced; re-run failed jobs after its proof is available.\"",
-  "                return 1",
-  "              fi",
-  "              echo \"Waiting for GitHub to make the new immutable Release attestation available (attempt $attempt/6).\"",
-  "              sleep 10",
-  "            done",
-  "          }",
-  '          assets=(release-assets/*.nimiapp release-assets/*.app-info.json release-assets/*.candidate.json release-assets/*-storefront-media.zip)',
+  '          verify_release() {',
+  '            local verification_log',
+  '            verification_log=$(mktemp)',
+  '            for attempt in 1 2 3 4 5 6; do',
+  '              if gh release verify "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >"$verification_log" 2>&1; then',
+  '                cat "$verification_log"',
+  '                rm "$verification_log"',
+  '                return 0',
+  '              fi',
+  '              cat "$verification_log"',
+  '              if ! grep -q "no attestations for tag" "$verification_log" || test "$attempt" = 6; then',
+  '                rm "$verification_log"',
+  '                echo "::error title=Release verification failed::Inspect the error above. A published immutable Release must not be replaced; re-run failed jobs after its proof is available."',
+  '                return 1',
+  '              fi',
+  '              echo "Waiting for GitHub to make the new immutable Release attestation available (attempt $attempt/6)."',
+  '              sleep 10',
+  '            done',
+  '          }',
+  '          assets=(release-assets/*.nimiapp release-assets/*.app-info.json release-assets/*.candidate.json)',
   '          test "${#assets[@]}" -gt 0',
   "          expected=$(printf '%s\\n' \"${assets[@]##*/}\" | jq -R -s -c 'split(\"\\n\")[:-1] | sort')",
   '          if release_id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId 2>/dev/null); then',
@@ -356,47 +358,17 @@ const APP_RELEASE_WORKFLOW = [
   '',
 ].join('\n');
 
-const appSourceCache = new Map();
-
-function loadAppSource(resolvedModuleIds = []) {
-  const cacheKey = resolvedModuleIds.join('\0');
-  if (!appSourceCache.has(cacheKey)) {
-    appSourceCache.set(cacheKey, resolveAppSource({ resolvedModuleIds }));
-  }
-  return appSourceCache.get(cacheKey);
+export function managedAppReleaseWorkflowSource() {
+  return APP_RELEASE_WORKFLOW;
 }
 
 function jsonFile(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-function sortedJsonValue(value) {
-  if (Array.isArray(value)) return value.map(sortedJsonValue);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.keys(value).sort().map((key) => [key, sortedJsonValue(value[key])]),
-  );
-}
-
-function canonicalJson(value) {
-  return JSON.stringify(sortedJsonValue(value));
-}
-
-function slugify(input) {
-  const normalized = String(input || DEFAULT_APP_ID)
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return normalized || DEFAULT_APP_ID;
-}
-
 function normalizeExplicitAppId(input) {
   const raw = String(input || '');
-  if (raw !== raw.trim() || raw !== raw.toLowerCase()) {
-    throw new Error(`Invalid app id: ${input}`);
-  }
-  if (!isAppId(raw)) {
+  if (raw !== raw.trim() || raw !== raw.toLowerCase() || !isAppId(raw)) {
     throw new Error(`Invalid app id: ${input}`);
   }
   return raw;
@@ -427,16 +399,13 @@ function packageSafeName(input) {
 }
 
 function validateNpmPackageSegment(segment) {
-  return /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(segment);
+  return /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/u.test(segment);
 }
 
 function normalizeExplicitPackageName(input) {
   const raw = String(input || '');
   const normalized = raw.trim();
-  if (raw !== normalized) {
-    throw new Error(`Invalid npm package name: ${input}`);
-  }
-  if (!normalized || normalized.length > 214 || /\s/.test(normalized)) {
+  if (raw !== normalized || !normalized || normalized.length > 214 || /\s/.test(normalized)) {
     throw new Error(`Invalid npm package name: ${input}`);
   }
   if (normalized.startsWith('@')) {
@@ -485,10 +454,10 @@ function nativeBundleIdentifierFromAppId(appId) {
 
 function normalizeDisplayName(input) {
   const value = String(input ?? '');
-  if (!value.trim() || value.length > 160 || /[\0\r\n]/.test(value)) {
-    throw new Error('Display Name must be non-empty, at most 160 characters, and one line');
+  if (!value.trim() || value.length > 120 || /[\0\r\n]/.test(value)) {
+    throw new Error('Display Name must be non-empty, at most 120 characters, and one line');
   }
-  return value;
+  return value.trim();
 }
 
 function normalizeAuthor(input) {
@@ -523,64 +492,30 @@ function deriveScaffoldDevPort(appId) {
   return 1430 + hash;
 }
 
-export const SUPPORTED_DESKTOP_CARRIERS = Object.freeze(['managed-web', 'native']);
-
-function resolveDesktopCarrier(platform, carrier) {
-  const normalized = String(carrier || '').trim();
-  if (platform === 'web') {
-    if (normalized) {
-      throw new Error('--carrier is available only for desktop Apps');
+function resolveCarriersInput(carrierInput, platformInput) {
+  if (platformInput !== undefined && String(platformInput).trim() !== '') {
+    throw new Error('--platform is retired on create; use --carrier (managed-web, native, web, or comma-separated carriers)');
+  }
+  if (Array.isArray(carrierInput)) {
+    if (carrierInput.length === 0) return Object.freeze(['managed-web']);
+    const seen = new Set();
+    const out = [];
+    for (const item of carrierInput) {
+      const value = String(item || '').trim();
+      if (!SUPPORTED_CARRIERS.includes(value)) {
+        throw new Error(`Unsupported App carrier: ${value} (expected subset of ${SUPPORTED_CARRIERS.join(', ')})`);
+      }
+      if (seen.has(value)) throw new Error(`Duplicate App carrier: ${value}`);
+      seen.add(value);
+      out.push(value);
     }
-    return undefined;
+    return Object.freeze(out);
   }
-  const selected = normalized || 'managed-web';
-  if (!SUPPORTED_DESKTOP_CARRIERS.includes(selected)) {
-    throw new Error(`Unsupported desktop App carrier: ${selected} (expected managed-web or native)`);
-  }
-  return selected;
-}
-
-function buildAppIdentity(
-  profile,
-  appId,
-  appTitle,
-  version,
-  packageName,
-  author = '',
-  accentPack = 'nimi-accent',
-  features = undefined,
-  featureResolver = resolveAppScaffoldFeatures,
-  platform = 'desktop',
-  carrier = undefined,
-) {
-  const resolvedPackageName = packageName || packageSafeName(appId);
-  if (!['desktop', 'web'].includes(platform)) throw new Error(`Unsupported App platform: ${platform}`);
-  const desktopCarrier = resolveDesktopCarrier(platform, carrier);
-  const capabilityResolution = platform === 'web'
-    ? resolveWebAppScaffoldFeatures(features, featureResolver)
-    : resolveDesktopAppScaffoldFeatures(features, desktopCarrier, featureResolver);
-  const identity = {
-    appId,
-    appTitle,
-    platform,
-    ...(desktopCarrier ? { carrier: desktopCarrier } : {}),
-    version: normalizeAppVersion(version),
-    profile,
-    packageName: resolvedPackageName,
-    cargoPackageName: `${cargoSafeNameFromPackageName(resolvedPackageName)}-shell`,
-    nativeBundleIdentifier: nativeBundleIdentifierFromAppId(appId),
-    appSlug: appSlugFromAppId(appId),
-    rendererEntryId: `${appSlugFromAppId(appId)}-app`,
-    accentPack: String(accentPack || '').trim() || 'nimi-accent',
-    features: capabilityResolution.resolvedFeatureIds,
-    appAccessItems: normalizeAppAccessItems(capabilityResolution.appAccessItems),
-    capabilityResolution,
-    devPort: deriveScaffoldDevPort(appId),
-    appOwnedNamespace: appId,
-    author: normalizeAuthor(author),
-  };
-  assertNonLabIdentity(identity);
-  return identity;
+  const normalized = String(carrierInput || '').trim();
+  if (!normalized) return Object.freeze(['managed-web']);
+  const parts = normalized.split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0) return Object.freeze(['managed-web']);
+  return resolveCarriersInput(parts);
 }
 
 function resolveProfile(options) {
@@ -591,281 +526,268 @@ function resolveProfile(options) {
   return profile;
 }
 
-function resolveAppScaffoldCreateInputWithResolver(
-  { cwd, options = {} },
-  featureResolver,
-) {
+function buildAppIdentity({
+  profile = 'standalone',
+  carriers = ['managed-web'],
+  appId,
+  appTitle,
+  version = DEFAULT_APP_VERSION,
+  packageName,
+  author = '',
+  devPort = undefined,
+}) {
+  const normalizedCarriers = resolveCarriersInput(carriers);
+  const resolvedPackageName = packageName || packageSafeName(appId);
+  const hasManagedWeb = normalizedCarriers.includes('managed-web');
+  const hasNative = normalizedCarriers.includes('native');
+  const hasWeb = normalizedCarriers.includes('web');
+  const hasMobile = normalizedCarriers.includes('mobile');
+  const identity = {
+    appId,
+    appTitle,
+    carriers: normalizedCarriers,
+    hasManagedWeb,
+    hasNative,
+    hasWeb,
+    hasMobile,
+    hasDesktopCarrier: hasManagedWeb || hasNative,
+    isManagedWebOnly: hasManagedWeb && !hasNative,
+    isHybridNative: hasNative && (hasWeb || hasManagedWeb),
+    version: normalizeAppVersion(version),
+    profile,
+    packageName: resolvedPackageName,
+    cargoPackageName: `${cargoSafeNameFromPackageName(resolvedPackageName)}-shell`,
+    nativeBundleIdentifier: nativeBundleIdentifierFromAppId(appId),
+    appSlug: appSlugFromAppId(appId),
+    appAccessItems: normalizeAppAccessItems(['runtime.consume']),
+    devPort: devPort ?? deriveScaffoldDevPort(appId),
+    author: normalizeAuthor(author),
+  };
+  assertNonLabIdentity(identity);
+  return identity;
+}
+
+export function resolveAppScaffoldCreateInput({ cwd, options = {} }) {
+  if (options.features !== undefined && String(options.features).trim() !== '') {
+    throw new Error('--features is retired in nimi.app.yaml v2; declare ai_slots in nimi.app.yaml instead');
+  }
   const profile = resolveProfile(options);
-  const platform = options.platform || 'desktop';
-  const carrier = resolveDesktopCarrier(platform, options.carrier);
+  const carriers = resolveCarriersInput(options.carrier, options.platform);
   const appId = resolveAppId(options);
   const appTitle = normalizeDisplayName(options.title || options.name || DEFAULT_APP_TITLE);
   const version = normalizeAppVersion(options.version);
   const packageName = resolvePackageName(options, appId);
   const author = normalizeAuthor(options.author || '');
   const targetDir = path.resolve(cwd, String(options.dir || '').trim() || appId);
-  const identity = buildAppIdentity(
+  const identity = buildAppIdentity({
     profile,
+    carriers,
     appId,
     appTitle,
     version,
     packageName,
     author,
-    options.accentPack,
-    options.features,
-    featureResolver,
-    platform,
-    carrier,
-  );
+  });
   return Object.freeze({
-    ...(identity.platform === 'web' ? { platform: 'web' } : {}),
-    ...(identity.carrier ? { carrier: identity.carrier } : {}),
+    carriers: identity.carriers,
     profile,
     appId,
     appTitle,
     version,
     packageName,
     author,
-    accentPack: identity.accentPack,
-    directFeatures: identity.capabilityResolution.directFeatureIds,
-    resolvedModules: identity.capabilityResolution.resolvedModuleIds,
-    features: identity.features,
     targetDir,
   });
 }
 
-export function resolveAppScaffoldCreateInput(input) {
-  return resolveAppScaffoldCreateInputWithResolver(input, resolveAppScaffoldFeatures);
+function buildRuntimeDependencies(versions, identity) {
+  const dependencies = {
+    '@nimiplatform/sdk': versions.sdkVersion,
+    '@nimiplatform/app-shell': versions.appShellVersion,
+    ...(identity.hasNative ? { '@nimiplatform/kit': versions.kitVersion } : {}),
+  };
+  for (const [name, version] of Object.entries(dependencies)) {
+    validateAppScaffoldNpmRegistryVersion(version, name);
+  }
+  return dependencies;
 }
 
-export function resolveAppScaffoldCandidateCreateInput(input) {
-  return resolveAppScaffoldCreateInputWithResolver(input, resolveAppScaffoldCandidateFeatures);
-}
-
-function buildPackageJson(profile, versions, identity) {
-  const dependencies = buildRuntimeDependencies(profile, versions, identity.capabilityResolution);
+function buildDevDependencies(versions, identity) {
   const devDependencies = {
-    '@electron/packager': versions.electronPackagerVersion,
     '@nimiplatform/app-tools': versions.appToolsVersion,
     '@nimiplatform/nimi-coding': versions.nimicodingVersion,
-    '@tailwindcss/vite': versions.tailwindcssViteVersion,
     '@types/node': versions.nodeTypesVersion,
-    '@types/react': versions.reactTypesVersion,
-    '@types/react-dom': versions.reactDomTypesVersion,
-    '@vitejs/plugin-react': versions.viteReactPluginVersion,
-    electron: versions.electronVersion,
-    esbuild: versions.esbuildVersion,
-    pngjs: versions.pngjsVersion,
-    tailwindcss: versions.tailwindcssVersion,
     typescript: versions.typescriptVersion,
     vite: versions.viteVersion,
-    yaml: versions.yamlVersion,
+    ...(identity.hasNative ? {
+      '@electron/packager': versions.electronPackagerVersion,
+      electron: versions.electronVersion,
+      esbuild: versions.esbuildVersion,
+      pngjs: versions.pngjsVersion,
+      yaml: versions.yamlVersion,
+    } : {}),
   };
   for (const [name, version] of Object.entries(devDependencies)) {
     validateAppScaffoldNpmRegistryVersion(version, name);
   }
+  return devDependencies;
+}
+
+function buildPackageJson(versions, identity) {
+  const dependencies = buildRuntimeDependencies(versions, identity);
+  const devDependencies = buildDevDependencies(versions, identity);
+
+  const scripts = identity.hasDesktopCarrier
+    ? {
+        dev: 'nimi-app dev --shell electron',
+        'dev:renderer': identity.isHybridNative
+          ? `vite --mode desktop --host 127.0.0.1 --port ${identity.devPort} --strictPort`
+          : `vite --host 127.0.0.1 --port ${identity.devPort} --strictPort`,
+        'dev:shell': 'nimi-app dev',
+        ...(identity.hasNative ? { 'dev:electron': 'nimi-app dev --shell electron' } : {}),
+        ...(identity.hasWeb ? { 'dev:web-renderer': 'vite' } : {}),
+        init: 'nimi-app init',
+        sync: 'nimi-app sync',
+        check: 'nimi-app check',
+        test: 'nimi-app test',
+        'test:app': 'tsc --noEmit',
+        'app:build': 'nimi-app build',
+        pack: 'nimi-app pack',
+        typecheck: 'tsc --noEmit',
+        build: 'tsc --noEmit && vite build',
+        ...(identity.hasWeb ? {
+          'build:release': 'tsc --noEmit && vite build --mode web-release',
+          ...(identity.hasNative ? { 'build:web:release': 'tsc --noEmit && vite build --mode web-release' } : {}),
+        } : {}),
+        ...(identity.hasNative ? {
+          ...(identity.isHybridNative ? { 'build:desktop': 'tsc --noEmit && vite build --mode desktop-release' } : {}),
+          'build:electron': 'tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs',
+          'build:electron:production': identity.isHybridNative
+            ? 'node scripts/clean-electron-production.mjs && pnpm run build:desktop && pnpm run build:electron && node scripts/package-electron-production.mjs'
+            : 'node scripts/clean-electron-production.mjs && pnpm run build && pnpm run build:electron && node scripts/package-electron-production.mjs',
+          postinstall: 'install-electron --no',
+        } : {}),
+      }
+    : {
+        dev: 'nimi-app dev --platform web',
+        'dev:web-renderer': 'vite',
+        init: 'nimi-app init',
+        sync: 'nimi-app sync',
+        check: 'nimi-app check',
+        test: 'nimi-app test',
+        'test:app': 'tsc --noEmit',
+        'app:build': 'nimi-app build',
+        typecheck: 'tsc --noEmit',
+        build: 'tsc --noEmit && vite build',
+        'build:release': 'tsc --noEmit && vite build --mode web-release',
+      };
+
   const packageJson = {
     name: identity.packageName,
     version: identity.version,
     private: true,
     license: 'MIT',
     type: 'module',
-    main: 'dist-electron/main.js',
+    ...(identity.hasNative ? { main: 'dist-electron/main.js' } : {}),
     packageManager: versions.packageManager,
     pnpm: {
-      onlyBuiltDependencies: ['electron', 'esbuild', 'protobufjs'],
+      onlyBuiltDependencies: identity.hasNative ? ['electron', 'esbuild', 'protobufjs'] : ['esbuild'],
     },
-    scripts: {
-      dev: 'nimi-app dev --shell electron',
-      'dev:renderer': `vite --host 127.0.0.1 --port ${identity.devPort} --strictPort`,
-      'dev:shell': 'nimi-app dev',
-      'dev:electron': 'nimi-app dev --shell electron',
-      init: 'nimi-app init',
-      sync: 'nimi-app sync',
-      check: 'nimi-app check',
-      test: 'nimi-app test',
-      'test:app': 'node --test test/*.test.mjs',
-      'app:build': 'nimi-app build',
-      pack: 'nimi-app pack',
-      typecheck: 'tsc --noEmit',
-      build: 'tsc --noEmit && vite build',
-      'build:electron': 'tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs',
-      'build:electron:production': 'node scripts/clean-electron-production.mjs && pnpm run build && pnpm run build:electron && node scripts/package-electron-production.mjs',
-      postinstall: 'install-electron --no',
-      validate: 'node scripts/validate.mjs',
-    },
+    scripts,
     dependencies,
     devDependencies,
   };
   if (identity.author) {
     packageJson.author = identity.author;
   }
-  if (identity.platform === 'web') return webPackage(packageJson);
-  if (identity.carrier === 'managed-web') {
-    const { main: _main, ...managedPkg } = packageJson;
-    for (const name of ['@electron/packager', 'electron', 'esbuild', 'pngjs']) {
-      delete managedPkg.devDependencies[name];
-    }
-    managedPkg.pnpm = { onlyBuiltDependencies: ['esbuild', 'protobufjs'] };
-    managedPkg.scripts = {
-      dev: 'nimi-app dev --shell electron',
-      'dev:renderer': `vite --host 127.0.0.1 --port ${identity.devPort} --strictPort`,
-      'dev:shell': 'nimi-app dev',
-      init: 'nimi-app init',
-      sync: 'nimi-app sync',
-      check: 'nimi-app check',
-      test: 'nimi-app test',
-      'test:app': 'node --test test/*.test.mjs',
-      'app:build': 'nimi-app build',
-      pack: 'nimi-app pack',
-      typecheck: 'tsc --noEmit',
-      build: 'tsc --noEmit && vite build',
-      validate: 'node scripts/validate.mjs',
-    };
-    return managedPkg;
-  }
   return packageJson;
 }
 
-function buildRuntimeDependencies(profile, versions, capabilityResolution) {
-  assertStandardNavigationKit(versions.kitVersion);
-  const dependencies = {
-    '@nimiplatform/sdk': versions.sdkVersion,
-    '@nimiplatform/kit': versions.kitVersion,
-    react: versions.reactVersion,
-    'react-dom': versions.reactDomVersion,
-  };
-  for (const [name, version] of Object.entries(dependencies)) {
-    validateAppScaffoldNpmRegistryVersion(version, name);
-  }
-  for (const [name, version] of Object.entries(capabilityResolution.npmDependencies)) {
-    const resolvedVersion = resolveScaffoldVersionReference(version, versions, name);
-    if (Object.hasOwn(dependencies, name) && dependencies[name] !== resolvedVersion) {
-      throw new Error(`App scaffold base/module dependency version collision for ${name}`);
-    }
-    dependencies[name] = resolvedVersion;
-  }
-  return dependencies;
-}
-
-function resolveScaffoldVersionReference(value, versions, dependencyName) {
-  if (typeof value !== 'string') throw new Error(`Invalid npm dependency version for ${dependencyName}`);
-  const match = value.match(/^\$versions\.([A-Za-z][A-Za-z0-9]*)$/u);
-  const resolved = match ? versions[match[1]] : value;
-  if (typeof resolved !== 'string' || !resolved.trim()) {
-    throw new Error(`Missing scaffold version source for ${dependencyName}: ${match?.[1] ?? 'inline'}`);
-  }
-  validateAppScaffoldNpmRegistryVersion(resolved, dependencyName);
-  return resolved;
-}
-
-function targetIdentityMap(identity) {
+function buildDependencyMatrix(versions, identity) {
   return {
-    nativeBundleIdentifier: identity.nativeBundleIdentifier,
-    packageName: identity.packageName,
-    cargoPackageName: identity.cargoPackageName,
-    appId: identity.appId,
-    appTitle: identity.appTitle,
-    appVersion: identity.version,
-    appSlug: identity.appSlug,
-    rendererEntryId: identity.rendererEntryId,
-    accentPack: identity.accentPack,
-    devPort: String(identity.devPort),
+    npm: {
+      ...buildRuntimeDependencies(versions, identity),
+      ...buildDevDependencies(versions, identity),
+    },
+    toolchain: {
+      node: '>=24',
+      pnpm: versions.packageManager.replace(/^pnpm@/u, ''),
+    },
   };
 }
 
-function applyIdentityReplacement(content, manifest, target) {
-  const replacements = new Map();
-  for (const field of manifest.identityReplacementOrder) {
-    if (field === 'rendererEntryId') {
-      continue;
-    }
-    const from = manifest.sourceIdentity[field];
-    const to = target[field];
-    if (from === undefined || to === undefined) {
-      throw new Error(`Identity replacement field missing: ${field}`);
-    }
-    // The starter intentionally shares some literals (for example packageName
-    // and appSlug). The manifest order owns that ambiguity; replacement stays
-    // single-pass so the selected target value is never processed again.
-    if (replacements.has(from)) continue;
-    replacements.set(from, to);
+export function buildNimiAppManifest(identity) {
+  const localDev = {};
+  if (identity.hasDesktopCarrier) {
+    localDev.electron = { renderer_origin: `http://127.0.0.1:${identity.devPort}` };
   }
-  const sourceEntryId = manifest.sourceIdentity.rendererEntryId;
-  const targetEntryId = target.rendererEntryId;
-  if (sourceEntryId && targetEntryId) {
-    replacements.set(`entry:${sourceEntryId}`, `entry:${targetEntryId}`);
+  if (identity.hasWeb) {
+    localDev.web = webDevelopmentInput();
   }
-  const pattern = [...replacements.keys()]
-    .sort((left, right) => right.length - left.length || left.localeCompare(right))
-    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-    .join('|');
-  if (!pattern) return content;
-  return content.replace(new RegExp(pattern, 'gu'), (value) => replacements.get(value));
-}
-
-export function assertIdentityNeutralProductSource(relativePath, content, manifest) {
-  const forbidden = [
-    'nativeBundleIdentifier',
-    'packageName',
-    'cargoPackageName',
-    'appId',
-    'appTitle',
-    'appSlug',
-    'rendererEntryId',
-  ];
-  for (const field of forbidden) {
-    const value = manifest.sourceIdentity?.[field];
-    if (typeof value === 'string' && value && content.includes(value)) {
-      throw new Error(`Scaffold product source contains reserved Lab identity: ${relativePath}: ${field}`);
-    }
-  }
-  if (/\bLab-only\b/u.test(content)) {
-    throw new Error(`Scaffold product source contains a Lab-only marker: ${relativePath}`);
-  }
-}
-
-function relativeModuleSpecifier(fromFile, toFile) {
-  const relative = path.posix.relative(path.posix.dirname(fromFile), toFile);
-  return relative.startsWith('.') ? relative : `./${relative}`;
-}
-
-export function rewriteMappedModuleSpecifiers(content, sourcePath, outputPath, mappings) {
-  if (!/\.[cm]?[jt]sx?$/u.test(sourcePath)) return content;
-  const pattern = /(\b(?:from|import)\s*(?:\(\s*)?)(['"])(\.\.?\/[^'"]+)\2(\s*\)?)/gu;
-  return content.replace(pattern, (whole, prefix, quote, specifier, suffix) => {
-    const resolvedSource = path.posix.normalize(path.posix.join(path.posix.dirname(sourcePath), specifier));
-    const owner = mappings.find((mapping) => (
-      resolvedSource === mapping.sourceRoot
-      || resolvedSource.startsWith(`${mapping.sourceRoot}/`)
-    ));
-    if (!owner) {
-      throw new Error(`Scaffold product import escapes resolved source ownership: ${sourcePath}: ${specifier}`);
-    }
-    const sourceSuffix = resolvedSource === owner.sourceRoot
-      ? ''
-      : resolvedSource.slice(owner.sourceRoot.length + 1);
-    const resolvedTarget = sourceSuffix
-      ? `${owner.targetRoot}/${sourceSuffix}`
-      : owner.targetRoot;
-    const rewritten = relativeModuleSpecifier(outputPath, resolvedTarget);
-    return `${prefix}${quote}${rewritten}${quote}${suffix}`;
-  });
-}
-
-function buildNimiAppManifest(identity) {
+  const defaultBuildCommand = identity.hasNative && !identity.hasManagedWeb && !identity.hasWeb
+    ? 'pnpm run build:electron:production'
+    : 'pnpm run build';
+  const buildSection = identity.isHybridNative
+    ? {
+        output_dir: DEFAULT_BUILD_OUTPUT_DIR,
+        test_command: 'pnpm run test:app',
+        targets: {
+          ...(identity.hasManagedWeb ? {
+            'desktop-universal': {
+              payload_path: DEFAULT_BUILD_OUTPUT_DIR,
+              runtime_entry: 'payload/index.html',
+              build_command: 'pnpm run build',
+            },
+          } : {}),
+          'windows-x86_64': {
+            payload_path: `dist-electron-package/${identity.cargoPackageName}-win32-x64`,
+            runtime_entry: `payload/${identity.cargoPackageName}.exe`,
+            build_command: 'pnpm run build:electron:production',
+          },
+          'macos-aarch64': {
+            payload_path: `dist-electron-package/${identity.cargoPackageName}-darwin-arm64`,
+            runtime_entry: `payload/${identity.cargoPackageName}.app/Contents/MacOS/${identity.cargoPackageName}`,
+            build_command: 'pnpm run build:electron:production',
+          },
+          ...(identity.hasWeb ? {
+            web: {
+              payload_path: 'dist-web',
+              runtime_entry: 'payload/index.html',
+              build_command: 'pnpm run build:web:release',
+            },
+          } : {}),
+        },
+      }
+    : {
+        output_dir: DEFAULT_BUILD_OUTPUT_DIR,
+        build_command: defaultBuildCommand,
+        test_command: 'pnpm run test:app',
+      };
   return YAML.stringify({
+    schema_version: MANIFEST_SCHEMA_VERSION,
     app_id: identity.appId,
-    display_name: identity.appTitle,
-    version: identity.version,
     profile: identity.profile,
-    ...(identity.platform === 'web' ? { platform: 'web' } : {}),
     manifest_role: 'submitted-input',
+    carriers: [...identity.carriers],
+    locales: {
+      en: {
+        display_name: identity.appTitle,
+        summary: '',
+      },
+    },
+    surface_tone: 'auto',
     app_access: identity.appAccessItems,
-    capability_contract_refs: identity.capabilityResolution.capabilityContractRefs,
-    required_standardized_feature_refs: identity.capabilityResolution.requiredStandardizedFeatureRefs,
+    ai_slots: [
+      {
+        slot_id: 'main',
+        capability_contract: 'text.generate',
+        label: 'Main Model',
+        required: true,
+      },
+    ],
     storage_policy: { kind: 'nimi-mediated-default' },
-    ...(identity.platform !== 'web' && identity.carrier === 'managed-web' ? {
+    build: buildSection,
+    ...(identity.isManagedWebOnly ? {
       desktop: {
         window: {
           title_bar_style: 'hidden',
@@ -873,24 +795,10 @@ function buildNimiAppManifest(identity) {
       },
     } : {}),
     metadata: {
-      summary: '',
       icon: 'assets/app-icon.png',
-      release_notes: 'RELEASE_NOTES.md',
     },
-    local_development: identity.platform === 'web' ? { web: webDevelopmentInput(identity) } : {
-      electron: { renderer_origin: `http://127.0.0.1:${identity.devPort}` },
-    },
+    ...(Object.keys(localDev).length > 0 ? { local_development: localDev } : {}),
   }, { lineWidth: 0 });
-}
-
-function renderAppIdentityModule(identity) {
-  return [
-    `export const appId = ${JSON.stringify(identity.appId)};`,
-    `export const appTitle = ${JSON.stringify(identity.appTitle)};`,
-    `export const scaffoldProfile = ${JSON.stringify(identity.profile)} as const;`,
-    `export const nativeBundleIdentifier = ${JSON.stringify(identity.nativeBundleIdentifier)};`,
-    '',
-  ].join('\n');
 }
 
 function escapeHtmlText(input) {
@@ -902,386 +810,72 @@ function escapeHtmlText(input) {
     .replaceAll("'", '&#39;');
 }
 
-function renderIdentitySensitiveStarterFile(relativePath, raw, manifest, identity) {
-  if (relativePath === 'src/shell/auth/app-identity.ts') {
-    return renderAppIdentityModule(identity);
+function applyIdentityReplacement(content, manifest, target) {
+  const replacements = new Map();
+  for (const field of manifest.identityReplacementOrder) {
+    const from = manifest.sourceIdentity[field];
+    const to = target[field];
+    if (from === undefined || to === undefined) {
+      throw new Error(`Identity replacement field missing: ${field}`);
+    }
+    if (replacements.has(from)) continue;
+    replacements.set(from, to);
   }
-  if (relativePath === 'index.html') {
-    return raw.split(manifest.sourceIdentity.appTitle).join(escapeHtmlText(identity.appTitle));
-  }
-  return applyIdentityReplacement(raw, manifest, targetIdentityMap(identity));
+  const pattern = [...replacements.keys()]
+    .sort((left, right) => right.length - left.length || left.localeCompare(right))
+    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('|');
+  if (!pattern) return content;
+  return content.replace(new RegExp(pattern, 'gu'), (value) => replacements.get(value));
 }
 
-function applyProfileSeam(relativePath, content, profile, identity) {
-  if (relativePath === 'nimi.app.yaml') {
-    return buildNimiAppManifest(identity);
-  }
-  if (relativePath === 'README.md') {
-    return content
-      .replace(/Profile: `standalone`/, `Profile: \`${profile}\``)
-      .replace(/<!-- carrier: (native|managed-web) -->\r?\n([\s\S]*?)<!-- end carrier -->\r?\n/gu,
-        (_, carrier, section) => carrier === identity.carrier ? section : '');
-  }
-  if (identity.carrier === 'managed-web' && relativePath === 'src/capabilities/agent-center/index.tsx') {
-    return [
-      "import type { ComponentProps } from 'react';",
-      "import { AppAgentCenterEntry } from '@nimiplatform/kit/features/agent-center';",
-      '',
-      '// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-019c',
-      '// @nimi-authority: rule.nimi.platform.app-ecosystem.p-agid-014a',
-      "export function AgentCenterCapability(props: { readonly client: ComponentProps<typeof AppAgentCenterEntry>['client'] }) {",
-      '  return (',
-      '    <AppAgentCenterEntry',
-      '      client={props.client}',
-      '      hostMechanics={null}',
-      "      language={globalThis.document?.documentElement.lang || 'en'}",
-      '    />',
-      '  );',
-      '}',
-      '',
-    ].join('\n');
-  }
-  if (identity.carrier === 'managed-web' && relativePath === 'src/capabilities/agent-conversation/index.tsx') {
-    return [
-      "import { useEffect, useMemo, useRef, useState } from 'react';",
-      "import { ArrowLeft, ChevronRight, MessagesSquare } from 'lucide-react';",
-      "import { Avatar, Button, InlineAlert, LoadingSkeleton, Surface } from '@nimiplatform/kit/ui';",
-      'import {',
-      '  APP_CONVERSATION_ENTRY_COPY,',
-      '  CanonicalComposer,',
-      '  CanonicalTranscriptView,',
-      '  createAppConversationEntrySession,',
-      '  createBrowserAppConversationHostPort,',
-      '  type AppConversationEntryClient,',
-      '  type AppConversationEntrySession,',
-      '  type AppConversationEntryState,',
-      "} from '@nimiplatform/kit/features/chat';",
-      '',
-      '// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-019c',
-      '// @nimi-authority: rule.nimi.runtime.agent-participation.r093',
-      '// Managed-web carrier keeps text conversation and omits microphone recording.',
-      'export function AgentConversationCapability(props: { readonly client: AppConversationEntryClient }) {',
-      "  const language = globalThis.document?.documentElement.lang || 'en';",
-      "  const copy = useMemo(() => (language.trim().toLowerCase().startsWith('zh') ? APP_CONVERSATION_ENTRY_COPY.zh : APP_CONVERSATION_ENTRY_COPY.en), [language]);",
-      '  const hostPort = useMemo(() => createBrowserAppConversationHostPort(), []);',
-      '  const sessionRef = useRef<AppConversationEntrySession | null>(null);',
-      '  const [state, setState] = useState<AppConversationEntryState | null>(null);',
-      "  const [composerText, setComposerText] = useState('');",
-      '',
-      '  useEffect(() => {',
-      '    const session = createAppConversationEntrySession({ client: props.client, hostPort });',
-      '    sessionRef.current = session;',
-      '    const unobserve = session.observe(setState);',
-      '    void session.loadReferences();',
-      '    return () => {',
-      '      unobserve();',
-      '      if (sessionRef.current === session) sessionRef.current = null;',
-      '      void session.dispose();',
-      '    };',
-      '  }, [props.client, hostPort]);',
-      '',
-      '  useEffect(() => {',
-      "    setComposerText('');",
-      '  }, [state?.conversationAnchorId]);',
-      '',
-      '  const composerAdapter = useMemo(() => ({',
-      '    submit: async ({ text }: { text: string; attachments: readonly never[] }) => {',
-      '      const session = sessionRef.current;',
-      '      if (!session || !text.trim()) return;',
-      '      const requestId = `send_${globalThis.crypto?.randomUUID?.() ?? Date.now()}`;',
-      "      await session.send({ requestId, parts: [{ kind: 'text', text }] });",
-      '      if (sessionRef.current !== session) return;',
-      "      setComposerText((current) => (current === text ? '' : current));",
-      '    },',
-      '  }), []);',
-      '',
-      "  if (!state || state.status === 'idle' || state.status === 'loading-references' || state.status === 'opening' || state.status === 'failed' || state.status === 'stale') {",
-      "    const opening = state?.status === 'opening';",
-      '    return (',
-      '      <Surface tone="panel" className="space-y-3 p-4" data-nimi-app-conversation-entry="true">',
-      '        <h1 className="m-0 text-2xl font-semibold tracking-tight">{copy.title}</h1>',
-      "        {!state || state.status === 'idle' || state.status === 'loading-references' || opening ? (",
-      '          <LoadingSkeleton lines={2} label={opening ? copy.opening : copy.loadingReferences} />',
-      '        ) : null}',
-      '        {state?.error ? <InlineAlert tone="warning">{state.error}</InlineAlert> : null}',
-      "        {state && (state.status === 'failed' || state.status === 'stale') ? (",
-      '          <Button size="sm" tone="secondary" onClick={() => { void sessionRef.current?.loadReferences(); }}>',
-      '            {state.selectedReference ? copy.reload : copy.retry}',
-      '          </Button>',
-      '        ) : null}',
-      '      </Surface>',
-      '    );',
-      '  }',
-      '',
-      "  if (state.status === 'select-reference') {",
-      '    return (',
-      '      <Surface tone="panel" className="space-y-4 p-4" data-nimi-app-conversation-entry="true">',
-      '        <header className="flex items-start gap-3">',
-      '          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]">',
-      '            <MessagesSquare className="size-5" aria-hidden="true" />',
-      '          </span>',
-      '          <div className="min-w-0">',
-      '            <h1 className="m-0 text-2xl font-semibold tracking-tight">{copy.title}</h1>',
-      '            <p className="m-0 mt-1 text-sm text-[var(--nimi-text-secondary)]">{copy.description}</p>',
-      '          </div>',
-      '        </header>',
-      '        {state.references.length === 0 ? (',
-      '          <InlineAlert tone="warning">{copy.empty}</InlineAlert>',
-      '        ) : (',
-      '          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-2" data-nimi-app-conversation-selector="true">',
-      '            {state.references.map((reference) => (',
-      '              <Button',
-      '                key={reference.agentHandle}',
-      '                tone="secondary"',
-      '                aria-label={`${reference.displayName} · ${copy.select}`}',
-      '                className="min-h-14 min-w-0 justify-start px-3 text-left [&>span]:w-full [&>span]:justify-start"',
-      '                onClick={() => { void sessionRef.current?.selectReference(reference.agentHandle); }}',
-      '              >',
-      '                <Avatar size="md" src={reference.avatarUrl || undefined} alt="" fallback={reference.displayName.slice(0, 1)} />',
-      '                <span className="min-w-0 flex-1 truncate">{reference.displayName}</span>',
-      '                <ChevronRight className="size-4 shrink-0 opacity-60" aria-hidden="true" />',
-      '              </Button>',
-      '            ))}',
-      '          </div>',
-      '        )}',
-      '      </Surface>',
-      '    );',
-      '  }',
-      '',
-      "  if (state.status !== 'ready' || !state.selectedReference || !state.conversationAnchorId) {",
-      '    return null;',
-      '  }',
-      '',
-      '  const reference = state.selectedReference;',
-      '  return (',
-      '    <div className="h-full min-h-[28rem]" data-nimi-app-conversation-entry="true">',
-      '      <Surface tone="panel" className="flex h-full min-h-[inherit] min-w-0 flex-col overflow-hidden">',
-      '        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--nimi-border-subtle)] px-4 py-3">',
-      '          <div className="flex min-w-0 items-center gap-3">',
-      '            <Button size="sm" tone="ghost" onClick={() => { void sessionRef.current?.clearSelection(); }}>',
-      '              <ArrowLeft className="size-4" aria-hidden="true" />{copy.back}',
-      '            </Button>',
-      '            <Avatar size="md" src={reference.avatarUrl || undefined} alt="" fallback={reference.displayName.slice(0, 1)} />',
-      '            <h1 className="m-0 min-w-0 text-base font-semibold break-words">{reference.displayName}</h1>',
-      '          </div>',
-      '        </header>',
-      '        {state.actionError ? <div className="px-4 py-2"><InlineAlert tone="warning">{state.actionError}</InlineAlert></div> : null}',
-      '        <CanonicalTranscriptView',
-      '          messages={state.messages}',
-      '          copy={copy.chatCopy}',
-      '          activeConversationId={state.conversationAnchorId}',
-      '          agentAvatarUrl={reference.avatarUrl}',
-      '          agentName={reference.displayName}',
-      '          pendingFirstBeat={state.activeTurnId !== null}',
-      '          emptyEyebrow={copy.transcriptEmptyEyebrow}',
-      '          emptyTitle={copy.transcriptEmptyTitle}',
-      '          emptyDescription={copy.transcriptEmptyDescription}',
-      '          pendingStopLabel={copy.stopTurn}',
-      '          onStopGenerating={() => { void sessionRef.current?.interrupt().catch(() => {}); }}',
-      '          widthClassName="w-full max-w-[52rem]"',
-      '          contentPaddingBottomClassName="pb-4"',
-      '        />',
-      '        <div className="shrink-0 border-t border-[var(--nimi-border-subtle)]">',
-      '          <CanonicalComposer',
-      '            adapter={composerAdapter}',
-      '            text={composerText}',
-      '            onTextChange={setComposerText}',
-      '            placeholder={copy.composerPlaceholder}',
-      '            sendLabel={copy.send}',
-      '            widthClassName="w-full max-w-[52rem]"',
-      '            layout="stacked"',
-      '          />',
-      '        </div>',
-      '      </Surface>',
-      '    </div>',
-      '  );',
-      '}',
-      '',
-    ].join('\n');
-  }
-  return content;
+function targetIdentityMap(identity) {
+  return {
+    nativeBundleIdentifier: identity.nativeBundleIdentifier,
+    packageName: identity.packageName,
+    cargoPackageName: identity.cargoPackageName,
+    appId: identity.appId,
+    appTitle: identity.appTitle,
+    appSlug: identity.appSlug,
+    devPort: String(identity.devPort),
+  };
 }
 
-function buildDefaultStarterTemplateFiles(identity, profile) {
+function renderDefaultStarterTemplateFiles(identity) {
   const { baseDir, manifest } = loadDefaultStarterSource();
-  const entries = identity.platform === 'web' ? manifest.files.filter(entry => WEB_BASE_TEMPLATE_PATHS.has(entry.path)) : manifest.files;
-  return entries.map((entry) => {
+  const target = targetIdentityMap(identity);
+  const files = manifest.files.map((entry) => {
     const raw = readDefaultStarterSourceFile(baseDir, entry.path);
-    const identityApplied = renderIdentitySensitiveStarterFile(entry.path, raw, manifest, identity);
+    let content = entry.path === 'index.html'
+      ? raw.split(manifest.sourceIdentity.appTitle).join(escapeHtmlText(identity.appTitle))
+      : applyIdentityReplacement(raw, manifest, target);
+    if (entry.path === 'src/main.ts' && identity.hasNative && !identity.isHybridNative) {
+      content = `import '@nimiplatform/app-shell/runtime';\n${content}`;
+    }
     return {
       path: entry.path,
-      content: applyProfileSeam(entry.path, identityApplied, profile, identity),
+      content,
       mutationClass: entry.class,
+      ownerKind: 'carrier',
+      ownerId: 'default-starter',
     };
   });
-}
-
-function buildCapabilitySliceFiles(identity, profile) {
-  if (identity.capabilityResolution.modules.length === 0) return [];
-  const { baseDir, manifest } = loadAppSource(identity.capabilityResolution.resolvedModuleIds);
-  const mappings = identity.capabilityResolution.modules.flatMap((module) => (
-    module.sourceMappings.map((mapping) => ({ ...mapping, ownerId: module.id }))
-  ));
-  const outputPaths = new Set();
-  const files = [];
-  for (const module of identity.capabilityResolution.modules) {
-    for (const mapping of module.sourceMappings) {
-      const sourcePrefix = `${mapping.sourceRoot}/`;
-      const selected = manifest.files.filter((entry) => entry.path.startsWith(sourcePrefix));
-      if (selected.length === 0) {
-        throw new Error(`App scaffold module source is empty: ${module.id}: ${mapping.sourceRoot}`);
-      }
-      for (const entry of selected) {
-        const suffix = entry.path.slice(sourcePrefix.length);
-        const outputPath = `${mapping.targetRoot}/${suffix}`;
-        if (outputPaths.has(outputPath)) {
-          throw new Error(`App scaffold module output collision: ${outputPath}`);
-        }
-        outputPaths.add(outputPath);
-        const raw = readAppSourceFile(baseDir, entry.path);
-        assertIdentityNeutralProductSource(entry.path, raw, manifest);
-        const rendered = rewriteMappedModuleSpecifiers(raw, entry.path, outputPath, mappings);
-        files.push({
-          path: outputPath,
-          content: applyProfileSeam(outputPath, rendered, profile, identity),
-          mutationClass: 'app-owned product code',
-          ownerKind: 'module',
-          ownerId: module.id,
-        });
-      }
-    }
-  }
-  return files.sort((left, right) => left.path.localeCompare(right.path));
-}
-
-function buildWorkbenchCoreFiles(identity, profile) {
-  const { baseDir, manifest } = loadAppSource(identity.capabilityResolution.resolvedModuleIds);
-  const sourcePrefix = `${WORKBENCH_CORE_SOURCE_ROOT}/`;
-  const selected = manifest.files.filter((entry) => entry.path.startsWith(sourcePrefix));
-  if (selected.length === 0) {
-    throw new Error('Workbench core source is empty');
-  }
-  return selected.map((entry) => {
-    const raw = readAppSourceFile(baseDir, entry.path);
-    assertIdentityNeutralProductSource(entry.path, raw, manifest);
-    return {
-      path: entry.path,
-      content: applyProfileSeam(entry.path, raw, profile, identity),
+  if (identity.isHybridNative) {
+    files.push({
+      path: 'src/main.desktop.ts',
+      content: [
+        "import '@nimiplatform/app-shell/runtime';",
+        "import './main';",
+        '',
+      ].join('\n'),
       mutationClass: 'app-owned product code',
-      ownerKind: 'skeleton',
-      ownerId: 'workbench-core',
-    };
-  }).sort((left, right) => left.path.localeCompare(right.path));
-}
-
-export function renderAppIdentityInput(identity) {
-  return YAML.stringify({
-    app_id: identity.appId,
-    display_name: identity.appTitle,
-    version: identity.version,
-    npm_package_name: identity.packageName,
-    cargo_package_name: identity.cargoPackageName,
-    native_bundle_identifier: identity.nativeBundleIdentifier,
-    package_author: identity.author || null,
-    identity_role: 'scaffold-generated-authoring-input',
-  }, { lineWidth: 0 });
-}
-
-export function renderAppBuildProfile(options = {}) {
-  const identity = options.identity || null;
-  if (identity?.platform === 'web') return YAML.stringify(webBuildProfile(), { lineWidth: 0 });
-  if (identity?.carrier === 'managed-web') {
-    const targets = options.targets || {
-      'desktop-universal': {
-        os: 'any',
-        arch: 'any',
-        build_command: 'pnpm run build',
-        payload_path: 'dist/renderer',
-        runtime_entry: 'payload/index.html',
-      },
-    };
-    return YAML.stringify({
-      build_profile_ref: 'managed-web-pnpm-vite',
-      test_command: options.testCommand || 'pnpm run test:app',
-      build_command: options.buildCommand || 'pnpm run build',
-      output_path: 'dist/renderer',
-      lockfile_path: 'pnpm-lock.yaml',
-      lockfile_policy: LOCKFILE_POLICY,
-      ci_install_command: 'pnpm install --frozen-lockfile',
-      targets,
-      profile_role: 'developer-workflow-input',
-    }, { lineWidth: 0 });
+      ownerKind: 'carrier',
+      ownerId: 'default-starter',
+    });
   }
-  const targets = options.targets || (identity ? {
-    'windows-x86_64': {
-      os: 'windows',
-      arch: 'x86_64',
-      build_command: 'pnpm run build:electron:production',
-      payload_path: `dist-electron-package/${identity.cargoPackageName}-win32-x64`,
-      runtime_entry: `payload/${identity.cargoPackageName}.exe`,
-    },
-    'macos-aarch64': {
-      os: 'macos',
-      arch: 'arm64',
-      build_command: 'pnpm run build:electron:production',
-      payload_path: `dist-electron-package/${identity.cargoPackageName}-darwin-arm64`,
-      runtime_entry: `payload/${identity.cargoPackageName}.app/Contents/MacOS/${identity.cargoPackageName}`,
-    },
-  } : undefined);
-  return YAML.stringify({
-    build_profile_ref: 'electron-packager-pnpm-vite',
-    test_command: options.testCommand || 'pnpm run test:app',
-    build_command: options.buildCommand || 'pnpm run build:electron:production',
-    output_path: 'dist-electron-package',
-    lockfile_path: 'pnpm-lock.yaml',
-    lockfile_policy: LOCKFILE_POLICY,
-    ci_install_command: 'pnpm install --frozen-lockfile',
-    ...(targets ? { targets } : {}),
-    profile_role: 'developer-workflow-input',
-  }, { lineWidth: 0 });
+  return files;
 }
 
-export function managedAppReleaseWorkflowSource() {
-  return APP_RELEASE_WORKFLOW;
-}
-
-export function renderAppSubmissionInput(identity, options = {}) {
-  const supportManifest = options.supportManifest || {
-    diagnostics_bundle_fields: ['app_version', 'runtime_status'],
-    redaction_rules: ['credentials'],
-    user_visible_issue_categories: ['startup', 'runtime'],
-    escalation_path: 'README.md#support',
-    kill_switch_visibility: 'visible',
-    recovery_instructions: 'Restart the App from Nimi. If the problem persists, reinstall the current admitted release.',
-  };
-  return YAML.stringify({
-    app_id: identity.appId,
-    display_name: identity.appTitle,
-    version: identity.version,
-    profile: identity.profile,
-    ...(identity.platform === 'web' ? { platform: 'web' } : {}),
-    npm_package_name: identity.packageName,
-    cargo_package_name: identity.cargoPackageName,
-    native_bundle_identifier: identity.nativeBundleIdentifier,
-    package_author: identity.author || null,
-    submission_role: 'developer-submitted-input',
-    capability_contract_refs: options.capabilityContractRefs || [],
-    required_standardized_feature_refs: options.requiredStandardizedFeatureRefs || [],
-    ...(options.aiProfileRecommendationRef ? { ai_profile_recommendation_ref: options.aiProfileRecommendationRef } : {}),
-    storage_policy: options.storagePolicy || { kind: 'nimi-mediated-default' },
-    ...(options.safetyProfile ? { safety_profile: options.safetyProfile } : {}),
-    support_manifest: supportManifest,
-    review_inputs: {
-      manifest: 'nimi.app.yaml',
-      build_profile: '.nimi/config/build-profile.yaml',
-      scaffold_boundary: '.nimi/contracts/scaffold-boundary.yaml',
-    },
-    admission_truth: 'platform-owned-after-review',
-  }, { lineWidth: 0 });
-}
-
-// The App's initial license keeps the template's license text and names the
-// package author, or the App title when no author was given, as the holder.
 export function renderInitialAppLicense(templateLicense, holder) {
   const copyrightLines = [...templateLicense.matchAll(TEMPLATE_LICENSE_COPYRIGHT_LINE)];
   if (copyrightLines.length !== 1) {
@@ -1299,173 +893,12 @@ function readTemplateLicense() {
   return readDefaultStarterSourceFile(baseDir, 'LICENSE');
 }
 
-export function renderScaffoldBoundary() {
-  return YAML.stringify({
-    scaffold_contract: 'P-SCAF',
-    profile: 'standalone',
-    public_admission_truth: 'not-generated',
-    developer_release_input: 'candidate-only',
-  }, { lineWidth: 0 });
-}
-
-function buildStructuredFiles(identity, profile, versions) {
-  const templateLicense = readTemplateLicense();
-  const files = [
-    {
-      path: '.gitignore',
-      content: GENERATED_GITIGNORE,
-      mutationClass: 'scaffold-managed glue',
-    },
-    {
-      // Created once for the App to own; sync never rewrites it.
-      path: 'LICENSE',
-      content: renderInitialAppLicense(templateLicense, identity.author || identity.appTitle),
-      mutationClass: 'app-owned product code',
-    },
-    {
-      path: SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH,
-      content: renderTemplateLicenseNotice(templateLicense),
-      mutationClass: 'scaffold-managed glue',
-    },
-    {
-      path: 'package.json',
-      content: jsonFile(buildPackageJson(profile, versions, identity)),
-      mutationClass: 'app-owned product code',
-    },
-    {
-      path: '.github/workflows/nimi-app-release.yml',
-      content: APP_RELEASE_WORKFLOW,
-      mutationClass: 'scaffold-managed glue',
-    },
-    {
-      path: 'nimi.app.yaml',
-      content: buildNimiAppManifest(identity),
-      mutationClass: 'scaffold-managed glue',
-    },
-    {
-      path: '.nimi/config/app-identity.yaml',
-      content: renderAppIdentityInput(identity),
-      mutationClass: 'scaffold-managed glue',
-    },
-    {
-      path: '.nimi/config/build-profile.yaml',
-      content: renderAppBuildProfile({ identity }),
-      mutationClass: 'app-owned product code',
-    },
-    {
-      path: '.nimi/admission/submission.yaml',
-      content: renderAppSubmissionInput(identity, {
-        capabilityContractRefs: identity.capabilityResolution.capabilityContractRefs,
-        requiredStandardizedFeatureRefs: identity.capabilityResolution.requiredStandardizedFeatureRefs,
-      }),
-      mutationClass: 'app-owned product code',
-    },
-    {
-      path: '.nimi/contracts/scaffold-boundary.yaml',
-      content: renderScaffoldBoundary(),
-      mutationClass: 'scaffold-managed glue',
-    },
-  ];
-  if (identity.platform === 'web') {
-    const webPaths = new Set(['.gitignore', 'LICENSE', SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH, 'package.json', 'nimi.app.yaml', '.nimi/config/app-identity.yaml', '.nimi/config/build-profile.yaml', '.nimi/admission/submission.yaml', '.nimi/contracts/scaffold-boundary.yaml']);
-    return files.filter(file => webPaths.has(file.path));
-  }
-  return files;
-}
-
-function buildIdentityMapping(identity, targetDir = '') {
-  return {
-    appId: identity.appId,
-    displayName: identity.appTitle,
-    version: identity.version,
-    npmPackageName: identity.packageName,
-    author: identity.author || null,
-    cargoPackageName: identity.cargoPackageName,
-    nativeBundleIdentifier: identity.nativeBundleIdentifier,
-    appSlug: identity.appSlug,
-    rendererEntryId: identity.rendererEntryId,
-    devPort: identity.devPort,
-    devRendererOrigin: `${identity.platform === 'web' ? 'https' : 'http'}://127.0.0.1:${identity.devPort}`,
-    appOwnedNamespace: identity.appOwnedNamespace,
-    // Checkout location belongs to CLI diagnostics, not persisted identity.
-    targetDir: null,
-  };
-}
-
-function buildScaffoldIntent(identity, versions, targetDir = '') {
-  return {
-    intentVersion: SCAFFOLD_INTENT_VERSION,
-    scaffoldVersion: SCAFFOLD_VERSION,
-    initRequired: true,
-    initCommand: 'pnpm exec nimi-app init',
-    initOrder: ['nimi-app create', 'pnpm install', 'pnpm exec nimi-app init'],
-    profile: identity.profile,
-    ...(identity.platform === 'web' ? { platform: 'web' } : {}),
-    ...(identity.carrier === 'managed-web' ? { carrier: 'managed-web' } : {}),
-    appId: identity.appId,
-    appTitle: identity.appTitle,
-    version: identity.version,
-    packageName: identity.packageName,
-    packageAuthor: identity.author || null,
-    cargoPackageName: identity.cargoPackageName,
-    nativeBundleIdentifier: identity.nativeBundleIdentifier,
-    accentPack: identity.accentPack,
-    features: identity.features,
-    directFeatures: identity.capabilityResolution.directFeatureIds,
-    resolvedModules: identity.capabilityResolution.resolvedModuleIds,
-    resolvedViews: identity.capabilityResolution.views,
-    resolvedNavigation: identity.capabilityResolution.navigation,
-    resolvedStyles: identity.capabilityResolution.styles,
-    resolvedAssets: identity.capabilityResolution.assets,
-    hostAdapterContracts: identity.capabilityResolution.hostAdapterContracts,
-    appAccessItems: identity.appAccessItems,
-    capabilityContractRefs: identity.capabilityResolution.capabilityContractRefs,
-    requiredStandardizedFeatureRefs: identity.capabilityResolution.requiredStandardizedFeatureRefs,
-    devPort: identity.devPort,
-    appIdentity: buildIdentityMapping(identity, targetDir),
-    dependencyMatrix: buildDependencyMatrix(identity.profile, versions, identity.capabilityResolution, identity.platform, identity.carrier),
-    semantics: {
-      role: 'app-scaffold-init-input',
-      authority: 'app-tools-orchestration-input-not-platform-admission',
-      nimicodingProjectionOwner: '@nimiplatform/nimi-coding',
-    },
-  };
-}
-
-function buildScaffoldIntentFile(identity, versions, targetDir = '') {
-  return {
-    path: SCAFFOLD_INTENT_PATH,
-    content: jsonFile(buildScaffoldIntent(identity, versions, targetDir)),
-    mutationClass: 'scaffold-managed glue',
-    ownerKind: 'scaffold-state',
-    ownerId: 'intent',
-  };
-}
-
 function withFileOwner(files, ownerKind, ownerId) {
   return files.map((file) => ({
     ...file,
     ownerKind: file.ownerKind ?? ownerKind,
     ownerId: file.ownerId ?? ownerId,
   }));
-}
-
-function buildScaffoldFiles(identity, versions) {
-  return [
-    ...withFileOwner(
-      buildStructuredFiles(identity, identity.profile, versions),
-      'carrier',
-      'structured',
-    ),
-    ...withFileOwner(
-      buildDefaultStarterTemplateFiles(identity, identity.profile),
-      'carrier',
-      'default-starter',
-    ),
-    ...withFileOwner(buildDefaultStarterFiles(identity), 'generated-glue', 'composition'),
-    ...buildWorkbenchCoreFiles(identity, identity.profile),
-    ...buildCapabilitySliceFiles(identity, identity.profile),
-  ];
 }
 
 export function validateScaffoldFileOwnership(files) {
@@ -1519,38 +952,36 @@ export function hashScaffoldContent(content) {
   return createHash('sha256').update(content).digest('hex');
 }
 
-function buildDependencyMatrix(profile, versions, capabilityResolution, platform = 'desktop', carrier = 'native') {
-  const matrix = {
-    npm: {
-      '@nimiplatform/app-tools': versions.appToolsVersion,
-      '@nimiplatform/nimi-coding': versions.nimicodingVersion,
-      ...buildRuntimeDependencies(profile, versions, capabilityResolution),
-      typescript: versions.typescriptVersion,
-      vite: versions.viteVersion,
-      tailwindcss: versions.tailwindcssVersion,
-      '@tailwindcss/vite': versions.tailwindcssViteVersion,
-      '@vitejs/plugin-react': versions.viteReactPluginVersion,
-      '@electron/packager': versions.electronPackagerVersion,
-      electron: versions.electronVersion,
-      esbuild: versions.esbuildVersion,
-      pngjs: versions.pngjsVersion,
-      yaml: versions.yamlVersion,
-    },
-    toolchain: {
-      node: '>=24',
-      pnpm: versions.packageManager.replace(/^pnpm@/u, ''),
-    },
-  };
-  if (platform === 'web') return webDependencyMatrix(matrix);
-  if (carrier === 'managed-web') {
-    for (const name of ['@electron/packager', 'electron', 'esbuild', 'pngjs']) {
-      delete matrix.npm[name];
-    }
+export function hashScaffoldManagedContent(relativePath, content) {
+  if (relativePath !== 'nimi.app.yaml') return hashScaffoldContent(content);
+  const manifest = YAML.parse(content.toString());
+  for (const field of APP_AUTHOR_DECLARATION_FIELDS) delete manifest[field];
+  if (manifest.local_development) {
+    delete manifest.local_development.web;
+    delete manifest.local_development.mobile;
+    if (Object.keys(manifest.local_development).length === 0) delete manifest.local_development;
   }
-  return matrix;
+  return hashScaffoldContent(YAML.stringify(manifest, { lineWidth: 0 }));
 }
 
-function buildScaffoldLock(identity, versions, files, targetDir = '') {
+function buildIdentityMapping(identity) {
+  return {
+    appId: identity.appId,
+    displayName: identity.appTitle,
+    version: identity.version,
+    carriers: [...identity.carriers],
+    npmPackageName: identity.packageName,
+    author: identity.author || null,
+    cargoPackageName: identity.cargoPackageName,
+    nativeBundleIdentifier: identity.nativeBundleIdentifier,
+    appSlug: identity.appSlug,
+    devPort: identity.devPort,
+    devRendererOrigin: identity.hasDesktopCarrier ? `http://127.0.0.1:${identity.devPort}` : null,
+    targetDir: null,
+  };
+}
+
+function buildScaffoldLock(identity, versions, files) {
   const taxonomy = {
     'package-owned projection': [],
     'scaffold-managed glue': [],
@@ -1563,9 +994,7 @@ function buildScaffoldLock(identity, versions, files, targetDir = '') {
     const mutationClass = file.mutationClass;
     taxonomy[mutationClass].push(file.path);
     if (mutationClass === 'app-owned product code') {
-      appOwnedInitialHashes[file.path] = {
-        class: mutationClass,
-      };
+      appOwnedInitialHashes[file.path] = { class: mutationClass };
       continue;
     }
     managedFileHashes[file.path] = {
@@ -1578,8 +1007,7 @@ function buildScaffoldLock(identity, versions, files, targetDir = '') {
     lockVersion: SCAFFOLD_LOCK_VERSION,
     scaffoldVersion: SCAFFOLD_VERSION,
     profile: identity.profile,
-    ...(identity.platform === 'web' ? { platform: 'web' } : {}),
-    ...(identity.carrier === 'managed-web' ? { carrier: 'managed-web' } : {}),
+    carriers: [...identity.carriers],
     appId: identity.appId,
     appTitle: identity.appTitle,
     version: identity.version,
@@ -1587,19 +1015,7 @@ function buildScaffoldLock(identity, versions, files, targetDir = '') {
     packageAuthor: identity.author || null,
     cargoPackageName: identity.cargoPackageName,
     nativeBundleIdentifier: identity.nativeBundleIdentifier,
-    accentPack: identity.accentPack,
-    appAccessItems: identity.appAccessItems,
-    capabilityContractRefs: identity.capabilityResolution.capabilityContractRefs,
-    requiredStandardizedFeatureRefs: identity.capabilityResolution.requiredStandardizedFeatureRefs,
-    features: identity.features,
-    directFeatures: identity.capabilityResolution.directFeatureIds,
-    resolvedModules: identity.capabilityResolution.resolvedModuleIds,
-    resolvedViews: identity.capabilityResolution.views,
-    resolvedNavigation: identity.capabilityResolution.navigation,
-    resolvedStyles: identity.capabilityResolution.styles,
-    resolvedAssets: identity.capabilityResolution.assets,
-    hostAdapterContracts: identity.capabilityResolution.hostAdapterContracts,
-    appIdentity: buildIdentityMapping(identity, targetDir),
+    appIdentity: buildIdentityMapping(identity),
     managedFileTaxonomy: {
       packageOwnedProjection: normalizePathList(taxonomy['package-owned projection']),
       scaffoldManagedGlue: normalizePathList(taxonomy['scaffold-managed glue']),
@@ -1607,7 +1023,7 @@ function buildScaffoldLock(identity, versions, files, targetDir = '') {
     },
     managedFileHashes,
     appOwnedInitialHashes,
-    dependencyMatrix: buildDependencyMatrix(identity.profile, versions, identity.capabilityResolution, identity.platform, identity.carrier),
+    dependencyMatrix: buildDependencyMatrix(versions, identity),
     semantics: {
       initRole: 'developer-scaffold-initialization-after-install',
       nimicodingProjectionOwner: '@nimiplatform/nimi-coding',
@@ -1616,38 +1032,83 @@ function buildScaffoldLock(identity, versions, files, targetDir = '') {
       syncAndCheckRole: 'developer-scaffold-maintenance-only',
       lockfilePolicy: LOCKFILE_POLICY,
       ignoredVerificationArtifacts: ['dist/'],
-      capabilityComposition: 'base-plus-selected-dependency-closure',
     },
   };
 }
 
-function buildAppScaffoldSnapshotWithResolver(
-  { profile, platform = 'desktop', carrier = undefined, versions, appId, appTitle, version = DEFAULT_APP_VERSION, packageName, author, accentPack, features, targetDir = '' },
-  featureResolver,
-) {
-  const identity = buildAppIdentity(
+export function buildAppScaffoldSnapshot({
+  profile = 'standalone',
+  carriers = ['managed-web'],
+  versions,
+  appId,
+  appTitle,
+  version = DEFAULT_APP_VERSION,
+  packageName,
+  author = '',
+  devPort = undefined,
+}) {
+  const identity = buildAppIdentity({
     profile,
+    carriers,
     appId,
     appTitle,
     version,
     packageName,
     author,
-    accentPack,
-    features,
-    featureResolver,
-    platform,
-    carrier,
-  );
+    devPort,
+  });
+  const templateLicense = readTemplateLicense();
+  // Create files: strictly <10 files for managed-web / web starters.
   const createFiles = [
-    ...buildScaffoldFiles(identity, versions),
-    buildScaffoldIntentFile(identity, versions, targetDir),
+    ...withFileOwner([
+      {
+        path: '.gitignore',
+        content: GENERATED_GITIGNORE,
+        mutationClass: 'scaffold-managed glue',
+      },
+      {
+        path: 'LICENSE',
+        content: renderInitialAppLicense(templateLicense, identity.author || identity.appTitle),
+        mutationClass: 'app-owned product code',
+      },
+      {
+        path: 'package.json',
+        content: jsonFile(buildPackageJson(versions, identity)),
+        mutationClass: 'app-owned product code',
+      },
+      {
+        path: 'nimi.app.yaml',
+        content: buildNimiAppManifest(identity),
+        mutationClass: 'scaffold-managed glue',
+      },
+    ], 'carrier', 'structured'),
+    ...renderDefaultStarterTemplateFiles(identity),
+    ...withFileOwner(buildDefaultStarterFiles(identity), 'generated-glue', 'carrier-config'),
   ];
   validateScaffoldFileOwnership(createFiles);
+
   const guidanceFiles = lifecycleSkillFiles();
-  const filesWithoutLock = [...createFiles, ...guidanceFiles];
-  const lock = buildScaffoldLock(identity, versions, filesWithoutLock, targetDir);
-  const initFiles = [
+  const initOnlyManagedFiles = [
+    {
+      path: SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH,
+      content: renderTemplateLicenseNotice(templateLicense),
+      mutationClass: 'scaffold-managed glue',
+      ownerKind: 'carrier',
+      ownerId: 'license-notice',
+    },
+    ...(identity.hasDesktopCarrier ? [{
+      path: '.github/workflows/nimi-app-release.yml',
+      content: APP_RELEASE_WORKFLOW,
+      mutationClass: 'scaffold-managed glue',
+      ownerKind: 'carrier',
+      ownerId: 'release-workflow',
+    }] : []),
     ...guidanceFiles,
+  ];
+  const filesWithoutLock = [...createFiles, ...initOnlyManagedFiles];
+  const lock = buildScaffoldLock(identity, versions, filesWithoutLock);
+  const initFiles = [
+    ...initOnlyManagedFiles,
     {
       path: SCAFFOLD_LOCK_PATH,
       content: jsonFile(lock),
@@ -1656,23 +1117,19 @@ function buildAppScaffoldSnapshotWithResolver(
       ownerId: 'lock',
     },
   ];
-  const allFiles = [
-    ...createFiles,
-    ...initFiles,
-  ];
+  const allFiles = [...createFiles, ...initFiles];
   const filesByPath = validateScaffoldFileOwnership(allFiles);
+
   return {
     appId: identity.appId,
     appTitle: identity.appTitle,
     version: identity.version,
     profile: identity.profile,
-    ...(identity.platform === 'web' ? { platform: 'web' } : {}),
-    ...(identity.carrier ? { carrier: identity.carrier } : {}),
+    carriers: identity.carriers,
     packageName: identity.packageName,
     packageAuthor: identity.author || null,
     cargoPackageName: identity.cargoPackageName,
     nativeBundleIdentifier: identity.nativeBundleIdentifier,
-    features: identity.features,
     files: allFiles,
     createFiles,
     initFiles,
@@ -1682,126 +1139,72 @@ function buildAppScaffoldSnapshotWithResolver(
   };
 }
 
-export function buildAppScaffoldSnapshot(input) {
-  return buildAppScaffoldSnapshotWithResolver(input, resolveAppScaffoldFeatures);
-}
-
-export function buildAppScaffoldCandidateSnapshot(input) {
-  return buildAppScaffoldSnapshotWithResolver(input, resolveAppScaffoldCandidateFeatures);
-}
-
-export function buildAppScaffoldSnapshotFromIntent({ intent, versions, targetDir = '', allowDerivedAppAccessDrift = false, refreshDerived = false, refreshInitialDependencies = false }) {
-  if (intent?.intentVersion !== SCAFFOLD_INTENT_VERSION) {
-    throw new Error(`Unsupported scaffold intent version: ${String(intent?.intentVersion || 'missing')}`);
-  }
-  if (intent?.scaffoldVersion !== SCAFFOLD_VERSION) {
-    throw new Error(`Unsupported scaffold intent version source: ${String(intent?.scaffoldVersion || 'missing')}`);
-  }
-  if (!SUPPORTED_APP_SCAFFOLD_PROFILES.includes(intent?.profile)) {
-    throw new Error(`Unsupported scaffold profile: ${String(intent?.profile || 'missing')}`);
-  }
-  const canonicalTargetDir = targetDir || intent?.appIdentity?.targetDir || '';
-  const platform = intent.platform || 'desktop';
-  const carrier = platform === 'web' ? undefined : (intent.carrier || 'native');
-  const snapshot = buildAppScaffoldSnapshotWithResolver({
-    profile: intent.profile,
-    platform,
-    carrier,
-    versions,
-    appId: intent.appId,
-    appTitle: intent.appTitle,
-    version: intent.version,
-    packageName: intent.packageName,
-    author: intent.packageAuthor || '',
-    accentPack: intent.accentPack || 'nimi-accent',
-    features: intent.directFeatures,
-    targetDir: canonicalTargetDir,
-  }, resolveAppScaffoldIntentFeatures);
-  const expectedIntent = JSON.parse(snapshot.filesByPath.get(SCAFFOLD_INTENT_PATH).content);
-  // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
-  const immutableInputs = new Set(['intentVersion', 'scaffoldVersion', 'initRequired', 'initCommand', 'initOrder', 'profile', 'platform', 'carrier', 'appId', 'appTitle', 'version', 'packageName', 'packageAuthor', 'cargoPackageName', 'nativeBundleIdentifier', 'accentPack', 'directFeatures', 'devPort', 'semantics']);
-  if (canonicalJson(Object.keys(intent).sort()) !== canonicalJson(Object.keys(expectedIntent).sort())) {
-    throw new Error('Scaffold intent fields do not match the current canonical resolved intent');
-  }
-  // A compatible creator patch may have different dependency defaults. Its
-  // historical matrix never supplies executable glue or new dependency values.
-  let comparableIntent = intent;
-  if (refreshDerived) {
-    comparableIntent = Object.fromEntries(Object.entries(expectedIntent).map(([key, value]) => [key, immutableInputs.has(key) ? intent[key] : value]));
-  } else if (refreshInitialDependencies) {
-    const historical = intent.dependencyMatrix?.npm;
-    const current = expectedIntent.dependencyMatrix.npm;
-    if (canonicalJson(Object.keys(historical ?? {}).sort()) !== canonicalJson(Object.keys(current).sort())) {
-      throw new Error('Scaffold creator dependencies differ from the current contract. Initialize with the original creator, then sync.');
+export function buildAppScaffoldSnapshotFromProject({ manifest, packageJson, versions, appTitleOverride = undefined }) {
+  const parsed = typeof manifest === 'string' || manifest?.hasDesktopCarrier === undefined
+    ? parseAppManifestV2(manifest)
+    : manifest;
+  let devPort;
+  const rendererOrigin = parsed.local_development?.electron?.renderer_origin;
+  if (typeof rendererOrigin === 'string' && rendererOrigin) {
+    try {
+      const parsedPort = Number(new URL(rendererOrigin).port);
+      if (Number.isInteger(parsedPort) && parsedPort > 0) devPort = parsedPort;
+    } catch {
+      // Validated by manifest/carrier check
     }
-    for (const [name, spec] of Object.entries(historical)) validateAppScaffoldNpmRegistryVersion(spec, name);
-    comparableIntent = { ...intent, dependencyMatrix: { ...intent.dependencyMatrix, npm: current } };
-  } else if (allowDerivedAppAccessDrift) {
-    comparableIntent = { ...intent, appAccessItems: expectedIntent.appAccessItems };
   }
-  if (canonicalJson(comparableIntent) !== canonicalJson(expectedIntent)) {
-    throw new Error('Scaffold intent does not match the current canonical resolved intent');
-  }
-  return snapshot;
+  const rawAuthor = packageJson?.author;
+  const author = typeof rawAuthor === 'object' && rawAuthor !== null
+    ? String(rawAuthor.name || '')
+    : typeof rawAuthor === 'string'
+      ? rawAuthor
+      : '';
+  return buildAppScaffoldSnapshot({
+    profile: parsed.profile,
+    carriers: [...parsed.carriers],
+    versions,
+    appId: parsed.app_id,
+    appTitle: appTitleOverride ?? parsed.display_name,
+    version: packageJson?.version,
+    packageName: packageJson?.name,
+    author,
+    devPort,
+  });
 }
 
-function buildAppScaffoldCreatePlanWithResolver(
-  { cwd, options = {}, versions, topology = null },
-  featureResolver,
-) {
-  const resolvedInput = resolveAppScaffoldCreateInputWithResolver({ cwd, options }, featureResolver);
-  const snapshot = buildAppScaffoldSnapshotWithResolver({
+export function buildAppScaffoldCreatePlan({ cwd, options = {}, versions, topology = null }) {
+  const resolvedInput = resolveAppScaffoldCreateInput({ cwd, options });
+  const snapshot = buildAppScaffoldSnapshot({
     profile: resolvedInput.profile,
-    platform: resolvedInput.platform || 'desktop',
-    carrier: resolvedInput.carrier,
+    carriers: [...resolvedInput.carriers],
     versions,
     appId: resolvedInput.appId,
     appTitle: resolvedInput.appTitle,
     version: resolvedInput.version,
     packageName: resolvedInput.packageName,
     author: resolvedInput.author,
-    accentPack: resolvedInput.accentPack,
-    features: resolvedInput.directFeatures,
-    targetDir: resolvedInput.targetDir,
-  }, featureResolver);
+  });
   return Object.freeze({
     resolvedInput,
     snapshot,
     preview: Object.freeze({
       targetDir: resolvedInput.targetDir,
       profile: resolvedInput.profile,
-      ...(resolvedInput.carrier ? { carrier: resolvedInput.carrier } : {}),
+      carriers: [...resolvedInput.carriers],
       identity: snapshot.lock.appIdentity,
-      directFeatures: snapshot.lock.directFeatures,
-      resolvedModules: snapshot.lock.resolvedModules,
-      resolvedViews: snapshot.lock.resolvedViews,
-      resolvedNavigation: snapshot.lock.resolvedNavigation,
-      resolvedStyles: snapshot.lock.resolvedStyles,
-      resolvedAssets: snapshot.lock.resolvedAssets,
-      hostAdapterContracts: snapshot.lock.hostAdapterContracts,
+      createFileCount: snapshot.createFiles.length,
       npmDependencies: snapshot.lock.dependencyMatrix.npm,
-      appAccessItems: snapshot.lock.appAccessItems,
       topology,
     }),
   });
 }
 
-export function buildAppScaffoldCreatePlan(input) {
-  return buildAppScaffoldCreatePlanWithResolver(input, resolveAppScaffoldFeatures);
-}
-
-export function buildAppScaffoldCandidateCreatePlan(input) {
-  return buildAppScaffoldCreatePlanWithResolver(input, resolveAppScaffoldCandidateFeatures);
-}
-
 export function createAppScaffold(input) {
   const { cwd, options, versions, createFileTree, ensureDirEmptyOrMissing } = input;
   const plan = input.plan || buildAppScaffoldCreatePlan({ cwd, options, versions });
-  const { targetDir, profile } = plan.resolvedInput;
+  const { targetDir, profile, carriers } = plan.resolvedInput;
   const { snapshot } = plan;
   ensureDirEmptyOrMissing(targetDir);
-  // Resolution, source collection and every structured serialization complete
-  // before a missing target directory is materialized.
   try {
     input.mkdirSync(targetDir, { recursive: true });
     createFileTree(targetDir, snapshot.createFiles);
@@ -1814,31 +1217,16 @@ export function createAppScaffold(input) {
     command: 'create',
     dir: targetDir,
     profile,
+    carriers: [...carriers],
+    createFileCount: snapshot.createFiles.length,
     preview: plan.preview,
   };
   if (!options.silent) {
-    process.stdout.write(`[nimi-app] created ${profile} app scaffold at ${targetDir}\n`);
-    const next = plan.resolvedInput.platform === 'web'
-      ? 'Run pnpm install, fill in your registered origin, redirect_uri and client_id in nimi.app.yaml, then run pnpm run init.'
+    process.stdout.write(`[nimi-app] created ${profile} app scaffold (${carriers.join(', ')}) at ${targetDir}\n`);
+    const next = carriers.length === 1 && carriers[0] === 'web'
+      ? 'pnpm install && pnpm run init (then run pnpm run dev for local WebRTC development)'
       : 'pnpm install && pnpm run init';
     process.stdout.write(`[nimi-app] next: ${next}\n`);
   }
   return payload;
-}
-
-export function createAppScaffoldCandidate(input) {
-  const plan = input.plan || buildAppScaffoldCandidateCreatePlan(input);
-  return createAppScaffold({ ...input, plan });
-}
-
-export const APP_AUTHOR_DECLARATION_FIELDS = Object.freeze(['desktop', 'metadata', 'app_access', 'capability_contract_refs', 'required_standardized_feature_refs', 'storage_policy', 'safety_profile', 'public_slug']);
-
-// Source configuration is editable; existing scaffold checks still cover identity and carrier fields.
-export function hashScaffoldManagedContent(relativePath, content) {
-  if (relativePath !== 'nimi.app.yaml') return hashScaffoldContent(content);
-  const manifest = YAML.parse(content.toString());
-  for (const field of APP_AUTHOR_DECLARATION_FIELDS) delete manifest[field];
-  if (manifest.local_development) delete manifest.local_development.web;
-  if (manifest.local_development) delete manifest.local_development.mobile;
-  return hashScaffoldContent(YAML.stringify(manifest, { lineWidth: 0 }));
 }

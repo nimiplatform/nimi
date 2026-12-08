@@ -1,6 +1,0 @@
-# Preserve the reviewed source license bytes on every checkout platform.
-LICENSE -text
-
-# Nimi Coding checks its methodology file and its block in AGENTS.md as LF text.
-/AGENTS.md text eol=lf
-/.nimi/methodology/authority-authoring.yaml text eol=lf

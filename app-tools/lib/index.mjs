@@ -1,33 +1,33 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import {
-  buildAppScaffoldCandidateCreatePlan,
-  buildAppScaffoldCreatePlan,
-  createAppScaffold,
-  createAppScaffoldCandidate,
-  resolveAppScaffoldCandidateCreateInput,
-  resolveAppScaffoldCreateInput,
-} from './app-scaffold.mjs';
+import { runDevShell } from '../scripts/dev-shell.mjs';
 import { initApp } from './app-doctor-update.mjs';
+import { parseAppManifestV2 } from './app-manifest-v2.mjs';
+import { aggregateAppTargetCandidates, packAppTarget } from './app-pack.mjs';
 import {
-  buildAppProject,
   adoptAppProject,
+  buildAppProject,
   checkAppProject,
   syncAppProject,
   testAppProject,
   validateAppInitialization,
 } from './app-project-lifecycle.mjs';
-import { aggregateAppTargetCandidates, packAppTarget } from './app-pack.mjs';
-import { checkStorefront, packStorefront } from './storefront-pack.mjs';
-import { runDevShell } from '../scripts/dev-shell.mjs';
-export { runDevShell };
-import { parse as parseYaml } from 'yaml';
-import { readWebDevelopment } from './web-development.mjs';
+import {
+  buildAppScaffoldCreatePlan,
+  createAppScaffold,
+  resolveAppScaffoldCreateInput,
+} from './app-scaffold.mjs';
+import { developmentRealmEnvironment, resolveDevelopmentRealm } from './development-environment.mjs';
 import { readMobileDevelopment } from './mobile-development.mjs';
-import { resolveDevelopmentRealm, developmentRealmEnvironment } from './development-environment.mjs';
-export { APP_SCAFFOLD_FEATURE_IDS } from './app-scaffold-capabilities.mjs';
+import { checkStorefront, packStorefront } from './storefront-pack.mjs';
+import { readWebDevelopment } from './web-development.mjs';
+
+export { runDevShell };
+export { nimiAppVitePlugin, buildDevInjectedHeadHtml, resolveAppShellBrowserDir } from './vite-plugin.mjs';
+export { runAppAstChecks } from './app-ast-checks.mjs';
+export { parseAppManifestV2 } from './app-manifest-v2.mjs';
 
 const APP_TOOLS_PACKAGE_MANIFEST = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
@@ -40,17 +40,13 @@ if (!APP_TOOLS_PACKAGE_MANIFEST.nimiScaffoldVersions
 const SCAFFOLD_VERSIONS = Object.freeze({ ...APP_TOOLS_PACKAGE_MANIFEST.nimiScaffoldVersions });
 
 function ensureDirEmptyOrMissing(targetDir) {
-  if (!existsSync(targetDir)) {
-    return;
-  }
+  if (!existsSync(targetDir)) return;
   const stat = statSync(targetDir);
   if (!stat.isDirectory()) {
     throw new Error(`Refusing to scaffold into non-directory path: ${targetDir}`);
   }
   const entries = readdirSync(targetDir);
-  if (entries.length === 0) {
-    return;
-  }
+  if (entries.length === 0) return;
   if (entries.length === 1 && entries[0] === '.git' && statSync(path.join(targetDir, '.git')).isDirectory()) {
     return;
   }
@@ -107,7 +103,6 @@ function runNimicodingSync(targetDir, mode) {
   }
 }
 
-// JSON command results retain the final diagnostics while draining every byte a build or test writes.
 async function readCommandTail(stream) {
   if (!stream) return '';
   const limit = 64 * 1024;
@@ -121,9 +116,8 @@ async function readCommandTail(stream) {
     }
   }
   if (!truncated) return tail;
-  // Slicing JavaScript strings at this boundary can split a surrogate pair.
   if (/^[\uDC00-\uDFFF]/u.test(tail)) tail = tail.slice(1);
-  return '[earlier output truncated]\n' + tail;
+  return `[earlier output truncated]\n${tail}`;
 }
 
 async function runAppCommand(targetDir, command, options = {}) {
@@ -147,6 +141,22 @@ function appToolRunners() {
   return { runNimicodingSync, runAppCommand };
 }
 
+function resolveCreateTopology() {
+  return Object.freeze({ profile: 'standalone' });
+}
+
+export function resolveAppCreateInput(cwd, options = {}) {
+  return resolveAppScaffoldCreateInput({ cwd, options });
+}
+
+export function resolveAppCreatePlan(cwd, options = {}) {
+  const resolvedInput = resolveAppScaffoldCreateInput({ cwd, options });
+  ensureDirEmptyOrMissing(resolvedInput.targetDir);
+  const topology = resolveCreateTopology();
+  const versions = appScaffoldVersions();
+  return buildAppScaffoldCreatePlan({ cwd, options, versions, topology });
+}
+
 export function createApp(cwd, options = {}) {
   const plan = options.plan || resolveAppCreatePlan(cwd, options);
   return createAppScaffold({
@@ -157,6 +167,7 @@ export function createApp(cwd, options = {}) {
       platform: options.platform,
       carrier: options.carrier,
       appId: options.appId,
+      version: options.version,
       name: options.name,
       title: options.title,
       packageName: options.packageName,
@@ -170,54 +181,6 @@ export function createApp(cwd, options = {}) {
     mkdirSync,
     plan,
   });
-}
-
-export function resolveAppCreateInput(cwd, options = {}) {
-  return resolveAppScaffoldCreateInput({ cwd, options });
-}
-
-export function resolveAppCreatePlan(cwd, options = {}) {
-  return resolveAppCreatePlanWith(
-    cwd,
-    options,
-    resolveAppScaffoldCreateInput,
-    buildAppScaffoldCreatePlan,
-  );
-}
-
-export function resolveCandidateAppCreatePlan(cwd, options = {}) {
-  return resolveAppCreatePlanWith(
-    cwd,
-    options,
-    resolveAppScaffoldCandidateCreateInput,
-    buildAppScaffoldCandidateCreatePlan,
-  );
-}
-
-function resolveAppCreatePlanWith(cwd, options, resolveInput, buildPlan) {
-  const resolvedInput = resolveInput({ cwd, options });
-  ensureDirEmptyOrMissing(resolvedInput.targetDir);
-  const topology = resolveCreateTopology();
-  const versions = appScaffoldVersions();
-  const plan = buildPlan({ cwd, options, versions, topology });
-  return plan;
-}
-
-export function createCandidateApp(cwd, options = {}) {
-  const plan = options.plan || resolveCandidateAppCreatePlan(cwd, options);
-  return createAppScaffoldCandidate({
-    cwd,
-    options,
-    versions: appScaffoldVersions(),
-    createFileTree,
-    ensureDirEmptyOrMissing,
-    mkdirSync,
-    plan,
-  });
-}
-
-function resolveCreateTopology() {
-  return Object.freeze({ profile: 'standalone' });
 }
 
 export function initAppScaffold(cwd, options = {}) {
@@ -246,12 +209,17 @@ export function buildApp(cwd, options = {}) {
 
 export async function packApp(cwd, options = {}) {
   if (options.storefront) {
-    if (options.target || options.aggregate) throw new Error('--storefront cannot be combined with a native target or --aggregate');
+    if (options.target || options.aggregate) {
+      throw new Error('--storefront cannot be combined with a native target or --aggregate');
+    }
     return packStorefront(cwd, options);
   }
   if (options.rev !== undefined && options.rev !== '') throw new Error('--rev requires --storefront');
-  const manifest = parseYaml(readFileSync(path.join(path.resolve(cwd, options.dir || '.'), 'nimi.app.yaml'), 'utf8'));
-  if (manifest.platform === 'web') throw new Error('Web pack is not implemented; use the App-owned website build and deployment process.');
+  const root = path.resolve(cwd, options.dir || '.');
+  const manifest = parseAppManifestV2(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
+  if (!manifest.hasDesktopCarrier) {
+    throw new Error('Web-only Apps use hosted Web release (vite build --mode web-release); nimi-app pack packages desktop carriers (managed-web or native).');
+  }
   return options.aggregate
     ? await aggregateAppTargetCandidates(cwd, options)
     : await packAppTarget(cwd, options);
@@ -263,9 +231,18 @@ export async function packApp(cwd, options = {}) {
 export async function runAppDevelopment(cwd, options = {}) {
   const root = path.resolve(cwd, options.dir || '.');
   if (!existsSync(path.join(root, 'nimi.app.yaml'))) throw new Error('nimi.app.yaml is required for App development.');
-  const manifest = parseYaml(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
-  const platform = options.platform || manifest.platform || 'desktop';
-  if (!['desktop', 'web', 'mobile'].includes(platform)) throw new Error(`Unsupported App development platform: ${platform}`);
+  const manifest = parseAppManifestV2(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
+  const defaultPlatform = manifest.hasDesktopCarrier
+    ? 'desktop'
+    : manifest.hasWeb
+      ? 'web'
+      : manifest.hasMobile
+        ? 'mobile'
+        : 'desktop';
+  const platform = options.platform || defaultPlatform;
+  if (!['desktop', 'web', 'mobile'].includes(platform)) {
+    throw new Error(`Unsupported App development platform: ${platform}`);
+  }
   if (platform === 'desktop') {
     if (options.port !== undefined && options.port !== '') {
       throw new Error('--port applies only to local Web development; use --cdp-port for Electron CDP.');
@@ -305,7 +282,9 @@ export async function runAppDevelopment(cwd, options = {}) {
   delete environment.NIMI_WEB_LOCAL_DEV_APP_META;
   delete environment.NIMI_WEB_LOCAL_DEV_PRESENCE_PATH;
   const web = readWebDevelopment(manifest, { realm: selectedRealm.name, env: environment });
-  if (!pkg.scripts?.[web.script] || /\bnimi-app\s+dev\b/u.test(pkg.scripts[web.script])) throw new Error('Web dev requires a real, non-recursive App-owned renderer script.');
+  if (!pkg.scripts?.[web.script] || /\bnimi-app\s+dev\b/u.test(pkg.scripts[web.script])) {
+    throw new Error('Web dev requires a real, non-recursive App-owned renderer script.');
+  }
   process.stdout.write(`[nimi-app] Web source: ${web.site.origin}; official sign-in and first Home source confirmation are required.\n`);
   const result = await runAppCommand(root, web.command, { env: environment });
   if (result.status !== 0) throw new Error(`Web development command exited with ${result.status}: ${result.stderr}`);

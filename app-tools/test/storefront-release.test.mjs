@@ -45,9 +45,12 @@ function validBaseAppInfo() {
     readme_markdown: '# Garden\n',
     release_notes_markdown: '',
     license: { identifier: 'MIT', text: 'MIT License\n' },
+    carriers: ['native'],
+    surface_tone: 'auto',
+    access_mode: 'auth-required',
     app_access: ['runtime.consume'],
+    ai_slots: [],
     capability_contract_refs: [],
-    required_standardized_feature_refs: [],
     storage_policy: { kind: 'nimi-mediated-default', os_storage_disclosure: null },
     author: '',
     homepage_url: '',
@@ -217,7 +220,7 @@ test('app-info.localization omits missing non-default introductions, enforces de
   const base = validBaseAppInfo();
   assert.doesNotThrow(() => validateAppInfo({ ...base, localization: loc }));
 
-  // validateAppInfo rejects default_locale missing from locales.
+  // validateAppInfo enforces canonical default_locale: en and default_locale membership.
   assert.throws(
     () =>
       validateAppInfo({
@@ -229,7 +232,20 @@ test('app-info.localization omits missing non-default introductions, enforces de
           },
         },
       }),
-    /must include localization\.default_locale/,
+    /localization\.default_locale must be en/,
+  );
+  assert.throws(
+    () =>
+      validateAppInfo({
+        ...base,
+        localization: {
+          default_locale: 'en',
+          locales: {
+            zh: { display_name: '花园', summary: '私人手记。', introduction_markdown: '# 花园\n' },
+          },
+        },
+      }),
+    /localization\.locales must include en/,
   );
 
   // validateAppInfo rejects missing default_locale introduction_markdown and blank non-default introduction_markdown.
@@ -266,7 +282,7 @@ test('app-info.localization omits missing non-default introductions, enforces de
   writeFileSync(path.join(root, 'NIMI_APP.zh.md'), '# 花园\n');
   const longName85 = 'G'.repeat(85);
   const input85 = sample();
-  input85.metadata.storefront.locales.en.display_name = longName85;
+  input85.locales.en.display_name = longName85;
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringify(input85));
   assert.equal(packageLocalizationFromSource(root, input85).locales.en.display_name, longName85);
   assert.throws(
@@ -276,11 +292,19 @@ test('app-info.localization omits missing non-default introductions, enforces de
 
   // 125-character display_name fails offline app-info with the 120-character diagnostic.
   const input125 = sample();
-  input125.metadata.storefront.locales.en.display_name = 'G'.repeat(125);
+  input125.locales.en.display_name = 'G'.repeat(125);
   assert.throws(
     () => packageLocalizationFromSource(root, input125),
-    /120-character offline app-info limit.*80 characters/,
+    /exceeds 120 characters/,
   );
+
+  // NIMI_APP.en.md is strictly forbidden!
+  writeFileSync(path.join(root, 'NIMI_APP.en.md'), '# Forbidden\n');
+  assert.throws(
+    () => compilePublicStorefront(root, 1),
+    /NIMI_APP\.en\.md is strictly forbidden/,
+  );
+  rmSync(path.join(root, 'NIMI_APP.en.md'));
 });
 
 test('third-party storefront release workflow template stays generic and --production rejects local Nimi dependencies', (t) => {
