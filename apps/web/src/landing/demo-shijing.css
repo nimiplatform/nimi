@@ -53,8 +53,7 @@
     radial-gradient(40% 38% at 94% 92%, rgba(252, 231, 243, 0.50), transparent 70%),
     linear-gradient(135deg, #e7f5ee 0%, #eef0f7 100%);
   --shijing-surface-topbar-border: rgba(255, 255, 255, 0.45);
-  /* The app mounts the "nimi-accent" pack through NimiThemeProvider; the
-   * landing keeps its own root theme, so the pack's tokens are scoped here. */
+  /* Scoped preview primary action tokens; the landing keeps its own root theme. */
   --nimi-surface-active: rgba(69, 184, 214, 0.16);
   --nimi-action-primary-bg: #45B8D6;
   --nimi-action-primary-bg-hover: #35A7C4;
@@ -555,7 +554,7 @@
 .shijing-rijing {
   --rijing-accent: var(--nimi-action-primary-bg, #4ECCA3);
   --rijing-accent-hover: var(--nimi-action-primary-bg-hover, #3DBB96);
-  --rijing-accent-ink: var(--nimi-accent-ink, #157a5b);
+  --rijing-accent-ink: #157a5b;
   --rijing-elev-base: var(--nimi-elevation-base, 0 6px 18px rgba(15, 23, 42, 0.08));
   --rijing-elev-raised: var(--nimi-elevation-raised, 0 12px 28px rgba(15, 23, 42, 0.12));
   --rijing-font-sans: "PingFang SC", "HarmonyOS Sans SC", "HarmonyOS Sans", "Noto Sans SC", "Inter", "Microsoft YaHei", system-ui, sans-serif;
@@ -1080,7 +1079,7 @@
 .shijing-tab .shijing-rijing__lens-chip[data-active="true"] {
   background: var(--rijing-accent);
   border-color: var(--rijing-accent);
-  color: var(--nimi-accent-onAccent, #06281e);
+  color: #06281e;
 }
 
 .shijing-tab .shijing-rijing__lens-manage {

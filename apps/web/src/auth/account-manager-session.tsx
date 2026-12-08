@@ -8,14 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   completeRuntimeClientLogin,
-  matchesRuntimeClientCallback,
   prepareRuntimeClientLogin,
-  type RuntimeClientLoginOptions,
-  type RuntimeClientLoginTransaction,
+  runtimeClientConfirmationUrl,
   type RuntimeClientSession,
 } from '@nimiplatform/sdk/realm/runtime-client';
 import type { RemoteRuntimeConnection, RemoteRuntimeConnectOptions } from '@nimiplatform/sdk/runtime/remote';
@@ -24,7 +21,6 @@ import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { onAccountForeground } from './account-foreground.js';
-import { admittedDestination } from './account-center-model.js';
 
 export type ManagerConnection = Extract<RemoteRuntimeConnection, { role: 'official_manager' }>;
 export type ManagerState =
@@ -38,31 +34,86 @@ export type PrimarySnapshot = Awaited<
 >;
 export type PrimaryPresence = 'unknown' | 'offline' | 'recently_online';
 
-type Login = {
-  accountId: string;
-  options: Omit<RuntimeClientLoginOptions, 'currentUserContext' | 'fetch'>;
-  transaction: RuntimeClientLoginTransaction;
-  returnPath?: string;
+export type OwnerAuthorizationRequest = {
+  readonly realmBaseUrl: string;
+  readonly expectedAccountId: string;
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly codeChallenge: string;
+  readonly codeChallengeMethod: 'S256';
+  readonly state: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly zh?: boolean;
 };
 
-const storageKey = 'nimi:runtime-manager:login';
+export type OwnerAuthorizationResult = {
+  readonly code: string;
+  readonly state: string;
+  readonly expiresAt: string;
+};
 
-function managerReturnPath(path: unknown): string {
-  if (typeof path !== 'string') return '/account/runtime';
-  const target = admittedDestination(path);
-  const [page, search] = target.split('?');
-  const query = new URLSearchParams(search);
-  return page === '/account/connect'
-    || (page === '/account/runtime' && (query.has('code') || query.has('error')))
-    ? '/account/runtime'
-    : target;
+/**
+ * Performs 1-click inline owner authorization against Realm's JSON endpoint
+ * (`POST .../runtime-clients/authorize/owner`) using the existing browser confirmation
+ * cookie, exact Origin, and zero redirect/callback round-trip.
+ */
+export async function authorizeRuntimeClientOwnerInline(
+  input: OwnerAuthorizationRequest,
+): Promise<OwnerAuthorizationResult> {
+  const endpoint = `${runtimeClientConfirmationUrl(input.realmBaseUrl)}/owner`;
+  const fetchFn = input.fetchImpl ?? fetch;
+  const response = await fetchFn(endpoint, {
+    method: 'POST',
+    credentials: 'include',
+    redirect: 'error',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      expectedAccountId: input.expectedAccountId,
+      clientId: input.clientId,
+      redirectUri: input.redirectUri,
+      codeChallenge: input.codeChallenge,
+      codeChallengeMethod: input.codeChallengeMethod,
+      state: input.state,
+    }),
+  });
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const serverMessage =
+      payload && typeof payload === 'object' && 'message' in payload && typeof (payload as { message?: unknown }).message === 'string'
+        ? (payload as { message: string }).message
+        : null;
+    throw new Error(
+      serverMessage
+        || (input.zh
+          ? '无法确认当前账号会话，请刷新页面或重新登录后重试。'
+          : 'Could not verify your owner session. Refresh or sign in again and retry.'),
+    );
+  }
+  const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+  const code = typeof record?.code === 'string' ? record.code : '';
+  const state = typeof record?.state === 'string' ? record.state : '';
+  const expiresAt = typeof record?.expiresAt === 'string' ? record.expiresAt : '';
+  if (!code || state !== input.state || !expiresAt) {
+    throw new Error(
+      input.zh
+        ? '服务器返回的授权响应无效，请重试。'
+        : 'Received an invalid authorization response. Try again.',
+    );
+  }
+  return { code, state, expiresAt };
 }
 
 function useManagerController(accountId: string) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith('zh');
-  const location = useLocation();
-  const navigate = useNavigate();
   const configuredClientId = String(import.meta.env.VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID || '').trim();
   const environmentId = String(import.meta.env.VITE_NIMI_REALM_ENVIRONMENT_ID || '').trim();
   const ready = Boolean(configuredClientId && environmentId && window.location.protocol === 'https:');
@@ -265,51 +316,8 @@ function useManagerController(accountId: string) {
     if (!isCurrent()) return;
     const primaryResult = await refreshPrimary();
     if (!primaryResult?.binding || !isCurrent()) return;
-    const callback = new URL(window.location.href);
     const redirectUri = new URL('/account/runtime', window.location.origin).href;
     const currentUserContext = () => (isCurrent() ? owner.current : null);
-    if (callback.pathname === '/account/runtime' && (callback.searchParams.has('code') || callback.searchParams.has('error'))) {
-      const stored = sessionStorage.getItem(storageKey);
-      navigate('/account/runtime', { replace: true });
-      if (!stored) {
-        throw new Error(zh ? '管理登录已过期，请重新连接。' : 'Management sign-in expired. Connect again.');
-      }
-      const saved: Login = JSON.parse(stored);
-      if (
-        saved.accountId !== accountId
-        || saved.options.realmEnvironmentId !== environmentId
-        || saved.options.clientId !== configuredClientId
-        || saved.options.realmBaseUrl !== webRealmOrigin()
-        || saved.options.officialWebBaseUrl !== window.location.origin
-        || saved.options.redirectUri !== redirectUri
-        || !matchesRuntimeClientCallback(callback.href, redirectUri)
-        || callback.searchParams.get('state') !== saved.transaction.state
-      ) {
-        throw new Error(zh ? '管理登录与本次请求不匹配。' : 'This management sign-in does not match the request.');
-      }
-      sessionStorage.removeItem(storageKey);
-      owner.current = saved.transaction.applicationUserContext;
-      const verified = await completeRuntimeClientLogin(
-        { ...saved.options, currentUserContext },
-        saved.transaction,
-        callback.href,
-      );
-      if (!isCurrent()) {
-        await verified.end();
-        return;
-      }
-      session.current = verified;
-      const invalidate = () => {
-        if (session.current === verified) disconnect();
-      };
-      verified.signal.addEventListener('abort', invalidate, { once: true });
-      const expires = setTimeout(invalidate, Math.max(0, Date.parse(verified.identity.expiresAt) - Date.now()));
-      releaseIdentityWatch.current = () => {
-        clearTimeout(expires);
-        verified.signal.removeEventListener('abort', invalidate);
-      };
-      navigate(managerReturnPath(saved.returnPath), { replace: true });
-    }
     if (!session.current?.active) {
       const source = await createWebBrowserRealm().generated.getRuntimeClientSource({
         path: { clientId: configuredClientId },
@@ -337,17 +345,45 @@ function useManagerController(accountId: string) {
       };
       const prepared = await prepareRuntimeClientLogin({ ...options, currentUserContext }, accountId);
       if (!isCurrent()) return;
-      sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          accountId,
-          options,
-          transaction: prepared.transaction,
-          returnPath: managerReturnPath(location.pathname + location.search),
-        } satisfies Login),
+      const authParams = new URL(prepared.authorizationUrl).searchParams;
+      const codeChallenge = authParams.get('code_challenge') || '';
+      const codeChallengeMethod = authParams.get('code_challenge_method');
+      if (!codeChallenge || codeChallengeMethod !== 'S256') {
+        throw new Error(zh ? '无法准备管理连接请求。' : 'Could not prepare the management connection request.');
+      }
+      const authorized = await authorizeRuntimeClientOwnerInline({
+        realmBaseUrl: options.realmBaseUrl,
+        expectedAccountId: accountId,
+        clientId: configuredClientId,
+        redirectUri,
+        codeChallenge,
+        codeChallengeMethod: 'S256',
+        state: prepared.transaction.state,
+        zh,
+      });
+      if (!isCurrent()) return;
+      const syntheticCallback = new URL(redirectUri);
+      syntheticCallback.searchParams.set('code', authorized.code);
+      syntheticCallback.searchParams.set('state', authorized.state);
+      const verified = await completeRuntimeClientLogin(
+        { ...options, currentUserContext },
+        prepared.transaction,
+        syntheticCallback.href,
       );
-      window.location.assign(prepared.authorizationUrl);
-      return;
+      if (!isCurrent()) {
+        await verified.end();
+        return;
+      }
+      session.current = verified;
+      const invalidate = () => {
+        if (session.current === verified) disconnect();
+      };
+      verified.signal.addEventListener('abort', invalidate, { once: true });
+      const expires = setTimeout(invalidate, Math.max(0, Date.parse(verified.identity.expiresAt) - Date.now()));
+      releaseIdentityWatch.current = () => {
+        clearTimeout(expires);
+        verified.signal.removeEventListener('abort', invalidate);
+      };
     }
     const verified = session.current;
     await refreshPresence();
@@ -404,9 +440,6 @@ function useManagerController(accountId: string) {
   const foreground = useEffectEvent(() => {
     void refreshQuietly();
   });
-  const finishCallback = useEffectEvent(() => {
-    void action(connect);
-  });
 
   useEffect(() => {
     mounted.current = true;
@@ -421,13 +454,10 @@ function useManagerController(accountId: string) {
   }, [disconnect]);
 
   useEffect(() => {
-    const callback = new URLSearchParams(location.search);
-    if (location.pathname === '/account/runtime' && (callback.has('code') || callback.has('error'))) {
-      finishCallback();
-    } else if (primaryId.current === undefined && !working.current) {
+    if (primaryId.current === undefined && !working.current) {
       void refreshPrimary().catch(() => undefined);
     }
-  }, [location.pathname, location.search, refreshPrimary]);
+  }, [refreshPrimary]);
 
   async function pauseSource(current: ManagerConnection, id: string, pause: boolean) {
     await verifyOwner();

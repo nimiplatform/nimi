@@ -31,8 +31,9 @@ export function storyAgent(demo: HeroDemo, id: string) {
   return demo.chat.agents.find(agent => agent.id === id) ?? demo.chat.agents[0]!;
 }
 // Copied from the public App Tools quickstart and generic starter; identifiers stay immutable.
-export const CREATE_APP_COMMAND = 'pnpm dlx --package @nimiplatform/app-tools nimi-app create --dir my-editor-app --profile standalone --features studio-create --app-id com.example.editor --version 0.1.0 --title "Example Editor" --package-name example-editor --author "Your Team"';
+export const CREATE_APP_COMMAND = 'pnpm dlx --package @nimiplatform/app-tools nimi-app create --dir my-editor-app --carrier managed-web --app-id com.example.editor --version 0.1.0 --title "Example Editor" --package-name example-editor --author "Your Team"';
 export const SDK_EXAMPLE = `import { createNimiClient } from '@nimiplatform/sdk';
+import { createNimiLocalAppTextModel } from '@nimiplatform/sdk/ai';
 import { createNimiLocalAppStandardShellSurface }
   from '@nimiplatform/kit/shell/renderer/bridge';
 
@@ -41,9 +42,12 @@ const client = createNimiClient({
     standardShell: createNimiLocalAppStandardShellSurface(),
   },
 });
-
-const { text } = await client.ai.text.generateCandidate({
-  messages: [{ role: 'user', text: 'Summarize today’s notes.' }],
+const model = createNimiLocalAppTextModel(client.ai, {
+  executionMode: 'sync',
+  slotId: 'main',
+});
+const { text } = await model.generateText({
+  messages: [{ role: 'user', content: [{ type: 'text', text: 'Summarize today’s notes.' }] }],
 });`;
 
 export const VERCEL_AI_EXAMPLE = `import { convertToModelMessages, isStepCount, streamText } from 'ai';

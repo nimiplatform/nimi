@@ -36,8 +36,7 @@
   color: var(--sb-ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
-  /* The nimi-accent theme pack the app imports (kit/ui/themes/nimi-accent.css),
-     scoped here instead of on document.documentElement. */
+  /* Scoped preview primary action tokens rather than mutating documentElement. */
   --nimi-action-primary-bg: #45B8D6;
   --nimi-action-primary-bg-hover: #35A7C4;
   --nimi-surface-active: rgba(69, 184, 214, 0.16);

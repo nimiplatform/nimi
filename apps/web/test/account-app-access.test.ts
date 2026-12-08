@@ -42,6 +42,7 @@ function makeAccess(
     reasonCode: '',
     connections: [],
     sources,
+    wakePolicies: [],
   };
 }
 
@@ -59,6 +60,9 @@ function makeSourceRow(
     capabilityContractRefs: ['text.generate'],
     state: RemoteSourceAccessState.ALLOWED,
     pendingRequestId: '',
+    autoApproved: false,
+    remoteWakeAllowed: false,
+    boundWakeLaunchSelector: new Uint8Array(),
     ...overrides,
   };
 }

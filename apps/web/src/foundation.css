@@ -1,7 +1,6 @@
 @import "@nimiplatform/kit/ui/styles.css";
 @import "@nimiplatform/kit/ui/themes/light.css";
 @import "@nimiplatform/kit/ui/themes/dark.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "@nimiplatform/kit/auth/styles.css";
 @import "tailwindcss";
 @import "@nimiplatform/home-shell-ui/styles.css";
@@ -35,6 +34,20 @@
   --web-auth-elevation-base: 0 8px 24px rgba(0, 0, 0, 0.40);
   --web-auth-elevation-raised: 0 14px 32px rgba(0, 0, 0, 0.50);
   --web-auth-elevation-floating: 0 22px 48px rgba(0, 0, 0, 0.60);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 body {

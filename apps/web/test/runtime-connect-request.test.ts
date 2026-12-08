@@ -4,10 +4,16 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { accountLoginUrl, accountReturnTo } from '../src/auth/account-center-model.js';
-import { readRuntimeConnectRequest, runtimeConnectSearch } from '../src/auth/runtime-connect-request.js';
+import {
+  readRuntimeConnectRequest,
+  resolveUnauthenticatedSilentConnectRedirect,
+  runtimeConnectSearch,
+} from '../src/auth/runtime-connect-request.js';
 import {
   AccountConnectView,
+  isTier1AutoAdmitSource,
   shouldSuppressConnectConsentCard,
+  type ConnectPrimaryRuntime,
   type ConnectSource,
 } from '../src/auth/account-connect.js';
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
@@ -183,4 +189,192 @@ test('AccountConnectView suppresses consent card, heading, and Cancel flash duri
   assert.match(driftHtml, /data-connect-mode="interactive"/);
   assert.ok(!driftHtml.includes('name="prompt"'));
   assert.ok(driftHtml.includes('name="sourceRevision" value="6"'));
+});
+
+test('AccountConnectView displays target PC status, passes expectedBindingId only for interactive Tier-1 apps, and omits it for Tier-2, manager, and prompt=none', async () => {
+  await initializeWebAccountI18n();
+  const primaryRuntime: ConnectPrimaryRuntime = {
+    accountId: 'acc_123',
+    serverTime: '2026-12-07T00:00:00.000Z',
+    binding: {
+      bindingId: '11111111-2222-3333-4444-555555555555',
+      runtimeId: 'rt_1',
+      publicKey: 'pk_1',
+      displayName: 'Living Room Mac Studio',
+      validAfter: '2026-12-01T00:00:00.000Z',
+      presence: 'recently_online',
+    },
+  };
+  const tier1Source: ConnectSource = {
+    clientId: request.clientId,
+    appId: 'publisher.editor',
+    displayName: 'Editor',
+    kind: 'web',
+    role: 'app',
+    origin: 'https://editor.example',
+    redirectUri: request.redirectUri,
+    sourceRevision: 5,
+    appAccess: ['runtime.consume', 'realm.data', 'app.activity'],
+    capabilityContractRefs: ['text.generate'],
+  };
+  const tier2Source: ConnectSource = {
+    ...tier1Source,
+    appAccess: ['runtime.consume', 'agent.body.pc'],
+  };
+  const emptyAccessSource: ConnectSource = {
+    ...tier1Source,
+    appAccess: [],
+  };
+  const managerSource: ConnectSource = {
+    ...tier1Source,
+    role: 'official_manager',
+    appAccess: [],
+  };
+
+  assert.equal(isTier1AutoAdmitSource(tier1Source), true);
+  assert.equal(isTier1AutoAdmitSource(tier2Source), false);
+  assert.equal(isTier1AutoAdmitSource(emptyAccessSource), false);
+  assert.equal(isTier1AutoAdmitSource(managerSource), false);
+
+  const tier1Html = renderToStaticMarkup(
+    createElement(MemoryRouter, {}, createElement(AccountConnectView, {
+      accountId: 'acc_123',
+      displayName: 'Alice',
+      request,
+      source: tier1Source,
+      primaryRuntime,
+      loading: false,
+      error: null,
+      busy: false,
+      confirmationAction: 'https://realm.nimi.test/confirm',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })),
+  );
+  assert.match(tier1Html, /data-connect-tier="tier1"/);
+  assert.match(tier1Html, /data-connect-pc="bound"/);
+  assert.ok(tier1Html.includes('Living Room Mac Studio'));
+  assert.ok(tier1Html.includes('name="expectedBindingId" value="11111111-2222-3333-4444-555555555555"'));
+
+  const tier2Html = renderToStaticMarkup(
+    createElement(MemoryRouter, {}, createElement(AccountConnectView, {
+      accountId: 'acc_123',
+      displayName: 'Alice',
+      request,
+      source: tier2Source,
+      primaryRuntime,
+      loading: false,
+      error: null,
+      busy: false,
+      confirmationAction: 'https://realm.nimi.test/confirm',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })),
+  );
+  assert.match(tier2Html, /data-connect-tier="tier2"/);
+  assert.ok(!tier2Html.includes('expectedBindingId'));
+
+  const emptyAccessHtml = renderToStaticMarkup(
+    createElement(MemoryRouter, {}, createElement(AccountConnectView, {
+      accountId: 'acc_123',
+      displayName: 'Alice',
+      request,
+      source: emptyAccessSource,
+      primaryRuntime,
+      loading: false,
+      error: null,
+      busy: false,
+      confirmationAction: 'https://realm.nimi.test/confirm',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })),
+  );
+  assert.match(emptyAccessHtml, /data-connect-tier="tier2"/);
+  assert.ok(!emptyAccessHtml.includes('expectedBindingId'));
+
+  const managerHtml = renderToStaticMarkup(
+    createElement(MemoryRouter, {}, createElement(AccountConnectView, {
+      accountId: 'acc_123',
+      displayName: 'Alice',
+      request,
+      source: managerSource,
+      primaryRuntime,
+      loading: false,
+      error: null,
+      busy: false,
+      confirmationAction: 'https://realm.nimi.test/confirm',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })),
+  );
+  assert.match(managerHtml, /data-connect-tier="manager"/);
+  assert.ok(!managerHtml.includes('expectedBindingId'));
+
+  const silentTier1Html = renderToStaticMarkup(
+    createElement(MemoryRouter, {}, createElement(AccountConnectView, {
+      accountId: 'acc_123',
+      displayName: 'Alice',
+      request: { ...request, prompt: 'none', expectedAccountId: 'acc_123', sourceRevision: 5 },
+      source: tier1Source,
+      primaryRuntime,
+      loading: false,
+      error: null,
+      busy: false,
+      confirmationAction: 'https://realm.nimi.test/confirm',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })),
+  );
+  assert.match(silentTier1Html, /data-connect-mode="silent"/);
+  assert.ok(!silentTier1Html.includes('expectedBindingId'));
+});
+
+test('unauthenticated prompt=none verifies registered redirectUri before redirecting and fails closed on Open Redirect attempts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const silent = {
+    ...request,
+    prompt: 'none' as const,
+    expectedAccountId: 'acc_123',
+    sourceRevision: 5,
+  };
+
+  // Exact match succeeds and returns login_required to registered redirectUri
+  const ok = await resolveUnauthenticatedSilentConnectRedirect({
+    request: silent,
+    fetchSource: async () => ({ clientId: silent.clientId, redirectUri: silent.redirectUri }),
+  });
+  assert.deepEqual(ok, {
+    ok: true,
+    redirectUrl: `${silent.redirectUri}?error=login_required&state=${silent.state}`,
+  });
+
+  // Open Redirect attempt with attacker redirectUri fails closed
+  const mismatchedRedirect = await resolveUnauthenticatedSilentConnectRedirect({
+    request: { ...silent, redirectUri: 'https://evil.example/steal' },
+    fetchSource: async () => ({ clientId: silent.clientId, redirectUri: silent.redirectUri }),
+  });
+  assert.deepEqual(mismatchedRedirect, { ok: false, reason: 'invalid' });
+
+  // Client ID mismatch fails closed
+  const mismatchedClient = await resolveUnauthenticatedSilentConnectRedirect({
+    request: silent,
+    fetchSource: async () => ({ clientId: 'other.client.web', redirectUri: silent.redirectUri }),
+  });
+  assert.deepEqual(mismatchedClient, { ok: false, reason: 'invalid' });
+
+  // Lookup failure fails closed
+  const unavailable = await resolveUnauthenticatedSilentConnectRedirect({
+    request: silent,
+    fetchSource: async () => { throw new Error('404'); },
+  });
+  assert.deepEqual(unavailable, { ok: false, reason: 'unavailable' });
+
+  // /account/connect bypasses AccountFrame chrome
+  const pageSrc = await readFile(new URL('../src/auth/account-management-page.tsx', import.meta.url), 'utf8');
+  const connectBranchStart = pageSrc.indexOf('if (isConnectRoute)');
+  const connectBranchEnd = pageSrc.indexOf('<AccountManagerProvider', connectBranchStart);
+  assert.ok(connectBranchStart > 0 && connectBranchEnd > connectBranchStart);
+  const connectBranch = pageSrc.slice(connectBranchStart, connectBranchEnd);
+  assert.doesNotMatch(connectBranch, /<AccountFrame/);
+  assert.match(connectBranch, /data-connect-chrome="none"/);
 });

@@ -32,11 +32,11 @@ import {
 } from './account-manager-session.js';
 
 const remoteModelConfigCopy: ModelConfigCopy = {
-  localChoiceDescription: 'Use the model selected on the primary PC.',
-  localSelectedLabel: 'Selected on the primary PC',
-  localMissingLabel: 'No on-device model is selected for this capability on the primary PC.',
+  localChoiceDescription: 'Use the model selected on your primary PC.',
+  localSelectedLabel: 'Selected on your primary PC',
+  localMissingLabel: 'No on-device model is selected for this capability on your primary PC.',
   cloudNoticeDescription:
-    'The primary Runtime sends the request to the selected cloud provider, which may charge for it.',
+    'Your primary PC sends requests to the selected cloud provider, which may charge for usage.',
 };
 
 const remoteModelConfigCopyZh: ModelConfigCopy = {
@@ -77,7 +77,7 @@ const remoteModelConfigCopyZh: ModelConfigCopy = {
   cloudNoConnectorsLabel: '主 PC 暂无可用的云连接。',
   cloudLoadFailed: '无法读取主 PC 的云连接或模型选项。',
   cloudNoticeLabel: '云端执行',
-  cloudNoticeDescription: '主 Runtime 会向所选云服务商发送请求，服务商可能收费。',
+  cloudNoticeDescription: '你的主电脑会向所选云服务商发送请求，服务商可能收费。',
   saveLocalLabel: '保存设置',
   saveCloudLabel: '保存设置',
   savingLabel: '正在保存…',
@@ -106,6 +106,9 @@ export function deriveLivePhase(connected: boolean, state: ManagerState): Runtim
   if (connected) {
     if (state === 'maintenance' || state === 'running') return state;
     return 'connected';
+  }
+  if (state === 'awaiting-pc-approval') {
+    return 'awaiting-pc-approval';
   }
   if (state === 'gathering' || state === 'waiting-for-pc' || state === 'connecting') {
     return 'connecting';
@@ -171,24 +174,33 @@ export function AccountRuntimeManagerView({
   const unavailableId = useId();
 
   const labels: Partial<Record<ManagerState, string>> = {
-    gathering: say('正在准备直连…', 'Preparing a direct connection…'),
+    gathering: say('正在联系你的主电脑…', 'Contacting your primary PC…'),
     'waiting-for-pc': say(
-      '等待 PC 响应；首次接入请在电脑端 Nimi Home 确认此管理来源。',
-      'Waiting for your PC. Confirm this management source in Nimi Home on first use.',
+      '正在等待主电脑回应…',
+      'Waiting for your PC to respond…',
     ),
-    connecting: say('正在建立加密直连…', 'Establishing direct connection…'),
-    connected: say('已直连主设备，服务状态尚未确认。', 'Connected directly. Host service status is unconfirmed.'),
-    running: say('已直连主设备，普通服务正在运行。', 'Connected directly; ordinary host services are running.'),
-    closed: say('连接已关闭，需要时可重新连接。', 'The connection closed. Connect again when needed.'),
-    maintenance: say('主设备当前处于维护模式。', 'Your primary host is in maintenance mode.'),
+    'awaiting-pc-approval': say(
+      '请在电脑上的 Nimi Home 确认这次连接，确认后将自动接通。',
+      'Approve this connection in Nimi Home on your computer. Your browser will connect automatically once approved.',
+    ),
+    connecting: say('正在建立加密直连…', 'Connecting directly to your PC…'),
+    connected: say('已直连主设备，服务状态尚未确认。', 'Connected to your PC. Checking service status…'),
+    running: say('已直连主设备，Nimi 正在正常运行。', 'Connected to your PC. Nimi is ready.'),
+    closed: say('连接已断开，需要时可重新连接。', 'Connection closed. Connect again whenever you need it.'),
+    maintenance: say('主电脑当前处于维护模式。', 'Your primary PC is currently in maintenance mode.'),
     stop: say(
-      '停止请求已接受。仅凭连接关闭不足以证明主机进程已退出；停止后需在 PC 上重新启动 Nimi。',
-      'The stop request was accepted. A closed connection alone does not prove process exit. Restart Nimi from your PC after it stops.',
+      '停止请求已发送。连接断开并不保证电脑上的进程已完全退出；停止后请在电脑上重新打开 Nimi。',
+      'Stop request sent. A closed connection alone does not confirm process exit. Reopen Nimi on your PC when you want it back.',
     ),
   };
 
+  const isAwaitingApproval = !connected && state === 'awaiting-pc-approval';
   const isConnecting =
-    !connected && (state === 'gathering' || state === 'waiting-for-pc' || state === 'connecting');
+    !connected
+    && (state === 'gathering'
+      || state === 'waiting-for-pc'
+      || state === 'awaiting-pc-approval'
+      || state === 'connecting');
 
   if (!connected) {
     return (
@@ -203,11 +215,11 @@ export function AccountRuntimeManagerView({
             <Radio size={18} />
           </span>
           <div className="ac-host-connect-head-copy">
-            <h2 id="ac-host-remote-title">{say('网页直连管理', 'Direct browser management')}</h2>
+            <h2 id="ac-host-remote-title">{say('连接我的主电脑', 'Connect to your PC')}</h2>
             <p>
               {say(
-                '验证当前账号所有权后，直接从浏览器管理主设备的远程接入与单应用 AI 模型路由。',
-                'Verify account ownership to inspect host status, control remote app access, and adjust per-app AI routing from this browser.',
+                '一键直连你的主电脑，查看在线状态、管理已接入的网页应用，并调整每个应用的 AI 模型。',
+                'Connect straight from this browser to check your PC status, manage web app access, and adjust AI models for each app.',
               )}
             </p>
           </div>
@@ -216,8 +228,16 @@ export function AccountRuntimeManagerView({
         <AccountFeedback error={error} message={!isConnecting ? labels[state] : null} />
 
         {isConnecting ? (
-          <div className="ac-host-connecting-bar" role="status">
-            <LoaderCircle size={16} aria-hidden="true" className="is-spinning" />
+          <div
+            className={`ac-host-connecting-bar${isAwaitingApproval ? ' ac-host-connecting-bar--approval' : ''}`}
+            data-live-state={state}
+            role="status"
+          >
+            {isAwaitingApproval ? (
+              <KeyRound size={16} aria-hidden="true" />
+            ) : (
+              <LoaderCircle size={16} aria-hidden="true" className="is-spinning" />
+            )}
             <span>{labels[state]}</span>
           </div>
         ) : null}
@@ -278,8 +298,8 @@ export function AccountRuntimeManagerView({
               <Lock size={15} aria-hidden="true" />
               <span>
                 {say(
-                  '将通过当前账号验证所有权，与主设备建立端到端直连。',
-                  'Verifies account ownership and establishes an end-to-end direct session with your PC.',
+                  '使用当前账号直接连接到你的主电脑，无需离开本页。',
+                  'Uses your signed-in account to connect directly to your PC without leaving this page.',
                 )}
               </span>
             </div>
@@ -289,7 +309,7 @@ export function AccountRuntimeManagerView({
               disabled={busy}
               onClick={onConnect}
             >
-              <span>{busy ? say('正在连接…', 'Connecting…') : say('验证并连接', 'Verify and connect')}</span>
+              <span>{busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to PC')}</span>
               {busy ? (
                 <LoaderCircle size={15} aria-hidden="true" className="is-spinning" />
               ) : (
@@ -742,7 +762,7 @@ export function AccountRuntimeManager({
   async function applyToggleSource(targetClientId: string, pause: boolean) {
     const current = manager.connection;
     if (!current || current.closed) {
-      throw new Error(say('请先连接主 Runtime。', 'Connect the primary Runtime first.'));
+      throw new Error(say('请先连接你的主电脑。', 'Connect to your primary PC first.'));
     }
     setPendingPauseClientId(null);
     await manager.pauseSource(current, targetClientId, pause);

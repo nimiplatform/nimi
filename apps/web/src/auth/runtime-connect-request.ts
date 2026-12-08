@@ -75,3 +75,32 @@ export function runtimeConnectSearch(request: RuntimeConnectRequest): string {
       : {}),
   }).toString();
 }
+
+export type UnauthenticatedSilentConnectResult =
+  | { readonly ok: true; readonly redirectUrl: string }
+  | { readonly ok: false; readonly reason: 'invalid' | 'unavailable' };
+
+/**
+ * Verifies the registered client source before any unauthenticated `prompt=none`
+ * callback redirect so an attacker cannot abuse `/account/connect` as an Open Redirect.
+ */
+export async function resolveUnauthenticatedSilentConnectRedirect(input: {
+  readonly request: RuntimeConnectRequest & { readonly prompt: 'none' };
+  readonly fetchSource: (clientId: string) => Promise<{ readonly clientId: string; readonly redirectUri: string }>;
+}): Promise<UnauthenticatedSilentConnectResult> {
+  try {
+    const source = await input.fetchSource(input.request.clientId);
+    if (
+      source.clientId !== input.request.clientId
+      || source.redirectUri !== input.request.redirectUri
+    ) {
+      return { ok: false, reason: 'invalid' };
+    }
+    const callback = new URL(source.redirectUri);
+    callback.searchParams.set('error', 'login_required');
+    callback.searchParams.set('state', input.request.state);
+    return { ok: true, redirectUrl: callback.href };
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+}

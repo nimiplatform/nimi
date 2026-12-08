@@ -18,7 +18,7 @@
   overflow: clip;
   font-family: "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
   color: var(--nimi-text-primary, #0f172a);
-  /* ParentOS mounts the "nimi-accent" pack; scoped here like the other previews. */
+  /* Scoped preview primary action tokens like the other previews. */
   --nimi-surface-active: rgba(69, 184, 214, 0.16);
   --nimi-action-primary-bg: #45B8D6;
   --nimi-action-primary-bg-hover: #35A7C4;

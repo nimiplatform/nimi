@@ -332,7 +332,7 @@ test('web color scheme helper and auth palette support system dark-mode parity',
   } as unknown as HTMLElement;
   applyWebColorScheme('dark', fakeRoot);
   assert.equal(fakeRoot.dataset.nimiScheme, 'dark');
-  assert.equal(fakeRoot.dataset.nimiAccent, 'nimi-accent');
+  assert.equal(fakeRoot.dataset.nimiAccent, undefined);
   assert.deepEqual(toggled.at(-1), ['dark', true]);
   applyWebColorScheme('light', fakeRoot);
   assert.equal(fakeRoot.dataset.nimiScheme, 'light');

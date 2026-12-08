@@ -28,6 +28,7 @@ import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.j
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
 import { AccountRuntimeManagerView, deriveLivePhase } from '../src/auth/account-runtime-manager.js';
+import { authorizeRuntimeClientOwnerInline } from '../src/auth/account-manager-session.js';
 import {
   ACCESS_POLL_IDLE_INTERVAL_MS,
   ACCESS_POLL_PENDING_INTERVAL_MS,
@@ -991,6 +992,7 @@ test('remote runtime manager view covers non-HTTPS unavailability, ready standby
         connectedPeers: 2,
         reasonCode: '',
         connections: [{ connectionId: 'c-1', clientId: 'mgr-client' }],
+        wakePolicies: [],
         sources: [
           {
             clientId: 'mgr-client',
@@ -1003,6 +1005,9 @@ test('remote runtime manager view covers non-HTTPS unavailability, ready standby
             capabilityContractRefs: [],
             state: RemoteSourceAccessState.ALLOWED,
             pendingRequestId: '',
+            autoApproved: false,
+            remoteWakeAllowed: false,
+            boundWakeLaunchSelector: new Uint8Array(),
           },
           {
             clientId: 'app-zhiyu',
@@ -1015,6 +1020,9 @@ test('remote runtime manager view covers non-HTTPS unavailability, ready standby
             capabilityContractRefs: ['text.generate', 'speech.synthesize'],
             state: RemoteSourceAccessState.ALLOWED,
             pendingRequestId: '',
+            autoApproved: false,
+            remoteWakeAllowed: false,
+            boundWakeLaunchSelector: new Uint8Array(),
           },
           {
             clientId: 'app-pending',
@@ -1027,6 +1035,9 @@ test('remote runtime manager view covers non-HTTPS unavailability, ready standby
             capabilityContractRefs: [],
             state: RemoteSourceAccessState.PENDING,
             pendingRequestId: 'req-1',
+            autoApproved: false,
+            remoteWakeAllowed: false,
+            boundWakeLaunchSelector: new Uint8Array(),
           },
         ],
       },
@@ -1219,6 +1230,7 @@ test('source refresh retains previous evidence while in flight and reverts faile
     connectedPeers: 1,
     reasonCode: '',
     connections: [],
+    wakePolicies: [],
     sources: [
       {
         clientId: sourceA.clientId,
@@ -1231,6 +1243,9 @@ test('source refresh retains previous evidence while in flight and reverts faile
         capabilityContractRefs: ['text.generate'],
         state: RemoteSourceAccessState.ALLOWED,
         pendingRequestId: '',
+        autoApproved: false,
+        remoteWakeAllowed: false,
+        boundWakeLaunchSelector: new Uint8Array(),
       },
       {
         clientId: sourceB.clientId,
@@ -1243,6 +1258,9 @@ test('source refresh retains previous evidence while in flight and reverts faile
         capabilityContractRefs: ['text.generate'],
         state: RemoteSourceAccessState.ALLOWED,
         pendingRequestId: '',
+        autoApproved: false,
+        remoteWakeAllowed: false,
+        boundWakeLaunchSelector: new Uint8Array(),
       },
     ],
   };
@@ -1486,6 +1504,7 @@ test('resolveEarliestPendingExpiry advances across sequential expiries and drops
     connectedPeers: 1,
     reasonCode: '',
     connections: [],
+    wakePolicies: [],
     sources: [
       {
         clientId: sourceA.clientId,
@@ -1499,6 +1518,9 @@ test('resolveEarliestPendingExpiry advances across sequential expiries and drops
         state: RemoteSourceAccessState.PENDING,
         pendingRequestId: 'req-a',
         pendingExpiresAt: { seconds: String(Math.floor(firstExpiryMs / 1000)), nanos: 0 },
+        autoApproved: false,
+        remoteWakeAllowed: false,
+        boundWakeLaunchSelector: new Uint8Array(),
       },
       {
         clientId: sourceB.clientId,
@@ -1512,6 +1534,9 @@ test('resolveEarliestPendingExpiry advances across sequential expiries and drops
         state: RemoteSourceAccessState.PENDING,
         pendingRequestId: 'req-b',
         pendingExpiresAt: { seconds: String(Math.floor(secondExpiryMs / 1000)), nanos: 0 },
+        autoApproved: false,
+        remoteWakeAllowed: false,
+        boundWakeLaunchSelector: new Uint8Array(),
       },
     ],
   };
@@ -1553,4 +1578,126 @@ test('resolveEarliestPendingExpiry advances across sequential expiries and drops
   });
   assert.equal(afterAllExpired, Number.POSITIVE_INFINITY);
   assert.equal(resolveAccessPollIntervalMs(Number.isFinite(afterAllExpired)), ACCESS_POLL_IDLE_INTERVAL_MS);
+});
+
+test('runtime manager surfaces awaiting-pc-approval state cleanly and uses 1-click JSON authorize/owner without PKCE redirect', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const noop = () => {};
+
+  assert.equal(deriveLivePhase(false, 'awaiting-pc-approval'), 'awaiting-pc-approval');
+
+  const awaitingHeroHtml = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(AccountRuntimeView, {
+    locale: 'en',
+    platform: 'macos',
+    snapshot: {
+      accountId: 'acc-1',
+      serverTime: '',
+      binding: {
+        bindingId: 'b-1',
+        runtimeId: 'rt-1',
+        publicKey: 'pk-1',
+        displayName: 'Studio Mac',
+        validAfter: '',
+        presence: 'recently_online',
+      },
+    },
+    intent: null,
+    loading: false,
+    working: false,
+    error: null,
+    completed: false,
+    verifyAgain: false,
+    liveSummary: { phase: 'awaiting-pc-approval', connectedPeers: null },
+    onRefresh: noop,
+    onConfirm: noop,
+    onCancelIntent: noop,
+    onVerifyAgain: noop,
+  })));
+  assert.match(awaitingHeroHtml, /is-awaiting-pc-approval/);
+  assert.ok(awaitingHeroHtml.includes('Waiting for PC approval'));
+
+  const awaitingManagerHtml = renderToStaticMarkup(createElement(AccountRuntimeManagerView, {
+    locale: 'en',
+    ready: true,
+    connected: false,
+    busy: true,
+    state: 'awaiting-pc-approval',
+    error: null,
+    access: null,
+    selectedAppId: '',
+    pendingPauseClientId: null,
+    confirmingStop: false,
+    onConnect: noop,
+    onRefreshState: noop,
+    onDisconnect: noop,
+    onRequestToggleSource: noop,
+    onConfirmPauseSelf: noop,
+    onCancelPauseSelf: noop,
+    onSelectApp: noop,
+    onRequestStop: noop,
+    onConfirmStop: noop,
+    onCancelStop: noop,
+  }));
+  assert.match(awaitingManagerHtml, /ac-host-connecting-bar--approval/);
+  assert.match(awaitingManagerHtml, /data-live-state="awaiting-pc-approval"/);
+  assert.ok(awaitingManagerHtml.includes('Approve this connection in Nimi Home on your computer'));
+
+  const requests: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const stateToken = 's'.repeat(43);
+  const codeToken = 'c'.repeat(43);
+  const authorized = await authorizeRuntimeClientOwnerInline({
+    realmBaseUrl: 'https://realm.nimi.test',
+    expectedAccountId: 'acc-1',
+    clientId: 'nimi.web.manager',
+    redirectUri: 'https://nimi.test/account/runtime',
+    codeChallenge: 'a'.repeat(43),
+    codeChallengeMethod: 'S256',
+    state: stateToken,
+    fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(input), init });
+      return new Response(
+        JSON.stringify({ code: codeToken, state: stateToken, expiresAt: '2026-12-08T00:00:00.000Z' }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch,
+  });
+  assert.equal(authorized.code, codeToken);
+  assert.equal(authorized.state, stateToken);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.url, 'https://realm.nimi.test/api/auth/runtime-clients/authorize/owner');
+  assert.equal(requests[0]?.init?.method, 'POST');
+  assert.equal(requests[0]?.init?.credentials, 'include');
+  assert.equal(requests[0]?.init?.redirect, 'error');
+  assert.deepEqual(JSON.parse(String(requests[0]?.init?.body)), {
+    expectedAccountId: 'acc-1',
+    clientId: 'nimi.web.manager',
+    redirectUri: 'https://nimi.test/account/runtime',
+    codeChallenge: 'a'.repeat(43),
+    codeChallengeMethod: 'S256',
+    state: stateToken,
+  });
+
+  // Fail closed on state mismatch
+  await assert.rejects(() =>
+    authorizeRuntimeClientOwnerInline({
+      realmBaseUrl: 'https://realm.nimi.test',
+      expectedAccountId: 'acc-1',
+      clientId: 'nimi.web.manager',
+      redirectUri: 'https://nimi.test/account/runtime',
+      codeChallenge: 'a'.repeat(43),
+      codeChallengeMethod: 'S256',
+      state: stateToken,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({ code: codeToken, state: 'wrong-state', expiresAt: '2026-12-08T00:00:00.000Z' }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )) as typeof fetch,
+    }),
+  );
+
+  // Verify legacy PKCE redirect/sessionStorage callback branch is completely gone
+  const sessionSrc = await readFile(new URL('../src/auth/account-manager-session.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(sessionSrc, /sessionStorage/);
+  assert.doesNotMatch(sessionSrc, /window\.location\.assign/);
+  assert.doesNotMatch(sessionSrc, /matchesRuntimeClientCallback/);
 });

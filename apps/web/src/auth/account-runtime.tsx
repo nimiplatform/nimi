@@ -29,7 +29,14 @@ type Api = ReturnType<typeof createWebBrowserRealm>['generated'];
 type Snapshot = Awaited<ReturnType<Api['getMyPrimaryRuntime']>>;
 type Intent = Awaited<ReturnType<Api['getMyPrimaryRuntimeIntent']>>;
 
-export type RuntimeLivePhase = 'idle' | 'connecting' | 'connected' | 'running' | 'maintenance' | 'stopped';
+export type RuntimeLivePhase =
+  | 'idle'
+  | 'connecting'
+  | 'awaiting-pc-approval'
+  | 'connected'
+  | 'running'
+  | 'maintenance'
+  | 'stopped';
 
 export type RuntimeLiveSummary = {
   phase: RuntimeLivePhase;
@@ -50,6 +57,8 @@ function phaseStatusKey(phase: RuntimeLivePhase): AccountCopyKey {
   switch (phase) {
     case 'connecting':
       return 'runtimeStateConnecting';
+    case 'awaiting-pc-approval':
+      return 'runtimeStateAwaitingApproval';
     case 'connected':
       return 'runtimeStateConnected';
     case 'running':

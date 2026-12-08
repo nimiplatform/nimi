@@ -15,7 +15,6 @@ export function applyWebColorScheme(
 ): void {
   if (!root) return;
   root.dataset.nimiScheme = scheme;
-  root.dataset.nimiAccent = 'nimi-accent';
   root.classList.toggle('dark', scheme === 'dark');
 }
 

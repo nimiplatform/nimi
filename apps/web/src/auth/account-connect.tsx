@@ -1,17 +1,34 @@
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
-import { LoaderCircle } from 'lucide-react';
+import { Laptop, LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { AccountHeading } from './account-center-layout.js';
-import { useAccountCopy } from './account-center-copy.js';
+import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { readRuntimeConnectRequest, type RuntimeConnectRequest } from './runtime-connect-request.js';
 import { runtimeClientConfirmationUrl } from '@nimiplatform/sdk/realm/runtime-client';
 
 export type ConnectSource = Awaited<
   ReturnType<ReturnType<typeof createWebBrowserRealm>['generated']['getRuntimeClientSource']>
 >;
+
+export type ConnectPrimaryRuntime = Awaited<
+  ReturnType<ReturnType<typeof createWebBrowserRealm>['generated']['getMyPrimaryRuntime']>
+>;
+
+/** Closed Tier-1 whitelist matching Realm & Go Runtime 1-click auto-admit rules. */
+export const TIER1_AUTO_ADMIT_APP_ACCESS = new Set<string>([
+  'runtime.consume',
+  'realm.data',
+  'app.activity',
+]);
+
+export function isTier1AutoAdmitSource(source: ConnectSource | null): boolean {
+  if (!source || source.role !== 'app') return false;
+  const appAccess = source.appAccess ?? [];
+  return appAccess.length > 0 && appAccess.every((domain) => TIER1_AUTO_ADMIT_APP_ACCESS.has(domain));
+}
 
 export function isSilentConnectContinuation(
   request: RuntimeConnectRequest | null,
@@ -52,11 +69,44 @@ export function shouldSuppressConnectConsentCard({
   return isSilentConnectContinuation(request, source, accountId);
 }
 
+function appAccessPermissionLines(
+  appAccess: readonly string[],
+  c: (key: AccountCopyKey) => string,
+): string[] {
+  const lines = [c('connectPermIdentity')];
+  for (const domain of appAccess) {
+    if (domain === 'runtime.consume') {
+      lines.push(c('connectPermRuntimeConsume'));
+    } else if (domain === 'realm.data') {
+      lines.push(c('connectPermRealmData'));
+    } else if (domain === 'app.activity') {
+      lines.push(c('connectPermAppActivity'));
+    } else {
+      lines.push(`${c('connectPermExtended')} ${domain}`);
+    }
+  }
+  return lines;
+}
+
+function primaryPresenceBadge(
+  presence: 'recently_online' | 'offline' | 'unknown' | undefined,
+  c: (key: AccountCopyKey) => string,
+): { label: string; tone: 'success' | 'neutral' | 'warning' } {
+  if (presence === 'recently_online') {
+    return { label: c('connectPcOnline'), tone: 'success' };
+  }
+  if (presence === 'offline') {
+    return { label: c('connectPcOffline'), tone: 'warning' };
+  }
+  return { label: c('connectPcUnknown'), tone: 'neutral' };
+}
+
 export function AccountConnectView({
   accountId,
   displayName,
   request,
   source,
+  primaryRuntime,
   loading,
   error,
   busy,
@@ -69,6 +119,7 @@ export function AccountConnectView({
   displayName: string;
   request: RuntimeConnectRequest | null;
   source: ConnectSource | null;
+  primaryRuntime?: ConnectPrimaryRuntime | null;
   loading: boolean;
   error: string | null;
   busy: boolean;
@@ -87,6 +138,13 @@ export function AccountConnectView({
     error,
   });
 
+  const tier1 = isTier1AutoAdmitSource(source);
+  const primaryBinding = primaryRuntime?.binding ?? null;
+  const ownerApprovedBindingId =
+    !returning && tier1 && primaryBinding?.bindingId
+      ? primaryBinding.bindingId
+      : undefined;
+
   const formFields =
     source && request && source.clientId === request.clientId && source.redirectUri === request.redirectUri
       ? {
@@ -98,6 +156,7 @@ export function AccountConnectView({
           expectedAccountId: accountId,
           sourceRevision: String(source.sourceRevision),
           ...(returning ? { prompt: 'none' } : {}),
+          ...(ownerApprovedBindingId ? { expectedBindingId: ownerApprovedBindingId } : {}),
         }
       : null;
 
@@ -127,6 +186,18 @@ export function AccountConnectView({
     );
   }
 
+  const permissionLines = source ? appAccessPermissionLines(source.appAccess ?? [], c) : [];
+  const presenceBadge = primaryBinding ? primaryPresenceBadge(primaryBinding.presence, c) : null;
+  const accessSummary = !source
+    ? ''
+    : source.role === 'official_manager'
+      ? c('connectManager')
+      : tier1
+        ? primaryBinding
+          ? c('connectTier1Summary')
+          : c('connectTier1UnboundSummary')
+        : c('connectTier2Summary');
+
   return (
     <div className="space-y-5" data-connect-mode="interactive">
       <AccountHeading title={c('connect')} description={c('connectIntro')} />
@@ -138,7 +209,10 @@ export function AccountConnectView({
         </div>
       ) : null}
       {source && request && formFields ? (
-        <HomeRecessedWell className="space-y-4 p-5">
+        <HomeRecessedWell
+          className="space-y-4 p-5"
+          data-connect-tier={source.role === 'official_manager' ? 'manager' : tier1 ? 'tier1' : 'tier2'}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
               <h2 className="text-lg font-semibold text-[var(--nimi-text-primary)]">{source.displayName}</h2>
@@ -151,12 +225,43 @@ export function AccountConnectView({
             </StatusBadge>
           </div>
 
-          <div className="space-y-2 text-sm text-[var(--nimi-text-secondary)]">
+          {primaryBinding ? (
+            <div className="ac-connect-pc-card" data-connect-pc="bound">
+              <div className="ac-connect-pc-meta">
+                <Laptop size={17} aria-hidden="true" className="shrink-0 text-[var(--nimi-text-secondary)]" />
+                <div className="min-w-0">
+                  <span className="ac-connect-pc-eyebrow">{c('connectTargetPc')}</span>
+                  <strong className="truncate">{primaryBinding.displayName || c('runtime')}</strong>
+                </div>
+              </div>
+              {presenceBadge ? (
+                <StatusBadge tone={presenceBadge.tone}>{presenceBadge.label}</StatusBadge>
+              ) : null}
+            </div>
+          ) : primaryRuntime !== undefined ? (
+            <div className="ac-connect-pc-card" data-connect-pc="unbound">
+              <p className="text-xs text-[var(--nimi-text-muted)]">{c('connectNoPcBound')}</p>
+            </div>
+          ) : null}
+
+          <div className="space-y-2.5 text-sm text-[var(--nimi-text-secondary)]">
             <p>
               {c('connectIdentity')}{' '}
               <strong className="font-semibold text-[var(--nimi-text-primary)]">{displayName}</strong>
             </p>
-            <p>{c(source.role === 'official_manager' ? 'connectManager' : 'connectConsumer')}</p>
+            <p>{accessSummary}</p>
+            {source.role === 'app' ? (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--nimi-text-muted)]">
+                  {c('connectPermissionsTitle')}
+                </p>
+                <ul className="ac-connect-perms">
+                  {permissionLines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {source.role === 'app' && source.kind === 'web' ? (
               <p className="text-xs text-[var(--nimi-text-muted)]">{c('connectRememberDisclosure')}</p>
             ) : null}
@@ -173,7 +278,7 @@ export function AccountConnectView({
               <input key={name} type="hidden" name={name} value={value} />
             ))}
             <Button type="submit" tone="primary" disabled={busy}>
-              {c(busy ? 'sending' : 'connectContinue')}
+              {c(busy ? 'sending' : ownerApprovedBindingId ? 'connectContinueOneClick' : 'connectContinue')}
             </Button>
             <Button type="button" tone="secondary" disabled={busy} onClick={onCancel}>
               {c('cancel')}
@@ -191,6 +296,7 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
   const location = useLocation();
   const request = useMemo(() => readRuntimeConnectRequest(location.search), [location.search]);
   const [source, setSource] = useState<ConnectSource | null>(null);
+  const [primaryRuntime, setPrimaryRuntime] = useState<ConnectPrimaryRuntime | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -201,6 +307,7 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
   useEffect(() => {
     const current = ++generation.current;
     setSource(null);
+    setPrimaryRuntime(undefined);
     setError(null);
     setLoading(true);
     setBusy(false);
@@ -209,15 +316,20 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
       setLoading(false);
       return;
     }
-    void createWebBrowserRealm()
-      .generated.getRuntimeClientSource({ path: { clientId: request.clientId } })
-      .then((result) => {
+    const api = createWebBrowserRealm().generated;
+    const sourceRead = api.getRuntimeClientSource({ path: { clientId: request.clientId } });
+    const primaryRead = api.getMyPrimaryRuntime({ path: {} }).catch(() => null);
+    void Promise.all([sourceRead, primaryRead])
+      .then(([resolvedSource, resolvedPrimary]) => {
         if (current !== generation.current) return;
-        if (result.redirectUri !== request.redirectUri) {
+        if (resolvedSource.clientId !== request.clientId || resolvedSource.redirectUri !== request.redirectUri) {
           setError(c('connectInvalid'));
           return;
         }
-        setSource(result);
+        setSource(resolvedSource);
+        setPrimaryRuntime(
+          resolvedPrimary && resolvedPrimary.accountId === accountId ? resolvedPrimary : null,
+        );
       })
       .catch(() => {
         if (current === generation.current) setError(c('connectUnavailable'));
@@ -228,7 +340,7 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
     return () => {
       generation.current += 1;
     };
-  }, [request, c]);
+  }, [accountId, request, c]);
 
   const returning = isSilentConnectContinuation(request, source, accountId);
 
@@ -253,6 +365,7 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
       displayName={displayName}
       request={request}
       source={source}
+      primaryRuntime={primaryRuntime}
       loading={loading}
       error={error}
       busy={busy}

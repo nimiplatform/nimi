@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ConfirmDialog } from '@nimiplatform/kit/ui';
+import { ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
+import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
+import { LoaderCircle } from 'lucide-react';
 import { WebAccountAuthPage } from '@nimiplatform/kit/auth';
 import { fetchNimiRealmPendingFriendRequests, isNimiRealmExpectedAnonymousSessionError } from '@nimiplatform/sdk/realm';
 import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
@@ -32,6 +34,11 @@ import { AccountRuntimeDisclosures } from './account-runtime-disclosures.js';
 import { AccountRuntime } from './account-runtime.js';
 import { AccountDownload } from './account-download.js';
 import { AccountConnect } from './account-connect.js';
+import {
+  readRuntimeConnectRequest,
+  resolveUnauthenticatedSilentConnectRedirect,
+  type RuntimeConnectRequest,
+} from './runtime-connect-request.js';
 import { accountHandle, accountLoginUrl } from './account-center-model.js';
 import { accountReadProblem, useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { onAccountForeground } from './account-foreground.js';
@@ -43,6 +50,66 @@ const AccountExplore = lazy(() =>
     default: module.AccountExplore,
   })),
 );
+
+function UnauthenticatedSilentConnectReturn({
+  request,
+}: {
+  request: RuntimeConnectRequest & { prompt: 'none' };
+}) {
+  const c = useAccountCopy();
+  const [failure, setFailure] = useState<'invalid' | 'unavailable' | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setFailure(null);
+    void resolveUnauthenticatedSilentConnectRedirect({
+      request,
+      fetchSource: (clientId) =>
+        createWebBrowserRealm().generated.getRuntimeClientSource({ path: { clientId } }),
+    }).then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        window.location.replace(result.redirectUrl);
+        return;
+      }
+      setFailure(result.reason);
+    });
+    return () => {
+      active = false;
+    };
+  }, [request]);
+
+  return (
+    <main className="ac-root ac-connect-sheet-page" data-connect-chrome="none">
+      <div className="ac-connect-sheet-shell">
+        <header className="ac-connect-sheet-brand">
+          <img src="/logo.svg" alt="Nimi" draggable={false} />
+          <span>Nimi</span>
+        </header>
+        {failure ? (
+          <HomeRecessedWell className="space-y-4 p-5" data-connect-mode="silent-error">
+            <InlineAlert tone="danger">
+              {c(failure === 'invalid' ? 'connectInvalid' : 'connectUnavailable')}
+            </InlineAlert>
+            <Link className="ac-text-link" to="/">
+              {c('connectReturnHome')}
+            </Link>
+          </HomeRecessedWell>
+        ) : (
+          <HomeRecessedWell
+            className="mx-auto flex w-full max-w-md flex-col items-center gap-3 p-6 text-center"
+            data-connect-mode="silent"
+          >
+            <div className="flex items-center gap-2.5 text-[var(--nimi-text-secondary)]" role="status">
+              <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <NimiText role="body">{c('connectCheckingDisclosure')}</NimiText>
+            </div>
+          </HomeRecessedWell>
+        )}
+      </div>
+    </main>
+  );
+}
 
 function ManagedAccountFrame({
   user,
@@ -312,7 +379,14 @@ export function AccountManagementPage() {
         </div>
       </main>
     );
+  const isConnectRoute = location.pathname.replace(/\/+$/, '') === '/account/connect';
   if (!user) {
+    if (!error && isConnectRoute) {
+      const connectRequest = readRuntimeConnectRequest(location.search);
+      if (connectRequest?.prompt === 'none') {
+        return <UnauthenticatedSilentConnectReturn request={connectRequest} />;
+      }
+    }
     const loginUrl = accountLoginUrl(location.pathname, location.search);
     if (!error) {
       return <Navigate to={loginUrl} replace />;
@@ -327,7 +401,6 @@ export function AccountManagementPage() {
   }
   const owner = String(user.id);
   const handle = accountHandle(user.handle);
-  const isConnectRoute = location.pathname.replace(/\/+$/, '') === '/account/connect';
   const sessionControls = (section: 'sessions' | 'delete') => (
     <AccountSecurityControls
       key={`${owner}:${section}`}
@@ -365,21 +438,22 @@ export function AccountManagementPage() {
 
   if (isConnectRoute) {
     return (
-      <AccountFrame
-        user={user}
-        working={working}
-        pendingReceivedCount={pendingReceivedCount}
-        onSignOut={() => void signOut()}
-      >
-        <AccountFeedback error={error} />
-        {error ? (
-          <button type="button" className="ac-text-button" onClick={() => void refresh()}>
-            {c('refresh')}
-          </button>
-        ) : null}
-        <AccountConnect key={owner} accountId={owner} displayName={String(user.displayName || user.handle || owner)} />
+      <main className="ac-root ac-connect-sheet-page" data-connect-chrome="none">
+        <div className="ac-connect-sheet-shell">
+          <header className="ac-connect-sheet-brand">
+            <img src="/logo.svg" alt="Nimi" draggable={false} />
+            <span>Nimi</span>
+          </header>
+          <AccountFeedback error={error} />
+          {error ? (
+            <button type="button" className="ac-text-button" onClick={() => void refresh()}>
+              {c('refresh')}
+            </button>
+          ) : null}
+          <AccountConnect key={owner} accountId={owner} displayName={String(user.displayName || user.handle || owner)} />
+        </div>
         {sharedOverlays}
-      </AccountFrame>
+      </main>
     );
   }
 

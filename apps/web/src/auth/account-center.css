@@ -5311,3 +5311,113 @@
     padding: 7px 10px;
   }
 }
+
+/* ========================================================================= */
+/* Chrome-free Consumer Authorization Sheet (/account/connect)               */
+/* ========================================================================= */
+.ac-connect-sheet-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 28px 16px;
+}
+
+.ac-connect-sheet-shell {
+  width: 100%;
+  max-width: 520px;
+  display: grid;
+  gap: 18px;
+}
+
+.ac-connect-sheet-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ac-ink);
+  font-family: var(--font-brand, inherit);
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.ac-connect-sheet-brand img {
+  width: 28px;
+  height: 28px;
+}
+
+.ac-connect-pc-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ac-line);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.ac-connect-pc-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ac-connect-pc-meta strong {
+  display: block;
+  color: var(--ac-ink);
+  font-size: 0.9rem;
+}
+
+.ac-connect-pc-eyebrow {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ac-muted);
+}
+
+.ac-connect-perms {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 4px;
+  color: var(--ac-body);
+  font-size: 0.85rem;
+}
+
+.ac-host-status-pill.is-awaiting-pc-approval {
+  background: #fff7e6;
+  border-color: #f0d7a7;
+  color: #9a5d10;
+}
+
+.ac-host-status-pill.is-awaiting-pc-approval .ac-host-status-dot {
+  border: 0;
+  background: #d97706;
+  animation: ac-pulse-dot 1.2s ease-in-out infinite;
+}
+
+.ac-host-connecting-bar--approval {
+  background: #fff7e6;
+  border-color: #f0d7a7;
+  color: #9a5d10;
+}
+
+.ac-host-connecting-bar--approval svg {
+  color: #d97706;
+}
+
+:is([data-nimi-scheme="dark"], .dark) .ac-connect-pc-card {
+  background: rgba(15, 23, 42, 0.45);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+:is([data-nimi-scheme="dark"], .dark) :is(
+  .ac-host-status-pill.is-awaiting-pc-approval,
+  .ac-host-connecting-bar--approval
+) {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: rgba(251, 191, 36, 0.34);
+  color: #fde68a;
+}
