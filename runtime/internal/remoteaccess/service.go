@@ -2,8 +2,10 @@ package remoteaccess
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"sort"
 	"sync"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedprincipal"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/pion/ice/v4"
 	"github.com/pion/webrtc/v4"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -24,11 +27,33 @@ import (
 )
 
 const (
-	heartbeatInterval  = 5 * time.Second
-	presenceWindow     = 20 * time.Second
-	activeSyncInterval = 20 * time.Second
-	maxControlBackoff  = 30 * time.Second
+	heartbeatInterval           = 5 * time.Second
+	presenceWindow              = 20 * time.Second
+	activeSyncInterval          = 20 * time.Second
+	maxControlBackoff           = 30 * time.Second
+	remoteICEMaxBindingRequests = 60
+	remoteSTUNGatherTimeout     = 3 * time.Second
 )
+
+func remoteCandidateIPAllowed(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	return !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsUnspecified() && !ip.IsMulticast()
+}
+
+func remotePeerAPI() *webrtc.API {
+	var settings webrtc.SettingEngine
+	settings.SetIncludeLoopbackCandidate(true)
+	settings.SetICEMaxBindingRequests(remoteICEMaxBindingRequests)
+	settings.SetSTUNGatherTimeout(remoteSTUNGatherTimeout)
+	settings.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
+	settings.SetIPFilter(remoteCandidateIPAllowed)
+	return webrtc.NewAPI(webrtc.WithSettingEngine(settings))
+}
 
 type pendingOffer struct {
 	offer    realmv1.RuntimeConnectionOfferDto
@@ -46,19 +71,20 @@ type hostRun struct {
 	accountGeneration uint64
 	primaryHostEpoch  uint64
 	control           *accountservice.PrimaryRuntimeControl
-	state            runtimev1.RemoteAccessConnectionState
-	reason           string
-	blocked          bool
-	presenceUntil    time.Time
-	signalRevision   string
-	nextSync         time.Time
-	forceSync        bool
-	registerRetry    controlRetry
-	heartbeatRetry   controlRetry
-	syncRetry        controlRetry
-	pending          map[string]pendingOffer
-	working          map[string]peerWork
-	peers            map[string]*Peer
+	state             runtimev1.RemoteAccessConnectionState
+	reason            string
+	blocked           bool
+	presenceUntil     time.Time
+	signalRevision    string
+	nextSync          time.Time
+	forceSync         bool
+	registerRetry     controlRetry
+	heartbeatRetry    controlRetry
+	syncRetry         controlRetry
+	pending           map[string]pendingOffer
+	awaitingReported  map[string]struct{}
+	working           map[string]peerWork
+	peers             map[string]*Peer
 }
 
 // The three control operations keep independent retry windows. A successful
@@ -85,22 +111,24 @@ func (r *hostRun) syncDue(now time.Time, active, changed bool) bool {
 
 type Service struct {
 	runtimev1.UnimplementedRuntimeRemoteAccessServiceServer
-	account   *accountservice.Service
-	kernel    *localappkernel.Kernel
-	dispatch  Dispatcher
-	logger    *slog.Logger
-	audit     *auditlog.Store
-	instance  protectedlocal.Identifier
-	ctx       context.Context
-	cancel    context.CancelFunc
-	wake      chan struct{}
-	stepDelay func() time.Duration
-	onStep    func(active bool)
+	account          *accountservice.Service
+	kernel           *localappkernel.Kernel
+	dispatch         Dispatcher
+	logger           *slog.Logger
+	audit            *auditlog.Store
+	instance         protectedlocal.Identifier
+	ctx              context.Context
+	cancel           context.CancelFunc
+	wake             chan struct{}
+	stepDelay        func() time.Duration
+	onStep           func(active bool)
 	mu               sync.Mutex
 	run              *hostRun
 	devMu            sync.Mutex
 	activeWebDevRuns map[protectedlocal.Identifier]*localDevWebRun
 	devPeers         map[string]*localDevPeerRecord
+	tunnel           *tunnelManager
+	declaredRoutesFn func(context.Context, string) ([]*runtimev1.RemoteTunnelRouteRule, error)
 	wg               sync.WaitGroup
 	start            sync.Once
 	close            sync.Once
@@ -120,7 +148,19 @@ func New(account *accountservice.Service, kernel *localappkernel.Kernel, instanc
 		wake:             make(chan struct{}, 1),
 		activeWebDevRuns: make(map[protectedlocal.Identifier]*localDevWebRun),
 		devPeers:         make(map[string]*localDevPeerRecord),
+		tunnel:           newTunnelManager(),
 	}
+}
+
+// SetDeclaredTunnelRoutesResolver wires verified manifest route lookup so
+// ServeLocalAppTunnel always intersects Host-proposed routes against nimi.app.yaml.
+func (s *Service) SetDeclaredTunnelRoutesResolver(fn func(context.Context, string) ([]*runtimev1.RemoteTunnelRouteRule, error)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.declaredRoutesFn = fn
+	s.mu.Unlock()
 }
 func (s *Service) nextStepDelay() time.Duration {
 	if s.stepDelay != nil {
@@ -196,7 +236,15 @@ func (s *Service) Close() {
 	if s == nil {
 		return
 	}
-	s.close.Do(func() { s.cancel(); s.stopRun(); s.StopAllLocalDevRuns(); s.wg.Wait() })
+	s.close.Do(func() {
+		s.cancel()
+		if s.tunnel != nil {
+			s.tunnel.Close()
+		}
+		s.stopRun()
+		s.StopAllLocalDevRuns()
+		s.wg.Wait()
+	})
 }
 func (s *Service) changed() {
 	s.mu.Lock()
@@ -262,7 +310,7 @@ func (s *Service) step() bool {
 	if current == nil {
 		ctx, cancel := context.WithCancel(s.ctx)
 		current = &hostRun{ctx: ctx, cancel: cancel, scope: scope, accountGeneration: accountGeneration, primaryHostEpoch: primaryHostEpoch, state: runtimev1.RemoteAccessConnectionState_REMOTE_ACCESS_CONNECTION_STATE_CONNECTING,
-			pending: make(map[string]pendingOffer), working: make(map[string]peerWork), peers: make(map[string]*Peer)}
+			pending: make(map[string]pendingOffer), awaitingReported: make(map[string]struct{}), working: make(map[string]peerWork), peers: make(map[string]*Peer)}
 		s.mu.Lock()
 		if s.ctx.Err() != nil {
 			s.mu.Unlock()
@@ -332,6 +380,7 @@ func (s *Service) step() bool {
 		current.signalRevision = ""
 		current.nextSync = time.Time{}
 		current.pending = make(map[string]pendingOffer)
+		current.awaitingReported = make(map[string]struct{})
 		for _, work := range current.working {
 			work.cancel()
 		}
@@ -368,6 +417,7 @@ func (s *Service) step() bool {
 	if heartbeat == "register_required" {
 		current.control = nil
 		current.pending = make(map[string]pendingOffer)
+		current.awaitingReported = make(map[string]struct{})
 		for _, work := range current.working {
 			work.cancel()
 		}
@@ -381,6 +431,7 @@ func (s *Service) step() bool {
 	for id, pending := range current.pending {
 		if !accountservice.PrimaryRuntimeDeadlineLive(pending.deadline) {
 			delete(current.pending, id)
+			delete(current.awaitingReported, id)
 		}
 	}
 	ids := make(map[string]bool)
@@ -439,6 +490,7 @@ func (s *Service) controlFailure(run *hostRun, reason string, cause error) {
 		switch status.Code(cause) {
 		case codes.PermissionDenied, codes.Unauthenticated, codes.Aborted:
 			run.pending = make(map[string]pendingOffer)
+			run.awaitingReported = make(map[string]struct{})
 			for _, peer := range run.peers {
 				peers = append(peers, peer)
 			}
@@ -451,6 +503,9 @@ func (s *Service) controlFailure(run *hostRun, reason string, cause error) {
 	}
 	s.mu.Unlock()
 	for _, peer := range peers {
+		if s.tunnel != nil {
+			s.tunnel.DetachPeer(peer, runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED)
+		}
 		peer.Close()
 	}
 }
@@ -486,9 +541,17 @@ func (s *Service) applySync(run *hostRun, poll *accountservice.PrimaryRuntimeSyn
 	}
 	run.pending = make(map[string]pendingOffer)
 	for _, offer := range poll.Projection.Offers {
+		if offer.Context == nil || offer.Context.Source == nil || !isNonTerminalOfferStatus(offer.Status) {
+			continue
+		}
 		expires, _ := time.Parse(time.RFC3339Nano, offer.ExpiresAt)
 		deadline := minTime(clientDeadline(poll, offer.Context, serverTime), poll.ObservedAt.Add(expires.Sub(serverTime)))
 		run.pending[offer.ConnectionId] = pendingOffer{offer: offer, deadline: deadline, stunURLs: append([]string(nil), poll.Projection.StunUrls...)}
+	}
+	for id := range run.awaitingReported {
+		if _, ok := run.pending[id]; !ok {
+			delete(run.awaitingReported, id)
+		}
 	}
 	toTry := make([]pendingOffer, 0, len(run.pending))
 	for id, pending := range run.pending {
@@ -498,17 +561,50 @@ func (s *Service) applySync(run *hostRun, poll *accountservice.PrimaryRuntimeSyn
 	}
 	s.mu.Unlock()
 	for _, pending := range toTry {
-		registration, source, err := s.confirmedSource(run.ctx, run.scope, pending.offer.Context)
+		registration, source, boundWakeSelector, err := s.confirmedSource(run.ctx, run.scope, pending.offer.Context)
+		if err != nil && pending.offer.Context.OwnerApprovedBindingId != "" {
+			if autoErr := s.TryAutoConfirmTier1Source(run.ctx, run.scope, pending.offer.Context, pending.offer.Context.OwnerApprovedBindingId); autoErr == nil {
+				registration, source, boundWakeSelector, err = s.confirmedSource(run.ctx, run.scope, pending.offer.Context)
+			}
+		}
 		if err != nil {
 			access, accessErr := s.kernel.RemoteAccess().Source(run.ctx, run.scope, pending.offer.Context.ClientId)
 			if accessErr == nil && access.Paused {
 				s.mu.Lock()
 				control := run.control
 				s.mu.Unlock()
-				if control != nil && s.account.AnswerPrimaryRuntimeConnection(run.ctx, control, pending.offer.ConnectionId, "", "SOURCE_NOT_ALLOWED") == nil {
+				if control != nil && s.account != nil && s.account.AnswerPrimaryRuntimeConnection(run.ctx, control, pending.offer.ConnectionId, "", "SOURCE_NOT_ALLOWED") == nil {
 					s.mu.Lock()
 					delete(run.pending, pending.offer.ConnectionId)
+					delete(run.awaitingReported, pending.offer.ConnectionId)
 					s.mu.Unlock()
+				}
+				continue
+			}
+			if pending.offer.Status != "awaiting_pc_approval" &&
+				pending.offer.Context.AccountId == run.scope.AccountID &&
+				pending.offer.Context.RealmEnvironmentId == run.scope.RealmEnvironmentID &&
+				accountservice.PrimaryRuntimeDeadlineLive(pending.deadline) {
+				s.mu.Lock()
+				control := run.control
+				_, alreadyReported := run.awaitingReported[pending.offer.ConnectionId]
+				activeRun := s.run == run && run.ctx.Err() == nil
+				s.mu.Unlock()
+				if activeRun && control != nil && !alreadyReported && s.account != nil {
+					if s.account.UpdatePrimaryRuntimeConnectionStatus(run.ctx, control, pending.offer.ConnectionId, "awaiting_pc_approval") == nil {
+						s.mu.Lock()
+						if s.run == run && run.ctx.Err() == nil {
+							if run.awaitingReported == nil {
+								run.awaitingReported = make(map[string]struct{})
+							}
+							run.awaitingReported[pending.offer.ConnectionId] = struct{}{}
+							if currentPending, ok := run.pending[pending.offer.ConnectionId]; ok {
+								currentPending.offer.Status = "awaiting_pc_approval"
+								run.pending[pending.offer.ConnectionId] = currentPending
+							}
+						}
+						s.mu.Unlock()
+					}
 				}
 			}
 			continue
@@ -526,11 +622,11 @@ func (s *Service) applySync(run *hostRun, poll *accountservice.PrimaryRuntimeSyn
 		run.working[pending.offer.ConnectionId] = peerWork{cancel: cancel, contextID: pending.offer.Context.ContextId, clientID: source.ClientID}
 		s.wg.Add(1)
 		s.mu.Unlock()
-		go s.connect(run, ctx, cancel, pending, registration, source)
+		go s.connect(run, ctx, cancel, pending, registration, source, boundWakeSelector)
 	}
 }
 
-func (s *Service) connect(run *hostRun, ctx context.Context, cancel context.CancelFunc, pending pendingOffer, registration localappkernel.Registration, source localappkernel.RemoteSource) {
+func (s *Service) connect(run *hostRun, ctx context.Context, cancel context.CancelFunc, pending pendingOffer, registration localappkernel.Registration, source localappkernel.RemoteSource, boundWakeSelector string) {
 	defer s.wg.Done()
 	defer cancel()
 	defer func() { s.mu.Lock(); delete(run.working, pending.offer.ConnectionId); s.mu.Unlock() }()
@@ -542,15 +638,18 @@ func (s *Service) connect(run *hostRun, ctx context.Context, cancel context.Canc
 	}
 	bound := control.State()
 	info := PeerInfo{Scope: run.scope, ContextID: pending.offer.Context.ContextId, AccountGeneration: bound.AccountGeneration, AccountInvalidated: bound.Invalidated,
-		Registration: registration, Source: source, RuntimeInstanceID: s.instance, Deadline: pending.deadline}
-	peer, answer, err := newPeer(run.ctx, ctx, webrtc.NewAPI(), info, pending.offer.OfferSdp, pending.stunURLs, s.dispatch)
+		Registration: registration, Source: source, BoundWakeLaunchSelector: boundWakeSelector, RuntimeInstanceID: s.instance, Deadline: pending.deadline}
+	peer, answer, err := newPeer(run.ctx, ctx, remotePeerAPI(), info, pending.offer.OfferSdp, pending.stunURLs, s.dispatch)
 	if err != nil {
 		if ctx.Err() == nil {
 			_ = s.account.AnswerPrimaryRuntimeConnection(ctx, control, pending.offer.ConnectionId, "", "DIRECT_CONNECTION_UNAVAILABLE")
 		}
 		return
 	}
-	if _, _, err = s.confirmedSource(ctx, run.scope, pending.offer.Context); err != nil {
+	peer.mu.Lock()
+	peer.tunnelAttach = s.attachPeerTunnelChannel
+	peer.mu.Unlock()
+	if _, _, _, err = s.confirmedSource(ctx, run.scope, pending.offer.Context); err != nil {
 		peer.Close()
 		return
 	}
@@ -572,6 +671,7 @@ func (s *Service) publishPeer(run *hostRun, ctx context.Context, connectionID st
 	}
 	run.peers[connectionID] = peer
 	delete(run.pending, connectionID)
+	delete(run.awaitingReported, connectionID)
 	s.mu.Unlock()
 	s.changed()
 }
@@ -590,23 +690,66 @@ func sameSource(source localappkernel.RemoteSource, actual *realmv1.RuntimeClien
 	return actual != nil && source.ClientID == actual.ClientId && source.SourceRevision == uint64(actual.SourceRevision) && source.Role == actual.Role && source.Origin == actual.Origin && source.RedirectURI == actual.RedirectUri
 }
 
-func (s *Service) confirmedSource(ctx context.Context, scope localappkernel.RemoteAccessScope, client *realmv1.RuntimeClientContextDto) (localappkernel.Registration, localappkernel.RemoteSource, error) {
+func (s *Service) confirmedSource(ctx context.Context, scope localappkernel.RemoteAccessScope, client *realmv1.RuntimeClientContextDto) (localappkernel.Registration, localappkernel.RemoteSource, string, error) {
 	if client == nil || client.Source == nil || client.AccountId != scope.AccountID || client.RealmEnvironmentId != scope.RealmEnvironmentID {
-		return localappkernel.Registration{}, localappkernel.RemoteSource{}, localappkernel.ErrStateConflict
+		return localappkernel.Registration{}, localappkernel.RemoteSource{}, "", localappkernel.ErrStateConflict
 	}
 	access, err := s.kernel.RemoteAccess().Source(ctx, scope, client.ClientId)
 	if err != nil || access.Paused || access.ApprovedRevision != uint64(client.Source.SourceRevision) {
-		return localappkernel.Registration{}, localappkernel.RemoteSource{}, localappkernel.ErrStateConflict
+		return localappkernel.Registration{}, localappkernel.RemoteSource{}, "", localappkernel.ErrStateConflict
 	}
 	registration, err := s.kernel.Registrations().GetActiveByHandle(ctx, access.RegistrationHandle)
 	if err != nil {
-		return registration, localappkernel.RemoteSource{}, err
+		return registration, localappkernel.RemoteSource{}, "", err
 	}
 	source, err := s.kernel.Registrations().RemoteSource(ctx, access.RegistrationHandle)
 	if err != nil || registration.AppID != client.AppId || !sameSource(source, client.Source) {
-		return registration, source, localappkernel.ErrStateConflict
+		return registration, source, "", localappkernel.ErrStateConflict
 	}
-	return registration, source, nil
+	return registration, source, access.BoundWakeLaunchSelector, nil
+}
+
+// TryAutoConfirmTier1Source enforces AD-03 closed-whitelist Tier-1 auto-admit
+// with the atomic SQLite Paused veto. It requires a non-empty ownerApprovedBindingID
+// matching scope.BindingID, role == "app", and app_access ⊆ {runtime.consume,
+// realm.data, app.activity}. If the source is paused on PC, it fails closed.
+func (s *Service) TryAutoConfirmTier1Source(
+	ctx context.Context,
+	scope localappkernel.RemoteAccessScope,
+	client *realmv1.RuntimeClientContextDto,
+	ownerApprovedBindingID string,
+) error {
+	if s == nil || s.kernel == nil || client == nil || client.Source == nil {
+		return localappkernel.ErrInvalidArgument
+	}
+	if ownerApprovedBindingID == "" || ownerApprovedBindingID != scope.BindingID {
+		return localappkernel.ErrStateConflict
+	}
+	if client.AccountId != scope.AccountID || client.RealmEnvironmentId != scope.RealmEnvironmentID {
+		return localappkernel.ErrStateConflict
+	}
+	if !localappkernel.IsTier1AutoApprovalEligible(client.Source.Role, client.Source.AppAccess) {
+		return localappkernel.ErrStateConflict
+	}
+	return s.kernel.RemoteAccess().ConfirmRegistrationWithOptions(ctx, scope, localappkernel.RegisterRemoteInput{
+		AppID:                  client.Source.AppId,
+		DisplayName:            client.Source.DisplayName,
+		RealmEnvironmentID:     scope.RealmEnvironmentID,
+		ClientID:               client.Source.ClientId,
+		Origin:                 client.Source.Origin,
+		RedirectURI:            client.Source.RedirectUri,
+		Role:                   client.Source.Role,
+		SourceRevision:         uint64(client.Source.SourceRevision),
+		RawDeclaration:         client.Source.AppAccess,
+		CapabilityContractRefs: client.Source.CapabilityContractRefs,
+	}, localappkernel.ConfirmRegistrationOptions{
+		AutoApproved: true,
+		RejectPaused: true,
+	})
+}
+
+func isNonTerminalOfferStatus(offerStatus string) bool {
+	return offerStatus == "" || offerStatus == "pending" || offerStatus == "awaiting_pc_approval"
 }
 
 func (s *Service) stopRun() {
@@ -625,6 +768,9 @@ func (s *Service) stopRun() {
 	}
 	s.mu.Unlock()
 	for _, peer := range peers {
+		if s.tunnel != nil {
+			s.tunnel.DetachPeer(peer, runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED)
+		}
 		peer.Close()
 	}
 }
@@ -650,6 +796,9 @@ func (s *Service) invalidateSource(scope localappkernel.RemoteAccessScope, clien
 	}
 	s.mu.Unlock()
 	for _, peer := range peers {
+		if s.tunnel != nil {
+			s.tunnel.DetachPeer(peer, runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED)
+		}
 		peer.Close()
 	}
 }
@@ -691,6 +840,21 @@ func (s *Service) state(ctx context.Context, p protectedprincipal.Principal) (*r
 	if err != nil {
 		return nil, unavailable()
 	}
+	wakePolicies, err := s.kernel.RemoteAccess().WakePolicies(ctx, scope)
+	if err != nil {
+		return nil, unavailable()
+	}
+	wakeBySelector := make(map[string]localappkernel.RemoteWakePolicy, len(wakePolicies))
+	for _, wp := range wakePolicies {
+		wakeBySelector[wp.LaunchSelector] = wp
+		if p.IsDesktopAccountProduct() {
+			result.WakePolicies = append(result.WakePolicies, &runtimev1.RemoteWakePolicyProjection{
+				LaunchSelector:  []byte(wp.LaunchSelector),
+				AppId:           wp.AppID,
+				AllowRemoteWake: wp.AllowRemoteWake,
+			})
+		}
+	}
 	rows := make(map[string]*runtimev1.RemoteAccessSource)
 	for _, entry := range entries {
 		registration, regErr := s.kernel.Registrations().GetActiveByHandle(ctx, entry.RegistrationHandle)
@@ -705,8 +869,28 @@ func (s *Service) state(ctx context.Context, p protectedprincipal.Principal) (*r
 		if entry.ApprovedRevision != source.SourceRevision {
 			state = runtimev1.RemoteSourceAccessState_REMOTE_SOURCE_ACCESS_STATE_CHANGED
 		}
-		rows[source.ClientID] = &runtimev1.RemoteAccessSource{ClientId: source.ClientID, AppId: registration.AppID, DisplayName: registration.DisplayName, Origin: source.Origin,
-			OfficialManager: source.Role == "official_manager", SourceRevision: source.SourceRevision, AppAccess: registration.RawDeclaration, CapabilityContractRefs: source.CapabilityContractRefs, State: state}
+		row := &runtimev1.RemoteAccessSource{
+			ClientId:               source.ClientID,
+			AppId:                  registration.AppID,
+			DisplayName:            registration.DisplayName,
+			Origin:                 source.Origin,
+			OfficialManager:        source.Role == "official_manager",
+			SourceRevision:         source.SourceRevision,
+			AppAccess:              registration.RawDeclaration,
+			CapabilityContractRefs: source.CapabilityContractRefs,
+			State:                  state,
+			AutoApproved:           entry.AutoApproved,
+		}
+		if entry.BoundWakeLaunchSelector != "" {
+			if wp, ok := wakeBySelector[entry.BoundWakeLaunchSelector]; ok {
+				row.RemoteWakeAllowed = wp.AllowRemoteWake
+			}
+			// Bound launch_selector is strictly Home-only; never expose to remote managers.
+			if p.IsDesktopAccountProduct() {
+				row.BoundWakeLaunchSelector = []byte(entry.BoundWakeLaunchSelector)
+			}
+		}
+		rows[source.ClientID] = row
 	}
 	_, _, onlineEligible := s.account.RemoteAccessSettingsOwner()
 	s.mu.Lock()
@@ -814,6 +998,7 @@ func (s *Service) takeConnection(scope localappkernel.RemoteAccessScope, generat
 	}
 	delete(run.peers, id)
 	delete(run.pending, id)
+	delete(run.awaitingReported, id)
 	return peer, nil
 }
 
@@ -842,6 +1027,11 @@ func (s *Service) commit(ctx context.Context, p protectedprincipal.Principal, op
 		return nil
 	})
 	if !committed {
+		if err != nil {
+			if _, ok := status.FromError(err); ok {
+				return nil, err
+			}
+		}
 		return nil, unavailable()
 	}
 	return auditlog.CommittedDiagnostic(err), nil
@@ -911,10 +1101,18 @@ func (s *Service) ConfirmRemoteSource(ctx context.Context, request *runtimev1.Co
 		return nil, err
 	}
 	source := pending.offer.Context.Source
+	boundSelector := request.GetBoundWakeLaunchSelector()
 	diagnostic, err := s.commit(ctx, p, "remote_source.confirm", map[string]any{"binding_id": run.scope.BindingID, "client_id": source.ClientId, "source_revision": source.SourceRevision}, func() error {
-		return s.kernel.RemoteAccess().ConfirmRegistration(ctx, run.scope, localappkernel.RegisterRemoteInput{
+		confirmErr := s.kernel.RemoteAccess().ConfirmRegistrationWithOptions(ctx, run.scope, localappkernel.RegisterRemoteInput{
 			AppID: source.AppId, DisplayName: source.DisplayName, RealmEnvironmentID: p.RealmEnvironment, ClientID: source.ClientId, Origin: source.Origin, RedirectURI: source.RedirectUri,
-			Role: source.Role, SourceRevision: uint64(source.SourceRevision), RawDeclaration: source.AppAccess, CapabilityContractRefs: source.CapabilityContractRefs})
+			Role: source.Role, SourceRevision: uint64(source.SourceRevision), RawDeclaration: source.AppAccess, CapabilityContractRefs: source.CapabilityContractRefs,
+		}, localappkernel.ConfirmRegistrationOptions{
+			BoundWakeLaunchSelector: boundSelector,
+		})
+		if errors.Is(confirmErr, localappkernel.ErrInvalidArgument) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+		return confirmErr
 	})
 	if err != nil {
 		return nil, err
@@ -951,6 +1149,7 @@ func (s *Service) RejectRemoteSource(ctx context.Context, request *runtimev1.Rej
 	}
 	s.mu.Lock()
 	delete(run.pending, pending.offer.ConnectionId)
+	delete(run.awaitingReported, pending.offer.ConnectionId)
 	s.mu.Unlock()
 	state, err := s.state(ctx, p)
 	if err != nil {

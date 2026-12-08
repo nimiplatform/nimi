@@ -8,6 +8,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteaccess"
 	appservice "github.com/nimiplatform/nimi/runtime/internal/services/app"
 	"google.golang.org/grpc"
@@ -106,10 +107,13 @@ func remoteAppMethodSupported(method string) bool {
 		protectedForgetAgentMemoryMethod, protectedSwitchAgentMemoryMethod, protectedDeleteAgentMemoryMethod:
 		return true
 	case "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig", "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions",
-		"/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate", "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn", "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario",
+		"/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault", "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot",
+		"/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn", "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario",
 		"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob", "/nimi.runtime.v1.RuntimeAiService/GetLocalAppScenarioJob", "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob",
 		"/nimi.runtime.v1.RuntimeAiService/SubscribeLocalAppScenarioJobEvents", "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact", "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact",
 		"/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets", "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":
+		return true
+	case "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus", "/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake":
 		return true
 	case protectedIntegrationSnapshotsMethod, "/nimi.runtime.v1.RuntimeIntegrationService/ListIntegrationCatalog", "/nimi.runtime.v1.RuntimeIntegrationService/ListIntegrationConnections",
 		"/nimi.runtime.v1.RuntimeIntegrationService/InvokeIntegrationCall", "/nimi.runtime.v1.RuntimeIntegrationService/GetIntegrationCall",
@@ -123,7 +127,8 @@ func remoteManagerMethodSupported(method string) bool {
 	switch method {
 	case "/nimi.runtime.v1.RuntimeServiceControlService/GetRuntimeServiceState", "/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeStop",
 		"/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAccessState", "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused",
-		"/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig", "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions":
+		"/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig", "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions",
+		"/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
 		return true
 	default:
 		return false
@@ -322,11 +327,29 @@ func (stream *remoteServerStream) SendMsg(value any) error {
 }
 
 // URLs inside business JSON or prompt text remain content. Only actual typed
-// media-reference fields are excluded until a remote-safe URL-fetch carrier
-// exists; inline bytes and owner-checked artifact IDs use their normal owner.
+// media-reference fields are excluded, EXCEPT MediaInputItem.ref.https_url which
+// is validated immediately at the parent MediaInputItem layer using media_kind
+// and mediacustody.ValidateRemoteHTTPSURL (AD-06). All other *_url/*_uri fields
+// (including ChatContentImageURL.url) remain blocked on remote transport.
 func remoteMediaReference(message protoreflect.Message) bool {
-	if strings.HasPrefix(string(message.Descriptor().FullName()), "google.protobuf.") {
+	fullName := string(message.Descriptor().FullName())
+	if strings.HasPrefix(fullName, "google.protobuf.") {
 		return false
+	}
+	if fullName == "nimi.runtime.v1.MediaInputItem" {
+		if item, ok := message.Interface().(*runtimev1.MediaInputItem); ok && item != nil {
+			if ref := item.GetRef(); ref != nil && ref.GetHttpsUrl() != "" {
+				kind, validKind := mediacustody.MediaKindFromProto(item.GetMediaKind())
+				if !validKind {
+					return true
+				}
+				if _, _, err := mediacustody.ValidateRemoteHTTPSURL(ref.GetHttpsUrl(), kind); err != nil {
+					return true
+				}
+				// Validated HTTPS media reference is admitted; verify remaining non-ref fields safely.
+				return false
+			}
+		}
 	}
 	found := false
 	message.Range(func(field protoreflect.FieldDescriptor, value protoreflect.Value) bool {
@@ -355,6 +378,7 @@ func remoteMediaReference(message protoreflect.Message) bool {
 	})
 	return found
 }
+
 func remoteDispatchDenied() error {
 	return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 }

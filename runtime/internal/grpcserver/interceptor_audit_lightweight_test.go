@@ -194,9 +194,10 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep":    true,
 
 		// RuntimeAiService / Realtime / VideoSession
-		"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":          true,
-		"/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate": true,
-		"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":       true,
+		"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":               true,
+		"/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":  true,
+		"/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":              true,
+		"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":            true,
 		"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":     true,
 		"/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob":     true,
 		"/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":        true,
@@ -258,14 +259,11 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeArtifactService/PutArtifact":                    true,
 
 		// RuntimeAuthService
-		"/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession":             true,
-		"/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession":            true,
-		"/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession":           true,
-		"/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession":          true,
-		"/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd":         true,
-		"/nimi.runtime.v1.RuntimeAuthService/RegisterExternalPrincipal":      true,
-		"/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession":   true,
-		"/nimi.runtime.v1.RuntimeAuthService/RevokeExternalPrincipalSession": true,
+		"/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession":     true,
+		"/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession":    true,
+		"/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession":   true,
+		"/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession":  true,
+		"/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd": true,
 
 		// RuntimeConnectorService
 		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector":           true,
@@ -343,11 +341,15 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel":      true,
 
 		// RuntimeRemoteAccessService
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection": true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled":     true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource":        true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource":         true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused":      true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection":     true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled":         true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource":            true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource":             true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused":          true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel":            true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy": true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult":      true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake":           true,
 
 		// RuntimeServiceControlService
 		"/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeRestart": true,
@@ -559,9 +561,9 @@ func TestUnaryAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *tes
 			calls:  3,
 		},
 		{
-			method: "/nimi.runtime.v1.RuntimeAiService/ListScenarioProfiles",
-			req:    &runtimev1.ListScenarioProfilesRequest{},
-			resp:   &runtimev1.ListScenarioProfilesResponse{},
+			method: "/nimi.runtime.v1.RuntimeAiService/PeekScheduling",
+			req:    &runtimev1.PeekSchedulingRequest{},
+			resp:   &runtimev1.PeekSchedulingResponse{},
 			calls:  2,
 		},
 		{
@@ -776,13 +778,13 @@ func TestAuditInterceptorPreservesDurableTrailForSensitiveReadsAndMutations(t *t
 	// 3. Auth / session action
 	if _, err := unary(
 		baseCtx,
-		&runtimev1.OpenExternalPrincipalSessionRequest{AppId: "nimi.desktop"},
-		&grpc.UnaryServerInfo{FullMethod: "/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession"},
+		&runtimev1.OpenDesktopSessionRequest{},
+		&grpc.UnaryServerInfo{FullMethod: "/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession"},
 		func(context.Context, any) (any, error) {
-			return &runtimev1.OpenExternalPrincipalSessionResponse{ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+			return &runtimev1.OpenDesktopSessionResponse{}, nil
 		},
 	); err != nil {
-		t.Fatalf("OpenExternalPrincipalSession: %v", err)
+		t.Fatalf("OpenDesktopSession: %v", err)
 	}
 
 	// 4. Billing / AI execution action
@@ -865,7 +867,7 @@ func TestAuditInterceptorPreservesDurableTrailForSensitiveReadsAndMutations(t *t
 	for _, expectedMethod := range []string{
 		"/nimi.runtime.v1.RuntimeAuditService/ListAuditEvents",
 		"/nimi.runtime.v1.RuntimeConnectorService/GetConnector",
-		"/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession",
+		"/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession",
 		"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario",
 		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector",
 		"/nimi.runtime.v1.RuntimeAuditService/ExportAuditEvents",
@@ -932,11 +934,10 @@ func TestAuditInterceptorRealPublicGRPCChainLightweightReadVsSensitiveRead(t *te
 			t.Fatalf("Health.Check[%d] = %v err=%v", i, resp, err)
 		}
 	}
-	aiClient := runtimev1.NewRuntimeAiServiceClient(conn)
 	for i := 0; i < 3; i++ {
-		resp, err := aiClient.ListScenarioProfiles(envelopeCtx, &runtimev1.ListScenarioProfilesRequest{})
-		if err != nil || len(resp.GetProfiles()) == 0 {
-			t.Fatalf("ListScenarioProfiles[%d] = %v err=%v", i, resp, err)
+		resp, err := healthClient.List(envelopeCtx, &healthpb.HealthListRequest{})
+		if err != nil || resp == nil {
+			t.Fatalf("Health.List[%d] = %v err=%v", i, resp, err)
 		}
 	}
 

@@ -330,7 +330,17 @@ func (kernel *Kernel) initialize(ctx context.Context) error {
 			realm_environment_id TEXT NOT NULL, account_id TEXT NOT NULL, binding_id TEXT NOT NULL,
 			client_id TEXT NOT NULL, registration_handle TEXT NOT NULL REFERENCES canonical_registration(registration_handle),
 			approved_revision INTEGER NOT NULL CHECK(approved_revision > 0), paused INTEGER NOT NULL CHECK(paused IN (0,1)),
+			auto_approved INTEGER NOT NULL DEFAULT 0 CHECK(auto_approved IN (0,1)),
+			bound_wake_launch_selector TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY(host_install_id, local_os_user_scope, realm_environment_id, account_id, binding_id, client_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS remote_app_wake_policy (
+			host_install_id TEXT NOT NULL, local_os_user_scope TEXT NOT NULL,
+			realm_environment_id TEXT NOT NULL, account_id TEXT NOT NULL, binding_id TEXT NOT NULL,
+			launch_selector TEXT NOT NULL REFERENCES canonical_registration(registration_handle),
+			app_id TEXT NOT NULL,
+			allow_remote_wake INTEGER NOT NULL CHECK(allow_remote_wake IN (0,1)),
+			PRIMARY KEY(host_install_id, local_os_user_scope, realm_environment_id, account_id, binding_id, launch_selector)
 		)`,
 		`CREATE TABLE IF NOT EXISTS remote_app_source (
 			registration_handle TEXT PRIMARY KEY REFERENCES canonical_registration(registration_handle),

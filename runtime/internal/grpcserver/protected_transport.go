@@ -480,7 +480,26 @@ func withAuthorizedAppOwnerDecision(ctx context.Context, method string, request 
 			return ctx, nil
 		}
 		owner = req.GetOwner()
+	case "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":
+		req, ok := request.(*runtimev1.SeedAppAIConfigFromAccountDefaultRequest)
+		if !ok || req == nil {
+			return ctx, nil
+		}
+		owner = req.GetOwner()
+	case "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
+		req, ok := request.(*runtimev1.DeleteAppAIConfigSlotRequest)
+		if !ok || req == nil {
+			return ctx, nil
+		}
+		owner = req.GetOwner()
 	default:
+		return ctx, nil
+	}
+	if owner.GetAccountDefault() != nil {
+		principal, ok := protectedprincipal.FromContext(ctx)
+		if !ok || !principal.IsRuntimeOwnerManager() {
+			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
+		}
 		return ctx, nil
 	}
 	appOwner, ok := owner.GetOwner().(*runtimev1.AIConfigOwner_App)
@@ -750,8 +769,10 @@ func authorizeProtectedFormalAppOperation(
 		switch classification.Operation {
 		case localappop.OperationAppAIConfigGet,
 			localappop.OperationAppAIConfigOverwrite,
-			localappop.OperationAppAIConfigOptionsList:
-			// A non-self assertion is the Desktop projected-owner manager path.
+			localappop.OperationAppAIConfigOptionsList,
+			localappop.OperationAppAIConfigSeedFromAccountDefault,
+			localappop.OperationAppAIConfigSlotDelete:
+			// A non-self or account_default assertion is the Desktop projected-owner manager path.
 			// Owner-free self requests remain ordinary formal App operations.
 			if desktopManagedAppAIConfigAssertion(request, appID) {
 				return ctx, false, nil
@@ -779,6 +800,13 @@ func desktopManagedAppAIConfigAssertion(request any, selfAppID string) bool {
 		}
 	case *runtimev1.ListAppAIConfigOptionsRequest:
 		owner = typed.GetOwner()
+	case *runtimev1.SeedAppAIConfigFromAccountDefaultRequest:
+		owner = typed.GetOwner()
+	case *runtimev1.DeleteAppAIConfigSlotRequest:
+		owner = typed.GetOwner()
+	}
+	if owner.GetAccountDefault() != nil {
+		return true
 	}
 	appOwner, ok := owner.GetOwner().(*runtimev1.AIConfigOwner_App)
 	if !ok || appOwner.App == nil {

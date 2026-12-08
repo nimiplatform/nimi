@@ -131,6 +131,8 @@ func TestPrimaryControlPresenceProofAndAuthorizationFence(t *testing.T) {
 	contextID := "43515b26-263b-40f6-875e-04b022c37039"
 	connectionID := "feb29b08-c6b3-46c4-a1fb-afb0a7344184"
 	wrongOwner := false
+	invalidOfferStatus := false
+	invalidOwnerApprovedBinding := false
 	calls := 0
 	checkProof := func(signature string, fields []any) {
 		t.Helper()
@@ -175,9 +177,22 @@ func TestPrimaryControlPresenceProofAndAuthorizationFence(t *testing.T) {
 			if wrongOwner {
 				client.AccountId = "another-account"
 			}
+			if invalidOwnerApprovedBinding {
+				client.OwnerApprovedBindingId = "not-a-uuid"
+			}
+			offerStatus := "pending"
+			if invalidOfferStatus {
+				offerStatus = "answered"
+			}
 			w.WriteHeader(201)
 			_ = json.NewEncoder(w).Encode(realmv1.RuntimeConnectionSyncResultDto{ServerTime: serverTime.Format(time.RFC3339Nano), AuthorizationExpiresAt: serverTime.Add(time.Minute).Format(time.RFC3339Nano),
-				Contexts: []realmv1.RuntimeClientContextDto{client}, Offers: []realmv1.RuntimeConnectionOfferDto{{ConnectionId: connectionID, OfferSdp: "v=0\r\ns=signaling-fixture\r\n", ExpiresAt: serverTime.Add(time.Minute).Format(time.RFC3339Nano), Context: &client}}})
+				Contexts: []realmv1.RuntimeClientContextDto{client}, Offers: []realmv1.RuntimeConnectionOfferDto{{ConnectionId: connectionID, Status: offerStatus, OfferSdp: "v=0\r\ns=signaling-fixture\r\n", ExpiresAt: serverTime.Add(time.Minute).Format(time.RFC3339Nano), Context: &client}}})
+		case realmv1.UpdatePrimaryRuntimeConnectionStatusPath:
+			var body realmv1.RuntimeConnectionStatusDto
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			checkProof(body.Signature, []any{"signal-status", "acct-1", runtimeID, binding.BindingId, controlID, primarySignalHash([]string{body.ConnectionId, body.Status}), body.SignedAt})
+			w.WriteHeader(201)
+			_ = json.NewEncoder(w).Encode(realmv1.RuntimeConnectionStateDto{ConnectionId: connectionID, BindingId: binding.BindingId, Status: body.Status})
 		case realmv1.AnswerPrimaryRuntimeConnectionPath:
 			var body realmv1.RuntimeConnectionAnswerDto
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -222,9 +237,25 @@ func TestPrimaryControlPresenceProofAndAuthorizationFence(t *testing.T) {
 	if remaining <= 55*time.Second || remaining > time.Minute {
 		t.Fatalf("owner clock extended or lost context authorization: %s", remaining)
 	}
+	if err = svc.UpdatePrimaryRuntimeConnectionStatus(ctx, control, connectionID, "awaiting_pc_approval"); err != nil {
+		t.Fatal(err)
+	}
+	if err = svc.UpdatePrimaryRuntimeConnectionStatus(ctx, control, connectionID, "answered"); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("unexpected non-awaiting status admitted: %v", err)
+	}
 	if err = svc.AnswerPrimaryRuntimeConnection(ctx, control, connectionID, "v=0\r\ns=<PC>&\r\n", ""); err != nil {
 		t.Fatal(err)
 	}
+	invalidOfferStatus = true
+	if _, err = svc.SyncPrimaryRuntimeConnections(ctx, control, []string{contextID}); status.Code(err) != codes.Internal {
+		t.Fatal("terminal offer status escaped sync validation")
+	}
+	invalidOfferStatus = false
+	invalidOwnerApprovedBinding = true
+	if _, err = svc.SyncPrimaryRuntimeConnections(ctx, control, []string{contextID}); status.Code(err) != codes.Internal {
+		t.Fatal("malformed ownerApprovedBindingId escaped sync validation")
+	}
+	invalidOwnerApprovedBinding = false
 	wrongOwner = true
 	if _, err = svc.SyncPrimaryRuntimeConnections(ctx, control, []string{contextID}); status.Code(err) != codes.Internal {
 		t.Fatal("foreign context escaped owner validation")
@@ -335,6 +366,15 @@ func TestPrimaryControlFailsClosedOnNaturalAccessTokenExpiryAndRecoversOnRefresh
 			_ = json.NewEncoder(w).Encode(realmv1.RuntimeConnectionSyncResultDto{
 				ServerTime:             serverTime.Format(time.RFC3339Nano),
 				AuthorizationExpiresAt: serverTime.Add(time.Minute).Format(time.RFC3339Nano),
+			})
+		case realmv1.UpdatePrimaryRuntimeConnectionStatusPath:
+			var body realmv1.RuntimeConnectionStatusDto
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(realmv1.RuntimeConnectionStateDto{
+				ConnectionId: body.ConnectionId,
+				BindingId:    binding.BindingId,
+				Status:       body.Status,
 			})
 		case realmv1.AnswerPrimaryRuntimeConnectionPath:
 			var body realmv1.RuntimeConnectionAnswerDto
@@ -465,6 +505,9 @@ func TestPrimaryControlFailsClosedOnNaturalAccessTokenExpiryAndRecoversOnRefresh
 	if _, err := svc.SyncPrimaryRuntimeConnections(ctx, control, nil); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("expired SyncPrimaryRuntimeConnections error = %v, want Unauthenticated", err)
 	}
+	if err := svc.UpdatePrimaryRuntimeConnectionStatus(ctx, control, connectionID, "awaiting_pc_approval"); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("expired UpdatePrimaryRuntimeConnectionStatus error = %v, want Unauthenticated", err)
+	}
 	if err := svc.AnswerPrimaryRuntimeConnection(ctx, control, connectionID, "v=0\r\ns=answer\r\n", ""); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("expired AnswerPrimaryRuntimeConnection error = %v, want Unauthenticated", err)
 	}
@@ -504,6 +547,9 @@ func TestPrimaryControlFailsClosedOnNaturalAccessTokenExpiryAndRecoversOnRefresh
 	}
 	if _, err := svc.SyncPrimaryRuntimeConnections(ctx, control, nil); err != nil {
 		t.Fatalf("recovered SyncPrimaryRuntimeConnections: %v", err)
+	}
+	if err := svc.UpdatePrimaryRuntimeConnectionStatus(ctx, control, connectionID, "awaiting_pc_approval"); err != nil {
+		t.Fatalf("recovered UpdatePrimaryRuntimeConnectionStatus: %v", err)
 	}
 	if err := svc.AnswerPrimaryRuntimeConnection(ctx, control, connectionID, "v=0\r\ns=recovered\r\n", ""); err != nil {
 		t.Fatalf("recovered AnswerPrimaryRuntimeConnection: %v", err)

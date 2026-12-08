@@ -422,7 +422,7 @@ func TestDirectPeerStreamsLargeInputBeforeEOFWithoutBlockingOtherCalls(t *testin
 }
 
 // In-process transport tests need real UDP, SCTP and DTLS but no LAN sockets
-// or multicast discovery. Production supplies the ordinary Pion API above.
+// or multicast discovery. Production uses remotePeerAPI() in service.go.
 func loopbackPeerAPI() *webrtc.API {
 	var settings webrtc.SettingEngine
 	settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
@@ -430,6 +430,198 @@ func loopbackPeerAPI() *webrtc.API {
 	settings.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })
 	settings.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	return webrtc.NewAPI(webrtc.WithSettingEngine(settings))
+}
+
+func TestRemoteCandidateIPAllowed(t *testing.T) {
+	allowed := []string{
+		"127.0.0.1",
+		"127.0.1.1",
+		"::1",
+		"10.0.0.5",
+		"172.16.0.1",
+		"192.168.1.20",
+		"100.64.0.1",
+		"203.0.113.10",
+		"fd00::1",
+		"2001:db8::1",
+	}
+	for _, raw := range allowed {
+		ip := net.ParseIP(raw)
+		if !remoteCandidateIPAllowed(ip) {
+			t.Fatalf("expected candidate IP %s to be allowed", raw)
+		}
+	}
+
+	filtered := []string{
+		"169.254.0.1",
+		"169.254.169.254",
+		"fe80::1",
+		"febf::1234",
+		"0.0.0.0",
+		"::",
+		"224.0.0.251",
+		"ff02::1",
+	}
+	for _, raw := range filtered {
+		ip := net.ParseIP(raw)
+		if remoteCandidateIPAllowed(ip) {
+			t.Fatalf("expected candidate IP %s to be filtered", raw)
+		}
+	}
+	if remoteCandidateIPAllowed(nil) {
+		t.Fatal("expected nil IP to be filtered")
+	}
+}
+
+func TestRemotePeerAPILoopbackCandidatesFilterAndLocalHandshake(t *testing.T) {
+	for _, maskOfferHostAsMDNS := range []bool{false, true} {
+		name := "direct-offer"
+		if maskOfferHostAsMDNS {
+			name = "mdns-masked-browser-offer"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+
+			clientAPI := remotePeerAPI()
+			client, err := clientAPI.NewPeerConnection(webrtc.Configuration{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = client.Close() }()
+
+			protocol := channelProtocol
+			channel, err := client.CreateDataChannel(channelLabel, &webrtc.DataChannelInit{Protocol: &protocol})
+			if err != nil {
+				t.Fatal(err)
+			}
+			opened := make(chan struct{})
+			channel.OnOpen(func() { close(opened) })
+			frames := make(chan *runtimev1.RemoteTransportFrame, 4)
+			channel.OnMessage(func(message webrtc.DataChannelMessage) {
+				frame := &runtimev1.RemoteTransportFrame{}
+				if proto.Unmarshal(message.Data, frame) == nil {
+					select {
+					case frames <- frame:
+					case <-ctx.Done():
+					}
+				}
+			})
+
+			created, err := client.CreateOffer(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gathered := webrtc.GatheringCompletePromise(client)
+			if err = client.SetLocalDescription(created); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-gathered:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+
+			offerSDP := client.LocalDescription().SDP
+			assertRemotePeerAPICandidates(t, offerSDP)
+			if maskOfferHostAsMDNS {
+				var masked []string
+				for _, line := range strings.Split(offerSDP, "\n") {
+					if strings.HasPrefix(line, "a=candidate:") {
+						fields := strings.Fields(line)
+						if len(fields) >= 5 && net.ParseIP(fields[4]) != nil {
+							fields[4] = "00000000-0000-4000-8000-000000000001.local"
+							line = strings.Join(fields, " ") + "\r"
+						}
+					}
+					masked = append(masked, line)
+				}
+				offerSDP = strings.Join(masked, "\n")
+			}
+
+			server, answer, err := newPeer(
+				ctx,
+				ctx,
+				remotePeerAPI(),
+				PeerInfo{Deadline: time.Now().Add(time.Minute), AccountInvalidated: make(chan struct{})},
+				offerSDP,
+				nil,
+				func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
+					return append([]byte("pong:"), call.Payload...), false, nil
+				},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer server.Close()
+
+			assertRemotePeerAPICandidates(t, answer)
+			if err = client.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer}); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-opened:
+			case <-ctx.Done():
+				t.Fatalf("remotePeerAPI local handshake timed out: %v", ctx.Err())
+			}
+
+			reqBytes, err := proto.Marshal(&runtimev1.RemoteTransportFrame{
+				Kind:      runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_REQUEST,
+				RequestId: 1,
+				Method:    "/probe/same-pc",
+				Payload:   []byte("hello"),
+				ChunkEnd:  true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = channel.Send(reqBytes); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case frame := <-frames:
+				if frame.Kind != runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_RESPONSE || string(frame.Payload) != "pong:hello" {
+					t.Fatalf("unexpected response frame: %v", frame)
+				}
+			case <-ctx.Done():
+				t.Fatalf("waiting for response over local DataChannel: %v", ctx.Err())
+			}
+		})
+	}
+}
+
+func assertRemotePeerAPICandidates(t *testing.T, sdp string) {
+	t.Helper()
+	if len(sdp) > 32768 {
+		t.Fatalf("gathered SDP exceeded 32768 bytes: %d", len(sdp))
+	}
+	loopbackCount := 0
+	for _, line := range strings.Split(sdp, "\n") {
+		if !strings.HasPrefix(line, "a=candidate:") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		addr := fields[4]
+		if strings.HasSuffix(strings.ToLower(addr), ".local") {
+			t.Fatalf("expected mDNS disabled, found .local candidate: %s", line)
+		}
+		ip := net.ParseIP(addr)
+		if ip == nil {
+			continue
+		}
+		if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+			t.Fatalf("expected link-local candidate to be filtered: %s", line)
+		}
+		if ip.IsLoopback() {
+			loopbackCount++
+		}
+	}
+	if loopbackCount == 0 {
+		t.Fatalf("expected at least one loopback candidate (127.0.0.1 or ::1) in SDP:\n%s", sdp)
+	}
 }
 
 func assertLoopbackCandidates(t *testing.T, sdp string) {

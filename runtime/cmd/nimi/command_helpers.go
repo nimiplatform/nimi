@@ -45,28 +45,6 @@ func (f *multiStringFlag) Values() []string {
 	return out
 }
 
-func parseExternalPrincipalType(raw string) (runtimev1.ExternalPrincipalType, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "agent":
-		return runtimev1.ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_AGENT, nil
-	case "app":
-		return runtimev1.ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_APP, nil
-	case "service":
-		return runtimev1.ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_SERVICE, nil
-	default:
-		return runtimev1.ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED, fmt.Errorf("invalid external-type %q (expected agent|app|service)", raw)
-	}
-}
-
-func parseExternalProofType(raw string) (runtimev1.ExternalProofType, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "jwt":
-		return runtimev1.ExternalProofType_EXTERNAL_PROOF_TYPE_JWT, nil
-	default:
-		return runtimev1.ExternalProofType_EXTERNAL_PROOF_TYPE_UNSPECIFIED, fmt.Errorf("invalid proof-type %q (expected jwt)", raw)
-	}
-}
-
 func parseReasonCode(raw string) (runtimev1.ReasonCode, error) {
 	normalized := strings.TrimSpace(raw)
 	if normalized == "" {

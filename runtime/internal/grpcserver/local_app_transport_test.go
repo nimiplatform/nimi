@@ -414,7 +414,7 @@ func TestProtectedLocalAppConversationUnaryOwnersDispatchAfterAdmission(t *testi
 	}
 }
 
-func TestProtectedLocalAppAdmittedTextCandidateDispatchesOwner(t *testing.T) {
+func TestProtectedLocalAppAdmittedSeedAndDeleteSlotDispatchOwner(t *testing.T) {
 	connection := newGRPCLocalAppConnection(t, 0x3e)
 	if err := connection.BindSession(protectedlocal.LocalAppSessionHandle{SessionID: grpcLocalAppIdentifier(0x3f), SessionProof: grpcLocalAppIdentifier(0x40)}); err != nil {
 		t.Fatal(err)
@@ -422,12 +422,29 @@ func TestProtectedLocalAppAdmittedTextCandidateDispatchesOwner(t *testing.T) {
 	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: &protectedLocalAppAuthInfo{connection: connection}})
 	admission := &localAppAdmissionStub{}
 	handlerCalled := false
-	_, err := newUnaryProtectedLocalAppTransportInterceptor(admission)(ctx, &runtimev1.GenerateLocalAppTextCandidateRequest{}, &grpc.UnaryServerInfo{FullMethod: protectedGenerateTextCandidateMethod}, func(context.Context, any) (any, error) {
+	_, err := newUnaryProtectedLocalAppTransportInterceptor(admission)(ctx, &runtimev1.SeedAppAIConfigFromAccountDefaultRequest{}, &grpc.UnaryServerInfo{FullMethod: protectedSeedAppAIConfigMethod}, func(context.Context, any) (any, error) {
 		handlerCalled = true
-		return &runtimev1.GenerateLocalAppTextCandidateResponse{}, nil
+		return &runtimev1.SeedAppAIConfigFromAccountDefaultResponse{}, nil
 	})
-	if err != nil || !handlerCalled || admission.calls != 1 || admission.ingress != localappop.IngressTextCandidateGenerate {
-		t.Fatalf("text owner = handler:%v admission:%+v error:%v", handlerCalled, admission, err)
+	if err != nil || !handlerCalled || admission.calls != 1 || admission.ingress != localappop.IngressAppAIConfigSeedFromAccountDefault {
+		t.Fatalf("seed owner = handler:%v admission:%+v error:%v", handlerCalled, admission, err)
+	}
+
+	// localAppGRPCServer admits ONLY ServeLocalAppTunnel on RuntimeRemoteAccessService, rejecting all other remote-access RPCs.
+	if !protectedLocalAppStreamMethodAllowed(protectedServeLocalAppTunnelMethod) {
+		t.Fatal("ServeLocalAppTunnel was not admitted on localAppGRPCServer")
+	}
+	for _, blocked := range []string{
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAccessState",
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy",
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests",
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult",
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus",
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake",
+	} {
+		if protectedLocalAppUnaryMethodAllowed(blocked) || protectedLocalAppStreamMethodAllowed(blocked) {
+			t.Fatalf("localAppGRPCServer admitted forbidden RuntimeRemoteAccessService RPC %s", blocked)
+		}
 	}
 }
 
@@ -488,11 +505,13 @@ func TestProtectedLocalAppRealmListAndCreateDispatchToExactOwners(t *testing.T) 
 }
 
 func TestProtectedLocalAppCallerAssertionScannerHandlesRepeatedMessages(t *testing.T) {
-	request := &runtimev1.GenerateLocalAppTextCandidateRequest{
-		Messages:    []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "deny before dispatch"}},
-		Temperature: proto.Float32(0),
-		TopP:        proto.Float32(1),
-		MaxTokens:   proto.Int32(1),
+	request := &runtimev1.StreamLocalAppTextTurnRequest{
+		Spec: &runtimev1.LocalAppTextTurnSpec{
+			Messages:    []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "deny before dispatch"}},
+			Temperature: proto.Float32(0),
+			TopP:        proto.Float32(1),
+			MaxTokens:   proto.Int32(1),
+		},
 	}
 	if protectedLocalAppRequestHasCallerAssertion(context.Background(), request) {
 		t.Fatal("ordinary repeated message content was treated as a caller assertion")
@@ -840,7 +859,7 @@ func TestIntegrationBusinessOperationIsNotCallerAuthority(t *testing.T) {
 	if request.Operation != "microsoft_docs_search" {
 		t.Fatal("assertion validation mutated dispatched business input")
 	}
-	if !protectedLocalAppRequestHasCallerAssertionForMethod(context.Background(), request, protectedGenerateTextCandidateMethod) {
+	if !protectedLocalAppRequestHasCallerAssertionForMethod(context.Background(), request, protectedExecuteLocalAppScenarioMethod) {
 		t.Fatal("Integration exception escaped its exact ingress")
 	}
 	asserted := metadata.NewIncomingContext(context.Background(), metadata.Pairs("app-operation-id", "runtime.ai.text-candidate.generate"))

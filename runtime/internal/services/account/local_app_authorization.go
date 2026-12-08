@@ -75,7 +75,11 @@ const (
 	LocalAppOperationAppAIConfigRead                  = localappop.OperationAppAIConfigGet
 	LocalAppOperationAppAIConfigOverwrite             = localappop.OperationAppAIConfigOverwrite
 	LocalAppOperationAppAIConfigOptionsList           = localappop.OperationAppAIConfigOptionsList
-	LocalAppOperationTextCandidateGenerate            = localappop.OperationTextCandidateGenerate
+	LocalAppOperationAppAIConfigSeedFromAccountDefault = localappop.OperationAppAIConfigSeedFromAccountDefault
+	LocalAppOperationAppAIConfigSlotDelete            = localappop.OperationAppAIConfigSlotDelete
+	LocalAppOperationRemoteAppTunnelServe             = localappop.OperationRemoteAppTunnelServe
+	LocalAppOperationRemoteAppTunnelStatusGet         = localappop.OperationRemoteAppTunnelStatusGet
+	LocalAppOperationRemoteAppWakeRequest             = localappop.OperationRemoteAppWakeRequest
 	LocalAppOperationTextTurnStream                   = localappop.OperationTextTurnStream
 	LocalAppOperationScenarioExecute                  = localappop.OperationScenarioExecute
 	LocalAppOperationScenarioJobSubmit                = localappop.OperationScenarioJobSubmit

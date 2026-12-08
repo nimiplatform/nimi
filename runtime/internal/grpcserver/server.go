@@ -676,51 +676,58 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		runtimeControlSvc = runtimecontrolservice.New(protected.DesktopSessions, protected.RuntimeRestartRequester, protected.RuntimeStopRequester)
 	}
 
-	// AuthN validator — JWKS mode (K-AUTHN-004). revocationUrl shares the
-	// bearer JWT restart config group with issuer/audience/jwksUrl, so the full
-	// group must validate together or the chain fails closed (K-AUTHN-006).
-	authnValidator, authnErr := authn.NewValidator(cfg.AuthJWTJWKSURL, cfg.AuthJWTIssuer, cfg.AuthJWTAudience)
-	if authnErr == nil {
-		authnErr = authn.ValidateConfigGroup(cfg.AuthJWTJWKSURL, cfg.AuthJWTIssuer, cfg.AuthJWTAudience, cfg.AuthJWTRevocationURL)
-	}
-	if authnErr != nil {
-		logger.Warn("JWT authn validator init failed; all JWT tokens will be rejected", "error", authnErr)
-		authnValidator, _ = authn.NewValidator("", "", "")
-	} else {
-		authnValidator.SetRevocationURL(cfg.AuthJWTRevocationURL)
-	}
+	var g *grpc.Server
+	if protected == nil {
+		// AuthN validator — JWKS mode (K-AUTHN-004). revocationUrl shares the
+		// bearer JWT restart config group with issuer/audience/jwksUrl, so the full
+		// group must validate together or the chain fails closed (K-AUTHN-006).
+		authnValidator, authnErr := authn.NewValidator(cfg.AuthJWTJWKSURL, cfg.AuthJWTIssuer, cfg.AuthJWTAudience)
+		if authnErr == nil {
+			authnErr = authn.ValidateConfigGroup(cfg.AuthJWTJWKSURL, cfg.AuthJWTIssuer, cfg.AuthJWTAudience, cfg.AuthJWTRevocationURL)
+		}
+		if authnErr != nil {
+			logger.Warn("JWT authn validator init failed; all JWT tokens will be rejected", "error", authnErr)
+			authnValidator, _ = authn.NewValidator("", "", "")
+		} else {
+			authnValidator.SetRevocationURL(cfg.AuthJWTRevocationURL)
+		}
 
-	g := grpc.NewServer(
-		grpc.MaxRecvMsgSize(maxGRPCRecvMessageBytes),
-		grpc.MaxSendMsgSize(maxGRPCSendMessageBytes),
-		grpc.MaxConcurrentStreams(maxGRPCConcurrentStreams),
-		grpc.ReadBufferSize(grpcIOBufferBytes),
-		grpc.WriteBufferSize(grpcIOBufferBytes),
-		grpc.ChainUnaryInterceptor(
-			newUnaryVersionInterceptor(logger, version),
-			newUnaryLifecycleInterceptor(state),
-			newUnaryPublicTransportInterceptor(),
-			newUnaryActivityInterceptor(rpcRegistry),
-			newUnaryProtocolInterceptor(idempotencyStore),
-			authn.NewUnaryInterceptor(authnValidator),
-			newUnaryAuthzInterceptor(capabilityAuthorizer),
-			newUnaryAuditInterceptor(auditStore),
-		),
-		grpc.ChainStreamInterceptor(
-			newStreamVersionInterceptor(logger, version),
-			newStreamLifecycleInterceptor(state),
-			newStreamPublicTransportInterceptor(),
-			newStreamActivityInterceptor(rpcRegistry),
-			newStreamProtocolInterceptor(),
-			authn.NewStreamInterceptor(authnValidator),
-			newStreamAuthzInterceptor(capabilityAuthorizer),
-			newStreamAuditInterceptor(auditStore),
-		),
-	)
-	healthpb.RegisterHealthServer(g, h)
+		g = grpc.NewServer(
+			grpc.MaxRecvMsgSize(maxGRPCRecvMessageBytes),
+			grpc.MaxSendMsgSize(maxGRPCSendMessageBytes),
+			grpc.MaxConcurrentStreams(maxGRPCConcurrentStreams),
+			grpc.ReadBufferSize(grpcIOBufferBytes),
+			grpc.WriteBufferSize(grpcIOBufferBytes),
+			grpc.ChainUnaryInterceptor(
+				newUnaryVersionInterceptor(logger, version),
+				newUnaryLifecycleInterceptor(state),
+				newUnaryPublicTransportInterceptor(),
+				newUnaryActivityInterceptor(rpcRegistry),
+				newUnaryProtocolInterceptor(idempotencyStore),
+				authn.NewUnaryInterceptor(authnValidator),
+				newUnaryAuthzInterceptor(capabilityAuthorizer),
+				newUnaryAuditInterceptor(auditStore),
+			),
+			grpc.ChainStreamInterceptor(
+				newStreamVersionInterceptor(logger, version),
+				newStreamLifecycleInterceptor(state),
+				newStreamPublicTransportInterceptor(),
+				newStreamActivityInterceptor(rpcRegistry),
+				newStreamProtocolInterceptor(),
+				authn.NewStreamInterceptor(authnValidator),
+				newStreamAuthzInterceptor(capabilityAuthorizer),
+				newStreamAuditInterceptor(auditStore),
+			),
+		)
+	}
+	if g != nil {
+		healthpb.RegisterHealthServer(g, h)
+	}
 	auditSvc := auditservice.New(state, logger, auditStore)
 	auditSvc.SetAIObservationStore(aiObservation)
-	runtimev1.RegisterRuntimeAuditServiceServer(g, auditSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeAuditServiceServer(g, auditSvc)
+	}
 
 	connectorBasePath := filepath.Join(filepath.Dir(cfg.LocalStatePath), "connectors")
 	connStore := connectorservice.NewConnectorStore(connectorBasePath)
@@ -777,9 +784,11 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	// AIConfig options and effective selections project the same current-account
 	// model availability that admits ChatGPT-plan dispatch.
 	connStore.SetAccountModelAvailability(connectorservice.NewChatGPTPlanAccountAvailability(connStore, aiSvc.CloudProvider()))
-	runtimev1.RegisterRuntimeAiServiceServer(g, aiSvc)
-	runtimev1.RegisterRuntimeAiRealtimeServiceServer(g, aiSvc)
-	runtimev1.RegisterRuntimeAiVideoSessionServiceServer(g, aiSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeAiServiceServer(g, aiSvc)
+		runtimev1.RegisterRuntimeAiRealtimeServiceServer(g, aiSvc)
+		runtimev1.RegisterRuntimeAiVideoSessionServiceServer(g, aiSvc)
+	}
 
 	localSvc, err := localservice.NewRuntimeWithProductControlDataRoot(logger, auditStore, cfg.LocalStatePath, cfg.LocalAuditCapacity, cfg.LocalModelsPath, cfg.DataRootRef)
 	if err != nil {
@@ -830,7 +839,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		localSvc.SetProductControlDataRootConfigValidator(func(string) error { return nil })
 	}
 	localSvc.SetRuntimeAccountProjectionProvider(accountSvc)
-	runtimev1.RegisterRuntimeLocalServiceServer(g, localSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeLocalServiceServer(g, localSvc)
+	}
 	aiConfigStore, err := aiconfig.NewSQLiteStore(backend)
 	if err != nil {
 		return nil, fmt.Errorf("init AIConfig store: %w", err)
@@ -881,7 +892,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	agentSvc.SetAgentVoiceTranscriptionScenarioExecutor(aiSvc)
 	agentSvc.SetAgentRealtimeAIExecutor(aiSvc)
 	aiSvc.SetRuntimeAccountProjectionProvider(accountSvc)
-	runtimev1.RegisterRuntimeAgentServiceServer(g, agentSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeAgentServiceServer(g, agentSvc)
+	}
 
 	// K-SCHED-004: register target-agnostic denial checks. Device profile is
 	// collected on each Peek (no caching per K-SCHED-004).
@@ -947,8 +960,10 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	connSvc := connectorservice.New(logger, connStore, auditStore)
 	connSvc.SetCloudProvider(aiSvc.CloudProvider())
 	connSvc.SetModelCatalogResolver(aiSvc.SpeechCatalogResolver())
-	runtimev1.RegisterRuntimeConnectorServiceServer(g, connSvc)
-	runtimev1.RegisterRuntimeExternalExecutorServiceServer(g, externalExecSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeConnectorServiceServer(g, connSvc)
+		runtimev1.RegisterRuntimeExternalExecutorServiceServer(g, externalExecSvc)
+	}
 	logger.Info("runtime in-process mode enabled")
 
 	cognitionSvc := composeCognitionV1Owner(logger, cfg)
@@ -1021,11 +1036,13 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	accountSvc.SetRealmAccountDeletedObserver(agentSvc)
 
 	externalAgentSvc := externalagentservice.New(logger)
-	runtimev1.RegisterRuntimeExternalAgentServiceServer(g, externalAgentSvc)
-	runtimev1.RegisterRuntimeAuthServiceServer(g, authSvc)
-	runtimev1.RegisterRuntimeServiceControlServiceServer(g, runtimeControlSvc)
-	runtimev1.RegisterRuntimeAccountServiceServer(g, accountSvc)
-	runtimev1.RegisterRuntimeRealmRealtimeServiceServer(g, realmRealtimeSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeExternalAgentServiceServer(g, externalAgentSvc)
+		runtimev1.RegisterRuntimeAuthServiceServer(g, authSvc)
+		runtimev1.RegisterRuntimeServiceControlServiceServer(g, runtimeControlSvc)
+		runtimev1.RegisterRuntimeAccountServiceServer(g, accountSvc)
+		runtimev1.RegisterRuntimeRealmRealtimeServiceServer(g, realmRealtimeSvc)
+	}
 	appOptions := []appservice.Option{
 		appservice.WithAppStorageDataRoot(cfg.DataRootRef),
 		appservice.WithRuntimeAccountProjectionProvider(accountSvc),
@@ -1091,6 +1108,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	}
 	appSvc := appservice.New(logger, appOptions...)
 	aiSvc.SetLocalAppAudioSource(appSvc.OpenOwnedAudioPreparationSource)
+	aiSvc.SetAppSlotRoutePolicyResolver(appSvc)
 	if protected != nil && localAppKernel != nil {
 		if err := appSvc.ReconcileLocalDevelopmentKernel(context.Background()); err != nil {
 			return nil, fmt.Errorf("reconcile local-development authority with local-app kernel: %w", err)
@@ -1164,16 +1182,18 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		}
 		return appSvc.SendAppMessage(appservice.WithTrustedInternalCaller(ctx, req.GetFromAppId()), req)
 	})
-	runtimev1.RegisterRuntimeAppServiceServer(g, appSvc) // Phase 2 Draft
-	runtimev1.RegisterRuntimeDevelopmentServiceServer(g, appSvc)
-
-	runtimev1.RegisterRuntimeArtifactServiceServer(g, artifactSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeAppServiceServer(g, appSvc) // Phase 2 Draft
+		runtimev1.RegisterRuntimeDevelopmentServiceServer(g, appSvc)
+		runtimev1.RegisterRuntimeArtifactServiceServer(g, artifactSvc)
+	}
 	remoteDispatcher := newRemoteDispatcher(appSvc, appOwnerAdmission, rpcRegistry)
 	var remoteInstance protectedlocal.Identifier
 	if protected != nil && protected.DesktopSessions != nil {
 		remoteInstance = protected.DesktopSessions.OperationSessionID()
 	}
 	remoteAccessSvc := remoteaccess.New(accountSvc, localAppKernel, remoteInstance, remoteDispatcher.dispatch, logger, auditStore)
+	remoteAccessSvc.SetDeclaredTunnelRoutesResolver(appSvc.DeclaredTunnelRoutes)
 	appSvc.SetLocalDevelopmentWebPeers(remoteAccessSvc)
 	remoteDispatcher.register(accountSvc, &runtimev1.RuntimeAccountService_ServiceDesc)
 	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiService_ServiceDesc)
@@ -1187,9 +1207,14 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	remoteDispatcher.register(integrationSvc, &runtimev1.RuntimeIntegrationService_ServiceDesc)
 	remoteDispatcher.register(runtimeControlSvc, &runtimev1.RuntimeServiceControlService_ServiceDesc)
 	remoteDispatcher.register(remoteAccessSvc, &runtimev1.RuntimeRemoteAccessService_ServiceDesc)
-	runtimev1.RegisterRuntimeRemoteAccessServiceServer(g, remoteAccessSvc)
+	if g != nil {
+		runtimev1.RegisterRuntimeRemoteAccessServiceServer(g, remoteAccessSvc)
+	}
 	if protectedGRPCServer != nil {
 		runtimev1.RegisterRuntimeRemoteAccessServiceServer(protectedGRPCServer, remoteAccessSvc)
+	}
+	if localAppGRPCServer != nil {
+		runtimev1.RegisterRuntimeRemoteAccessServiceServer(localAppGRPCServer, remoteAccessSvc)
 	}
 	rootHandoff := &productControlRuntimeRootHandoff{
 		registry: rpcRegistry, ai: aiSvc, agent: agentSvc, cognition: cognitionSvc, backend: backend, appCatalog: appSvc, appActivity: activitySvc, integrations: integrationSvc, agentSessions: agentSessionSvc,

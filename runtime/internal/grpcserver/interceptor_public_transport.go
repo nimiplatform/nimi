@@ -114,6 +114,8 @@ var publicTransportBlockedMethods = map[string]runtimev1.ReasonCode{
 	"/nimi.runtime.v1.RuntimeAuditService/ListDesktopAICloudHistory":                 runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig":                               runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":                         runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
+	"/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":            runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
+	"/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":                        runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario":                              runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAiService/StreamScenario":                               runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAiService/SubmitScenarioJob":                            runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
@@ -161,7 +163,8 @@ func publicTransportDenial(fullMethod string) (runtimev1.ReasonCode, bool) {
 	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAccountService/") {
 		return runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED, true
 	}
-	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeDevelopmentService/") {
+	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeDevelopmentService/") ||
+		strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeRemoteAccessService/") {
 		return runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED, true
 	}
 	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAiRealtimeService/") ||

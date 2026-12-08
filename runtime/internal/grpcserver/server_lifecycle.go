@@ -13,6 +13,9 @@ import (
 )
 
 func (s *Server) Serve() error {
+	if s == nil || s.grpcServer == nil {
+		return fmt.Errorf("public TCP gRPC server is unavailable")
+	}
 	listener, err := net.Listen("tcp", s.addr)
 	if err != nil {
 		return fmt.Errorf("listen grpc %s: %w", s.addr, err)
@@ -247,6 +250,9 @@ func (s *Server) stopTransports(stop func(*grpc.Server)) <-chan struct{} {
 
 // SyncServingState maps runtime health status to grpc health checks.
 func (s *Server) SyncServingState() {
+	if s == nil || s.healthServer == nil {
+		return
+	}
 	snapshot := s.state.Snapshot()
 	servingStatus := healthpb.HealthCheckResponse_NOT_SERVING
 	if snapshot.Status.Ready() {

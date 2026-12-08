@@ -101,7 +101,6 @@ const (
 	protectedForgetAgentMemoryMethod              = "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory"
 	protectedSwitchAgentMemoryMethod              = "/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled"
 	protectedDeleteAgentMemoryMethod              = "/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory"
-	protectedGenerateTextCandidateMethod          = "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate"
 	protectedStreamTextTurnMethod                 = "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn"
 	protectedExecuteLocalAppScenarioMethod        = "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario"
 	protectedSubmitScenarioJobMethod              = "/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob"
@@ -115,6 +114,11 @@ const (
 	protectedGetAppAIConfigMethod                 = "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig"
 	protectedOverwriteAppAIConfigMethod           = "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig"
 	protectedListAppAIConfigOptionsMethod         = "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions"
+	protectedSeedAppAIConfigMethod                = "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault"
+	protectedDeleteAppAIConfigSlotMethod          = "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot"
+	protectedServeLocalAppTunnelMethod            = "/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel"
+	protectedGetRemoteAppTunnelStatusMethod       = "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus"
+	protectedRequestRemoteAppWakeMethod           = "/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake"
 	protectedInvokeRealmUnaryMethod               = "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary"
 	protectedListRealmChatsMethod                 = "/nimi.runtime.v1.RuntimeRealmRealtimeService/ListRealmChats"
 	protectedOpenRealmRealtimeChannelMethod       = "/nimi.runtime.v1.RuntimeRealmRealtimeService/OpenRealmRealtimeChannel"
@@ -257,7 +261,6 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedForgetAgentMemoryMethod:              localAppSessionMethodPolicy(),
 	protectedSwitchAgentMemoryMethod:              localAppSessionMethodPolicy(),
 	protectedDeleteAgentMemoryMethod:              localAppSessionMethodPolicy(),
-	protectedGenerateTextCandidateMethod:          localAppSessionMethodPolicy(),
 	protectedExecuteLocalAppScenarioMethod:        localAppSessionMethodPolicy(),
 	protectedSubmitScenarioJobMethod:              localAppSessionMethodPolicy(),
 	protectedGetScenarioJobMethod:                 localAppSessionMethodPolicy(),
@@ -269,6 +272,8 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedGetAppAIConfigMethod:                 localAppSessionMethodPolicy(),
 	protectedOverwriteAppAIConfigMethod:           localAppSessionMethodPolicy(),
 	protectedListAppAIConfigOptionsMethod:         localAppSessionMethodPolicy(),
+	protectedSeedAppAIConfigMethod:                localAppSessionMethodPolicy(),
+	protectedDeleteAppAIConfigSlotMethod:          localAppSessionMethodPolicy(),
 	protectedInvokeRealmUnaryMethod:               localAppSessionMethodPolicy(),
 	protectedListRealmChatsMethod:                 localAppSessionMethodPolicy(),
 	protectedOpenRealmRealtimeChannelMethod:       localAppSessionMethodPolicy(),
@@ -332,6 +337,7 @@ var protectedLocalAppStreamMethodPolicies = map[string]protectedLocalAppMethodPo
 	protectedAgentSessionBrainEventsMethod:      localAppSessionMethodPolicy(),
 	protectedAgentBodyOutboxSubscribeMethod:     localAppSessionMethodPolicy(),
 	protectedAgentBodyStepStreamMethod:          localAppSessionMethodPolicy(),
+	protectedServeLocalAppTunnelMethod:          localAppSessionMethodPolicy(),
 }
 
 func localAppSessionMethodPolicy() protectedLocalAppMethodPolicy {
@@ -733,8 +739,14 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressAppAIConfigOverwrite
 	case protectedListAppAIConfigOptionsMethod:
 		return localappop.IngressAppAIConfigOptionsList
-	case protectedGenerateTextCandidateMethod:
-		return localappop.IngressTextCandidateGenerate
+	case protectedSeedAppAIConfigMethod:
+		return localappop.IngressAppAIConfigSeedFromAccountDefault
+	case protectedDeleteAppAIConfigSlotMethod:
+		return localappop.IngressAppAIConfigSlotDelete
+	case protectedGetRemoteAppTunnelStatusMethod:
+		return localappop.IngressRemoteAppTunnelStatusGet
+	case protectedRequestRemoteAppWakeMethod:
+		return localappop.IngressRemoteAppWakeRequest
 	case protectedExecuteLocalAppScenarioMethod:
 		return localappop.IngressScenarioExecute
 	case protectedSubmitScenarioJobMethod:
@@ -922,7 +934,8 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedStatLocalAppAssetMethod, protectedListLocalAppAssetsMethod, protectedRemoveLocalAppAssetMethod, protectedMoveLocalAppAssetMethod, protectedRevealLocalAppAssetMethod,
 		protectedAdoptLocalAppArtifactMethod,
 		protectedGetAppAIConfigMethod, protectedOverwriteAppAIConfigMethod,
-		protectedListAppAIConfigOptionsMethod, protectedGenerateTextCandidateMethod,
+		protectedListAppAIConfigOptionsMethod, protectedSeedAppAIConfigMethod, protectedDeleteAppAIConfigSlotMethod,
+		protectedGetRemoteAppTunnelStatusMethod, protectedRequestRemoteAppWakeMethod,
 		protectedExecuteLocalAppScenarioMethod, protectedSubmitScenarioJobMethod, protectedGetScenarioJobMethod, protectedCancelScenarioJobMethod,
 		protectedReadLocalAppArtifactMethod, protectedUploadLocalAppArtifactMethod, protectedListLocalAppVoiceAssetsMethod, protectedDeleteLocalAppVoiceAssetMethod,
 		protectedAgentIntroductionGetMethod, protectedAgentReferenceListMethod, protectedAvatarHostTargetResolveMethod,
@@ -1043,6 +1056,8 @@ func protectedLocalAppStreamIngress(method string) localappop.Ingress {
 		return localappop.IngressIntegrationSnapshotsSubscribe
 	case protectedSubscribeAppActivityChangesMethod:
 		return localappop.IngressAppActivitySubscribe
+	case protectedServeLocalAppTunnelMethod:
+		return localappop.IngressRemoteAppTunnelServe
 	case protectedOpenAppActivityMethod:
 		return localappop.IngressAppActivityOpen
 	case protectedSubscribeAppActivityOpenRequests:

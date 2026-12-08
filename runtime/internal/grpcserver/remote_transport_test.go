@@ -183,8 +183,10 @@ func TestRemoteMediaBoundaryPreservesBusinessContentAndOwnedArtifacts(t *testing
 		t.Fatal(err)
 	}
 	request := &runtimev1.StreamLocalAppTextTurnRequest{
-		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Explain http://192.168.1.1/private without fetching it"}},
-		Tools:    []*runtimev1.ToolSpec{{Name: "store_link", InputSchema: business}},
+		Spec: &runtimev1.LocalAppTextTurnSpec{
+			Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Explain http://192.168.1.1/private without fetching it"}},
+			Tools:    []*runtimev1.ToolSpec{{Name: "store_link", InputSchema: business}},
+		},
 	}
 	if remoteMediaReference(request.ProtoReflect()) {
 		t.Fatal("business text or tool JSON became a media locator")
@@ -198,6 +200,64 @@ func TestRemoteMediaBoundaryPreservesBusinessContentAndOwnedArtifacts(t *testing
 		Content: &runtimev1.ChatContentPart_ImageUrl{ImageUrl: &runtimev1.ChatContentImageURL{Url: "http://192.168.1.1/private"}}}
 	if !remoteMediaReference(part.ProtoReflect()) {
 		t.Fatal("typed PC-network media locator was accepted")
+	}
+	// AD-06: MediaInputItem.ref.https_url is validated at the parent MediaInputItem layer
+	// for all canonical MediaKind values (including DOCUMENT and SCORE).
+	for name, validItem := range map[string]*runtimev1.MediaInputItem{
+		"image": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://example.com/photo.png"}},
+		},
+		"document": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_DOCUMENT,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://example.com/manual.pdf"}},
+		},
+		"score": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SCORE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_SCORE,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://example.com/etude.mid"}},
+		},
+	} {
+		if remoteMediaReference(validItem.ProtoReflect()) {
+			t.Fatalf("valid public HTTPS %s MediaInputItem was rejected", name)
+		}
+	}
+	for name, badItem := range map[string]*runtimev1.MediaInputItem{
+		"plaintext http": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "http://example.com/photo.png"}},
+		},
+		"document loopback ssrf": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_DOCUMENT,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://127.0.0.1/secret.pdf"}},
+		},
+		"score plaintext http": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SCORE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_SCORE,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "http://example.com/etude.mid"}},
+		},
+		"unspecified kind": {
+			Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+			Ref:  &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://example.com/photo.png"}},
+		},
+		"loopback ssrf": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://127.0.0.1/photo.png"}},
+		},
+		"single label host": {
+			Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+			MediaKind: runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+			Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://intranet/photo.png"}},
+		},
+	} {
+		if !remoteMediaReference(badItem.ProtoReflect()) {
+			t.Fatalf("unsafe MediaInputItem %s was admitted on remote transport", name)
+		}
 	}
 }
 

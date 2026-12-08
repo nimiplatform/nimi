@@ -822,7 +822,7 @@ func TestRemoteAccessLeavesListeningAndSleepsOnAccessTokenExpiryThenResumesOnRef
 			Context:      &realmv1.RuntimeClientContextDto{ContextId: "43515b26-263b-40f6-875e-04b022c37039"},
 		},
 		deadline: time.Now().Add(time.Minute),
-	}, localappkernel.Registration{}, localappkernel.RemoteSource{})
+	}, localappkernel.Registration{}, localappkernel.RemoteSource{}, "")
 	if len(staleRun.peers) != 0 {
 		t.Fatalf("expired connect admitted %d peer(s)", len(staleRun.peers))
 	}

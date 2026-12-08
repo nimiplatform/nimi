@@ -16,18 +16,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// emitAudit writes an audit event for auth operations (K-AUTHSVC-007).
-func (s *Service) emitAudit(ctx context.Context, operation string, appID string, subjectUserID string, reasonCode runtimev1.ReasonCode) {
-	s.emitAuditWithPayload(ctx, operation, appID, subjectUserID, reasonCode, nil)
-}
-
-func (s *Service) emitAuditWithPayload(ctx context.Context, operation string, appID string, subjectUserID string, reasonCode runtimev1.ReasonCode, payload map[string]any) {
-	if s.auditStore == nil {
-		return
-	}
-	s.auditStore.AppendEvent(s.authAuditEvent(ctx, operation, appID, subjectUserID, reasonCode, runtimev1.CallerKind_CALLER_KIND_UNSPECIFIED, payload))
-}
-
 func (s *Service) authAuditEvent(ctx context.Context, operation string, appID string, subjectUserID string, reasonCode runtimev1.ReasonCode, callerKind runtimev1.CallerKind, payload map[string]any) *runtimev1.AuditEventRecord {
 	var payloadStruct *structpb.Struct
 	if len(payload) > 0 {

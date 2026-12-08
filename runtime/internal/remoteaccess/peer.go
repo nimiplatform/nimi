@@ -12,6 +12,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -24,19 +25,40 @@ import (
 
 const channelLabel = "nimi-runtime-v1"
 const channelProtocol = "nimi-runtime-protobuf-v1"
+const tunnelChannelLabel = "nimi-app-tunnel-v1"
+const tunnelChannelProtocol = "nimi-app-tunnel-protobuf-v1"
+const tunnelBufferLowThreshold = 64 << 10
+const tunnelMaxBufferedBytes = 256 << 10
 const chunkBytes = 16 << 10
 const maxMessageBytes = 33 << 20 // Existing 32 MiB inline content plus envelope allowance.
 const maxActiveCalls = 16
-const defaultDisconnectGrace = 4500 * time.Millisecond
+const defaultDisconnectGrace = 15 * time.Second
+
+type remotePeerContextKey struct{}
+
+// ContextWithPeer attaches the authenticated direct WebRTC peer to ctx.
+func ContextWithPeer(ctx context.Context, peer *Peer) context.Context {
+	return context.WithValue(ctx, remotePeerContextKey{}, peer)
+}
+
+// PeerFromContext returns the authenticated direct WebRTC peer attached to ctx.
+func PeerFromContext(ctx context.Context) (*Peer, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	peer, ok := ctx.Value(remotePeerContextKey{}).(*Peer)
+	return peer, ok && peer != nil
+}
 
 type PeerInfo struct {
 	Scope              localappkernel.RemoteAccessScope
 	ContextID          string
 	AccountGeneration  uint64
 	AccountInvalidated <-chan struct{}
-	Registration       localappkernel.Registration
-	Source             localappkernel.RemoteSource
-	SessionID          protectedlocal.Identifier
+	Registration            localappkernel.Registration
+	Source                  localappkernel.RemoteSource
+	BoundWakeLaunchSelector string
+	SessionID               protectedlocal.Identifier
 	RuntimeInstanceID  protectedlocal.Identifier
 	Deadline           time.Time
 	DevLocal           bool
@@ -68,9 +90,11 @@ type Peer struct {
 	cancel          context.CancelFunc
 	pc              *webrtc.PeerConnection
 	dispatch        Dispatcher
+	tunnelAttach    func(*Peer, *webrtc.DataChannel)
 	mu              sync.Mutex
 	info            PeerInfo
 	dc              *webrtc.DataChannel
+	tunnelDC        *webrtc.DataChannel
 	ready           bool
 	connectedAt     time.Time
 	closed          bool
@@ -112,6 +136,24 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 	}
 	pc.OnConnectionStateChange(p.handleConnectionStateChange)
 	pc.OnDataChannel(func(channel *webrtc.DataChannel) {
+		if channel.Label() == tunnelChannelLabel {
+			if channel.Protocol() != tunnelChannelProtocol || !channel.Ordered() || channel.MaxRetransmits() != nil || channel.MaxPacketLifeTime() != nil || !p.hasTunnelDomain() {
+				go func() { _ = channel.Close() }()
+				return
+			}
+			p.mu.Lock()
+			if p.closed || p.tunnelDC != nil || p.tunnelAttach == nil {
+				p.mu.Unlock()
+				go func() { _ = channel.Close() }()
+				return
+			}
+			p.tunnelDC = channel
+			attach := p.tunnelAttach
+			p.mu.Unlock()
+			channel.SetBufferedAmountLowThreshold(tunnelBufferLowThreshold)
+			attach(p, channel)
+			return
+		}
 		if channel.Label() != channelLabel || channel.Protocol() != channelProtocol || !channel.Ordered() || channel.MaxRetransmits() != nil || channel.MaxPacketLifeTime() != nil {
 			go p.Close()
 			return
@@ -354,7 +396,7 @@ func (p *Peer) handleConnectionStateChange(state webrtc.PeerConnectionState) {
 }
 
 func (p *Peer) receive(frame *runtimev1.RemoteTransportFrame) error {
-	if frame.RequestId == 0 || len(frame.Payload) > chunkBytes || frame.GrpcCode != 0 || frame.ErrorInfo != nil || frame.Message != "" || frame.InputCredits != 0 {
+	if frame.RequestId == 0 || len(frame.Payload) > chunkBytes || frame.GrpcCode != 0 || frame.ErrorInfo != nil || frame.Diagnostic != nil || frame.Message != "" || frame.InputCredits != 0 {
 		return errors.New("invalid direct frame")
 	}
 	p.mu.Lock()
@@ -467,7 +509,7 @@ func (p *Peer) execute(ctx context.Context, cancel context.CancelFunc, call Call
 	// Keep successive messages in this call contiguous with respect to each
 	// other. Other request IDs can use the channel between their fragments.
 	var streamMessages sync.Mutex
-	payload, stream, err := p.dispatch(ctx, p, call, func(payload []byte) error {
+	payload, stream, err := p.dispatch(ContextWithPeer(ctx, p), p, call, func(payload []byte) error {
 		streamMessages.Lock()
 		defer streamMessages.Unlock()
 		return p.sendPayload(ctx, runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_DATA, call.RequestID, payload)
@@ -517,7 +559,34 @@ func remoteErrorFrame(id uint32, err error) *runtimev1.RemoteTransportFrame {
 		frame.ErrorInfo = &runtimev1.ErrorInfo{ReasonCode: reason, ActionHint: metadata["action_hint"], Message: message}
 		frame.Message = message
 	}
+	frame.Diagnostic = aidiagnostic.ExtractProto(err)
 	return frame
+}
+
+func (p *Peer) hasTunnelDomain() bool {
+	p.mu.Lock()
+	domains := p.info.Registration.ActivatedDomains
+	raw := p.info.Registration.RawDeclaration
+	p.mu.Unlock()
+	for _, domain := range domains {
+		if domain == "remote.tunnel" {
+			return true
+		}
+	}
+	for _, domain := range raw {
+		if domain == "remote.tunnel" {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Peer) clearTunnelChannel(channel *webrtc.DataChannel) {
+	p.mu.Lock()
+	if p.tunnelDC == channel {
+		p.tunnelDC = nil
+	}
+	p.mu.Unlock()
 }
 
 func (p *Peer) sendPayload(ctx context.Context, kind runtimev1.RemoteTransportFrameKind, id uint32, payload []byte) error {

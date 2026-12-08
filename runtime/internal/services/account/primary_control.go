@@ -222,13 +222,58 @@ func (s *Service) SyncPrimaryRuntimeConnections(ctx context.Context, c *PrimaryR
 	seen := make(map[string]bool)
 	for _, offer := range result.Offers {
 		expires, parseErr := time.Parse(time.RFC3339Nano, offer.ExpiresAt)
-		if !validPrimaryID(offer.ConnectionId) || seen[offer.ConnectionId] || !strings.HasPrefix(offer.OfferSdp, "v=0\r\n") || len(offer.OfferSdp) > 32768 ||
+		if !validPrimaryID(offer.ConnectionId) || seen[offer.ConnectionId] ||
+			(offer.Status != "pending" && offer.Status != "awaiting_pc_approval") ||
+			!strings.HasPrefix(offer.OfferSdp, "v=0\r\n") || len(offer.OfferSdp) > 32768 ||
 			parseErr != nil || !expires.After(serverTime) || !validRemoteClientContext(c, offer.Context, serverTime) {
 			return nil, primaryFailure(codes.Internal)
 		}
 		seen[offer.ConnectionId] = true
 	}
 	return &PrimaryRuntimeSync{Projection: &result, AuthorityDeadline: deadline, ObservedAt: observedAt}, nil
+}
+
+func (s *Service) UpdatePrimaryRuntimeConnectionStatus(ctx context.Context, c *PrimaryRuntimeControl, connectionID, connStatus string) error {
+	if c == nil || !validPrimaryID(connectionID) || connStatus != "awaiting_pc_approval" {
+		return primaryFailure(codes.InvalidArgument)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c.mu.Lock()
+	sessionID := c.sessionID
+	c.mu.Unlock()
+	if sessionID == "" {
+		return primaryFailure(codes.Unavailable)
+	}
+	signedAt := float64(s.now().UnixMilli())
+	proof, err := s.signPrimaryControl(ctx, c, []any{"signal-status", c.accountID, c.binding.RuntimeId, c.binding.BindingId, sessionID, primarySignalHash([]string{connectionID, connStatus}), signedAt})
+	if err != nil {
+		return err
+	}
+	body := realmv1.RuntimeConnectionStatusDto{
+		ExpectedAccountId: c.accountID,
+		RuntimeId:         c.binding.RuntimeId,
+		BindingId:         c.binding.BindingId,
+		ControlSessionId:  sessionID,
+		SignedAt:          signedAt,
+		Signature:         proof,
+		ConnectionId:      connectionID,
+		Status:            connStatus,
+	}
+	var result realmv1.RuntimeConnectionStateDto
+	if err = s.primaryAccountCall(ctx, c.accountID, c.realmID, c.generation, realmv1.UpdatePrimaryRuntimeConnectionStatusOperation, &body, &result); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	current := c.sessionID == sessionID
+	c.mu.Unlock()
+	if !current {
+		return primaryFailure(codes.Aborted)
+	}
+	if result.ConnectionId != connectionID || result.BindingId != c.binding.BindingId || result.Status != connStatus {
+		return primaryFailure(codes.Internal)
+	}
+	return nil
 }
 
 func (s *Service) AnswerPrimaryRuntimeConnection(ctx context.Context, c *PrimaryRuntimeControl, connectionID, answer, rejection string) error {
@@ -333,7 +378,8 @@ func primarySignalHash(fields []string) string {
 
 func validRemoteClientContext(c *PrimaryRuntimeControl, item *realmv1.RuntimeClientContextDto, serverTime time.Time) bool {
 	if item == nil || item.AccountId != c.accountID || item.RealmEnvironmentId != c.realmID || !validPrimaryID(item.ContextId) ||
-		item.AppId == "" || item.ClientId == "" || item.Source == nil || item.Primary == nil {
+		item.AppId == "" || item.ClientId == "" || item.Source == nil || item.Primary == nil ||
+		(item.OwnerApprovedBindingId != "" && !validPrimaryID(item.OwnerApprovedBindingId)) {
 		return false
 	}
 	expires, err := time.Parse(time.RFC3339Nano, item.ExpiresAt)

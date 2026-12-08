@@ -51,10 +51,6 @@ func inferReasonCodeFromResponse(resp any) (runtimev1.ReasonCode, bool) {
 	switch value := resp.(type) {
 	case *runtimev1.Ack:
 		return value.GetReasonCode(), true
-	case *runtimev1.OpenExternalPrincipalSessionResponse:
-		return value.GetReasonCode(), true
-	case *runtimev1.RegisterExternalPrincipalResponse:
-		return value.GetReasonCode(), true
 	default:
 		return runtimev1.ReasonCode_ACTION_EXECUTED, false
 	}

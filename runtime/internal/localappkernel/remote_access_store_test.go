@@ -142,3 +142,193 @@ func TestRemoteConfirmationCommitsSourceAndApprovalTogether(t *testing.T) {
 		t.Fatal("reconfirmation did not retain the subject and advance approval", err)
 	}
 }
+
+func TestTier1ClosedWhitelistAndAtomicPausedVeto(t *testing.T) {
+	if !IsTier1AutoApprovalEligible("app", []string{"runtime.consume", "realm.data", "app.activity"}) {
+		t.Fatal("Tier-1 closed whitelist rejected valid app domains")
+	}
+	for _, tc := range []struct {
+		name   string
+		role   string
+		access []string
+	}{
+		{name: "official_manager", role: "official_manager", access: []string{"runtime.consume"}},
+		{name: "empty_access", role: "app", access: nil},
+		{name: "remote_tunnel", role: "app", access: []string{"runtime.consume", "remote.tunnel"}},
+		{name: "agent_body", role: "app", access: []string{"agent.body.pc"}},
+		{name: "agent_trigger", role: "app", access: []string{"agent.trigger.delegate"}},
+		{name: "integration_manage", role: "app", access: []string{"integration.manage"}},
+	} {
+		if IsTier1AutoApprovalEligible(tc.role, tc.access) {
+			t.Fatalf("Tier-1 closed whitelist admitted %s", tc.name)
+		}
+	}
+
+	ctx := context.Background()
+	kernel := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"), mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001"), "install-one", 0x35)
+	defer func() { _ = kernel.Close() }()
+	store := kernel.RemoteAccess()
+	scope := RemoteAccessScope{RealmEnvironmentID: "realm-one", AccountID: "account-a", BindingID: "binding-one"}
+	input := RegisterRemoteInput{
+		AppID: "publisher.editor", DisplayName: "Editor", RealmEnvironmentID: scope.RealmEnvironmentID,
+		ClientID: "publisher.editor.web", Origin: "https://editor.test", RedirectURI: "https://editor.test/callback",
+		Role: "app", SourceRevision: 1, RawDeclaration: []string{"runtime.consume"},
+	}
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, input, ConfirmRegistrationOptions{AutoApproved: true, RejectPaused: true}); err != nil {
+		t.Fatalf("initial Tier-1 confirm: %v", err)
+	}
+	initial, err := store.Source(ctx, scope, input.ClientID)
+	if err != nil || !initial.AutoApproved || initial.Paused {
+		t.Fatalf("initial Tier-1 source = %+v, err=%v", initial, err)
+	}
+	// Pause the source on PC; a subsequent Tier-1 auto-admit MUST NOT silently clear paused=1.
+	if err := store.SetPaused(ctx, scope, input.ClientID, true); err != nil {
+		t.Fatal(err)
+	}
+	input.SourceRevision = 2
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, input, ConfirmRegistrationOptions{AutoApproved: true, RejectPaused: true}); !errors.Is(err, ErrStateConflict) {
+		t.Fatalf("Tier-1 auto-admit bypassed paused veto: err=%v", err)
+	}
+	afterVeto, err := store.Source(ctx, scope, input.ClientID)
+	if err != nil || !afterVeto.Paused || afterVeto.ApprovedRevision != 1 {
+		t.Fatalf("paused source mutated after veto: %+v, err=%v", afterVeto, err)
+	}
+	// Explicit PC confirmation (RejectPaused=false) may unpause and update revision.
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, input, ConfirmRegistrationOptions{AutoApproved: false, RejectPaused: false}); err != nil {
+		t.Fatalf("explicit PC confirm after pause: %v", err)
+	}
+	afterExplicit, err := store.Source(ctx, scope, input.ClientID)
+	if err != nil || afterExplicit.Paused || afterExplicit.AutoApproved || afterExplicit.ApprovedRevision != 2 {
+		t.Fatalf("explicit PC confirm state = %+v, err=%v", afterExplicit, err)
+	}
+}
+
+func TestPerInstallationRemoteWakePolicyDefaultsOffAndScopesStrictly(t *testing.T) {
+	ctx := context.Background()
+	kernel := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"), mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001"), "install-one", 0x36)
+	defer func() { _ = kernel.Close() }()
+	store := kernel.RemoteAccess()
+	scope := RemoteAccessScope{RealmEnvironmentID: "realm-one", AccountID: "account-a", BindingID: "binding-one"}
+	reg, err := kernel.Registrations().RegisterInstalled(ctx, RegisterInstalledInput{
+		AppID: "publisher.anythingllm", DisplayName: "AnythingLLM", SourceClass: SourceClassUserImported,
+		SourceRef: "user:anythingllm@1.0.0", ProjectRoot: "/installed/anythingllm", ManifestPath: "/installed/anythingllm/app-info.yaml",
+		RawDeclaration: []string{"runtime.consume", "remote.tunnel"}, ImmutableLineageID: "lineage-anythingllm-1",
+		ProvenanceRevision: 1, ExecutionProfileRef: "windows-x86_64", HostExecutableDigest: "sha256:abc", PayloadRootDigest: "sha256:def",
+	})
+	if err != nil {
+		t.Fatalf("register installed app: %v", err)
+	}
+	devReg, err := kernel.Registrations().RegisterDevelopment(ctx, RegisterDevelopmentInput{
+		AppID: "publisher.anythingllm", DisplayName: "AnythingLLM Dev", SourceRef: "local:anythingllm",
+		ProjectRoot: "/projects/anythingllm", ManifestPath: "/projects/anythingllm/nimi.app.yaml",
+		ShellKind: 1, RawDeclaration: []string{"runtime.consume", "remote.tunnel"}, HostExecutableDigest: "sha256:dev",
+	})
+	if err != nil {
+		t.Fatalf("register local dev app: %v", err)
+	}
+	// Developer Mode registrations do not support cold remote wake.
+	if err := store.SetWakePolicy(ctx, scope, devReg.RegistrationHandle, true); !errors.Is(err, ErrStateConflict) {
+		t.Fatalf("SetWakePolicy(local_development) err = %v, want ErrStateConflict", err)
+	}
+	// Default off.
+	pol, err := store.WakePolicy(ctx, scope, reg.RegistrationHandle)
+	if err != nil || pol.AllowRemoteWake {
+		t.Fatalf("default wake policy = %+v, err=%v", pol, err)
+	}
+	if err := store.SetWakePolicy(ctx, scope, reg.RegistrationHandle, true); err != nil {
+		t.Fatalf("enable wake policy: %v", err)
+	}
+	pol, err = store.WakePolicy(ctx, scope, reg.RegistrationHandle)
+	if err != nil || !pol.AllowRemoteWake || pol.AppID != "publisher.anythingllm" {
+		t.Fatalf("enabled wake policy = %+v, err=%v", pol, err)
+	}
+	list, err := store.WakePolicies(ctx, scope)
+	if err != nil || len(list) != 1 || list[0].LaunchSelector != reg.RegistrationHandle || !list[0].AllowRemoteWake {
+		t.Fatalf("wake policies = %+v, err=%v", list, err)
+	}
+}
+
+func TestConfirmRegistrationEnforcesTunnelBoundWakeLaunchSelectorAtomically(t *testing.T) {
+	ctx := context.Background()
+	kernel := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"), mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001"), "install-one", 0x37)
+	defer func() { _ = kernel.Close() }()
+	store := kernel.RemoteAccess()
+	scope := RemoteAccessScope{RealmEnvironmentID: "realm-one", AccountID: "account-a", BindingID: "binding-one"}
+
+	localA, err := kernel.Registrations().RegisterDevelopment(ctx, RegisterDevelopmentInput{
+		AppID: "publisher.tunnelapp", DisplayName: "Tunnel App", SourceRef: "local:tunnelapp",
+		ProjectRoot: "/projects/tunnelapp", ManifestPath: "/projects/tunnelapp/nimi.app.yaml",
+		ShellKind: 1, RawDeclaration: []string{"runtime.consume", "remote.tunnel"}, HostExecutableDigest: "sha256:aaa",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localOther, err := kernel.Registrations().RegisterDevelopment(ctx, RegisterDevelopmentInput{
+		AppID: "publisher.other", DisplayName: "Other App", SourceRef: "local:other",
+		ProjectRoot: "/projects/other", ManifestPath: "/projects/other/nimi.app.yaml",
+		ShellKind: 1, RawDeclaration: []string{"runtime.consume", "remote.tunnel"}, HostExecutableDigest: "sha256:bbb",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteReg, err := kernel.Registrations().RegisterRemote(ctx, RegisterRemoteInput{
+		AppID: "publisher.tunnelapp", DisplayName: "Existing Remote", RealmEnvironmentID: scope.RealmEnvironmentID,
+		ClientID: "existing.remote.web", Origin: "https://existing.test", RedirectURI: "https://existing.test/cb",
+		Role: "app", SourceRevision: 1, RawDeclaration: []string{"runtime.consume"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tunnelInput := RegisterRemoteInput{
+		AppID: "publisher.tunnelapp", DisplayName: "Tunnel Web", RealmEnvironmentID: scope.RealmEnvironmentID,
+		ClientID: "tunnelapp.web", Origin: "https://tunnelapp.test", RedirectURI: "https://tunnelapp.test/cb",
+		Role: "app", SourceRevision: 1, RawDeclaration: []string{"runtime.consume", "remote.tunnel"},
+	}
+	for name, selector := range map[string]string{
+		"empty":         "",
+		"unknown":       "rar_v1_missing",
+		"wrong_app":     localOther.RegistrationHandle,
+		"remote_handle": remoteReg.RegistrationHandle,
+	} {
+		if err := store.ConfirmRegistrationWithOptions(ctx, scope, tunnelInput, ConfirmRegistrationOptions{
+			BoundWakeLaunchSelector: selector,
+		}); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("tunnel confirm with %s selector err = %v, want ErrInvalidArgument", name, err)
+		}
+	}
+
+	// Non-tunnel source must reject non-empty bound_wake_launch_selector.
+	nonTunnelInput := RegisterRemoteInput{
+		AppID: "publisher.tunnelapp", DisplayName: "Plain Web", RealmEnvironmentID: scope.RealmEnvironmentID,
+		ClientID: "plain.web", Origin: "https://plain.test", RedirectURI: "https://plain.test/cb",
+		Role: "app", SourceRevision: 1, RawDeclaration: []string{"runtime.consume"},
+	}
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, nonTunnelInput, ConfirmRegistrationOptions{
+		BoundWakeLaunchSelector: localA.RegistrationHandle,
+	}); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("non-tunnel confirm with selector err = %v, want ErrInvalidArgument", err)
+	}
+
+	// Valid tunnel confirmation persists selector atomically.
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, tunnelInput, ConfirmRegistrationOptions{
+		BoundWakeLaunchSelector: localA.RegistrationHandle,
+	}); err != nil {
+		t.Fatalf("valid tunnel confirm: %v", err)
+	}
+	stored, err := store.Source(ctx, scope, tunnelInput.ClientID)
+	if err != nil || stored.BoundWakeLaunchSelector != localA.RegistrationHandle {
+		t.Fatalf("stored tunnel source = %+v, err=%v", stored, err)
+	}
+
+	// Re-confirming a revision that drops remote.tunnel clears bound_wake_launch_selector.
+	tunnelInput.SourceRevision = 2
+	tunnelInput.RawDeclaration = []string{"runtime.consume"}
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, tunnelInput, ConfirmRegistrationOptions{}); err != nil {
+		t.Fatalf("downgrade non-tunnel reconfirm: %v", err)
+	}
+	downgraded, err := store.Source(ctx, scope, tunnelInput.ClientID)
+	if err != nil || downgraded.BoundWakeLaunchSelector != "" {
+		t.Fatalf("downgraded source retained stale selector: %+v, err=%v", downgraded, err)
+	}
+}

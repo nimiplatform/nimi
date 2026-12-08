@@ -493,7 +493,7 @@ func TestProtectedDesktopRPCTransportBindsVerifiedConnectionAndGatesAdmittedServ
 		t.Fatalf("GetRuntimeHealth protected carrier = (%+v, %v)", healthResponse, err)
 	}
 
-	_, err = client.RegisterExternalPrincipal(context.Background(), &runtimev1.RegisterExternalPrincipalRequest{})
+	_, err = client.OpenLocalAppSession(context.Background(), &runtimev1.OpenLocalAppSessionRequest{})
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH {
 		t.Fatalf("non-allowlisted protected RPC reason = %v (present=%v), err=%v", reason, ok, err)
 	}
@@ -1338,4 +1338,47 @@ func TestProtectedDesktopStreamAdmitsUploadArtifactWithOwnerAuthz(t *testing.T) 
 	} else if reason, ok := grpcerr.ExtractReasonCode(recvErr); !ok || reason != runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED {
 		t.Fatalf("RecvMsg after invalidation reason = (%v, ok=%v), want PRINCIPAL_UNAUTHORIZED", reason, ok)
 	}
+}
+
+func TestWithAuthorizedAppOwnerDecisionAccountDefaultManagerOnly(t *testing.T) {
+	req := &runtimev1.GetAppAIConfigRequest{
+		Owner: &runtimev1.AIConfigOwner{
+			Owner: &runtimev1.AIConfigOwner_AccountDefault{
+				AccountDefault: &runtimev1.AIConfigAccountDefaultOwner{},
+			},
+		},
+	}
+	if !desktopManagedAppAIConfigAssertion(req, envelope.ProtectedDesktopAppID) {
+		t.Fatal("desktopManagedAppAIConfigAssertion failed to route account_default to manager path")
+	}
+
+	// Non-manager protected principal must be rejected.
+	nonMgr := protectedprincipal.New(
+		"app.example", "app.profile", "app.profile",
+		&runtimev1.AccountProjection{AccountId: "acct-1", RealmEnvironmentId: "realm-1"},
+		1, [32]byte{1}, make(chan struct{}),
+	)
+	if _, err := withAuthorizedAppOwnerDecision(protectedprincipal.With(context.Background(), nonMgr), "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", req, nil); err == nil {
+		t.Fatal("non-manager principal admitted for account_default owner")
+	} else if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED {
+		t.Fatalf("non-manager reason = (%v, ok=%v), want PRINCIPAL_UNAUTHORIZED", reason, ok)
+	}
+
+	// Desktop owner manager principal is admitted cleanly.
+	mgr := protectedprincipal.NewDesktopAccountProduct(
+		&runtimev1.AccountProjection{AccountId: "acct-1", RealmEnvironmentId: "realm-1"},
+		1, [32]byte{1}, make(chan struct{}),
+	)
+	if _, err := withAuthorizedAppOwnerDecision(protectedprincipal.With(context.Background(), mgr), "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", req, nil); err != nil {
+		t.Fatalf("manager principal rejected for account_default owner: %v", err)
+	}
+}
+
+func TestProtectedServerNilPublicGRPCGuardsServeCleanly(t *testing.T) {
+	srv := &Server{}
+	if err := srv.Serve(); err == nil {
+		t.Fatal("Serve() on server without public grpcServer returned nil error")
+	}
+	// SyncServingState on nil healthServer must not panic.
+	srv.SyncServingState()
 }

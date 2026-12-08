@@ -8,9 +8,9 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-func TestPeerDisconnectGraceDefaultIsFourPointFiveSeconds(t *testing.T) {
-	if defaultDisconnectGrace != 4500*time.Millisecond {
-		t.Fatalf("expected 4.5s default disconnect grace, got %v", defaultDisconnectGrace)
+func TestPeerDisconnectGraceDefaultIsFifteenSeconds(t *testing.T) {
+	if defaultDisconnectGrace != 15*time.Second {
+		t.Fatalf("expected 15s default disconnect grace, got %v", defaultDisconnectGrace)
 	}
 }
 
