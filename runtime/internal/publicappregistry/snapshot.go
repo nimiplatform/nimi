@@ -523,7 +523,6 @@ type approvedCandidate struct {
 	Source                          Source          `json:"source"`
 	Release                         Release         `json:"release"`
 	Aggregate                       aggregateAsset  `json:"aggregate"`
-	StorefrontMedia                 *aggregateAsset `json:"storefront_media,omitempty"`
 	Package                         Package         `json:"package"`
 	AppAccess              []string        `json:"app_access"`
 	CapabilityContractRefs []string        `json:"capability_contract_refs"`

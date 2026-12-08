@@ -175,15 +175,20 @@ func (s *Service) ConnectLocalDevPeer(ctx context.Context, req LocalDevPeerConne
 
 	expiresAt := time.Now().Add(localDevPeerTTL)
 
+	boundWakeLaunchSelector := ""
+	if registrationHasTunnelDomain(req.Registration) {
+		boundWakeLaunchSelector = req.Registration.RegistrationHandle
+	}
 	info := PeerInfo{
 		Scope: localappkernel.RemoteAccessScope{
 			RealmEnvironmentID: req.RealmEnvironmentID,
 			AccountID:          req.AccountID,
 		},
-		ContextID:          connectionID,
-		AccountGeneration:  req.AccountGeneration,
-		AccountInvalidated: req.AccountInvalidated,
-		Registration:       req.Registration,
+		ContextID:               connectionID,
+		AccountGeneration:       req.AccountGeneration,
+		AccountInvalidated:      req.AccountInvalidated,
+		Registration:            req.Registration,
+		BoundWakeLaunchSelector: boundWakeLaunchSelector,
 		Source: localappkernel.RemoteSource{
 			ClientID:       "local-dev-web:" + req.Registration.RegistrationHandle,
 			Role:           "app",
@@ -197,6 +202,11 @@ func (s *Service) ConnectLocalDevPeer(ctx context.Context, req LocalDevPeerConne
 		DevSupervisorRunID: append([]byte(nil), req.SupervisorRunID[:]...),
 	}
 	peer, answerSDP, err := newPeer(runCtx, ctx, localDevPeerAPI(), info, req.OfferSDP, nil, s.dispatch)
+	if err == nil {
+		peer.mu.Lock()
+		peer.tunnelAttach = s.attachPeerTunnelChannel
+		peer.mu.Unlock()
+	}
 	s.devMu.Lock()
 	if err != nil {
 		delete(s.devPeers, connectionID)
@@ -214,6 +224,9 @@ func (s *Service) ConnectLocalDevPeer(ctx context.Context, req LocalDevPeerConne
 
 	go func(id string, p *Peer) {
 		<-p.Done()
+		if s.tunnel != nil {
+			s.tunnel.DetachPeer(p, runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED)
+		}
 		s.devMu.Lock()
 		if current, exists := s.devPeers[id]; exists && current.peer == p {
 			delete(s.devPeers, id)

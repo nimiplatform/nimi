@@ -410,6 +410,13 @@ func (kernel *Kernel) initialize(ctx context.Context) error {
 			return fmt.Errorf("initialize registered App schema: %w", err)
 		}
 	}
+	rows, err := kernel.db.QueryContext(ctx, `SELECT auto_approved, bound_wake_launch_selector FROM remote_source_access LIMIT 0`)
+	if err != nil {
+		return fmt.Errorf("initialize registered App schema: unsupported remote_source_access schema: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
 	return nil
 }
 

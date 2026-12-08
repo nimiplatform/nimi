@@ -525,8 +525,16 @@ func (s *Service) listAppAIConfigPresetVoiceOptions(
 	if err != nil || (!intent.IsLocal() && !intent.IsAIConfigCloud()) {
 		return nil, false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
+	voiceCtx, err := appConfigSelectionContext(
+		ctx,
+		&runtimev1.AppAIConfigSelection{SlotId: slotID},
+		runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED,
+	)
+	if err != nil {
+		return nil, false, err
+	}
 	response, err := s.ListPresetVoicesForCapturedIntent(
-		executionintent.WithIntent(ctx, intent),
+		executionintent.WithIntent(voiceCtx, intent),
 		&runtimev1.ListPresetVoicesRequest{AppId: appID, SubjectUserId: accountNamespace},
 	)
 	if err != nil {

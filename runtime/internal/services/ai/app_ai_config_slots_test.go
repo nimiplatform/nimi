@@ -402,3 +402,53 @@ func TestOverwriteAppAIConfigRejectsNonLocalIntentsOnLocalOnlySlot(t *testing.T)
 		t.Fatalf("OverwriteAppAIConfig(cloud on non-LOCAL_ONLY slot) = %+v, err=%v", mainWritten, err)
 	}
 }
+
+func TestListAppAIConfigPresetVoiceOptionsEnforcesNamedSlotRoutePolicy(t *testing.T) {
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://example.com", Config{})
+	svc := f.service
+	writeCtx := desktopManagedAppAIConfigContext("user-001", "app.voice-slots")
+	optionsCtx := localAppAIConfigContext("user-001", "app.voice-slots", accountservice.LocalAppOperationAppAIConfigOptionsList)
+
+	// Commit a Cloud audio.synthesize intent on named slot "voice".
+	cloudVoiceCfg := appAIConfig("app.voice-slots", &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: capabilitydriver.AudioSynthesizeContract,
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, capabilitydriver.AudioSynthesizeContract),
+		}},
+	})
+	if _, err := svc.OverwriteAppAIConfig(writeCtx, &runtimev1.OverwriteAppAIConfigRequest{
+		SlotId:           proto.String("voice"),
+		ExpectedRevision: "0",
+		Config:           cloudVoiceCfg,
+	}); err != nil {
+		t.Fatalf("OverwriteAppAIConfig(voice cloud): %v", err)
+	}
+
+	// Direction 1: main=LOCAL_ONLY, voice=UNSPECIFIED -> cloud preset voices for "voice" slot MUST succeed.
+	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver{
+		"app.voice-slots/main": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+	})
+	allowedResp, err := svc.ListAppAIConfigOptions(optionsCtx, &runtimev1.ListAppAIConfigOptionsRequest{
+		Query: &runtimev1.ListAppAIConfigOptionsRequest_PresetVoices{
+			PresetVoices: &runtimev1.AppAIConfigPresetVoiceOptionsQuery{SlotId: proto.String("voice")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ListAppAIConfigOptions(voice cloud when main=LOCAL_ONLY): %v", err)
+	}
+	if len(allowedResp.GetPresetVoices().GetOptions()) == 0 {
+		t.Fatalf("expected non-empty preset voice options for cloud voice slot, got %+v", allowedResp.GetPresetVoices())
+	}
+
+	// Direction 2: main=UNSPECIFIED, voice=LOCAL_ONLY -> cloud preset voices for "voice" slot MUST fail closed.
+	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver{
+		"app.voice-slots/voice": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+	})
+	_, err = svc.ListAppAIConfigOptions(optionsCtx, &runtimev1.ListAppAIConfigOptionsRequest{
+		Query: &runtimev1.ListAppAIConfigOptionsRequest_PresetVoices{
+			PresetVoices: &runtimev1.AppAIConfigPresetVoiceOptionsQuery{SlotId: proto.String("voice")},
+		},
+	})
+	assertAppAIConfigError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+}

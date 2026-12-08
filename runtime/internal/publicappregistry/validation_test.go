@@ -65,7 +65,7 @@ func TestDescriptorCarriesOptionalSafetyDeclarationThroughOneParser(t *testing.T
 	}
 }
 
-func TestIndexOriginUpstreamAndStorefrontMediaValidation(t *testing.T) {
+func TestIndexOriginUpstreamValidation(t *testing.T) {
 	baseRow := func(origin string, upstream *ProductUpstream) registryIndexDocument {
 		return registryIndexDocument{
 			SchemaVersion: 1,
@@ -107,16 +107,9 @@ func TestIndexOriginUpstreamAndStorefrontMediaValidation(t *testing.T) {
 	}
 
 	doc := validDescriptorDocument()
-	doc.Candidate.StorefrontMedia = &aggregateAsset{
-		AssetID:   9999,
-		AssetName: "publisher.example-app-1.2.3-storefront-media.zip",
-		AssetURL:  "https://github.com/publisher/example-app/releases/download/v1.2.3/publisher.example-app-1.2.3-storefront-media.zip",
-		Size:      1024 * 1024,
-		SHA256:    strings.Repeat("d", 64),
-	}
 	target, err := validateDescriptor(doc, "descriptors/publisher.example-app/1.2.3.json", "publisher.example-app", "windows-x86_64")
 	if err != nil {
-		t.Fatalf("valid storefront_media rejected: %v", err)
+		t.Fatalf("valid descriptor rejected: %v", err)
 	}
 	row := registryAppRow{
 		Visibility: "public",
@@ -128,14 +121,11 @@ func TestIndexOriginUpstreamAndStorefrontMediaValidation(t *testing.T) {
 		t.Fatalf("resolved target lost origin/upstream: %+v", resolved)
 	}
 
-	doc.Candidate.StorefrontMedia.Size = 8*1024*1024 + 1
-	if _, err := validateDescriptor(doc, "descriptors/publisher.example-app/1.2.3.json", "publisher.example-app", "windows-x86_64"); !errors.Is(err, ErrInvalidRegistrySnapshot) {
-		t.Fatalf("oversized storefront_media accepted: %v", err)
-	}
-	doc.Candidate.StorefrontMedia.Size = 1024
-	doc.Candidate.StorefrontMedia.AssetName = "wrong-name.zip"
-	if _, err := validateDescriptor(doc, "descriptors/publisher.example-app/1.2.3.json", "publisher.example-app", "windows-x86_64"); !errors.Is(err, ErrInvalidRegistrySnapshot) {
-		t.Fatalf("wrong storefront_media asset name accepted: %v", err)
+	// Retired storefront_media field must fail closed under strict decoding.
+	withRetired := strings.Replace(string(mustJSON(t, doc)), `"aggregate":{`, `"storefront_media":{"asset_id":9999},"aggregate":{`, 1)
+	var roundTrip approvedDescriptorDocument
+	if err := jsonstrict.Decode([]byte(withRetired), &roundTrip); err == nil {
+		t.Fatal("retired storefront_media field must be rejected by the strict parser")
 	}
 }
 

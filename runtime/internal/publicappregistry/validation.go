@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	maxStorefrontMediaBytes   = int64(8 * 1024 * 1024)
 	maxManagedWebArchiveBytes = int64(72 * 1024 * 1024)
 	maxNativeArchiveBytes     = int64(2000 * 1024 * 1024)
 )
@@ -155,23 +154,6 @@ func validateCandidateFacts(candidate approvedCandidate) error {
 	targetIDs := make(map[string]struct{}, len(candidate.Targets))
 	assetIDs := map[int64]struct{}{candidate.Aggregate.AssetID: {}}
 	assetNames := map[string]struct{}{candidate.Aggregate.AssetName: {}}
-	if sm := candidate.StorefrontMedia; sm != nil {
-		expectedName := candidate.AppID + "-" + candidate.Version + "-storefront-media.zip"
-		if sm.AssetName != expectedName || sm.Size > maxStorefrontMediaBytes {
-			return fmt.Errorf("validate approved App storefront media: %w", ErrInvalidRegistrySnapshot)
-		}
-		if _, exists := assetIDs[sm.AssetID]; exists {
-			return fmt.Errorf("validate approved App storefront media asset id: %w", ErrInvalidRegistrySnapshot)
-		}
-		if _, exists := assetNames[sm.AssetName]; exists {
-			return fmt.Errorf("validate approved App storefront media asset name: %w", ErrInvalidRegistrySnapshot)
-		}
-		if err := validateAsset(sm.AssetID, sm.AssetName, sm.AssetURL, sm.Size, sm.SHA256, candidate.Source.Repository, candidate.Release.Tag); err != nil {
-			return fmt.Errorf("validate approved App storefront media: %w", err)
-		}
-		assetIDs[sm.AssetID] = struct{}{}
-		assetNames[sm.AssetName] = struct{}{}
-	}
 	for _, target := range candidate.Targets {
 		if _, exists := targetIDs[target.TargetID]; exists {
 			return fmt.Errorf("validate approved App targets: %w", ErrInvalidRegistrySnapshot)

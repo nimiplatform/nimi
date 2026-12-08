@@ -409,3 +409,219 @@ func TestLocalDevPeerClosesImmediatelyOnAccountInvalidated(t *testing.T) {
 		t.Fatal("closed dev peer was not reaped from devPeers")
 	}
 }
+
+func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	svc := New(nil, nil, testLocalDevIdentifier(0x35), func(_ context.Context, _ *Peer, _ Call, _ func([]byte) error) ([]byte, bool, error) {
+		return []byte("ok"), false, nil
+	}, nil, nil)
+	t.Cleanup(svc.Close)
+
+	reg := testLocalDevWebRegistration("rar_v1_dev_tunnel", "sub_dev_tunnel")
+	reg.RawDeclaration = []string{"runtime.consume", "remote.tunnel"}
+	reg.ActivatedDomains = []string{"runtime.consume", "remote.tunnel"}
+	runID := testLocalDevIdentifier(0x26)
+	if err := svc.StartLocalDevRun(reg.RegistrationHandle, runID); err != nil {
+		t.Fatal(err)
+	}
+
+	hostKey := tunnelHostKey{realmID: "realm-1", accountID: "account-1", handle: reg.RegistrationHandle}
+	hostStream := &mockServeLocalAppTunnelStream{
+		ctx:  ctx,
+		recv: make(chan *runtimev1.ServeLocalAppTunnelRequest, 4),
+		sent: make(chan *runtimev1.ServeLocalAppTunnelResponse, 8),
+	}
+	_, cancelHost := context.WithCancel(ctx)
+	defer cancelHost()
+	host := &tunnelHost{
+		key:          hostKey,
+		handle:       hostKey.handle,
+		appID:        reg.AppID,
+		activeRoutes: []*runtimev1.RemoteTunnelRouteRule{{Path: "/api/ping", Methods: []string{"GET"}}},
+		stream:       hostStream,
+		cancel:       cancelHost,
+	}
+	if _, ok := svc.tunnel.registerHost(host); !ok {
+		t.Fatal("registerHost failed")
+	}
+
+	// Dial real loopback WebRTC peer with BOTH DC1 and DC2 (nimi-app-tunnel-v1).
+	clientPC, err := loopbackPeerAPI().NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = clientPC.Close() })
+
+	dc1Proto := channelProtocol
+	dc1, err := clientPC.CreateDataChannel(channelLabel, &webrtc.DataChannelInit{Protocol: &dc1Proto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dc1Opened := make(chan struct{})
+	dc1.OnOpen(func() { close(dc1Opened) })
+
+	dc2Proto := tunnelChannelProtocol
+	ordered := true
+	dc2, err := clientPC.CreateDataChannel(tunnelChannelLabel, &webrtc.DataChannelInit{
+		Protocol: &dc2Proto,
+		Ordered:  &ordered,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dc2Opened := make(chan struct{})
+	dc2Closed := make(chan struct{})
+	dc2Frames := make(chan *runtimev1.RemoteTunnelFrame, 8)
+	dc2.OnOpen(func() { close(dc2Opened) })
+	dc2.OnClose(func() { close(dc2Closed) })
+	dc2.OnMessage(func(msg webrtc.DataChannelMessage) {
+		frame := &runtimev1.RemoteTunnelFrame{}
+		if proto.Unmarshal(msg.Data, frame) == nil {
+			dc2Frames <- frame
+		}
+	})
+
+	offer, err := clientPC.CreateOffer(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gathered := webrtc.GatheringCompletePromise(clientPC)
+	if err := clientPC.SetLocalDescription(offer); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-gathered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	res, err := svc.ConnectLocalDevPeer(ctx, LocalDevPeerConnectRequest{
+		Registration:       reg,
+		SupervisorRunID:    runID,
+		Origin:             "http://shijing.localhost:4421",
+		OfferSDP:           clientPC.LocalDescription().SDP,
+		AccountID:          "account-1",
+		RealmEnvironmentID: "realm-1",
+		AccountGeneration:  1,
+		AccountInvalidated: make(chan struct{}),
+	})
+	if err != nil {
+		t.Fatalf("ConnectLocalDevPeer: %v", err)
+	}
+	if err := clientPC.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: res.AnswerSDP}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-dc1Opened:
+	case <-ctx.Done():
+		t.Fatal("DC1 did not open")
+	}
+	select {
+	case <-dc2Opened:
+	case <-dc2Closed:
+		t.Fatal("DC2 closed immediately instead of attaching to local dev Web peer")
+	case <-ctx.Done():
+		t.Fatal("DC2 did not open")
+	}
+
+	openBytes, err := proto.Marshal(&runtimev1.RemoteTunnelFrame{
+		Kind:         runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_OPEN,
+		StreamId:     1,
+		StreamKind:   runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP,
+		Method:       "GET",
+		PathAndQuery: "/api/ping",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dc2.Send(openBytes); err != nil {
+		t.Fatalf("dc2.Send(OPEN): %v", err)
+	}
+
+	var openOnHost *runtimev1.ServeLocalAppTunnelResponse
+	select {
+	case openOnHost = <-hostStream.sent:
+	case <-dc2Closed:
+		t.Fatal("DC2 closed before forwarding OPEN frame to local dev tunnel host")
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for OPEN frame on local dev tunnel host")
+	}
+	if openOnHost.GetTunnelFrame().GetPathAndQuery() != "/api/ping" || openOnHost.GetTunnelFrame().GetMethod() != "GET" {
+		t.Fatalf("unexpected OPEN frame forwarded to host: %+v", openOnHost.GetTunnelFrame())
+	}
+
+	svc.tunnel.handleHostFrame(host, &runtimev1.RemoteTunnelFrame{
+		Kind:        runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD,
+		StreamId:    openOnHost.GetTunnelFrame().GetStreamId(),
+		StatusCode:  200,
+		EndOfStream: true,
+	})
+	select {
+	case respFrame := <-dc2Frames:
+		if respFrame.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD || respFrame.GetStatusCode() != 200 {
+			t.Fatalf("unexpected DC2 response frame: %+v", respFrame)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for RESPONSE_HEAD over local dev DC2")
+	}
+
+	// Verify a non-tunnel local dev registration still closes DC2 immediately.
+	nonTunnelReg := testLocalDevWebRegistration("rar_v1_dev_no_tunnel", "sub_dev_no_tunnel")
+	nonTunnelRunID := testLocalDevIdentifier(0x27)
+	if err := svc.StartLocalDevRun(nonTunnelReg.RegistrationHandle, nonTunnelRunID); err != nil {
+		t.Fatal(err)
+	}
+	nonTunnelPC, err := loopbackPeerAPI().NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = nonTunnelPC.Close() })
+	if _, err := nonTunnelPC.CreateDataChannel(channelLabel, &webrtc.DataChannelInit{Protocol: &dc1Proto}); err != nil {
+		t.Fatal(err)
+	}
+	deniedDC2, err := nonTunnelPC.CreateDataChannel(tunnelChannelLabel, &webrtc.DataChannelInit{
+		Protocol: &dc2Proto,
+		Ordered:  &ordered,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deniedClosed := make(chan struct{})
+	deniedDC2.OnClose(func() { close(deniedClosed) })
+	deniedOffer, err := nonTunnelPC.CreateOffer(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deniedGathered := webrtc.GatheringCompletePromise(nonTunnelPC)
+	if err := nonTunnelPC.SetLocalDescription(deniedOffer); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-deniedGathered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	deniedRes, err := svc.ConnectLocalDevPeer(ctx, LocalDevPeerConnectRequest{
+		Registration:       nonTunnelReg,
+		SupervisorRunID:    nonTunnelRunID,
+		Origin:             "http://shijing.localhost:4421",
+		OfferSDP:           nonTunnelPC.LocalDescription().SDP,
+		AccountID:          "account-1",
+		RealmEnvironmentID: "realm-1",
+		AccountGeneration:  1,
+		AccountInvalidated: make(chan struct{}),
+	})
+	if err != nil {
+		t.Fatalf("ConnectLocalDevPeer(non-tunnel): %v", err)
+	}
+	if err := nonTunnelPC.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: deniedRes.AnswerSDP}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-deniedClosed:
+	case <-ctx.Done():
+		t.Fatal("non-tunnel local dev peer did not close DC2")
+	}
+}

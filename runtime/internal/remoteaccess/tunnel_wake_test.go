@@ -1161,3 +1161,84 @@ func TestTunnelStaleBridgeDetachDoesNotKillReplacementBridge(t *testing.T) {
 		t.Fatalf("old channel was not closed: state=%v", dcOld.ReadyState())
 	}
 }
+
+func TestTunnelHeaderSmugglingGzipConnectionAndLocationHardening(t *testing.T) {
+	openOut := sanitizeTunnelOpenFrame(&runtimev1.RemoteTunnelFrame{
+		Kind:       runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_OPEN,
+		StreamId:   7,
+		StreamKind: runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP,
+		Method:     "  post \t",
+		Headers: []*runtimev1.RemoteTunnelHeader{
+			{Name: "Content-Length", Value: "123"},
+			{Name: "Accept-Encoding", Value: "gzip, br"},
+			{Name: "Connection", Value: "keep-alive, X-Custom-Hop, x-other-hop"},
+			{Name: "X-Custom-Hop", Value: "secret-hop"},
+			{Name: "X-Other-Hop", Value: "another-hop"},
+			{Name: "Bad Name", Value: "space-in-name"},
+			{Name: "Bad:Name", Value: "colon-in-name"},
+			{Name: "\u212a-Header", Value: "kelvin-sign-non-ascii"},
+			{Name: "X-CRLF-Value", Value: "ok\r\nX-Injected: 1"},
+			{Name: "X-Nul-Value", Value: "abc\x00def"},
+			{Name: "X-Valid-Tab", Value: "a\tb"},
+			{Name: "Accept", Value: "application/json"},
+		},
+	}, 42)
+	if openOut.GetStreamId() != 42 {
+		t.Fatalf("StreamId = %d, want 42", openOut.GetStreamId())
+	}
+	if openOut.GetMethod() != "POST" {
+		t.Fatalf("Method = %q, want POST", openOut.GetMethod())
+	}
+	gotReq := make(map[string]string, len(openOut.GetHeaders()))
+	for _, h := range openOut.GetHeaders() {
+		gotReq[h.GetName()] = h.GetValue()
+	}
+	if len(gotReq) != 2 || gotReq["accept"] != "application/json" || gotReq["x-valid-tab"] != "a\tb" {
+		t.Fatalf("sanitized request headers = %+v, want only accept and x-valid-tab", gotReq)
+	}
+
+	// Response Location hardening: reject backslash/scheme-relative/cross-origin/control redirects.
+	for _, badLoc := range []string{
+		`/\evil.example`,
+		`//evil.example/path`,
+		`/foo\bar`,
+		`/ok` + "\r\nX-Inject: 1",
+		"https://evil.example/phish",
+		"javascript:alert(1)",
+		`http://127.0.0.1:8080/\evil.example`,
+		"http://127.0.0.1:8080//evil.example",
+	} {
+		out := sanitizeTunnelResponseHeaders([]*runtimev1.RemoteTunnelHeader{
+			{Name: "Location", Value: badLoc},
+			{Name: "Content-Type", Value: "text/plain"},
+		})
+		for _, h := range out {
+			if h.GetName() == "location" {
+				t.Fatalf("unsafe Location %q survived sanitization as %q", badLoc, h.GetValue())
+			}
+		}
+	}
+
+	// Safe relative and loopback-rewritten Location headers are preserved; Connection-nominated response headers are stripped.
+	respOut := sanitizeTunnelResponseHeaders([]*runtimev1.RemoteTunnelHeader{
+		{Name: "Location", Value: "http://127.0.0.1:8080/api/next?page=2"},
+		{Name: "Connection", Value: "X-Resp-Hop"},
+		{Name: "X-Resp-Hop", Value: "dropped"},
+		{Name: "Bad Header", Value: "dropped"},
+		{Name: "X-Bad-Val", Value: "x\x00y"},
+		{Name: "Content-Type", Value: "application/json"},
+	})
+	gotResp := make(map[string]string, len(respOut))
+	for _, h := range respOut {
+		gotResp[h.GetName()] = h.GetValue()
+	}
+	if len(gotResp) != 2 || gotResp["location"] != "/api/next?page=2" || gotResp["content-type"] != "application/json" {
+		t.Fatalf("sanitized response headers = %+v, want rewritten location + content-type", gotResp)
+	}
+	relOut := sanitizeTunnelResponseHeaders([]*runtimev1.RemoteTunnelHeader{
+		{Name: "Location", Value: "/dashboard?tab=1"},
+	})
+	if len(relOut) != 1 || relOut[0].GetValue() != "/dashboard?tab=1" {
+		t.Fatalf("safe relative Location = %+v, want /dashboard?tab=1", relOut)
+	}
+}

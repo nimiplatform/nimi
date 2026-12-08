@@ -563,22 +563,25 @@ func remoteErrorFrame(id uint32, err error) *runtimev1.RemoteTransportFrame {
 	return frame
 }
 
-func (p *Peer) hasTunnelDomain() bool {
-	p.mu.Lock()
-	domains := p.info.Registration.ActivatedDomains
-	raw := p.info.Registration.RawDeclaration
-	p.mu.Unlock()
-	for _, domain := range domains {
+func registrationHasTunnelDomain(reg localappkernel.Registration) bool {
+	for _, domain := range reg.ActivatedDomains {
 		if domain == "remote.tunnel" {
 			return true
 		}
 	}
-	for _, domain := range raw {
+	for _, domain := range reg.RawDeclaration {
 		if domain == "remote.tunnel" {
 			return true
 		}
 	}
 	return false
+}
+
+func (p *Peer) hasTunnelDomain() bool {
+	p.mu.Lock()
+	reg := p.info.Registration
+	p.mu.Unlock()
+	return registrationHasTunnelDomain(reg)
 }
 
 func (p *Peer) clearTunnelChannel(channel *webrtc.DataChannel) {

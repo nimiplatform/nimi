@@ -1480,15 +1480,21 @@ func tunnelPathMatches(pattern, actual string) bool {
 func sanitizeTunnelOpenFrame(frame *runtimev1.RemoteTunnelFrame, hostStreamID uint32) *runtimev1.RemoteTunnelFrame {
 	cloned, _ := proto.Clone(frame).(*runtimev1.RemoteTunnelFrame)
 	cloned.StreamId = hostStreamID
+	cloned.Method = strings.ToUpper(strings.TrimSpace(cloned.GetMethod()))
 	streamKind := cloned.GetStreamKind()
+	connectionHopByHop := parseConnectionNominatedHeaders(cloned.GetHeaders())
 	// Strip hop-by-hop and sensitive browser/proxy headers at the Go Runtime layer.
 	filtered := make([]*runtimev1.RemoteTunnelHeader, 0, len(cloned.GetHeaders()))
 	for _, hdr := range cloned.GetHeaders() {
 		if hdr == nil {
 			continue
 		}
-		name := strings.ToLower(strings.TrimSpace(hdr.GetName()))
-		if name == "" || isStrippedTunnelRequestHeader(streamKind, name, hdr.GetValue()) {
+		trimmedName := strings.TrimSpace(hdr.GetName())
+		if !isValidHTTPHeaderToken(trimmedName) || hasInvalidHeaderValueControlChar(hdr.GetValue()) {
+			continue
+		}
+		name := strings.ToLower(trimmedName)
+		if _, hop := connectionHopByHop[name]; hop || isStrippedTunnelRequestHeader(streamKind, name, hdr.GetValue()) {
 			continue
 		}
 		filtered = append(filtered, &runtimev1.RemoteTunnelHeader{Name: name, Value: hdr.GetValue()})
@@ -1497,11 +1503,53 @@ func sanitizeTunnelOpenFrame(frame *runtimev1.RemoteTunnelFrame, hostStreamID ui
 	return cloned
 }
 
+func parseConnectionNominatedHeaders(headers []*runtimev1.RemoteTunnelHeader) map[string]struct{} {
+	var nominated map[string]struct{}
+	for _, hdr := range headers {
+		if hdr == nil || strings.ToLower(strings.TrimSpace(hdr.GetName())) != "connection" {
+			continue
+		}
+		for _, part := range strings.Split(hdr.GetValue(), ",") {
+			token := strings.ToLower(strings.Trim(part, " \t"))
+			if token == "" {
+				continue
+			}
+			if nominated == nil {
+				nominated = make(map[string]struct{})
+			}
+			nominated[token] = struct{}{}
+		}
+	}
+	return nominated
+}
+
+func isValidHTTPHeaderToken(token string) bool {
+	if token == "" {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		if !isHTTPHeaderTokenByte(token[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasInvalidHeaderValueControlChar(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if (value[i] <= 0x1f && value[i] != '\t') || value[i] == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
 func isStrippedTunnelRequestHeader(streamKind runtimev1.RemoteTunnelStreamKind, lowerName, value string) bool {
 	switch lowerName {
 	case "host", "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
-		"te", "trailer", "transfer-encoding", "upgrade", "cookie", "authorization",
-		"origin", "referer", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded":
+		"te", "trailer", "transfer-encoding", "upgrade", "content-length", "accept-encoding",
+		"cookie", "authorization", "origin", "referer",
+		"x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded":
 		return true
 	}
 	if lowerName == "sec-websocket-protocol" &&
@@ -1522,13 +1570,8 @@ func isValidWebSocketSubprotocolHeader(value string) bool {
 	}
 	for _, part := range parts {
 		token := strings.Trim(part, " \t")
-		if token == "" {
+		if !isValidHTTPHeaderToken(token) {
 			return false
-		}
-		for i := 0; i < len(token); i++ {
-			if !isHTTPHeaderTokenByte(token[i]) {
-				return false
-			}
 		}
 	}
 	return true
@@ -1546,14 +1589,67 @@ func isHTTPHeaderTokenByte(b byte) bool {
 	}
 }
 
+func isSafeSameOriginRelativeLocation(val string) bool {
+	if val == "" || val[0] != '/' {
+		return false
+	}
+	if len(val) >= 2 && (val[1] == '/' || val[1] == '\\') {
+		return false
+	}
+	if strings.ContainsRune(val, '\\') || hasASCIIControlChar(val) {
+		return false
+	}
+	return true
+}
+
+func sanitizeTunnelLocationValue(raw string) (string, bool) {
+	val := strings.TrimSpace(raw)
+	if val == "" || strings.ContainsRune(val, '\\') || hasASCIIControlChar(val) {
+		return "", false
+	}
+	if val[0] == '/' {
+		if isSafeSameOriginRelativeLocation(val) {
+			return val, true
+		}
+		return "", false
+	}
+	parsed, err := url.Parse(val)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		return "", false
+	}
+	rewritten := parsed.Path
+	if rewritten == "" {
+		rewritten = "/"
+	}
+	if parsed.RawQuery != "" {
+		rewritten += "?" + parsed.RawQuery
+	}
+	if parsed.Fragment != "" {
+		rewritten += "#" + parsed.Fragment
+	}
+	if !isSafeSameOriginRelativeLocation(rewritten) {
+		return "", false
+	}
+	return rewritten, true
+}
+
 func sanitizeTunnelResponseHeaders(headers []*runtimev1.RemoteTunnelHeader) []*runtimev1.RemoteTunnelHeader {
+	connectionHopByHop := parseConnectionNominatedHeaders(headers)
 	filtered := make([]*runtimev1.RemoteTunnelHeader, 0, len(headers))
 	for _, hdr := range headers {
 		if hdr == nil {
 			continue
 		}
-		name := strings.ToLower(strings.TrimSpace(hdr.GetName()))
-		if name == "" {
+		trimmedName := strings.TrimSpace(hdr.GetName())
+		if !isValidHTTPHeaderToken(trimmedName) || hasInvalidHeaderValueControlChar(hdr.GetValue()) {
+			continue
+		}
+		name := strings.ToLower(trimmedName)
+		if _, hop := connectionHopByHop[name]; hop {
 			continue
 		}
 		switch name {
@@ -1561,19 +1657,10 @@ func sanitizeTunnelResponseHeaders(headers []*runtimev1.RemoteTunnelHeader) []*r
 			"te", "trailer", "transfer-encoding", "upgrade", "set-cookie":
 			continue
 		case "location":
-			// Strip loopback host/port leaks in 3xx redirects.
-			val := strings.TrimSpace(hdr.GetValue())
-			if parsed, err := url.Parse(val); err == nil && (parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost" || parsed.Hostname() == "::1") {
-				rewritten := parsed.Path
-				if parsed.RawQuery != "" {
-					rewritten += "?" + parsed.RawQuery
-				}
-				if rewritten == "" {
-					rewritten = "/"
-				}
+			if rewritten, ok := sanitizeTunnelLocationValue(hdr.GetValue()); ok {
 				filtered = append(filtered, &runtimev1.RemoteTunnelHeader{Name: name, Value: rewritten})
-				continue
 			}
+			continue
 		}
 		filtered = append(filtered, &runtimev1.RemoteTunnelHeader{Name: name, Value: hdr.GetValue()})
 	}

@@ -591,7 +591,9 @@ func (s *Service) ListPresetVoicesForCapturedIntent(ctx context.Context, req *ru
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 	return s.listPresetVoicesFromCapturedIntent(ctx, &runtimev1.ScenarioRequestHead{
-		AppId: appID, SubjectUserId: subjectUserID,
+		AppId:         appID,
+		SubjectUserId: subjectUserID,
+		Selection:     effectiveSelectionForHead(ctx, nil),
 	})
 }
 

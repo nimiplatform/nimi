@@ -35,6 +35,40 @@ func TestBackendFailsClosedWithoutHealthyBackup(t *testing.T) {
 	}
 }
 
+func TestBackendRejectsPreCutoverAIConfigSlotSchema(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, dbFileName)
+	db, err := sql.Open(dbDriverName, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE runtime_ai_config (
+		account_namespace TEXT NOT NULL,
+		owner_kind INTEGER NOT NULL,
+		owner_id TEXT NOT NULL,
+		config_blob BLOB NOT NULL,
+		revision INTEGER NOT NULL,
+		PRIMARY KEY(account_namespace, owner_kind, owner_id)
+	)`); err != nil {
+		_ = db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	backend, err := Open(nil, filepath.Join(dir, "local-state.json"))
+	if err == nil {
+		_ = backend.Close()
+		t.Fatal("expected pre-cutover runtime_ai_config schema without slot_id to fail closed")
+	}
+	if !strings.Contains(err.Error(), "unsupported AIConfig slot schema") {
+		t.Fatalf("pre-cutover runtime_ai_config error = %v", err)
+	}
+}
+
 func TestBackendRestoresNewestHealthyBackup(t *testing.T) {
 	t.Parallel()
 

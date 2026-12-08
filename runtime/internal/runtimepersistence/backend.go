@@ -757,6 +757,13 @@ func (b *Backend) ensureSchema() error {
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	rows, err = b.writeDB.Query(`SELECT slot_id FROM runtime_ai_config LIMIT 0`)
+	if err != nil {
+		return fmt.Errorf("unsupported AIConfig slot schema: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
 	if _, err := b.writeDB.Exec(`INSERT INTO runtime_local_agent_meta(key, value) VALUES ('schema_version','1') ON CONFLICT(key) DO NOTHING`); err != nil {
 		return err
 	}
