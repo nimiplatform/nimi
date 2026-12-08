@@ -13,6 +13,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/pion/webrtc/v4"
 	"google.golang.org/protobuf/proto"
 )
@@ -410,41 +411,112 @@ func TestLocalDevPeerClosesImmediatelyOnAccountInvalidated(t *testing.T) {
 	}
 }
 
+func openTestLocalAppKernel(t *testing.T) *localappkernel.Kernel {
+	t.Helper()
+	root := t.TempDir()
+	identity, err := localappkernel.ValidateVerifiedMacOSInteractiveUser(501, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbPath, err := localappkernel.CanonicalRegistrationDatabasePath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kernel, err := localappkernel.OpenSQLite(context.Background(), dbPath, identity, localappkernel.Options{
+		HostInstallID: "local-dev-tunnel-unit",
+		DataRoot:      root,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = kernel.Close() })
+	return kernel
+}
+
 func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	svc := New(nil, nil, testLocalDevIdentifier(0x35), func(_ context.Context, _ *Peer, _ Call, _ func([]byte) error) ([]byte, bool, error) {
-		return []byte("ok"), false, nil
+	kernel := openTestLocalAppKernel(t)
+	var svc *Service
+	svc = New(nil, kernel, testLocalDevIdentifier(0x35), func(callCtx context.Context, peer *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
+		info, live := peer.Snapshot()
+		if !live {
+			return nil, false, errors.New("peer not live")
+		}
+		decision := accountservice.LocalAppCallerDecision{
+			AccountID:            info.Scope.AccountID,
+			RealmEnvironmentID:   info.Scope.RealmEnvironmentID,
+			AppID:                info.Registration.AppID,
+			RegisteredAppSubject: info.Registration.RegisteredAppSubject,
+			TrustClass:           accountservice.LocalAppTrustClassRemote,
+		}
+		switch call.Method {
+		case "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus":
+			decision.Operation = accountservice.LocalAppOperationRemoteAppTunnelStatusGet
+			authCtx := accountservice.ContextWithAuthorizedLocalAppDecision(callCtx, decision)
+			resp, err := svc.GetRemoteAppTunnelStatus(authCtx, &runtimev1.GetRemoteAppTunnelStatusRequest{})
+			if err != nil {
+				return nil, false, err
+			}
+			payload, err := proto.Marshal(resp)
+			return payload, false, err
+		case "/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake":
+			decision.Operation = accountservice.LocalAppOperationRemoteAppWakeRequest
+			authCtx := accountservice.ContextWithAuthorizedLocalAppDecision(callCtx, decision)
+			resp, err := svc.RequestRemoteAppWake(authCtx, &runtimev1.RequestRemoteAppWakeRequest{})
+			if err != nil {
+				return nil, false, err
+			}
+			payload, err := proto.Marshal(resp)
+			return payload, false, err
+		default:
+			return []byte("ok"), false, nil
+		}
 	}, nil, nil)
 	t.Cleanup(svc.Close)
 
-	reg := testLocalDevWebRegistration("rar_v1_dev_tunnel", "sub_dev_tunnel")
-	reg.RawDeclaration = []string{"runtime.consume", "remote.tunnel"}
-	reg.ActivatedDomains = []string{"runtime.consume", "remote.tunnel"}
-	runID := testLocalDevIdentifier(0x26)
-	if err := svc.StartLocalDevRun(reg.RegistrationHandle, runID); err != nil {
-		t.Fatal(err)
+	const (
+		testAppID       = "nimi.test.shijing"
+		testProjectRoot = "/projects/shijing"
+		testRealmID     = "realm-1"
+		testAccountID   = "account-1"
+	)
+
+	webReg, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID:                testAppID,
+		DisplayName:          "Shijing Web Dev",
+		SourceRef:            "local-dev-web:shijing",
+		ProjectRoot:          testProjectRoot,
+		ManifestPath:         testProjectRoot + "/nimi.app.yaml",
+		ShellKind:            int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB),
+		RawDeclaration:       []string{"runtime.consume", "remote.tunnel"},
+		HostExecutableDigest: "sha256:web-dev",
+	})
+	if err != nil {
+		t.Fatalf("RegisterDevelopment(WEB): %v", err)
+	}
+	if !registrationHasTunnelDomain(webReg) {
+		t.Fatalf("expected WEB registration to activate remote.tunnel: %+v", webReg.ActivatedDomains)
+	}
+	// Register an unrelated Electron workspace for the same AppID under a different ProjectRoot.
+	// It must NOT match or create ambiguity for /projects/shijing.
+	if _, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID:                testAppID,
+		DisplayName:          "Shijing Other Worktree",
+		SourceRef:            "local-dev-electron:shijing-other",
+		ProjectRoot:          "/projects/shijing-other",
+		ManifestPath:         "/projects/shijing-other/nimi.app.yaml",
+		ShellKind:            int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON),
+		RawDeclaration:       []string{"runtime.consume", "remote.tunnel"},
+		HostExecutableDigest: "sha256:electron-other",
+	}); err != nil {
+		t.Fatalf("RegisterDevelopment(unrelated ELECTRON): %v", err)
 	}
 
-	hostKey := tunnelHostKey{realmID: "realm-1", accountID: "account-1", handle: reg.RegistrationHandle}
-	hostStream := &mockServeLocalAppTunnelStream{
-		ctx:  ctx,
-		recv: make(chan *runtimev1.ServeLocalAppTunnelRequest, 4),
-		sent: make(chan *runtimev1.ServeLocalAppTunnelResponse, 8),
-	}
-	_, cancelHost := context.WithCancel(ctx)
-	defer cancelHost()
-	host := &tunnelHost{
-		key:          hostKey,
-		handle:       hostKey.handle,
-		appID:        reg.AppID,
-		activeRoutes: []*runtimev1.RemoteTunnelRouteRule{{Path: "/api/ping", Methods: []string{"GET"}}},
-		stream:       hostStream,
-		cancel:       cancelHost,
-	}
-	if _, ok := svc.tunnel.registerHost(host); !ok {
-		t.Fatal("registerHost failed")
+	runID := testLocalDevIdentifier(0x26)
+	if err := svc.StartLocalDevRun(webReg.RegistrationHandle, runID); err != nil {
+		t.Fatal(err)
 	}
 
 	// Dial real loopback WebRTC peer with BOTH DC1 and DC2 (nimi-app-tunnel-v1).
@@ -460,7 +532,14 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	dc1Opened := make(chan struct{})
+	dc1Frames := make(chan *runtimev1.RemoteTransportFrame, 16)
 	dc1.OnOpen(func() { close(dc1Opened) })
+	dc1.OnMessage(func(msg webrtc.DataChannelMessage) {
+		frame := &runtimev1.RemoteTransportFrame{}
+		if proto.Unmarshal(msg.Data, frame) == nil {
+			dc1Frames <- frame
+		}
+	})
 
 	dc2Proto := tunnelChannelProtocol
 	ordered := true
@@ -473,7 +552,7 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 	}
 	dc2Opened := make(chan struct{})
 	dc2Closed := make(chan struct{})
-	dc2Frames := make(chan *runtimev1.RemoteTunnelFrame, 8)
+	dc2Frames := make(chan *runtimev1.RemoteTunnelFrame, 16)
 	dc2.OnOpen(func() { close(dc2Opened) })
 	dc2.OnClose(func() { close(dc2Closed) })
 	dc2.OnMessage(func(msg webrtc.DataChannelMessage) {
@@ -498,12 +577,12 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 	}
 
 	res, err := svc.ConnectLocalDevPeer(ctx, LocalDevPeerConnectRequest{
-		Registration:       reg,
+		Registration:       webReg,
 		SupervisorRunID:    runID,
 		Origin:             "http://shijing.localhost:4421",
 		OfferSDP:           clientPC.LocalDescription().SDP,
-		AccountID:          "account-1",
-		RealmEnvironmentID: "realm-1",
+		AccountID:          testAccountID,
+		RealmEnvironmentID: testRealmID,
 		AccountGeneration:  1,
 		AccountInvalidated: make(chan struct{}),
 	})
@@ -526,49 +605,359 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 		t.Fatal("DC2 did not open")
 	}
 
-	openBytes, err := proto.Marshal(&runtimev1.RemoteTunnelFrame{
-		Kind:         runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_OPEN,
-		StreamId:     1,
-		StreamKind:   runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP,
-		Method:       "GET",
-		PathAndQuery: "/api/ping",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := dc2.Send(openBytes); err != nil {
-		t.Fatalf("dc2.Send(OPEN): %v", err)
+	nextDC1ReqID := uint32(0)
+	callDC1 := func(method string, out proto.Message) {
+		t.Helper()
+		nextDC1ReqID++
+		raw, marshalErr := proto.Marshal(&runtimev1.RemoteTransportFrame{
+			Kind:      runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_REQUEST,
+			RequestId: nextDC1ReqID,
+			Method:    method,
+			ChunkEnd:  true,
+		})
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		if sendErr := dc1.Send(raw); sendErr != nil {
+			t.Fatalf("dc1.Send(%s): %v", method, sendErr)
+		}
+		select {
+		case frame := <-dc1Frames:
+			if frame.GetKind() != runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_RESPONSE {
+				t.Fatalf("DC1 %s returned non-response frame: %+v", method, frame)
+			}
+			if err := proto.Unmarshal(frame.GetPayload(), out); err != nil {
+				t.Fatalf("unmarshal %s response: %v", method, err)
+			}
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for DC1 %s response", method)
+		}
 	}
 
+	sendDC2Open := func(streamID uint32, path string) {
+		t.Helper()
+		openBytes, marshalErr := proto.Marshal(&runtimev1.RemoteTunnelFrame{
+			Kind:         runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_OPEN,
+			StreamId:     streamID,
+			StreamKind:   runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP,
+			Method:       "GET",
+			PathAndQuery: path,
+		})
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		if sendErr := dc2.Send(openBytes); sendErr != nil {
+			t.Fatalf("dc2.Send(OPEN %d): %v", streamID, sendErr)
+		}
+	}
+
+	// 1. Before any matching Electron registration exists, status reports not running and DC2 fails closed with BACKEND_UNAVAILABLE.
+	statusResp := &runtimev1.GetRemoteAppTunnelStatusResponse{}
+	callDC1("/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus", statusResp)
+	if statusResp.GetTunnelReady() || statusResp.GetAppRunning() || statusResp.GetWakePolicyEnabled() {
+		t.Fatalf("status without Electron registration = %+v, want all false", statusResp)
+	}
+	wakeResp := &runtimev1.RequestRemoteAppWakeResponse{}
+	callDC1("/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake", wakeResp)
+	if wakeResp.GetStatus() != runtimev1.RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_WAKE_DISABLED {
+		t.Fatalf("wake without Electron registration = %+v, want WAKE_DISABLED", wakeResp)
+	}
+	sendDC2Open(1, "/api/ping")
+	select {
+	case resetFrame := <-dc2Frames:
+		if resetFrame.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESET ||
+			resetFrame.GetStreamId() != 1 ||
+			resetFrame.GetResetCode() != runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE {
+			t.Fatalf("unexpected DC2 frame without Electron host: %+v", resetFrame)
+		}
+	case <-dc2Closed:
+		t.Fatal("DC2 closed when Electron host was absent instead of returning BACKEND_UNAVAILABLE")
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for BACKEND_UNAVAILABLE reset")
+	}
+
+	// 2. Register the matching Electron local-dev registration (H_electron != H_web) and connect via real ServeLocalAppTunnel.
+	electronReg, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID:                testAppID,
+		DisplayName:          "Shijing Electron Dev",
+		SourceRef:            "local-dev-electron:shijing",
+		ProjectRoot:          testProjectRoot,
+		ManifestPath:         testProjectRoot + "/nimi.app.yaml",
+		ShellKind:            int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON),
+		RawDeclaration:       []string{"runtime.consume", "remote.tunnel"},
+		HostExecutableDigest: "sha256:electron-dev",
+	})
+	if err != nil {
+		t.Fatalf("RegisterDevelopment(ELECTRON): %v", err)
+	}
+	if electronReg.RegistrationHandle == webReg.RegistrationHandle {
+		t.Fatalf("expected distinct Electron and Web handles, both were %s", electronReg.RegistrationHandle)
+	}
+
+	hostCtx, cancelHost := context.WithCancel(accountservice.ContextWithAuthorizedLocalAppDecision(ctx, accountservice.LocalAppCallerDecision{
+		AccountID:            testAccountID,
+		RealmEnvironmentID:   testRealmID,
+		AppID:                electronReg.AppID,
+		RegisteredAppSubject: electronReg.RegisteredAppSubject,
+		Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
+	}))
+	defer cancelHost()
+	hostStream := &mockServeLocalAppTunnelStream{
+		ctx:  hostCtx,
+		recv: make(chan *runtimev1.ServeLocalAppTunnelRequest, 8),
+		sent: make(chan *runtimev1.ServeLocalAppTunnelResponse, 8),
+	}
+	hostStream.recv <- &runtimev1.ServeLocalAppTunnelRequest{
+		Frame: &runtimev1.ServeLocalAppTunnelRequest_Register{
+			Register: &runtimev1.LocalAppTunnelRegister{
+				Routes: []*runtimev1.RemoteTunnelRouteRule{
+					{Path: "/api/ping", Methods: []string{"GET"}},
+				},
+			},
+		},
+	}
+	hostDone := make(chan error, 1)
+	go func() {
+		hostDone <- svc.ServeLocalAppTunnel(hostStream)
+	}()
+	select {
+	case readyMsg := <-hostStream.sent:
+		if readyMsg.GetReady() == nil || len(readyMsg.GetReady().GetActiveRoutes()) != 1 {
+			t.Fatalf("unexpected ServeLocalAppTunnel ready message: %+v", readyMsg)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for LocalAppTunnelReady on H_electron")
+	}
+
+	// Wait briefly for host registration publication right after Ready is sent.
+	electronHostKey := tunnelHostKey{realmID: testRealmID, accountID: testAccountID, handle: electronReg.RegistrationHandle}
+	readyDeadline := time.Now().Add(2 * time.Second)
+	for !svc.tunnel.hostReady(electronHostKey) && time.Now().Before(readyDeadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !svc.tunnel.hostReady(electronHostKey) {
+		t.Fatal("ServeLocalAppTunnel did not publish H_electron host")
+	}
+
+	// Status over DevLocal peer now reports ready/running, and wake returns WAKE_DISABLED without DB error.
+	statusResp = &runtimev1.GetRemoteAppTunnelStatusResponse{}
+	callDC1("/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus", statusResp)
+	if !statusResp.GetTunnelReady() || !statusResp.GetAppRunning() || statusResp.GetWakePolicyEnabled() {
+		t.Fatalf("status with live Electron host = %+v, want TunnelReady=true AppRunning=true WakePolicyEnabled=false", statusResp)
+	}
+	wakeResp = &runtimev1.RequestRemoteAppWakeResponse{}
+	callDC1("/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake", wakeResp)
+	if wakeResp.GetStatus() != runtimev1.RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_WAKE_DISABLED {
+		t.Fatalf("wake with live Electron host = %+v, want WAKE_DISABLED", wakeResp)
+	}
+
+	// Real DC2 HTTP request/response flows from H_web peer to H_electron host on the already-open DC2.
+	sendDC2Open(2, "/api/ping")
 	var openOnHost *runtimev1.ServeLocalAppTunnelResponse
 	select {
 	case openOnHost = <-hostStream.sent:
 	case <-dc2Closed:
-		t.Fatal("DC2 closed before forwarding OPEN frame to local dev tunnel host")
+		t.Fatal("DC2 closed before forwarding OPEN frame to H_electron tunnel host")
 	case <-ctx.Done():
-		t.Fatal("timed out waiting for OPEN frame on local dev tunnel host")
+		t.Fatal("timed out waiting for OPEN frame on H_electron tunnel host")
 	}
 	if openOnHost.GetTunnelFrame().GetPathAndQuery() != "/api/ping" || openOnHost.GetTunnelFrame().GetMethod() != "GET" {
-		t.Fatalf("unexpected OPEN frame forwarded to host: %+v", openOnHost.GetTunnelFrame())
+		t.Fatalf("unexpected OPEN frame forwarded to H_electron: %+v", openOnHost.GetTunnelFrame())
 	}
-
-	svc.tunnel.handleHostFrame(host, &runtimev1.RemoteTunnelFrame{
-		Kind:        runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD,
-		StreamId:    openOnHost.GetTunnelFrame().GetStreamId(),
-		StatusCode:  200,
-		EndOfStream: true,
-	})
+	hostStreamID := openOnHost.GetTunnelFrame().GetStreamId()
+	hostStream.recv <- &runtimev1.ServeLocalAppTunnelRequest{
+		Frame: &runtimev1.ServeLocalAppTunnelRequest_TunnelFrame{
+			TunnelFrame: &runtimev1.RemoteTunnelFrame{
+				Kind:       runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD,
+				StreamId:   hostStreamID,
+				StatusCode: 200,
+			},
+		},
+	}
+	hostStream.recv <- &runtimev1.ServeLocalAppTunnelRequest{
+		Frame: &runtimev1.ServeLocalAppTunnelRequest_TunnelFrame{
+			TunnelFrame: &runtimev1.RemoteTunnelFrame{
+				Kind:        runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_DATA,
+				StreamId:    hostStreamID,
+				Payload:     []byte(`{"ok":true}`),
+				EndOfStream: true,
+			},
+		},
+	}
 	select {
-	case respFrame := <-dc2Frames:
-		if respFrame.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD || respFrame.GetStatusCode() != 200 {
-			t.Fatalf("unexpected DC2 response frame: %+v", respFrame)
+	case headFrame := <-dc2Frames:
+		if headFrame.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD ||
+			headFrame.GetStreamId() != 2 || headFrame.GetStatusCode() != 200 {
+			t.Fatalf("unexpected DC2 RESPONSE_HEAD frame: %+v", headFrame)
 		}
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for RESPONSE_HEAD over local dev DC2")
 	}
+	select {
+	case dataFrame := <-dc2Frames:
+		if dataFrame.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_DATA ||
+			dataFrame.GetStreamId() != 2 || string(dataFrame.GetPayload()) != `{"ok":true}` || !dataFrame.GetEndOfStream() {
+			t.Fatalf("unexpected DC2 DATA frame: %+v", dataFrame)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for DATA over local dev DC2")
+	}
 
-	// Verify a non-tunnel local dev registration still closes DC2 immediately.
-	nonTunnelReg := testLocalDevWebRegistration("rar_v1_dev_no_tunnel", "sub_dev_no_tunnel")
+	// 3. Ambiguous active Electron registrations for the same (AppID, ProjectRoot) must fail closed.
+	electronRegDup, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID:                testAppID,
+		DisplayName:          "Shijing Electron Dev Duplicate",
+		SourceRef:            "local-dev-electron:shijing-dup",
+		ProjectRoot:          testProjectRoot,
+		ManifestPath:         testProjectRoot + "/nimi.app.yaml",
+		ShellKind:            int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON),
+		RawDeclaration:       []string{"runtime.consume", "remote.tunnel"},
+		HostExecutableDigest: "sha256:electron-dev-dup",
+	})
+	if err != nil {
+		t.Fatalf("RegisterDevelopment(duplicate ELECTRON): %v", err)
+	}
+	statusResp = &runtimev1.GetRemoteAppTunnelStatusResponse{}
+	callDC1("/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus", statusResp)
+	if statusResp.GetTunnelReady() || statusResp.GetAppRunning() {
+		t.Fatalf("status with ambiguous Electron registrations = %+v, want TunnelReady=false AppRunning=false", statusResp)
+	}
+	sendDC2Open(3, "/api/ping")
+	select {
+	case resetFrame := <-dc2Frames:
+		if resetFrame.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESET ||
+			resetFrame.GetStreamId() != 3 ||
+			resetFrame.GetResetCode() != runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE {
+			t.Fatalf("unexpected DC2 frame with ambiguous Electron hosts: %+v", resetFrame)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for BACKEND_UNAVAILABLE reset under ambiguous Electron hosts")
+	}
+
+	// Tombstoning the duplicate immediately restores unique resolution without reconnecting DC2.
+	if err := kernel.Registrations().Tombstone(ctx, electronRegDup.RegistrationHandle); err != nil {
+		t.Fatalf("Tombstone(duplicate ELECTRON): %v", err)
+	}
+	statusResp = &runtimev1.GetRemoteAppTunnelStatusResponse{}
+	callDC1("/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus", statusResp)
+	if !statusResp.GetTunnelReady() || !statusResp.GetAppRunning() {
+		t.Fatalf("status after clearing duplicate Electron registration = %+v, want ready/running", statusResp)
+	}
+
+	// Stopping and replacing Electron with a new handle H_electron_2 works seamlessly on the existing DC2.
+	cancelHost()
+	if err := <-hostDone; err != nil {
+		t.Fatalf("ServeLocalAppTunnel exited with error: %v", err)
+	}
+	if err := kernel.Registrations().Tombstone(ctx, electronReg.RegistrationHandle); err != nil {
+		t.Fatalf("Tombstone(original ELECTRON): %v", err)
+	}
+	electronRegV2, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID:                testAppID,
+		DisplayName:          "Shijing Electron Dev Restarted",
+		SourceRef:            "local-dev-electron:shijing-v2",
+		ProjectRoot:          testProjectRoot,
+		ManifestPath:         testProjectRoot + "/nimi.app.yaml",
+		ShellKind:            int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON),
+		RawDeclaration:       []string{"runtime.consume", "remote.tunnel"},
+		HostExecutableDigest: "sha256:electron-dev-v2",
+	})
+	if err != nil {
+		t.Fatalf("RegisterDevelopment(restarted ELECTRON): %v", err)
+	}
+	hostV2Ctx, cancelHostV2 := context.WithCancel(accountservice.ContextWithAuthorizedLocalAppDecision(ctx, accountservice.LocalAppCallerDecision{
+		AccountID:            testAccountID,
+		RealmEnvironmentID:   testRealmID,
+		AppID:                electronRegV2.AppID,
+		RegisteredAppSubject: electronRegV2.RegisteredAppSubject,
+		Operation:            accountservice.LocalAppOperationRemoteAppTunnelServe,
+	}))
+	defer cancelHostV2()
+	hostV2Stream := &mockServeLocalAppTunnelStream{
+		ctx:  hostV2Ctx,
+		recv: make(chan *runtimev1.ServeLocalAppTunnelRequest, 8),
+		sent: make(chan *runtimev1.ServeLocalAppTunnelResponse, 8),
+	}
+	hostV2Stream.recv <- &runtimev1.ServeLocalAppTunnelRequest{
+		Frame: &runtimev1.ServeLocalAppTunnelRequest_Register{
+			Register: &runtimev1.LocalAppTunnelRegister{
+				Routes: []*runtimev1.RemoteTunnelRouteRule{
+					{Path: "/api/ping", Methods: []string{"GET"}},
+				},
+			},
+		},
+	}
+	hostV2Done := make(chan error, 1)
+	go func() {
+		hostV2Done <- svc.ServeLocalAppTunnel(hostV2Stream)
+	}()
+	select {
+	case readyMsg := <-hostV2Stream.sent:
+		if readyMsg.GetReady() == nil {
+			t.Fatalf("unexpected restarted ServeLocalAppTunnel ready message: %+v", readyMsg)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for LocalAppTunnelReady on restarted H_electron_2")
+	}
+	electronV2HostKey := tunnelHostKey{realmID: testRealmID, accountID: testAccountID, handle: electronRegV2.RegistrationHandle}
+	readyDeadline = time.Now().Add(2 * time.Second)
+	for !svc.tunnel.hostReady(electronV2HostKey) && time.Now().Before(readyDeadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	sendDC2Open(4, "/api/ping")
+	select {
+	case openV2 := <-hostV2Stream.sent:
+		if openV2.GetTunnelFrame().GetPathAndQuery() != "/api/ping" {
+			t.Fatalf("unexpected OPEN forwarded to restarted H_electron_2: %+v", openV2.GetTunnelFrame())
+		}
+		hostV2Stream.recv <- &runtimev1.ServeLocalAppTunnelRequest{
+			Frame: &runtimev1.ServeLocalAppTunnelRequest_TunnelFrame{
+				TunnelFrame: &runtimev1.RemoteTunnelFrame{
+					Kind:        runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD,
+					StreamId:    openV2.GetTunnelFrame().GetStreamId(),
+					StatusCode:  200,
+					EndOfStream: true,
+				},
+			},
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for OPEN frame on restarted H_electron_2")
+	}
+	select {
+	case respV2 := <-dc2Frames:
+		if respV2.GetKind() != runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD ||
+			respV2.GetStreamId() != 4 || respV2.GetStatusCode() != 200 {
+			t.Fatalf("unexpected DC2 response from restarted H_electron_2: %+v", respV2)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for RESPONSE_HEAD from restarted H_electron_2")
+	}
+	cancelHostV2()
+	if err := <-hostV2Done; err != nil {
+		t.Fatalf("restarted ServeLocalAppTunnel exited with error: %v", err)
+	}
+
+	// 4. Verify registrationHasTunnelDomain ignores RawDeclaration-only entries and non-tunnel local dev closes DC2 immediately.
+	rawOnlyReg := testLocalDevWebRegistration("rar_v1_dev_raw_only", "sub_dev_raw_only")
+	rawOnlyReg.RawDeclaration = []string{"runtime.consume", "remote.tunnel"}
+	rawOnlyReg.ActivatedDomains = []string{"runtime.consume"}
+	if registrationHasTunnelDomain(rawOnlyReg) {
+		t.Fatal("registrationHasTunnelDomain unexpectedly accepted RawDeclaration without ActivatedDomains")
+	}
+
+	nonTunnelReg, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID:                testAppID,
+		DisplayName:          "Shijing No Tunnel",
+		SourceRef:            "local-dev-web:shijing-no-tunnel",
+		ProjectRoot:          "/projects/shijing-no-tunnel",
+		ManifestPath:         "/projects/shijing-no-tunnel/nimi.app.yaml",
+		ShellKind:            int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB),
+		RawDeclaration:       []string{"runtime.consume"},
+		HostExecutableDigest: "sha256:web-no-tunnel",
+	})
+	if err != nil {
+		t.Fatalf("RegisterDevelopment(non-tunnel WEB): %v", err)
+	}
 	nonTunnelRunID := testLocalDevIdentifier(0x27)
 	if err := svc.StartLocalDevRun(nonTunnelReg.RegistrationHandle, nonTunnelRunID); err != nil {
 		t.Fatal(err)
@@ -608,8 +997,8 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 		SupervisorRunID:    nonTunnelRunID,
 		Origin:             "http://shijing.localhost:4421",
 		OfferSDP:           nonTunnelPC.LocalDescription().SDP,
-		AccountID:          "account-1",
-		RealmEnvironmentID: "realm-1",
+		AccountID:          testAccountID,
+		RealmEnvironmentID: testRealmID,
 		AccountGeneration:  1,
 		AccountInvalidated: make(chan struct{}),
 	})

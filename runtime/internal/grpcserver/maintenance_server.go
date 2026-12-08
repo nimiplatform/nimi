@@ -120,6 +120,12 @@ func preflightProtectedStoredData(cfg config.Config) *storedformat.Refusal {
 	if refusal := runtimepersistence.PreflightStoredMemoryExecution(cfg.LocalStatePath); refusal != nil {
 		return refusal
 	}
+	if refusal := runtimepersistence.PreflightStoredAIConfigSlot(cfg.LocalStatePath); refusal != nil {
+		return refusal
+	}
+	if refusal := runtimepersistence.PreflightStoredLocalAgentSourceSnapshot(cfg.LocalStatePath); refusal != nil {
+		return refusal
+	}
 	return runtimeagentservice.PreflightStoredConversation(cfg.LocalStatePath)
 }
 

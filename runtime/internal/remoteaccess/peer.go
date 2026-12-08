@@ -569,11 +569,6 @@ func registrationHasTunnelDomain(reg localappkernel.Registration) bool {
 			return true
 		}
 	}
-	for _, domain := range reg.RawDeclaration {
-		if domain == "remote.tunnel" {
-			return true
-		}
-	}
 	return false
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
+	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/pion/webrtc/v4"
 	"google.golang.org/grpc/codes"
@@ -110,6 +112,7 @@ type peerTunnelBridge struct {
 	peer           *Peer
 	channel        tunnelDataChannel
 	hostKey        tunnelHostKey
+	resolveHostKey func(context.Context) (tunnelHostKey, bool)
 	launchSelector string
 	ctx            context.Context
 	cancel         context.CancelFunc
@@ -120,6 +123,19 @@ type peerTunnelBridge struct {
 	dataQueue      []*runtimev1.RemoteTunnelFrame
 	notifyWrite    chan struct{}
 	bufferLow      chan struct{}
+}
+
+func (b *peerTunnelBridge) resolveTargetHostKey() (tunnelHostKey, bool) {
+	if b == nil {
+		return tunnelHostKey{}, false
+	}
+	if b.resolveHostKey != nil {
+		return b.resolveHostKey(b.ctx)
+	}
+	if strings.TrimSpace(b.hostKey.realmID) == "" || strings.TrimSpace(b.hostKey.accountID) == "" || strings.TrimSpace(b.hostKey.handle) == "" {
+		return tunnelHostKey{}, false
+	}
+	return b.hostKey, true
 }
 
 func isTunnelControlFrame(frame *runtimev1.RemoteTunnelFrame) bool {
@@ -137,6 +153,16 @@ func isTunnelControlFrame(frame *runtimev1.RemoteTunnelFrame) bool {
 }
 
 func newPeerTunnelBridge(manager *tunnelManager, peer *Peer, channel tunnelDataChannel, hostKey tunnelHostKey) *peerTunnelBridge {
+	return newPeerTunnelBridgeWithResolver(manager, peer, channel, hostKey, nil)
+}
+
+func newPeerTunnelBridgeWithResolver(
+	manager *tunnelManager,
+	peer *Peer,
+	channel tunnelDataChannel,
+	hostKey tunnelHostKey,
+	resolveHostKey func(context.Context) (tunnelHostKey, bool),
+) *peerTunnelBridge {
 	parentCtx := context.Background()
 	if peer != nil && peer.ctx != nil {
 		parentCtx = peer.ctx
@@ -147,6 +173,7 @@ func newPeerTunnelBridge(manager *tunnelManager, peer *Peer, channel tunnelDataC
 		peer:           peer,
 		channel:        channel,
 		hostKey:        hostKey,
+		resolveHostKey: resolveHostKey,
 		launchSelector: hostKey.handle,
 		ctx:            ctx,
 		cancel:         cancel,
@@ -385,7 +412,18 @@ func (m *tunnelManager) watchHostReady(key tunnelHostKey) (<-chan struct{}, bool
 }
 
 func (m *tunnelManager) attachPeer(peer *Peer, channel tunnelDataChannel, hostKey tunnelHostKey) *peerTunnelBridge {
-	bridge := newPeerTunnelBridge(m, peer, channel, hostKey)
+	return m.attachPeerBridge(peer, newPeerTunnelBridge(m, peer, channel, hostKey))
+}
+
+func (m *tunnelManager) attachPeerWithResolver(
+	peer *Peer,
+	channel tunnelDataChannel,
+	resolveHostKey func(context.Context) (tunnelHostKey, bool),
+) *peerTunnelBridge {
+	return m.attachPeerBridge(peer, newPeerTunnelBridgeWithResolver(m, peer, channel, tunnelHostKey{}, resolveHostKey))
+}
+
+func (m *tunnelManager) attachPeerBridge(peer *Peer, bridge *peerTunnelBridge) *peerTunnelBridge {
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -503,8 +541,18 @@ func (m *tunnelManager) handlePeerFrame(bridge *peerTunnelBridge, frame *runtime
 		bridge.lastStreamID = peerStreamID
 		bridge.mu.Unlock()
 
+		hostKey, resolved := bridge.resolveTargetHostKey()
+		if !resolved {
+			bridge.enqueue(&runtimev1.RemoteTunnelFrame{
+				Kind:      runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESET,
+				StreamId:  peerStreamID,
+				ResetCode: runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE,
+			})
+			return
+		}
+
 		m.mu.Lock()
-		host := m.hosts[bridge.hostKey]
+		host := m.hosts[hostKey]
 		if host == nil || host.closed.Load() {
 			m.mu.Unlock()
 			bridge.enqueue(&runtimev1.RemoteTunnelFrame{
@@ -737,19 +785,38 @@ func (s *Service) attachPeerTunnelChannel(peer *Peer, channel *webrtc.DataChanne
 		return
 	}
 	info, live := peer.Snapshot()
-	if !live || strings.TrimSpace(info.BoundWakeLaunchSelector) == "" ||
+	if !live ||
 		strings.TrimSpace(info.Scope.RealmEnvironmentID) == "" ||
 		strings.TrimSpace(info.Scope.AccountID) == "" {
 		peer.clearTunnelChannel(channel)
 		_ = channel.Close()
 		return
 	}
-	hostKey := tunnelHostKey{
-		realmID:   info.Scope.RealmEnvironmentID,
-		accountID: info.Scope.AccountID,
-		handle:    info.BoundWakeLaunchSelector,
+	var bridge *peerTunnelBridge
+	if info.DevLocal {
+		if s.kernel == nil || !registrationHasTunnelDomain(info.Registration) ||
+			strings.TrimSpace(info.Registration.AppID) == "" ||
+			strings.TrimSpace(info.Registration.ProjectRoot) == "" {
+			peer.clearTunnelChannel(channel)
+			_ = channel.Close()
+			return
+		}
+		bridge = s.tunnel.attachPeerWithResolver(peer, channel, func(ctx context.Context) (tunnelHostKey, bool) {
+			return s.resolveDevLocalTunnelHostKey(ctx, peer)
+		})
+	} else {
+		if strings.TrimSpace(info.BoundWakeLaunchSelector) == "" {
+			peer.clearTunnelChannel(channel)
+			_ = channel.Close()
+			return
+		}
+		hostKey := tunnelHostKey{
+			realmID:   info.Scope.RealmEnvironmentID,
+			accountID: info.Scope.AccountID,
+			handle:    info.BoundWakeLaunchSelector,
+		}
+		bridge = s.tunnel.attachPeer(peer, channel, hostKey)
 	}
-	bridge := s.tunnel.attachPeer(peer, channel, hostKey)
 	if bridge == nil {
 		return
 	}
@@ -1063,31 +1130,35 @@ func (s *Service) GetRemoteAppTunnelStatus(
 	ctx context.Context,
 	_ *runtimev1.GetRemoteAppTunnelStatusRequest,
 ) (*runtimev1.GetRemoteAppTunnelStatusResponse, error) {
-	scope, launchSelector, err := s.resolveRemoteTunnelPeerBinding(ctx, accountservice.LocalAppOperationRemoteAppTunnelStatusGet)
+	binding, err := s.resolveRemoteTunnelPeerBinding(ctx, accountservice.LocalAppOperationRemoteAppTunnelStatusGet)
 	if err != nil {
 		return nil, err
 	}
-	key := homeSubscriberKey{realmID: scope.RealmEnvironmentID, accountID: scope.AccountID}
+	key := homeSubscriberKey{realmID: binding.scope.RealmEnvironmentID, accountID: binding.scope.AccountID}
 	homeAvailable := s.tunnel != nil && s.tunnel.hasHomeSubscriber(key)
-	if launchSelector == "" {
+	if binding.launchSelector == "" {
 		return &runtimev1.GetRemoteAppTunnelStatusResponse{
 			DesktopHomeAvailable: homeAvailable,
 		}, nil
 	}
 	hostKey := tunnelHostKey{
-		realmID:   scope.RealmEnvironmentID,
-		accountID: scope.AccountID,
-		handle:    launchSelector,
+		realmID:   binding.scope.RealmEnvironmentID,
+		accountID: binding.scope.AccountID,
+		handle:    binding.launchSelector,
 	}
 	ready := s.tunnel != nil && s.tunnel.hostReady(hostKey)
-	policy, err := s.kernel.RemoteAccess().WakePolicy(ctx, scope, launchSelector)
-	if err != nil {
-		return nil, unavailable()
+	wakePolicyEnabled := false
+	if !binding.devLocal {
+		policy, err := s.kernel.RemoteAccess().WakePolicy(ctx, binding.scope, binding.launchSelector)
+		if err != nil {
+			return nil, unavailable()
+		}
+		wakePolicyEnabled = policy.AllowRemoteWake
 	}
 	return &runtimev1.GetRemoteAppTunnelStatusResponse{
 		TunnelReady:          ready,
 		AppRunning:           ready,
-		WakePolicyEnabled:    policy.AllowRemoteWake,
+		WakePolicyEnabled:    wakePolicyEnabled,
 		DesktopHomeAvailable: homeAvailable,
 	}, nil
 }
@@ -1099,10 +1170,19 @@ func (s *Service) RequestRemoteAppWake(
 	ctx context.Context,
 	_ *runtimev1.RequestRemoteAppWakeRequest,
 ) (*runtimev1.RequestRemoteAppWakeResponse, error) {
-	scope, launchSelector, err := s.resolveRemoteTunnelPeerBinding(ctx, accountservice.LocalAppOperationRemoteAppWakeRequest)
+	binding, err := s.resolveRemoteTunnelPeerBinding(ctx, accountservice.LocalAppOperationRemoteAppWakeRequest)
 	if err != nil {
 		return nil, err
 	}
+	if binding.devLocal {
+		return &runtimev1.RequestRemoteAppWakeResponse{
+			Status:     runtimev1.RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_WAKE_DISABLED,
+			ReasonCode: runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN,
+			Detail:     "remote wake is disabled for local development",
+		}, nil
+	}
+	scope := binding.scope
+	launchSelector := binding.launchSelector
 	if launchSelector == "" {
 		return &runtimev1.RequestRemoteAppWakeResponse{
 			Status:     runtimev1.RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_WAKE_DISABLED,
@@ -1204,32 +1284,168 @@ func (s *Service) RequestRemoteAppWake(
 	}
 }
 
+type remoteTunnelPeerBinding struct {
+	scope          localappkernel.RemoteAccessScope
+	launchSelector string
+	devLocal       bool
+}
+
+func localDevIdentifierFromBytes(raw []byte) (protectedlocal.Identifier, bool) {
+	if len(raw) != protectedlocal.IdentifierBytes {
+		return protectedlocal.Identifier{}, false
+	}
+	var id protectedlocal.Identifier
+	copy(id[:], raw)
+	return id, id != (protectedlocal.Identifier{})
+}
+
+func sameLocalDevProjectRoot(left, right string) bool {
+	left = strings.TrimSpace(left)
+	right = strings.TrimSpace(right)
+	if left == "" || right == "" {
+		return false
+	}
+	left, right = filepath.Clean(left), filepath.Clean(right)
+	if filepath.Separator == '\\' {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
+}
+
+func (s *Service) validateDevLocalWebRegistration(ctx context.Context, info PeerInfo) (localappkernel.Registration, error) {
+	if s == nil || s.kernel == nil || !info.DevLocal {
+		return localappkernel.Registration{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+	}
+	runID, ok := localDevIdentifierFromBytes(info.DevSupervisorRunID)
+	if !ok || !s.IsLocalDevRunActive(info.Registration.RegistrationHandle, runID) {
+		return localappkernel.Registration{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+	}
+	reg, err := s.kernel.Registrations().GetActiveByHandle(ctx, info.Registration.RegistrationHandle)
+	if err != nil || reg.State != localappkernel.RegistrationStateActive ||
+		reg.SourceClass != localappkernel.SourceClassLocalDevelopment ||
+		reg.ShellKind != int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB) ||
+		reg.AppID != info.Registration.AppID ||
+		reg.RegisteredAppSubject != info.Registration.RegisteredAppSubject ||
+		reg.SourceGeneration != info.Registration.SourceGeneration ||
+		reg.DeclarationGeneration != info.Registration.DeclarationGeneration ||
+		!sameLocalDevProjectRoot(reg.ProjectRoot, info.Registration.ProjectRoot) ||
+		!registrationHasTunnelDomain(reg) {
+		return localappkernel.Registration{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+	}
+	return reg, nil
+}
+
+// resolveLocalDevElectronTunnelHandle resolves the unique active local-dev
+// Electron registration handle matching the peer's (AppID, canonical ProjectRoot).
+// Fails closed (returns "") when 0 or >1 matching Electron registrations exist,
+// or when the unique match does not activate remote.tunnel.
+func (s *Service) resolveLocalDevElectronTunnelHandle(ctx context.Context, webReg localappkernel.Registration) (string, error) {
+	if s == nil || s.kernel == nil || !registrationHasTunnelDomain(webReg) ||
+		strings.TrimSpace(webReg.AppID) == "" || strings.TrimSpace(webReg.ProjectRoot) == "" {
+		return "", nil
+	}
+	regs, err := s.kernel.Registrations().ListDevelopment(ctx)
+	if err != nil {
+		return "", err
+	}
+	var match localappkernel.Registration
+	matches := 0
+	for _, candidate := range regs {
+		if candidate.State != localappkernel.RegistrationStateActive ||
+			candidate.SourceClass != localappkernel.SourceClassLocalDevelopment ||
+			candidate.ShellKind != int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON) ||
+			candidate.AppID != webReg.AppID ||
+			!sameLocalDevProjectRoot(candidate.ProjectRoot, webReg.ProjectRoot) {
+			continue
+		}
+		matches++
+		if matches > 1 {
+			return "", nil
+		}
+		match = candidate
+	}
+	if matches != 1 || !registrationHasTunnelDomain(match) {
+		return "", nil
+	}
+	return match.RegistrationHandle, nil
+}
+
+func (s *Service) resolveDevLocalTunnelHostKey(ctx context.Context, peer *Peer) (tunnelHostKey, bool) {
+	if s == nil || s.kernel == nil || peer == nil {
+		return tunnelHostKey{}, false
+	}
+	info, live := peer.Snapshot()
+	if !live || !info.DevLocal ||
+		strings.TrimSpace(info.Scope.RealmEnvironmentID) == "" ||
+		strings.TrimSpace(info.Scope.AccountID) == "" {
+		return tunnelHostKey{}, false
+	}
+	webReg, err := s.validateDevLocalWebRegistration(ctx, info)
+	if err != nil {
+		return tunnelHostKey{}, false
+	}
+	handle, err := s.resolveLocalDevElectronTunnelHandle(ctx, webReg)
+	if err != nil || handle == "" {
+		return tunnelHostKey{}, false
+	}
+	return tunnelHostKey{
+		realmID:   info.Scope.RealmEnvironmentID,
+		accountID: info.Scope.AccountID,
+		handle:    handle,
+	}, true
+}
+
 func (s *Service) resolveRemoteTunnelPeerBinding(
 	ctx context.Context,
 	expectedOp accountservice.LocalAppOperation,
-) (localappkernel.RemoteAccessScope, string, error) {
+) (remoteTunnelPeerBinding, error) {
 	if s == nil || s.kernel == nil {
-		return localappkernel.RemoteAccessScope{}, "", unavailable()
+		return remoteTunnelPeerBinding{}, unavailable()
 	}
 	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
 	if !ok || decision.Operation != expectedOp || decision.TrustClass != accountservice.LocalAppTrustClassRemote {
-		return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
 	if peer, hasPeer := PeerFromContext(ctx); hasPeer {
 		info, live := peer.Snapshot()
 		if !live {
-			return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+			return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		}
+		if info.DevLocal {
+			if strings.TrimSpace(info.Scope.AccountID) == "" || strings.TrimSpace(info.Scope.RealmEnvironmentID) == "" ||
+				info.Scope.AccountID != decision.AccountID ||
+				info.Scope.RealmEnvironmentID != decision.RealmEnvironmentID ||
+				info.Registration.RegisteredAppSubject != decision.RegisteredAppSubject ||
+				info.Registration.AppID != decision.AppID {
+				return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+			}
+			webReg, err := s.validateDevLocalWebRegistration(ctx, info)
+			if err != nil {
+				return remoteTunnelPeerBinding{}, err
+			}
+			selector, err := s.resolveLocalDevElectronTunnelHandle(ctx, webReg)
+			if err != nil {
+				return remoteTunnelPeerBinding{}, unavailable()
+			}
+			return remoteTunnelPeerBinding{
+				scope:          info.Scope,
+				launchSelector: selector,
+				devLocal:       true,
+			}, nil
 		}
 		access, err := s.kernel.RemoteAccess().Source(ctx, info.Scope, info.Source.ClientID)
 		if err != nil || access.Paused {
-			return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+			return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 		}
-		return info.Scope, access.BoundWakeLaunchSelector, nil
+		return remoteTunnelPeerBinding{
+			scope:          info.Scope,
+			launchSelector: access.BoundWakeLaunchSelector,
+		}, nil
 	}
 	// Fallback resolution strictly via the authenticated decision's account & subject.
 	settings, err := s.kernel.RemoteAccess().Settings(ctx, decision.RealmEnvironmentID, decision.AccountID)
 	if err != nil || !settings.Enabled || settings.BindingID == "" {
-		return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
 	scope := localappkernel.RemoteAccessScope{
 		RealmEnvironmentID: decision.RealmEnvironmentID,
@@ -1238,17 +1454,20 @@ func (s *Service) resolveRemoteTunnelPeerBinding(
 	}
 	reg, err := s.kernel.Registrations().GetBySubject(ctx, decision.RegisteredAppSubject)
 	if err != nil || reg.State != localappkernel.RegistrationStateActive || reg.SourceClass != localappkernel.SourceClassRemote {
-		return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
 	source, err := s.kernel.Registrations().RemoteSource(ctx, reg.RegistrationHandle)
 	if err != nil {
-		return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
 	access, err := s.kernel.RemoteAccess().Source(ctx, scope, source.ClientID)
 	if err != nil || access.Paused {
-		return localappkernel.RemoteAccessScope{}, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		return remoteTunnelPeerBinding{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
-	return scope, access.BoundWakeLaunchSelector, nil
+	return remoteTunnelPeerBinding{
+		scope:          scope,
+		launchSelector: access.BoundWakeLaunchSelector,
+	}, nil
 }
 
 func mergeTunnelRouteRules(rules []*runtimev1.RemoteTunnelRouteRule) []*runtimev1.RemoteTunnelRouteRule {

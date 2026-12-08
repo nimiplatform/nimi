@@ -175,20 +175,15 @@ func (s *Service) ConnectLocalDevPeer(ctx context.Context, req LocalDevPeerConne
 
 	expiresAt := time.Now().Add(localDevPeerTTL)
 
-	boundWakeLaunchSelector := ""
-	if registrationHasTunnelDomain(req.Registration) {
-		boundWakeLaunchSelector = req.Registration.RegistrationHandle
-	}
 	info := PeerInfo{
 		Scope: localappkernel.RemoteAccessScope{
 			RealmEnvironmentID: req.RealmEnvironmentID,
 			AccountID:          req.AccountID,
 		},
-		ContextID:               connectionID,
-		AccountGeneration:       req.AccountGeneration,
-		AccountInvalidated:      req.AccountInvalidated,
-		Registration:            req.Registration,
-		BoundWakeLaunchSelector: boundWakeLaunchSelector,
+		ContextID:          connectionID,
+		AccountGeneration:  req.AccountGeneration,
+		AccountInvalidated: req.AccountInvalidated,
+		Registration:       req.Registration,
 		Source: localappkernel.RemoteSource{
 			ClientID:       "local-dev-web:" + req.Registration.RegistrationHandle,
 			Role:           "app",

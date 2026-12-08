@@ -372,14 +372,11 @@ func checkPrimaryOrRestore(localStatePath, target, backupDir string, validate []
 }
 
 func (b *Backend) ensureSchema() error {
-	var sourceSnapshotTableCount int
-	if err := b.writeDB.QueryRow(`SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'runtime_local_agent_source_snapshot_v2'`).Scan(&sourceSnapshotTableCount); err != nil {
-		return fmt.Errorf("inspect LocalAgent source snapshot schema: %w", err)
+	if err := validateLocalAgentSourceSnapshotStorage(b.writeDB); err != nil {
+		return err
 	}
-	if sourceSnapshotTableCount != 0 {
-		if err := b.validateCurrentLocalAgentSourceSnapshotSchema(); err != nil {
-			return err
-		}
+	if err := validateAIConfigSlotStorage(b.writeDB); err != nil {
+		return err
 	}
 	preflightStmts := []string{
 		"DROP TABLE IF EXISTS " + "runtime_agent_" + "execution_" + "config",
@@ -757,11 +754,7 @@ func (b *Backend) ensureSchema() error {
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	rows, err = b.writeDB.Query(`SELECT slot_id FROM runtime_ai_config LIMIT 0`)
-	if err != nil {
-		return fmt.Errorf("unsupported AIConfig slot schema: %w", err)
-	}
-	if err := rows.Close(); err != nil {
+	if err := validateAIConfigSlotStorage(b.writeDB); err != nil {
 		return err
 	}
 	if _, err := b.writeDB.Exec(`INSERT INTO runtime_local_agent_meta(key, value) VALUES ('schema_version','1') ON CONFLICT(key) DO NOTHING`); err != nil {
@@ -771,20 +764,7 @@ func (b *Backend) ensureSchema() error {
 }
 
 func (b *Backend) validateCurrentLocalAgentSourceSnapshotSchema() error {
-	rows, err := b.writeDB.Query(`SELECT local_agent_ref,snapshot_schema_version,snapshot_hash,captured_at,packet_id,packet_hash,realm_issuer,signing_key_fingerprint,source_kind,source_id,world_id,source_hash,world_content_hash,coverage_hash,materialization_context_hash,payload_hash,ordered_component_set_hash,closure_set_manifest_hash,normalization_version,compiler_compatibility_version,typed_snapshot_json FROM runtime_local_agent_source_snapshot_v2 LIMIT 0`)
-	if err != nil {
-		return fmt.Errorf("unsupported LocalAgent source snapshot schema: %w", err)
-	}
-	_ = rows.Close()
-	var ddl string
-	if err := b.writeDB.QueryRow(`SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'runtime_local_agent_source_snapshot_v2'`).Scan(&ddl); err != nil {
-		return fmt.Errorf("inspect LocalAgent source snapshot schema: %w", err)
-	}
-	normalized := strings.ToLower(strings.Join(strings.Fields(ddl), " "))
-	if !strings.Contains(normalized, "check(snapshot_schema_version = 3)") {
-		return fmt.Errorf("unsupported LocalAgent source snapshot schema: snapshot_schema_version must be hard-cut to 3")
-	}
-	return nil
+	return validateLocalAgentSourceSnapshotStorage(b.writeDB)
 }
 
 func (b *Backend) requireRealmSourceMaterializationCompatibility() error {

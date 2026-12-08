@@ -1,6 +1,7 @@
 package grpcserver
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -42,6 +43,174 @@ func TestProtectedStoredDataPreflightIncludesMemoryExecutionSchema(t *testing.T)
 	refusal := preflightProtectedStoredData(config.Config{DataRootRef: root, LocalStatePath: filepath.Join(root, "local-state.json")})
 	if refusal == nil || refusal.Owner() != "runtimepersistence.memory-execution" || refusal.Handling() != storedformat.OfflineRepair {
 		t.Fatalf("protected startup lost the Memory owner refusal: %v", refusal)
+	}
+}
+
+func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenanceReadOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ddl       string
+		wantOwner string
+	}{
+		{
+			name: "legacy-ai-config-without-slot-id",
+			ddl: `CREATE TABLE runtime_ai_config (
+				account_namespace TEXT NOT NULL,
+				owner_kind INTEGER NOT NULL,
+				owner_id TEXT NOT NULL,
+				config_blob BLOB NOT NULL,
+				revision INTEGER NOT NULL,
+				PRIMARY KEY(account_namespace, owner_kind, owner_id)
+			);
+			INSERT INTO runtime_ai_config VALUES ('acct-legacy', 1, 'owner-1', X'0102', 1);`,
+			wantOwner: "runtimepersistence.ai-config-slot",
+		},
+		{
+			name: "legacy-source-snapshot-v2",
+			ddl: `CREATE TABLE runtime_local_agent_source_snapshot_v2 (
+				local_agent_ref TEXT PRIMARY KEY,
+				snapshot_schema_version INTEGER NOT NULL,
+				snapshot_hash TEXT NOT NULL,
+				captured_at TEXT NOT NULL,
+				packet_id TEXT NOT NULL,
+				packet_hash TEXT NOT NULL,
+				realm_issuer TEXT NOT NULL,
+				signing_key_fingerprint TEXT NOT NULL,
+				source_kind TEXT NOT NULL,
+				source_id TEXT NOT NULL,
+				world_id TEXT NOT NULL,
+				source_hash TEXT NOT NULL,
+				world_content_hash TEXT NOT NULL,
+				coverage_hash TEXT NOT NULL,
+				materialization_context_hash TEXT NOT NULL,
+				payload_hash TEXT NOT NULL,
+				ordered_component_set_hash TEXT NOT NULL,
+				closure_set_manifest_hash TEXT NOT NULL,
+				normalization_version TEXT NOT NULL,
+				compiler_compatibility_version TEXT NOT NULL,
+				typed_snapshot_json BLOB NOT NULL,
+				CHECK(snapshot_schema_version = 2)
+			);
+			INSERT INTO runtime_local_agent_source_snapshot_v2 VALUES (
+				'agent-legacy', 2, 'sh', '2026-01-01T00:00:00Z', 'pid', 'ph', 'iss', 'fp',
+				'worldCharacter', 'sid', 'wid', 'srch', 'wch', 'cov', 'mch', 'plh',
+				'ocsh', 'csmh', 'v1', 'v1', X'7B7D'
+			);`,
+			wantOwner: "runtimepersistence.local-agent-source-snapshot",
+		},
+		{
+			name: "legacy-source-snapshot-missing-v3-columns",
+			ddl: `CREATE TABLE runtime_local_agent_source_snapshot_v2 (
+				local_agent_ref TEXT PRIMARY KEY,
+				snapshot_schema_version INTEGER NOT NULL,
+				CHECK(snapshot_schema_version = 3)
+			);`,
+			wantOwner: "runtimepersistence.local-agent-source-snapshot",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dbPath := filepath.Join(root, "memory.db")
+			db, err := sql.Open("sqlite", dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(tc.ddl); err != nil {
+				_ = db.Close()
+				t.Fatal(err)
+			}
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			cfg := config.Config{
+				DataRootRef:          root,
+				LocalStatePath:       filepath.Join(root, "local-state.json"),
+				AuditRingBufferSize:  64,
+				UsageStatsBufferSize: 64,
+			}
+			refusal := preflightProtectedStoredData(cfg)
+			if refusal == nil || refusal.Owner() != tc.wantOwner || refusal.Handling() != storedformat.OfflineConversion {
+				t.Fatalf("preflightProtectedStoredData = %v, want owner=%q handling=%q", refusal, tc.wantOwner, storedformat.OfflineConversion)
+			}
+
+			// Start Maintenance Mode with this refusal and verify the bounded surface
+			// responds cleanly without opening or mutating the refused DB root.
+			manager, connection := newProtectedRPCFixture(t)
+			productControlRoot := filepath.Join(t.TempDir(), ".nimi")
+			if err := os.MkdirAll(productControlRoot, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			serviceStateRoot := t.TempDir()
+			maintenance, err := newProtectedMaintenanceServer(
+				slog.New(slog.NewTextHandler(io.Discard, nil)),
+				cfg,
+				ProtectedServiceBindings{
+					ServiceStateRoot:        serviceStateRoot,
+					DesktopSessions:         manager,
+					RuntimeRestartRequester: func() bool { return true },
+					RuntimeStopRequester:    func() bool { return true },
+				},
+				productControlRoot,
+				localservice.ProductControlDataRootSecurityBinding{},
+				filepath.Join(t.TempDir(), "runtime", "config.json"),
+				refusal,
+			)
+			if err != nil {
+				t.Fatalf("newProtectedMaintenanceServer: %v", err)
+			}
+			baseListener := bufconn.Listen(1024 * 1024)
+			serveDone := make(chan error, 1)
+			go func() {
+				serveDone <- maintenance.server.Serve(&protectedDesktopTestListener{Listener: baseListener, connection: connection})
+			}()
+			t.Cleanup(func() {
+				maintenance.Stop(context.Background())
+				_ = baseListener.Close()
+				if err := <-serveDone; err != nil {
+					t.Errorf("maintenance shutdown: %v", err)
+				}
+			})
+			clientConn, err := grpc.NewClient(
+				"passthrough:///protected-maintenance-cutover-test",
+				grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return baseListener.Dial() }),
+				grpc.WithTransportCredentials(insecure.NewCredentials()),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = clientConn.Close() })
+
+			if _, err := runtimev1.NewRuntimeAuthServiceClient(clientConn).OpenDesktopSession(
+				context.Background(),
+				&runtimev1.OpenDesktopSessionRequest{},
+			); err != nil {
+				t.Fatalf("OpenDesktopSession in maintenance: %v", err)
+			}
+
+			state, err := runtimev1.NewRuntimeServiceControlServiceClient(clientConn).GetRuntimeServiceState(
+				context.Background(),
+				&runtimev1.GetRuntimeServiceStateRequest{},
+			)
+			if err != nil || state.GetMode() != runtimev1.RuntimeServiceMode_RUNTIME_SERVICE_MODE_MAINTENANCE ||
+				state.GetReasonCode() != runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED {
+				t.Fatalf("maintenance service state = %+v, err=%v", state, err)
+			}
+
+			// Verify the refused database was never mutated and no sidecar files were created in root.
+			after, err := os.ReadFile(dbPath)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("preflight/maintenance mutated refused database: %v", err)
+			}
+			files, err := os.ReadDir(root)
+			if err != nil || len(files) != 1 {
+				t.Fatalf("preflight/maintenance created files in refused root: %v, err=%v", files, err)
+			}
+		})
 	}
 }
 
