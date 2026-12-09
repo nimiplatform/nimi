@@ -1,3 +1,4 @@
+import { authMessage } from '../logic/auth-copy.js';
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { ShellOAuthCodeBridge } from '@nimiplatform/kit/core/oauth';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
@@ -104,11 +105,11 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
     void begin();
   }, [begin, props.autoStart]);
 
-  const title = props.title || '在浏览器中安全登录 Nimi';
-  const description = props.description || 'Nimi 账号凭据只在网页中输入。完成后，浏览器会安全返回此设备。';
+  const title = props.title || authMessage('desktopTitle');
+  const description = props.description || authMessage('desktopDescription');
   const actionLabel = status === 'error'
-    ? (props.retryLabel || '重试')
-    : (props.continueLabel || '继续登录');
+    ? (props.retryLabel || authMessage('desktopRetryLabel'))
+    : (props.continueLabel || authMessage('desktopContinueLabel'));
 
   return (
     <main
@@ -176,7 +177,7 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
                       <span className="nimi-shell-auth-dot" />
                     </div>
                     <p role="status" className="text-xs text-[var(--nimi-text-muted)]">
-                      {props.pendingMessage || '请在浏览器中完成登录'}
+                      {props.pendingMessage || authMessage('desktopPendingMessage')}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {reopen ? (
@@ -186,7 +187,7 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
                           onClick={() => { void reopen().catch(() => false); }}
                           className="text-[var(--nimi-action-primary-bg)]"
                         >
-                          {props.reopenLabel || '重新打开浏览器'}
+                          {props.reopenLabel || authMessage('desktopReopenLabel')}
                         </Button>
                       ) : null}
                       <Button
@@ -195,7 +196,7 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
                         onClick={endWait}
                         className="text-[var(--nimi-text-muted)]"
                       >
-                        {props.endWaitLabel || '结束等待'}
+                        {props.endWaitLabel || authMessage('desktopEndWaitLabel')}
                       </Button>
                     </div>
                   </>
@@ -203,7 +204,7 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
 
                 {waitEnded && status === 'idle' ? (
                   <p role="status" className="max-w-sm text-xs text-[var(--nimi-text-muted)]">
-                    {props.waitEndedMessage || '已结束等待。如果已在浏览器中完成登录，Nimi 会以账户状态为准自动继续。'}
+                    {props.waitEndedMessage || authMessage('desktopWaitEndedMessage')}
                   </p>
                 ) : null}
 

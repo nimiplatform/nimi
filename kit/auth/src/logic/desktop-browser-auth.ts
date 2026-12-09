@@ -1,7 +1,7 @@
 import type { ShellOAuthCodeBridge } from '@nimiplatform/kit/core/oauth';
 import { DESKTOP_CALLBACK_TIMEOUT_MS } from './oauth-helpers.js';
 import { createDesktopCallbackRedirectUri } from './desktop-callback-helpers.js';
-import { AUTH_COPY } from './auth-copy.js';
+import { authMessage } from './auth-copy.js';
 
 /**
  * Result of `performDesktopBrowserAuth`.
@@ -138,7 +138,7 @@ export async function performDesktopBrowserAuth(
   },
 ): Promise<DesktopBrowserAuthResult> {
   if (!bridge.hasShellHostInvoke()) {
-    throw new Error(AUTH_COPY.desktopBrowserAuthUnsupported);
+    throw new Error(authMessage('desktopBrowserAuthUnsupported'));
   }
 
   const signal = options.signal;
@@ -152,7 +152,7 @@ export async function performDesktopBrowserAuth(
   const launchUrl = validateRuntimeOAuthAuthorizationUrl(runtimeAttempt.authorizationUrl);
   const expectedState = String(runtimeAttempt.state || '').trim();
   if (!expectedState) {
-    throw new Error(AUTH_COPY.desktopBrowserStateInvalid);
+    throw new Error(authMessage('desktopBrowserStateInvalid'));
   }
 
   const listener = new AbortController();
@@ -166,7 +166,7 @@ export async function performDesktopBrowserAuth(
     const opened = async () => {
       if (signal?.aborted) throw new DesktopBrowserAuthWaitEndedError();
       const result = await bridge.openExternalUrl(launchUrl);
-      if (!result.opened) throw new Error(AUTH_COPY.desktopBrowserOpenFailed);
+      if (!result.opened) throw new Error(authMessage('desktopBrowserOpenFailed'));
       if (listener.signal.aborted) return;
       options.onOpened?.();
       options.onBrowserOpened?.(async () => !listener.signal.aborted && (await bridge.openExternalUrl(launchUrl)).opened);
@@ -176,17 +176,17 @@ export async function performDesktopBrowserAuth(
     callbackReceived = true;
     closeListener();
     if (callback.error) {
-      throw new Error(`网页授权失败：${callback.error}`);
+      throw new Error(callback.error);
     }
 
     const actualState = String(callback.state || '').trim();
     if (actualState !== expectedState) {
-      throw new Error(AUTH_COPY.desktopBrowserStateInvalid);
+      throw new Error(authMessage('desktopBrowserStateInvalid'));
     }
 
     const code = String(callback.code || '').trim();
     if (!code) {
-      throw new Error(AUTH_COPY.desktopBrowserCodeMissing);
+      throw new Error(authMessage('desktopBrowserCodeMissing'));
     }
 
     const completion = await runtimeBroker.complete({

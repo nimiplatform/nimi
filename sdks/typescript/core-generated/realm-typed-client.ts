@@ -4259,6 +4259,7 @@ export interface RealmRefreshBrowserSessionOperationRequest {
 
   };
   readonly headers: {
+    readonly "idempotency-key"?: string;
     readonly "x-nimi-auth-response": "browser-session";
   };
   readonly body?: Record<string, never>;

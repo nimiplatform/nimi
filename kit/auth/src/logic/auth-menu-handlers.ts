@@ -1,3 +1,4 @@
+import { toAuthUiErrorMessage } from './oauth-helpers.js';
 import type { FormEvent } from 'react';
 import {
   NIMI_REALM_OAUTH_LOGIN_STATE,
@@ -10,10 +11,8 @@ import type { SocialOauthProvider } from './social-oauth.js';
 import type { AuthView } from '../types/auth-types.js';
 import type { WebAccountAuthAdapter } from '../platform/web-account-auth-adapter.js';
 import {
-  AUTH_COPY,
-  formatProviderLoginFailureMessage,
-  formatProviderLoginSuccessMessage,
-  toAuthUiErrorMessage,
+  authMessage,
+  MIN_NEW_PASSWORD_LENGTH,
 } from './auth-copy.js';
 import { saveRememberedLogin, clearRememberedLogin } from './remember-login.js';
 import { getGoogleClientId, requestGoogleIdToken } from './google-helpers.js';
@@ -57,7 +56,7 @@ export async function completeBrowserSession(
   adapter: WebAccountAuthAdapter,
 ): Promise<void> {
   const user = toNimiRealmAuthUserRecord(await adapter.completeBrowserSessionLogin());
-  if (!user) throw browserSessionContractError(AUTH_COPY.browserSessionMissingCurrentUser);
+  if (!user) throw browserSessionContractError(authMessage('browserSessionMissingCurrentUser'));
   setters.setAuthSession(user);
 
   if (adapter.syncAfterLogin) {
@@ -90,7 +89,7 @@ export async function handleLoginResult(
   }
 
   if (result.loginState === NIMI_REALM_OAUTH_LOGIN_STATE.BLOCKED) {
-    setters.setLoginError(String(result.blockedReason || '账号不可用，请联系支持团队。'));
+    setters.setLoginError(String(result.blockedReason || authMessage('disabled')));
     return;
   }
 
@@ -115,7 +114,7 @@ export async function handleLoginResult(
   if (result.loginState === NIMI_REALM_OAUTH_LOGIN_STATE.NEEDS_ONBOARDING) {
     setters.setStatusBanner({
       kind: 'warning',
-      message: AUTH_COPY.onboardingPending,
+      message: authMessage('onboardingPending'),
     });
   }
 }
@@ -131,7 +130,7 @@ export async function handleGoogleLogin(
   const googleClientId = adapter.googleClientId ?? getGoogleClientId();
   setters.setLoginError(null);
   if (!googleClientId) {
-    setters.setLoginError(AUTH_COPY.googleClientIdMissing);
+    setters.setLoginError(authMessage('googleClientIdMissing'));
     return;
   }
 
@@ -141,12 +140,12 @@ export async function handleGoogleLogin(
     const result = await adapter.oauthLogin({ provider: 'GOOGLE', idToken });
     await handleLoginResult(
       result,
-      formatProviderLoginSuccessMessage('Google'),
+      authMessage('providerSuccess', 'Google'),
       setters,
       adapter,
     );
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.googleInitFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('googleInitFailed')));
   } finally {
     setters.setPending(false);
   }
@@ -166,20 +165,20 @@ export async function handleSocialLogin(
   setters.setPending(true);
   try {
     if (!adapter.beginSocialOAuth) {
-      throw new Error(AUTH_COPY.socialOauthBridgeMissing);
+      throw new Error(authMessage('socialOauthBridgeMissing'));
     }
     const oauthResult = await adapter.beginSocialOAuth(provider);
     if (!oauthResult) return;
     const result = await adapter.oauthLogin(oauthResult);
     await handleLoginResult(
       result,
-      formatProviderLoginSuccessMessage(providerLabel),
+      authMessage('providerSuccess', providerLabel),
       setters,
       adapter,
     );
   } catch (error) {
     setters.setLoginError(
-      toAuthUiErrorMessage(error, formatProviderLoginFailureMessage(providerLabel)),
+      toAuthUiErrorMessage(error, authMessage('providerFailure', providerLabel)),
     );
   } finally {
     setters.setPending(false);
@@ -201,7 +200,7 @@ export async function handleEmailLogin(
   event.preventDefault();
   const identifier = email.trim();
   if (!identifier || !password) {
-    setters.setLoginError(AUTH_COPY.emailAndPasswordRequired);
+    setters.setLoginError(authMessage('emailAndPasswordRequired'));
     return;
   }
 
@@ -209,7 +208,7 @@ export async function handleEmailLogin(
   setters.setLoginError(null);
   try {
     if (typeof adapter.passwordLogin !== 'function') {
-      throw new Error(AUTH_COPY.passwordLoginUnsupported);
+      throw new Error(authMessage('passwordLoginUnsupported'));
     }
     const result = await adapter.passwordLogin(identifier, password);
 
@@ -219,9 +218,9 @@ export async function handleEmailLogin(
       clearRememberedLogin();
     }
 
-    await handleLoginResult(result, AUTH_COPY.emailLoginSuccess, setters, adapter, 'main');
+    await handleLoginResult(result, authMessage('emailLoginSuccess'), setters, adapter, 'main');
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.emailLoginFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('emailLoginFailed')));
   } finally {
     setters.setPending(false);
   }
@@ -239,13 +238,13 @@ export async function handleSetPasswordAfterOtp(
   adapter: WebAccountAuthAdapter,
 ): Promise<void> {
   event.preventDefault();
-  if (password.length < 8) {
-    setters.setLoginError(AUTH_COPY.passwordTooShort);
+  if (Array.from(password).length < MIN_NEW_PASSWORD_LENGTH) {
+    setters.setLoginError(authMessage('passwordTooShort'));
     return;
   }
 
   if (password !== confirmPassword) {
-    setters.setLoginError(AUTH_COPY.passwordMismatch);
+    setters.setLoginError(authMessage('passwordMismatch'));
     return;
   }
 
@@ -254,9 +253,9 @@ export async function handleSetPasswordAfterOtp(
   try {
     await adapter.updatePassword(password);
     setters.setPendingPasswordSetup(false);
-    await completeBrowserSession(AUTH_COPY.setPasswordSuccess, setters, adapter);
+    await completeBrowserSession(authMessage('setPasswordSuccess'), setters, adapter);
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.setPasswordFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('setPasswordFailed')));
   } finally {
     setters.setPending(false);
   }

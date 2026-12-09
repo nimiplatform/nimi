@@ -180,6 +180,20 @@ function useManagerController(accountId: string) {
     }
   }, []);
 
+  const applyPrimarySnapshot = useCallback((snapshot: PrimarySnapshot) => {
+    // A confirm receipt supersedes every primary read already in flight.
+    reading.current += 1;
+    const id = snapshot.binding?.bindingId ?? null;
+    if (primaryId.current !== undefined && primaryId.current !== id) {
+      disconnect();
+    }
+    primaryId.current = id;
+    setPrimarySnapshot(snapshot);
+    setPrimaryStatus('ready');
+    setPrimaryError(null);
+    observePresence(snapshot.binding?.presence ?? 'unknown');
+  }, [disconnect, observePresence]);
+
   const refreshPrimary = useCallback(
     async (options?: { silent?: boolean }) => {
       const sequence = ++reading.current;
@@ -198,15 +212,7 @@ function useManagerController(accountId: string) {
           setPrimaryError(msg);
           throw new Error(msg);
         }
-        const id = snapshot.binding?.bindingId ?? null;
-        if (primaryId.current !== undefined && primaryId.current !== id) {
-          disconnect();
-        }
-        primaryId.current = id;
-        setPrimarySnapshot(snapshot);
-        setPrimaryStatus('ready');
-        setPrimaryError(null);
-        observePresence(snapshot.binding?.presence ?? 'unknown');
+        applyPrimarySnapshot(snapshot);
         return snapshot;
       } catch (cause) {
         if (mounted.current && sequence === reading.current) {
@@ -221,7 +227,7 @@ function useManagerController(accountId: string) {
         throw cause;
       }
     },
-    [accountId, disconnect, observePresence, zh],
+    [accountId, applyPrimarySnapshot, disconnect, zh],
   );
 
   async function verifyOwner() {
@@ -454,9 +460,12 @@ function useManagerController(accountId: string) {
   }, [disconnect]);
 
   useEffect(() => {
-    if (primaryId.current === undefined && !working.current) {
-      void refreshPrimary().catch(() => undefined);
-    }
+    const entry = reading.current;
+    queueMicrotask(() => {
+      if (mounted.current && entry === reading.current && primaryId.current === undefined && !working.current) {
+        void refreshPrimary().catch(() => undefined);
+      }
+    });
   }, [refreshPrimary]);
 
   async function pauseSource(current: ManagerConnection, id: string, pause: boolean) {
@@ -511,6 +520,7 @@ function useManagerController(accountId: string) {
     connect: () => action(connect),
     disconnect,
     refreshPrimary,
+    applyPrimarySnapshot,
     refreshPresence,
     refreshAccess,
     refreshQuietly,

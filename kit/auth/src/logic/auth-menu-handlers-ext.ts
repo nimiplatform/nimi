@@ -1,9 +1,9 @@
+import { toAuthUiErrorMessage } from './oauth-helpers.js';
 import type { FormEvent } from 'react';
 import { NIMI_REALM_OAUTH_LOGIN_STATE } from '@nimiplatform/kit/core/sdk-contract';
 import type { WebAccountAuthAdapter } from '../platform/web-account-auth-adapter.js';
 import {
-  AUTH_COPY,
-  toAuthUiErrorMessage,
+  authMessage,
 } from './auth-copy.js';
 import type { AuthMenuSetters } from './auth-menu-handlers.js';
 import { completeBrowserSession, handleLoginResult } from './auth-menu-handlers.js';
@@ -21,7 +21,7 @@ export async function handleRequestEmailOtp(
   event.preventDefault();
   const normalizedEmail = email.trim();
   if (!normalizedEmail) {
-    setters.setLoginError(AUTH_COPY.emailRequired);
+    setters.setLoginError(authMessage('emailRequired'));
     return;
   }
 
@@ -30,13 +30,13 @@ export async function handleRequestEmailOtp(
   try {
     const result = await adapter.requestEmailOtp(normalizedEmail);
     if (!result?.success) {
-      throw new Error(String(result?.message || AUTH_COPY.requestOtpFailed));
+      throw new Error(String(result?.message || authMessage('requestOtpFailed')));
     }
     setters.setOtpCode('');
     setters.setOtpResendCountdown(60);
     setters.setView('email_otp_verify');
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.requestOtpFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('requestOtpFailed')));
   } finally {
     setters.setPending(false);
   }
@@ -56,7 +56,7 @@ export async function handleVerifyEmailOtp(
   event.preventDefault();
   const normalizedEmail = email.trim();
   if (!normalizedEmail || otpCode.length !== 6) {
-    setters.setLoginError(AUTH_COPY.otpCodeRequired);
+    setters.setLoginError(authMessage('otpCodeRequired'));
     return;
   }
 
@@ -75,13 +75,13 @@ export async function handleVerifyEmailOtp(
     }
     await handleLoginResult(
       result,
-      AUTH_COPY.otpVerifySuccess,
+      authMessage('otpVerifySuccess'),
       setters,
       adapter,
       'email_otp_verify',
     );
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.otpVerifyFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('otpVerifyFailed')));
   } finally {
     setters.setPending(false);
   }
@@ -103,7 +103,7 @@ export async function handleResendOtp(
 
   const normalizedEmail = email.trim();
   if (!normalizedEmail) {
-    setters.setLoginError(AUTH_COPY.emailRequired);
+    setters.setLoginError(authMessage('emailRequired'));
     return;
   }
 
@@ -112,12 +112,12 @@ export async function handleResendOtp(
   try {
     const result = await adapter.requestEmailOtp(normalizedEmail);
     if (!result?.success) {
-      throw new Error(String(result?.message || AUTH_COPY.resendOtpFailed));
+      throw new Error(String(result?.message || authMessage('resendOtpFailed')));
     }
     setters.setOtpResendCountdown(60);
     setters.setOtpCode('');
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.resendOtpFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('resendOtpFailed')));
   } finally {
     setters.setPending(false);
   }
@@ -136,7 +136,7 @@ export async function handleVerify2Fa(
 ): Promise<void> {
   event.preventDefault();
   if (!tempToken || twoFactorCode.length !== 6) {
-    setters.setLoginError(AUTH_COPY.twoFactorCodeRequired);
+    setters.setLoginError(authMessage('twoFactorCodeRequired'));
     return;
   }
 
@@ -144,9 +144,9 @@ export async function handleVerify2Fa(
   setters.setLoginError(null);
   try {
     await adapter.verifyTwoFactor(tempToken, twoFactorCode);
-    await completeBrowserSession(AUTH_COPY.twoFactorSuccess, setters, adapter);
+    await completeBrowserSession(authMessage('twoFactorSuccess'), setters, adapter);
   } catch (error) {
-    setters.setLoginError(toAuthUiErrorMessage(error, AUTH_COPY.twoFactorFailed));
+    setters.setLoginError(toAuthUiErrorMessage(error, authMessage('twoFactorFailed')));
   } finally {
     setters.setPending(false);
   }

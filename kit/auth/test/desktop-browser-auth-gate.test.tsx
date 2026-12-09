@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 const { performDesktopBrowserAuth } = vi.hoisted(() => ({
   performDesktopBrowserAuth: vi.fn(),
@@ -43,6 +43,8 @@ function renderGate(notice?: string, withLogo = true) {
 }
 
 describe('DesktopBrowserAuthGate presentation', () => {
+  beforeEach(() => { document.documentElement.lang = 'zh'; });
+  afterEach(() => { document.documentElement.removeAttribute('lang'); });
   it('keeps sign-in and retry reachable when the optional logo is omitted', async () => {
     performDesktopBrowserAuth.mockRejectedValue(new Error('Browser unavailable'));
     const { container, root, onEntryAction } = renderGate(undefined, false);

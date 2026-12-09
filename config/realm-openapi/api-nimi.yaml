@@ -8846,6 +8846,15 @@ paths:
     post:
       operationId: refreshBrowserSession
       parameters:
+        - description: Client attemptId for bounded recovery of one cookie rotation
+          in: header
+          name: idempotency-key
+          required: false
+          schema:
+            maxLength: 128
+            minLength: 16
+            pattern: ^[A-Za-z0-9_-]+$
+            type: string
         - in: header
           name: x-nimi-auth-response
           required: true

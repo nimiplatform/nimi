@@ -39,6 +39,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "test/**/*.ts",
+    "test/**/*.tsx",
     "vite.config.ts",
     "../../kit/auth/src/**/*.d.ts",
     "../../kit/auth/src/**/*.ts",

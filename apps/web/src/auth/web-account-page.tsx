@@ -24,7 +24,6 @@ import {
 import { resolveWebAuthAlternatives } from './web-provider-link.js';
 import { webHomeAuthPalette } from './web-auth-appearance.js';
 import type { AccountRouteContext } from '../site-router.js';
-import { BrowserSessionRenewalBlockedError } from './browser-session-reader.js';
 import { LanguageToggle } from '../landing/components/language-toggle.js';
 import {
   applyLocaleToLocation,
@@ -90,9 +89,6 @@ function resolveAccountHref(search: string): string {
 }
 
 function formatSessionError(error: unknown, fallback: string, isZh: boolean): string {
-  if (error instanceof BrowserSessionRenewalBlockedError) return isZh
-    ? '登录状态无法自动续期，请重新登录后继续。已保存的数据保持不变。'
-    : 'Automatic session renewal is unavailable. Sign in again to continue; your saved data is unchanged.';
   if (!(error instanceof Error) || !error.message.trim()) return fallback;
   const raw = error.message.trim();
   if (/failed to fetch|networkerror|load failed|econnrefused|http 5\d\d|unexpected token|fetch/iu.test(raw)) {
@@ -234,7 +230,7 @@ export function WebAccountPage() {
       if (deleted) setCurrentUser(null);
       else setSessionFailure({ error });
       setChecking(false);
-      return deleted || ordinaryLogin || error instanceof BrowserSessionRenewalBlockedError;
+      return deleted || ordinaryLogin;
     });
     sessionCheck.current = check;
     return () => {
@@ -274,13 +270,6 @@ export function WebAccountPage() {
             <p role="alert">{sessionError}</p>
           </div>
           <nav className="web-account-session-actions">
-            {sessionFailure?.error instanceof BrowserSessionRenewalBlockedError ? <button
-              type="button"
-              className={`${buttonBase} ${buttonOutline} web-account-session-action`}
-              onClick={() => setSessionFailure(null)}
-            >
-              {isZh ? '重新登录' : 'Sign in again'}
-            </button> : null}
             <button
               type="button"
               className={`${buttonBase} ${buttonDefault} web-account-session-action`}

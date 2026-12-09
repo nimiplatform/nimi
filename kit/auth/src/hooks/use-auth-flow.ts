@@ -16,7 +16,7 @@ import {
   handleVerify2Fa as doVerify2Fa,
 } from '../logic/auth-menu-handlers-ext.js';
 import { resolveEmailEntryRoute } from '../logic/auth-email-flow.js';
-import { AUTH_COPY } from '../logic/auth-copy.js';
+import { authMessage } from '../logic/auth-copy.js';
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function isLikelyEmailAddress(value: string): boolean {
@@ -186,11 +186,11 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
     event.preventDefault();
     const normalizedEmail = email.trim();
     if (!normalizedEmail) {
-      setLoginError(AUTH_COPY.emailRequired);
+      setLoginError(authMessage('emailRequired'));
       return;
     }
     if (!isLikelyEmailAddress(normalizedEmail)) {
-      setLoginError(AUTH_COPY.emailInvalid);
+      setLoginError(authMessage('emailInvalid'));
       return;
     }
     setShowAlternatives(false);
@@ -215,7 +215,7 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
           setters,
           adapter,
         ).catch((error) => {
-          handleUnexpectedAsyncError(error, '发送验证码失败', setPending, setLoginError);
+          handleUnexpectedAsyncError(error, authMessage('requestOtpFailed'), setPending, setLoginError);
         });
       } else {
         if (!supportsPasswordLogin) {
@@ -225,7 +225,7 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
             setters,
             adapter,
           ).catch((error) => {
-            handleUnexpectedAsyncError(error, '发送验证码失败', setPending, setLoginError);
+            handleUnexpectedAsyncError(error, authMessage('requestOtpFailed'), setPending, setLoginError);
           });
           return;
         }
@@ -234,7 +234,7 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
       }
     }).catch((error) => {
       setPending(false);
-      setLoginError(toErrorMessage(error, '邮箱检查失败，请重试'));
+      setLoginError(toErrorMessage(error, authMessage('emailCheckFailed')));
     });
   };
 
@@ -246,7 +246,7 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
       setters,
       adapter,
     ).catch((error) => {
-      handleUnexpectedAsyncError(error, '发送验证码失败', setPending, setLoginError);
+      handleUnexpectedAsyncError(error, authMessage('requestOtpFailed'), setPending, setLoginError);
     });
   };
 
@@ -262,7 +262,7 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
       setters,
       adapter,
     ).catch((error) => {
-      handleUnexpectedAsyncError(error, '发送验证码失败', setPending, setLoginError);
+      handleUnexpectedAsyncError(error, authMessage('requestOtpFailed'), setPending, setLoginError);
     });
   };
 

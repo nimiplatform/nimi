@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { WebAccountAuthAdapter } from '../auth/src/platform/web-account-auth-adapter.js';
 import type { AuthMenuSetters } from '../auth/src/logic/auth-menu-handlers.js';
-import { AUTH_COPY } from '../auth/src/logic/auth-copy.js';
+import { authMessage } from '../auth/src/logic/auth-copy.js';
 import {
   handleEmailLogin,
   handleSetPasswordAfterOtp,
@@ -76,7 +76,7 @@ describe('Web Account Auth handlers', () => {
       },
     });
     await handleEmailLogin(event(), 'user@example.com', 'secret123', false, setters, adapter);
-    expect(state.loginError).toBe(AUTH_COPY.emailLoginFailed);
+    expect(state.loginError).toBe(authMessage('emailLoginFailed'));
   });
 
   it('finalizes password and two-factor login only from the Realm browser-session projection', async () => {
@@ -99,7 +99,7 @@ describe('Web Account Auth handlers', () => {
     await handleVerifyEmailOtp(event(), 'user@example.com', '123456', setters, adapter);
     expect(state.pendingPasswordSetup).toBe(true);
     expect(state.view).toBe('email_set_password');
-    await handleSetPasswordAfterOtp(event(), 'secret123', 'secret123', setters, adapter);
+    await handleSetPasswordAfterOtp(event(), 'new-password-12', 'new-password-12', setters, adapter);
     expect(state.pendingPasswordSetup).toBe(false);
     expect(state.authSessionCalls).toBe(1);
   });
@@ -118,7 +118,7 @@ describe('Web Account Auth handlers', () => {
       }),
     });
     await handleEmailLogin(event(), 'user@example.com', 'secret123', false, setters, adapter);
-    expect(state.loginError).toBe(AUTH_COPY.emailLoginFailed);
+    expect(state.loginError).toBe(authMessage('emailLoginFailed'));
     expect(state.authSessionCalls).toBe(0);
   });
 });

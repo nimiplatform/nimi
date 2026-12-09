@@ -4,62 +4,71 @@ const rejectedRefreshReasons = new Set(['AUTH_INVALID_REFRESH_TOKEN', 'AUTH_REFR
   'AUTH_REFRESH_TOKEN_REPLAY_DETECTED', 'AUTH_TOKEN_EXPIRED', 'AUTH_SESSION_REVOKED',
   'AUTH_INVALID_CREDENTIALS', 'AUTH_INVALID_TOKEN_TYPE', 'AUTH_ACCOUNT_RESTRICTED', 'AUTH_ACCOUNT_NOT_FOUND']);
 
-export class BrowserSessionRenewalBlockedError extends Error {
-  constructor(cause?: unknown) {
-    super('Automatic session renewal is unavailable. Sign in again to continue.', { cause });
-    this.name = 'BrowserSessionRenewalBlockedError';
-  }
+const RECOVERY_WINDOW_MS = 60_000;
+
+function signInRequired() {
+  return createNimiError({ reasonCode: 'AUTH_REQUIRED', source: 'sdk', message: 'Sign in again to continue.' });
 }
 
-// Used inside the existing origin-wide Web Lock. This stores no credentials or
-// account projection: it prevents a later tab/reload from replaying a cookie
-// after the previous rotation's result was lost. Only a new completed login
-// may clear an uncertain attempt; a still-valid access cookie proves nothing
-// about whether the refresh cookie was rotated.
+// Under the origin-wide Web Lock, only a confirmed login or renewal arms the next
+// rotation. An empty record means sign in: after expiry even a new tab must not
+// submit the old HttpOnly cookie with a different attempt ID.
 export function createBrowserSessionRenewal(input: {
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   key: string;
-  renew: () => Promise<void>;
+  renew: (attemptId: string, signal: AbortSignal) => Promise<void>;
 }) {
-  const clearCompletedAttempt = () => {
-    try { input.storage.removeItem(input.key); } catch {
-      // Realm has already completed the operation. Storage failure may leave
-      // renewal blocked, but cannot turn a confirmed login into a failed one.
+  function clearAttempt() {
+    try { input.storage.removeItem(input.key); } catch { /* Storage may be unavailable. */ }
+  }
+  function ready() {
+    try { input.storage.setItem(input.key, 'ready'); } catch {
+      // The successful cookie response is authoritative even if storage is unavailable.
     }
-  };
+  }
   return {
     async renew(): Promise<void> {
-      let prior: string | null;
-      try { prior = input.storage.getItem(input.key); } catch (error) {
-        throw new BrowserSessionRenewalBlockedError(error);
-      }
-      if (prior && rejectedRefreshReasons.has(prior)) throw createNimiError({
-        reasonCode: prior, source: 'sdk', message: 'The previous browser session renewal was rejected. Sign in again.',
-      });
-      if (prior) throw new BrowserSessionRenewalBlockedError();
-      try { input.storage.setItem(input.key, 'pending'); } catch (error) {
-        throw new BrowserSessionRenewalBlockedError(error);
-      }
+      let attemptId: string;
+      let remaining = RECOVERY_WINDOW_MS;
       try {
-        await input.renew();
-      } catch (error) {
-        const failure = asNimiError(error);
-        if (failure.reasonCode === 'AUTH_RATE_LIMITED' && failure.details?.status === 429) {
-          clearCompletedAttempt();
-          throw error;
+        const stored = input.storage.getItem(input.key);
+        if (stored === 'ready') {
+          attemptId = crypto.randomUUID();
+          input.storage.setItem(input.key, JSON.stringify({ attemptId, expiresAt: Date.now() + RECOVERY_WINDOW_MS }));
+        } else {
+          if (stored === null) throw signInRequired();
+          const attempt = JSON.parse(stored);
+          if (!attempt || typeof attempt.attemptId !== 'string' || !/^[\w-]{16,128}$/u.test(attempt.attemptId)
+              || !Number.isSafeInteger(attempt.expiresAt)) {
+            throw signInRequired();
+          }
+          remaining = attempt.expiresAt - Date.now();
+          if (remaining <= 0 || remaining > RECOVERY_WINDOW_MS) throw signInRequired();
+          attemptId = attempt.attemptId;
         }
-        if (rejectedRefreshReasons.has(failure.reasonCode)) {
-          try { input.storage.setItem(input.key, failure.reasonCode); } catch { /* The pending marker still denies replay. */ }
-          throw error;
-        }
-        if (failure.reasonCode === 'ACCOUNT_DELETED') throw error;
-        throw new BrowserSessionRenewalBlockedError(error);
+      } catch {
+        clearAttempt();
+        throw signInRequired();
       }
-      clearCompletedAttempt();
+      const deadline = AbortSignal.timeout(remaining);
+      try {
+        await input.renew(attemptId, deadline);
+      } catch (error) {
+        if (deadline.aborted) {
+          clearAttempt();
+          throw signInRequired();
+        }
+        const { reasonCode } = asNimiError(error);
+        if (rejectedRefreshReasons.has(reasonCode) || reasonCode === 'ACCOUNT_DELETED') {
+          clearAttempt();
+        }
+        throw error;
+      }
+      ready();
     },
     async confirmLogin<T>(readAccount: () => Promise<T>): Promise<T> {
       const account = await readAccount();
-      clearCompletedAttempt();
+      ready();
       return account;
     },
   };

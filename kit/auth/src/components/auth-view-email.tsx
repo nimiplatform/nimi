@@ -1,3 +1,4 @@
+import { MIN_NEW_PASSWORD_LENGTH } from '../logic/auth-copy.js';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff } from 'lucide-react';
@@ -218,7 +219,7 @@ export function AuthViewEmailSetPassword(props: {
           placeholder={t('Auth.passwordMinChars')}
           aria-label={t('Auth.passwordMinChars')}
           required
-          minLength={8}
+          minLength={MIN_NEW_PASSWORD_LENGTH}
           autoComplete="new-password"
         />
         <button
@@ -240,7 +241,7 @@ export function AuthViewEmailSetPassword(props: {
           placeholder={t('Auth.confirmPasswordPlaceholder')}
           aria-label={t('Auth.confirmPasswordPlaceholder')}
           required
-          minLength={8}
+          minLength={MIN_NEW_PASSWORD_LENGTH}
           autoComplete="new-password"
         />
         <button

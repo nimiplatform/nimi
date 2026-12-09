@@ -1,6 +1,6 @@
 import type { WebAccountAuthWindow } from '../types/auth-types.js';
 import { readEnv } from './oauth-helpers.js';
-import { AUTH_COPY } from './auth-copy.js';
+import { authMessage } from './auth-copy.js';
 
 export function getGoogleClientId(): string {
   return (
@@ -13,7 +13,7 @@ export function getGoogleClientId(): string {
 export function loadGoogleScript(): Promise<void> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined') {
-      reject(new Error(AUTH_COPY.googleInitFailed));
+      reject(new Error(authMessage('googleInitFailed')));
       return;
     }
 
@@ -31,7 +31,7 @@ export function loadGoogleScript(): Promise<void> {
       }
       existingScript.addEventListener('load', () => resolve());
       existingScript.addEventListener('error', () =>
-        reject(new Error(AUTH_COPY.googleScriptLoadFailed)));
+        reject(new Error(authMessage('googleScriptLoadFailed'))));
       return;
     }
 
@@ -44,7 +44,7 @@ export function loadGoogleScript(): Promise<void> {
       script.setAttribute('data-loaded', 'true');
       resolve();
     };
-    script.onerror = () => reject(new Error(AUTH_COPY.googleScriptLoadFailed));
+    script.onerror = () => reject(new Error(authMessage('googleScriptLoadFailed')));
     document.head.appendChild(script);
   });
 }
@@ -52,13 +52,13 @@ export function loadGoogleScript(): Promise<void> {
 export async function requestGoogleIdToken(clientId: string): Promise<string> {
   const normalizedClientId = String(clientId || '').trim();
   if (!normalizedClientId) {
-    throw new Error(AUTH_COPY.googleClientIdMissing);
+    throw new Error(authMessage('googleClientIdMissing'));
   }
   await loadGoogleScript();
   const win = window as WebAccountAuthWindow;
   const googleIdentity = win.google?.accounts?.id;
   if (!googleIdentity?.initialize || !googleIdentity.prompt) {
-    throw new Error(AUTH_COPY.googleOAuthInitFailed);
+    throw new Error(authMessage('googleOAuthInitFailed'));
   }
 
   return new Promise((resolve, reject) => {
@@ -73,7 +73,7 @@ export async function requestGoogleIdToken(clientId: string): Promise<string> {
       callback: (response) => {
         const idToken = String(response?.credential || '').trim();
         if (!idToken) {
-          fail(AUTH_COPY.googleIdTokenMissing);
+          fail(authMessage('googleIdTokenMissing'));
           return;
         }
         if (settled) return;
@@ -86,7 +86,7 @@ export async function requestGoogleIdToken(clientId: string): Promise<string> {
         notification.isNotDisplayed?.()
         || notification.isSkippedMoment?.()
       ) {
-        fail(AUTH_COPY.googleInitFailed);
+        fail(authMessage('googleInitFailed'));
       }
     });
   });

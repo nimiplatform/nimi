@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
+  getI18n: () => undefined,
   useTranslation: () => ({
     t: (key: string, options?: string | { defaultValue?: string }) => (
       typeof options === 'string' ? options : options?.defaultValue ?? key
@@ -27,6 +28,47 @@ function authAdapter() {
 }
 
 describe('WebAccountAuthPage entry action semantics', () => {
+  it('rejects an eleven-character new password in English and submits twelve characters', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const adapter = authAdapter();
+    adapter.checkEmail.mockResolvedValue({ entryRoute: 'login_with_otp' });
+    adapter.requestEmailOtp.mockResolvedValue({ success: true });
+    adapter.verifyEmailOtp.mockResolvedValue({ loginState: 'needs_onboarding' });
+    adapter.completeBrowserSessionLogin.mockResolvedValue({
+      id: 'user', handle: 'tester', displayName: 'Tester', createdAt: '2026-12-01T00:00:00Z', role: 'USER',
+    });
+    const enter = (input: HTMLInputElement, value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submit = () => act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    try {
+      act(() => root.render(<WebAccountAuthPage initialStage="email" adapter={adapter}
+        session={{ mode: 'embedded' }} branding={{ networkLabel: 'Nimi', logo: '/logo.png' }}
+        appearance={{ theme: 'default' }} background={null} />));
+      enter(container.querySelector('input[type=email]')!, 'tester@example.test');
+      await submit();
+      enter(container.querySelector('input[autocomplete=one-time-code]')!, '123456');
+      await submit();
+      const fields = [...container.querySelectorAll<HTMLInputElement>('input[autocomplete=new-password]')];
+      expect(fields.map((input) => input.minLength)).toEqual([12, 12]);
+      for (const field of fields) enter(field, 'a'.repeat(11));
+      await submit();
+      expect(adapter.updatePassword).not.toHaveBeenCalled();
+      expect(container.querySelector('[role=alert]')?.textContent).toMatch(/12/);
+      expect(container.textContent).not.toMatch(/\p{Script=Han}/u);
+      for (const field of fields) enter(field, 'a'.repeat(12));
+      await submit();
+      expect(adapter.updatePassword).toHaveBeenCalledExactlyOnceWith('a'.repeat(12));
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('allows entering email immediately when the owner starts at the email form', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -317,7 +359,8 @@ describe('WebAccountAuthPage entry action semantics', () => {
       const otpConfirmCard = cancelButton?.closest('div.mt-3');
       expect(otpConfirmCard).not.toBeNull();
       expect(otpConfirmCard?.classList.contains('absolute')).toBe(false);
-      expect(container.textContent).toContain('邮箱或密码错误，请检查后重试。');
+      expect(container.querySelector('[role="alert"]')?.textContent ?? container.textContent).toMatch(/email or password/i);
+      expect(container.textContent).not.toMatch(/\p{Script=Han}/u);
     } finally {
       act(() => root.unmount());
       container.remove();

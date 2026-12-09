@@ -401,7 +401,6 @@ export function AccountRuntime({
   const manager = useAccountManager();
   const intentId = new URLSearchParams(location.search).get('intent');
   const [platform, setPlatform] = useState<DetectedPlatform>(null);
-  const [confirmedSnapshot, setConfirmedSnapshot] = useState<Snapshot | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [intentLoading, setIntentLoading] = useState(Boolean(intentId));
@@ -410,6 +409,11 @@ export function AccountRuntime({
   const [completed, setCompleted] = useState(false);
   const [liveSummary, setLiveSummary] = useState<RuntimeLiveSummary>(IDLE_LIVE_SUMMARY);
   const generation = useRef(0);
+  const activeIntent = useRef(intentId);
+  useEffect(() => {
+    activeIntent.current = intentId;
+    return () => { activeIntent.current = null; };
+  }, [intentId]);
 
   useEffect(() => {
     setPlatform(detectVisitorPlatform());
@@ -458,14 +462,12 @@ export function AccountRuntime({
     setIntent(null);
     try {
       const api = createWebBrowserRealm().generated;
-      const [next, pending] = await Promise.all([
-        forcePrimaryRefresh || !manager.primarySnapshot
-          ? manager.refreshPrimary()
-          : Promise.resolve(manager.primarySnapshot),
+      const [pending] = await Promise.all([
         api.getMyPrimaryRuntimeIntent({ path: { intentId } }),
+        forcePrimaryRefresh ? manager.refreshPrimary() : undefined,
       ]);
       if (current !== generation.current) return;
-      if ((next && next.accountId !== accountId) || pending.expectedAccountId !== accountId) {
+      if (pending.expectedAccountId !== accountId) {
         setError(c('runtimeWrongAccount'));
         return;
       }
@@ -475,11 +477,14 @@ export function AccountRuntime({
     } finally {
       if (current === generation.current) setIntentLoading(false);
     }
-  }, [accountId, c, intentId, manager.primarySnapshot, manager.refreshPrimary, report]);
+  }, [accountId, c, intentId, manager.refreshPrimary, report]);
 
   useEffect(() => {
     if (intentId) {
-      void loadIntent(false);
+      const entry = generation.current;
+      queueMicrotask(() => {
+        if (entry === generation.current) void loadIntent(false);
+      });
     } else {
       setIntent(null);
       setIntentLoading(false);
@@ -489,7 +494,7 @@ export function AccountRuntime({
     };
   }, [intentId, loadIntent]);
 
-  const snapshot = manager.primarySnapshot ?? confirmedSnapshot;
+  const snapshot = manager.primarySnapshot;
   const loading = intentLoading || (manager.primaryStatus === 'loading' && !snapshot);
   const displayError = error ?? (manager.primaryStatus === 'error' ? (manager.primaryError || c('runtimeFailed')) : null);
 
@@ -500,7 +505,7 @@ export function AccountRuntime({
 
   async function confirm() {
     if (!intent || working) return;
-    const current = generation.current;
+    const submittedIntentId = intent.intentId;
     setWorking(true);
     setError(null);
     setVerifyAgain(false);
@@ -509,20 +514,21 @@ export function AccountRuntime({
         path: {},
         body: { intentId: intent.intentId, expectedAccountId: accountId },
       });
-      if (current !== generation.current) return;
+      if (activeIntent.current !== submittedIntentId) return;
       if (result.accountId !== accountId) {
         setError(c('runtimeWrongAccount'));
         return;
       }
-      setConfirmedSnapshot(result);
+      generation.current += 1;
+      manager.applyPrimarySnapshot(result);
+      setIntentLoading(false);
       setIntent(null);
       setCompleted(true);
-      void manager.refreshPrimary({ silent: true }).catch(() => undefined);
       navigate('/account/runtime', { replace: true });
     } catch (reason) {
-      if (current === generation.current) report(reason);
+      if (activeIntent.current === submittedIntentId) report(reason);
     } finally {
-      if (current === generation.current) setWorking(false);
+      setWorking(false);
     }
   }
 
@@ -549,7 +555,7 @@ export function AccountRuntime({
       platform={platform}
       userHandle={userHandle}
       snapshot={snapshot}
-      intent={intent}
+      intent={manager.primaryStatus === 'ready' ? intent : null}
       loading={loading}
       working={working}
       error={displayError}

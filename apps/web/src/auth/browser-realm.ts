@@ -45,8 +45,10 @@ function browserSessionRenewal(origin: string, realm: Realm) {
       removeItem: (key) => window.localStorage.removeItem(key),
     },
     key: `nimi:browser-session-renewal:${origin}`,
-    renew: async () => {
-      await realm.generated.refreshBrowserSession({ path: {}, headers: BROWSER_SESSION_RESPONSE.metadata });
+    renew: async (attemptId, signal) => {
+      await realm.generated.refreshBrowserSession({
+        path: {}, headers: { ...BROWSER_SESSION_RESPONSE.metadata, 'idempotency-key': attemptId },
+      }, { signal });
     },
   });
 }

@@ -1,3 +1,4 @@
+import { authMessage } from './auth-copy.js';
 import { readBundledEnv } from '@nimiplatform/kit/core/shell-mode';
 
 export const readEnv = readBundledEnv;
@@ -16,7 +17,6 @@ const DESKTOP_CALLBACK_PORT_MIN = 1024;
 // range (49152-65535); selecting there can produce a URL whose listener was
 // rejected before the browser follows the Realm redirect.
 const DESKTOP_CALLBACK_PORT_MAX = 49151;
-const GENERIC_AUTH_ERROR_MESSAGE = 'Authentication failed. Please try again.';
 
 function envFlagEnabled(value: string | undefined): boolean {
   const normalized = String(value || '').trim().toLowerCase();
@@ -250,38 +250,48 @@ export function toErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+export function toAuthUiErrorMessage(error: unknown, fallback: string): string {
+  return matchedAuthError(readRawAuthErrorMessage(error)) ?? fallback;
+}
+
 export function localizeAuthError(message: string): string {
+  return matchedAuthError(message) ?? authMessage('authFailed');
+}
+
+function matchedAuthError(message: string): string | undefined {
   const lowered = message.toLowerCase();
 
-  if (lowered.includes('invalid credentials') || lowered.includes('unauthorized')) {
-    return 'Invalid email or password. Please check and try again.';
+  if (lowered.includes('invalid email or password') || lowered.includes('invalid credentials') || lowered.includes('unauthorized')) {
+    return authMessage('invalidCredentials');
   }
   if (lowered.includes('blocked') || lowered.includes('disabled') || lowered.includes('banned')) {
-    return 'Account has been disabled. Please contact support.';
+    return authMessage('disabled');
   }
-  if (lowered.includes('invalid code') || lowered.includes('wrong code') || lowered.includes('code expired')) {
-    return 'Invalid or expired code. Please request a new one.';
+  if (lowered.includes('invalid or expired code') || lowered.includes('invalid code') || lowered.includes('wrong code') || lowered.includes('code expired')) {
+    return authMessage('invalidCode');
   }
-  if (lowered.includes('not found') || lowered.includes('does not exist') || lowered.includes('no user')) {
-    return 'This email is not registered. Please sign up first.';
+  if (lowered.includes('this email is not registered') || lowered.includes('not found') || lowered.includes('does not exist') || lowered.includes('no user')) {
+    return authMessage('unknownEmail');
   }
   if (lowered.includes('invalid email') || lowered.includes('email format')) {
-    return 'Invalid email format.';
+    return authMessage('invalidEmail');
   }
-  if (lowered.includes('api not initialized')) {
-    return 'App is still starting. Please wait a moment and try again.';
+  if (lowered.includes('api not initialized') || lowered.includes('app is still starting')) {
+    return authMessage('starting');
   }
-  if (lowered.includes('password too weak') || lowered.includes('password strength')) {
-    return 'Password is too weak. Please use a stronger password.';
+  if (lowered.includes('password is too weak') || lowered.includes('password too weak') || lowered.includes('password strength')) {
+    return authMessage('weakPassword');
   }
   if (lowered.includes('rate limit') || lowered.includes('too many requests') || lowered.includes('too many authentication requests')) {
-    return 'Too many requests. Please try again later.';
+    return authMessage('rateLimited');
   }
-  if (lowered.includes('internal server error') || lowered.includes('500')) {
-    return 'Server error. Please try again later.';
+  if (lowered.includes('server error') || lowered.includes('500')) {
+    return authMessage('serverError');
   }
 
-  return GENERIC_AUTH_ERROR_MESSAGE;
+  if (lowered.includes('failed to load google identity services script')) return authMessage('googleScriptLoadFailed');
+  if (lowered.includes('window is undefined')) return authMessage('googleInitFailed');
+  return undefined;
 }
 
 export function toDesktopBrowserAuthErrorMessage(error: unknown): string {
@@ -295,29 +305,11 @@ export function toDesktopBrowserAuthErrorMessage(error: unknown): string {
     || rawMessage.includes('sdk_platform_client_not_ready')
     || rawMessage.includes('configure_desktop_nimi_client_session')
   ) {
-    return '本机账号服务暂时不可用，请确认 Nimi 服务已启动后重试。';
+    return authMessage('runtimeUnavailable');
   }
 
-  const message = toErrorMessage(error, '网页登录未完成，请重试。').trim();
-  const lowered = message.toLowerCase();
-
-  if (!message) {
-    return '网页登录未完成，请重试。';
-  }
-  if (message.includes('等待 OAuth 回调超时') || lowered.includes('timeout')) {
-    return '等待浏览器返回超时。请在浏览器完成登录后再重试。';
-  }
-  if (message.includes('state')) {
-    return '这次登录校验已失效，请重新发起登录。';
-  }
-  if (message.includes('缺少 access token')) {
-    return '浏览器未返回有效的登录凭据，请重试。';
-  }
-  if (message.includes('无法打开系统浏览器')) {
-    return '无法打开系统默认浏览器，请检查浏览器设置后重试。';
-  }
-
-  return message;
+  if (rawMessage.includes('timeout') || rawMessage.includes('timed out')) return authMessage('browserTimeout');
+  return toErrorMessage(error, authMessage('browserFailed'));
 }
 
 export function getUserDisplayLabel(user: Record<string, unknown> | null, fallback: string): string {

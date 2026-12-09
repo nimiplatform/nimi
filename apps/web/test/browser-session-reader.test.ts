@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createNimiError } from '@nimiplatform/sdk/types';
-import { BrowserSessionRenewalBlockedError, createBrowserSessionReader, createBrowserSessionRenewal } from '../src/auth/browser-session-reader.js';
+import { createBrowserSessionReader, createBrowserSessionRenewal } from '../src/auth/browser-session-reader.js';
 import { loadWebCurrentAccount } from '../src/auth/web-account-adapter.js';
 
 const error = (reasonCode: string) =>
@@ -17,107 +17,110 @@ function renewalStorage() {
   };
 }
 
-test('uncertain rotation cannot be replayed by another reader or a reloaded page', async () => {
-  for (const failure of [new TypeError('fetch failed'), new DOMException('Aborted', 'AbortError'),
-    createNimiError({ reasonCode: 'AUTH_TOKEN_VERIFICATION_UNAVAILABLE', source: 'realm', message: 'unavailable', details: { status: 503 } })]) {
+for (const lost of ['request', 'response'] as const) {
+  test(`a lost refresh ${lost} reuses the attempt after reload until the cookie is recovered`, async () => {
     const storage = renewalStorage();
-    let calls = 0;
-    const input = { storage, key: 'origin', renew: async () => { calls++; throw failure; } };
-    await assert.rejects(createBrowserSessionRenewal(input).renew(), BrowserSessionRenewalBlockedError);
-    await assert.rejects(createBrowserSessionRenewal(input).renew(), BrowserSessionRenewalBlockedError);
-    assert.equal(calls, 1);
-  }
-});
-
-test('only confirmed rate limiting permits a later renewal; successful login releases the uncertain marker', async () => {
-  const storage = renewalStorage();
-  const limited = createNimiError({ reasonCode: 'AUTH_RATE_LIMITED', source: 'realm', message: 'limited', details: { status: 429 } });
-  let attempts = 0;
-  const renewal = createBrowserSessionRenewal({ storage, key: 'origin', renew: async () => {
-    if (++attempts === 1) throw limited;
-  } });
-  await assert.rejects(renewal.renew(), (value) => value === limited);
-  await renewal.renew();
-  assert.equal(attempts, 2);
-  storage.setItem('origin', 'pending');
-  await assert.rejects(renewal.renew(), BrowserSessionRenewalBlockedError);
-  await renewal.confirmLogin(async () => 'signed-in-account');
-  await renewal.renew();
-  assert.equal(attempts, 3);
-});
-
-test('unavailable marker storage fails before dispatch; access reads never remove an uncertain marker', async () => {
-  const storage = renewalStorage();
-  storage.setItem('origin', 'pending');
-  const renewal = createBrowserSessionRenewal({ storage, key: 'origin', renew: async () => assert.fail('must not rotate') });
-  const read = createBrowserSessionReader({ read: async () => ({ account: 'still-valid-access' }), renew: renewal.renew, exclusive: direct });
-  assert.equal(await read(), 'still-valid-access');
-  await assert.rejects(renewal.renew(), BrowserSessionRenewalBlockedError);
-  const blocked = createBrowserSessionRenewal({
-    storage: { ...storage, setItem: () => { throw new Error('Storage blocked'); } },
-    key: 'another-origin', renew: async () => assert.fail('must not dispatch without marker'),
+    const ids: string[] = [];
+    let rotatedFor: string | undefined;
+    const input = { storage, key: 'origin', renew: async (id: string) => {
+      ids.push(id);
+      if (ids.length === 1 && lost === 'request') throw new TypeError('offline');
+      if (rotatedFor) assert.equal(id, rotatedFor);
+      rotatedFor = id;
+      if (ids.length === 1) throw new TypeError('response lost');
+    } };
+    await createBrowserSessionRenewal(input).confirmLogin(async () => 'signed in');
+    await assert.rejects(createBrowserSessionRenewal(input).renew(), TypeError);
+    await createBrowserSessionRenewal(input).renew();
+    assert.equal(ids.length, 2);
+    assert.equal(ids[0], ids[1]);
+    assert.ok(!storage.getItem('origin')?.includes(ids[0]!));
+    rotatedFor = undefined;
+    await createBrowserSessionRenewal(input).renew();
+    assert.notEqual(ids[2], ids[0]);
   });
-  await assert.rejects(blocked.renew(), BrowserSessionRenewalBlockedError);
+}
+
+test('expiry clears the attempt and reload cannot submit an uncertain cookie until fresh login', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
+  const storage = renewalStorage();
+  const ids: string[] = [];
+  const input = { storage, key: 'origin', renew: async (id: string) => {
+    ids.push(id);
+    throw new TypeError('offline');
+  } };
+  const renewal = createBrowserSessionRenewal(input);
+  await renewal.confirmLogin(async () => 'signed in');
+  await assert.rejects(renewal.renew(), TypeError);
+  t.mock.timers.tick(59_999);
+  await assert.rejects(renewal.renew(), TypeError);
+  assert.equal(ids[0], ids[1]);
+  t.mock.timers.tick(1);
+  const signedOut = () => loadWebCurrentAccount(createBrowserSessionReader({
+    read: async () => ({ error: error('AUTH_REQUIRED') }),
+    renew: createBrowserSessionRenewal(input).renew, exclusive: direct,
+  }));
+  assert.equal(await signedOut(), null);
+  assert.equal(storage.getItem('origin'), null);
+  assert.equal(await signedOut(), null);
+  assert.equal(ids.length, 2);
+  await renewal.confirmLogin(async () => 'new credentials');
+  await assert.rejects(renewal.renew(), TypeError);
+  assert.notEqual(ids[2], ids[0]);
 });
 
-test('a confirmed rejection retains its reason across readers without another refresh', async () => {
+test('definitive rejection clears the attempt, preserves its reason and stops further rotation', async () => {
   const storage = renewalStorage();
-  const failure = error('AUTH_REFRESH_TOKEN_REPLAY_DETECTED');
+  const failure = error('AUTH_ACCOUNT_RESTRICTED');
   let calls = 0;
   const input = { storage, key: 'origin', renew: async () => { calls++; throw failure; } };
-  await assert.rejects(createBrowserSessionRenewal(input).renew(), value => value === failure);
-  await assert.rejects(createBrowserSessionRenewal(input).renew(), { reasonCode: 'AUTH_REFRESH_TOKEN_REPLAY_DETECTED' });
+  const renewal = createBrowserSessionRenewal(input);
+  await renewal.confirmLogin(async () => 'signed in');
+  await assert.rejects(renewal.renew(), value => value === failure);
+  assert.equal(storage.getItem('origin'), null);
+  await assert.rejects(createBrowserSessionRenewal(input).renew(), { reasonCode: 'AUTH_REQUIRED' });
   assert.equal(calls, 1);
 });
 
-test('expired or revoked renewal shows signed-out state without retrying after reload', async () => {
-  for (const reason of ['AUTH_TOKEN_EXPIRED', 'AUTH_SESSION_REVOKED']) {
-    const storage = renewalStorage();
-    let rotations = 0;
-    const input = { storage, key: 'origin', renew: async () => { rotations++; throw error(reason); } };
-    const readPage = () => loadWebCurrentAccount(createBrowserSessionReader({
-      read: async () => ({ error: error('AUTH_REQUIRED') }),
-      renew: createBrowserSessionRenewal(input).renew,
-      exclusive: direct,
-    }));
-    assert.equal(await readPage(), null);
-    assert.equal(storage.getItem('origin'), reason);
-    assert.equal(await readPage(), null);
-    assert.equal(rotations, 1);
-  }
-});
-
-test('account restriction remains visible without retrying renewal after reload', async () => {
+test('an in-flight retry uses only the remaining recovery time and releases single-flight on expiry', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
+  const deadline = new AbortController();
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal);
   const storage = renewalStorage();
-  const restriction = error('AUTH_ACCOUNT_RESTRICTED');
-  let rotations = 0;
-  const input = { storage, key: 'origin', renew: async () => { rotations++; throw restriction; } };
-  const readPage = () => loadWebCurrentAccount(createBrowserSessionReader({
-    read: async () => ({ error: error('AUTH_REQUIRED') }),
-    renew: createBrowserSessionRenewal(input).renew,
-    exclusive: direct,
-  }));
-  await assert.rejects(readPage(), value => value === restriction);
-  await assert.rejects(readPage(), { reasonCode: 'AUTH_ACCOUNT_RESTRICTED' });
-  assert.equal(rotations, 1);
-});
-
-test('a confirmed fresh login does not depend on marker storage; a failed account read never clears it', async () => {
-  const storage = renewalStorage();
-  storage.setItem('origin', 'pending');
-  const renewal = createBrowserSessionRenewal({ storage, key: 'origin', renew: async () => assert.fail('Do not renew during login confirmation') });
-  await assert.rejects(renewal.confirmLogin(async () => { throw new Error('Account read failed'); }), /Account read failed/);
-  assert.equal(storage.getItem('origin'), 'pending');
-  const deniedStorage = createBrowserSessionRenewal({
-    storage: {
-      getItem: () => { throw new DOMException('Storage denied', 'SecurityError'); },
-      setItem: () => { throw new DOMException('Storage denied', 'SecurityError'); },
-      removeItem: () => { throw new DOMException('Storage denied', 'SecurityError'); },
+  let calls = 0;
+  let entered!: () => void;
+  const waiting = new Promise<void>((resolve) => { entered = resolve; });
+  const renewal = createBrowserSessionRenewal({
+    storage, key: 'origin', renew: async (_id, signal) => {
+      if (++calls === 1) throw new TypeError('reply lost');
+      entered();
+      await new Promise<void>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     },
-    key: 'origin', renew: async () => assert.fail('Unsafe automatic renewal'),
   });
-  await assert.rejects(deniedStorage.renew(), BrowserSessionRenewalBlockedError);
-  assert.deepEqual(await deniedStorage.confirmLogin(async () => ({ id: 'new-session-account' })), { id: 'new-session-account' });
+  const read = createBrowserSessionReader({
+    read: async () => ({ error: error('AUTH_REQUIRED') }), renew: renewal.renew, exclusive: direct,
+  });
+  await renewal.confirmLogin(async () => undefined);
+  await assert.rejects(read(), TypeError);
+  t.mock.timers.tick(59_990);
+  const pending = read();
+  await waiting;
+  assert.deepEqual(timeout.mock.calls[1]?.arguments, [10]);
+  deadline.abort();
+  await assert.rejects(pending, { reasonCode: 'AUTH_REQUIRED' });
+  await assert.rejects(read(), { reasonCode: 'AUTH_REQUIRED' });
+  assert.equal(calls, 2);
+  assert.equal(storage.getItem('origin'), null);
+});
+
+test('confirmed login remains available without storage and renewal fails before sending the cookie', async () => {
+  const denied = () => { throw new DOMException('Storage denied', 'SecurityError'); };
+  const renewal = createBrowserSessionRenewal({
+    storage: { getItem: denied, setItem: denied, removeItem: denied },
+    key: 'origin', renew: async () => assert.fail('No recoverable attempt was stored'),
+  });
+  await assert.rejects(renewal.renew(), { reasonCode: 'AUTH_REQUIRED' });
+  assert.equal(await renewal.confirmLogin(async () => 'new account'), 'new account');
 });
 
 test('missing access cookie renews once and then confirms the actual account', async () => {
