@@ -157,9 +157,7 @@
         "unknown": "未知"
       },
       "source": {
-        "runtime": "已连接 Runtime",
-        "fixture": "测试资源",
-        "unknown": "未知"
+        "runtime": "已连接 Runtime"
       },
       "not_loaded": "未加载"
     },
@@ -196,7 +194,6 @@
       "loading": "伙伴形象正在加载",
       "recovering": "伙伴形象正在恢复",
       "ready": "伙伴形象已就绪",
-      "not_verified": "测试预览——尚未验证为实时伙伴形象",
       "speaking": "伙伴形象正在说话",
       "voice_failed": "语音播放失败",
       "lipsync_silent": "语音正在播放，口型未同步",

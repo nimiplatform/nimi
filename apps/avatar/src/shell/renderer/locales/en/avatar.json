@@ -157,9 +157,7 @@
         "unknown": "Unknown"
       },
       "source": {
-        "runtime": "Connected to Runtime",
-        "fixture": "Test asset",
-        "unknown": "Unknown"
+        "runtime": "Connected to Runtime"
       },
       "not_loaded": "Not loaded"
     },
@@ -196,7 +194,6 @@
       "loading": "Avatar loading",
       "recovering": "Avatar recovering",
       "ready": "Avatar ready",
-      "not_verified": "Fixture preview — not verified as a live Runtime avatar",
       "speaking": "Avatar speaking",
       "voice_failed": "Voice playback failed",
       "lipsync_silent": "Audio playing without lip sync",

@@ -88,7 +88,7 @@ Kit provides shared UI surfaces for core Nimi capabilities:
 | Module Subpath | Feature Highlights |
 | :--- | :--- |
 | `@nimiplatform/kit/features/chat` | Conversational timeline, message bubbles, streaming tokens, and prompt composer |
-| `@nimiplatform/kit/features/avatar` | Live2D and 3D VRM interactive avatar stage with gaze tracking |
+| `@nimiplatform/kit/features/avatar` | Shared avatar stage, presentation snapshots, voice cues and host handoff |
 | `@nimiplatform/kit/features/model-config` | Multi-model routing preferences and capability binding panels |
 | `@nimiplatform/kit/features/model-picker` | Candidate discovery and selection UI; the owning feature supplies candidates and commits the choice |
 | `@nimiplatform/kit/features/agent-center` | Shared Agent settings and inspection views |

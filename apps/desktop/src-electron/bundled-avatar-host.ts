@@ -567,6 +567,21 @@ export async function createDesktopElectronBundledAvatarHost(
     window.webContents.on('render-process-gone', () => {
       if (!window.isDestroyed()) window.destroy();
     });
+    const suspendHiddenPresentation = () => {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+      window.webContents.setAudioMuted(true);
+      window.webContents.send(`${AVATAR_EVENT_CHANNEL_PREFIX}${AVATAR_HOST_SUSPEND_EVENT}`, {});
+    };
+    const restoreVisibleAudio = () => {
+      if (windows.get(avatarInstanceId) === windowRecord && !window.isDestroyed()
+        && !window.webContents.isDestroyed() && window.isVisible() && !window.isMinimized()) {
+        window.webContents.setAudioMuted(false);
+      }
+    };
+    window.on('hide', suspendHiddenPresentation);
+    window.on('minimize', suspendHiddenPresentation);
+    window.on('show', restoreVisibleAudio);
+    window.on('restore', restoreVisibleAudio);
     window.on('close', releaseWindow);
     window.on('closed', () => {
       releaseWindow();

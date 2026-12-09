@@ -254,10 +254,13 @@ export async function createVrmBackendBranch(
     console.warn('[avatar:vrm] wLipSync profile is unavailable; lipsync will remain silent');
   }
 
-  const audioConsumer = createVrmAudioConsumer({ profile });
-  const emoteState = createVrmEmoteState({ emoteTable });
+  const frameRequests = new EventTarget();
+  const requestFrame = () => frameRequests.dispatchEvent(new Event('change'));
+  const audioConsumer = createVrmAudioConsumer({ profile, requestFrame });
+  const emoteState = createVrmEmoteState({ emoteTable, requestFrame });
   const generatedMotionRuntime = createVrmGeneratedMotionRuntime(
     createDeterministicVrmGeneratedMotionProvider(),
+    requestFrame,
   );
   const lipsyncDriver = createVrmLipsyncDriver();
 
@@ -275,10 +278,10 @@ export async function createVrmBackendBranch(
   const renderTarget: VrmRenderTarget =
     options.renderTargetOverride ?? createVrmRenderTarget();
   let latestCapabilityProfile: VrmCapabilityProfile | null = null;
-  let hitRegionPublished = false;
 
   let surfaceShutdown: () => void = () => {};
   const handle = createVrmCarrierSurface({
+    frameRequests,
     manifest,
     audioConsumer,
     emoteState,
@@ -291,9 +294,6 @@ export async function createVrmBackendBranch(
     renderTarget,
     onCapabilityProfile: (nextProfile) => {
       latestCapabilityProfile = nextProfile;
-    },
-    onHitRegionPublished: () => {
-      hitRegionPublished = true;
     },
   });
   const surface: BackendSurface = { Component: handle.Component };
@@ -317,12 +317,6 @@ export async function createVrmBackendBranch(
       unsupported_generated_motion_routes:
         latestCapabilityProfile?.generatedMotion.unsupportedRoutes.map((route) => route.routeId) ?? [],
       expression_manager_present: latestCapabilityProfile?.expressionManagerPresent ?? false,
-    }),
-    debugFacts: () => ({
-      kind: 'vrm',
-      capabilityProfile: latestCapabilityProfile,
-      lipsyncProfilePresent: profile !== null,
-      hitRegionPublished,
     }),
     shutdown() {
       // Order: stop frame-driven sources first, then drain projection,

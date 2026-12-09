@@ -27,6 +27,7 @@ type AnimationMixerInstance = {
 
 type AnimationActionLike = {
   play(): unknown;
+  isRunning(): boolean;
   stop(): unknown;
   reset(): unknown;
   crossFadeTo(next: AnimationActionLike, duration: number, warp: boolean): unknown;
@@ -54,6 +55,7 @@ export function createMissingVrmGeneratedMotionProvider(): VrmGeneratedMotionPro
 // @nimi-authority: rule.nimi.avatar.embodiment.r058
 export function createVrmGeneratedMotionRuntime(
   provider: VrmGeneratedMotionProvider<VRM>,
+  requestFrame?: () => void,
 ): VrmGeneratedMotionRuntime<VRM> {
   let vrmRef: VRM | null = null;
   let mixer: AnimationMixerInstance | null = null;
@@ -120,10 +122,12 @@ export function createVrmGeneratedMotionRuntime(
     activeRouteId = input.routeId;
     activeLoop = loop;
     activeInput = Object.freeze({ ...input });
+    requestFrame?.();
     return { played: true, evidence: generated.evidence };
   }
 
   function stopAll(): void {
+    if (activeAction) requestFrame?.();
     if (mixer) mixer.stopAllAction();
     activeAction = null;
     activeRouteId = null;
@@ -132,12 +136,18 @@ export function createVrmGeneratedMotionRuntime(
     fadeRemainingSec = 0;
   }
 
-  function tick(deltaSec: number): void {
-    if (!mixer) return;
+  function tick(deltaSec: number): boolean {
+    if (!mixer || !activeAction) return false;
     mixer.update(deltaSec);
     if (fadeRemainingSec > 0) {
       fadeRemainingSec = Math.max(0, fadeRemainingSec - deltaSec);
     }
+    if (activeAction.isRunning() || fadeRemainingSec > 0) return true;
+    activeAction = null;
+    activeRouteId = null;
+    activeInput = null;
+    activeLoop = false;
+    return false;
   }
 
   function snapshot(): GeneratedMotionRuntimeSnapshot {

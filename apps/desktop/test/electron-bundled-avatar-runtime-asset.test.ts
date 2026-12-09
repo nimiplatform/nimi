@@ -71,6 +71,7 @@ const electronMockUrl = `data:text/javascript,${encodeURIComponent(`
     async loadURL() { this.didFinishLoad?.(); }
     isDestroyed() { return this.destroyed; }
     isVisible() { return this.visible; }
+    isMinimized() { return Boolean(this.minimized); }
     isFocused() { return this.focused; }
     show() { this.visible = true; browserWindowOps.push(['show']); }
     hide() { this.visible = false; browserWindowOps.push(['hide']); }
@@ -1429,6 +1430,31 @@ function observeHostClosing(window: import('electron').BrowserWindow, onClosing?
   };
   return messages;
 }
+
+test('native hiding and minimizing quiet the bound Avatar without invalidating its renderer', async t => {
+  const host = await createBundledAvatarHostForLifecycleTest();
+  const window = await launchBundledAvatarHostForLifecycleTest(host, 'instance-hide-visibility');
+  const audio: boolean[] = [];
+  const events: string[] = [];
+  let invalidations = 0;
+  t.mock.method(window.webContents, 'setAudioMuted', (muted: boolean) => { audio.push(muted); });
+  t.mock.method(window.webContents, 'send', (channel: string) => { events.push(channel); });
+  host.runtimeBridgeHost.subscribeSenderInvalidation(() => { invalidations += 1; });
+  try {
+    window.hide();
+    window.emit('hide');
+    window.show();
+    window.emit('show');
+    window.emit('minimize');
+    window.emit('restore');
+    assert.deepEqual(audio, [true, false, true, false]);
+    assert.deepEqual(events, Array(2).fill('nimi:runtime:event:avatar://host-suspend'));
+    assert.equal(invalidations, 0);
+    assert.equal(window.isDestroyed(), false);
+  } finally {
+    await host.shutdown();
+  }
+});
 
 test('Stop Companion destroys its window when sender invalidation rejects', async () => {
   const host = await createBundledAvatarHostForLifecycleTest();

@@ -22,12 +22,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Profile } from 'wlipsync';
 
-import listeningScenario from '../mock/scenarios/vrm-listening.mock.json';
-import contextLostScenario from '../mock/scenarios/vrm-context-lost.mock.json';
-import thinkingScenario from '../mock/scenarios/vrm-thinking.mock.json';
-import speakingWithAudioScenario from '../mock/scenarios/vrm-speaking-with-audio.mock.json';
-import speakingSilentAudioScenario from '../mock/scenarios/vrm-speaking-silent-audio.mock.json';
-import emoteCycleScenario from '../mock/scenarios/vrm-emote-cycle.mock.json';
+import listeningScenario from '../../../../test/fixtures/vrm/vrm-listening.mock.json';
+import contextLostScenario from '../../../../test/fixtures/vrm/vrm-context-lost.mock.json';
+import thinkingScenario from '../../../../test/fixtures/vrm/vrm-thinking.mock.json';
+import speakingWithAudioScenario from '../../../../test/fixtures/vrm/vrm-speaking-with-audio.mock.json';
+import speakingSilentAudioScenario from '../../../../test/fixtures/vrm/vrm-speaking-silent-audio.mock.json';
+import emoteCycleScenario from '../../../../test/fixtures/vrm/vrm-emote-cycle.mock.json';
 
 import {
   AudioPipelineController,

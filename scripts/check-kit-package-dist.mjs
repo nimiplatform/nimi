@@ -131,6 +131,18 @@ try {
   }
 } finally { noReact.deregister(); }
 
+// Chat and Agent Center can display an Avatar stage without a model engine.
+const noAvatarEngine = registerHooks({ resolve(specifier, context, next) {
+  if (/^(?:three|wlipsync)(?:\/|$)/u.test(specifier)) throw new Error(`unexpected ${specifier} from ${context.parentURL}`);
+  return next(specifier, context);
+} });
+try {
+  const avatar = pkg.exports['./features/avatar'].import;
+  await import(pathToFileURL(path.join(kitRoot, avatar)).href);
+} catch (error) {
+  fail(`Avatar stage cannot be imported without an optional model engine: ${error.message}`);
+} finally { noAvatarEngine.deregister(); }
+
 if (violations.length > 0) {
   process.stderr.write('Kit dist package violations found:\n');
   for (const violation of violations) {

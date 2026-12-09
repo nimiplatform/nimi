@@ -31,10 +31,11 @@ vi.mock('./avatar-local-app-client.js', () => ({
     agentConfigure: { presentation: { snapshot: mocks.presentationSnapshot } },
   }),
 }));
-vi.mock('../driver/factory.js', () => ({
-  resolveDriverKind: () => 'sdk',
-  createDriver: mocks.createDriver,
+vi.mock('../carrier/avatar-carrier.js', async (original) => ({
+  ...await original<typeof import('../carrier/avatar-carrier.js')>(),
+  startAvatarRuntimeCarrier: async () => ({ shutdown: vi.fn() }),
 }));
+vi.mock('../sdk/SdkDriver.js', () => ({ SdkDriver: mocks.createDriver }));
 vi.mock('../carrier/model-resolver.js', () => ({
   resolveRuntimePresentationAvatarAsset: mocks.resolveAsset,
   releaseRuntimePresentationMaterializationLease: vi.fn(),
@@ -77,6 +78,35 @@ describe('bootstrap terminal launch abandonment', () => {
     await handle.abortPendingLaunch();
     expect(abortCalls()).toHaveLength(1);
     await handle.shutdown();
+  });
+
+  it('starts shutdown immediately and all callers wait for the same driver to stop', async () => {
+    let release!: () => void;
+    const stop = vi.fn(async () => {});
+    mocks.presentationSnapshot.mockResolvedValue({ profile: { avatarAssetRef: 'asset' }, presentationRevision: '1' });
+    mocks.resolveAsset.mockResolvedValue({
+      reference: { backendKind: 'vrm', localAvatarAssetRef: 'asset', materializationRef: 'preview' },
+      manifest: { kind: 'vrm' },
+    });
+    mocks.createDriver.mockImplementationOnce(function () {
+      return { start: async () => {}, stop, onStatusChange: () => () => {}, onBundleChange: () => () => {} };
+    });
+    const handle = await bootstrapAvatar();
+    expect(handle.driver).not.toBeNull();
+    stop.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const first = handle.shutdown();
+    expect(stop).toHaveBeenCalledTimes(1);
+    let closed = false;
+    const second = handle.shutdown().then(() => { closed = true; });
+    try {
+      await Promise.resolve();
+      expect(closed).toBe(false);
+      expect(stop).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      await Promise.all([first, second]);
+    }
+    expect(closed).toBe(true);
   });
 
   it('abandons a bound launch when formal session initialization throws, without sending the error', async () => {

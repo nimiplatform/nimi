@@ -290,10 +290,6 @@ namespaces: &avatar_i18n_key_entries
         usage: "src/shell/renderer/appearance-overlay/avatar-appearance-overlay.tsx"
       - key: Avatar.appearance.source.runtime
         usage: "src/shell/renderer/appearance-overlay/avatar-appearance-overlay.tsx"
-      - key: Avatar.appearance.source.fixture
-        usage: "src/shell/renderer/appearance-overlay/avatar-appearance-overlay.tsx"
-      - key: Avatar.appearance.source.unknown
-        usage: "src/shell/renderer/appearance-overlay/avatar-appearance-overlay.tsx"
       - key: Avatar.appearance.not_loaded
         usage: "src/shell/renderer/appearance-overlay/avatar-appearance-overlay.tsx"
 
@@ -343,8 +339,6 @@ namespaces: &avatar_i18n_key_entries
       - key: Avatar.runtime_status.recovering
         usage: "src/shell/renderer/avatar-runtime-status.tsx"
       - key: Avatar.runtime_status.ready
-        usage: "src/shell/renderer/avatar-runtime-status.tsx"
-      - key: Avatar.runtime_status.not_verified
         usage: "src/shell/renderer/avatar-runtime-status.tsx"
       - key: Avatar.runtime_status.speaking
         usage: "src/shell/renderer/avatar-runtime-status.tsx"

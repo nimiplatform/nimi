@@ -11,13 +11,11 @@ export type AvatarAppearanceOverlayDismissReason =
   | 'escape'
   | 'composition_change';
 
-export type AvatarAppearanceSourceAuthority = 'runtime' | 'fixture' | 'unknown';
 
 export type AvatarAppearanceOverlayProps = {
   x: number;
   y: number;
   modelManifest: AvatarModelManifest;
-  sourceAuthority: AvatarAppearanceSourceAuthority;
   scale: number;
   returnFocusTarget?: HTMLElement | null;
   onDismiss(reason: AvatarAppearanceOverlayDismissReason): void;
@@ -37,7 +35,6 @@ export function AvatarAppearanceOverlay(props: AvatarAppearanceOverlayProps) {
     x,
     y,
     modelManifest,
-    sourceAuthority,
     scale,
     returnFocusTarget,
     onDismiss,
@@ -118,7 +115,7 @@ export function AvatarAppearanceOverlay(props: AvatarAppearanceOverlayProps) {
     },
     {
       label: t('Avatar.appearance.labels.source'),
-      value: t(`Avatar.appearance.source.${sourceAuthority}`),
+      value: t('Avatar.appearance.source.runtime'),
     },
     {
       label: t('Avatar.appearance.labels.scale'),

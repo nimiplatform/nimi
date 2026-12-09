@@ -22,18 +22,12 @@ describe('avatar-scale-state', () => {
     expect(clampAvatarScale(1.234)).toBe(1.23);
   });
 
-  it('keys scale by avatar instance with explicit fixture/dev fallback', () => {
+  it('keys scale by avatar instance with a pre-binding fallback', () => {
     expect(scaleStorageKeyForAvatarInstance({
       avatarInstanceId: 'avatar-01',
-      fixtureId: 'fixture-a',
     })).toBe('avatar:avatar-01');
     expect(scaleStorageKeyForAvatarInstance({
       avatarInstanceId: null,
-      fixtureId: 'fixture-a',
-    })).toBe('fixture:fixture-a');
-    expect(scaleStorageKeyForAvatarInstance({
-      avatarInstanceId: null,
-      fixtureId: null,
     })).toBe('dev:anonymous-avatar');
   });
 

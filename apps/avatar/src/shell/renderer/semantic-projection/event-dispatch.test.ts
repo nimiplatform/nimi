@@ -46,7 +46,6 @@ function createDriver(bundle = createBundle()) {
   const handlers = new Set<(event: AgentEvent) => void>();
   const emitted: Array<{ name: string; detail: Record<string, unknown> }> = [];
   const driver: AgentDataDriver & { emitted: typeof emitted; trigger(event: AgentEvent): void } = {
-    kind: 'sdk',
     status: 'running' as DriverStatus,
     async start() {},
     async stop() {},
@@ -329,7 +328,7 @@ describe('Avatar backend-neutral semantic event dispatch', () => {
     unwire();
   });
 
-  it('projects admitted fixture activity and Runtime expression input', () => {
+  it('ignores an unadmitted fixture activity and processes Runtime expression input', () => {
     const driver = createDriver();
     const projection = createProjection();
     const unwire = wireEventDispatch({ driver, projection });
@@ -356,7 +355,7 @@ describe('Avatar backend-neutral semantic event dispatch', () => {
       },
     });
 
-    expect(projection.applyActivity).toHaveBeenCalledWith({ name: 'greet', intensity: null });
+    expect(projection.applyActivity).not.toHaveBeenCalled();
     expect(projection.applyExpression).toHaveBeenCalledWith({ name: 'smile.default' });
     expect(driver.emitted).toContainEqual({
       name: 'avatar.expression.change',

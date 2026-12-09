@@ -5,8 +5,6 @@ import type { AgentDataBundle, DriverStatus } from '../driver/types.js';
 
 export type ShellVisibility = 'on_screen' | 'off_screen' | 'tray_minimized';
 export type ModelLoadState = 'idle' | 'loading' | 'loaded' | 'error';
-export type DriverMode = 'sdk' | 'mock';
-export type DriverAuthority = 'runtime' | 'fixture';
 export type RuntimeBindingStatus = 'active' | 'unavailable' | 'revoked' | 'expired' | 'stale';
 
 export type AvatarAppState = {
@@ -23,10 +21,6 @@ export type AvatarAppState = {
     error: string | null;
   };
   consume: {
-    mode: DriverMode | null;
-    authority: DriverAuthority | null;
-    fixtureId: string | null;
-    fixturePlaying: boolean;
     avatarInstanceId: string | null;
     conversationAnchorId: string | null;
     agentHandle: string | null;
@@ -61,12 +55,6 @@ export type AvatarAppState = {
   setModelLoading(): void;
   setModelLoaded(modelId: string): void;
   setModelError(message: string): void;
-  setConsumeMode(input: {
-    mode: DriverMode;
-    authority: DriverAuthority;
-    fixtureId?: string | null;
-    fixturePlaying?: boolean;
-  }): void;
   setRuntimeBinding(input: {
     avatarInstanceId: string;
     conversationAnchorId: string;
@@ -111,10 +99,6 @@ export const useAvatarStore = create<AvatarAppState>((set) => ({
     error: null,
   },
   consume: {
-    mode: null,
-    authority: null,
-    fixtureId: null,
-    fixturePlaying: false,
     avatarInstanceId: null,
     conversationAnchorId: null,
     agentHandle: null,
@@ -165,17 +149,6 @@ export const useAvatarStore = create<AvatarAppState>((set) => ({
   },
   setModelError(message) {
     set((state) => ({ model: { ...state.model, loadState: 'error', error: message } }));
-  },
-  setConsumeMode(input) {
-    set((state) => ({
-      consume: {
-        ...state.consume,
-        mode: input.mode,
-        authority: input.authority,
-        fixtureId: input.fixtureId ?? null,
-        fixturePlaying: input.fixturePlaying ?? false,
-      },
-    }));
   },
   setRuntimeBinding(input) {
     set((state) => ({

@@ -8,7 +8,7 @@
 ## Hard Boundaries
 - Kit owns reusable primitives, typed backend projections, and smoothing surfaces; Avatar owns product meaning, launch binding, package/profile validation, backend orchestration, and concrete rendering.
 - Normal ready state requires Desktop-selected launch context, a Runtime/SDK-validated binding, a validated backend package and capability profile, and observed non-placeholder carrier output.
-- `VITE_AVATAR_DRIVER=mock` is explicit fixture mode only. A fixture, loader completion, screenshot, static carrier, or evidence record must not claim real ready state, and Runtime failure never falls back to mock.
+- Keep test scenarios in test fixtures. Product readiness requires observed output from a validated Runtime binding and real visual carrier.
 - Runtime owns agent, conversation, activity, voice artifact, timing, playback, and interruption truth. Avatar owns local playback and backend mouth parameters; drive lipsync only from same-stream Runtime audio/timing and become silent on missing, failed, canceled, or unavailable audio.
 - Avatar does not synthesize speech directly, store durable voice caches, own auth/session truth, or create local Runtime/Realm transport.
 - VRM generated motion requires deterministic executable output from a validated route/profile. `.vrma` remains interchange-only and is never runtime fallback proof.

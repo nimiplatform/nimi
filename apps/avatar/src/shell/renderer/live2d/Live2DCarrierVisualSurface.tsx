@@ -16,7 +16,6 @@ type Live2DCarrierVisualSurfaceProps = {
   paramMouthFormSupported: boolean;
   reducedMotion?: boolean;
   onHitRegionChange?: (region: BackendHitRegion) => void;
-  onHitRegionPublished?: () => void;
   onPresentationStateChange?: (state: BackendPresentationState) => void;
   onPresentationRestart?: () => void;
 };
@@ -56,10 +55,10 @@ export function Live2DCarrierVisualSurface({
   reducedMotion,
   onPresentationStateChange,
   onPresentationRestart,
-  onHitRegionChange, onHitRegionPublished,
+  onHitRegionChange,
 }: Live2DCarrierVisualSurfaceProps) {
-  const hitCallbacks = useRef({ onHitRegionChange, onHitRegionPublished });
-  hitCallbacks.current = { onHitRegionChange, onHitRegionPublished };
+  const hitCallbacks = useRef(onHitRegionChange);
+  hitCallbacks.current = onHitRegionChange;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const lipsyncDriverRef = useRef(createLive2DLipsyncDriver());
   const lastFrameTimeRef = useRef<number | null>(null);
@@ -240,8 +239,7 @@ export function Live2DCarrierVisualSurface({
             getViewport: () => visualHost === current ? current.canvas.getBoundingClientRect() : null,
             getBodyBounds: () => visualHost === current ? current.bodyBounds() : null,
           });
-          hitCallbacks.current.onHitRegionChange?.(region);
-          hitCallbacks.current.onHitRegionPublished?.();
+          hitCallbacks.current?.(region);
         }
       } catch (renderError) {
         failSurface(renderError);
@@ -318,7 +316,7 @@ export function Live2DCarrierVisualSurface({
         const size = measureHost(host);
         const created = await createLive2DCarrierVisualHost({
           canvas,
-          precisePointerHits: tier !== 'C' && Boolean(hitCallbacks.current.onHitRegionChange),
+          precisePointerHits: tier !== 'C' && Boolean(hitCallbacks.current),
           session,
           width: size.width,
           height: size.height,

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   createAction: () => ({
     play: vi.fn().mockReturnThis(),
+    isRunning: vi.fn(() => true),
     stop: vi.fn().mockReturnThis(),
     reset: vi.fn().mockReturnThis(),
     crossFadeTo: vi.fn().mockReturnThis(),

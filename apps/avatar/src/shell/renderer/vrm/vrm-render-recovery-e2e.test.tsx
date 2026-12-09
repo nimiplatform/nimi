@@ -28,7 +28,7 @@ import { act, render } from '@testing-library/react';
 import type { VRM } from '@pixiv/three-vrm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import scenarioJson from '../mock/scenarios/vrm-render-recovery.mock.json';
+import scenarioJson from '../../../../test/fixtures/vrm/vrm-render-recovery.mock.json';
 import type { VrmAvatarModelManifest } from './vrm-model-manifest.js';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 

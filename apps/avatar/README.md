@@ -26,8 +26,6 @@ In normal operation, Desktop bridges and hands off launch context to a local Ava
 ## Runtime and Fixtures
 
 - Normal boot uses the Desktop-selected launch context, local Avatar asset, Runtime bridge, and public SDK projections.
-- Setting `VITE_AVATAR_DRIVER=mock` enables an explicit development/test fixture.
-- Fixture output never establishes a real Runtime binding or carrier readiness, and Runtime failures never silently downgrade to fixture mode.
 
 ## Architecture
 
@@ -51,7 +49,6 @@ pnpm --filter @nimiplatform/avatar dev:renderer
 pnpm dev:avatar
 pnpm dev:avatar --cdp-port 19472
 pnpm dev:avatar --agent-handle agent_ref_<current-session-handle>
-VITE_AVATAR_DRIVER=mock pnpm --filter @nimiplatform/avatar dev:renderer
 pnpm --filter @nimiplatform/avatar typecheck
 pnpm --filter @nimiplatform/avatar lint
 pnpm --filter @nimiplatform/avatar test
@@ -68,7 +65,6 @@ apps/avatar/
 │   ├── semantic-projection/ # built-in activity and event projection wiring
 │   ├── live2d/              # Live2D backend
 │   ├── vrm/                 # VRM backend
-│   ├── mock/                # explicit fixture driver
 │   └── sdk/                 # real Runtime/SDK adapter
 └── src-electron/            # preload sources consumed by the Desktop-supervised BrowserWindow
 ```

@@ -15,6 +15,7 @@ import {
 import {
   createNimiElectronFixedRuntimeLifecycleHostForBinding,
   createNimiElectronSourceRuntimeLifecycleHostForProbe,
+  type NimiElectronFixedRuntimeBinding,
 } from '../src/main/runtime-lifecycle-host.js';
 import { createElectronRuntimeBridgeCommandNames } from '../src/main/runtime.js';
 import {
@@ -367,6 +368,19 @@ describe('Electron fixed Runtime lifecycle host', () => {
   });
 });
 
+function sourceLifecycleHost(status: NimiElectronFixedRuntimeBinding['fixedRuntimeServiceStatus']) {
+  const unexpectedControl = async () => { throw new Error('Source Runtime probe attempted process control'); };
+  const fixed = createNimiElectronFixedRuntimeLifecycleHostForBinding({
+    fixedRuntimeServiceStatus: status,
+    fixedRuntimeServiceStart: unexpectedControl,
+    fixedRuntimeServiceStop: unexpectedControl,
+    fixedRuntimeServiceRestart: unexpectedControl,
+  }, 'protected-desktop-control');
+  type Probe = Parameters<typeof createNimiElectronSourceRuntimeLifecycleHostForProbe>[0]['probe'];
+  const probe: Probe = (command, names) => fixed.invoke(command, names) as ReturnType<Probe>;
+  return createNimiElectronSourceRuntimeLifecycleHostForProbe({ probe }, 'protected-desktop-control');
+}
+
 describe('Electron Runtime lifecycle hosts in maintenance', () => {
   it('fixed status keeps a maintenance Runtime not running with its exact reason', async () => {
     const maintenance = {
@@ -398,12 +412,10 @@ describe('Electron Runtime lifecycle hosts in maintenance', () => {
 
   it('source status reports maintenance instead of failing, and other failures still fail', async () => {
     const commands = createElectronRuntimeBridgeCommandNames();
-    const statusOf = (reasonCode: string) => createNimiElectronSourceRuntimeLifecycleHostForProbe(
-      createNimiElectronDeveloperModeStatusProbeForBinding({
-        desktopDeveloperModeStatus: async () => ({ status: 'error' as const, reasonCode, retryable: false }),
-        desktopDeveloperModeSet: async () => ({ status: 'ok' as const, value: {} }),
-      }),
-      'protected-desktop-control',
+    const statusOf = (reasonCode: string) => sourceLifecycleHost(async () =>
+      reasonCode === 'runtime-stored-data-unsupported'
+        ? { status: 'ok', value: { state: 'maintenance', running: false, releasePosture: 'non_release', reasonCode } }
+        : { status: 'error', reasonCode, retryable: false },
     ).invoke(commands.status, commands);
     await expect(statusOf('runtime-stored-data-unsupported')).resolves.toEqual({
       running: false,
@@ -421,16 +433,10 @@ describe('Electron Runtime lifecycle hosts in maintenance', () => {
 describe('Electron source Runtime lifecycle host', () => {
   it('reports Running only after a live protected owner read and rejects process control', async () => {
     const probe = vi.fn(async () => ({
-      state: 'disabled' as const,
-      enabled: false,
-      revision: 1,
-      reasonCode: 'action-executed',
-      retryable: false,
+      status: 'ok' as const,
+      value: { state: 'running', running: true, releasePosture: 'non_release' },
     }));
-    const host = createNimiElectronSourceRuntimeLifecycleHostForProbe(
-      { probe },
-      'protected-desktop-control',
-    );
+    const host = sourceLifecycleHost(probe);
     const commands = createElectronRuntimeBridgeCommandNames();
 
     await expect(host.invoke(commands.status, commands)).resolves.toEqual({
@@ -458,17 +464,9 @@ describe('Electron source Runtime lifecycle host', () => {
 
   it('does not report a stale or unreachable source endpoint as Running', async () => {
     const commands = createElectronRuntimeBridgeCommandNames();
-    const host = createNimiElectronSourceRuntimeLifecycleHostForProbe(
-      createNimiElectronDeveloperModeStatusProbeForBinding({
-        desktopDeveloperModeStatus: async () => ({
-          status: 'error' as const,
-          reasonCode: 'runtime-service-unavailable',
-          retryable: true,
-        }),
-        desktopDeveloperModeSet: async () => ({ status: 'ok' as const, value: {} }),
-      }),
-      'protected-desktop-control',
-    );
+    const host = sourceLifecycleHost(async () => ({
+      status: 'error', reasonCode: 'runtime-service-unavailable', retryable: true,
+    }));
     await expect(host.invoke(commands.status, commands)).rejects.toMatchObject({
       code: 'runtime-service-unavailable',
       reasonCode: 'runtime-service-unavailable',

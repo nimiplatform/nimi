@@ -3,9 +3,7 @@ import type {
   BackendAudioConsumer,
   BackendHitRegion,
   BackendNominalBounds,
-  Live2DCompatibilityTier,
 } from '@nimiplatform/kit/features/avatar/headless';
-import type { VrmCapabilityProfile } from '../vrm/vrm-capability-profile.js';
 
 export type BackendActivityProjectionSettlement = 'applied' | 'unsupported' | 'canceled';
 
@@ -44,28 +42,6 @@ export type BackendSurfaceBounds = Readonly<{
   reasonCode: string | null;
 }>;
 
-export type AvatarBackendDebugFacts =
-  | Readonly<{
-      kind: 'vrm';
-      capabilityProfile: VrmCapabilityProfile | null;
-      lipsyncProfilePresent: boolean;
-      hitRegionPublished: boolean;
-    }>
-  | Readonly<{
-      kind: 'live2d';
-      sessionLoaded: boolean;
-      capabilityProfile: Readonly<{
-        profileId: string;
-        tier: Live2DCompatibilityTier;
-        adapterId: string | null;
-      }> | null;
-      emotionExpressionSupported: boolean;
-      expressionInventoryRef: string | null;
-      lipsyncProfilePresent: boolean;
-      mouthParameterPresent: boolean;
-      hitRegionPublished: boolean;
-    }>;
-
 export type BackendSurfaceProps = {
   width: number;
   height: number;
@@ -92,7 +68,6 @@ export type BackendBranchBase = {
   surface: BackendSurface;
   metadata(): BackendMetadata;
   /** Bounded Avatar-owned facts for the owner debug-session projection. */
-  debugFacts?(): AvatarBackendDebugFacts;
   shutdown(): void;
 };
 

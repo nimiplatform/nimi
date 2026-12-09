@@ -147,6 +147,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
   const alphaProbeFailureReportedRef = useRef(false);
   const windowCommandsActiveRef = useRef(true);
   const cursorPollFailureReportedRef = useRef(false);
+  const clickThroughRequested = useRef(false);
   const clickThroughRecoveryPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopClickThroughRecoveryPoll = useCallback((): void => {
     if (clickThroughRecoveryPollRef.current === null) return;
@@ -349,12 +350,8 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
     ],
   );
 
-  // Pointer hit-test driver. Per rule.nimi.avatar.embodiment.r004, the
-  // alpha-mask probe takes precedence over the bbox; the
-  // backend-supplied `isOpaqueAtClientPoint` can be absent, return null, or
-  // return a false transparent sample while the visual carrier is still inside
-  // its admitted bbox. Native click-through is irreversible for the next
-  // pointerdown, so `ignore=true` is allowed only outside the bbox guard.
+  // A current backend pixel sample takes precedence over the body rectangle.
+  // Overlay controls retain input even when the pixel underneath is transparent.
   const computeIgnoreForPoint = useCallback(
     (clientX: number, clientY: number): boolean => {
       if (pointInMountedInteractiveRegion(clientX, clientY)) return false;
@@ -385,20 +382,21 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
   );
 
   const startClickThroughRecoveryPoll = useCallback((): void => {
-    if (!windowCommandsActiveRef.current || clickThroughRecoveryPollRef.current !== null) return;
-    clickThroughRecoveryPollRef.current = setInterval(() => {
+    if (!windowCommandsActiveRef.current || document.hidden || clickThroughRecoveryPollRef.current !== null) return;
+    const timer = setInterval(() => {
       void getCursorClientPosition()
         .then((position) => {
-          if (!windowCommandsActiveRef.current) return;
+          if (document.hidden || clickThroughRecoveryPollRef.current !== timer) return;
           cursorPollFailureReportedRef.current = false;
           if (computeIgnoreForPoint(position.clientX, position.clientY)) {
             return;
           }
           stopClickThroughRecoveryPoll();
+          clickThroughRequested.current = false;
           cursorEventsThrottleRef.setIgnore(false);
         })
         .catch((error: unknown) => {
-          if (!windowCommandsActiveRef.current) return;
+          if (document.hidden || clickThroughRecoveryPollRef.current !== timer) return;
           if (isAvatarSenderInvalidated(error)) {
             windowCommandsActiveRef.current = false;
             stopClickThroughRecoveryPoll();
@@ -409,6 +407,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
           }
         });
     }, CLICK_THROUGH_RECOVERY_POLL_INTERVAL_MS);
+    clickThroughRecoveryPollRef.current = timer;
   }, [
     computeIgnoreForPoint,
     cursorEventsThrottleRef,
@@ -418,6 +417,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
   const setClickThrough = useCallback(
     (ignore: boolean): void => {
       if (!windowCommandsActiveRef.current) return;
+      clickThroughRequested.current = ignore;
       if (ignore) {
         startClickThroughRecoveryPoll();
       } else {
@@ -431,6 +431,15 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
       stopClickThroughRecoveryPoll,
     ],
   );
+
+  useEffect(() => {
+    const visibilityChanged = () => {
+      if (document.hidden) stopClickThroughRecoveryPoll();
+      else if (clickThroughRequested.current) startClickThroughRecoveryPoll();
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => document.removeEventListener('visibilitychange', visibilityChanged);
+  }, [startClickThroughRecoveryPoll, stopClickThroughRecoveryPoll]);
 
   const updateClickThroughForPointer = useCallback(
     (clientX: number, clientY: number): void => {

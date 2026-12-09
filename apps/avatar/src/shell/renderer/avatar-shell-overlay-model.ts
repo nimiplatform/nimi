@@ -1,5 +1,4 @@
 import type { BootstrapHandle } from './app-shell/app-bootstrap.js';
-import type { AvatarAppearanceSourceAuthority } from './appearance-overlay/avatar-appearance-overlay.js';
 import type { AppOriginEvent } from './driver/types.js';
 import type { AvatarTransientComposerSendState } from './transient-composer/avatar-transient-composer.js';
 
@@ -33,11 +32,6 @@ type LocalPresentationResult = {
 
 export function localClickActivity(_event: AppOriginEvent): LocalPresentationResult {
   return { resolvedActivityName: 'focused', intensity: 0.25 };
-}
-
-export function appearanceSourceAuthority(value: string | null): AvatarAppearanceSourceAuthority {
-  if (value === 'runtime' || value === 'fixture') return value;
-  return 'unknown';
 }
 
 export function applyLocalPresentation(

@@ -28,7 +28,6 @@ export type Live2DCarrierSurfaceDeps = {
   session: Live2DBackendSession;
   audioConsumer: BackendAudioConsumer;
   paramMouthFormSupported: boolean;
-  onHitRegionPublished?: () => void;
 };
 
 export function createLive2DCarrierSurface(
@@ -50,7 +49,6 @@ export function createLive2DCarrierSurface(
           paramMouthFormSupported={deps.paramMouthFormSupported}
           reducedMotion={props.reducedMotion}
           onHitRegionChange={props.onHitRegionChange}
-          onHitRegionPublished={deps.onHitRegionPublished}
           onPresentationStateChange={props.onPresentationStateChange}
           onPresentationRestart={props.onPresentationRestart}
         />

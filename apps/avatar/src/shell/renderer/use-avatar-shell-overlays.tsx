@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { AvatarOverlayPresence } from './avatar-overlay-presence.js';
 import type { BootstrapHandle } from './app-shell/app-bootstrap.js';
-import type { AvatarAppState } from './app-shell/app-store.js';
 import type { CompanionAnchorBinding } from './companion-state.js';
 import {
   closeAvatarWindow,
@@ -35,7 +34,6 @@ import {
 } from './settings-state.js';
 import type { AppOriginEvent } from './driver/types.js';
 import {
-  appearanceSourceAuthority,
   applyLocalPresentation,
   type AvatarAppearanceOverlayState,
   type AvatarContextMenuState,
@@ -50,7 +48,6 @@ import { AVATAR_SCALE_MAX, AVATAR_SCALE_MIN, AVATAR_SCALE_WHEEL_STEP } from './a
 export function useAvatarShellOverlays(input: {
   bootstrapHandle: BootstrapHandle | null;
   companionBinding: CompanionAnchorBinding | null;
-  consume: AvatarAppState['consume'];
   shellSettings: AvatarShellSettings;
   setShellSettings: Dispatch<SetStateAction<AvatarShellSettings>>;
   avatarScale: number;
@@ -63,7 +60,6 @@ export function useAvatarShellOverlays(input: {
   const {
     bootstrapHandle,
     companionBinding,
-    consume,
     shellSettings,
     setShellSettings,
     avatarScale,
@@ -470,7 +466,6 @@ export function useAvatarShellOverlays(input: {
               x={appearanceOverlay.x}
               y={appearanceOverlay.y}
               modelManifest={bootstrapHandle.carrier.model}
-              sourceAuthority={appearanceSourceAuthority(consume.authority)}
               scale={avatarScale}
               returnFocusTarget={returnFocusTargetRef.current}
               onDismiss={dismissAppearanceOverlay}
@@ -511,7 +506,6 @@ export function useAvatarShellOverlays(input: {
       avatarScale,
       bootstrapHandle,
       companionBinding,
-      consume.authority,
       contextMenu,
       dismissAppearanceOverlay,
       dismissContextMenu,

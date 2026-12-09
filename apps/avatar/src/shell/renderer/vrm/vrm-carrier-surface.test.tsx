@@ -21,6 +21,8 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 
 const r3fScene = vi.hoisted(() => ({
   onAfterRender: undefined as ((...args: unknown[]) => void) | undefined,
+  invalidate: vi.fn(),
+  tick: undefined as ((state: unknown, delta: number) => void) | undefined,
 }));
 
 function renderVisibleFrame(input: { calls?: number; triangles?: number } = {}): void {
@@ -40,19 +42,13 @@ function renderOffscreenFrame(): void {
 vi.mock('@react-three/fiber', () => ({
   // Render a plain <canvas> wrapper so the surface's webglcontextlost
   // listener has a real EventTarget to bind to.
-  Canvas: ({ children }: { children?: ReactNode }) => (
-    <div data-testid="r3f-canvas-mock">
+  Canvas: ({ children, frameloop }: { children?: ReactNode; frameloop: string }) => (
+    <div data-testid="r3f-canvas-mock" data-frameloop={frameloop}>
       <canvas data-testid="r3f-canvas" />
       {children}
     </div>
   ),
-  // useFrame is replaced with a no-op in jsdom — the chunk 3-D tests
-  // exercise tick chain wiring via integration tests that drive the
-  // useFrame callback directly (not through R3F's RAF loop).
-  useFrame: () => {},
-  // VrmRenderTargetCaptureLoop calls useThree to read
-  // gl/scene/camera. Stubs are fine — the alpha-mask capture is wrapped
-  // in try/catch and the surface tests cover render recovery, not the probe.
+  useFrame: (callback: (state: unknown, delta: number) => void) => { r3fScene.tick = callback; },
   useThree: () => ({
     gl: {},
     scene: r3fScene,
@@ -64,7 +60,7 @@ vi.mock('@react-three/fiber', () => ({
       far: 100,
       fov: 30,
     },
-    invalidate() {},
+    invalidate: r3fScene.invalidate,
   }),
 }));
 
@@ -98,7 +94,7 @@ function emoteStateStub(): VrmEmoteState {
     setEmote() {},
     applyTransientExpression() {},
     setLipsyncActive() {},
-    tick: () => ({ skippedCount: 0 }),
+    tick: () => ({ skippedCount: 0, animating: false }),
     reset() {},
     snapshot: () => ({
       activeEmote: null,
@@ -122,7 +118,7 @@ function generatedMotionRuntimeStub(): VrmGeneratedMotionRuntime<VRM> {
       },
     }),
     stopAll() {},
-    tick() {},
+    tick: () => false,
     snapshot: () => ({
       attached: false,
       activeRouteId: null,
@@ -151,6 +147,7 @@ function activityMappingStub(): ActivityMapping {
 }
 
 function commonExtras(): {
+  frameRequests: EventTarget;
   emoteState: VrmEmoteState;
   generatedMotionRuntime: VrmGeneratedMotionRuntime<VRM>;
   lipsyncDriver: VrmLipsyncDriver;
@@ -160,6 +157,7 @@ function commonExtras(): {
   renderTarget: ReturnType<typeof createVrmRenderTarget>;
 } {
   return {
+    frameRequests: new EventTarget(),
     emoteState: emoteStateStub(),
     generatedMotionRuntime: generatedMotionRuntimeStub(),
     lipsyncDriver: lipsyncDriverStub(),
@@ -194,6 +192,8 @@ function invalidGeometryVrm(): VRM {
 beforeEach(() => {
   vi.resetModules();
   r3fScene.onAfterRender = undefined;
+  r3fScene.tick = undefined;
+  r3fScene.invalidate.mockClear();
 });
 
 afterEach(() => {
@@ -202,6 +202,50 @@ afterEach(() => {
 });
 
 describe('createVrmCarrierSurface', () => {
+  it('sleeps at rest, wakes for an expression and resumes visible sampling after hiding', async () => {
+    const { createVrmCarrierSurface } = await import('./vrm-carrier-surface.js');
+    const { createVrmEmoteState } = await import('./vrm-emote-state.js');
+    const extras = commonExtras();
+    const emote = createVrmEmoteState({
+      emoteTable: { emotes: { smile: { blendDurationSec: 0.12, expressions: [{ name: 'happy', weight: 0.7 }] } } },
+      requestFrame: () => extras.frameRequests.dispatchEvent(new Event('change')),
+    });
+    const vrm = Object.assign(stubVrm(), { update: vi.fn() });
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const handle = createVrmCarrierSurface({
+      ...extras, manifest: manifest(), audioConsumer: audioConsumer(), emoteState: emote,
+      runtimeOptions: { loaderOverride: async () => vrm },
+    });
+    const component = render(<handle.Component width={400} height={720} embodied />);
+    await vi.waitFor(() => expect(r3fScene.tick).toBeTypeOf('function'));
+    expect(component.getByTestId('r3f-canvas-mock').getAttribute('data-frameloop')).toBe('demand');
+    const frame = () => { act(() => { r3fScene.tick!({}, 0.08); }); };
+    r3fScene.invalidate.mockClear();
+    frame();
+    expect(r3fScene.invalidate).not.toHaveBeenCalled();
+
+    act(() => emote.setEmote('smile'));
+    expect(r3fScene.invalidate).toHaveBeenCalledOnce();
+    frame();
+    frame();
+    expect(r3fScene.invalidate).toHaveBeenCalledTimes(3);
+    frame();
+    expect(emote.snapshot().currentWeights.happy).toBe(0.7);
+    expect(r3fScene.invalidate).toHaveBeenCalledTimes(3);
+
+    hidden.mockReturnValue(true);
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    act(() => emote.applyTransientExpression('happy', 0.6));
+    expect(r3fScene.invalidate).toHaveBeenCalledTimes(3);
+    hidden.mockReturnValue(false);
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(r3fScene.invalidate).toHaveBeenCalledTimes(4);
+    frame();
+    expect(r3fScene.invalidate).toHaveBeenCalledTimes(5);
+    component.unmount();
+    handle.shutdown();
+  });
+
   it('requires semantic renderable scene output and positive renderer work for first-frame readiness', async () => {
     const {
       hasVisibleRenderableVrmScene,

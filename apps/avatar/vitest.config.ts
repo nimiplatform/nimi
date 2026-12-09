@@ -38,7 +38,6 @@ export default defineConfig({
       { find: '@renderer', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer') },
       { find: '@framework', replacement: CUBISM_WEB_FRAMEWORK_CACHE_ROOT },
       { find: '@live2d', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer/live2d') },
-      { find: '@mock', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer/mock') },
       { find: '@driver', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer/driver') },
       { find: '@nimiplatform/sdk/runtime/generated', replacement: path.join(sdkVNextDist, 'runtime/generated.js') },
       { find: '@nimiplatform/sdk/runtime/wire-types', replacement: path.join(sdkVNextDist, 'runtime/wire-types/index.js') },

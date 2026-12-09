@@ -47,7 +47,7 @@ function createMocks(routesByName: Record<string, VrmActivityRoute | null>): {
   const setEmote = vi.fn();
   const applyTransientExpression = vi.fn();
   const setLipsyncActive = vi.fn();
-  const emoteTick = vi.fn(() => ({ skippedCount: 0 }));
+  const emoteTick = vi.fn(() => ({ skippedCount: 0, animating: false }));
   const reset = vi.fn();
   const emoteSnapshot = vi.fn(() => ({
     activeEmote: null,

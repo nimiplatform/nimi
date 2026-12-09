@@ -19,6 +19,7 @@ export type VrmAudioConsumerDeps = {
   createNode?: WLipSyncAudioConsumerFactory;
   /** Sink the carrier surface tick reads from. */
   onSilent?: () => void;
+  requestFrame?: () => void;
 };
 
 export interface VrmAudioConsumer extends BackendAudioConsumer {
@@ -27,10 +28,13 @@ export interface VrmAudioConsumer extends BackendAudioConsumer {
 }
 
 export function createVrmAudioConsumer(deps: VrmAudioConsumerDeps): VrmAudioConsumer {
-  return createWLipSyncAudioConsumer({
+  const consumer = createWLipSyncAudioConsumer({
     profile: deps.profile,
     createNode: deps.createNode,
-    onSilent: deps.onSilent,
+    onSilent: () => {
+      deps.onSilent?.();
+      deps.requestFrame?.();
+    },
     missingProfileMessage:
       '[avatar:vrm:lipsync] wlipsync profile missing — lipsync silent',
     createFailureMessage:
@@ -38,4 +42,11 @@ export function createVrmAudioConsumer(deps: VrmAudioConsumerDeps): VrmAudioCons
     connectFailureMessage:
       '[avatar:vrm:lipsync] source.connect(wlipsync) failed',
   });
+  return {
+    ...consumer,
+    async attachAudioSource(source, context) {
+      await consumer.attachAudioSource(source, context);
+      if (consumer.isAttached()) deps.requestFrame?.();
+    },
+  };
 }

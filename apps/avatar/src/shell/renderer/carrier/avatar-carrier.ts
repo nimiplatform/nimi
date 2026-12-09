@@ -11,28 +11,6 @@ import {
 import { createBackendBranch, type BackendBranchHandle } from './create-backend-branch.js';
 import type { AvatarModelManifest } from '@nimiplatform/kit/features/avatar/headless';
 import type { BackendBranch } from './backend-branch.js';
-import {
-  createAvatarDebugSession,
-  type AvatarDebugResolverEvidence,
-  type AvatarDebugSession,
-  type AvatarDebugProbeEnvelope,
-} from '../avatar-debug/avatar-debug-session.js';
-
-function backendCapabilityProfileRef(metadata: Record<string, unknown>): string | null {
-  for (const key of [
-    'backend_capability_profile_ref',
-    'live2d_capability_profile_evidence_ref',
-    'capability_profile_ref',
-    'profile_id',
-  ]) {
-    const value = metadata[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-  return null;
-}
-
 export type AvatarCommittedPresentationSelection = {
   readonly avatarAssetRef: string;
   readonly backendKind: 'live2d' | 'vrm';
@@ -44,15 +22,6 @@ export type AvatarRuntimeCarrier = {
   model: AvatarModelManifest;
   committedPresentationSelection: AvatarCommittedPresentationSelection | null;
   backend: BackendBranch;
-  createDebugSession(input: {
-    debugSessionId: string;
-    probe: AvatarDebugProbeEnvelope;
-    avatarInstanceId?: string | null;
-    avatarPackageRef?: string | null;
-    backendCapabilityProfileRef?: string | null;
-    resolverEvidence?: AvatarDebugResolverEvidence | null;
-    observedAt?: string | null;
-  }): AvatarDebugSession;
   attachRuntimeDriver(driver: AgentDataDriver): Promise<void>;
   detachRuntimeDriver(): void;
   shutdown(): void;
@@ -165,33 +134,6 @@ export async function startAvatarVisualCarrier(input: {
     model,
     committedPresentationSelection: input.committedPresentationSelection ?? null,
     backend: backendHandle.branch,
-    createDebugSession(input) {
-      const backendFacts = backendHandle.branch.debugFacts?.() ?? null;
-      const vrmCapabilityProfile = backendFacts?.kind === 'vrm'
-        ? backendFacts.capabilityProfile
-        : null;
-      const profileRef = input.backendCapabilityProfileRef
-        ?? vrmCapabilityProfile?.profileId
-        ?? (backendFacts?.kind === 'live2d' ? backendFacts.capabilityProfile?.profileId : null)
-        ?? backendCapabilityProfileRef(backendHandle.branch.metadata());
-      const session = createAvatarDebugSession({
-        debugSessionId: input.debugSessionId,
-        probe: input.probe,
-        avatarInstanceId: input.avatarInstanceId,
-        avatarPackageRef: input.avatarPackageRef,
-        backendCapabilityProfileRef: profileRef,
-        backendKind: backendHandle.branch.kind,
-        backend: backendHandle.branch,
-        backendFacts,
-        resolverEvidence: input.resolverEvidence ?? {
-          packageResolved: Boolean(input.avatarPackageRef ?? model.modelId),
-          capabilityProfileResolved: Boolean(profileRef),
-        },
-        vrmCapabilityProfile,
-        observedAt: input.observedAt,
-      });
-      return session;
-    },
     async attachRuntimeDriver(driver) {
       if (attachedDriver) {
         throw new Error('avatar visual carrier runtime driver is already attached');

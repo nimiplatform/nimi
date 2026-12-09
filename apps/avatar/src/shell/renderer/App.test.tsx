@@ -139,7 +139,6 @@ function createBootstrapHandle(input: {
   let surfaceMountCount = 0;
   return {
     driver: {
-      kind: 'sdk',
       status: 'running',
       start: vi.fn(),
       stop: vi.fn(),
@@ -217,12 +216,6 @@ function createBootstrapHandle(input: {
 
 function seedReadyState(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBinding({
     avatarInstanceId: 'avatar-instance-01',
     conversationAnchorId: 'anchor-01',
@@ -278,44 +271,15 @@ function seedActiveTurnBundle(input: {
   } satisfies AgentDataBundle);
 }
 
-function seedMockDriverWithoutRuntimeBinding(): void {
-  useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'mock',
-    authority: 'fixture',
-    fixtureId: 'default',
-    fixturePlaying: true,
-  });
-  useAvatarStore.getState().setLaunchContext(launchContext());
-  useAvatarStore.getState().setRuntimeConsumeContext({
-    avatarInstanceId: 'fixture-avatar-default',
-    conversationAnchorId: 'fixture-anchor-default',
-    agentHandle: 'fixture-agent-default',
-    worldId: 'world-mock-default',
-  });
-  useAvatarStore.getState().setDriverStatus('running');
-}
 
 function seedRuntimeDriverWithoutRuntimeBinding(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setLaunchContext(launchContext());
   useAvatarStore.getState().setDriverStatus('running');
 }
 
 function seedDegradedRuntime(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBindingStatus({
     status: 'unavailable',
     reason: 'local_app_operation: LOCAL_APP_OPERATION_UNAVAILABLE',
@@ -326,12 +290,6 @@ function seedDegradedRuntime(): void {
 
 function seedDegradedReauth(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBindingStatus({
     status: 'unavailable',
     reason: 'runtime_account_session_unavailable',
@@ -483,47 +441,6 @@ describe('App composition state machine', () => {
     expect(screen.getByTestId('avatar-root').getAttribute('data-composition')).toBe('ready');
   });
 
-  it('renders an explicit fixture surface without claiming product readiness', async () => {
-    const handle = createBootstrapHandle({ projection: createBackendProjection() });
-    bootstrapAvatarMock.mockResolvedValue(handle);
-
-    render(<App />);
-
-    act(() => {
-      seedMockDriverWithoutRuntimeBinding();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('avatar-embodiment-stage')).toBeTruthy();
-    });
-    expect(screen.queryByTestId('avatar-companion-surface')).toBeNull();
-    const root = screen.getByTestId('avatar-root');
-    expect(root.getAttribute('data-composition')).toBe('fixture_not_verified');
-    expect(root.getAttribute('data-avatar-status')).toBe('not_verified');
-    expect(root.getAttribute('data-avatar-product-ready')).toBe('false');
-    expect(root.getAttribute('data-avatar-development-preview')).toBe('true');
-    const stage = screen.getByTestId('avatar-embodiment-stage');
-    expect(stage.getAttribute('tabindex')).toBe('-1');
-    expect(screen.getByTestId('avatar-runtime-status').textContent)
-      .toBe('Fixture preview — not verified as a live Runtime avatar');
-
-    fireEvent.pointerDown(stage, {
-      button: 0,
-      buttons: 1,
-      pointerId: 90,
-      clientX: 160,
-      clientY: 260,
-    });
-    fireEvent.pointerUp(stage, {
-      button: 0,
-      pointerId: 90,
-      clientX: 160,
-      clientY: 260,
-    });
-    expect(handle.driver?.emit).not.toHaveBeenCalled();
-    expect(handle.getVoiceInputAvailability).not.toHaveBeenCalled();
-  });
-
   it('keeps the production Runtime path gated by its Runtime binding', async () => {
     bootstrapAvatarMock.mockResolvedValue(createBootstrapHandle());
 
@@ -540,22 +457,6 @@ describe('App composition state machine', () => {
     });
     expect(screen.queryByTestId('avatar-embodiment-stage')).toBeNull();
     expect(screen.queryByTestId('avatar-companion-surface')).toBeNull();
-  });
-
-  it('does not register the Agent Center Host preview handoff for fixture mode', async () => {
-    setHostRuntime(true);
-    bootstrapAvatarMock.mockResolvedValue(createBootstrapHandle());
-
-    render(<App />);
-    act(() => {
-      seedMockDriverWithoutRuntimeBinding();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('avatar-root').getAttribute('data-composition'))
-        .toBe('fixture_not_verified');
-    });
-    expect(installAvatarAgentCenterPreviewHandoffMock).not.toHaveBeenCalled();
   });
 
   it('mounts ONLY degraded-surface under degraded:runtime-unavailable', async () => {

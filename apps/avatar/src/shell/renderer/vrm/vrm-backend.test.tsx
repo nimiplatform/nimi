@@ -161,23 +161,11 @@ describe('VRM backend branch (chunk 2-C)', () => {
       await Promise.resolve();
     });
 
-    const facts = handle.branch.debugFacts?.();
-    expect(facts).toMatchObject({
-      kind: 'vrm',
-      lipsyncProfilePresent: true,
-      capabilityProfile: {
-        profileId: 'vrm-avatar-capability-profile-v1',
-        backendKind: 'vrm',
-        expressionManagerPresent: true,
-        generatedMotion: {
-          unsupportedRoutes: [],
-        },
-      },
+    expect(handle.branch.metadata()).toMatchObject({
+      model_kind: 'vrm',
+      capability_profile_id: 'vrm-avatar-capability-profile-v1',
+      lipsync_profile_present: true,
     });
-    if (facts?.kind !== 'vrm') throw new Error('expected VRM debug facts');
-    expect(facts.capabilityProfile?.generatedMotion.supportedRoutes).toEqual([
-      'idle_subtle', 'listen_lean', 'nod_yes', 'shake_no', 'greet_wave',
-    ]);
   });
 
   it('ignores VITE_AVATAR_DEV_VRM_PREVIEW and mounts the real backend surface', async () => {

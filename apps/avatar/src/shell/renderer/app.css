@@ -85,8 +85,7 @@ button {
   background: var(--nimi-status-info);
 }
 
-.avatar-runtime-status--recovering .avatar-runtime-status__indicator,
-.avatar-runtime-status--not_verified .avatar-runtime-status__indicator {
+.avatar-runtime-status--recovering .avatar-runtime-status__indicator {
   background: var(--nimi-status-warning);
 }
 

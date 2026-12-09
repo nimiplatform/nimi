@@ -23,7 +23,6 @@ export type DispatchContext = {
 };
 
 const RUNTIME_ACTIVITY_EVENT = 'runtime.agent.presentation.activity_requested';
-const FIXTURE_ACTIVITY_EVENT = 'avatar.fixture.presentation.activity_requested';
 
 function readRuntimeAdmissionRef(
   detail: Record<string, unknown>,
@@ -66,38 +65,6 @@ function parseRuntimeActivityProjection(event: AgentEvent): NonNullable<AgentDat
     intensity: intensity === undefined ? null : intensity,
     source,
   };
-}
-
-function parseFixtureActivityProjection(event: AgentEvent): NonNullable<AgentDataBundle['activity']> | null {
-  const activityName = typeof event.detail['activity_name'] === 'string' ? event.detail['activity_name'].trim() : '';
-  const category = event.detail['category'];
-  const intensity = event.detail['intensity'];
-  const source = event.detail['source'];
-  if (!activityName || (category !== 'emotion' && category !== 'interaction' && category !== 'state')) {
-    return null;
-  }
-  if (source !== 'mock') {
-    return null;
-  }
-  if (intensity !== undefined && intensity !== null && intensity !== 'weak' && intensity !== 'moderate' && intensity !== 'strong') {
-    return null;
-  }
-  return {
-    name: activityName,
-    category,
-    intensity: intensity === undefined ? null : intensity,
-    source,
-  };
-}
-
-function parseActivityProjection(event: AgentEvent): NonNullable<AgentDataBundle['activity']> | null {
-  if (event.name === RUNTIME_ACTIVITY_EVENT) {
-    return parseRuntimeActivityProjection(event);
-  }
-  if (event.name === FIXTURE_ACTIVITY_EVENT) {
-    return parseFixtureActivityProjection(event);
-  }
-  return null;
 }
 
 function parseRuntimeProjectionSource(value: unknown): ActivitySource {
@@ -208,8 +175,8 @@ export function wireEventDispatch(context: DispatchContext): () => void {
 
   const unsubscribe = driver.onEvent((event) => {
     if (isAvatarLocalQuiet()) return;
-    if (event.name === RUNTIME_ACTIVITY_EVENT || event.name === FIXTURE_ACTIVITY_EVENT) {
-      const activity = parseActivityProjection(event);
+    if (event.name === RUNTIME_ACTIVITY_EVENT) {
+      const activity = parseRuntimeActivityProjection(event);
       if (!activity) return;
       const generation = ++activityGeneration;
       const runtimeEnvelope = event.name === RUNTIME_ACTIVITY_EVENT

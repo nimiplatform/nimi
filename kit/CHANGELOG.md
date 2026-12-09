@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Avatar rendering
+
+The standalone `features/avatar/vrm` and `features/avatar/live2d` entries are retired. Hosts that provide a viewport pass their own component through `AvatarStage`’s `renderers` prop. The Avatar App owns model loading, framing, motion and VRM mask hit testing. The shared stage, Live2D compatibility and hit-region helpers, presentation types, voice cues and host handoff remain available through the main Avatar entries.
+
 ## Unreleased — Conversation appearance
 
 Agent Center exposes `openResourcePackInConversation` for opening the selected partner’s conversation. Its placement result uses `resource-pack-placement-ready` and the recovery hints `open_conversation_app_and_retry` and `retry_resource_pack_placement`. The protected host validates the pack target.
@@ -10,7 +14,7 @@ Agent Center exposes `openResourcePackInConversation` for opening the selected p
 
 Use `onValueChange` on DatePicker, Toggle, and SidebarSearch. Use `data-testid` on DialogContent and OverlayShell, lowercase OverlayShell sizes (`sm`, `md`, `lg`, `xl`), `sm` or `md` on DatePicker, `loading` on ConfirmDialog, and the `primary` timeline tone. DatePicker's default labels follow the document language. Supply `labels` for custom copy.
 
-Import material types from `@nimiplatform/kit/ui` and compose Surface for glass. The separate `ui/glass` entry is retired. Model configuration defaults use the canonical field names for each capability. Apps that use VRM rendering, lip sync, or HLS playback supply the corresponding optional peer (`three`, `wlipsync`, or `hls.js`). The UI and Auth entries can be installed on their own.
+Import material types from `@nimiplatform/kit/ui` and compose Surface for glass. The separate `ui/glass` entry is retired. Model configuration defaults use the canonical field names for each capability. Apps that use the Desktop particle background, lip sync, or HLS playback supply the corresponding optional peer (`three`, `wlipsync`, or `hls.js`). The UI and Auth entries can be installed on their own.
 
 ## Unreleased — Electron local AI bridge
 

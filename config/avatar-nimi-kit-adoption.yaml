@@ -69,7 +69,7 @@ modules: &avatar_nimi_kit_adoption_entries
     default_scheme: light
 forbidden_patterns:
   - id: avatar.no_local_root_design_tokens
-    scope: apps/avatar/src/shell/renderer/app-shell/tokens.css
+    scope: apps/avatar/src/shell/renderer/app.css
     pattern: ':root\s*\{[\s\S]*--(?:color|surface|spacing|motion|font|line-height|companion|degraded|settings|nimi)-'
     reason: Avatar renderer token authority must come from nimi-kit semantic tokens, not app-local root registries.
 entries: *avatar_nimi_kit_adoption_entries

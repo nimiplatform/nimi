@@ -121,17 +121,6 @@ export type {
   Live2DHitRegionInput,
 } from './live2d-hit-region.js';
 export {
-  createVrmHitRegion,
-  VRM_ALPHA_MASK_THRESHOLD,
-  VRM_ALPHA_MASK_THRESHOLD_BYTE,
-} from './vrm-hit-region.js';
-export type {
-  CreateVrmHitRegionInputs,
-  VrmHitRegionDegradedDetail,
-  VrmHitRegionDeviceTier,
-  VrmHitRegionRenderTarget,
-} from './vrm-hit-region.js';
-export {
   computeLive2DNominalBounds,
   LIVE2D_FALLBACK_NOMINAL_BOUNDS,
 } from './live2d-nominal-bounds.js';

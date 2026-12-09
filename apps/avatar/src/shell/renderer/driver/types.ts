@@ -3,7 +3,7 @@ export type InterruptMode = 'welcome' | 'cautious' | 'focused';
 export type ExecutionState = 'IDLE' | 'CHAT_ACTIVE' | 'LIFE_PENDING' | 'LIFE_RUNNING' | 'SUSPENDED';
 export type ActivityCategory = 'emotion' | 'interaction' | 'state';
 export type ActivityIntensity = 'weak' | 'moderate' | 'strong';
-export type ActivitySource = 'runtime' | 'apml_output' | 'direct_api' | 'mock';
+export type ActivitySource = 'runtime' | 'apml_output' | 'direct_api';
 export type CurrentEmotion =
   | 'happy'
   | 'sad'
@@ -94,7 +94,6 @@ export type AppOriginEvent = {
 export type DriverStatus = 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' | 'error';
 
 export interface AgentDataDriver {
-  readonly kind: 'mock' | 'sdk';
   readonly status: DriverStatus;
   getLastError?(): string | null;
   start(): Promise<void>;

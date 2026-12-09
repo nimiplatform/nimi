@@ -68,7 +68,6 @@ export type SdkDriverOptions = {
 };
 
 export class SdkDriver implements AgentDataDriver {
-  readonly kind = 'sdk' as const;
   private _status: DriverStatus = 'idle';
   private readonly conversation: NimiLocalAppConversationClient;
   private readonly embodiment: NimiLocalAppEmbodimentClient;

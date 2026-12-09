@@ -168,7 +168,6 @@ export function App() {
         bootstrapComplete,
         shellReady: shell.shellReady,
         model,
-        consume,
         runtimeBinding,
         driver,
         launchContext,
@@ -178,20 +177,16 @@ export function App() {
       bootstrapComplete,
       shell.shellReady,
       model,
-      consume,
       runtimeBinding,
       driver,
       launchContext,
     ],
   );
-  const productCompositionReady = composition.ready && consume.authority === 'runtime';
+  const productCompositionReady = composition.ready;
   const presentationReady = productCompositionReady && backendPresentation.kind === 'ready';
   currentPresentationAttemptRef.current = carrierPresentationAttemptKey(bootstrapHandle?.carrier, presentationRecovery);
 
   useEffect(() => {
-    // Fixture rendering is a development-only visual preview. Keeping the
-    // shared local projection gate quiet prevents fixture driver events and
-    // audio from becoming live embodiment behavior.
     setAvatarLocalQuiet(!presentationReady || quietLatched);
     return () => setAvatarLocalQuiet(false);
   }, [presentationReady, quietLatched]);
@@ -378,7 +373,7 @@ export function App() {
   // The bounds source must be backend-owned, not the embodiment-stage DOM rect;
   // reading a window-sized DOM node here would feed set_size back into itself.
   useWindowBoundsSync({
-    isReady: composition.renderable,
+    isReady: composition.ready,
     getEmbodimentBounds,
     avatarScale,
     surfaceBoundsRevision,
@@ -560,20 +555,7 @@ export function App() {
       console.warn('[avatar:shell] Quiet idle presentation failed after local cleanup', error);
     }
   }, [bootstrapHandle, cancelLocalVoice, companionBinding]);
-  useEffect(() => {
-    if (!hasAvatarHostRuntime()) return;
-    let active = true;
-    let unlisten: (() => void) | null = null;
-    void onHostSuspend(() => {
-      if (active) enterLocalQuiet();
-    }).then((dispose) => {
-      unlisten = dispose;
-    });
-    return () => {
-      active = false;
-      unlisten?.();
-    };
-  }, [enterLocalQuiet]);
+
 
   useEffect(() => {
     cancelLocalVoice();
@@ -752,7 +734,6 @@ export function App() {
   } = useAvatarShellOverlays({
     bootstrapHandle,
     companionBinding,
-    consume,
     shellSettings,
     setShellSettings,
     avatarScale,
@@ -762,6 +743,30 @@ export function App() {
     onReengage: reengageCompanion,
     onQuiet: enterLocalQuiet,
   });
+
+  useEffect(() => {
+    if (!hasAvatarHostRuntime()) return;
+    let mounted = true;
+    const quiet = () => {
+      if (!mounted) return;
+      enterLocalQuiet();
+      dismissTransientSurfaces('composition_change');
+    };
+    const visibilityChanged = () => { if (document.hidden) quiet(); };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    let release: (() => void) | undefined;
+    void onHostSuspend(quiet).then(unlisten => {
+      if (mounted) release = unlisten;
+      else unlisten();
+    }, error => {
+      if (mounted) console.warn('[avatar:shell] Host suspend listener failed', error);
+    });
+    return () => {
+      mounted = false;
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      release?.();
+    };
+  }, [dismissTransientSurfaces, enterLocalQuiet]);
 
   // Defensive hover/contact reset when no longer ready.
   useEffect(() => {
@@ -904,7 +909,6 @@ export function App() {
   const runtimeStatus = deriveAvatarRuntimeStatus({
     compositionReady: composition.ready,
     compositionState: composition.state,
-    consumeAuthority: consume.authority,
     presentationState: backendPresentation.kind,
     audio: audioPlayback,
   });
@@ -912,7 +916,7 @@ export function App() {
     ? bootstrapHandle?.carrier?.committedPresentationSelection ?? null
     : null;
 
-  if (!composition.renderable) {
+  if (!composition.ready) {
     return (
       <div
         className={shellClass}
@@ -933,7 +937,6 @@ export function App() {
       data-composition={composition.state}
       data-avatar-status={runtimeStatus}
       data-avatar-product-ready={presentationReady ? 'true' : 'false'}
-      data-avatar-development-preview={composition.developmentPreview ? 'true' : 'false'}
       data-avatar-presentation-state={backendPresentation.kind}
       data-avatar-presentation-asset-ref={committedPresentation?.avatarAssetRef}
       data-avatar-presentation-backend={committedPresentation?.backendKind}
@@ -950,7 +953,7 @@ export function App() {
         windowSize={shell.windowSize ?? { width: 400, height: 600 }}
         embodied={presentationReady}
         interactive={presentationReady}
-        reducedMotion={reducedMotion || quietLatched || composition.developmentPreview}
+        reducedMotion={reducedMotion || quietLatched}
         emit={presentationReady ? handleAvatarOriginEvent : undefined}
         setBodyHovered={setBodyHovered}
         setBodyPointerContact={setBodyPointerContact}

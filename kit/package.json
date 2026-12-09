@@ -273,16 +273,6 @@
       "import": "./dist/features/avatar/runtime.js",
       "default": "./dist/features/avatar/runtime.js"
     },
-    "./features/avatar/vrm": {
-      "types": "./dist/features/avatar/vrm.d.ts",
-      "import": "./dist/features/avatar/vrm.js",
-      "default": "./dist/features/avatar/vrm.js"
-    },
-    "./features/avatar/live2d": {
-      "types": "./dist/features/avatar/live2d.d.ts",
-      "import": "./dist/features/avatar/live2d.js",
-      "default": "./dist/features/avatar/live2d.js"
-    },
     "./features/agent-center": {
       "types": "./dist/features/agent-center/index.d.ts",
       "import": "./dist/features/agent-center/index.js",

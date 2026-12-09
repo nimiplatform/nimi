@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,30 +7,17 @@ import {
   ensureCubismFrameworkCache,
 } from './scripts/cubism-web-sdk-cache.js';
 
-const AVATAR_RENDERER_ENV_KEYS = Object.freeze([
-  'VITE_AVATAR_DRIVER',
-  'VITE_AVATAR_MOCK_SCENARIO',
-  'VITE_NIMI_SHELL_MODE',
-] as const);
-
-export default defineConfig(({ mode }) => {
+export default defineConfig(() => {
   const workspaceRoot = path.resolve(searchForWorkspaceRoot(process.cwd()));
   const sdkVNextDist = path.resolve(import.meta.dirname, '../../sdks/typescript/dist');
-  const loadedEnv = { ...process.env, ...loadEnv(mode, workspaceRoot, '') };
-  for (const key of Object.keys(loadedEnv)) {
-    if (AVATAR_RENDERER_ENV_KEYS.some((allowed) => key.startsWith(allowed))
-      && !AVATAR_RENDERER_ENV_KEYS.includes(key as typeof AVATAR_RENDERER_ENV_KEYS[number])) {
-      throw new Error(`Avatar renderer env key is outside the explicit allowlist: ${key}`);
-    }
-  }
 
   return {
     root: path.resolve(import.meta.dirname, 'src/shell/renderer'),
     base: './',
-    envDir: workspaceRoot,
-    envPrefix: [...AVATAR_RENDERER_ENV_KEYS],
+    envDir: false,
+    envPrefix: [],
     define: {
-      'globalThis.__NIMI_IMPORT_META_ENV__': 'import.meta.env',
+      'globalThis.__NIMI_IMPORT_META_ENV__': JSON.stringify({ VITE_NIMI_SHELL_MODE: 'nimi-avatar' }),
       'import.meta.env.VITE_NIMI_SHELL_MODE': JSON.stringify('nimi-avatar'),
     },
     publicDir: path.resolve(import.meta.dirname, 'src/shell/renderer/public'),
@@ -51,7 +38,6 @@ export default defineConfig(({ mode }) => {
         { find: '@renderer', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer') },
         { find: '@framework', replacement: CUBISM_WEB_FRAMEWORK_CACHE_ROOT },
         { find: '@live2d', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer/live2d') },
-        { find: '@mock', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer/mock') },
         { find: '@driver', replacement: path.resolve(import.meta.dirname, 'src/shell/renderer/driver') },
         { find: '@nimiplatform/sdk/runtime/generated', replacement: path.join(sdkVNextDist, 'runtime/generated.js') },
         { find: '@nimiplatform/sdk/runtime/wire-types', replacement: path.join(sdkVNextDist, 'runtime/wire-types/index.js') },

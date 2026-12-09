@@ -586,6 +586,30 @@ describe('EmbodimentStage — pointermove click-through (chunk 4-C)', () => {
     expect(setIgnoreCursorEventsMock).toHaveBeenCalledWith(false);
   });
 
+  it('sleeps while a click-through window is hidden and recovers from the current opaque pixel on recall', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const backend = createMockBackend({ hitRegion: { ...createHitRegionStub(), isOpaqueAtClientPoint: x => x > 100 } });
+    try {
+      render(<EmbodimentStage {...baseProps} backend={backend} />);
+      const stage = screen.getByTestId('avatar-embodiment-stage');
+      installStageRect(stage);
+      fireEvent.pointerMove(stage, { clientX: 20, clientY: 20 });
+      expect(setIgnoreCursorEventsMock).toHaveBeenCalledWith(true);
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      getCursorClientPositionMock.mockClear();
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(getCursorClientPositionMock).not.toHaveBeenCalled();
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60); });
+      expect(getCursorClientPositionMock).toHaveBeenCalledTimes(1);
+      expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it('restores native click capture when an interactive capsule mounts under the cursor', async () => {
     getCursorClientPositionMock.mockResolvedValue({
       screenX: 20,

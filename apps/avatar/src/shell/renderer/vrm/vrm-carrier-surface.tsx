@@ -79,6 +79,7 @@ import { getCachedDeviceTier } from '../app-shell/device-tier-detector.js';
 import { PresentationUnavailableSurface } from '../presentation-unavailable/presentation-unavailable-surface.js';
 
 export type VrmCarrierSurfaceInput = {
+  frameRequests: EventTarget;
   manifest: VrmAvatarModelManifest;
   audioConsumer: BackendAudioConsumer;
   emoteState: VrmEmoteState;
@@ -91,7 +92,6 @@ export type VrmCarrierSurfaceInput = {
   setProjectionAdapter: (adapter: BackendProjection) => void;
   resetProjectionAdapter: () => void;
   onCapabilityProfile?: (profile: VrmCapabilityProfile) => void;
-  onHitRegionPublished?: () => void;
   /** Test seam forwarded to createVrmRuntime — keeps unit tests fast and
    *  deterministic without spinning up real Three.js / WebGL. */
   runtimeOptions?: Pick<
@@ -221,7 +221,6 @@ export function createVrmCarrierSurface(
 
   const Component: ComponentType<BackendSurfaceProps> = (props) => {
     const audioAnnouncedRef = useRef(false);
-    const regionAnnouncedRef = useRef(false);
     const presentationCallbackRef = useRef(props.onPresentationStateChange);
     presentationCallbackRef.current = props.onPresentationStateChange;
     const reportedPresentationRef = useRef<{
@@ -268,6 +267,7 @@ export function createVrmCarrierSurface(
     const armFirstFrameWatchdog = (runtime: VrmRuntime, vrm: VRM): void => {
       clearFirstFrameWatchdog();
       firstFrameWatchdogVrmRef.current = vrm;
+      if (document.hidden) return;
       firstFrameWatchdogRef.current = window.setTimeout(() => {
         firstFrameWatchdogRef.current = null;
         if (runtimeRef !== runtime || firstFrameWatchdogVrmRef.current !== vrm) return;
@@ -308,6 +308,11 @@ export function createVrmCarrierSurface(
         beforeDisposeVrm: detachVrmConsumers,
       });
       runtimeRef = runtime;
+      const updateFirstFrameDeadline = () => {
+        const pending = firstFrameWatchdogVrmRef.current;
+        if (pending) armFirstFrameWatchdog(runtime, pending);
+      };
+      document.addEventListener('visibilitychange', updateFirstFrameDeadline);
       const detachDiagnostics = attachVrmDiagnostics(runtime);
       const unsubscribe = runtime.subscribe((next) => {
         if (next.kind === 'context_lost') {
@@ -336,6 +341,7 @@ export function createVrmCarrierSurface(
       void runtime.start();
       return () => {
         mounted = false;
+        document.removeEventListener('visibilitychange', updateFirstFrameDeadline);
         unsubscribe();
         detachDiagnostics();
         clearFirstFrameWatchdog();
@@ -429,12 +435,7 @@ export function createVrmCarrierSurface(
         },
       });
       props.onHitRegionChange(hitRegion);
-      if (!regionAnnouncedRef.current) {
-        regionAnnouncedRef.current = true;
-        input.onHitRegionPublished?.();
-      }
     }, [
-      input.onHitRegionPublished,
       input.renderTarget,
       props.height,
       props.onHitRegionChange,
@@ -603,7 +604,6 @@ export function createVrmCarrierSurface(
       >
         <SafeCanvas
           cameraProps={cameraProps}
-          reducedMotion={props.reducedMotion === true}
           onMountError={() => {
             setCanvasError(true);
             reportPresentation({
@@ -624,14 +624,10 @@ export function createVrmCarrierSurface(
                 generatedMotionRuntime={input.generatedMotionRuntime}
                 reducedMotion={props.reducedMotion === true}
                 onGeometrySample={publishCurrentGeometry}
+                frameRequests={input.frameRequests}
+                renderTarget={shouldCaptureVrmAlphaMask(deviceTier) ? input.renderTarget : undefined}
               />
               <VrmFirstFrameObserver vrm={vrm} onFirstFrame={handleFirstRenderedFrame} />
-              {shouldCaptureVrmAlphaMask(deviceTier) ? (
-                <VrmRenderTargetCaptureLoop
-                  vrm={vrm}
-                  renderTarget={input.renderTarget}
-                />
-              ) : null}
             </>
           ) : null}
         </SafeCanvas>
@@ -671,6 +667,8 @@ function VrmFrameLoop({
   generatedMotionRuntime,
   reducedMotion,
   onGeometrySample,
+  frameRequests,
+  renderTarget,
 }: {
   vrm: VRM;
   audioConsumer: BackendAudioConsumer;
@@ -679,25 +677,61 @@ function VrmFrameLoop({
   generatedMotionRuntime: VrmGeneratedMotionRuntime<VRM>;
   reducedMotion: boolean;
   onGeometrySample: (vrm: VRM) => void;
+  frameRequests: EventTarget;
+  renderTarget?: VrmRenderTarget;
 }): null {
-  const lastGeometrySampleAtMsRef = useRef(-Infinity);
+  const { invalidate, gl, scene, camera } = useThree();
+  const lastGeometrySampleAtMs = useRef(-Infinity);
+  const advancing = useRef(false);
+  const springRotations = useMemo(() => [...(vrm.springBoneManager?.joints ?? [])].map(({ bone }) => ({
+    bone, previous: bone.quaternion.clone(),
+  })), [vrm]);
+  useEffect(() => {
+    const wake = () => {
+      if (document.hidden) {
+        advancing.current = false;
+        return;
+      }
+      invalidate();
+    };
+    frameRequests.addEventListener('change', wake);
+    document.addEventListener('visibilitychange', wake);
+    wake();
+    return () => {
+      frameRequests.removeEventListener('change', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [frameRequests, invalidate]);
   useFrame((_state, deltaSec) => {
-    const dt = Math.max(0, deltaSec);
-    const lipsyncSnapshot = audioConsumer.snapshot();
-    const lipResult = lipsyncDriver.tick({ vrm, deltaSec: dt, lipsyncSnapshot });
-    emoteState.setLipsyncActive(lipResult.active);
-    emoteState.tick({ vrm, deltaSec: dt });
-    generatedMotionRuntime.tick(dt);
-    // VRM internal animation update is critical: expression interpolation
-    // + secondary motion physics depend on this per-frame call.
-    if (typeof (vrm as { update?: (dt: number) => void }).update === 'function') {
-      (vrm as { update: (dt: number) => void }).update(reducedMotion ? 0 : dt);
+    if (document.hidden) return;
+    // Resume with at most one display frame so springs can settle without
+    // advancing a newly started clip by the entire idle interval.
+    const dt = Math.max(0, advancing.current ? deltaSec : Math.min(deltaSec, 1 / 60));
+    const audio = audioConsumer.snapshot();
+    const lips = lipsyncDriver.tick({ vrm, deltaSec: dt, lipsyncSnapshot: audio });
+    emoteState.setLipsyncActive(lips.active);
+    const emote = emoteState.tick({ vrm, deltaSec: dt });
+    const motion = generatedMotionRuntime.tick(dt);
+    if (!reducedMotion) {
+      for (const { bone, previous } of springRotations) previous.copy(bone.quaternion);
     }
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastGeometrySampleAtMsRef.current >= VRM_GEOMETRY_SAMPLE_INTERVAL_MS) {
-      lastGeometrySampleAtMsRef.current = now;
+    vrm.update(reducedMotion ? 0 : dt);
+    const springMoving = !reducedMotion && springRotations.some(({ bone, previous }) =>
+      1 - Math.abs(previous.dot(bone.quaternion)) > 1e-8);
+    advancing.current = Boolean(audio || lips.settling || emote.animating || motion || springMoving);
+    const now = performance.now();
+    if (!advancing.current || now - lastGeometrySampleAtMs.current >= VRM_GEOMETRY_SAMPLE_INTERVAL_MS) {
+      lastGeometrySampleAtMs.current = now;
       onGeometrySample(vrm);
+      if (renderTarget) {
+        try {
+          renderTarget.capture({ renderer: gl, scene, camera, vrm });
+        } catch {
+          // The geometry fallback stays available when the GPU snapshot fails.
+        }
+      }
     }
+    if (advancing.current) invalidate();
   });
   return null;
 }
@@ -742,50 +776,6 @@ function VrmFirstFrameObserver({
   return null;
 }
 
-/**
- * Drives the alpha-mask hit-test render-target capture at ~10Hz (≥100ms
- * between captures). Per the app-shell contract, capture must not run every
- * frame: full-canvas
- * readPixels is forbidden, and even a 1×1 readback after `renderer.render`
- * is a synchronous GPU stall. 10Hz matches the 100ms hit-region snapshot
- * throttle — finer cadence buys nothing because
- * the consumer cannot deliver bbox updates faster.
- */
-const VRM_RENDER_TARGET_CAPTURE_INTERVAL_MS = 100;
-function VrmRenderTargetCaptureLoop({
-  vrm,
-  renderTarget,
-}: {
-  vrm: VRM;
-  renderTarget: VrmRenderTarget;
-}): null {
-  const lastCapturedAtMsRef = useRef<number>(-Infinity);
-  const { gl, scene, camera } = useThree();
-  useFrame(() => {
-    const now =
-      typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now()
-        : Date.now();
-    if (now - lastCapturedAtMsRef.current < VRM_RENDER_TARGET_CAPTURE_INTERVAL_MS) {
-      return;
-    }
-    lastCapturedAtMsRef.current = now;
-    try {
-      renderTarget.capture({
-        renderer: gl as unknown as Parameters<VrmRenderTarget['capture']>[0]['renderer'],
-        scene,
-        camera,
-        vrm,
-      });
-    } catch {
-      // Render-target capture is best-effort; on transient failure the
-      // probe falls back to its last-good FBO (probeAlphaAtClient returns
-      // null if no snapshot yet — hit region resolves to false).
-    }
-  });
-  return null;
-}
-
 // React error boundary — function components cannot trap render-phase
 // errors thrown by <Canvas> when the host has no WebGL (jsdom / SSR).
 // On error we notify the owning surface, which renders the local unavailable UI.
@@ -801,7 +791,6 @@ type SafeCanvasProps = {
   onMountError: () => void;
   children: ReactNode;
   cameraProps: SafeCanvasCameraProps | undefined;
-  reducedMotion: boolean;
 };
 
 class SafeCanvas extends ReactComponent<SafeCanvasProps, { errored: boolean }> {
@@ -828,36 +817,23 @@ class SafeCanvas extends ReactComponent<SafeCanvasProps, { errored: boolean }> {
       return (
         <Canvas
           camera={cameraInit}
-          frameloop={this.props.reducedMotion ? 'demand' : 'always'}
+          frameloop="demand"
           onCreated={(state) => {
             state.camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
             state.camera.updateProjectionMatrix();
           }}
         >
-          <ReducedMotionFrameInvalidator active={this.props.reducedMotion} />
           <SafeCanvasCameraController cameraProps={this.props.cameraProps} />
           {this.props.children}
         </Canvas>
       );
     }
     return (
-      <Canvas frameloop={this.props.reducedMotion ? 'demand' : 'always'}>
-        <ReducedMotionFrameInvalidator active={this.props.reducedMotion} />
+      <Canvas frameloop="demand">
         {this.props.children}
       </Canvas>
     );
   }
-}
-
-function ReducedMotionFrameInvalidator({ active }: { active: boolean }): null {
-  const state = useThree();
-  useEffect(() => {
-    if (!active || typeof state.invalidate !== 'function') return;
-    state.invalidate();
-    const timer = window.setInterval(() => state.invalidate(), 100);
-    return () => window.clearInterval(timer);
-  }, [active, state]);
-  return null;
 }
 
 function SafeCanvasCameraController({
@@ -865,7 +841,7 @@ function SafeCanvasCameraController({
 }: {
   cameraProps: SafeCanvasCameraProps;
 }): null {
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   useEffect(() => {
     const [x, y, z] = cameraProps.position;
     const [lookX, lookY, lookZ] = cameraProps.lookAt;
@@ -877,8 +853,10 @@ function SafeCanvasCameraController({
     }
     camera.lookAt(lookX, lookY, lookZ);
     camera.updateProjectionMatrix();
+    invalidate();
   }, [
     camera,
+    invalidate,
     cameraProps.far,
     cameraProps.fov,
     cameraProps.lookAt,

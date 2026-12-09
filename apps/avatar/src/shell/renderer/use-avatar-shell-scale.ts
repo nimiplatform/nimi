@@ -28,9 +28,8 @@ export function useAvatarShellScale(input: {
       scaleStorageKeyForAvatarInstance({
         avatarInstanceId: normalizeText(consume.avatarInstanceId)
           ?? normalizeText(launchContext?.avatarInstanceId),
-        fixtureId: consume.fixtureId,
       }),
-    [consume.avatarInstanceId, consume.fixtureId, launchContext?.avatarInstanceId],
+    [consume.avatarInstanceId, launchContext?.avatarInstanceId],
   );
 
   useEffect(() => {

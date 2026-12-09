@@ -122,7 +122,6 @@ function createBootstrapHandle(input: {
   const projection = input.projection ?? createBackendProjection();
   return {
     driver: {
-      kind: 'sdk',
       status: 'running',
       start: vi.fn(),
       stop: vi.fn(),
@@ -167,12 +166,6 @@ function createBootstrapHandle(input: {
 
 function seedReadyState(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBinding({
     avatarInstanceId: 'avatar-instance-01',
     conversationAnchorId: 'anchor-01',
@@ -243,12 +236,6 @@ function seedActiveTurnBundle(input: {
 
 function seedDegradedRuntime(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBindingStatus({
     status: 'unavailable',
     reason: 'local_app_operation: LOCAL_APP_OPERATION_UNAVAILABLE',
@@ -259,12 +246,6 @@ function seedDegradedRuntime(): void {
 
 function seedDegradedReauth(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBindingStatus({
     status: 'unavailable',
     reason: 'runtime_account_session_unavailable',
@@ -555,8 +536,11 @@ describe('App context menu overlay', () => {
     expect(await screen.findByTestId('avatar-companion-surface')).toBeTruthy();
     await waitFor(() => expect(hostSuspendHandler).not.toBeNull());
 
+    fireEvent.pointerDown(stage, { button: 2, buttons: 2, pointerId: 246, clientX: 140, clientY: 180 });
+    expect(await screen.findByTestId('avatar-context-menu-item-quiet')).toBeTruthy();
     act(() => hostSuspendHandler?.());
     await waitFor(() => expect(screen.queryByTestId('avatar-companion-surface')).toBeNull());
+    expect(screen.queryByTestId('avatar-context-menu-item-quiet')).toBeNull();
     expect(handle.startVoiceCapture).not.toHaveBeenCalled();
     expect(handle.interruptConversationTurn).not.toHaveBeenCalled();
   });

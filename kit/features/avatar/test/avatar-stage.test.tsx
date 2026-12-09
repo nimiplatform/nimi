@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { AvatarStage } from '../src/components/avatar-stage.js';
+import type { AvatarStageRendererContext } from '../src/types.js';
 
 describe('avatar stage product markup', () => {
   it('does not expose backend taxonomy in default product markup', () => {
@@ -28,6 +29,17 @@ describe('avatar stage product markup', () => {
     expect(markup).not.toMatch(/VRM/u);
     expect(markup).not.toMatch(/Live2D/u);
     expect(markup).toMatch(/Here with you/u);
+  });
+
+  it.each(['vrm', 'live2d'] as const)('renders the host-provided %s surface', (backendKind) => {
+    const markup = renderToStaticMarkup(
+      <AvatarStage
+        snapshot={{ presentation: { backendKind, avatarAssetRef: 'local-avatar' }, interaction: { phase: 'idle' } }}
+        label="Companion"
+        renderers={{ [backendKind]: ({ renderer }: AvatarStageRendererContext) => <canvas data-model={renderer.assetRef} /> }}
+      />,
+    );
+    expect(markup).toContain('<canvas data-model="local-avatar">');
   });
 
   it('keeps small fallback authorization status readable instead of squeezing the label', () => {

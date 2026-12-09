@@ -29,12 +29,9 @@ export function clampAvatarScale(value: number): number {
 
 export function scaleStorageKeyForAvatarInstance(input: {
   avatarInstanceId: string | null;
-  fixtureId: string | null;
 }): string {
   const avatarInstanceId = normalizeKeyPart(input.avatarInstanceId);
   if (avatarInstanceId) return `avatar:${avatarInstanceId}`;
-  const fixtureId = normalizeKeyPart(input.fixtureId);
-  if (fixtureId) return `fixture:${fixtureId}`;
   return 'dev:anonymous-avatar';
 }
 

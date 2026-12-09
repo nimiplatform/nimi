@@ -118,7 +118,6 @@ export async function createLive2DBackendBranch(
 
   const profile = loadEmbeddedWLipSyncProfile();
   const audioConsumer = createLive2DAudioConsumer({ profile });
-  let hitRegionPublished = false;
 
   const projection = createLive2DProjectionAdapter({
     commandBus,
@@ -129,9 +128,6 @@ export async function createLive2DBackendBranch(
     session: backendSession,
     audioConsumer,
     paramMouthFormSupported: backendSession.compatibility.paramMouthFormSupported,
-    onHitRegionPublished: () => {
-      hitRegionPublished = true;
-    },
   });
 
   const live2dExtension = createLive2DExtension(commandBus);
@@ -186,29 +182,6 @@ export async function createLive2DBackendBranch(
         };
       })(),
     }),
-    debugFacts: () => {
-      const expressionSummary = expressionInventorySummary();
-      const mappedExpressions = Object.values(
-        backendSession.compatibility.adapter?.semantics.expressions.map ?? {},
-      );
-      const declaredParameters = new Set(
-        (backendSession.settings.Groups ?? []).flatMap((group) => group.Ids ?? []),
-      );
-      return {
-        kind: 'live2d',
-        sessionLoaded: backendSession.execution.loaded,
-        capabilityProfile: capabilityProfile(),
-        emotionExpressionSupported: mappedExpressions.some((expressionId) => (
-          backendSession.expressionInventory.entries.has(expressionId)
-        )),
-        expressionInventoryRef: expressionSummary.expressionInventoryRef,
-        lipsyncProfilePresent: profile !== null,
-        mouthParameterPresent: declaredParameters.has(
-          backendSession.compatibility.mouthOpenParameterId,
-        ),
-        hitRegionPublished,
-      };
-    },
     shutdown() {
       unwireBackend();
       audioConsumer.silent();

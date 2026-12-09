@@ -3,7 +3,6 @@
     "paths": {
       "@renderer/*": ["./src/shell/renderer/*"],
       "@live2d/*": ["./src/shell/renderer/live2d/*"],
-      "@mock/*": ["./src/shell/renderer/mock/*"],
       "@driver/*": ["./src/shell/renderer/driver/*"],
       "react": ["./node_modules/@types/react/index.d.ts"],
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],

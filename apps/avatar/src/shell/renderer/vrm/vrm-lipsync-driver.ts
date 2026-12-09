@@ -90,7 +90,7 @@ export interface VrmLipsyncDriver {
     vrm: VRM;
     deltaSec: number;
     lipsyncSnapshot: WLipSyncSnapshot | null;
-  }): { active: boolean };
+  }): { active: boolean; settling?: boolean };
   /** Force all 5 viseme presets to 0 immediately and zero the smoothing
    *  state. Used at carrier shutdown, audio interrupt, and synthetic
    *  audio fail-close paths. */
@@ -172,7 +172,7 @@ export function createVrmLipsyncDriver(
         decayAll(smoothState, Math.max(0, deltaSec), RELEASE_RATE);
         flush(expressionManager, smoothState);
         lastActiveFlag = false;
-        return { active: false };
+        return { active: false, settling: LIP_KEYS.some(key => smoothState[key] > MIN_OUTPUT) };
       }
 
       const dt = Math.max(0, deltaSec);

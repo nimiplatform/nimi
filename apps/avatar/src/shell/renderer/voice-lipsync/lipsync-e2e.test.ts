@@ -57,7 +57,6 @@ function makeConversationVoiceChunkEvent(
 function createDriver(): AgentDataDriver & { emitted: AppOriginEvent[] } {
   const emitted: AppOriginEvent[] = [];
   return {
-    kind: 'sdk',
     status: 'running' as DriverStatus,
     async start() {},
     async stop() {},

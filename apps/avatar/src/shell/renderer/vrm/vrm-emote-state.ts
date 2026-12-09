@@ -35,13 +35,14 @@ export interface VrmEmoteState {
   setEmote(name: string, options?: { previous?: string | null }): void;
   applyTransientExpression(name: string, weight: number, fade?: number): void;
   setLipsyncActive(active: boolean): void;
-  tick(input: { vrm: VrmExpressionWritable; deltaSec: number }): { skippedCount: number };
+  tick(input: { vrm: VrmExpressionWritable; deltaSec: number }): { skippedCount: number; animating: boolean };
   reset(input: { vrm: VrmExpressionWritable }): void;
   snapshot(): VrmEmoteSnapshot;
 }
 
 export type CreateVrmEmoteStateInputs = {
   emoteTable: VrmEmoteTable;
+  requestFrame?: () => void;
 };
 
 type TransientOverlay = {
@@ -156,6 +157,7 @@ export function createVrmEmoteState(input: CreateVrmEmoteStateInputs): VrmEmoteS
       startBlend(entry.name, entry.weight, bundle.blendDurationSec);
     }
     activeEmote = name;
+    input.requestFrame?.();
   }
 
   function applyTransientExpression(name: string, weight: number, fade?: number): void {
@@ -168,6 +170,7 @@ export function createVrmEmoteState(input: CreateVrmEmoteStateInputs): VrmEmoteS
     });
     if (!currentWeights.has(name)) currentWeights.set(name, 0);
     if (!targetWeights.has(name)) targetWeights.set(name, 0);
+    input.requestFrame?.();
   }
 
   function setLipsyncActive(active: boolean): void {
@@ -184,7 +187,7 @@ export function createVrmEmoteState(input: CreateVrmEmoteStateInputs): VrmEmoteS
     }
   }
 
-  function tick(tickInput: { vrm: VrmExpressionWritable; deltaSec: number }): { skippedCount: number } {
+  function tick(tickInput: { vrm: VrmExpressionWritable; deltaSec: number }): { skippedCount: number; animating: boolean } {
     const { vrm, deltaSec } = tickInput;
     const dt = Number.isFinite(deltaSec) ? Math.max(0, deltaSec) : 0;
     let skippedCount = 0;
@@ -222,7 +225,7 @@ export function createVrmEmoteState(input: CreateVrmEmoteStateInputs): VrmEmoteS
       }
       safeSetExpression(vrm, name, weight);
     }
-    return { skippedCount };
+    return { skippedCount, animating: blends.size > 0 || transients.size > 0 };
   }
 
   function reset(resetInput: { vrm: VrmExpressionWritable }): void {
@@ -233,6 +236,7 @@ export function createVrmEmoteState(input: CreateVrmEmoteStateInputs): VrmEmoteS
     targetWeights.clear();
     blends.clear();
     transients.clear();
+    input.requestFrame?.();
     activeEmote = null;
   }
 

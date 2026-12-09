@@ -74,7 +74,7 @@ export interface VrmGeneratedMotionRuntime<TVrm = unknown> {
   attach(vrm: TVrm): void;
   play(input: PlayGeneratedMotionInput): PlayGeneratedMotionResult;
   stopAll(): void;
-  tick(deltaSec: number): void;
+  tick(deltaSec: number): boolean;
   snapshot(): GeneratedMotionRuntimeSnapshot;
   dispose(): void;
 }

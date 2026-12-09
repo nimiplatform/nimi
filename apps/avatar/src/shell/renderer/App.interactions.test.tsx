@@ -114,7 +114,6 @@ function createBootstrapHandle(input: {
   const projection = input.projection ?? createBackendProjection();
   return {
     driver: {
-      kind: 'sdk',
       status: 'running',
       start: vi.fn(),
       stop: vi.fn(),
@@ -159,12 +158,6 @@ function createBootstrapHandle(input: {
 
 function seedReadyState(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBinding({
     avatarInstanceId: 'avatar-instance-01',
     conversationAnchorId: 'anchor-01',
@@ -230,12 +223,6 @@ function seedActiveTurnBundle(input: {
 
 function seedDegradedRuntime(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBindingStatus({
     status: 'unavailable',
     reason: 'local_app_operation: LOCAL_APP_OPERATION_UNAVAILABLE',
@@ -246,12 +233,6 @@ function seedDegradedRuntime(): void {
 
 function seedDegradedReauth(): void {
   useAvatarStore.getState().markShellReady({ width: 360, height: 640 });
-  useAvatarStore.getState().setConsumeMode({
-    mode: 'sdk',
-    authority: 'runtime',
-    fixtureId: null,
-    fixturePlaying: false,
-  });
   useAvatarStore.getState().setRuntimeBindingStatus({
     status: 'unavailable',
     reason: 'runtime_account_session_unavailable',

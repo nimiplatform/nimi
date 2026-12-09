@@ -7,12 +7,11 @@ import {
   resolveAvatarStageBackendRenderer,
   resolveAvatarStageRendererModel,
 } from '../headless.js';
-import { createLive2dAvatarRenderer } from '../live2d.js';
+import { renderAvatarPlaceholderSurface } from '../placeholder-surface.js';
 import {
   resolveAvatarPhaseLabel,
   type AvatarPhaseLabelOverrides,
 } from '../phase-label.js';
-import { createVrmAvatarRenderer } from '../vrm.js';
 import type {
   AvatarBackendKind,
   AvatarStageBackendRenderer,
@@ -132,8 +131,8 @@ function renderStaticMediaSurface(context: AvatarStageRendererContext): ReactNod
 }
 
 const DEFAULT_RENDERERS: Record<AvatarBackendKind, AvatarStageBackendRenderer> = {
-  vrm: createVrmAvatarRenderer(),
-  live2d: createLive2dAvatarRenderer(),
+  vrm: renderAvatarPlaceholderSurface,
+  live2d: renderAvatarPlaceholderSurface,
   sprite2d: renderStaticMediaSurface,
   canvas2d: renderStaticMediaSurface,
   video: renderStaticMediaSurface,

@@ -13,16 +13,6 @@ function input(overrides: Partial<CompositionInput> = {}): CompositionInput {
       loadState: 'idle',
       error: null,
     },
-    consume: {
-      mode: 'sdk',
-      authority: 'runtime',
-      fixtureId: null,
-      fixturePlaying: false,
-      avatarInstanceId: 'avatar-1',
-      conversationAnchorId: 'anchor-1',
-      agentHandle: 'agent-1',
-      worldId: 'world-1',
-    },
     runtimeBinding: {
       status: 'active',
       reason: null,
@@ -43,99 +33,7 @@ function input(overrides: Partial<CompositionInput> = {}): CompositionInput {
 }
 
 describe('deriveCompositionState', () => {
-  it('keeps fixture rendering outside product-ready composition', () => {
-    const state = deriveCompositionState(input({
-      model: {
-        modelPath: 'fixture://vrm-render-recovery',
-        modelId: 'vrm1-constraint-twist',
-        loadState: 'loaded',
-        error: null,
-      },
-      consume: {
-        mode: 'mock',
-        authority: 'fixture',
-        fixtureId: 'vrm-render-recovery',
-        fixturePlaying: true,
-        avatarInstanceId: 'fixture-avatar-vrm-render-recovery',
-        conversationAnchorId: 'fixture-anchor-vrm-render-recovery',
-        agentHandle: 'fixture-agent-vrm-render-recovery',
-        worldId: 'world-mock-vrm-render-recovery',
-      },
-    }));
-
-    expect(state).toMatchObject({
-      state: 'fixture_not_verified',
-      variant: 'fixture',
-      reason: 'fixture_not_verified',
-      ready: false,
-      renderable: true,
-      developmentPreview: true,
-    });
-  });
-
-  it('lets explicit fixture mode mount without manufacturing a Runtime binding', () => {
-    const state = deriveCompositionState(input({
-      consume: {
-        mode: 'mock',
-        authority: 'fixture',
-        fixtureId: 'default',
-        fixturePlaying: true,
-        avatarInstanceId: 'fixture-avatar-default',
-        conversationAnchorId: 'fixture-anchor-default',
-        agentHandle: 'fixture-agent-default',
-        worldId: 'world-mock-default',
-      },
-      runtimeBinding: {
-        status: 'unavailable',
-        reason: 'runtime binding unavailable',
-        reasonCode: ReasonCode.RUNTIME_UNAVAILABLE,
-        accountReasonCode: null,
-        actionHint: null,
-        stage: 'binding',
-        source: 'runtime',
-        retryable: true,
-      },
-    }));
-
-    expect(state).toMatchObject({
-      state: 'fixture_not_verified',
-      variant: 'fixture',
-      reason: 'fixture_not_verified',
-      ready: false,
-      renderable: true,
-      developmentPreview: true,
-    });
-  });
-
-  it('still fails closed when a mock driver is not running', () => {
-    const state = deriveCompositionState(input({
-      consume: {
-        mode: 'mock',
-        authority: 'fixture',
-        fixtureId: 'default',
-        fixturePlaying: true,
-        avatarInstanceId: null,
-        conversationAnchorId: null,
-        agentHandle: null,
-        worldId: null,
-      },
-      driver: {
-        status: 'stopped',
-        error: null,
-      },
-    }));
-
-    expect(state).toMatchObject({
-      state: 'degraded_runtime_unavailable',
-      variant: 'degraded',
-      reason: 'driver_stopped',
-      ready: false,
-      renderable: false,
-      developmentPreview: false,
-    });
-  });
-
-  it('keeps every driver mode gated by the Runtime binding', () => {
+  it('keeps the renderer gated by the Runtime binding', () => {
     const state = deriveCompositionState(input({
       runtimeBinding: {
         status: 'unavailable',
@@ -199,35 +97,6 @@ describe('deriveCompositionState', () => {
     }));
 
     expect(state.state).not.toBe('degraded_cloud_offline');
-  });
-
-  it('fails closed when fixture visual model loading fails', () => {
-    const state = deriveCompositionState(input({
-      model: {
-        modelPath: 'fixture://missing.vrm',
-        modelId: null,
-        loadState: 'error',
-        error: 'mock fixture "default" does not declare a visual model manifest',
-      },
-      consume: {
-        mode: 'mock',
-        authority: 'fixture',
-        fixtureId: 'default',
-        fixturePlaying: true,
-        avatarInstanceId: 'fixture-avatar-default',
-        conversationAnchorId: 'fixture-anchor-default',
-        agentHandle: 'fixture-agent-default',
-        worldId: 'world-mock-default',
-      },
-    }));
-
-    expect(state).toMatchObject({
-      state: 'degraded_runtime_unavailable',
-      variant: 'degraded',
-      reason: 'mock fixture "default" does not declare a visual model manifest',
-      reasonCode: 'AVATAR_MODEL_LOAD_FAILED',
-      ready: false,
-    });
   });
 
   it('surfaces the driver error detail when runtime consumption fails after startup', () => {
