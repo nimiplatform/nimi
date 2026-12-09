@@ -33,7 +33,7 @@ units:
   - id: definition.nimi.avatar.embodiment.host-consumption-boundary
     kind: definition
     title: Host-only Kit consumption boundary
-    meaning: The host-only Kit consumption boundary permits reusable Avatar-vertical headless protocol types, projection helpers, theme tokens, UI primitives, semantic-to-renderer mapping utilities, and backend-local support under kit/features/avatar while Avatar retains product semantics and concrete backend execution and Kit gains no public App entitlement, declaration coverage, special Runtime permission or client, or Avatar, Runtime, Desktop, Realm, and Cognition truth ownership.
+    meaning: Kit supplies reusable Avatar stage, headless contracts, projection helpers, hit-region, audio and UI utilities. The Avatar App owns the concrete VRM and Live2D rendering, model delivery and frame scheduling. Live2D Cubism and its proprietary assets remain under the Avatar App's license boundary.
   - id: rule.nimi.avatar.embodiment.r001
     kind: rule
     title: Ownership guardrail for Avatar embodiment
@@ -194,7 +194,7 @@ units:
     kind: rule
     title: Avatar Event Contract 2 rendering and lifecycle truth
     modality: must
-    statement: Avatar rendering events bind local activity, motion, expression, pose, look-at, speak, audio playback, lipsync phase, hit-region, carrier lifecycle, model, composition, shell, and app observations to the active avatar instance and validated backend result without claiming upstream success.
+    statement: Avatar rendering events bind local activity, motion, expression, pose, look-at, speak, audio playback, lipsync phase, hit-region, carrier lifecycle, model, composition, shell, and app observations to the active avatar instance and validated backend result without claiming upstream success. VRM refresh responds to current input, animation, expression, audio and visibility work. Idle rendering suspends while hit-region updates remain available on relevant changes.
     condition: Whenever Avatar reports a local render or lifecycle observation.
     failure: Reject a stale-instance, wrong-backend, malformed, deprecated per-frame lipsync, or success-shaped event lacking the required local result.
     relations:
@@ -306,7 +306,7 @@ units:
     kind: rule
     title: K-NAV-KIT-UI-001 host-only consumption
     modality: must
-    statement: Avatar consumes reusable Kit theme, primitive, headless projection, protocol-type, semantic-to-renderer mapping, backend-local support, and smoothing surfaces only as Avatar-vertical feature support while retaining Avatar product meaning and concrete backend validation and rendering; publication under kit/features/avatar grants no ordinary App entitlement, declaration coverage, Runtime operation, special client, product availability, or owner authority.
+    statement: Avatar consumes reusable Kit theme, primitive, headless projection, protocol-type, semantic-to-renderer mapping and smoothing surfaces only as Avatar-vertical feature support while retaining Avatar product meaning and concrete backend validation and rendering in the App; publication under kit/features/avatar grants no ordinary App entitlement, declaration coverage, Runtime operation, special client, product availability, or owner authority.
     condition: Whenever Avatar or Kit shares an embodiment-related surface.
     failure: Reject duplicated semantic ownership, a global fallback, public entitlement inference, privileged Runtime access, or transfer of Avatar, Runtime, Desktop, Realm, Cognition, or backend execution truth into Kit.
     relations:
@@ -762,8 +762,8 @@ units:
     kind: rule
     title: Avatar native companion lifecycle is explicit and independent
     modality: must
-    statement: Hide makes the current Avatar window non-visible while preserving its current revalidated Agent binding and immediately stopping local capture, playback, lipsync, captions, and visible prompts without interrupting Runtime background work; recall uses the same public focus mechanic for the current target and never starts microphone capture or changes Agent binding; Avatar-local Stop Companion destroys only the current native Avatar instance, local binding, and resources without deleting the LocalAgent or Conversation; Avatar-local Quit Avatar App destroys every Avatar instance and Avatar-local resource; closing the ordinary App caller that launched or focused Avatar does not stop an existing Avatar instance, while explicit Desktop Host or operating-system application shutdown may close every hosted Avatar instance after local cleanup. Unbound direct launch remains fail-closed and P0 creates no auto-start or last-Agent default.
-    condition: Whenever a user hides, recalls, stops, or quits Avatar, an ordinary caller closes, or the Desktop Host shuts down.
+    statement: The controlled native carrier owns the transparent topmost companion window, pixel hit testing and monitor placement. Hide and minimize make the current Avatar window non-visible while preserving its current revalidated Agent binding and immediately stopping local capture, playback, lipsync, captions, and visible prompts without interrupting Runtime background work; recall uses the same public focus mechanic for the current target and never starts microphone capture or changes Agent binding; Avatar-local Stop Companion destroys only the current native Avatar instance, local binding, and resources without deleting the LocalAgent or Conversation; Avatar-local Quit Avatar App destroys every Avatar instance and Avatar-local resource; closing the ordinary App caller that launched or focused Avatar does not stop an existing Avatar instance, while explicit Desktop Host or operating-system application shutdown may close every hosted Avatar instance after local cleanup. Unbound direct launch remains fail-closed and P0 creates no auto-start or last-Agent default.
+    condition: Whenever a user hides, minimizes, recalls, stops, or quits Avatar, an ordinary caller closes, or the Desktop Host shuts down.
     failure: Reject close-as-delete, caller-close-as-Avatar-stop, recall-as-listen, implicit Agent rebinding, last-Agent inference, orphaned local media or backend resources, and any Avatar lifecycle action presented as LocalAgent, Conversation, or Runtime-task deletion.
     relations:
       - type: applies_to

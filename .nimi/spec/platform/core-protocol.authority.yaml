@@ -1678,16 +1678,30 @@ units:
     kind: definition
     title: P-DOPEN running presence transport
     meaning: The production Desktop Open transport is the Desktop-owned running presence descriptor and exact-loopback bridge invoked by Kit standard shell hosts without starting Desktop or creating another listener; besides Desktop Open intents it carries only the separately admitted App activity source launch request, which names a Runtime-issued Host-private open request rather than a Desktop surface, URL, App id, or command.
+  - id: definition.nimi.platform.core-protocol.local-agent-brain
+    kind: definition
+    title: LocalAgent Brain
+    meaning: The LocalAgent Brain is the Runtime-owned persona, context, life execution, session decisions and final commit boundary. Cognition independently owns long-term Memory and Knowledge. Realm independently owns identity, social state and primary Runtime binding coordination.
+  - id: definition.nimi.platform.core-protocol.app-nerves
+    kind: definition
+    title: Admitted App connections
+    meaning: Nerves are the scoped public SDK, App Shell and Kit contracts and the verified carriers that connect Apps to the Runtime. A local App uses its verified Host session. An admitted Web or Android client can reach the account-bound primary Runtime directly under its source scope. Home supplies management and confirmation where its owner contract requires it.
+  - id: definition.nimi.platform.core-protocol.replaceable-cyberware
+    kind: definition
+    title: Replaceable App capabilities
+    meaning: Replaceable Cyberware is App-owned execution or presentation behind an admitted operation and verified App subject, such as a PC workspace receiver selected in Home or an embodiment App with a governed native Host. A selection changes the App for a new action within that boundary. The installed subject, capability coverage, in-flight delivery, authorization and carrier admission each retain their owners.
   - id: rule.nimi.platform.core-protocol.p-arch-001a
     kind: rule
     title: P-ARCH-001 public product and layer framing
     modality: must
-    statement: Public architecture identifies Nimi as the user-controlled cross-terminal AI foundation delivered today through its installable, open-source, local-first personal AI product and App ecosystem, Nimi Home as a replaceable product entry with installed Desktop and bounded authenticated Web surfaces, and Nimi App as a product unit with separately governed native and remote carriers. It distinguishes the current PC Runtime host, verified local native sessions and admitted Web/Android direct clients, preserves the independent Realm, Runtime and Cognition owners, and identifies nimi/.nimi/spec/** as the canonical public authority entry. Native lifecycle availability follows its App ecosystem definition and exact lifecycle owners; remote source admission, operation subsets and delivery availability follow their respective owners. Future terminal coverage, local compilation and a source implementation never imply a released or accepted end-to-end path.
+    statement: Public architecture identifies Nimi as the user-controlled cross-terminal AI foundation delivered today through its installable, open-source, local-first personal AI product and App ecosystem, Nimi Home as a replaceable product entry with installed Desktop and bounded authenticated Web surfaces, and Nimi App as a product unit with separately governed native and remote carriers. Brain, Nerves and Replaceable Cyberware describe the LocalAgent decision, admitted connection and App execution or presentation roles within the existing owners. It distinguishes the current PC Runtime host, verified local native sessions and admitted Web/Android direct clients, preserves the independent Realm, Runtime and Cognition owners, and identifies nimi/.nimi/spec/** as the canonical public authority entry. Native lifecycle availability follows its App ecosystem definition and exact lifecycle owners; remote source admission, operation subsets and delivery availability follow their respective owners. Future terminal coverage, local compilation and a source implementation never imply a released or accepted end-to-end path.
     condition: Whenever the public top-layer architecture is described.
     failure: Reject a product, shell, app-unit, lifecycle-stage, availability, or canonical-entry description that changes this layer framing or presents an unavailable App path as current behavior.
     relations:
       - type: applies_to
         target: definition.nimi.platform.app-ecosystem.native-lifecycle-availability
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.app-nerves
       - type: applies_to
         target: definition.nimi.platform.core-protocol.architecture-layer-model
       - type: applies_to
@@ -1696,6 +1710,10 @@ units:
         target: definition.nimi.platform.core-protocol.current-runtime-topology
       - type: applies_to
         target: definition.nimi.platform.core-protocol.desktop-home-shell
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.local-agent-brain
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.replaceable-cyberware
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.public-account-web-surface
   - id: rule.nimi.platform.core-protocol.p-arch-001b
@@ -1870,7 +1888,7 @@ units:
     kind: rule
     title: P-DOPEN-003 closed target kinds and Desktop ownership
     modality: must
-    statement: Desktop Open accepts only the closed target kinds in its target definition and resolves target-specific enum values from the referenced Desktop catalog without duplicating Desktop information-architecture truth in Platform; open-agents is retired rather than aliased or redirected. The parameter-free open-integrations intent focuses the Home-owned integration management destination and carries no target, account, credential or permission selection. The open-agent-center intent carries only a Runtime-issued Conversation anchor correlation; Home resolves a matching current-account Agent through its own admitted manager client before focusing the shared Agent Center in the Home Partners contact view without mounting or opening a Conversation. The open-partner-conversation intent carries only a Runtime-issued Conversation anchor correlation and optional bounded non-empty unsent draft text of at most 8000 Unicode code points without NUL characters; Desktop dispatches it to bundled Zhiyu through its verified Host, confirms acceptance only after Zhiyu resolves its own current-session Agent reference and reaches the requested Conversation, and rejects unreached handoffs as desktop-open-desktop-not-ready without focusing Home over Zhiyu. Neither correlation intent grants management or conversation authority to the calling App, transfers an Agent handle, or submits a model turn. Unknown, foreign or stale correlations remain visibly unavailable.
+    statement: Desktop Open accepts only the closed target kinds in its target definition and resolves target-specific enum values from the referenced Desktop catalog without duplicating Desktop information-architecture truth in Platform; open-agents is retired rather than aliased or redirected. The parameter-free open-integrations intent focuses the Home-owned integration management destination and carries no target, account, credential or permission selection. The open-agent-center intent carries only a Runtime-issued Conversation anchor correlation; Home resolves a matching current-account Agent through its own admitted manager client before focusing the shared Agent Center in the Home Partners contact view without mounting or opening a Conversation. The open-partner-conversation intent carries only a Runtime-issued Conversation anchor correlation and optional bounded non-empty unsent draft text of at most 8000 Unicode code points without NUL characters; Desktop dispatches it to bundled Zhiyu through its verified Host, confirms acceptance only after Zhiyu resolves its own current-session Agent reference and the target renderer confirms the requested Conversation for the matching requestId, including on supervised startup, and rejects unreached handoffs as desktop-open-desktop-not-ready without focusing Home over Zhiyu. Neither correlation intent grants management or conversation authority to the calling App, transfers an Agent handle, or submits a model turn. Unknown, foreign or stale correlations remain visibly unavailable. PC workspace submissions use the admitted Agent Session operation.
     condition: Whenever a Desktop Open target is admitted or interpreted.
     failure: Return desktop-open-target-unsupported for an unknown target and reject Platform-owned target-specific values.
     relations:
@@ -2120,7 +2138,7 @@ units:
     kind: rule
     title: Agent Session and Body operations preserve protected transport invariants
     modality: must
-    statement: All AgentSessionService operations are admitted strictly through protected transport using Unary and ServerStream RPCs with zero bidirectional streams, derive account and Registered App Subject solely from the verified connection without granting built-in App-id privileges, address work sessions by work_session_ref and LocalAgents by opaque agent_handle or non-authorizing agent_binding, reject caller-supplied session_id, account_id, app_id, or snapshot_id fields, key session ownership, external channel scopes, attention trust scopes, and carrier leases strictly by Registered App Subject, enforce static domain coverage with subject-scoped ordinary session operations under agent.local, cross-session account overview and writable pc_work routing under agent.session.manage, companion session access under agent.companion, local non-remote os.pc.* Body control-plane operations under agent.body.pc with single-active-subject exclusive lease fencing (never allowing a different Registered App Subject to silently preempt an active lease), and App Body operations confined to app.<app_id>.* under agent.body.app. The account overview granted by agent.session.manage includes authorized status for a named Zhiyu-to-Harness handoff. That management scope alone grants no access to the brief or to content-bearing fields derived from it on any session read or overview update.
+    statement: All AgentSessionService operations are admitted strictly through protected transport using Unary and ServerStream RPCs with zero bidirectional streams, derive account and Registered App Subject solely from the verified connection without granting built-in App-id privileges, address work sessions by work_session_ref and LocalAgents by opaque agent_handle or non-authorizing agent_binding, reject caller-supplied session_id, account_id, app_id, or snapshot_id fields, key session ownership, external channel scopes, attention trust scopes, and carrier leases strictly by Registered App Subject, enforce static domain coverage with subject-scoped ordinary session operations under agent.local, cross-session account overview and writable pc_work routing under agent.session.manage, companion session access under agent.companion, local non-remote os.pc.* Body control-plane operations under agent.body.pc with single-active-subject exclusive lease fencing (never allowing a different Registered App Subject to silently preempt an active lease), and App Body operations confined to app.<app_id>.* under agent.body.app. The account overview granted by agent.session.manage includes authorized status for a submitted companion-to-PC workspace handoff. That management scope alone grants no access to the brief or to content-bearing fields derived from it on any session read or overview update.
     condition: Whenever any formal protected App invokes an AgentSessionService operation.
     failure: Reject forbidden caller assertion fields, missing static domain coverage, remote agent.body.pc admission, cross-subject session or lease preemption, or unverified transport before mutating session or outbox state.
     relations:
