@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,9 +16,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
-	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -25,10 +24,6 @@ import (
 // trusted HTTPS; its existing security tests cover that separate boundary.
 // This test exercises production catalog/credential capture, native Driver,
 // admission, input/output, stop receipts and closure over a fixture WebSocket.
-type xaiRealtimeFixtureHost struct {
-	t        *testing.T
-	endpoint string
-}
 type xaiRealtimeFixtureSession struct {
 	conn   *websocket.Conn
 	events chan []byte
@@ -37,52 +32,38 @@ type xaiRealtimeFixtureSession struct {
 	done   chan struct{}
 }
 
-func (h xaiRealtimeFixtureHost) OpenDialect(ctx context.Context, account string, record connector.ConnectorRecord, secret string, target remoteexecution.CloudDialectTarget, dialect nimillm.RealtimeDialect, req *nimillm.RealtimeSessionRequest) (remoteexecution.RealtimeSession, nimillm.RealtimeCodec, error) {
-	planTarget := nimillm.DialectTarget{
-		Provider:          target.Provider(),
-		ModelID:           target.ProviderModelID(),
-		ProviderBindingID: target.ProviderBindingID(),
-		Endpoint:          record.Endpoint,
-		ConnectorID:       record.ConnectorID,
-		Quirks:            connector.DialectQuirksForTarget(target.Provider(), dialect.ID(), target.ProviderModelID()),
-	}
-	plan, err := dialect.BuildConnectPlan(ctx, planTarget, req)
-	if err != nil {
-		return nil, nil, err
-	}
-	if account != "user-001" || record.Provider != "xai" || record.Endpoint != "https://xai-fixture.example/gateway/v1" || secret != "test-key" || target.ProviderModelID() != "grok-voice-3.0" || plan.Path != "/v1/realtime" || !plan.ModelQuery {
-		h.t.Fatal("captured target or custody changed")
-	}
-	codec, err := dialect.NewSessionCodec(planTarget, req)
-	if err != nil {
-		return nil, nil, err
-	}
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, strings.Replace(h.endpoint, "http://", "ws://", 1)+"/gateway/v1/realtime?model=grok-voice-3.0", http.Header{"Authorization": []string{"Bearer " + secret}})
-	if err != nil {
-		codec.Close()
-		return nil, nil, err
-	}
-	s := &xaiRealtimeFixtureSession{conn: conn, events: make(chan []byte, 32), errors: make(chan error, 1), done: make(chan struct{})}
-	go func() {
-		for {
-			_, raw, err := conn.ReadMessage()
-			if err != nil {
+func fixtureRealtimeDial(base string) remoteexecution.RealtimeDial {
+	return func(ctx context.Context, endpoint string, headers http.Header) (remoteexecution.RealtimeSession, error) {
+		target, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		conn, _, err := websocket.DefaultDialer.DialContext(ctx, strings.Replace(base, "http://", "ws://", 1)+target.RequestURI(), headers)
+		if err != nil {
+			return nil, err
+		}
+		s := &xaiRealtimeFixtureSession{conn: conn, events: make(chan []byte, 32), errors: make(chan error, 1), done: make(chan struct{})}
+		go func() {
+			for {
+				_, raw, err := conn.ReadMessage()
+				if err != nil {
+					select {
+					case <-s.done:
+						return
+					default:
+						s.errors <- err
+						return
+					}
+				}
 				select {
+				case s.events <- raw:
 				case <-s.done:
-					return
-				default:
-					s.errors <- err
 					return
 				}
 			}
-			select {
-			case s.events <- raw:
-			case <-s.done:
-				return
-			}
-		}
-	}()
-	return s, codec, nil
+		}()
+		return s, nil
+	}
 }
 func (s *xaiRealtimeFixtureSession) Send(ctx context.Context, raw []byte) error {
 	return s.conn.WriteMessage(websocket.TextMessage, raw)
@@ -168,7 +149,7 @@ func TestXAIVoice3ManagedSessionTransportAndLifecycle(t *testing.T) {
 	}))
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "xai", "grok-voice-3.0", "https://xai-fixture.example/gateway/v1", Config{})
-	f.service.remoteRealtimeHost = xaiRealtimeFixtureHost{t: t, endpoint: server.URL}
+	f.service.SetRemoteRealtimeDial(fixtureRealtimeDial(server.URL))
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "realtime.interact"
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", intent)); err != nil {

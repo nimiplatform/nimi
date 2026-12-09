@@ -316,7 +316,7 @@ func (s *Service) executeCapturedLocalVoiceCreateJob(
 		return
 	}
 	defer release()
-	if s.localSpeechHost == nil {
+	if s.localSpeechHost.load() == nil {
 		s.finishLocalVoiceCreateFailure(ctx, jobID, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: errors.New("local voice.create execution host is unavailable")}))
 		return
 	}
@@ -332,7 +332,7 @@ func (s *Service) executeCapturedLocalVoiceCreateJob(
 		}
 		return context.Canceled
 	}
-	result, err := s.localSpeechHost.ExecuteVoiceCreate(ctx, plan, onStart)
+	result, err := s.localSpeechHost.load().ExecuteVoiceCreate(ctx, plan, onStart)
 	budget.stop()
 	if err != nil {
 		s.finishLocalVoiceCreateFailure(ctx, jobID, localExecutionError(err))

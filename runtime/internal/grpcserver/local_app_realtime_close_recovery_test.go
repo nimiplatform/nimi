@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -41,30 +41,11 @@ func (p *closeRecoveryTransport) Close() error                       { p.closes.
 
 type closeRecoveryHost struct{ sessions []*closeRecoveryTransport }
 
-func (h *closeRecoveryHost) OpenDialect(
-	_ context.Context,
-	_ string,
-	record connector.ConnectorRecord,
-	_ string,
-	target remoteexecution.CloudDialectTarget,
-	dialect nimillm.RealtimeDialect,
-	req *nimillm.RealtimeSessionRequest,
-) (remoteexecution.RealtimeSession, nimillm.RealtimeCodec, error) {
-	codec, err := dialect.NewSessionCodec(nimillm.DialectTarget{
-		Provider:          target.Provider(),
-		ModelID:           target.ProviderModelID(),
-		ProviderBindingID: target.ProviderBindingID(),
-		Endpoint:          record.Endpoint,
-		ConnectorID:       record.ConnectorID,
-		Quirks:            connector.DialectQuirksForTarget(target.Provider(), dialect.ID(), target.ProviderModelID()),
-	}, req)
-	if err != nil {
-		return nil, nil, err
-	}
+func (h *closeRecoveryHost) Dial(context.Context, string, http.Header) (remoteexecution.RealtimeSession, error) {
 	p := &closeRecoveryTransport{events: make(chan []byte, 1), errors: make(chan error)}
 	p.events <- []byte(`{"type":"session.updated"}`)
 	h.sessions = append(h.sessions, p)
-	return p, codec, nil
+	return p, nil
 }
 
 func TestProtectedRealtimeCloseLostReplyUsesActualOwnerTerminal(t *testing.T) {
@@ -96,7 +77,7 @@ func TestProtectedRealtimeCloseLostReplyUsesActualOwnerTerminal(t *testing.T) {
 			}
 			t.Cleanup(owner.ShutdownRealtime)
 			host := &closeRecoveryHost{}
-			owner.SetRemoteRealtimeExecutionHost(host)
+			owner.SetRemoteRealtimeDial(host.Dial)
 			connection := newGRPCLocalAppConnection(t, 0x40)
 			handle := protectedlocal.LocalAppSessionHandle{SessionID: grpcLocalAppIdentifier(0x41), SessionProof: grpcLocalAppIdentifier(0x42)}
 			if err := connection.BindSession(handle); err != nil {

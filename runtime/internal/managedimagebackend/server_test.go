@@ -67,7 +67,7 @@ func TestServerServeShutsDownBackendDriverOnContextCancel(t *testing.T) {
 	errCh := make(chan error, 1)
 
 	go func() {
-		errCh <- server.Serve(ctx, "127.0.0.1:0")
+		errCh <- server.Serve(ctx, "127.0.0.1:0", NewWorkerToken())
 	}()
 	cancel()
 
@@ -798,6 +798,85 @@ func TestStableDiffusionCPPDriverPassesManagedCUDAPathToResidentCommand(t *testi
 	}
 	if got := envValue(commandState.envs[0], "PATH"); !strings.HasPrefix(got, cudaRuntimeDir+string(os.PathListSeparator)) {
 		t.Fatalf("expected resident PATH to prepend CUDA runtime dir, got %q", got)
+	}
+}
+
+func TestMetalDevelopmentArchiveRejectsResidentImageBeforeLoading(t *testing.T) {
+	driver := &fakeBackendDriver{}
+	server := &Server{driver: driver, videoPackage: videoPackageIdentity{ArchiveSHA256: stableDiffusionVideoDarwinMetalArchiveSHA256}}
+	address, stop := startVideoTestServer(t, server)
+	defer stop()
+	model, _ := writeManagedImageModelFixtures(t)
+	_, err := LoadModel(t.Context(), LoadModelRequest{
+		BackendAddress: address, Protocol: ProtocolManagedWrapper, ModelPath: model, ModelsRoot: filepath.Dir(model),
+	})
+	if err == nil || !strings.Contains(err.Error(), "authenticated resident image") || len(driver.loads) != 0 {
+		t.Fatalf("incompatible archive load: %v (driver loads=%d)", err, len(driver.loads))
+	}
+}
+
+func TestStableDiffusionCPPDriverWaitsForGenerationBeforeReplacingOrFreeingResident(t *testing.T) {
+	for _, operation := range []string{"replace", "free"} {
+		t.Run(operation, func(t *testing.T) {
+			executable, _ := writeManagedImageExecutableFixtures(t)
+			model, _ := writeManagedImageModelFixtures(t)
+			raw, err := newStableDiffusionCPPDriver(executable, filepath.Dir(executable), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			driver := raw.(*stableDiffusionCPPDriver)
+			defer driver.Shutdown()
+			commands := &fakeManagedImageCommandFactoryState{}
+			driver.commandFactory = commands.factory
+			driver.readinessProbe = func(context.Context, *http.Client, string) error { return nil }
+			generating, finish := make(chan struct{}), make(chan struct{})
+			driver.generateRequester = func(context.Context, *http.Client, string, loadModelState, imageGenerateState, func(imageGenerateProgress) error) ([]byte, error) {
+				close(generating)
+				<-finish
+				if commands.commands[0].interrupted() {
+					return nil, errors.New("resident stopped during generation")
+				}
+				return []byte("image"), nil
+			}
+			state := loadModelState{ModelPath: model, Threads: 1}
+			if _, err := driver.LoadModel(state); err != nil {
+				t.Fatal(err)
+			}
+			generated := make(chan error, 1)
+			go func() {
+				_, err := driver.GenerateImage(t.Context(), state, imageGenerateState{}, nil)
+				generated <- err
+			}()
+			<-generating
+			changed := make(chan error, 1)
+			go func() {
+				if operation == "free" {
+					changed <- driver.Free(state)
+					return
+				}
+				replacement := state
+				replacement.Threads++
+				_, err := driver.LoadModel(replacement)
+				changed <- err
+			}()
+			select {
+			case err := <-changed:
+				close(finish)
+				<-generated
+				t.Fatalf("resident mutation completed during generation: %v", err)
+			case <-time.After(30 * time.Millisecond):
+			}
+			close(finish)
+			if err := <-generated; err != nil {
+				t.Fatal(err)
+			}
+			if err := <-changed; err != nil {
+				t.Fatal(err)
+			}
+			if !commands.commands[0].interrupted() {
+				t.Fatal("prior resident survived replacement/free")
+			}
+		})
 	}
 }
 

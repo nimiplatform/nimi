@@ -62,7 +62,7 @@ func validateDocumentSpec(spec *runtimev1.ScenarioSpec) error {
 	return nil
 }
 func (s *Service) SetLocalDocumentExecutionHost(host localexecution.DocumentExecutionHost) {
-	s.localDocumentHost = host
+	s.localDocumentHost.store(host)
 }
 
 type documentInputs struct {
@@ -94,7 +94,7 @@ func (s *Service) captureDocumentInputs(ctx context.Context, head *runtimev1.Sce
 	}
 	driver, reason := s.capabilityDrivers.Resolve(contract, capabilitydriver.IdentityFromProto(selected.DriverIdentity))
 	d, ok := driver.(capabilitydriver.DocumentDriver)
-	if !ok || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || s.localDocumentHost == nil {
+	if !ok || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || s.localDocumentHost.load() == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
 	input, mime, err := s.resolveLocalImageArtifactInputWithMIME(ctx, head, artifact, capabilitydriver.ImageResolvedInputRoleSource)

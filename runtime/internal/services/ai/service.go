@@ -61,6 +61,22 @@ const (
 	defaultVoiceAssetDeleteReconciliationInterval = 15 * time.Second
 )
 
+// Local inference can be requested while the daemon initializes private execution
+// hosts in the background. Unpublished slots retain the ordinary unavailable result.
+type executionHostSlot[T any] struct {
+	value atomic.Pointer[T]
+}
+
+func (slot *executionHostSlot[T]) load() T {
+	if p := slot.value.Load(); p != nil {
+		return *p
+	}
+	var zero T
+	return zero
+}
+
+func (slot *executionHostSlot[T]) store(host T) { slot.value.Store(&host) }
+
 // Service implements RuntimeAiService with deterministic in-memory behavior.
 type Service struct {
 	runtimev1.UnimplementedRuntimeAiServiceServer
@@ -87,22 +103,22 @@ type Service struct {
 	externalExecSvc                        *externalexecservice.Service
 	externalExecRegistry                   *externalexec.Registry
 	localExecution                         localexecution.Resolver
-	localTextHost                          localexecution.TextExecutionHost
+	localTextHost                          executionHostSlot[localexecution.TextExecutionHost]
 	textRisk                               *riskcontrol.Detector
-	localImageHost                         localexecution.ImageExecutionHost
-	localMusicHost                         localexecution.MusicExecutionHost
-	localVideoHost                         localexecution.VideoExecutionHost
-	localSpeechHost                        localexecution.SpeechExecutionHost
-	localVisionHost                        localexecution.VisionExecutionHost
-	localDocumentHost                      localexecution.DocumentExecutionHost
+	localImageHost                         executionHostSlot[localexecution.ImageExecutionHost]
+	localMusicHost                         executionHostSlot[localexecution.MusicExecutionHost]
+	localVideoHost                         executionHostSlot[localexecution.VideoExecutionHost]
+	localSpeechHost                        executionHostSlot[localexecution.SpeechExecutionHost]
+	localVisionHost                        executionHostSlot[localexecution.VisionExecutionHost]
+	localDocumentHost                      executionHostSlot[localexecution.DocumentExecutionHost]
 	localDocumentJobOrder                  localMediaSubmissionOrder
-	localAnnotationHost                    localexecution.TextAnnotationExecutionHost
-	localSpeakerEmbeddingHost              localexecution.SpeakerEmbeddingExecutionHost
-	localDecisionHost                      localexecution.TextDecisionExecutionHost
+	localAnnotationHost                    executionHostSlot[localexecution.TextAnnotationExecutionHost]
+	localSpeakerEmbeddingHost              executionHostSlot[localexecution.SpeakerEmbeddingExecutionHost]
+	localDecisionHost                      executionHostSlot[localexecution.TextDecisionExecutionHost]
 	localAnnotationJobOrder                localMediaSubmissionOrder
 	localVisionJobOrder                    localMediaSubmissionOrder
-	localFaceSwapHost                      localexecution.FaceSwapExecutionHost
-	localUpscaleHost                       localexecution.UpscaleExecutionHost
+	localFaceSwapHost                      executionHostSlot[localexecution.FaceSwapExecutionHost]
+	localUpscaleHost                       executionHostSlot[localexecution.UpscaleExecutionHost]
 	localArtifactJobOrder                  localMediaSubmissionOrder
 	localImageJobOrder                     localMediaSubmissionOrder
 	localMusicJobOrder                     localMediaSubmissionOrder
@@ -119,7 +135,7 @@ type Service struct {
 	remoteDecideHost                       remoteexecution.DecideHost
 	remoteRerankHost                       *remoteexecution.RerankHost
 	remoteMediaHost                        remoteexecution.MediaHost
-	remoteRealtimeHost                     remoteexecution.RealtimeHost
+	remoteRealtimeHost                     *remoteexecution.ProviderRealtimeHost
 	runtimeAccountProjection               runtimeAccountProjectionProvider
 	jobWorkAuthorizer                      JobWorkAuthorizer
 	requireJobWorkAuthority                bool
@@ -357,7 +373,7 @@ func (s *Service) SetLocalExecutionResolver(resolver localexecution.Resolver) {
 // not participate in route or selection decisions.
 func (s *Service) SetLocalTextExecutionHost(host localexecution.TextExecutionHost) {
 	if s != nil {
-		s.localTextHost = host
+		s.localTextHost.store(host)
 	}
 }
 
@@ -365,31 +381,31 @@ func (s *Service) SetLocalTextExecutionHost(host localexecution.TextExecutionHos
 // executor. The Host never participates in route, selection, or binding truth.
 func (s *Service) SetLocalImageExecutionHost(host localexecution.ImageExecutionHost) {
 	if s != nil {
-		s.localImageHost = host
+		s.localImageHost.store(host)
 	}
 }
 
 func (s *Service) SetLocalVisionExecutionHost(host localexecution.VisionExecutionHost) {
 	if s != nil {
-		s.localVisionHost = host
+		s.localVisionHost.store(host)
 	}
 }
 
 func (s *Service) SetLocalFaceSwapExecutionHost(host localexecution.FaceSwapExecutionHost) {
 	if s != nil {
-		s.localFaceSwapHost = host
+		s.localFaceSwapHost.store(host)
 	}
 }
 
 func (s *Service) SetLocalUpscaleExecutionHost(host localexecution.UpscaleExecutionHost) {
 	if s != nil {
-		s.localUpscaleHost = host
+		s.localUpscaleHost.store(host)
 	}
 }
 
 func (s *Service) SetLocalMusicExecutionHost(host localexecution.MusicExecutionHost) {
 	if s != nil {
-		s.localMusicHost = host
+		s.localMusicHost.store(host)
 	}
 }
 
@@ -398,7 +414,7 @@ func (s *Service) SetLocalMusicExecutionHost(host localexecution.MusicExecutionH
 // selection.
 func (s *Service) SetLocalVideoExecutionHost(host localexecution.VideoExecutionHost) {
 	if s != nil {
-		s.localVideoHost = host
+		s.localVideoHost.store(host)
 	}
 }
 
@@ -407,7 +423,7 @@ func (s *Service) SetLocalVideoExecutionHost(host localexecution.VideoExecutionH
 // route truth.
 func (s *Service) SetLocalSpeechExecutionHost(host localexecution.SpeechExecutionHost) {
 	if s != nil {
-		s.localSpeechHost = host
+		s.localSpeechHost.store(host)
 	}
 }
 
@@ -444,12 +460,9 @@ func (s *Service) SetRemoteMediaExecutionHost(host remoteexecution.MediaHost) {
 	}
 }
 
-// SetRemoteRealtimeExecutionHost wires only the transport, following the other
-// Remote Host seams. Admission, Driver selection and session ownership stay here.
-func (s *Service) SetRemoteRealtimeExecutionHost(host remoteexecution.RealtimeHost) {
-	if s != nil && host != nil {
-		s.remoteRealtimeHost = host
-	}
+// SetRemoteRealtimeDial replaces only the provider WebSocket transport.
+func (s *Service) SetRemoteRealtimeDial(dial remoteexecution.RealtimeDial) {
+	s.remoteRealtimeHost.Dial = dial
 }
 
 // SetRuntimeArtifactStore wires the generic by-id artifact byte store used by
@@ -849,7 +862,10 @@ func (s *Service) RunVoiceAssetDeleteReconciliationLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.reconcilePendingVoiceAssetDeletes(ctx, "", "", maxVoiceAssetReconciliationSweep)
+			sweepCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			s.reconcilePendingVoiceAssetDeletes(sweepCtx, maxVoiceAssetReconciliationSweep)
+			s.reconcileUnpublishedVoiceDeletes(sweepCtx, maxVoiceAssetReconciliationSweep)
+			cancel()
 		}
 	}
 }

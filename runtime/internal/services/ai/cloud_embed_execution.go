@@ -142,7 +142,7 @@ func (s *Service) captureCloudEmbedBinding(ctx context.Context, head *runtimev1.
 	provider := strings.TrimSpace(resolution.Target.GetProvider())
 	modelID := strings.TrimSpace(resolution.Target.GetModelId())
 	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
-	providerBindingID := resolvedCloudProviderBindingID(resolution)
+	providerBindingID := resolution.ProviderBindingID()
 	embedDialect, err := connector.CloudDialectRegistry().ResolveEmbed(wireDialect)
 	if err != nil || embedDialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)

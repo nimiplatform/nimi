@@ -173,7 +173,8 @@ func (h separationStemHostForTest) ExecuteAudioSeparation(context.Context, *capa
 // Stems publish their exact frame count; the floored millisecond duration is
 // not a frame coordinate a consumer can reconstruct.
 func TestSeparationArtifactsCarryExactStemFrames(t *testing.T) {
-	service := &Service{localSpeechHost: separationStemHostForTest{sampleCount: 8451125}}
+	service := &Service{}
+	service.SetLocalSpeechExecutionHost(separationStemHostForTest{sampleCount: 8451125})
 	artifacts, bodies, _, err := service.executeCapturedAudioSeparation(context.Background(), &localSpeechEffectiveInputs{}, nil)
 	if err != nil {
 		t.Fatal(err)

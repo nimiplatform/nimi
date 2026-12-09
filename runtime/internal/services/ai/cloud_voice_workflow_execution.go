@@ -126,7 +126,7 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 	provider := strings.TrimSpace(cloudResolution.Target.GetProvider())
 	modelID := strings.TrimSpace(cloudResolution.Target.GetModelId())
 	wireDialect := strings.TrimSpace(cloudResolution.Target.GetWireDialect())
-	providerBindingID := resolvedCloudProviderBindingID(cloudResolution)
+	providerBindingID := cloudResolution.ProviderBindingID()
 	voiceDialect, dialectErr := connector.CloudDialectRegistry().ResolveVoice(wireDialect)
 	if dialectErr != nil || voiceDialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_VOICE_WORKFLOW_UNSUPPORTED)

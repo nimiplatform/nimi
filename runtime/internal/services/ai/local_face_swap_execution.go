@@ -79,10 +79,10 @@ func (s *Service) captureLocalFaceSwapInputs(ctx context.Context, head *runtimev
 		s.logger.Warn("image face replacement plan rejected", "driver", selected.DriverIdentity.GetDriverDialect(), "error", err)
 		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
-	if s.localFaceSwapHost == nil {
+	if s.localFaceSwapHost.load() == nil {
 		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
-	if err := s.localFaceSwapHost.AdmitImageFaceSwap(plan); err != nil {
+	if err := s.localFaceSwapHost.load().AdmitImageFaceSwap(plan); err != nil {
 		s.logger.Warn("image face replacement Host rejected", "driver", selected.DriverIdentity.GetDriverDialect(), "error", err)
 		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}

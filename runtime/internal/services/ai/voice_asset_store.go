@@ -169,7 +169,7 @@ func applyVoiceAssetDeleteResultMetadata(asset *runtimev1.VoiceAsset, result voi
 		return
 	}
 	fields := metadataMap(asset.GetMetadata())
-	if strings.TrimSpace(anyString(fields["deleted_at"])) == "" {
+	if asset.GetStatus() == runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED && strings.TrimSpace(anyString(fields["deleted_at"])) == "" {
 		fields["deleted_at"] = now.Format(time.RFC3339Nano)
 	}
 	fields["provider_delete_attempted"] = result.Attempted

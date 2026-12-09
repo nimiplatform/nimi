@@ -119,7 +119,7 @@ func (s *Service) runLocalVisionScenarioJob(ctx context.Context, jobID string, t
 		ticket.release()
 		return budget.start(120 * time.Second)
 	}
-	result, err := s.localVisionHost.ExecuteVisionLocate(ctx, plan, onStart)
+	result, err := s.localVisionHost.load().ExecuteVisionLocate(ctx, plan, onStart)
 	budget.stop()
 	if err == nil {
 		err = ctx.Err()

@@ -137,17 +137,15 @@ func (s *voiceAssetStore) finishUnpublishedCleanup(asset *runtimev1.VoiceAsset, 
 	return nil
 }
 
-func (s *Service) reconcileUnpublishedVoiceDeletes(ctx context.Context, appID, subjectID string, limit int) {
+func (s *Service) reconcileUnpublishedVoiceDeletes(ctx context.Context, limit int) {
 	if limit <= 0 || ctx.Err() != nil {
 		return
 	}
-	sweepCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
 	s.voiceAssets.mu.RLock()
 	var assets []*runtimev1.VoiceAsset
 	for id := range s.voiceAssets.pending {
 		asset := s.voiceAssets.assets[id]
-		if asset == nil || asset.GetAppId() != appID || asset.GetSubjectUserId() != subjectID || asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED {
+		if asset == nil || asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED {
 			continue
 		}
 		fields := asset.GetMetadata().GetFields()
@@ -166,14 +164,14 @@ func (s *Service) reconcileUnpublishedVoiceDeletes(ctx context.Context, appID, s
 	}
 	s.voiceAssets.mu.RUnlock()
 	for _, asset := range assets {
-		if sweepCtx.Err() != nil {
+		if ctx.Err() != nil {
 			break
 		}
 		_, target, binding, ok := s.voiceAssets.unpublishedVoiceBinding(asset.GetVoiceAssetId())
 		if !ok {
 			continue
 		}
-		s.performUnpublishedVoiceCleanup(sweepCtx, asset.GetVoiceAssetId(), asset, target, binding, asset.GetProviderVoiceRef())
+		s.performUnpublishedVoiceCleanup(ctx, asset.GetVoiceAssetId(), asset, target, binding, asset.GetProviderVoiceRef())
 	}
 }
 

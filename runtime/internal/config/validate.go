@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/url"
 	"strings"
 	"time"
+
+	"github.com/nimiplatform/nimi/runtime/internal/authn"
 )
 
 // Validate ensures addresses and timeout are usable before boot.
@@ -65,7 +66,7 @@ func (c Config) Validate() error {
 	if err := validateOptionalPort(c.EngineSpeechPort, c.EngineSpeechEnabled, "speech engine port"); err != nil {
 		return err
 	}
-	if err := validateJWTSettings(c.AuthJWTIssuer, c.AuthJWTAudience, c.AuthJWTJWKSURL, c.AuthJWTRevocationURL); err != nil {
+	if err := authn.ValidateConfigGroup(c.AuthJWTJWKSURL, c.AuthJWTIssuer, c.AuthJWTAudience, c.AuthJWTRevocationURL); err != nil {
 		return err
 	}
 	return nil
@@ -119,60 +120,4 @@ func validateOptionalPort(port int, required bool, name string) error {
 		return fmt.Errorf("%s must be between 1 and 65535", name)
 	}
 	return nil
-}
-
-func validateJWTSettings(issuer string, audience string, jwksURL string, revocationURL string) error {
-	issuer = strings.TrimSpace(issuer)
-	audience = strings.TrimSpace(audience)
-	jwksURL = strings.TrimSpace(jwksURL)
-	revocationURL = strings.TrimSpace(revocationURL)
-
-	if issuer == "" && audience == "" && jwksURL == "" && revocationURL == "" {
-		return nil
-	}
-	if issuer == "" || audience == "" || jwksURL == "" || revocationURL == "" {
-		return fmt.Errorf("jwt auth config requires issuer, audience, jwks url, and revocation url together")
-	}
-	parsed, err := url.Parse(jwksURL)
-	if err != nil {
-		return fmt.Errorf("auth jwt jwks url invalid: %w", err)
-	}
-	host := strings.TrimSpace(strings.ToLower(parsed.Hostname()))
-	if host == "" {
-		return fmt.Errorf("auth jwt jwks url must include host")
-	}
-	if parsed.Scheme == "https" {
-		return nil
-	}
-	if parsed.Scheme == "http" && isLoopbackHost(host) {
-	} else if parsed.Scheme != "https" {
-		return fmt.Errorf("auth jwt jwks url must use https unless host is loopback")
-	}
-	revocationParsed, err := url.Parse(revocationURL)
-	if err != nil {
-		return fmt.Errorf("auth jwt revocation url invalid: %w", err)
-	}
-	revocationHost := strings.TrimSpace(strings.ToLower(revocationParsed.Hostname()))
-	if revocationHost == "" {
-		return fmt.Errorf("auth jwt revocation url must include host")
-	}
-	if revocationParsed.Scheme == "https" {
-		return nil
-	}
-	if revocationParsed.Scheme == "http" && isLoopbackHost(revocationHost) {
-		return nil
-	}
-	return fmt.Errorf("auth jwt revocation url must use https unless host is loopback")
-}
-
-func isLoopbackHost(host string) bool {
-	host = strings.TrimSpace(strings.ToLower(host))
-	if host == "" {
-		return false
-	}
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }

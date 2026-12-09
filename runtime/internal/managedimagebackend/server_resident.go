@@ -3,6 +3,7 @@ package managedimagebackend
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -71,7 +72,19 @@ func (c *execManagedImageCommand) Kill() error {
 	return c.cmd.Process.Kill()
 }
 
+type residentAuthTransport struct{ origin, key string }
+
+func (auth residentAuthTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.Scheme != "http" || "http://"+request.URL.Host != auth.origin {
+		return nil, fmt.Errorf("unexpected image resident endpoint")
+	}
+	request = request.Clone(request.Context())
+	request.Header.Set("Authorization", "Bearer "+auth.key)
+	return http.DefaultTransport.RoundTrip(request)
+}
+
 type stableDiffusionCPPResident struct {
+	client         *http.Client
 	fingerprint    string
 	endpoint       string
 	startupArgs    []string
@@ -393,6 +406,21 @@ func (d *stableDiffusionCPPDriver) startResidentLocked(config stableDiffusionCPP
 	if err != nil {
 		return nil, err
 	}
+	// The native server reads the key at startup. Keep it off argv and
+	// remove its private temporary file as soon as readiness completes.
+	token := NewWorkerToken()
+	keyFile, err := os.CreateTemp("", "nimi-sd-key-*")
+	if err != nil {
+		return nil, fmt.Errorf("prepare image resident authentication: %w", err)
+	}
+	defer os.Remove(keyFile.Name())
+	_, writeErr := keyFile.WriteString(token + "\n")
+	closeErr := keyFile.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return nil, fmt.Errorf("write image resident authentication: %w", err)
+	}
+	startupArgs = append(startupArgs, "--api-key-file", keyFile.Name())
+	client := &http.Client{Transport: residentAuthTransport{origin: endpoint, key: token}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	processCtx, cancel := context.WithCancel(context.Background())
 	command, stdoutPipe, stderrPipe, err := d.commandFactory(processCtx, d.serverExecutablePath, startupArgs, d.workingDir, env)
 	if err != nil {
@@ -411,6 +439,7 @@ func (d *stableDiffusionCPPDriver) startResidentLocked(config stableDiffusionCPP
 		return nil, fmt.Errorf("start stable-diffusion.cpp resident server: %w", err)
 	}
 	resident := &stableDiffusionCPPResident{
+		client:         client,
 		fingerprint:    fingerprint,
 		endpoint:       endpoint,
 		startupArgs:    append([]string(nil), startupArgs...),
@@ -441,7 +470,7 @@ func (d *stableDiffusionCPPDriver) startResidentLocked(config stableDiffusionCPP
 
 	readyCtx, readyCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer readyCancel()
-	if err := d.readinessProbe(readyCtx, d.httpClient, endpoint); err != nil {
+	if err := d.readinessProbe(readyCtx, client, endpoint); err != nil {
 		_ = resident.stop(5 * time.Second)
 		message := strings.TrimSpace(resident.logCapture.String())
 		if message == "" {

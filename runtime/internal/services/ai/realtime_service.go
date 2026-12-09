@@ -15,10 +15,8 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
-	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -70,18 +68,26 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 	if !intent.IsCloud() || s == nil || s.remoteRealtimeHost == nil || s.connStore == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	resolution, credentialPayload, err := connector.ResolveAccountCloudTargetWithRealtimeCredential(
-		s.connStore, s.speechCatalog, caller.accountNamespace, aicapabilities.RealtimeInteract,
-		intent.ConnectorRef, intent.CloudModelTarget,
-	)
-	if err != nil {
-		return nil, err
+	// This immutable request belongs to this Open, never the shared Dialect.
+	audioOutputEnabled := req.GetAudioOutputEnabled()
+	sessionReq := &nimillm.RealtimeSessionRequest{
+		InteractionMode:    normalizedRealtimeInteractionMode(req.GetInteractionMode()),
+		InputAudio:         cloneRealtimeAudioFormat(inputFormat),
+		AudioOutput:        &audioOutputEnabled,
+		TurnDetection:      turnDetection,
+		SystemInstructions: req.GetInitialInstruction(),
+		SelfIntention:      agentintent.FromContext(ctx) != nil,
 	}
+	openedProvider, err := s.remoteRealtimeHost.OpenAccountRealtimeSession(capturedCtx, s.speechCatalog,
+		caller.accountNamespace, intent.ConnectorRef, intent.CloudModelTarget, sessionReq)
+	if err != nil {
+		return nil, realtimeDriverError(err)
+	}
+	providerSession, codec := openedProvider.Session, openedProvider.Codec
+	resolution := openedProvider.Resolution
 	capturedRecord := resolution.Record
-	providerID := strings.TrimSpace(resolution.Target.GetProvider())
-	providerModelID := strings.TrimSpace(resolution.Target.GetModelId())
-	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
-	providerBindingID := resolvedCloudProviderBindingID(resolution)
+	providerID, providerModelID, wireDialect := resolution.Target.GetProvider(), resolution.Target.GetModelId(), resolution.Target.GetWireDialect()
+	inputFormat = sessionReq.InputAudio
 	var contextMetadata agentintent.RealtimeContext
 	if agentintent.FromContext(ctx) != nil {
 		var metaErr error
@@ -105,46 +111,6 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 				ModelID: providerModelID, ProviderID: providerID, ConnectorID: capturedRecord.ConnectorID, ContextWindowTokens: 0,
 			}
 		}
-	}
-	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(wireDialect)
-	if err != nil || dialect == nil {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-	}
-	quirks := connector.DialectQuirksForTarget(providerID, wireDialect, providerModelID)
-	dialectTarget := nimillm.DialectTarget{
-		Provider:          providerID,
-		ModelID:           providerModelID,
-		ProviderBindingID: providerBindingID,
-		Endpoint:          capturedRecord.Endpoint,
-		AllowLoopback:     s.allowLoopback,
-		ConnectorID:       capturedRecord.ConnectorID,
-		Quirks:            quirks.Clone(),
-	}
-	inputFormat, err = nimillm.NegotiateRealtimeInputAudio(wireDialect, dialectTarget, inputFormat)
-	if err != nil {
-		return nil, realtimeDriverError(err)
-	}
-	// This immutable request belongs to this Open, never the shared Dialect.
-	audioOutputEnabled := req.GetAudioOutputEnabled()
-	sessionReq := &nimillm.RealtimeSessionRequest{
-		InteractionMode:    normalizedRealtimeInteractionMode(req.GetInteractionMode()),
-		InputAudio:         cloneRealtimeAudioFormat(inputFormat),
-		AudioOutput:        &audioOutputEnabled,
-		TurnDetection:      turnDetection,
-		SystemInstructions: req.GetInitialInstruction(),
-		SelfIntention:      agentintent.FromContext(ctx) != nil,
-	}
-	target := remoteexecution.CloudDialectTarget{
-		ProviderID: providerID,
-		ModelID:    providerModelID,
-		Dialect:    wireDialect,
-		BindingID:  providerBindingID,
-		Capability: aicapabilities.RealtimeInteract,
-		Quirks:     quirks.Clone(),
-	}
-	providerSession, codec, err := s.remoteRealtimeHost.OpenDialect(capturedCtx, caller.accountNamespace, capturedRecord, credentialPayload, target, dialect, sessionReq)
-	if err != nil {
-		return nil, realtimeDriverError(err)
 	}
 	openFrames, err := codec.OpenFrames(ulid.Make().String())
 	if err != nil {

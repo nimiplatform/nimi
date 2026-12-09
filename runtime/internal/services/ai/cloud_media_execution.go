@@ -97,7 +97,7 @@ func (s *Service) resolveCloudMediaRouteComposition(
 	provider := strings.TrimSpace(resolution.Target.GetProvider())
 	modelID := strings.TrimSpace(resolution.Target.GetModelId())
 	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
-	providerBindingID := resolvedCloudProviderBindingID(resolution)
+	providerBindingID := resolution.ProviderBindingID()
 	if !connector.IsCloudDialect(capabilityContract, wireDialect) {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}

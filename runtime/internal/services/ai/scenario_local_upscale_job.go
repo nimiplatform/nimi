@@ -89,7 +89,7 @@ func (s *Service) runLocalUpscaleJob(ctx context.Context, jobID string, ticket *
 		ticket.release()
 		return budget.start(900 * time.Second)
 	}
-	result, err := s.localUpscaleHost.ExecuteUpscale(ctx, plan, onStart)
+	result, err := s.localUpscaleHost.load().ExecuteUpscale(ctx, plan, onStart)
 	budget.stop()
 	if err != nil {
 		fail(err)

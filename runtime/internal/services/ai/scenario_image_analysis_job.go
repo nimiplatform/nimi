@@ -129,7 +129,7 @@ func (s *Service) submitImageAnalysisJob(ctx context.Context, req *runtimev1.Sub
 	if !ok || !intent.IsLocal() || intent.CapabilityContract != contract {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	if _, ok := s.localVisionHost.(localexecution.ImageAnalysisExecutionHost); !ok {
+	if _, ok := s.localVisionHost.load().(localexecution.ImageAnalysisExecutionHost); !ok {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
 	selected, err := s.resolveReferencedLocalExecution(ctx, intent)
@@ -235,7 +235,7 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 		ticket.release()
 		return budget.start(300 * time.Second)
 	}
-	host, ok := s.localVisionHost.(localexecution.ImageAnalysisExecutionHost)
+	host, ok := s.localVisionHost.load().(localexecution.ImageAnalysisExecutionHost)
 	if !ok {
 		fail(fmt.Errorf("image analysis host unavailable"))
 		return

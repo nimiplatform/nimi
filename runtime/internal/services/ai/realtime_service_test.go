@@ -22,7 +22,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
-	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -856,61 +855,6 @@ func realtimeTestProtocol(t *testing.T, driver nimillm.RealtimeDialect, target n
 	return p
 }
 
-type openAILiveFixtureHost struct {
-	t            *testing.T
-	wsBaseURL    string
-	openedTarget remoteexecution.CloudDialectTarget
-	openedPath   string
-}
-
-func (h *openAILiveFixtureHost) OpenDialect(ctx context.Context, _ string, record connector.ConnectorRecord, secret string, target remoteexecution.CloudDialectTarget, dialect nimillm.RealtimeDialect, req *nimillm.RealtimeSessionRequest) (remoteexecution.RealtimeSession, nimillm.RealtimeCodec, error) {
-	planTarget := nimillm.DialectTarget{
-		Provider:          target.Provider(),
-		ModelID:           target.ProviderModelID(),
-		ProviderBindingID: target.ProviderBindingID(),
-		Endpoint:          record.Endpoint,
-		ConnectorID:       record.ConnectorID,
-		Quirks:            connector.DialectQuirksForTarget(target.Provider(), dialect.ID(), target.ProviderModelID()),
-	}
-	plan, err := dialect.BuildConnectPlan(ctx, planTarget, req)
-	if err != nil {
-		return nil, nil, err
-	}
-	codec, err := dialect.NewSessionCodec(planTarget, req)
-	if err != nil {
-		return nil, nil, err
-	}
-	h.openedTarget = target
-	h.openedPath = plan.Path
-	wsURL := strings.Replace(h.wsBaseURL, "http://", "ws://", 1) + plan.Path
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, http.Header{"Authorization": []string{"Bearer " + secret}})
-	if err != nil {
-		codec.Close()
-		return nil, nil, err
-	}
-	s := &xaiRealtimeFixtureSession{conn: conn, events: make(chan []byte, 32), errors: make(chan error, 1), done: make(chan struct{})}
-	go func() {
-		for {
-			_, raw, err := conn.ReadMessage()
-			if err != nil {
-				select {
-				case <-s.done:
-					return
-				default:
-					s.errors <- err
-					return
-				}
-			}
-			select {
-			case s.events <- raw:
-			case <-s.done:
-				return
-			}
-		}
-	}()
-	return s, codec, nil
-}
-
 func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/live/sessions" {
@@ -959,8 +903,7 @@ func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testi
 	defer server.Close()
 
 	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-live-1", "https://api.openai.com/v1", Config{})
-	host := &openAILiveFixtureHost{t: t, wsBaseURL: server.URL}
-	f.service.remoteRealtimeHost = host
+	f.service.SetRemoteRealtimeDial(fixtureRealtimeDial(server.URL))
 
 	// 1. ListAIConfigOptions for openai + realtime.interact MUST return gpt-live-1 with wire_dialect="openai.live_ws".
 	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", aicapabilities.RealtimeInteract, f.connectorID, "gpt-live-1", 50)
@@ -1016,9 +959,7 @@ func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testi
 			Generation:        openResp.GetControl().GetGeneration(),
 		})
 	}()
-	if host.openedTarget.WireDialect() != nimillm.DialectOpenAILiveWS || host.openedPath != "/v1/live/sessions" {
-		t.Fatalf("opened realtime host target=%v path=%q, want dialect=%q path=/v1/live/sessions", host.openedTarget, host.openedPath, nimillm.DialectOpenAILiveWS)
-	}
+
 	if openResp.GetInteractionMode() != runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS {
 		t.Fatalf("opened interaction_mode = %v, want CONTINUOUS", openResp.GetInteractionMode())
 	}
@@ -1119,7 +1060,7 @@ func TestAgentRealtimeCustomEndpointDoesNotLeakOfficialContextWindow(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newManagedCloudScenarioTestFixture(t, "openai", tc.model, tc.endpoint, Config{})
-			f.service.remoteRealtimeHost = &openAILiveFixtureHost{t: t, wsBaseURL: server.URL}
+			f.service.SetRemoteRealtimeDial(fixtureRealtimeDial(server.URL))
 			target := cloudModelTargetForDescriptor(f.descriptor, aicapabilities.RealtimeInteract)
 			target.WireDialect = tc.wireDialect
 			intent := &runtimev1.AIConfigCapabilityIntent{

@@ -24,9 +24,10 @@ type managerVideoInvocationSubstrate struct {
 	logger  *slog.Logger
 	config  VideoExecutionHostConfig
 
-	mu         sync.RWMutex
-	currentKey string
-	address    string
+	mu          sync.RWMutex
+	workerToken string
+	currentKey  string
+	address     string
 }
 
 func (s *managerVideoInvocationSubstrate) ValidateDependencySources(sources []capabilitydriver.InvocationExactDependencySource) error {
@@ -99,6 +100,7 @@ func (s *managerVideoInvocationSubstrate) Ensure(ctx context.Context, plan *capa
 	if err != nil {
 		return false, err
 	}
+	token := bindManagedImageWorker(&engineConfig)
 	if err := s.manager.StartEngine(context.Background(), engineConfig); err != nil {
 		return false, fmt.Errorf("start video substrate: %w", err)
 	}
@@ -111,7 +113,7 @@ func (s *managerVideoInvocationSubstrate) Ensure(ctx context.Context, plan *capa
 		return false, fmt.Errorf("video substrate did not become healthy")
 	}
 	loadRequest := videoLoadRequest(address, plan)
-	diagnostics, err := managedimagebackend.LoadVideoModel(ctx, loadRequest)
+	diagnostics, err := managedimagebackend.LoadVideoModel(managedimagebackend.WorkerContext(ctx, token), loadRequest)
 	if err != nil {
 		healthy := s.Healthy()
 		_ = s.stopProcess()
@@ -121,6 +123,7 @@ func (s *managerVideoInvocationSubstrate) Ensure(ctx context.Context, plan *capa
 		return false, fmt.Errorf("load video model: %w", err)
 	}
 	s.mu.Lock()
+	s.workerToken = token
 	s.currentKey = key
 	s.address = address
 	s.mu.Unlock()
@@ -139,6 +142,7 @@ func (s *managerVideoInvocationSubstrate) GenerateVideo(ctx context.Context, pla
 		return localexecution.RawAVCandidate{}, fmt.Errorf("video substrate is unavailable")
 	}
 	s.mu.RLock()
+	token := s.workerToken
 	address := s.address
 	currentKey := s.currentKey
 	s.mu.RUnlock()
@@ -165,7 +169,7 @@ func (s *managerVideoInvocationSubstrate) GenerateVideo(ctx context.Context, pla
 	if hasReference {
 		request.ReferenceImage = append([]byte(nil), reference.ImageBytes...)
 	}
-	candidate, err := managedimagebackend.GenerateVideo(ctx, request)
+	candidate, err := managedimagebackend.GenerateVideo(managedimagebackend.WorkerContext(ctx, token), request)
 	if err != nil {
 		return localexecution.RawAVCandidate{}, err
 	}
@@ -177,12 +181,13 @@ func (s *managerVideoInvocationSubstrate) Cancel(ctx context.Context) error {
 		return nil
 	}
 	s.mu.RLock()
+	token := s.workerToken
 	address := s.address
 	s.mu.RUnlock()
 	if strings.TrimSpace(address) == "" {
 		return nil
 	}
-	return managedimagebackend.CancelVideo(ctx, address)
+	return managedimagebackend.CancelVideo(managedimagebackend.WorkerContext(ctx, token), address)
 }
 
 func (s *managerVideoInvocationSubstrate) Healthy() bool {
@@ -202,6 +207,7 @@ func (s *managerVideoInvocationSubstrate) stopProcess() error {
 		return nil
 	}
 	s.mu.Lock()
+	s.workerToken = ""
 	s.currentKey = ""
 	s.address = ""
 	s.mu.Unlock()

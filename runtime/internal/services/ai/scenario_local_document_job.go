@@ -122,7 +122,7 @@ func (s *Service) runLocalDocumentJob(ctx context.Context, jobID string, ticket 
 		ticket.release()
 		return budget.start(120 * time.Second)
 	}
-	layout, ocr, err := s.localDocumentHost.ExecuteDocumentPage(ctx, plan, onStart)
+	layout, ocr, err := s.localDocumentHost.load().ExecuteDocumentPage(ctx, plan, onStart)
 	budget.stop()
 	if err == nil {
 		err = ctx.Err()

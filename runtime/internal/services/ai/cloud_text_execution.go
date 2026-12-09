@@ -129,7 +129,7 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	provider := strings.TrimSpace(resolution.Target.GetProvider())
 	modelID := strings.TrimSpace(resolution.Target.GetModelId())
 	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
-	providerBindingID := resolvedCloudProviderBindingID(resolution)
+	providerBindingID := resolution.ProviderBindingID()
 
 	baseDialect, dialectErr := connector.CloudDialectRegistry().ResolveText(wireDialect)
 	if dialectErr != nil || baseDialect == nil {

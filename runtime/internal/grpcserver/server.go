@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aiprofile"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
 	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
@@ -51,6 +52,7 @@ import (
 	runtimeartifactservice "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	runtimecontrolservice "github.com/nimiplatform/nimi/runtime/internal/services/runtimecontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/storedformat"
+	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
 	"google.golang.org/grpc"
 	grpcHealth "google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -75,6 +77,7 @@ type Server struct {
 	externalExecRegistry  *externalexec.Registry
 	externalExecService   *externalexecservice.Service
 	appService            *appservice.Service
+	checkSyncOwners       localservice.ProductControlCheckSyncRuntimeOwners
 	localService          *localservice.Service
 	persistenceBackend    *runtimepersistence.Backend
 	cognitionV1Owner      *cognitionservice.Service
@@ -562,9 +565,11 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err != nil {
 		return nil, fmt.Errorf("init Runtime persistence: %w", err)
 	}
-	keepBackend := false
+	s := &Server{addr: addr, state: state, logger: logger, persistenceBackend: backend}
+	constructed := false
 	defer func() {
-		if !keepBackend {
+		if !constructed {
+			_ = s.releaseOwners()
 			_ = backend.Close()
 		}
 	}()
@@ -573,18 +578,12 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		return nil, fmt.Errorf("init Runtime audit store: %w", err)
 	}
 	aiObservation := aitelemetry.Open(backend, logger)
-	keepAIObservation := false
-	defer func() {
-		if !keepAIObservation {
-			_ = aiObservation.Close()
-		}
-	}()
+	s.aiObservation = aiObservation
 	desktopRefusals := newTransportRefusalAudit(auditStore, transportDesktop)
 	localAppRefusals := newTransportRefusalAudit(auditStore, transportLocalApp)
 	appRegistry := appregistry.New()
 	var localDevelopmentStore *appservice.LocalDevelopmentStore
 	var localAppKernel *localappkernel.Kernel
-	var appInstallCoordinator *nimiappinstall.Coordinator
 	if protected != nil {
 		var developmentStore *appservice.LocalDevelopmentStore
 		var developmentErr error
@@ -599,9 +598,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		if developmentErr != nil {
 			return nil, fmt.Errorf("open local-development store: %w", developmentErr)
 		}
+		s.localDevelopmentStore = developmentStore
 		if protected.PerUserRuntime {
 			if _, enableErr := developmentStore.SetDeveloperMode(context.Background(), true); enableErr != nil {
-				_ = developmentStore.Close()
 				return nil, fmt.Errorf("enable source D2 local development: %w", enableErr)
 			}
 		}
@@ -615,20 +614,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 				return nil, fmt.Errorf("open local-app kernel: %w", kernelErr)
 			}
 			localAppKernel = kernel
+			s.localAppKernel = kernel
 		}
 	}
-	keepLocalDevelopmentStore := false
-	defer func() {
-		if !keepLocalDevelopmentStore && appInstallCoordinator != nil {
-			_ = appInstallCoordinator.Close()
-		}
-		if !keepLocalDevelopmentStore && localDevelopmentStore != nil {
-			_ = localDevelopmentStore.Close()
-		}
-		if !keepLocalDevelopmentStore && localAppKernel != nil {
-			_ = localAppKernel.Close()
-		}
-	}()
 	rpcRegistry := newActiveRPCRegistry(nil)
 
 	h := grpcHealth.NewServer()
@@ -671,6 +659,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	}
 	authSvc.SetRuntimeAccountSecurityContextProvider(accountSvc)
 	realmRealtimeSvc := realmrealtimeservice.New(logger, accountSvc)
+	s.realmRealtimeService = realmRealtimeSvc
 	runtimeControlSvc := runtimecontrolservice.New(nil, nil, nil)
 	if protected != nil {
 		runtimeControlSvc = runtimecontrolservice.New(protected.DesktopSessions, protected.RuntimeRestartRequester, protected.RuntimeStopRequester)
@@ -794,12 +783,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err != nil {
 		return nil, fmt.Errorf("init local service: %w", err)
 	}
-	keepLocalService := false
-	defer func() {
-		if !keepLocalService {
-			localSvc.Close()
-		}
-	}()
+	s.localService = localSvc
 	if err := localSvc.SetProductVersion(version); err != nil {
 		return nil, fmt.Errorf("init local service product version: %w", err)
 	}
@@ -855,6 +839,11 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err != nil {
 		return nil, fmt.Errorf("init agent core service: %w", err)
 	}
+	s.agentService = agentSvc
+	agentSvc.SetMachineLocalExecutionResolver(localSvc)
+	aiSvc.SetLocalExecutionResolver(localSvc)
+	aiSvc.SetCanonicalAudioPreparation(audiomedia.NewManaged(localSvc.ResolveMediaCodecDependency), filepath.Join(filepath.Dir(cfg.LocalStatePath), "audio-preparation-staging"))
+	aiSvc.SetLocalVideoMediaPipeline(videomedia.NewManaged(localSvc.ResolveMediaCodecDependency))
 	agentSvc.SetAIConfigStore(aiConfigStore)
 	agentSvc.SetAIProfileStore(aiProfileStore)
 	agentSvc.SetConnectorStore(connStore)
@@ -967,6 +956,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	logger.Info("runtime in-process mode enabled")
 
 	cognitionSvc := composeCognitionV1Owner(logger, cfg)
+	s.cognitionV1Owner = cognitionSvc
 	var (
 		memoryStore       *cognitionmemory.Store
 		memoryBridge      *cognitionmemory.Bridge
@@ -1020,14 +1010,12 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		if sessionErr != nil {
 			return nil, fmt.Errorf("initialize AgentSession owner: %w", sessionErr)
 		}
+		s.agentSessionService = agentSessionSvc
 	}
 	if cognitionSvc != nil {
 		if err := agentSvc.ConfigureCognitionMemory(memoryStore, memoryBridge, memoryFacade, memoryTermination); err != nil {
 			return nil, fmt.Errorf("configure Cognition Memory owner path: %w", err)
 		}
-	}
-	if agentSessionSvc != nil {
-		startProductionAgentSessionBackgroundWork(agentSessionSvc)
 	}
 	agentSvc.SetSourceCognitionBridge(cognitionSvc)
 	// Observe terminal Account deletion only after the complete local fence and
@@ -1057,7 +1045,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			if protected.ManagedWebCarrierResolver != nil {
 				coordinator.SetManagedWebCarrierResolver(protected.ManagedWebCarrierResolver)
 			}
-			appInstallCoordinator = coordinator
+			s.appInstallCoordinator = coordinator
 			appOptions = append(appOptions,
 				appservice.WithApprovedAppCatalogProvider(catalog),
 				appservice.WithAppInstallCoordinator(coordinator),
@@ -1107,6 +1095,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		appOptions = append(appOptions, appservice.WithNativeAssetReveals(protected.NativeAssetReveals))
 	}
 	appSvc := appservice.New(logger, appOptions...)
+	s.appService = appSvc
 	aiSvc.SetLocalAppAudioSource(appSvc.OpenOwnedAudioPreparationSource)
 	aiSvc.SetAppSlotRoutePolicyResolver(appSvc)
 	if protected != nil && localAppKernel != nil {
@@ -1123,6 +1112,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	activitySvc := appactivity.New(appactivity.Options{
 		Backend: backend, Registrations: activityRegistrations, Agents: agentSvc, Revalidator: appSvc, Logger: logger,
 	})
+	s.appActivityService = activitySvc
 	agentSvc.SetAppActivityNotifier(activitySvc)
 	var integrationSecrets connectorservice.SecretStore
 	var integrationSources integrationRegistrations
@@ -1137,6 +1127,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err != nil {
 		return nil, fmt.Errorf("initialize Integration owner: %w", err)
 	}
+	s.integrationService = integrationSvc
 
 	artifactSvc := runtimeartifactservice.New(
 		artifactStore,
@@ -1219,55 +1210,23 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	rootHandoff := &productControlRuntimeRootHandoff{
 		registry: rpcRegistry, ai: aiSvc, agent: agentSvc, cognition: cognitionSvc, backend: backend, appCatalog: appSvc, appActivity: activitySvc, integrations: integrationSvc, agentSessions: agentSessionSvc,
 	}
-	if appInstallCoordinator != nil {
-		rootHandoff.appPackages = appInstallCoordinator
+	if s.appInstallCoordinator != nil {
+		rootHandoff.appPackages = s.appInstallCoordinator
 	}
 	localSvc.SetProductControlRootHandoff(rootHandoff)
-	if err := localSvc.SetProductControlCheckSyncRuntimeOwners(productControlCheckSyncOwners(cfg, localAppKernel, cognitionSvc, appSvc, accountSvc, agentSvc)); err != nil {
-		return nil, fmt.Errorf("compose fixed Runtime Check & Sync owners: %w", err)
-	}
-	// Recovery belongs to Product Control startup, not optional engine-manager
-	// construction. An unavailable manager is projected as one owner result and
-	// must not suppress reconciliation of the remaining fixed owners.
-	if err := localSvc.RecoverProductControlCheckSync(); err != nil {
-		logger.Warn("automatic Product Control Check & Sync admission failed", "error", err)
-	}
-	// Every reference owner has recovered: transfer intents were reconciled
-	// from durable state, Scenario Jobs interrupted by the restart were
-	// terminated by their owner, and Check & Sync has admitted the inventory.
-	// Only now may ModelAsset reclamation run.
-	localSvc.OpenModelAssetReclamation()
-
-	s := &Server{
-		addr:                  addr,
-		state:                 state,
-		logger:                logger,
-		grpcServer:            g,
-		protectedServer:       protectedGRPCServer,
-		localAppServer:        localAppGRPCServer,
-		healthServer:          h,
-		rpcRegistry:           rpcRegistry,
-		auditStore:            auditStore,
-		aiObservation:         aiObservation,
-		accountService:        accountSvc,
-		authService:           authSvc,
-		aiSvc:                 aiSvc,
-		externalExecRegistry:  externalExecRegistry,
-		externalExecService:   externalExecSvc,
-		appService:            appSvc,
-		localService:          localSvc,
-		persistenceBackend:    backend,
-		cognitionV1Owner:      cognitionSvc,
-		agentService:          agentSvc,
-		agentSessionService:   agentSessionSvc,
-		appActivityService:    activitySvc,
-		integrationService:    integrationSvc,
-		realmRealtimeService:  realmRealtimeSvc,
-		localDevelopmentStore: localDevelopmentStore,
-		localAppKernel:        localAppKernel,
-		appInstallCoordinator: appInstallCoordinator,
-		remoteAccessService:   remoteAccessSvc,
-	}
+	s.grpcServer = g
+	s.protectedServer = protectedGRPCServer
+	s.localAppServer = localAppGRPCServer
+	s.healthServer = h
+	s.rpcRegistry = rpcRegistry
+	s.auditStore = auditStore
+	s.accountService = accountSvc
+	s.authService = authSvc
+	s.aiSvc = aiSvc
+	s.externalExecRegistry = externalExecRegistry
+	s.externalExecService = externalExecSvc
+	s.checkSyncOwners = productControlCheckSyncOwners(cfg, localAppKernel, cognitionSvc, appSvc, accountSvc, agentSvc)
+	s.remoteAccessService = remoteAccessSvc
 	s.SyncServingState()
 	if protected != nil && protected.PeerRejections != nil {
 		// Listener refusals reach the audit plane only once the Runtime is fully
@@ -1280,12 +1239,24 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			desktopRefusals.recordPeerRejection(rejection)
 		})
 	}
-	keepLocalDevelopmentStore = true
-	keepLocalService = true
-	keepBackend = true
-	keepAIObservation = true
+	constructed = true
+	startProductionAgentSessionBackgroundWork(agentSessionSvc)
 	remoteAccessSvc.Start()
 	return s, nil
+}
+
+// RecoverLocalInventory admits Check & Sync after all fixed owners, including the
+// engine manager when available, have completed startup. A failed engine setup
+// leaves only that owner's diagnostic unavailable.
+func (s *Server) RecoverLocalInventory() {
+	if err := s.localService.SetProductControlCheckSyncRuntimeOwners(s.checkSyncOwners); err != nil {
+		s.logger.Error("compose Runtime Check & Sync owners", "error", err)
+		return
+	}
+	if err := s.localService.RecoverProductControlCheckSync(); err != nil {
+		s.logger.Warn("automatic Product Control Check & Sync admission failed", "error", err)
+	}
+	s.localService.OpenModelAssetReclamation()
 }
 
 func (s *Server) AuditStore() *auditlog.Store {

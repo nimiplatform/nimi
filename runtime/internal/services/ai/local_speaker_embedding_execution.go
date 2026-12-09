@@ -40,7 +40,7 @@ type localSpeakerEmbeddingEffectiveInputs struct {
 
 func (s *Service) SetLocalSpeakerEmbeddingExecutionHost(host localexecution.SpeakerEmbeddingExecutionHost) {
 	if s != nil {
-		s.localSpeakerEmbeddingHost = host
+		s.localSpeakerEmbeddingHost.store(host)
 	}
 }
 
@@ -68,7 +68,7 @@ func (s *Service) captureLocalSpeakerEmbeddingEffectiveInputs(ctx context.Contex
 	encoder, ok := driver.(interface {
 		PlanSpeakerEmbeddingInvocation(capabilitydriver.SpeakerEmbeddingInvocationInput) (*capabilitydriver.SpeakerEmbeddingInvocationPlan, error)
 	})
-	if !ok || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || s.localSpeakerEmbeddingHost == nil {
+	if !ok || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || s.localSpeakerEmbeddingHost.load() == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
 	audio, mime, err := s.captureSpeakerAudio(ctx, head, spec)

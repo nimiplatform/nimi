@@ -105,10 +105,10 @@ func (s *Service) captureLocalVideoEffectiveInputs(
 	if plan == nil || strings.TrimSpace(plan.ProcessKey()) == "" {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
-	if s.localVideoHost == nil {
+	if s.localVideoHost.load() == nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
-	if err := s.localVideoHost.AdmitVideo(plan); err != nil {
+	if err := s.localVideoHost.load().AdmitVideo(plan); err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CAPABILITY_MISMATCH, err, grpcerr.ReasonOptions{Message: "local video host/package recipe tuple is unsupported"})
 	}
 	resolvedAssembly, err := localResolvedAssemblyForVideo(selected, resolvedRequest, plan)
@@ -175,10 +175,10 @@ func (s *Service) localVideoEffectiveInputsFromResolvedAssembly(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	if s.localVideoHost == nil {
+	if s.localVideoHost.load() == nil {
 		return nil, fmt.Errorf("local video execution host is unavailable")
 	}
-	if err := s.localVideoHost.AdmitVideo(plan); err != nil {
+	if err := s.localVideoHost.load().AdmitVideo(plan); err != nil {
 		return nil, fmt.Errorf("local video host/package recipe admission: %w", err)
 	}
 	selected := selectedLocalExecutionFromResolvedAssembly(assembly)
@@ -455,12 +455,12 @@ func (s *Service) executeCapturedLocalVideo(
 	onStart localexecution.VideoExecutionStartFunc,
 	progress localexecution.VideoProgressFunc,
 ) (localexecution.RawAVCandidate, error) {
-	if s == nil || s.localVideoHost == nil {
+	if s == nil || s.localVideoHost.load() == nil {
 		return localexecution.RawAVCandidate{}, localExecutionError(&localexecution.ExecutionError{
 			Kind: localexecution.FailureLoad, Err: fmt.Errorf("local video execution host is unavailable"),
 		})
 	}
-	candidate, err := s.localVideoHost.ExecuteVideo(ctx, effective.plan, onStart, progress)
+	candidate, err := s.localVideoHost.load().ExecuteVideo(ctx, effective.plan, onStart, progress)
 	if err != nil {
 		if _, ok := grpcerr.ExtractReasonCode(err); ok {
 			return candidate, err

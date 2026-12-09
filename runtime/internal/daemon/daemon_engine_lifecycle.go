@@ -25,31 +25,29 @@ func (d *Daemon) onEngineStateChange(engineName string, status string, detail st
 		// ambient Runtime readiness or provider routing truth.
 		return
 	}
-	snapshot := d.state.Snapshot()
-	if snapshot.Status == health.StatusStopping || snapshot.Status == health.StatusStopped {
+	d.statusMu.Lock()
+	defer d.statusMu.Unlock()
+	if !d.shutdownDeadline.IsZero() {
 		return
 	}
+	snapshot := d.state.Snapshot()
 	switch status {
 	case "unhealthy":
-		d.setDegradedStatus(fmt.Sprintf("engine:%s unhealthy (%s)", engineName, detail))
-		reasonKey := resolveInternalReasonKey(detail)
-		appendEngineCrashAudit(d.auditStore, engineName, detail, nil, reasonKey)
+		d.state.SetStatus(health.StatusDegraded, fmt.Sprintf("engine:%s unhealthy (%s)", engineName, detail))
+		d.grpc.SyncServingState()
+		appendEngineCrashAudit(d.auditStore, engineName, detail, nil, resolveInternalReasonKey(detail))
 	case "healthy":
-		recoveringSameEngine := snapshot.Status == health.StatusDegraded &&
-			engineUnhealthyReasonMatches(snapshot.Reason, engineName)
-		if !recoveringSameEngine {
+		if snapshot.Status != health.StatusDegraded || !engineUnhealthyReasonMatches(snapshot.Reason, engineName) {
 			return
 		}
-		if kind, ok := engineKindForName(engineName); ok {
-			if isImageRelatedEngine(kind) {
-				appendRepairResolvedAudit(d.auditStore, engineName, detail, nil)
-			}
+		if kind, ok := engineKindForName(engineName); ok && isImageRelatedEngine(kind) {
+			appendRepairResolvedAudit(d.auditStore, engineName, detail, nil)
 		}
 		if remaining, ok := d.firstReadinessBlockingUnhealthyEngine(); ok {
-			d.transitionToDegraded(fmt.Sprintf("engine:%s unhealthy (%s)", remaining.Kind, remaining.Detail))
-			return
+			d.state.SetStatus(health.StatusDegraded, fmt.Sprintf("engine:%s unhealthy (%s)", remaining.Kind, remaining.Detail))
+		} else {
+			d.state.SetStatus(health.StatusReady, "ready")
 		}
-		d.state.SetStatus(health.StatusReady, "ready")
 		d.grpc.SyncServingState()
 	}
 }

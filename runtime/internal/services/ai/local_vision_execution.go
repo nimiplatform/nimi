@@ -95,7 +95,7 @@ func (s *Service) captureLocalVisionEffectiveInputs(ctx context.Context, head *r
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
-	if s.localVisionHost == nil {
+	if s.localVisionHost.load() == nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
 	assembly, err := localResolvedAssemblyForVision(selected, plan, platform)

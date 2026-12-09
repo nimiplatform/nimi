@@ -220,6 +220,8 @@ func TestDaemonShutdownFreezesBudgetBeforeWaitingForBackgroundOwner(t *testing.T
 		t.Fatal(err)
 	}
 	entered, unblock, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	closed := make(chan struct{})
+	daemon.protectedStateClose = func() error { close(closed); return nil }
 	daemon.newEngineManager = func(*slog.Logger, engine.ManagedRoots, engine.StateChangeFunc) (*engine.Manager, error) {
 		close(entered)
 		<-unblock
@@ -233,9 +235,11 @@ func TestDaemonShutdownFreezesBudgetBeforeWaitingForBackgroundOwner(t *testing.T
 		case <-time.After(time.Second):
 			t.Error("fixture owner did not return")
 		}
-		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		daemon.grpc.Stop(cleanup)
+		select {
+		case <-closed:
+		case <-time.After(2 * time.Second):
+			t.Error("shutdown did not release owners after the delayed background task returned")
+		}
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()

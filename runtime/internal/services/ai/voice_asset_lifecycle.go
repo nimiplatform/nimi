@@ -156,18 +156,11 @@ func (s *voiceAssetStore) commitVoiceInspection(before, after *runtimev1.VoiceAs
 	return cloneVoiceAsset(after), nil
 }
 
-func (s *Service) reconcileProviderVoiceExpirations(ctx context.Context, appID, subjectID string, limit int) {
-	for _, asset := range s.voiceAssets.listAssets(&runtimev1.ListVoiceAssetsRequest{AppId: appID, SubjectUserId: subjectID}) {
-		if ctx.Err() != nil {
-			break
-		}
-		if !providerVoiceNeedsInspection(asset) || (asset.GetUpdatedAt() != nil && time.Since(asset.GetUpdatedAt().AsTime()) < voiceAssetDeleteRetryCooldown) {
-			continue
-		}
-		if limit <= 0 {
-			break
-		}
-		limit--
-		_, _ = s.refreshProviderVoiceAsset(ctx, asset)
+// Reads project the last provider-reported expiry. Actual reuse refreshes the
+// captured binding before synthesis, so an upstream renewal can still succeed.
+func projectedVoiceStatus(asset *runtimev1.VoiceAsset, now time.Time) runtimev1.VoiceAssetStatus {
+	if asset.GetStatus() == runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_ACTIVE && asset.GetExpiresAt() != nil && !asset.GetExpiresAt().AsTime().After(now) {
+		return runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED
 	}
+	return asset.GetStatus()
 }

@@ -40,10 +40,7 @@ func (s *Service) GetVoiceAsset(ctx context.Context, req *runtimev1.GetVoiceAsse
 	if err := authorizeVoiceAssetOwner(ctx, asset); err != nil {
 		return nil, err
 	}
-	asset, err := s.refreshProviderVoiceAsset(ctx, asset)
-	if err != nil {
-		return nil, err
-	}
+	asset.Status = projectedVoiceStatus(asset, time.Now())
 	return &runtimev1.GetVoiceAssetResponse{Asset: asset}, nil
 }
 
@@ -172,11 +169,6 @@ func (s *Service) ListVoiceAssets(ctx context.Context, req *runtimev1.ListVoiceA
 	if err := authorizeVoiceAssetScope(ctx, req.GetAppId(), req.GetSubjectUserId()); err != nil {
 		return nil, err
 	}
-	sweepCtx, cancelSweep := context.WithTimeout(ctx, 15*time.Second)
-	s.reconcileUnpublishedVoiceDeletes(sweepCtx, req.GetAppId(), req.GetSubjectUserId(), maxVoiceAssetReconciliationSweep)
-	s.reconcilePendingVoiceAssetDeletes(sweepCtx, req.GetAppId(), req.GetSubjectUserId(), maxVoiceAssetReconciliationSweep)
-	s.reconcileProviderVoiceExpirations(sweepCtx, req.GetAppId(), req.GetSubjectUserId(), maxVoiceAssetReconciliationSweep)
-	cancelSweep()
 	items := s.voiceAssets.listAssets(req)
 	sort.Slice(items, func(i, j int) bool {
 		return strings.Compare(items[i].GetVoiceAssetId(), items[j].GetVoiceAssetId()) < 0
@@ -211,11 +203,11 @@ func (s *Service) ListVoiceAssets(ctx context.Context, req *runtimev1.ListVoiceA
 	}, nil
 }
 
-func (s *Service) reconcilePendingVoiceAssetDeletes(ctx context.Context, appID string, subjectUserID string, limit int) {
+func (s *Service) reconcilePendingVoiceAssetDeletes(ctx context.Context, limit int) {
 	if s == nil || s.voiceAssets == nil || limit <= 0 {
 		return
 	}
-	assets := s.voiceAssets.listPendingDeleteReconciliationAssets(appID, subjectUserID, time.Now().UTC(), limit)
+	assets := s.voiceAssets.listPendingDeleteReconciliationAssets(time.Now().UTC(), limit)
 	for _, asset := range assets {
 		if asset == nil {
 			continue
@@ -227,13 +219,20 @@ func (s *Service) reconcilePendingVoiceAssetDeletes(ctx context.Context, appID s
 		if !claimed {
 			continue
 		}
-		_, target, binding, _ := s.voiceAssets.getAssetCloudBinding(asset.GetVoiceAssetId())
+		current, target, binding, ok := s.voiceAssets.getAssetCloudBinding(asset.GetVoiceAssetId())
+		if !ok || !voiceDeleteRetryDue(current, time.Now().UTC()) {
+			release()
+			continue
+		}
+		asset = current
 		result := s.deleteProviderPersistentVoiceAsset(ctx, asset, target, binding)
 		if !result.Attempted {
 			release()
 			continue
 		}
-		s.voiceAssets.updateDeletedAssetReconciliationResult(asset.GetVoiceAssetId(), result)
+		if _, err := s.voiceAssets.deleteAssetWithResult(asset.GetVoiceAssetId(), result); err != nil && s.logger != nil {
+			s.logger.Error("persist voice delete reconciliation", "voice_asset_id", asset.GetVoiceAssetId(), "error", err)
+		}
 		s.recordVoiceAssetDeleteAudit(asset, "voice_asset.delete_reconcile_retry", result)
 		release()
 	}
@@ -264,7 +263,9 @@ func (s *Service) DeleteVoiceAsset(ctx context.Context, req *runtimev1.DeleteVoi
 		deleteResult = s.deleteProviderPersistentVoiceAsset(ctx, asset, target, binding)
 	}
 	if deleteResult.Attempted && !deleteResult.Succeeded {
-		s.voiceAssets.updateAssetDeleteResult(req.GetVoiceAssetId(), deleteResult)
+		if _, err := s.voiceAssets.deleteAssetWithResult(req.GetVoiceAssetId(), deleteResult); err != nil {
+			return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
+		}
 		s.recordVoiceAssetDeleteAudit(asset, "voice_asset.delete_failed", deleteResult)
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
@@ -440,7 +441,7 @@ func (s *Service) deleteProviderPersistentVoiceAsset(ctx context.Context, asset 
 	if err := s.remoteMediaHost.DeleteVoiceAsset(ctx, connectorRecord, driverTarget, providerVoiceRef, dispatchAudit); err != nil {
 		result = fail(err)
 		if s.logger != nil {
-			s.logger.Warn("provider voice delete failed; local asset delete continues",
+			s.logger.Warn("provider voice delete failed",
 				"provider", provider,
 				"voice_asset_id", strings.TrimSpace(asset.GetVoiceAssetId()),
 				"error", err,

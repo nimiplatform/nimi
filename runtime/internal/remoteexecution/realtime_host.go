@@ -13,6 +13,8 @@ import (
 
 	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -27,18 +29,49 @@ type RealtimeSession interface {
 	Close() error
 }
 
-// RealtimeHost is the sole L2 RealtimeDialect WebSocket connection seam
-// implemented by ProviderRealtimeHost.
-type RealtimeHost interface {
-	OpenDialect(
-		ctx context.Context,
-		accountID string,
-		record connector.ConnectorRecord,
-		secretPayload string,
-		target CloudDialectTarget,
-		dialect nimillm.RealtimeDialect,
-		req *nimillm.RealtimeSessionRequest,
-	) (RealtimeSession, nimillm.RealtimeCodec, error)
+// RealtimeDial connects one already planned provider handshake. Implementations
+// receive the final HTTP headers, never a stored Connector credential payload.
+type RealtimeDial func(context.Context, string, http.Header) (RealtimeSession, error)
+
+type OpenedRealtimeSession struct {
+	Session    RealtimeSession
+	Codec      nimillm.RealtimeCodec
+	Resolution connector.CloudTargetResolution
+}
+
+// OpenAccountRealtimeSession captures the authorized Connector and its credential in one
+// snapshot. Only the transport sees the credential, for the duration of the handshake.
+func (h *ProviderRealtimeHost) OpenAccountRealtimeSession(ctx context.Context, catalog *aicatalog.Resolver,
+	accountID, connectorRef string, model *runtimev1.CloudModelTarget, req *nimillm.RealtimeSessionRequest,
+) (*OpenedRealtimeSession, error) {
+	resolution, payload, err := connector.ResolveAccountCloudTargetWithRealtimeCredential(h.connectors, catalog, accountID, aicapabilities.RealtimeInteract, connectorRef, model)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(payload)
+	providerID, modelID, wireDialect := resolution.Target.GetProvider(), resolution.Target.GetModelId(), resolution.Target.GetWireDialect()
+	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(wireDialect)
+	if err != nil || dialect == nil {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	target := nimillm.DialectTarget{
+		Provider:          providerID,
+		ModelID:           modelID,
+		ProviderBindingID: resolution.ProviderBindingID(),
+		Endpoint:          resolution.Record.Endpoint,
+		AllowLoopback:     h.allowLoopback,
+		ConnectorID:       resolution.Record.ConnectorID,
+		Quirks:            connector.DialectQuirksForTarget(providerID, wireDialect, modelID),
+	}
+	req.InputAudio, err = nimillm.NegotiateRealtimeInputAudio(wireDialect, target, req.InputAudio)
+	if err != nil {
+		return nil, err
+	}
+	session, codec, err := h.openDialect(ctx, resolution.Record, payload, target, dialect, req)
+	if err != nil {
+		return nil, err
+	}
+	return &OpenedRealtimeSession{Session: session, Codec: codec, Resolution: resolution}, nil
 }
 
 // realtimeAllowedAPIKeyHeaders defines the strict host allowlist for non-Bearer
@@ -114,13 +147,16 @@ func buildAllowlistedRealtimeHeaders(
 }
 
 type ProviderRealtimeHost struct {
+	Dial          RealtimeDial
 	connectors    *connector.ConnectorStore
 	allowLoopback bool
 	proxyResolver *endpointsec.ProxyResolver
 }
 
 func NewProviderRealtimeHost(connectors *connector.ConnectorStore, allowLoopback bool) *ProviderRealtimeHost {
-	return &ProviderRealtimeHost{connectors: connectors, allowLoopback: allowLoopback}
+	host := &ProviderRealtimeHost{connectors: connectors, allowLoopback: allowLoopback}
+	host.Dial = host.dialWebSocket
+	return host
 }
 
 // WithProxyResolver configures an explicit ProxyResolver for outbound
@@ -134,32 +170,19 @@ func (h *ProviderRealtimeHost) WithProxyResolver(resolver *endpointsec.ProxyReso
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r114
-// OpenDialect connects an L2 RealtimeDialect (openai.realtime_ws, openai.live_ws,
+// openDialect connects an L2 RealtimeDialect (openai.realtime_ws, openai.live_ws,
 // dashscope.realtime_38_ws, gemini.bidi_ws) using the captured Connector origin
 // and strictly allowlisted host-constructed auth headers. Raw credentials are
 // never passed into dialect.BuildConnectPlan or dialect.NewSessionCodec.
-func (h *ProviderRealtimeHost) OpenDialect(
+func (h *ProviderRealtimeHost) openDialect(
 	ctx context.Context,
-	accountID string,
 	record connector.ConnectorRecord,
-	secretPayload string,
-	target CloudDialectTarget,
+	secretPayload []byte,
+	target nimillm.DialectTarget,
 	dialect nimillm.RealtimeDialect,
 	req *nimillm.RealtimeSessionRequest,
 ) (RealtimeSession, nimillm.RealtimeCodec, error) {
-	if h == nil || h.connectors == nil || dialect == nil {
-		return nil, nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	accountID = strings.TrimSpace(accountID)
-	if accountID == "" || record.ConnectorID == "" || record.OwnerID != accountID ||
-		record.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER ||
-		record.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED || record.Provider != target.Provider() {
-		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
-	}
-	if record.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
-		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
-	}
-	credential := connector.ResolveCredential(record, secretPayload)
+	credential := connector.ResolveCredential(record, string(secretPayload))
 	defer func() {
 		credential.APIKey = ""
 		for key := range credential.Headers {
@@ -171,18 +194,7 @@ func (h *ProviderRealtimeHost) OpenDialect(
 		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	}
 
-	quirks := target.Quirks.Clone()
-	// Credential-free DialectTarget for planning and codec construction.
-	planTarget := nimillm.DialectTarget{
-		Provider:          target.Provider(),
-		ModelID:           target.ProviderModelID(),
-		ProviderBindingID: target.ProviderBindingID(),
-		Endpoint:          record.Endpoint,
-		AllowLoopback:     h.allowLoopback,
-		ConnectorID:       record.ConnectorID,
-		Quirks:            quirks,
-	}
-	plan, err := dialect.BuildConnectPlan(ctx, planTarget, req)
+	plan, err := dialect.BuildConnectPlan(ctx, target, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -190,8 +202,8 @@ func (h *ProviderRealtimeHost) OpenDialect(
 		return nil, nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 	apiKeyHdr := ""
-	if quirks != nil {
-		apiKeyHdr = strings.TrimSpace(quirks.APIKeyHeader)
+	if target.Quirks != nil {
+		apiKeyHdr = strings.TrimSpace(target.Quirks.APIKeyHeader)
 	}
 	transport := nimillm.RealtimeTransport{
 		BasePaths:    plan.BasePaths,
@@ -201,8 +213,8 @@ func (h *ProviderRealtimeHost) OpenDialect(
 		Headers:      plan.Headers,
 		Subprotocols: plan.Subprotocols,
 	}
-	wireModel := target.ProviderModelID()
-	if b := target.ProviderBindingID(); b != "" {
+	wireModel := target.ModelID
+	if b := target.ProviderBindingID; b != "" {
 		wireModel = b
 	}
 	endpoint, err := materializeRealtimeEndpoint(record.Endpoint, transport, wireModel)
@@ -213,28 +225,37 @@ func (h *ProviderRealtimeHost) OpenDialect(
 	if err != nil {
 		return nil, nil, err
 	}
+	defer clear(headers)
 	if len(plan.Subprotocols) > 0 && headers.Get("Sec-WebSocket-Protocol") == "" {
 		headers.Set("Sec-WebSocket-Protocol", strings.Join(plan.Subprotocols, ", "))
 	}
-	codec, err := dialect.NewSessionCodec(planTarget, req)
+	codec, err := dialect.NewSessionCodec(target, req)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	conn, transportConn, err := endpointsec.DialServerWebSocketWithProxy(ctx, endpoint, headers, h.allowLoopback, h.proxyResolver)
+	session, err := h.Dial(ctx, endpoint, headers)
 	if err != nil {
 		codec.Close()
 		var handshake *endpointsec.WebSocketHandshakeError
 		if errors.As(err, &handshake) {
-			slog.Warn("provider realtime handshake rejected", "provider", target.Provider(), "dialect", dialect.ID(), "status", handshake.StatusCode)
+			slog.Warn("provider realtime handshake rejected", "provider", target.Provider, "dialect", dialect.ID(), "status", handshake.StatusCode)
 		}
 		return nil, nil, normalizeRealtimeDialError(err)
+	}
+	return session, codec, nil
+}
+
+func (h *ProviderRealtimeHost) dialWebSocket(ctx context.Context, endpoint string, headers http.Header) (RealtimeSession, error) {
+	conn, transportConn, err := endpointsec.DialServerWebSocketWithProxy(ctx, endpoint, headers, h.allowLoopback, h.proxyResolver)
+	if err != nil {
+		return nil, err
 	}
 	session := &providerRealtimeSession{
 		conn: conn, transport: transportConn, events: make(chan []byte, 64), errors: make(chan error, 1), done: make(chan struct{}),
 	}
 	go session.readLoop()
-	return session, codec, nil
+	return session, nil
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.realtime-connection-endpoint

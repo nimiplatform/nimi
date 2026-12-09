@@ -263,3 +263,17 @@ func TestLoadRejectsRetiredDeveloperRegistrationConfig(t *testing.T) {
 		t.Fatalf("retired developer-registration config must fail closed, got %v", err)
 	}
 }
+
+func TestLoadRejectsInvalidRevocationURLWithHTTPSJWKS(t *testing.T) {
+	t.Setenv("NIMI_RUNTIME_CONFIG_PATH", filepath.Join(t.TempDir(), "runtime.json"))
+	clearRuntimeConfigEnv(t)
+	t.Setenv("NIMI_RUNTIME_AUTH_JWT_ISSUER", "issuer")
+	t.Setenv("NIMI_RUNTIME_AUTH_JWT_AUDIENCE", "audience")
+	t.Setenv("NIMI_RUNTIME_AUTH_JWT_JWKS_URL", "https://realm.test/jwks")
+	for _, endpoint := range []string{"relative/path", "http://realm.test/revocation", "://"} {
+		t.Setenv("NIMI_RUNTIME_AUTH_JWT_REVOCATION_URL", endpoint)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "revocation") {
+			t.Fatalf("invalid revocation endpoint %q accepted or misdiagnosed: %v", endpoint, err)
+		}
+	}
+}

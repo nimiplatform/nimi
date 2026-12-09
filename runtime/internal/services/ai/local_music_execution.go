@@ -344,10 +344,10 @@ func localMusicInvocationError(err error) error {
 }
 
 func (s *Service) executeCapturedLocalMusic(ctx context.Context, effective *localMusicEffectiveInputs, onStart localexecution.MusicExecutionStartFunc) (localexecution.MusicResult, error) {
-	if s == nil || s.localMusicHost == nil {
+	if s == nil || s.localMusicHost.load() == nil {
 		return localexecution.MusicResult{}, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: fmt.Errorf("local music execution host is unavailable")})
 	}
-	result, err := s.localMusicHost.ExecuteMusic(ctx, effective.plan, onStart)
+	result, err := s.localMusicHost.load().ExecuteMusic(ctx, effective.plan, onStart)
 	if err != nil {
 		return result, localExecutionError(err)
 	}

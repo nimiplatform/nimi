@@ -150,7 +150,9 @@ func TestUnpublishedVoiceCleanupIsSerializedAndLateFailureCannotRecreateSuccess(
 	if _, err := store.deleteAssetWithResult(draft.GetVoiceAssetId(), voiceAssetDeleteResult{Attempted: true, Succeeded: true}); err != nil {
 		t.Fatal(err)
 	}
-	store.updateAssetDeleteResult(draft.GetVoiceAssetId(), voiceAssetDeleteResult{Attempted: true, PendingReconciliation: true, LastError: "late 503"})
+	if _, err := store.deleteAssetWithResult(draft.GetVoiceAssetId(), voiceAssetDeleteResult{Attempted: true, PendingReconciliation: true, LastError: "late 503"}); err != nil {
+		t.Fatal(err)
+	}
 	published, _ := store.getAsset(draft.GetVoiceAssetId())
 	if !published.GetMetadata().GetFields()["provider_delete_succeeded"].GetBoolValue() || published.GetMetadata().GetFields()["provider_delete_reconciliation_pending"].GetBoolValue() {
 		t.Fatal("late public delete failure reverted provider success")
@@ -177,9 +179,9 @@ func TestUnpublishedCleanupWithoutOriginalJobCustodyKeepsObligation(t *testing.T
 	svc.voiceAssets.assets[draft.GetVoiceAssetId()] = private
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	svc.reconcileUnpublishedVoiceDeletes(ctx, "app-1", "user-001", 8)
+	svc.reconcileUnpublishedVoiceDeletes(ctx, 8)
 	if calls.Load() != 0 {
-		t.Fatal("canceled List detached and contacted provider")
+		t.Fatal("canceled reconciliation contacted provider")
 	}
 	svc.cleanupUnpublishedVoiceResult(ctx, draft.GetVoiceAssetId(), draft, f.targetRef, binding, "voice_canceled_list")
 	if calls.Load() != 0 || len(svc.voiceAssets.pending) != 1 {
@@ -280,25 +282,21 @@ func TestGeminiVoicePublishesPreviewExpiryAndRefreshesProviderRenewal(t *testing
 		t.Fatal("published handle was cleaned up")
 	}
 	expires = expires.Add(24 * time.Hour)
-	updated, err := svc.GetVoiceAsset(ctx, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !updated.GetAsset().GetExpiresAt().AsTime().Equal(expires) || reads.Load() != 1 {
-		t.Fatal("Get failed to retain provider renewal")
+	updated, err := svc.refreshProviderVoiceAsset(ctx, asset)
+	if err != nil || !updated.GetExpiresAt().AsTime().Equal(expires) || reads.Load() != 1 {
+		t.Fatalf("provider renewal: %v (%v)", updated, err)
 	}
 	getStatus.Store(http.StatusServiceUnavailable)
-	_, err = svc.GetVoiceAsset(ctx, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
-	if err == nil {
-		t.Fatal("unavailable inspection became a successful read")
+	if _, err := svc.refreshProviderVoiceAsset(ctx, updated); err == nil {
+		t.Fatal("unavailable provider inspection succeeded")
 	}
-	preserved, _ := svc.voiceAssets.getAsset(asset.GetVoiceAssetId())
-	if !proto.Equal(preserved, updated.GetAsset()) {
-		t.Fatal("failed inspection changed provider facts")
+	preserved, err := svc.GetVoiceAsset(ctx, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
+	if err != nil || !proto.Equal(preserved.GetAsset(), updated) || reads.Load() != 2 {
+		t.Fatal("offline read did not return last confirmed provider facts")
 	}
 	getStatus.Store(http.StatusNotFound)
-	missing, err := svc.GetVoiceAsset(ctx, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
-	if err != nil || missing.GetAsset().GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED {
+	missing, err := svc.refreshProviderVoiceAsset(ctx, updated)
+	if err != nil || missing.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED {
 		t.Fatalf("confirmed absence was not expired: %+v %v", missing, err)
 	}
 	reopened, err := newVoiceAssetStoreForLocalStatePath(localState)
@@ -365,7 +363,7 @@ func TestGeminiKnownInvalidPreviewCleanupFailureStaysPrivateAcrossRestart(t *tes
 	private.Metadata.Fields["provider_delete_next_retry_at"].Kind = &structpb.Value_StringValue{StringValue: time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano)}
 	recoveredSvc.voiceAssets.assets[job.GetJobId()] = private
 	deleteStatus.Store(http.StatusNoContent)
-	recoveredSvc.reconcileUnpublishedVoiceDeletes(ctx, "app-1", "user-001", 1)
+	recoveredSvc.reconcileUnpublishedVoiceDeletes(ctx, 1)
 	if deletes.Load() != 2 || len(recoveredSvc.voiceAssets.pending) != 0 {
 		t.Fatalf("cleanup did not converge: calls=%d pending=%d", deletes.Load(), len(recoveredSvc.voiceAssets.pending))
 	}

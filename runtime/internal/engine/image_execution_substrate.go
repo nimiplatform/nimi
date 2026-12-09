@@ -30,10 +30,11 @@ type managerImageInvocationSubstrate struct {
 	logger  *slog.Logger
 	config  ImageExecutionHostConfig
 
-	mu         sync.RWMutex
-	currentKey string
-	address    string
-	protocol   managedimagebackend.Protocol
+	mu          sync.RWMutex
+	workerToken string
+	currentKey  string
+	address     string
+	protocol    managedimagebackend.Protocol
 }
 
 func newManagerImageInvocationSubstrate(manager *Manager, logger *slog.Logger, config ImageExecutionHostConfig) *managerImageInvocationSubstrate {
@@ -108,6 +109,11 @@ func (s *managerImageInvocationSubstrate) Ensure(
 		return false, err
 	}
 	// Supervisor.Start bounds startup with this context and owns the resident lifetime.
+	protocol := imageExecutionProtocol(engineConfig.BinaryPath)
+	var token string
+	if protocol == managedimagebackend.ProtocolManagedWrapper {
+		token = bindManagedImageWorker(&engineConfig)
+	}
 	if err := s.manager.StartEngine(ctx, engineConfig); err != nil {
 		return false, fmt.Errorf("start image substrate: %w", err)
 	}
@@ -118,10 +124,12 @@ func (s *managerImageInvocationSubstrate) Ensure(
 		return false, fmt.Errorf("image substrate did not become healthy")
 	}
 
-	protocol := imageExecutionProtocol(engineConfig.BinaryPath)
 	loadRequest, err := imageLoadRequest(address, plan, protocol)
 	if err != nil {
 		return false, err
+	}
+	if token != "" {
+		ctx = managedimagebackend.WorkerContext(ctx, token)
 	}
 	if _, err := managedimagebackend.LoadModel(ctx, loadRequest); err != nil {
 		processHealthy := s.Healthy()
@@ -131,6 +139,7 @@ func (s *managerImageInvocationSubstrate) Ensure(
 		return false, plan.TranslateFailure(capabilitydriver.ImageBackendFailureLoad, err)
 	}
 	s.mu.Lock()
+	s.workerToken = token
 	s.currentKey = key
 	s.address = address
 	s.protocol = protocol
@@ -161,6 +170,7 @@ func (s *managerImageInvocationSubstrate) GenerateImage(
 	address := s.address
 	currentKey := s.currentKey
 	protocol := s.protocol
+	token := s.workerToken
 	s.mu.RUnlock()
 	if strings.TrimSpace(address) == "" || currentKey != plan.ProcessKey() {
 		return localexecution.ImageArtifact{}, fmt.Errorf("image substrate does not hold the captured plan")
@@ -214,6 +224,9 @@ func (s *managerImageInvocationSubstrate) GenerateImage(
 			})
 		}
 		return nil
+	}
+	if token != "" {
+		ctx = managedimagebackend.WorkerContext(ctx, token)
 	}
 	generated, err := managedimagebackend.GenerateImage(ctx, request)
 	computeMS := time.Since(startedAt).Milliseconds()
@@ -344,6 +357,7 @@ func (s *managerImageInvocationSubstrate) stopProcess() error {
 		return nil
 	}
 	s.mu.Lock()
+	s.workerToken = ""
 	s.currentKey = ""
 	s.address = ""
 	s.mu.Unlock()
@@ -856,4 +870,13 @@ func (m *Manager) imageExecutionWorkRoot() string {
 		return filepath.Join(runtimeWorkRoot, "image-execution")
 	}
 	return filepath.Join(baseDir, ".runtime-work", "image-execution")
+}
+
+func bindManagedImageWorker(cfg *EngineConfig) string {
+	token := managedimagebackend.NewWorkerToken()
+	if cfg.CommandEnv == nil {
+		cfg.CommandEnv = make(map[string]string)
+	}
+	cfg.CommandEnv[managedimagebackend.WorkerTokenEnv] = token
+	return token
 }

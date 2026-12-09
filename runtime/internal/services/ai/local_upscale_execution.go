@@ -71,10 +71,10 @@ func (s *Service) captureLocalUpscaleInputs(ctx context.Context, head *runtimev1
 	if err != nil {
 		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
-	if s.localUpscaleHost == nil {
+	if s.localUpscaleHost.load() == nil {
 		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
-	if err := s.localUpscaleHost.AdmitUpscale(plan); err != nil {
+	if err := s.localUpscaleHost.load().AdmitUpscale(plan); err != nil {
 		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
 	payload, err := protojson.Marshal(spec)

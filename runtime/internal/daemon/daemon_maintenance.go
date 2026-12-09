@@ -74,11 +74,7 @@ func (d *Daemon) runMaintenance(ctx context.Context, desktopListener net.Listene
 	go func() {
 		d.maintenance.Stop(stopCtx)
 		_ = desktopListener.Close()
-		if err := stopCtx.Err(); err != nil {
-			finished <- err
-			return
-		}
-		finished <- d.closeProtectedState()
+		finished <- errors.Join(stopCtx.Err(), d.closeProtectedState())
 	}()
 	var closeErr error
 	select {

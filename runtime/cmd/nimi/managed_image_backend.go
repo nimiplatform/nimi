@@ -52,7 +52,12 @@ func runManagedImageBackendServe(args []string) error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	token := os.Getenv(managedimagebackend.WorkerTokenEnv)
+	if err := os.Unsetenv(managedimagebackend.WorkerTokenEnv); err != nil {
+		return err
+	}
 	err := managedImageBackendRunServer(ctx, managedimagebackend.ServerConfig{
+		WorkerToken:       token,
 		ListenAddress:     strings.TrimSpace(*listen),
 		Driver:            strings.TrimSpace(*driver),
 		BackendExecutable: strings.TrimSpace(*backendExecutable),

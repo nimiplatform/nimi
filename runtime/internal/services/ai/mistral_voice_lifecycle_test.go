@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
 
 func mistralVoiceScenarioRequest(t *testing.T, svc *Service) *runtimev1.SubmitScenarioJobRequest {
@@ -101,7 +102,7 @@ func TestMistralSavedVoiceCreationInspectionSynthesisAndDeletionUseCapturedBindi
 		t.Fatal("foreign app reached provider or obtained voice")
 	}
 	inspected, err := f.service.GetVoiceAsset(owner, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
-	if err != nil || inspected.GetAsset().GetExpiresAt() != nil || inspects.Load() <= before {
+	if err != nil || inspected.GetAsset().GetExpiresAt() != nil || inspects.Load() != before {
 		t.Fatalf("non-expiring inspection %v %v", inspected, err)
 	}
 	request := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "你好", AudioFormat: "wav", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_VOICE_ASSET, Reference: &runtimev1.VoiceReference_VoiceAssetId{VoiceAssetId: asset.GetVoiceAssetId()}}}}}}
@@ -114,6 +115,10 @@ func TestMistralSavedVoiceCreationInspectionSynthesisAndDeletionUseCapturedBindi
 		t.Fatalf("owned voice synthesis %+v", spoken)
 	}
 	absent.Store(true)
+	_, err = f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "audio.synthesize", f.targetRef), request)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_VOICE_ASSET_EXPIRED || syntheses.Load() != 1 {
+		t.Fatalf("reuse of missing provider voice: %v", err)
+	}
 	missing, err := f.service.GetVoiceAsset(owner, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
 	if err != nil || missing.GetAsset().GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED || missing.GetAsset().GetExpiresAt() != nil {
 		t.Fatalf("confirmed missing voice %v %v", missing, err)

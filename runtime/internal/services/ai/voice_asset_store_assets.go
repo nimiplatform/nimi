@@ -187,6 +187,7 @@ func (s *voiceAssetStore) listAssets(req *runtimev1.ListVoiceAssetsRequest) []*r
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	items := make([]*runtimev1.VoiceAsset, 0, len(s.assets))
+	now := time.Now()
 	for _, asset := range s.assets {
 		if s.pending[strings.TrimSpace(asset.GetVoiceAssetId())] {
 			continue
@@ -206,10 +207,13 @@ func (s *voiceAssetStore) listAssets(req *runtimev1.ListVoiceAssetsRequest) []*r
 		if req.GetCreationSource() != runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_UNSPECIFIED && asset.GetCreationSource() != req.GetCreationSource() {
 			continue
 		}
-		if req.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_UNSPECIFIED && asset.GetStatus() != req.GetStatus() {
+		status := projectedVoiceStatus(asset, now)
+		if req.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_UNSPECIFIED && status != req.GetStatus() {
 			continue
 		}
-		items = append(items, cloneVoiceAsset(asset))
+		item := cloneVoiceAsset(asset)
+		item.Status = status
+		items = append(items, item)
 	}
 	return items
 }
@@ -231,7 +235,9 @@ func (s *voiceAssetStore) deleteAssetWithResult(voiceAssetID string, result voic
 		return true, err
 	}
 	if asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED || result.Attempted {
-		asset.Status = runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED
+		if !result.Attempted || result.Succeeded {
+			asset.Status = runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED
+		}
 		nowTime := time.Now().UTC()
 		asset.UpdatedAt = timestamppb.New(nowTime)
 		applyVoiceAssetDeleteResultMetadata(asset, result, nowTime)
@@ -243,53 +249,7 @@ func (s *voiceAssetStore) deleteAssetWithResult(voiceAssetID string, result voic
 	return true, err
 }
 
-func (s *voiceAssetStore) updateAssetDeleteResult(voiceAssetID string, result voiceAssetDeleteResult) bool {
-	id := strings.TrimSpace(voiceAssetID)
-	if id == "" {
-		return false
-	}
-	s.mu.Lock()
-	asset, ok := s.assets[id]
-	if !ok || s.pending[id] || asset == nil {
-		s.mu.Unlock()
-		return false
-	}
-	if asset.GetMetadata().GetFields()["provider_delete_succeeded"].GetBoolValue() && !result.Succeeded {
-		s.mu.Unlock()
-		return true
-	}
-	nowTime := time.Now().UTC()
-	asset.UpdatedAt = timestamppb.New(nowTime)
-	applyVoiceAssetDeleteResultMetadata(asset, result, nowTime)
-	_ = s.persistDurableAssetsLocked()
-	s.mu.Unlock()
-	return true
-}
-
-func (s *voiceAssetStore) updateDeletedAssetReconciliationResult(voiceAssetID string, result voiceAssetDeleteResult) bool {
-	id := strings.TrimSpace(voiceAssetID)
-	if id == "" {
-		return false
-	}
-	s.mu.Lock()
-	asset, ok := s.assets[id]
-	if !ok || s.pending[id] || asset == nil || asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED {
-		s.mu.Unlock()
-		return false
-	}
-	if asset.GetMetadata().GetFields()["provider_delete_succeeded"].GetBoolValue() && !result.Succeeded {
-		s.mu.Unlock()
-		return true
-	}
-	nowTime := time.Now().UTC()
-	asset.UpdatedAt = timestamppb.New(nowTime)
-	applyVoiceAssetDeleteResultMetadata(asset, result, nowTime)
-	_ = s.persistDurableAssetsLocked()
-	s.mu.Unlock()
-	return true
-}
-
-func (s *voiceAssetStore) listPendingDeleteReconciliationAssets(appID string, subjectUserID string, now time.Time, limit int) []*runtimev1.VoiceAsset {
+func (s *voiceAssetStore) listPendingDeleteReconciliationAssets(now time.Time, limit int) []*runtimev1.VoiceAsset {
 	if limit <= 0 {
 		return nil
 	}
@@ -300,34 +260,11 @@ func (s *voiceAssetStore) listPendingDeleteReconciliationAssets(appID string, su
 		if s.pending[strings.TrimSpace(asset.GetVoiceAssetId())] {
 			continue
 		}
-		if asset == nil || asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED {
+		if asset == nil {
 			continue
 		}
-		if strings.TrimSpace(appID) != "" && asset.GetAppId() != strings.TrimSpace(appID) {
+		if !voiceDeleteRetryDue(asset, now) {
 			continue
-		}
-		if strings.TrimSpace(subjectUserID) != "" && asset.GetSubjectUserId() != strings.TrimSpace(subjectUserID) {
-			continue
-		}
-		fields := asset.GetMetadata().GetFields()
-		if !fields["provider_delete_reconciliation_pending"].GetBoolValue() {
-			continue
-		}
-		if fields["provider_delete_reconciliation_exhausted"].GetBoolValue() {
-			continue
-		}
-		if !fields["voice_handle_policy_runtime_reconciliation_required"].GetBoolValue() {
-			continue
-		}
-		if nextRetry := strings.TrimSpace(fields["provider_delete_next_retry_at"].GetStringValue()); nextRetry != "" {
-			if parsed, err := time.Parse(time.RFC3339Nano, nextRetry); err == nil && now.Before(parsed.UTC()) {
-				continue
-			}
-		}
-		if lastAttempt := strings.TrimSpace(fields["provider_delete_last_attempt_at"].GetStringValue()); lastAttempt != "" {
-			if parsed, err := time.Parse(time.RFC3339Nano, lastAttempt); err == nil && now.Sub(parsed.UTC()) < voiceAssetDeleteRetryCooldown {
-				continue
-			}
 		}
 		items = append(items, cloneVoiceAsset(asset))
 		if len(items) >= limit {
@@ -335,6 +272,31 @@ func (s *voiceAssetStore) listPendingDeleteReconciliationAssets(appID string, su
 		}
 	}
 	return items
+}
+
+func voiceDeleteRetryDue(asset *runtimev1.VoiceAsset, now time.Time) bool {
+	fields := asset.GetMetadata().GetFields()
+	if !fields["provider_delete_reconciliation_pending"].GetBoolValue() {
+		return false
+	}
+	if fields["provider_delete_reconciliation_exhausted"].GetBoolValue() {
+		return false
+	}
+	if !fields["voice_handle_policy_runtime_reconciliation_required"].GetBoolValue() {
+		return false
+	}
+	if nextRetry := strings.TrimSpace(fields["provider_delete_next_retry_at"].GetStringValue()); nextRetry != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, nextRetry); err == nil && now.Before(parsed.UTC()) {
+			return false
+		}
+	}
+	if lastAttempt := strings.TrimSpace(fields["provider_delete_last_attempt_at"].GetStringValue()); lastAttempt != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, lastAttempt); err == nil && now.Sub(parsed.UTC()) < voiceAssetDeleteRetryCooldown {
+			return false
+		}
+	}
+
+	return true
 }
 
 // commitRetainedResult promotes only the exact private result already retained

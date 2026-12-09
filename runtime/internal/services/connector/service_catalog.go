@@ -183,6 +183,16 @@ func ResolveAccountCloudTarget(
 	return resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
 }
 
+func (resolution CloudTargetResolution) ProviderBindingID() string {
+	if id := strings.TrimSpace(resolution.Target.GetProviderBindingId()); id != "" {
+		return id
+	}
+	if id := strings.TrimSpace(resolution.AzureDeployment); id != "" {
+		return id
+	}
+	return strings.TrimSpace(resolution.BedrockInvocation)
+}
+
 // ResolveAccountCloudTargetWithRealtimeCredential atomically captures the
 // Connector record and its Realtime credential payload under one store lock
 // and validates the Cloud model target against that exact captured snapshot.
@@ -193,29 +203,29 @@ func ResolveAccountCloudTargetWithRealtimeCredential(
 	capabilityContract string,
 	connectorRef string,
 	target *runtimev1.CloudModelTarget,
-) (CloudTargetResolution, string, error) {
+) (CloudTargetResolution, []byte, error) {
 	accountID = strings.TrimSpace(accountID)
 	capabilityContract = strings.TrimSpace(capabilityContract)
 	connectorRef = strings.TrimSpace(connectorRef)
 	if store == nil || accountID == "" || connectorRef == "" {
-		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return CloudTargetResolution{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
 	if capabilityContract == "" || target == nil {
-		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		return CloudTargetResolution{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 
 	record, payload, found, err := store.CaptureRealtimeSnapshot(accountID, strings.TrimSpace(target.GetProvider()), connectorRef)
 	if err != nil {
-		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return CloudTargetResolution{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
 	resolution, err := resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
 	if err != nil {
-		return CloudTargetResolution{}, "", err
+		return CloudTargetResolution{}, nil, err
 	}
 	if IsChatGPTPlanRecord(resolution.Record) || strings.TrimSpace(payload) == "" {
-		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return CloudTargetResolution{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
-	return resolution, payload, nil
+	return resolution, []byte(payload), nil
 }
 
 func resolveAccountCloudTargetFromRecord(

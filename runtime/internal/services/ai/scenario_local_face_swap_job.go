@@ -133,7 +133,7 @@ func (s *Service) runLocalFaceSwapJob(ctx context.Context, jobID string, ticket 
 		ticket.release()
 		return budget.start(120 * time.Second)
 	}
-	result, err := s.localFaceSwapHost.ExecuteImageFaceSwap(ctx, plan, onStart)
+	result, err := s.localFaceSwapHost.load().ExecuteImageFaceSwap(ctx, plan, onStart)
 	budget.stop()
 	if err != nil {
 		fail(err)

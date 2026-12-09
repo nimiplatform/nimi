@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/nimiplatform/nimi/runtime/internal/authn"
 )
 
 func portableRuntimeConfigPath() (string, error) {
@@ -200,7 +202,7 @@ func ValidateFileConfig(fileCfg FileConfig) error {
 		}
 	}
 	if fileCfg.Auth != nil && fileCfg.Auth.JWT != nil {
-		if err := validateJWTSettings(fileCfg.Auth.JWT.Issuer, fileCfg.Auth.JWT.Audience, fileCfg.Auth.JWT.JWKSURL, fileCfg.Auth.JWT.RevocationURL); err != nil {
+		if err := authn.ValidateConfigGroup(fileCfg.Auth.JWT.JWKSURL, fileCfg.Auth.JWT.Issuer, fileCfg.Auth.JWT.Audience, fileCfg.Auth.JWT.RevocationURL); err != nil {
 			return err
 		}
 	}

@@ -722,3 +722,12 @@ func TestScenarioJobStoreSubscribeScenarioTerminalBacklogReturns(t *testing.T) {
 		t.Fatalf("expected completed event at terminal backlog tail, got %v", got)
 	}
 }
+
+func TestScenarioJobWithMissingHeadFailsClosed(t *testing.T) {
+	svc := &Service{}
+	for _, job := range []*runtimev1.ScenarioJob{nil, {JobId: "incomplete"}} {
+		if err := svc.authorizeScenarioJob(scenarioJobUserContext("app", "owner"), job); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("record without head: %v", err)
+		}
+	}
+}

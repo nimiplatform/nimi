@@ -70,7 +70,7 @@ func (s *Service) captureSeparationInput(ctx context.Context, head *runtimev1.Sc
 }
 
 func (s *Service) executeCapturedAudioSeparation(ctx context.Context, effective *localSpeechEffectiveInputs, onStart localexecution.SpeechExecutionStartFunc) ([]*runtimev1.ScenarioArtifact, map[string]*capabilitydriver.ArtifactBody, *runtimev1.UsageStats, error) {
-	host, ok := s.localSpeechHost.(localexecution.AudioSeparationExecutionHost)
+	host, ok := s.localSpeechHost.load().(localexecution.AudioSeparationExecutionHost)
 	if !ok {
 		return nil, nil, nil, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: fmt.Errorf("audio separation Host is unavailable")})
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,14 +26,12 @@ type stableDiffusionCPPDriver struct {
 	serverExecutablePath string
 	workingDir           string
 	cudaRuntimeDir       string
-	httpClient           *http.Client
 	commandFactory       managedImageCommandFactory
 	readinessProbe       managedImageReadinessProbe
 	generateRequester    managedImageGenerateRequester
 
-	mu         sync.Mutex
-	generateMu sync.Mutex
-	resident   *stableDiffusionCPPResident
+	mu       sync.Mutex
+	resident *stableDiffusionCPPResident
 }
 
 func newStableDiffusionCPPDriver(executablePath string, workingDir string, cudaRuntimeDir string) (backendDriver, error) {
@@ -58,7 +55,6 @@ func newStableDiffusionCPPDriver(executablePath string, workingDir string, cudaR
 		serverExecutablePath: serverExecutablePath,
 		workingDir:           resolvedWorkingDir,
 		cudaRuntimeDir:       strings.TrimSpace(cudaRuntimeDir),
-		httpClient:           &http.Client{},
 		commandFactory:       defaultManagedImageCommandFactory,
 		readinessProbe:       defaultStableDiffusionCPPReadinessProbe,
 		generateRequester:    defaultStableDiffusionCPPGenerateRequester,
@@ -122,13 +118,11 @@ func (d *stableDiffusionCPPDriver) GenerateImage(ctx context.Context, loaded loa
 		return nil, fmt.Errorf("managed image backend driver unavailable")
 	}
 	queueStartedAt := time.Now()
-	d.generateMu.Lock()
-	defer d.generateMu.Unlock()
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	queueWaitMs := time.Since(queueStartedAt).Milliseconds()
 
-	d.mu.Lock()
 	resident := d.resident
-	d.mu.Unlock()
 	if resident == nil || resident.hasExited() {
 		return nil, fmt.Errorf("managed image resident server is not loaded")
 	}
@@ -175,7 +169,7 @@ func (d *stableDiffusionCPPDriver) GenerateImage(ctx context.Context, loaded loa
 		return nil
 	}
 
-	payload, err := d.generateRequester(reqCtx, d.httpClient, resident.endpoint, loaded, req, wrappedProgress)
+	payload, err := d.generateRequester(reqCtx, resident.client, resident.endpoint, loaded, req, wrappedProgress)
 	progressErrMu.Lock()
 	capturedProgressErr := progressErr
 	progressErrMu.Unlock()

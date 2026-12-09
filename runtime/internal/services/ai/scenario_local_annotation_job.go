@@ -107,7 +107,7 @@ func (s *Service) runLocalAnnotationScenarioJob(ctx context.Context, jobID strin
 		ticket.release()
 		return budget.start(120 * time.Second)
 	}
-	result, err := s.localAnnotationHost.ExecuteTextAnnotation(ctx, plan, onStart)
+	result, err := s.localAnnotationHost.load().ExecuteTextAnnotation(ctx, plan, onStart)
 	budget.stop()
 	if err == nil {
 		err = ctx.Err()

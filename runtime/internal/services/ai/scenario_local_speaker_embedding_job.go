@@ -123,7 +123,7 @@ func (s *Service) runLocalSpeakerEmbeddingScenarioJob(ctx context.Context, jobID
 		ticket.release()
 		return budget.start(120 * time.Second)
 	}
-	result, err := s.localSpeakerEmbeddingHost.ExecuteSpeakerEmbedding(ctx, plan, onStart)
+	result, err := s.localSpeakerEmbeddingHost.load().ExecuteSpeakerEmbedding(ctx, plan, onStart)
 	budget.stop()
 	if err == nil {
 		err = ctx.Err()

@@ -2,6 +2,9 @@ package managedimagebackend
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net"
@@ -9,10 +12,26 @@ import (
 	"sync"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
+const WorkerTokenEnv = "NIMI_MANAGED_IMAGE_WORKER_TOKEN"
+
+func NewWorkerToken() string {
+	var token [32]byte
+	rand.Read(token[:])
+	return hex.EncodeToString(token[:])
+}
+
+func WorkerContext(ctx context.Context, token string) context.Context {
+	return metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token))
+}
+
 type ServerConfig struct {
+	WorkerToken       string
 	ListenAddress     string
 	Driver            string
 	BackendExecutable string
@@ -129,10 +148,10 @@ func RunServer(ctx context.Context, cfg ServerConfig) error {
 		videoEngine:  video,
 		videoPackage: videoPackage,
 	}
-	return server.Serve(ctx, strings.TrimSpace(cfg.ListenAddress))
+	return server.Serve(ctx, strings.TrimSpace(cfg.ListenAddress), cfg.WorkerToken)
 }
 
-func (s *Server) Serve(ctx context.Context, listenAddress string) (returnErr error) {
+func (s *Server) Serve(ctx context.Context, listenAddress, token string) (returnErr error) {
 	if s == nil || s.driver == nil {
 		return fmt.Errorf("managed image backend driver is required")
 	}
@@ -146,6 +165,10 @@ func (s *Server) Serve(ctx context.Context, listenAddress string) (returnErr err
 	}()
 	if strings.TrimSpace(listenAddress) == "" {
 		return fmt.Errorf("managed image backend listen address is required")
+	}
+	host, _, err := net.SplitHostPort(listenAddress)
+	if err != nil || !net.ParseIP(host).IsLoopback() || token == "" {
+		return fmt.Errorf("managed image worker requires a loopback address and a launch credential")
 	}
 	if err := ensureDescriptors(); err != nil {
 		return err
@@ -163,6 +186,13 @@ func (s *Server) Serve(ctx context.Context, listenAddress string) (returnErr err
 		grpc.MaxRecvMsgSize(managedVideoMaxMessageBytes),
 		grpc.MaxSendMsgSize(managedVideoMaxMessageBytes),
 		grpc.UnknownServiceHandler(s.handleUnknownMethod),
+		grpc.StreamInterceptor(func(server any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+			values := metadata.ValueFromIncomingContext(stream.Context(), "authorization")
+			if len(values) != 1 || subtle.ConstantTimeCompare([]byte(values[0]), []byte("Bearer "+token)) != 1 {
+				return status.Error(codes.Unauthenticated, "managed image worker credential required")
+			}
+			return next(server, stream)
+		}),
 	)
 	defer grpcServer.GracefulStop()
 
@@ -223,6 +253,9 @@ func (s *Server) handleLoadModel(stream grpc.ServerStream) error {
 	if err := requireManagedImageProtocolVersion(req); err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
 	}
+	if s.videoPackage.ArchiveSHA256 == stableDiffusionVideoDarwinMetalArchiveSHA256 {
+		return stream.SendMsg(resultMessage(false, "this Metal INT8 archive does not support authenticated resident image execution", nil))
+	}
 	state, err := decodeLoadModelState(req)
 	if err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
@@ -234,7 +267,12 @@ func (s *Server) handleLoadModel(stream grpc.ServerStream) error {
 		state.Options.DiffusionFA != nil && *state.Options.DiffusionFA,
 		state.Options.OffloadParamsToCPU != nil && *state.Options.OffloadParamsToCPU,
 	)
+	s.mu.Lock()
 	diag, err := s.driver.LoadModel(state)
+	if err == nil {
+		s.loaded = &state
+	}
+	s.mu.Unlock()
 	if err != nil {
 		log.Printf("managed image backend load request failed model_path=%s error=%v",
 			strings.TrimSpace(state.ModelPath),
@@ -242,9 +280,6 @@ func (s *Server) handleLoadModel(stream grpc.ServerStream) error {
 		)
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
 	}
-	s.mu.Lock()
-	s.loaded = &state
-	s.mu.Unlock()
 	log.Printf("managed image backend load request completed model_path=%s", strings.TrimSpace(state.ModelPath))
 	return stream.SendMsg(resultMessage(true, "loaded", diag))
 }
@@ -263,13 +298,14 @@ func (s *Server) handleGenerateImage(stream grpc.ServerStream) error {
 	}
 	s.mu.RLock()
 	loaded := s.loaded
-	s.mu.RUnlock()
 	if loaded == nil {
+		s.mu.RUnlock()
 		return stream.SendMsg(generateImageTerminalEvent(false, "managed image model is not loaded", nil))
 	}
 	diag, err := s.driver.GenerateImage(stream.Context(), *loaded, imageReq, func(progress imageGenerateProgress) error {
 		return stream.SendMsg(generateImageProgressEvent(progress))
 	})
+	s.mu.RUnlock()
 	if err != nil {
 		return stream.SendMsg(generateImageTerminalEvent(false, err.Error(), diag))
 	}
@@ -288,11 +324,14 @@ func (s *Server) handleFree(stream grpc.ServerStream) error {
 	if err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
 	}
-	if err := s.driver.Free(state); err != nil {
+	s.mu.Lock()
+	err = s.driver.Free(state)
+	if err == nil {
+		s.loaded = nil
+	}
+	s.mu.Unlock()
+	if err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
 	}
-	s.mu.Lock()
-	s.loaded = nil
-	s.mu.Unlock()
 	return stream.SendMsg(resultMessage(true, "freed", nil))
 }

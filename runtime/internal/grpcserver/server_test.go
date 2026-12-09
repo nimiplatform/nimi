@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -19,10 +20,28 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/health"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
+	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	localservice "github.com/nimiplatform/nimi/runtime/internal/services/localservice"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
+
+func TestStopClosesSQLiteAfterDependencyFailure(t *testing.T) {
+	backend, err := runtimepersistence.Open(nil, filepath.Join(t.TempDir(), "local-state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = backend.Close() })
+	server := &Server{persistenceBackend: backend}
+	failure := errors.New("dependency failed to stop cleanly")
+	result := server.StopWithin(t.Context(), t.Context(), func() error { return failure }, nil)
+	if !errors.Is(result.Err, failure) {
+		t.Fatalf("lost dependency failure: %v", result.Err)
+	}
+	if err := backend.DB().Ping(); err == nil {
+		t.Fatal("Runtime SQLite connection remained open after dependency failure")
+	}
+}
 
 func TestNewConfiguresRuntimeAgentDefaultExecutors(t *testing.T) {
 	t.Parallel()

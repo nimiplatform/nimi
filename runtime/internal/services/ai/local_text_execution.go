@@ -588,13 +588,13 @@ func (s *Service) executeCapturedLocalText(
 	effective *localTextEffectiveInputs,
 	progress localexecution.TextProgressFunc,
 ) (localexecution.TextResult, error) {
-	if s == nil || s.localTextHost == nil {
+	if s == nil || s.localTextHost.load() == nil {
 		return localexecution.TextResult{}, localTextExecutionError(&localexecution.ExecutionError{
 			Kind: localexecution.FailureLoad,
 			Err:  fmt.Errorf("local text execution host is unavailable"),
 		})
 	}
-	result, err := s.localTextHost.ExecuteText(ctx, effective.plan, progress)
+	result, err := s.localTextHost.load().ExecuteText(ctx, effective.plan, progress)
 	if err != nil {
 		return localexecution.TextResult{}, localTextExecutionError(err)
 	}

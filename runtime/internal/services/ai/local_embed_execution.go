@@ -206,7 +206,7 @@ func (s *Service) executeCapturedLocalEmbed(
 	if s == nil || effective == nil {
 		return localexecution.EmbedResult{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	host, ok := s.localTextHost.(localexecution.EmbedExecutionHost)
+	host, ok := s.localTextHost.load().(localexecution.EmbedExecutionHost)
 	if !ok || host == nil {
 		return localexecution.EmbedResult{}, localExecutionError(&localexecution.ExecutionError{
 			Kind: localexecution.FailureLoad,

@@ -93,7 +93,7 @@ func (s *Service) runLocalVideoFaceSwapJob(ctx context.Context, jobID string, ti
 		ticket.release()
 		return budget.start(900 * time.Second)
 	}
-	result, err := s.localFaceSwapHost.ExecuteVideoFaceSwap(ctx, plan, onStart, func(done, total int32) {
+	result, err := s.localFaceSwapHost.load().ExecuteVideoFaceSwap(ctx, plan, onStart, func(done, total int32) {
 		_, _ = s.updateScenarioJobProgress(jobID, done, total+1, videoJobProgressPercent(done, total+1))
 	})
 	budget.stop()

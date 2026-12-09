@@ -31,7 +31,7 @@ type localResolvedAssemblyDecisionPlan struct {
 // Host. The Host never participates in route, selection or device decisions.
 func (s *Service) SetLocalTextDecisionExecutionHost(host localexecution.TextDecisionExecutionHost) {
 	if s != nil {
-		s.localDecisionHost = host
+		s.localDecisionHost.store(host)
 	}
 }
 
@@ -77,10 +77,10 @@ func (s *Service) executeLocalTextDecision(
 		return textDecisionExecution{}, err
 	}
 	defer cancel()
-	if s.localDecisionHost == nil {
+	if s.localDecisionHost.load() == nil {
 		return textDecisionExecution{}, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: fmt.Errorf("local decision execution host is unavailable")})
 	}
-	result, err := s.localDecisionHost.ExecuteTextDecision(requestCtx, effective.plan)
+	result, err := s.localDecisionHost.load().ExecuteTextDecision(requestCtx, effective.plan)
 	if err != nil {
 		return textDecisionExecution{}, localTextDecisionError(err)
 	}
@@ -141,7 +141,7 @@ func (s *Service) captureLocalDecisionEffectiveInputs(ctx context.Context, head 
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
-	if s.localDecisionHost == nil {
+	if s.localDecisionHost.load() == nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
 	assembly, err := localResolvedAssemblyForDecision(selected, plan)

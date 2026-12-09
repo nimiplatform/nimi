@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestListPresetVoicesUsesSelectedLocalSpeechConfigurationWithoutTargetRef(t *testing.T) {
@@ -600,6 +601,9 @@ func TestDeleteVoiceAssetProviderFailureMarksPendingReconciliationAndRetryClears
 	if !firstFields["provider_delete_reconciliation_pending"].GetBoolValue() {
 		t.Fatalf("expected reconciliation pending after provider delete failure")
 	}
+	if _, marked := firstFields["deleted_at"]; marked {
+		t.Fatal("an unsuccessful provider deletion recorded a deletion time")
+	}
 	if !firstFields["provider_delete_runtime_reconciliation_required"].GetBoolValue() {
 		t.Fatalf("expected runtime reconciliation required flag")
 	}
@@ -673,7 +677,7 @@ func TestDeleteVoiceAssetProviderFailureMarksPendingReconciliationAndRetryClears
 	}
 }
 
-func TestListVoiceAssetsRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
+func TestVoiceMaintenanceRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
 	var requestCount int
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requestCount++
@@ -698,9 +702,9 @@ func TestListVoiceAssetsRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
 		Provider:         "elevenlabs",
 		ProviderVoiceRef: "voice_pending_123",
 		Persistence:      runtimev1.VoiceAssetPersistence_VOICE_ASSET_PERSISTENCE_PROVIDER_PERSISTENT,
-		Status:           runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED,
+		Status:           runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_ACTIVE,
 		Metadata: structFromMap(map[string]any{
-			"deleted_at":                                          time.Now().UTC().Add(-2 * time.Minute).Format(time.RFC3339Nano),
+
 			"voice_handle_policy_delete_semantics":                "best_effort_provider_delete",
 			"voice_handle_policy_runtime_reconciliation_required": true,
 			"provider_delete_reconciliation_pending":              true,
@@ -712,6 +716,11 @@ func TestListVoiceAssetsRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
 	}
 
 	ctx := scenarioJobUserContext("nimi.desktop", "user-001")
+	first, err := svc.ListVoiceAssets(ctx, &runtimev1.ListVoiceAssetsRequest{AppId: "nimi.desktop", SubjectUserId: "user-001"})
+	if err != nil || len(first.GetAssets()) != 1 || requestCount != 0 {
+		t.Fatalf("local list performed remote work: count=%d err=%v", requestCount, err)
+	}
+	svc.reconcilePendingVoiceAssetDeletes(ctx, maxVoiceAssetReconciliationSweep)
 	resp, err := svc.ListVoiceAssets(ctx, &runtimev1.ListVoiceAssetsRequest{
 		AppId:         "nimi.desktop",
 		SubjectUserId: "user-001",
@@ -724,8 +733,8 @@ func TestListVoiceAssetsRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
 		t.Fatalf("expected one asset, got %d", len(resp.GetAssets()))
 	}
 	fields := resp.GetAssets()[0].GetMetadata().GetFields()
-	if !fields["provider_delete_succeeded"].GetBoolValue() {
-		t.Fatalf("expected provider delete success after list-triggered reconciliation")
+	if resp.GetAssets()[0].GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_DELETED || !fields["provider_delete_succeeded"].GetBoolValue() {
+		t.Fatalf("expected provider delete success after maintenance")
 	}
 	if fields["provider_delete_reconciliation_pending"].GetBoolValue() {
 		t.Fatalf("did not expect reconciliation pending after successful retry")
@@ -760,7 +769,7 @@ func TestListVoiceAssetsRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
 	}
 }
 
-func TestListVoiceAssetsSkipsVoiceDeleteReconciliationWithinCooldown(t *testing.T) {
+func TestVoiceMaintenanceSkipsVoiceDeleteReconciliationWithinCooldown(t *testing.T) {
 	var requestCount int
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requestCount++
@@ -798,6 +807,7 @@ func TestListVoiceAssetsSkipsVoiceDeleteReconciliationWithinCooldown(t *testing.
 	}
 
 	ctx := scenarioJobUserContext("nimi.desktop", "user-001")
+	svc.reconcilePendingVoiceAssetDeletes(ctx, maxVoiceAssetReconciliationSweep)
 	resp, err := svc.ListVoiceAssets(ctx, &runtimev1.ListVoiceAssetsRequest{
 		AppId:         "nimi.desktop",
 		SubjectUserId: "user-001",
@@ -818,7 +828,7 @@ func TestListVoiceAssetsSkipsVoiceDeleteReconciliationWithinCooldown(t *testing.
 	}
 }
 
-func TestListVoiceAssetsMarksVoiceDeleteReconciliationExhaustedAfterMaxAttempts(t *testing.T) {
+func TestVoiceMaintenanceMarksVoiceDeleteReconciliationExhaustedAfterMaxAttempts(t *testing.T) {
 	var requestCount int
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requestCount++
@@ -860,6 +870,7 @@ func TestListVoiceAssetsMarksVoiceDeleteReconciliationExhaustedAfterMaxAttempts(
 	}
 
 	ctx := scenarioJobUserContext("nimi.desktop", "user-001")
+	svc.reconcilePendingVoiceAssetDeletes(ctx, maxVoiceAssetReconciliationSweep)
 	resp, err := svc.ListVoiceAssets(ctx, &runtimev1.ListVoiceAssetsRequest{
 		AppId:         "nimi.desktop",
 		SubjectUserId: "user-001",
@@ -907,6 +918,7 @@ func TestListVoiceAssetsMarksVoiceDeleteReconciliationExhaustedAfterMaxAttempts(
 		t.Fatalf("provider_delete_retry_attempt_count=%d", got)
 	}
 
+	svc.reconcilePendingVoiceAssetDeletes(ctx, maxVoiceAssetReconciliationSweep)
 	resp, err = svc.ListVoiceAssets(ctx, &runtimev1.ListVoiceAssetsRequest{
 		AppId:         "nimi.desktop",
 		SubjectUserId: "user-001",
@@ -1006,6 +1018,29 @@ func TestRunVoiceAssetDeleteReconciliationLoopRetriesPendingDelete(t *testing.T)
 	if got := events.GetEvents()[0].GetOperation(); got != "voice_asset.delete_reconcile_retry" {
 		t.Fatalf("operation=%q", got)
 	}
+}
+
+func TestOfflineVoiceReadsRespectProviderExpiry(t *testing.T) {
+	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	asset := &runtimev1.VoiceAsset{
+		VoiceAssetId: "expired", AppId: "app", SubjectUserId: "owner",
+		Status:    runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_ACTIVE,
+		ExpiresAt: timestamppb.New(time.Now().Add(-time.Minute)),
+	}
+	svc.voiceAssets.assets[asset.GetVoiceAssetId()] = asset
+	ctx := scenarioJobUserContext(asset.GetAppId(), asset.GetSubjectUserId())
+	start := time.Now()
+	got, err := svc.GetVoiceAsset(ctx, &runtimev1.GetVoiceAssetRequest{VoiceAssetId: asset.GetVoiceAssetId()})
+	if err != nil || got.GetAsset().GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED {
+		t.Fatalf("get expired voice: %v, %v", got, err)
+	}
+	list, err := svc.ListVoiceAssets(ctx, &runtimev1.ListVoiceAssetsRequest{
+		AppId: asset.GetAppId(), SubjectUserId: asset.GetSubjectUserId(), Status: runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED,
+	})
+	if err != nil || len(list.GetAssets()) != 1 || list.GetAssets()[0].GetStatus() != got.GetAsset().GetStatus() {
+		t.Fatalf("list expired voices: %v, %v", list, err)
+	}
+	t.Logf("offline Get and filtered List took %s", time.Since(start))
 }
 
 func TestListVoiceAssetsValidation(t *testing.T) {

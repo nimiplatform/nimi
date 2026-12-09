@@ -91,10 +91,10 @@ func (s *Service) captureLocalVideoFaceSwapInputs(ctx context.Context, head *run
 	if err != nil {
 		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
-	if s.localFaceSwapHost == nil {
+	if s.localFaceSwapHost.load() == nil {
 		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
-	if err := s.localFaceSwapHost.AdmitVideoFaceSwap(plan); err != nil {
+	if err := s.localFaceSwapHost.load().AdmitVideoFaceSwap(plan); err != nil {
 		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
 	payload, err := protojson.Marshal(spec)

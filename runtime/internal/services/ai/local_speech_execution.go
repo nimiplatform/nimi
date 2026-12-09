@@ -883,14 +883,14 @@ func localSpeechInvocationError(err error) error {
 }
 
 func (s *Service) executeCapturedLocalSpeech(ctx context.Context, effective *localSpeechEffectiveInputs, onStart localexecution.SpeechExecutionStartFunc) ([]*runtimev1.ScenarioArtifact, map[string]*capabilitydriver.ArtifactBody, *runtimev1.UsageStats, error) {
-	if s == nil || s.localSpeechHost == nil || effective == nil {
+	if s == nil || s.localSpeechHost.load() == nil || effective == nil {
 		return nil, nil, nil, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: fmt.Errorf("local speech execution host is unavailable")})
 	}
 	switch effective.scenarioType {
 	case runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE:
 		return s.executeCapturedAudioSeparation(ctx, effective, onStart)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE:
-		result, err := s.localSpeechHost.ExecuteSpeechSynthesis(ctx, effective.synthesizePlan, onStart)
+		result, err := s.localSpeechHost.load().ExecuteSpeechSynthesis(ctx, effective.synthesizePlan, onStart)
 		if err != nil {
 			return nil, nil, nil, localExecutionError(err)
 		}
@@ -960,7 +960,7 @@ func (s *Service) executeCapturedLocalSpeech(ctx context.Context, effective *loc
 		}
 		return []*runtimev1.ScenarioArtifact{nimillm.BinaryArtifact(mimeType, result.AudioBytes, map[string]any{"loadout_id": effective.loadoutID})}, nil, result.Usage, nil
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE:
-		result, err := s.localSpeechHost.ExecuteSpeechTranscription(ctx, effective.transcribePlan, onStart)
+		result, err := s.localSpeechHost.load().ExecuteSpeechTranscription(ctx, effective.transcribePlan, onStart)
 		if err != nil {
 			if s.logger != nil {
 				s.logger.WarnContext(ctx, "local speech transcription execution failed",

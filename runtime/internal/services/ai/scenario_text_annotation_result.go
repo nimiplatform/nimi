@@ -11,7 +11,7 @@ import (
 
 func (s *Service) SetLocalTextAnnotationExecutionHost(host localexecution.TextAnnotationExecutionHost) {
 	if s != nil {
-		s.localAnnotationHost = host
+		s.localAnnotationHost.store(host)
 	}
 }
 

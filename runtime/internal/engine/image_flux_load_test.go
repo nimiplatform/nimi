@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"net"
 	"os"
 	"path/filepath"
@@ -61,10 +63,11 @@ func TestFluxImageLoadUsesBothNamedEncoderSlots(t *testing.T) {
 	if err := os.WriteFile(executable, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	token := managedimagebackend.NewWorkerToken()
 	serverContext, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- managedimagebackend.RunServer(serverContext, managedimagebackend.ServerConfig{ListenAddress: address, Driver: "stable-diffusion.cpp", BackendExecutable: executable})
+		done <- managedimagebackend.RunServer(serverContext, managedimagebackend.ServerConfig{WorkerToken: token, ListenAddress: address, Driver: "stable-diffusion.cpp", BackendExecutable: executable})
 	}()
 	t.Cleanup(func() {
 		stop()
@@ -80,6 +83,10 @@ func TestFluxImageLoadUsesBothNamedEncoderSlots(t *testing.T) {
 	request.BackendAddress = address
 	callContext, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	if _, err := managedimagebackend.LoadModel(callContext, request); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("missing worker credential: %v", err)
+	}
+	callContext = managedimagebackend.WorkerContext(callContext, token)
 	if _, err := managedimagebackend.LoadModel(callContext, request); err == nil || !strings.Contains(err.Error(), "managed image model path unavailable") {
 		t.Fatalf("generated encoder bindings did not pass actual normalization: %v", err)
 	}

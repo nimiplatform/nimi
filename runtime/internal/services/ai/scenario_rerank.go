@@ -55,7 +55,7 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	provider := strings.TrimSpace(resolution.Target.GetProvider())
 	modelID := strings.TrimSpace(resolution.Target.GetModelId())
 	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
-	providerBindingID := resolvedCloudProviderBindingID(resolution)
+	providerBindingID := resolution.ProviderBindingID()
 	dialect, dialectErr := connector.CloudDialectRegistry().ResolveRerank(wireDialect)
 	if dialectErr != nil || dialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)

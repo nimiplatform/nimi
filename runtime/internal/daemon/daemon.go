@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
@@ -28,7 +27,6 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	connectorservice "github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
-	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
 )
 
 // @nimi-authority: definition.nimi.runtime.service-operations.daemon-plane
@@ -54,8 +52,7 @@ type Daemon struct {
 	videoExecutionHost      *engine.VideoExecutionHost
 	documentExecutionHost   *engine.DocumentPageHost
 	newEngineManager        func(logger *slog.Logger, roots engine.ManagedRoots, onState engine.StateChangeFunc) (*engine.Manager, error)
-	startupStatusMu         sync.Mutex
-	startupDegradedReason   string
+	statusMu                sync.Mutex
 	readyOnce               sync.Once
 	readyCh                 chan struct{}
 	shutdownOnce            sync.Once
@@ -142,7 +139,7 @@ func NewProtectedWithResources(cfg config.Config, logger *slog.Logger, version s
 	resources.Bindings.RuntimeStopRequester = func() bool {
 		lifecycleMu.Lock()
 		defer lifecycleMu.Unlock()
-		if lifecycleAccepted {
+		if d == nil || lifecycleAccepted {
 			return false
 		}
 		lifecycleAccepted = true
@@ -154,43 +151,37 @@ func NewProtectedWithResources(cfg config.Config, logger *slog.Logger, version s
 		resources.Bindings.RuntimeRestartRequester = func() bool {
 			lifecycleMu.Lock()
 			defer lifecycleMu.Unlock()
-			if lifecycleAccepted {
+			if d == nil || lifecycleAccepted {
 				return false
 			}
 			// Mark before notifying the external service owner: its requester may
 			// wake the shutdown loop before this callback returns.
-			if d != nil {
-				d.restartRequested.Store(true)
-			}
+			d.restartRequested.Store(true)
 			if !requestRestart() {
-				if d != nil {
-					d.restartRequested.Store(false)
-				}
+				d.restartRequested.Store(false)
 				return false
 			}
 			lifecycleAccepted = true
 			return true
 		}
 	}
-	var err error
-	d, err = NewProtected(cfg, logger, version, resources.Bindings)
+	constructed, err := NewProtected(cfg, logger, version, resources.Bindings)
 	if err != nil {
 		var maintenance *grpcserver.MaintenanceRequiredError
-		if errors.As(err, &maintenance) && maintenance.Maintenance != nil {
-			// The verified security state stays owned: the maintenance surface
-			// is served on the same Desktop transport until restart.
-			d = newMaintenanceDaemon(cfg, logger, maintenance.Maintenance, resources.Close)
-			d.productStop = productStop
-			return d, nil
+		if !errors.As(err, &maintenance) || maintenance.Maintenance == nil {
+			if closeErr := resources.Close(); closeErr != nil {
+				return nil, errors.Join(err, fmt.Errorf("close protected Runtime security state: %w", closeErr))
+			}
+			return nil, err
 		}
-		if closeErr := resources.Close(); closeErr != nil {
-			return nil, errors.Join(err, fmt.Errorf("close protected Runtime security state after construction failure: %w", closeErr))
-		}
-		return nil, err
+		constructed = newMaintenanceDaemon(cfg, logger, maintenance.Maintenance, resources.Close)
 	}
-	d.productStop = productStop
-	d.protectedStateClose = resources.Close
-	return d, nil
+	constructed.productStop = productStop
+	constructed.protectedStateClose = resources.Close
+	lifecycleMu.Lock()
+	d = constructed
+	lifecycleMu.Unlock()
+	return constructed, nil
 }
 
 // NewProtectedFromWindowsSecurityState converts the opaque, verified Windows
@@ -359,20 +350,12 @@ func newDaemon(cfg config.Config, logger *slog.Logger, version string, newGRPCSe
 	if err != nil {
 		return nil, err
 	}
-	if localSvc := grpcServer.LocalService(); localSvc != nil {
-		if agentSvc := grpcServer.AgentService(); agentSvc != nil {
-			agentSvc.SetMachineLocalExecutionResolver(localSvc)
-		}
-		if aiSvc := grpcServer.AIService(); aiSvc != nil {
-			aiSvc.SetLocalExecutionResolver(localSvc)
-		}
-	}
 	d := &Daemon{
 		cfg:              cfg,
 		logger:           logger,
 		state:            state,
 		grpc:             grpcServer,
-		auditStore:       nil,
+		auditStore:       grpcServer.AuditStore(),
 		newEngineManager: engine.NewManager,
 		readyCh:          make(chan struct{}),
 	}
@@ -477,7 +460,6 @@ func (d *Daemon) run(ctx context.Context, serverCount int, startServers daemonSe
 		}
 	}
 	defer stop()
-	d.auditStore = d.grpc.AuditStore()
 	d.setServingStatus(health.StatusStarting, "booting")
 	backgroundCtx, cancelBackground := context.WithCancel(context.Background())
 	defer cancelBackground()
@@ -499,6 +481,7 @@ func (d *Daemon) run(ctx context.Context, serverCount int, startServers daemonSe
 	}()
 	errCh := make(chan error, serverCount)
 	startServers(errCh)
+	d.setServingStatus(health.StatusReady, "ready")
 	// Supervised engines may download or repair native dependencies. Keep that
 	// work outside the runtime readiness path and project failures through
 	// degraded health/provider detail instead of holding the daemon in STARTING.
@@ -506,10 +489,10 @@ func (d *Daemon) run(ctx context.Context, serverCount int, startServers daemonSe
 	go func() {
 		defer backgroundWG.Done()
 		d.startSupervisedEngines(backgroundCtx)
+		if backgroundCtx.Err() == nil {
+			d.grpc.RecoverLocalInventory()
+		}
 	}()
-	startupDegradedReason := d.consumeStartupDegradedReason()
-	d.setServingStatus(health.StatusReady, "ready")
-	d.readyOnce.Do(func() { close(d.readyCh) })
 	if agentSvc := d.grpc.AgentService(); agentSvc != nil {
 		if err := agentSvc.StartLifeFrameLoop(backgroundCtx); err != nil {
 			if shutdownErr := finish(); shutdownErr != nil {
@@ -522,10 +505,6 @@ func (d *Daemon) run(ctx context.Context, serverCount int, startServers daemonSe
 		d.logger.Info("runtime ready", "status", "ready", "transport", transport)
 	} else {
 		d.logger.Info("runtime ready", "status", "ready", "grpc_addr", d.cfg.GRPCAddr, "http_addr", d.cfg.HTTPAddr)
-	}
-	if startupDegradedReason != "" {
-		d.transitionToDegraded(startupDegradedReason)
-		d.logger.Warn("runtime started in degraded state", "reason", startupDegradedReason)
 	}
 	backgroundWG.Add(1)
 	go func() {
@@ -576,8 +555,8 @@ waitForShutdown:
 // @nimi-authority: rule.nimi.runtime.service-operations.r057
 func (d *Daemon) BeginShutdown() time.Time {
 	d.shutdownOnce.Do(func() {
-		d.startupStatusMu.Lock()
-		defer d.startupStatusMu.Unlock()
+		d.statusMu.Lock()
+		defer d.statusMu.Unlock()
 		d.shutdownDeadline = time.Now().Add(d.shutdownBudget())
 		d.shutdownForceCtx, d.forceSupervisedStop = context.WithCancel(context.Background())
 		if d.grpc != nil {
@@ -626,35 +605,17 @@ func (d *Daemon) finishShutdown(background <-chan struct{}) error {
 	enginesDone := make(chan error, 1)
 	go func() {
 		if background != nil {
-			select {
-			case <-background:
-			case <-ctx.Done():
-				enginesDone <- fmt.Errorf("stop Runtime background work: %w", ctx.Err())
-				return
-			}
+			<-background
 		}
-		enginesDone <- d.stopSupervisedEngines(ctx, engineForceCtx, "stopping supervised engines")
+		enginesDone <- d.stopSupervisedEngines(context.WithoutCancel(ctx), engineForceCtx, "stopping supervised engines")
 	}()
 	httpDone := make(chan error, 1)
 	go func() { httpDone <- d.http.Shutdown(ctx) }()
-	waitDependencies := func() error {
-		var errs []error
-		for _, done := range []<-chan error{enginesDone, httpDone} {
-			select {
-			case err := <-done:
-				errs = append(errs, err)
-			case <-ctx.Done():
-				return errors.Join(append(errs, ctx.Err())...)
-			}
-		}
-		return errors.Join(errs...)
-	}
-	result := d.grpc.StopWithin(ctx, drainCtx, waitDependencies, func(result grpcserver.StopResult) {
+	waitDependencies := func() error { return errors.Join(<-enginesDone, <-httpDone) }
+	result := d.grpc.StopWithin(ctx, drainCtx, waitDependencies, func(result grpcserver.StopResult) error {
 		appendShutdownAudit(ctx, d.auditStore, result)
+		return d.closeProtectedState()
 	})
-	if result.Err == nil {
-		result.Err = d.closeProtectedStateWithin(ctx)
-	}
 	if result.Err != nil {
 		d.logger.Warn("runtime shutdown incomplete", "error", result.Err, "forced_transport_stop", result.Shutdown.Forced)
 		d.state.SetStatus(health.StatusStopped, "shutdown incomplete")
@@ -663,23 +624,6 @@ func (d *Daemon) finishShutdown(background <-chan struct{}) error {
 	logShutdownSummary(d.logger, result.Shutdown)
 	d.state.SetStatus(health.StatusStopped, "stopped")
 	return nil
-}
-
-func (d *Daemon) closeProtectedStateWithin(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if d.protectedStateClose == nil {
-		return nil
-	}
-	done := make(chan error, 1)
-	go func() { done <- d.closeProtectedState() }()
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		return fmt.Errorf("close protected Runtime state: %w", ctx.Err())
-	}
 }
 
 func (d *Daemon) closeProtectedState() error {
@@ -737,12 +681,7 @@ func (d *Daemon) stopSupervisedEngines(ctx, forceCtx context.Context, reason str
 	}
 	var errs []error
 	for _, done := range stopping {
-		select {
-		case err := <-done:
-			errs = append(errs, err)
-		case <-ctx.Done():
-			return errors.Join(append(errs, fmt.Errorf("supervised Hosts still stopping at the Runtime deadline: %w", ctx.Err()))...)
-		}
+		errs = append(errs, <-done)
 	}
 	return errors.Join(errs...)
 }
@@ -801,37 +740,22 @@ func (d *Daemon) setDegradedStatus(reason string) {
 	if trimmedReason == "" {
 		trimmedReason = "degraded"
 	}
-	snapshot := d.state.Snapshot()
-	if snapshot.Status == health.StatusStarting {
-		d.startupStatusMu.Lock()
-		if d.startupDegradedReason == "" {
-			d.startupDegradedReason = trimmedReason
-		}
-		d.startupStatusMu.Unlock()
-		return
-	}
-	d.transitionToDegraded(trimmedReason)
-}
-func (d *Daemon) transitionToDegraded(reason string) {
-	d.setServingStatus(health.StatusDegraded, reason)
+	d.setServingStatus(health.StatusDegraded, trimmedReason)
 }
 
 func (d *Daemon) setServingStatus(status health.Status, reason string) {
-	d.startupStatusMu.Lock()
-	defer d.startupStatusMu.Unlock()
+	d.statusMu.Lock()
+	defer d.statusMu.Unlock()
 	if !d.shutdownDeadline.IsZero() {
 		return
 	}
 	d.state.SetStatus(status, reason)
 	d.grpc.SyncServingState()
+	if status == health.StatusReady {
+		d.readyOnce.Do(func() { close(d.readyCh) })
+	}
 }
-func (d *Daemon) consumeStartupDegradedReason() string {
-	d.startupStatusMu.Lock()
-	defer d.startupStatusMu.Unlock()
-	reason := strings.TrimSpace(d.startupDegradedReason)
-	d.startupDegradedReason = ""
-	return reason
-}
+
 func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
@@ -872,7 +796,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 	mgr, err := managerFactory(d.logger, engineRoots, onState)
 	if ctx.Err() != nil {
 		if mgr != nil {
-			_ = mgr.StopAll(ctx)
+			_ = mgr.StopAll(context.WithoutCancel(ctx))
 		}
 		return
 	}
@@ -891,7 +815,9 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		appendStartupFailureAudit(d.auditStore, reason)
 		return
 	}
+	d.statusMu.Lock()
 	d.engineMgr = mgr
+	d.statusMu.Unlock()
 	if localStatePath := strings.TrimSpace(d.cfg.LocalStatePath); filepath.IsAbs(localStatePath) {
 		mgr.SetRuntimeWorkRoot(filepath.Join(filepath.Dir(localStatePath), "engine-work"))
 	}
@@ -928,7 +854,6 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		aiSvc.SetLocalDocumentExecutionHost(d.documentExecutionHost)
 		aiSvc.SetLocalTextAnnotationExecutionHost(annotationHost)
 		aiSvc.SetLocalFaceSwapExecutionHost(faceSwapHost)
-		aiSvc.SetLocalUpscaleExecutionHost(engine.NewUpscaleExecutionHost(mgr, svc.ResolveMediaCodecDependency))
 		modelAssetHosts = append(modelAssetHosts, d.imageExecutionHost, visionHost, d.documentExecutionHost, annotationHost, faceSwapHost)
 		decisionHost := engine.NewTextDecisionExecutionHost(mgr)
 		aiSvc.SetLocalTextDecisionExecutionHost(decisionHost)
@@ -943,38 +868,34 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		aiSvc.SetLocalVideoExecutionHost(d.videoExecutionHost)
 		modelAssetHosts = append(modelAssetHosts, d.videoExecutionHost)
 		if svc != nil {
+			aiSvc.SetLocalUpscaleExecutionHost(engine.NewUpscaleExecutionHost(mgr, svc.ResolveMediaCodecDependency))
 			speechHost := engine.NewSpeechExecutionHost(svc, d.cfg.EngineSpeechPort, 0)
-			speechHost.SetModelProofManager(mgr)
-			d.audioCppSpeechHost = engine.NewAudioCppSpeechExecutionHost(d.logger)
-			d.audioCppSpeechHost.SetModelProofManager(mgr)
-			speechHost.SetAudioCppExecutionHost(d.audioCppSpeechHost)
-			if speechHost != nil && runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
-				trust, err := engine.RuntimeMLXBundleTrustConfig()
-				if err == nil {
-					d.mlxSpeechHost, err = engine.NewMLXSpeechExecutionHost(engine.MLXSpeechHostConfig{
-						TrustConfig: trust, WorkRoot: filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work", "mlx"), Logger: d.logger, Manager: mgr,
-					})
-				}
-				if err != nil {
-					d.logger.Warn("VoxCPM2 MLX execution unavailable", "error", err)
-				} else {
-					speechHost.SetMLXExecutionHost(d.mlxSpeechHost)
-					modelAssetHosts = append(modelAssetHosts, d.mlxSpeechHost)
-				}
-			}
-			speechHost.SetSherpaDiarization(filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work"), nil)
-			aiSvc.SetLocalSpeechExecutionHost(speechHost)
 			if speechHost != nil {
+				speechHost.SetModelProofManager(mgr)
+				d.audioCppSpeechHost = engine.NewAudioCppSpeechExecutionHost(d.logger)
+				d.audioCppSpeechHost.SetModelProofManager(mgr)
+				speechHost.SetAudioCppExecutionHost(d.audioCppSpeechHost)
+				if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+					trust, err := engine.RuntimeMLXBundleTrustConfig()
+					if err == nil {
+						d.mlxSpeechHost, err = engine.NewMLXSpeechExecutionHost(engine.MLXSpeechHostConfig{
+							TrustConfig: trust, WorkRoot: filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work", "mlx"), Logger: d.logger, Manager: mgr,
+						})
+					}
+					if err != nil {
+						d.logger.Warn("VoxCPM2 MLX execution unavailable", "error", err)
+					} else {
+						speechHost.SetMLXExecutionHost(d.mlxSpeechHost)
+						modelAssetHosts = append(modelAssetHosts, d.mlxSpeechHost)
+					}
+				}
+				speechHost.SetSherpaDiarization(filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work"), nil)
+				aiSvc.SetLocalSpeechExecutionHost(speechHost)
 				modelAssetHosts = append(modelAssetHosts, speechHost)
 			}
 			svc.SetModelAssetHostRetirers(modelAssetHosts...)
 		}
 		engine.ConfigureResidentRelease(ctx, d.logger, modelAssetHosts)
-		// The dependency owner materializes exact codec supply through an
-		// explicit dependency job; requests only resolve verified supply.
-		aiSvc.SetCanonicalAudioPreparation(audiomedia.NewManaged(svc.ResolveMediaCodecDependency), filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "audio-preparation-staging"))
-		aiSvc.SetLocalVideoMediaPipeline(videomedia.NewManaged(svc.ResolveMediaCodecDependency))
-
 	}
 	if svc != nil {
 		llamaVersion := strings.TrimSpace(d.cfg.EngineLlamaVersion)

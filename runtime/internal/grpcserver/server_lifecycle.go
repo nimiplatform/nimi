@@ -88,8 +88,9 @@ func (s *Server) Stop(ctx context.Context) StopResult {
 // dependencies before closing the shared stores. Both contexts derive from
 // the daemon's single deadline; the earlier drain limit reserves time to force
 // the transports and record what actually happened.
-func (s *Server) StopWithin(ctx, drainCtx context.Context, waitDependencies func() error, record func(StopResult)) StopResult {
+func (s *Server) StopWithin(ctx, drainCtx context.Context, waitDependencies func() error, finish func(StopResult) error) StopResult {
 	s.BeginShutdown()
+	cleanupCtx := context.WithoutCancel(ctx)
 	remoteDone := make(chan struct{})
 	go func() {
 		defer close(remoteDone)
@@ -98,45 +99,39 @@ func (s *Server) StopWithin(ctx, drainCtx context.Context, waitDependencies func
 		}
 	}()
 	jobsDone := make(chan error, 1)
-	go func() { jobsDone <- s.aiSvc.DrainRuntimeJobs(ctx) }()
-	result := s.drain(ctx, drainCtx)
+	go func() { jobsDone <- s.aiSvc.DrainRuntimeJobs(cleanupCtx) }()
+	result, transportDone := s.drain(ctx, drainCtx)
 
 	ownersDone := make(chan error, 1)
 	go func(result StopResult) {
+		// The caller observes its deadline even if an owner is slow to stop. Keep
+		// shared stores alive until transport handlers and workers actually exit.
+		if transportDone != nil {
+			<-transportDone
+			if s.rpcRegistry != nil {
+				_ = s.rpcRegistry.WaitForIdle(cleanupCtx)
+			}
+		}
 		if s.agentSessionService != nil {
 			// Quiesce AgentSession background brain turns, alarms, and recovery loops
 			// before quiescing LocalAgent and Cognition owners they depend on.
-			result.Err = errors.Join(result.Err, s.agentSessionService.QuiesceDataRootContext(ctx))
+			result.Err = errors.Join(result.Err, s.agentSessionService.QuiesceDataRootContext(cleanupCtx))
 		}
 		if s.agentService != nil {
 			// The RPC gate is closed and any root handoff RPC has returned.
 			// Use the Agent's owner drain before waiting on other subsystems.
-			result.Err = errors.Join(result.Err, s.agentService.QuiesceDataRootContext(ctx))
+			result.Err = errors.Join(result.Err, s.agentService.QuiesceDataRootContext(cleanupCtx))
 		}
-		select {
-		case <-remoteDone:
-		case <-ctx.Done():
-			result.Err = errors.Join(result.Err, fmt.Errorf("close remote access: %w", ctx.Err()))
-		}
-		select {
-		case err := <-jobsDone:
-			result.Err = errors.Join(result.Err, err)
-		case <-ctx.Done():
-			result.Err = errors.Join(result.Err, fmt.Errorf("drain Scenario Jobs: %w", ctx.Err()))
-		}
+		<-remoteDone
+		result.Err = errors.Join(result.Err, <-jobsDone)
 		if waitDependencies != nil {
 			result.Err = errors.Join(result.Err, waitDependencies())
 		}
-		result.Err = errors.Join(result.Err, ctx.Err())
-		ownersIdle := result.Err == nil
-		if ownersIdle {
-			result.Err = s.releaseOwners(ctx)
+		result.Err = errors.Join(result.Err, s.releaseOwners(), ctx.Err())
+		if finish != nil {
+			result.Err = errors.Join(result.Err, finish(result))
 		}
-		if record != nil {
-			record(result)
-		}
-		result.Err = errors.Join(result.Err, ctx.Err())
-		if ownersIdle && ctx.Err() == nil && s.persistenceBackend != nil {
+		if s.persistenceBackend != nil {
 			result.Err = errors.Join(result.Err, s.persistenceBackend.Close())
 		}
 		ownersDone <- result.Err
@@ -149,7 +144,7 @@ func (s *Server) StopWithin(ctx, drainCtx context.Context, waitDependencies func
 	return result
 }
 
-func (s *Server) releaseOwners(ctx context.Context) error {
+func (s *Server) releaseOwners() error {
 	var errs []error
 	if s.appService != nil {
 		s.appService.CloseLocalAppStorage()
@@ -184,9 +179,6 @@ func (s *Server) releaseOwners(ctx context.Context) error {
 	if s.localService != nil {
 		s.localService.Close()
 	}
-	if err := ctx.Err(); err != nil {
-		return errors.Join(append(errs, err)...)
-	}
 	if s.aiObservation != nil {
 		errs = append(errs, s.aiObservation.Close())
 	}
@@ -199,12 +191,12 @@ func (s *Server) releaseOwners(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (s *Server) drain(ctx, drainCtx context.Context) StopResult {
+func (s *Server) drain(ctx, drainCtx context.Context) (StopResult, <-chan struct{}) {
 	graceful := s.stopTransports((*grpc.Server).GracefulStop)
 	select {
 	case <-graceful:
 		if s.rpcRegistry == nil || s.rpcRegistry.WaitForIdle(drainCtx) == nil {
-			return s.completeTransportShutdown(false)
+			return s.completeTransportShutdown(false), nil
 		}
 	case <-drainCtx.Done():
 	}
@@ -215,14 +207,15 @@ func (s *Server) drain(ctx, drainCtx context.Context) StopResult {
 	case <-forced:
 	case <-ctx.Done():
 		result.Err = fmt.Errorf("force Runtime transports to stop: %w", ctx.Err())
-		return result
+		return result, forced
 	}
 	if s.rpcRegistry != nil {
 		if err := s.rpcRegistry.WaitForIdle(ctx); err != nil {
 			result.Err = fmt.Errorf("Runtime handlers remained active after force stop: %w", err)
+			return result, forced
 		}
 	}
-	return result
+	return result, nil
 }
 
 func (s *Server) completeTransportShutdown(forced bool) StopResult {

@@ -119,11 +119,11 @@ func (s *Service) OpenVideoSession(ctx context.Context, req *runtimev1.OpenVideo
 	if err != nil {
 		return nil, localImageExecutionError(err)
 	}
-	if s.localFaceSwapHost == nil {
+	if s.localFaceSwapHost.load() == nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
 	id := ulid.Make().String()
-	host, err := s.localFaceSwapHost.OpenVideoFaceSwapSession(ctx, models, reference.ImageBytes, id, req.Format.Width, req.Format.Height)
+	host, err := s.localFaceSwapHost.load().OpenVideoFaceSwapSession(ctx, models, reference.ImageBytes, id, req.Format.Width, req.Format.Height)
 	if err != nil {
 		if _, ok := grpcerr.ExtractReasonCode(err); ok {
 			return nil, err

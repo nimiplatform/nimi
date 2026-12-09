@@ -57,7 +57,7 @@ func TestAnnotationJobPreservesCapturedContentFailure(t *testing.T) {
 	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	svc.scenarioJobs = store
 	// The real Host must reject the captured but absent model before starting Python.
-	svc.localAnnotationHost = engine.NewTextAnnotationExecutionHost(&engine.Manager{})
+	svc.SetLocalTextAnnotationExecutionHost(engine.NewTextAnnotationExecutionHost(&engine.Manager{}))
 	svc.runLocalAnnotationScenarioJob(context.Background(), job.JobId, svc.localAnnotationJobOrder.reserve())
 	failed, _ := store.get(job.JobId)
 	if failed.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || failed.GetReasonCode() != runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CONTENT_MISMATCH {

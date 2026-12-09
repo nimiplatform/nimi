@@ -960,16 +960,6 @@ func cloudTargetAuditMap(target *runtimev1.CloudModelTarget) map[string]any {
 	return out
 }
 
-func resolvedCloudProviderBindingID(resolution connector.CloudTargetResolution) string {
-	if id := strings.TrimSpace(resolution.Target.GetProviderBindingId()); id != "" {
-		return id
-	}
-	if id := strings.TrimSpace(resolution.AzureDeployment); id != "" {
-		return id
-	}
-	return strings.TrimSpace(resolution.BedrockInvocation)
-}
-
 func (assembly *cloudResolvedAssembly) defaultsProto() (*structpb.Struct, error) {
 	if assembly == nil || len(assembly.Defaults) == 0 {
 		return nil, nil

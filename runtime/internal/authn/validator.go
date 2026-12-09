@@ -675,7 +675,10 @@ func ValidateConfigGroup(jwksURL, issuer, audience, revocationURL string) error 
 	if jwksURL == "" || issuer == "" || audience == "" || revocationURL == "" {
 		return fmt.Errorf("jwt auth config requires issuer, audience, jwks url, and revocation url together")
 	}
-	return validateConfig(jwksURL, issuer, audience)
+	if err := validateConfig(jwksURL, issuer, audience); err != nil {
+		return err
+	}
+	return validateEndpointURL(revocationURL, "revocation")
 }
 
 func validateConfig(jwksURL, issuer, audience string) error {
@@ -685,13 +688,17 @@ func validateConfig(jwksURL, issuer, audience string) error {
 	if jwksURL == "" || issuer == "" || audience == "" {
 		return fmt.Errorf("jwt auth config requires issuer, audience, and jwks url together")
 	}
-	parsed, err := url.Parse(jwksURL)
+	return validateEndpointURL(jwksURL, "jwks")
+}
+
+func validateEndpointURL(raw, name string) error {
+	parsed, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("auth jwt jwks url invalid: %w", err)
+		return fmt.Errorf("auth jwt %s url invalid: %w", name, err)
 	}
 	host := strings.TrimSpace(strings.ToLower(parsed.Hostname()))
 	if host == "" {
-		return fmt.Errorf("auth jwt jwks url must include host")
+		return fmt.Errorf("auth jwt %s url must include host", name)
 	}
 	if parsed.Scheme == "https" {
 		return nil
@@ -699,7 +706,7 @@ func validateConfig(jwksURL, issuer, audience string) error {
 	if parsed.Scheme == "http" && isLoopbackHost(host) {
 		return nil
 	}
-	return fmt.Errorf("auth jwt jwks url must use https unless host is loopback")
+	return fmt.Errorf("auth jwt %s url must use https unless host is loopback", name)
 }
 
 func isLoopbackHost(host string) bool {

@@ -317,7 +317,7 @@ func streamLocalTextGenerateScenario(
 		// a provider-neutral summary or opaque continuity mapping.
 		return nil
 	}
-	if s.localTextHost == nil {
+	if s.localTextHost.load() == nil {
 		err = localTextExecutionError(&localexecution.ExecutionError{
 			Kind: localexecution.FailureLoad,
 			Err:  context.Canceled,
@@ -332,7 +332,7 @@ func streamLocalTextGenerateScenario(
 			return nil
 		})
 		var result localexecution.TextResult
-		result, err = s.localTextHost.StreamText(streamCtx, effective.plan, onDelta, func(progress localexecution.TextExecutionProgress) {
+		result, err = s.localTextHost.load().StreamText(streamCtx, effective.plan, onDelta, func(progress localexecution.TextExecutionProgress) {
 			if progress == localexecution.TextExecutionProgressReady || progress == localexecution.TextExecutionProgressReused {
 				startFirstPacketTimer()
 			}

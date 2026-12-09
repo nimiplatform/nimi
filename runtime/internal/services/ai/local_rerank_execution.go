@@ -66,7 +66,7 @@ func (s *Service) executeLocalRerank(ctx context.Context, req *runtimev1.Execute
 	if s.isRuntimeStopping() {
 		return nil, runtimeJobStopping()
 	}
-	host, ok := s.localTextHost.(localRerankHost)
+	host, ok := s.localTextHost.load().(localRerankHost)
 	if !ok {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}

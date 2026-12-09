@@ -55,7 +55,7 @@ func (s *Service) submitLocalVideoScenarioJob(
 		return nil, err
 	}
 	defer releasePendingJobBodyInputs(effective.stagedInputs)
-	if s.localVideoHost == nil {
+	if s.localVideoHost.load() == nil {
 		return nil, grpcerr.WithReasonCodeOptions(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, grpcerr.ReasonOptions{
 			Message: "local video execution host is unavailable",
 		})

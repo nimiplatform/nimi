@@ -275,16 +275,12 @@ func scenarioArtifactsTerminalFailure(job *runtimev1.ScenarioJob) error {
 	return nil
 }
 
-func authorizeScenarioJob(ctx context.Context, job *runtimev1.ScenarioJob) error {
-	return authorizeScenarioJobWithProvider(ctx, job, nil)
-}
-
 func (s *Service) authorizeScenarioJob(ctx context.Context, job *runtimev1.ScenarioJob) error {
 	if _, localAppCall := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); localAppCall {
-		jobID := ""
-		if job != nil {
-			jobID = strings.TrimSpace(job.GetJobId())
+		if job.GetHead() == nil {
+			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 		}
+		jobID := strings.TrimSpace(job.GetJobId())
 		if owner, ok := s.scenarioJobs.localAppOwner(jobID); ok {
 			return authorizeLocalAppJobOwner(ctx, owner)
 		}
@@ -292,13 +288,10 @@ func (s *Service) authorizeScenarioJob(ctx context.Context, job *runtimev1.Scena
 		// are a hard cut and cannot fall back to AppID or ScenarioRequestHead.
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
-	return authorizeScenarioJobWithProvider(ctx, job, s.runtimeAccountProjection)
+	return authorizeScenarioJob(ctx, job)
 }
 
-func authorizeScenarioJobWithProvider(ctx context.Context, job *runtimev1.ScenarioJob, provider runtimeAccountProjectionProvider) error {
-	if job == nil || job.GetHead() == nil {
-		return nil
-	}
+func authorizeScenarioJob(ctx context.Context, job *runtimev1.ScenarioJob) error {
 	head := job.GetHead()
 	expectedAppID := strings.TrimSpace(head.GetAppId())
 	expectedSubject := strings.TrimSpace(head.GetSubjectUserId())
