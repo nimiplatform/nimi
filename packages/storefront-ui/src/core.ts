@@ -50,7 +50,7 @@ const poster = slot.extend({
 const art = z.object({
   icon: slot,
   capsule_wide: slot,
-  hero_banner: slot,
+  hero_banner: slot.optional(),
   capsule_portrait: slot.optional(),
   logo_mark: slot.optional(),
 });
@@ -60,15 +60,17 @@ const highlight = z.object({
   description: z.string(),
   showcase_id: storefrontSlug.optional(),
 });
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/iu);
+const surfaceTone = z.enum(['light', 'dark', 'vivid']);
 const storefront = z.object({
   app_id: id,
   rev: z.int().positive(),
   default_locale: locale,
   primary_genre: storefrontSlug,
-  secondary_genres: z.array(storefrontSlug),
-  tag_ids: z.array(storefrontSlug),
-  accent_color: z.string().regex(/^#[0-9a-f]{6}$/iu),
-  surface_tone: z.enum(['light', 'dark', 'vivid']),
+  secondary_genres: z.array(storefrontSlug).default([]),
+  tag_ids: z.array(storefrontSlug).default([]),
+  accent_color: hexColor,
+  surface_tone: surfaceTone,
   locales: z.record(
     locale,
     z.object({
@@ -76,10 +78,10 @@ const storefront = z.object({
       tagline: z.string(),
       summary: z.string(),
       introduction_markdown: z.string(),
-      highlights: z.array(highlight),
+      highlights: z.array(highlight).default([]),
     }),
   ),
-  media: art.extend({ showcase: z.array(poster).min(2).max(6) }),
+  media: art.extend({ showcase: z.array(poster).min(1).max(6) }),
 });
 const nativeRelease = z.object({
   version: z.string(),
@@ -93,7 +95,7 @@ export const storefrontWebEntrySchema = z.object({
   version: z.string(),
   client_id: z.string().max(120).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$/u).optional(),
 });
-const productShape = {
+const sharedProductShape = {
   app_id: id,
   slug: storefrontSlug,
   publisher_id: storefrontSlug.nullable(),
@@ -113,28 +115,34 @@ const productShape = {
   displayed_version: z.string().nullable(),
   web: storefrontWebEntrySchema.nullable(),
   capabilities: z.array(z.string()),
-  primary_genre: storefrontSlug.nullable(),
-  secondary_genres: z.array(storefrontSlug),
-  tag_ids: z.array(storefrontSlug),
-  accent_color: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/iu)
-    .nullable(),
-  surface_tone: z.enum(['light', 'dark', 'vivid']).nullable(),
-  has_storefront: z.boolean(),
+  secondary_genres: z.array(storefrontSlug).default([]),
+  tag_ids: z.array(storefrontSlug).default([]),
   active_revision: z.int().positive().nullable(),
   published_at: z.string().nullable().optional(),
   updated_at: z.string().nullable(),
   blocked: z.boolean(),
-  media: art.nullable(),
   license: z.string(),
   repository: httpsLink,
   safety_summary: z.object({ version: z.string(), declared: z.boolean() }).nullable(),
 };
+const cardProductShape = {
+  ...sharedProductShape,
+  primary_genre: storefrontSlug,
+  accent_color: hexColor,
+  surface_tone: surfaceTone,
+  media: art,
+};
+const detailProductShape = {
+  ...sharedProductShape,
+  primary_genre: storefrontSlug.nullable(),
+  accent_color: hexColor.nullable(),
+  surface_tone: surfaceTone.nullable(),
+  media: art.nullable(),
+};
 const correctLaunch = (p: { slug: string; web: { url: string } | null }) =>
   !p.web || p.web.url === 'https://' + p.slug + '.nimi.xyz/';
 export const storefrontCardSchema = z
-  .object(productShape)
+  .object(cardProductShape)
   .refine(correctLaunch, 'Web entry must match this product');
 const safetyProfile = z.object({
   intended_audience: z.string(),
@@ -202,7 +210,7 @@ const publisher = z.object({
 });
 export const storefrontDetailSchema = z
   .object({
-    ...productShape,
+    ...detailProductShape,
     schema_version: z.literal(2),
     detail_status: z.enum(['published', 'storefront_only', 'product_only', 'pending', 'blocked']),
     publisher: publisher.nullable(),

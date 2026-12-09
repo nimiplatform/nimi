@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Surface } from '@nimiplatform/kit/ui';
+import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
+import { StatusBadge } from '@nimiplatform/kit/ui';
 import { storefrontImage, storefrontText, type StorefrontCard, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
@@ -14,33 +15,20 @@ import {
   Clipboard,
   Compass,
   Copy,
-  Info,
   Monitor,
-  Square,
-  Pencil,
   RefreshCw,
-  Search,
   ShieldCheck,
-  Sparkles,
   TriangleAlert,
   UsersRound,
-  Volume2,
-  X,
 } from 'lucide-react';
 import { isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
-import { editorialSlugs } from '../pages/catalog-slugs.js';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
 import { AccountAvatar, AccountFeedback } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { accountHandle, buildAppLaunchUrl } from './account-center-model.js';
-import {
-  ONBOARDING_FEATURED_APPS,
-  ONBOARDING_VOICE_COMPANIONS,
-} from './account-onboarding-showcase.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { useCopyFeedback } from '../landing/components/use-copy-command.js';
-import { useVoiceSample } from '../landing/components/story/use-voice-sample.js';
 import {
   detectVisitorPlatform,
   NIMI_MACOS_DOWNLOAD_URL,
@@ -62,32 +50,6 @@ export type OverviewRuntimeStatus =
 
 export type PrimaryRuntimeSummary = PrimaryRuntimeBindingSummary;
 
-export const HOSTED_WEB_APP_CATEGORIES = [
-  'companions-worlds',
-  'lifestyle',
-  'writing-notes',
-  'design-diagrams',
-  'audio-music',
-  'video-media',
-  'research-learning',
-  'productivity-automation',
-  'developer-tools',
-] as const;
-
-export type HostedWebAppCategory = (typeof HOSTED_WEB_APP_CATEGORIES)[number];
-
-const HOSTED_CATEGORY_LABELS: Readonly<Record<HostedWebAppCategory, readonly [en: string, zh: string]>> = {
-  'companions-worlds': ['Companions & Worlds', '伙伴与世界'],
-  lifestyle: ['Lifestyle & Personal', '生活与个人'],
-  'writing-notes': ['Writing & Notes', '写作与笔记'],
-  'design-diagrams': ['Design & Diagrams', '设计与图表'],
-  'audio-music': ['Audio & Music', '音频与音乐'],
-  'video-media': ['Video & Media', '视频与媒体'],
-  'research-learning': ['Research & Learning', '研究与学习'],
-  'productivity-automation': ['Productivity & Automation', '效率与自动化'],
-  'developer-tools': ['Developer Tools', '开发者工具'],
-};
-
 export type HostedWebAppEntry = {
   slug: string;
   displayName: string;
@@ -102,7 +64,12 @@ export type HostedWebAppEntry = {
   tags?: { zh?: string[]; en?: string[] };
 };
 
-export function hostedWebAppsFromProducts(products: readonly unknown[], taxonomy?: StorefrontHome['taxonomy']): HostedWebAppEntry[] {
+const QUICK_LAUNCH_LIMIT = 6;
+
+export function hostedWebAppsFromProducts(
+  products: readonly unknown[],
+  taxonomy?: StorefrontHome['taxonomy'],
+): HostedWebAppEntry[] {
   const entries: HostedWebAppEntry[] = [];
   for (const item of products) {
     if (!isRecord(item)) continue;
@@ -111,7 +78,7 @@ export function hostedWebAppsFromProducts(products: readonly unknown[], taxonomy
     const card = summary.storefront;
     const genre = taxonomy?.genres.find((entry) => entry.id === card.primary_genre);
     const tagLabels = taxonomy?.tags.filter((tag) => card.tag_ids.includes(tag.id)).map((tag) => tag.label) ?? [];
-    const icon = card.media?.icon;
+    const icon = card.media.icon;
     entries.push({
       slug: card.slug,
       displayName: card.display_name,
@@ -120,7 +87,7 @@ export function hostedWebAppsFromProducts(products: readonly unknown[], taxonomy
       summary: summary.summary,
       iconUrl: summary.icon_url,
       web: summary.web,
-      ...(icon && { icons: { en: storefrontImage(icon, 'en').url, zh: storefrontImage(icon, 'zh').url } }),
+      icons: { en: storefrontImage(icon, 'en').url, zh: storefrontImage(icon, 'zh').url },
       ...(genre && { category: genre.id, genre }),
       ...(tagLabels.length > 0 && {
         tags: {
@@ -160,144 +127,11 @@ function copyForLocale(locale: 'zh' | 'en') {
   return (key: AccountCopyKey) => accountCenterCopy[key][index];
 }
 
-function categoryLabel(app: HostedWebAppEntry, locale: 'zh' | 'en'): string {
-  if (app.genre) return storefrontText(app.genre.label, locale);
-  return HOSTED_CATEGORY_LABELS[app.category as HostedWebAppCategory]?.[locale === 'zh' ? 1 : 0] ?? '';
-}
-
-function resolveAppSceneBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): string | null {
+function resolveAppBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): string | null {
   const localizedTag = app.tags?.[locale]?.[0];
   if (localizedTag) return localizedTag;
-  if (app.category) return categoryLabel(app, locale);
+  if (app.genre) return storefrontText(app.genre.label, locale);
   return null;
-}
-
-function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
-  const c = copyForLocale(locale);
-  const homeHref = withLocaleQuery('/account/explore', locale);
-  const [companionIndex, setCompanionIndex] = useState(0);
-  const voice = useVoiceSample();
-  const voiceCompanions = ONBOARDING_VOICE_COMPANIONS[locale];
-  const currentCompanion = voiceCompanions[companionIndex] ?? voiceCompanions[0]!;
-  const isPlayingVoice = voice.playingUrl === currentCompanion.voiceUrl;
-
-  return (
-    <aside className="ac-welcome-stage-visual" aria-label={c('overviewStageBadge')}>
-      <img
-        src={currentCompanion.backdropSrc}
-        alt=""
-        className="ac-stage-backdrop"
-        decoding="async"
-      />
-      <div className="ac-stage-scrim" aria-hidden="true" />
-
-      <div className="ac-stage-top">
-        <Surface as="span" material="glass-thin" padding="none" className="ac-stage-badge">
-          <Sparkles size={13} aria-hidden="true" />
-          <span>{c('overviewStageBadge')}</span>
-        </Surface>
-
-        <Surface
-          material="glass-thin"
-          padding="none"
-          className="ac-stage-switcher"
-          role="group"
-          aria-label={c('overviewStageSwitchAria')}
-        >
-          {voiceCompanions.map((item, idx) => {
-            const active = idx === companionIndex;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`ac-stage-avatar-btn${active ? ' is-active' : ''}`}
-                aria-pressed={active}
-                aria-label={`${item.name} · ${item.world}`}
-                onClick={() => {
-                  if (!active) {
-                    voice.stop();
-                    setCompanionIndex(idx);
-                  }
-                }}
-              >
-                <img src={item.avatarSrc} alt="" width={30} height={30} decoding="async" />
-                {active ? <span className="ac-stage-avatar-name">{item.name}</span> : null}
-              </button>
-            );
-          })}
-        </Surface>
-      </div>
-
-      <div className="ac-stage-portrait-wrap">
-        {currentCompanion.isCutout ? (
-          <img
-            src={currentCompanion.portraitSrc}
-            alt={currentCompanion.name}
-            className="ac-stage-cutout"
-            decoding="async"
-          />
-        ) : (
-          <div className="ac-stage-portrait-frame">
-            <img
-              src={currentCompanion.portraitSrc}
-              alt={currentCompanion.name}
-              decoding="async"
-            />
-          </div>
-        )}
-      </div>
-
-      <Surface material="glass-regular" padding="none" className="ac-stage-voice-card">
-        <div className="ac-stage-voice-head">
-          <div className="ac-stage-voice-meta">
-            <div className="ac-stage-voice-title-row">
-              <strong>{currentCompanion.name}</strong>
-              <span className="ac-stage-world-pill">{currentCompanion.world}</span>
-            </div>
-            <small>{currentCompanion.role}</small>
-          </div>
-
-          <button
-            type="button"
-            className={`ac-stage-play-btn${isPlayingVoice ? ' is-playing' : ''}`}
-            onClick={() => voice.toggle(currentCompanion.voiceUrl)}
-          >
-            {isPlayingVoice ? (
-              <>
-                <Square size={14} aria-hidden="true" />
-                <span className="ac-stage-eq" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>{c('overviewStageStop')}</span>
-              </>
-            ) : (
-              <>
-                <Volume2 size={14} aria-hidden="true" />
-                <span>{c('overviewStageListen')}</span>
-                <small>{currentCompanion.duration}</small>
-              </>
-            )}
-          </button>
-        </div>
-
-        <blockquote className="ac-stage-quote">{currentCompanion.quote}</blockquote>
-
-        {voice.failedUrl === currentCompanion.voiceUrl ? (
-          <p className="ac-stage-audio-error" role="alert">
-            {c('overviewStageAudioError')}
-          </p>
-        ) : null}
-
-        <Link className="ac-stage-explore-link" to={homeHref}>
-          <Compass size={14} aria-hidden="true" />
-          <span>{c('overviewStageExploreWorlds')}</span>
-          <ArrowRight size={14} aria-hidden="true" />
-        </Link>
-      </Surface>
-    </aside>
-  );
 }
 
 export function InstallNimiPanel({
@@ -393,7 +227,11 @@ export function InstallNimiPanel({
           </>
         ) : platform === 'mobile' ? (
           <>
-            <button type="button" className="ac-button ac-button--pill ac-button--hero-download" onClick={() => void copyDesktopLink()}>
+            <button
+              type="button"
+              className="ac-button ac-button--pill ac-button--hero-download"
+              onClick={() => void copyDesktopLink()}
+            >
               {copiedLink ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />}
               <span>{c(copiedLink ? 'overviewCopiedDesktopLink' : 'overviewCopyDesktopLink')}</span>
             </button>
@@ -407,14 +245,12 @@ export function InstallNimiPanel({
             </span>
             {copyLinkFailed ? <p className="ac-feedback ac-feedback--error" role="alert">{c('copyLinkFailed')}</p> : null}
           </>
-        ) : (
-          showAllPlatformsLink ? (
-            <Link className="ac-button ac-button--pill ac-button--hero-download" to={downloadHref}>
-              <ArrowDownToLine size={16} aria-hidden="true" />
-              <span>{c('overviewGoDownload')}</span>
-            </Link>
-          ) : null
-        )}
+        ) : showAllPlatformsLink ? (
+          <Link className="ac-button ac-button--pill ac-button--hero-download" to={downloadHref}>
+            <ArrowDownToLine size={16} aria-hidden="true" />
+            <span>{c('overviewGoDownload')}</span>
+          </Link>
+        ) : null}
       </div>
     </div>
   );
@@ -449,54 +285,17 @@ export function AccountOverviewView({
   nowMs?: number;
 }) {
   const c = copyForLocale(locale);
+  const zh = locale === 'zh';
   const { copyText: copyHandleText, status: handleCopyStatus } = useCopyFeedback(2000);
   const copiedHandle = handleCopyStatus === 'copied';
   const copyHandleFailed = handleCopyStatus === 'error';
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
   const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
   const displayName = String(user.displayName || user.handle || c('profile'));
   const handle = accountHandle(user.handle);
   const twoFactor = user.isTwoFactorEnabled === true;
-  const homeHref = withLocaleQuery('/account/explore', locale);
+  const exploreHref = withLocaleQuery('/account/explore', locale);
   const appsHref = withLocaleQuery('/account/apps', locale);
-  const featuredApps = ONBOARDING_FEATURED_APPS[locale];
-
-  const availableCategories = useMemo(() => {
-    const present = new Map<string, HostedWebAppEntry>();
-    for (const app of hostedWebApps) {
-      if (app.category && !present.has(app.category)) present.set(app.category, app);
-    }
-    const order = ([id, app]: [string, HostedWebAppEntry]) =>
-      app.genre?.display_order ?? HOSTED_WEB_APP_CATEGORIES.indexOf(id as HostedWebAppCategory);
-    return [...present].sort((a, b) => order(a) - order(b));
-  }, [hostedWebApps]);
-
-  const activeCategory =
-    selectedCategory === 'all' || availableCategories.some(([id]) => id === selectedCategory)
-      ? selectedCategory
-      : 'all';
-
-  const filteredApps = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return hostedWebApps.filter((app) => {
-      if (activeCategory !== 'all' && app.category !== activeCategory) return false;
-      if (!query) return true;
-      const inName = [app.displayName, ...Object.values(app.names ?? {})].some((name) => name.toLowerCase().includes(query));
-      const inSummary =
-        app.summary.zh.toLowerCase().includes(query)
-        || app.summary.en.toLowerCase().includes(query);
-      const inCategory = app.category
-        ? categoryLabel(app, 'zh').toLowerCase().includes(query)
-          || categoryLabel(app, 'en').toLowerCase().includes(query)
-        : false;
-      const inTags = [
-        ...(app.tags?.zh ?? []),
-        ...(app.tags?.en ?? []),
-      ].some((tag) => tag.toLowerCase().includes(query));
-      return inName || inSummary || inCategory || inTags;
-    });
-  }, [activeCategory, hostedWebApps, searchQuery]);
+  const quickApps = hostedWebApps.slice(0, QUICK_LAUNCH_LIMIT);
 
   async function copyUsername() {
     if (!handle) return;
@@ -508,14 +307,7 @@ export function AccountOverviewView({
       <div className="ac-overview" data-overview-mode="loading">
         <div className="ac-overview-loading" role="status" aria-busy="true">
           <div className="ac-skeleton-block ac-skeleton-portal-hero" />
-          <div className="ac-skeleton-toolbar">
-            <div className="ac-skeleton-block ac-skeleton-pills" />
-            <div className="ac-skeleton-block ac-skeleton-search" />
-          </div>
           <div className="ac-launchpad-grid">
-            <div className="ac-skeleton-block ac-skeleton-tile" />
-            <div className="ac-skeleton-block ac-skeleton-tile" />
-            <div className="ac-skeleton-block ac-skeleton-tile" />
             <div className="ac-skeleton-block ac-skeleton-tile" />
             <div className="ac-skeleton-block ac-skeleton-tile" />
             <div className="ac-skeleton-block ac-skeleton-tile" />
@@ -532,24 +324,27 @@ export function AccountOverviewView({
     const referenceNow = nowMs ?? Date.now();
     const showPendingActivation = Number.isFinite(validAfterMs) && validAfterMs > referenceNow;
     const validAfterText = showPendingActivation
-      ? new Date(validAfterMs).toLocaleTimeString(locale === 'zh' ? 'zh-CN' : 'en-US')
+      ? new Date(validAfterMs).toLocaleTimeString(zh ? 'zh-CN' : 'en-US')
       : null;
-    const showCategoryBar = availableCategories.length >= 2;
-    const showSearchBar = hostedWebApps.length >= 4;
-    const showToolbar = showCategoryBar || showSearchBar;
-    const isFiltering = activeCategory !== 'all' || searchQuery.trim().length > 0;
 
-    const hostStateLabel = connected
-      ? (locale === 'zh' ? '已直连' : 'Connected')
+    const hostTone = connected
+      ? 'success'
       : presence === 'recently_online'
-        ? (locale === 'zh' ? '在线' : 'Online')
+        ? 'success'
         : presence === 'offline'
-          ? (locale === 'zh' ? '主电脑离线' : 'PC offline')
+          ? 'warning'
+          : 'neutral';
+    const hostStateLabel = connected
+      ? (zh ? '已直连' : 'Connected')
+      : presence === 'recently_online'
+        ? (zh ? '在线' : 'Online')
+        : presence === 'offline'
+          ? (zh ? '主电脑离线' : 'PC offline')
           : c('overviewBoundBadge');
 
     return (
       <div className="ac-overview ac-overview--bound" data-overview-mode="bound">
-        <header className="ac-space-header">
+        <header className="ac-home-greeting">
           <div className="ac-space-identity">
             <AccountAvatar user={user} size="normal" />
             <div className="ac-portal-greeting">
@@ -565,30 +360,13 @@ export function AccountOverviewView({
             </div>
           </div>
 
-          <div className="ac-space-status-bar">
-            <div className="ac-space-host-card" aria-label={hostStateLabel}>
-              <span className="ac-space-host-icon" aria-hidden="true">
-                <Monitor size={18} />
-              </span>
-              <div className="ac-space-host-copy">
-                <div className="ac-space-host-inline">
-                  <span className="ac-space-host-name">{binding.displayName || c('runtime')}</span>
-                  <span className="ac-space-host-state">{hostStateLabel}</span>
-                </div>
-                {validAfterText ? (
-                  <span className="ac-space-activation">
-                    {c('runtimeActivationTime')}{' '}
-                    <time dateTime={binding.validAfter}>{validAfterText}</time>
-                  </span>
-                ) : (
-                  <span className="ac-space-host-note">{c('overviewHostShortNote')}</span>
-                )}
-              </div>
-              <Link to="/account/runtime" className="ac-space-inline-link">
-                <span>{c('overviewManageHost')}</span>
-                <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
+          <div className="ac-home-greeting-actions">
+            <Link to="/account/runtime" className="ac-home-host-chip">
+              <Monitor size={15} aria-hidden="true" />
+              <span className="ac-home-host-chip-name">{binding.displayName || c('runtime')}</span>
+              <StatusBadge tone={hostTone}>{hostStateLabel}</StatusBadge>
+              <ChevronRight size={14} aria-hidden="true" />
+            </Link>
 
             {pendingReceivedCount && pendingReceivedCount > 0 ? (
               <Link to="/account/friends?view=received" className="ac-space-pending-link">
@@ -602,213 +380,150 @@ export function AccountOverviewView({
           </div>
         </header>
 
-        <section className="ac-launchpad" aria-labelledby="ac-webapps-title">
-          <div className="ac-launchpad-bar">
-            <div className="ac-launchpad-title-group">
-              <div className="ac-launchpad-title-row">
-                <h2 id="ac-webapps-title">
-                  {hostedWebApps.length > 0 ? c('overviewWebAppsTitle') : c('overviewNoWebAppsTitle')}
-                </h2>
-                {hostedWebApps.length > 0 ? (
-                  <span className="ac-launchpad-count">
-                    {isFiltering ? `${filteredApps.length} / ${hostedWebApps.length}` : hostedWebApps.length}
-                  </span>
-                ) : null}
-              </div>
+        {validAfterText ? (
+          <HomeRecessedWell padding="sm" className="flex items-center justify-between gap-3">
+            <span className="ac-space-activation">
+              {c('runtimeActivationTime')}{' '}
+              <time dateTime={binding.validAfter}>{validAfterText}</time>
+            </span>
+            <Link to="/account/runtime" className="ac-text-link">
+              {c('overviewManageHost')}
+            </Link>
+          </HomeRecessedWell>
+        ) : null}
+
+        <section className="ac-home-section" aria-labelledby="ac-webapps-title">
+          <div className="ac-home-section-head">
+            <div className="ac-home-section-title">
+              <h2 id="ac-webapps-title">
+                {quickApps.length > 0 ? c('overviewWebAppsTitle') : c('overviewNoWebAppsTitle')}
+              </h2>
               {hostedWebApps.length > 0 ? (
-                <div className="ac-launchpad-notice">
-                  <Info size={14} aria-hidden="true" />
-                  <p className="ac-launchpad-note">{c('overviewWebAppsNote')}</p>
-                </div>
+                <span className="ac-launchpad-count">{hostedWebApps.length}</span>
               ) : null}
             </div>
-
-            <div className="ac-launchpad-controls">
-              <Link className="ac-launchpad-explore" to={homeHref}>
-                <Compass size={14} aria-hidden="true" />
-                <span>{c('overviewExploreHome')}</span>
-              </Link>
-              <Link className="ac-launchpad-explore" to={appsHref}>
-                <span>{c('overviewExploreApps')}</span>
-                <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
+            <Link className="ac-launchpad-explore" to={appsHref}>
+              <span>{c('overviewExploreApps')}</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
           </div>
 
-          {hostedWebApps.length > 0 ? (
-            <>
-              {showToolbar ? (
-                <div className="ac-launchpad-toolbar">
-                  {showCategoryBar ? (
-                    <div
-                      className="ac-category-pills"
-                      role="group"
-                      aria-label={c('overviewWebAppsTitle')}
-                    >
-                      <button
-                        type="button"
-                        className={`ac-category-pill${activeCategory === 'all' ? ' is-active' : ''}`}
-                        aria-pressed={activeCategory === 'all'}
-                        onClick={() => setSelectedCategory('all')}
-                      >
-                        <span>{c('overviewCategoryAll')}</span>
-                        <span className="ac-category-count">{hostedWebApps.length}</span>
-                      </button>
-                      {availableCategories.map(([cat, representative]) => {
-                        const count = hostedWebApps.filter((item) => item.category === cat).length;
-                        const active = activeCategory === cat;
-                        return (
-                          <button
-                            key={cat}
-                            type="button"
-                            className={`ac-category-pill${active ? ' is-active' : ''}`}
-                            aria-pressed={active}
-                            onClick={() => setSelectedCategory(cat)}
-                          >
-                            <span>{categoryLabel(representative, locale)}</span>
-                            <span className="ac-category-count">{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-
-                  {showSearchBar ? (
-                    <div className="ac-launchpad-search">
-                      <Search size={15} aria-hidden="true" className="ac-launchpad-search-icon" />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(event) => setSearchQuery(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape' && searchQuery) {
-                            event.preventDefault();
-                            setSearchQuery('');
-                          }
-                        }}
-                        placeholder={c('overviewSearchAppsPlaceholder')}
-                        aria-label={c('overviewSearchAppsPlaceholder')}
-                      />
-                      {searchQuery ? (
-                        <button
-                          type="button"
-                          className="ac-launchpad-search-clear"
-                          aria-label={locale === 'zh' ? '清空搜索' : 'Clear search'}
-                          onClick={() => setSearchQuery('')}
-                        >
-                          <X size={14} aria-hidden="true" />
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {filteredApps.length > 0 ? (
-                <div className="ac-launchpad-grid">
-                  {filteredApps.map((app) => {
-                    const badge = resolveAppSceneBadge(app, locale);
-                    const icon = app.icons?.[locale] ?? app.iconUrl;
-                    const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
-                    const matchedSource = app.web.client_id
-                      ? access?.sources.find((item) => item.clientId === app.web.client_id)
-                      : undefined;
-                    const isPaused = matchedSource?.state === RemoteSourceAccessState.PAUSED;
-                    const detailHref = withLocaleQuery(`/account/apps/${app.slug}`, locale);
-                    return (
-                      <article className="ac-app-tile" key={app.slug}>
-                        <div className="ac-app-tile-head">
-                          <span className="ac-app-tile-icon-frame">
-                            {icon && !failedIcons[icon] ? (
-                              <img
-                                src={icon}
-                                crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
-                                alt=""
-                                width={48}
-                                height={48}
-                                className="ac-app-tile-icon"
-                                loading="lazy"
-                                decoding="async"
-                                onError={() => setFailedIcons((prev) => ({ ...prev, [icon]: true }))}
-                              />
-                            ) : (
-                              <span className="ac-app-tile-icon ac-app-tile-icon--fallback" aria-hidden="true">
-                                <Blocks size={20} />
-                              </span>
-                            )}
+          {quickApps.length > 0 ? (
+            <div className="ac-quick-apps-grid">
+              {quickApps.map((app) => {
+                const badge = resolveAppBadge(app, locale);
+                const icon = app.icons?.[locale] ?? app.iconUrl;
+                const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
+                const matchedSource = app.web.client_id
+                  ? access?.sources.find((item) => item.clientId === app.web.client_id)
+                  : undefined;
+                const isPaused = matchedSource?.state === RemoteSourceAccessState.PAUSED;
+                const detailHref = withLocaleQuery(`/account/apps/${app.slug}`, locale);
+                return (
+                  <article className="ac-quick-app-card" key={app.slug}>
+                    <Link to={detailHref} className="ac-quick-app-main">
+                      <span className="ac-app-tile-icon-frame">
+                        {icon && !failedIcons[icon] ? (
+                          <img
+                            src={icon}
+                            crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
+                            alt=""
+                            width={42}
+                            height={42}
+                            className="ac-app-tile-icon"
+                            loading="lazy"
+                            decoding="async"
+                            onError={() => setFailedIcons((prev) => ({ ...prev, [icon]: true }))}
+                          />
+                        ) : (
+                          <span className="ac-app-tile-icon ac-app-tile-icon--fallback" aria-hidden="true">
+                            <Blocks size={18} />
                           </span>
-                          <div className="ac-app-tile-meta">
-                            <strong>{name}</strong>
-                            {badge ? <span className="ac-app-tile-category">{badge}</span> : null}
-                          </div>
+                        )}
+                      </span>
+                      <div className="ac-quick-app-copy">
+                        <div className="ac-quick-app-title-row">
+                          <strong>{name}</strong>
+                          {badge ? <span className="ac-app-tile-category">{badge}</span> : null}
                         </div>
+                        <p className="ac-quick-app-summary">{app.summary[locale]}</p>
+                      </div>
+                    </Link>
 
-                        <p className="ac-app-tile-summary">{app.summary[locale]}</p>
-
-                        <div className="ac-app-tile-actions">
-                          {isPaused ? (
-                            <Link className="ac-launch-link" to={detailHref}>
-                              <span>{locale === 'zh' ? '已暂停接入' : 'Access paused'}</span>
-                              <ChevronRight size={14} aria-hidden="true" />
-                            </Link>
-                          ) : (
-                            <a
-                              className="ac-launch-link"
-                              href={buildAppLaunchUrl(app.web.url, locale)}
-                              rel="noreferrer"
-                              aria-label={`${c('overviewOpenAppAria')} ${name}`}
-                            >
-                              <span>{c('overviewOpenInBrowser')}</span>
-                              <ArrowUpRight size={14} aria-hidden="true" />
-                            </a>
-                          )}
-                          <Link
-                            className="ac-tile-detail-link"
-                            to={detailHref}
-                          >
-                            <span>{c('overviewAppDetails')}</span>
-                            <ChevronRight size={13} aria-hidden="true" />
-                          </Link>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="ac-launchpad-empty">
-                  <span className="ac-launchpad-empty-icon" aria-hidden="true">
-                    <Search size={20} />
-                  </span>
-                  <strong>{c('overviewSearchNoMatches')}</strong>
-                  <p>{c('overviewSearchNoMatchesBody')}</p>
-                  <button
-                    type="button"
-                    className="ac-button ac-button--secondary ac-button--pill ac-button--small"
-                    onClick={() => {
-                      setSelectedCategory('all');
-                      setSearchQuery('');
-                    }}
-                  >
-                    {c('overviewResetFilters')}
-                  </button>
-                </div>
-              )}
-            </>
+                    {isPaused ? (
+                      <Link className="ac-quick-app-btn ac-quick-app-btn--muted" to={detailHref}>
+                        <span>{zh ? '已暂停' : 'Paused'}</span>
+                      </Link>
+                    ) : (
+                      <a
+                        className="ac-quick-app-btn"
+                        href={buildAppLaunchUrl(app.web.url, locale)}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`${c('overviewOpenAppAria')} ${name}`}
+                      >
+                        <span>{zh ? '打开' : 'Open'}</span>
+                        <ArrowUpRight size={13} aria-hidden="true" />
+                      </a>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
           ) : (
-            <div className="ac-section ac-launchpad-fallback">
-              <p>{c('overviewNoWebAppsBody')}</p>
-              <div className="ac-actions ac-webapps-fallback-actions">
+            <HomeRecessedWell padding="md" className="flex flex-wrap items-center justify-between gap-4">
+              <p className="text-sm text-[var(--nimi-text-secondary)]">{c('overviewNoWebAppsBody')}</p>
+              <div className="flex flex-wrap items-center gap-2">
                 <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={appsHref}>
                   <Blocks size={15} aria-hidden="true" />
                   <span>{c('overviewExploreApps')}</span>
                 </Link>
-                <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={homeHref}>
+                <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={exploreHref}>
                   <Compass size={15} aria-hidden="true" />
                   <span>{c('overviewExploreHome')}</span>
                 </Link>
               </div>
-            </div>
+            </HomeRecessedWell>
           )}
+        </section>
+
+        <section className="ac-portal-shortcuts" aria-label={zh ? '快捷入口' : 'Quick navigation'}>
+          <Link to={exploreHref} className="ac-portal-shortcut">
+            <span className="ac-portal-shortcut-icon" aria-hidden="true">
+              <Compass size={18} />
+            </span>
+            <div className="ac-portal-shortcut-copy">
+              <strong>{c('overviewExploreHome')}</strong>
+              <p>{zh ? '浏览世界观与角色设定，探索社区创作。' : 'Browse published Worlds and Characters.'}</p>
+            </div>
+            <ChevronRight size={15} aria-hidden="true" />
+          </Link>
+
+          <Link to="/account/runtime" className="ac-portal-shortcut">
+            <span className="ac-portal-shortcut-icon" aria-hidden="true">
+              <Monitor size={18} />
+            </span>
+            <div className="ac-portal-shortcut-copy">
+              <strong>{c('overviewManageHost')}</strong>
+              <p>{zh ? '查看主电脑状态、授权网页应用并管理 AI 模型。' : 'Inspect host status, Web App access, and AI models.'}</p>
+            </div>
+            <ChevronRight size={15} aria-hidden="true" />
+          </Link>
+
+          <Link to="/account/security" className="ac-portal-shortcut">
+            <span className="ac-portal-shortcut-icon" aria-hidden="true">
+              <ShieldCheck size={18} />
+            </span>
+            <div className="ac-portal-shortcut-copy">
+              <strong>{c('overviewStatusSecurity')}</strong>
+              <p>
+                {twoFactor
+                  ? `${c('twoFactor')} · ${c('enabled')}`
+                  : (zh ? '管理密码、两步验证、活跃会话与数据导出。' : 'Manage credentials, 2FA, sessions, and export.')}
+              </p>
+            </div>
+            <ChevronRight size={15} aria-hidden="true" />
+          </Link>
         </section>
       </div>
     );
@@ -831,177 +546,118 @@ export function AccountOverviewView({
         </div>
       ) : null}
 
-      <section className="ac-welcome-stage" aria-labelledby="ac-onboarding-title">
-        <div className="ac-welcome-copy">
-          <div className="ac-welcome-identity-bar">
-            <div className="ac-welcome-identity-person">
-              <AccountAvatar user={user} size="normal" />
-              <div className="ac-welcome-identity-meta">
-                <span className="ac-welcome-ready-tag">
-                  <span className="ac-welcome-ready-dot" aria-hidden="true" />
-                  <span>{c('overviewReadyBadge')}</span>
+      <HomeRecessedWell padding="lg" className="ac-onboarding-card">
+        <div className="ac-onboarding-head">
+          <div className="ac-space-identity">
+            <AccountAvatar user={user} size="normal" />
+            <div className="ac-portal-greeting">
+              <div className="ac-portal-greeting-row">
+                <h1 id="ac-onboarding-title" tabIndex={-1}>
+                  {c('overviewHeroTitle')}
+                  {locale === 'en' ? ' ' : ''}
+                  {displayName}
+                </h1>
+                {handle ? (
+                  <button
+                    type="button"
+                    className="ac-welcome-handle-chip"
+                    onClick={() => void copyUsername()}
+                    aria-label={`${c('copy')} @${handle}`}
+                  >
+                    <span>@{handle}</span>
+                    {copiedHandle ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                  </button>
+                ) : null}
+                <span className="sr-only" role="status" aria-live="polite">
+                  {copiedHandle ? c('copied') : copyHandleFailed ? c('copyFailed') : ''}
                 </span>
-                <div className="ac-welcome-handle-row">
-                  {handle ? (
-                    <>
-                      <button
-                        type="button"
-                        className="ac-welcome-handle-chip"
-                        onClick={() => void copyUsername()}
-                        aria-label={`${c('copy')} @${handle}`}
-                      >
-                        <span>@{handle}</span>
-                        {copiedHandle ? (
-                          <Check size={13} aria-hidden="true" />
-                        ) : (
-                          <Copy size={13} aria-hidden="true" />
-                        )}
-                      </button>
-                      <span className="sr-only" role="status" aria-live="polite">
-                        {copiedHandle ? c('copied') : copyHandleFailed ? c('copyFailed') : ''}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="ac-welcome-handle-plain">{displayName}</span>
-                  )}
-                </div>
               </div>
+              <p className="ac-space-subtitle">{c('overviewHeroLead')}</p>
             </div>
-
-            <Link className="ac-welcome-profile-link" to="/account/profile">
-              <Pencil size={13} aria-hidden="true" />
-              <span>{c('overviewProfileQuickAction')}</span>
-            </Link>
-          </div>
-          {copyHandleFailed ? (
-            <p className="ac-feedback ac-feedback--error" role="alert">
-              {c('copyFailed')}
-            </p>
-          ) : null}
-
-          <div className="ac-hero-header">
-            <h1 id="ac-onboarding-title" tabIndex={-1}>
-              {c('overviewHeroTitle')}
-              {locale === 'en' ? ' ' : ''}
-              {displayName}
-            </h1>
-            <p className="ac-hero-lead">{c('overviewHeroLead')}</p>
           </div>
 
-          <ol className="ac-welcome-journey" aria-label={c('navGroupStart')}>
-            <li className="ac-welcome-step is-done">
-              <span className="ac-welcome-step-dot" aria-hidden="true">
-                <Check size={11} />
-              </span>
-              <span>{c('overviewStep1')}</span>
-            </li>
-            <li className="ac-welcome-step is-current" aria-current="step">
-              <span className="ac-welcome-step-dot" aria-hidden="true">2</span>
-              <span>{c('overviewStep2')}</span>
-            </li>
-            <li className="ac-welcome-step">
-              <span className="ac-welcome-step-dot" aria-hidden="true">3</span>
-              <span>{c('overviewStep3')}</span>
-            </li>
-          </ol>
+          <Link className="ac-text-link" to="/account/runtime">
+            <span>{c('overviewBindLink')}</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
 
-          <InstallNimiPanel platform={platform} locale={locale} variant="hero" />
+        {copyHandleFailed ? (
+          <p className="ac-feedback ac-feedback--error" role="alert">
+            {c('copyFailed')}
+          </p>
+        ) : null}
 
-          <div className="ac-welcome-footnote">
-            <span>{c('overviewAlreadyInstalled')}</span>
-            <Link className="ac-text-link" to="/account/runtime">
-              <span>{c('overviewBindLink')}</span>
+        <ol className="ac-welcome-journey" aria-label={c('navGroupStart')}>
+          <li className="ac-welcome-step is-done">
+            <span className="ac-welcome-step-dot" aria-hidden="true">
+              <Check size={11} />
+            </span>
+            <span>{c('overviewStep1')}</span>
+          </li>
+          <li className="ac-welcome-step is-current" aria-current="step">
+            <span className="ac-welcome-step-dot" aria-hidden="true">2</span>
+            <span>{c('overviewStep2')}</span>
+          </li>
+          <li className="ac-welcome-step">
+            <span className="ac-welcome-step-dot" aria-hidden="true">3</span>
+            <span>{c('overviewStep3')}</span>
+          </li>
+        </ol>
+
+        <InstallNimiPanel platform={platform} locale={locale} variant="hero" />
+      </HomeRecessedWell>
+
+      {quickApps.length > 0 ? (
+        <section className="ac-home-section" aria-labelledby="ac-apps-shelf-title">
+          <div className="ac-home-section-head">
+            <h2 id="ac-apps-shelf-title">{c('overviewAppsShelfTitle')}</h2>
+            <Link className="ac-launchpad-explore" to={appsHref}>
+              <span>{c('overviewAppsShelfMore')}</span>
               <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>
-        </div>
-
-        <OnboardingVoicePreview locale={locale} />
-      </section>
-
-      <section className="ac-preview-shelf" aria-labelledby="ac-apps-shelf-title">
-        <header className="ac-shelf-header">
-          <div className="ac-shelf-title-group">
-            <h2 id="ac-apps-shelf-title">{c('overviewAppsShelfTitle')}</h2>
-            <p>{c('overviewAppsShelfSubtitle')}</p>
+          <div className="ac-quick-apps-grid">
+            {quickApps.map((app) => {
+              const icon = app.icons?.[locale] ?? app.iconUrl;
+              const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
+              const detailHref = withLocaleQuery(`/account/apps/${app.slug}`, locale);
+              return (
+                <article className="ac-quick-app-card" key={app.slug}>
+                  <Link to={detailHref} className="ac-quick-app-main">
+                    <span className="ac-app-tile-icon-frame">
+                      {icon && !failedIcons[icon] ? (
+                        <img
+                          src={icon}
+                          crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
+                          alt=""
+                          width={42}
+                          height={42}
+                          className="ac-app-tile-icon"
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => setFailedIcons((prev) => ({ ...prev, [icon]: true }))}
+                        />
+                      ) : (
+                        <span className="ac-app-tile-icon ac-app-tile-icon--fallback" aria-hidden="true">
+                          <Blocks size={18} />
+                        </span>
+                      )}
+                    </span>
+                    <div className="ac-quick-app-copy">
+                      <strong>{name}</strong>
+                      <p className="ac-quick-app-summary">{app.summary[locale]}</p>
+                    </div>
+                  </Link>
+                  <Link className="ac-quick-app-btn ac-quick-app-btn--muted" to={detailHref}>
+                    <span>{c('overviewAppDetails')}</span>
+                  </Link>
+                </article>
+              );
+            })}
           </div>
-          <Link className="ac-shelf-more-link" to={appsHref}>
-            <Blocks size={15} aria-hidden="true" />
-            <span>{c('overviewAppsShelfMore')}</span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        </header>
-
-        <div className="ac-preview-grid">
-          {featuredApps.map((app) => (
-            <Link
-              key={app.id}
-              to={withLocaleQuery(`/account/apps/${editorialSlugs[app.id]}`, locale)}
-              className="ac-preview-card"
-            >
-              <div className="ac-preview-thumb">
-                <img
-                  src={app.previewImageSrc}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div className="ac-preview-body">
-                <div className="ac-preview-app-head">
-                  <img
-                    src={app.iconSrc}
-                    alt=""
-                    width={34}
-                    height={34}
-                    className="ac-preview-app-icon"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <div className="ac-preview-app-title">
-                    <strong>{app.name}</strong>
-                    <span>{app.categoryTag}</span>
-                  </div>
-                </div>
-                <p className="ac-preview-summary">{app.summary}</p>
-                <div className="ac-preview-foot">
-                  <span>{c('overviewAppDetails')}</span>
-                  <ArrowRight size={14} aria-hidden="true" />
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="ac-journey-strip" aria-labelledby="ac-journey-title">
-        <h2 id="ac-journey-title" className="ac-journey-heading">
-          {c('overviewJourneyTitle')}
-        </h2>
-        <ol className="ac-journey-cards">
-          <li className="ac-journey-item">
-            <span className="ac-journey-num" aria-hidden="true">01</span>
-            <div>
-              <strong>{c('overviewJourneyStep1Title')}</strong>
-              <p>{c('overviewJourneyStep1Body')}</p>
-            </div>
-          </li>
-          <li className="ac-journey-item">
-            <span className="ac-journey-num" aria-hidden="true">02</span>
-            <div>
-              <strong>{c('overviewJourneyStep2Title')}</strong>
-              <p>{c('overviewJourneyStep2Body')}</p>
-            </div>
-          </li>
-          <li className="ac-journey-item">
-            <span className="ac-journey-num" aria-hidden="true">03</span>
-            <div>
-              <strong>{c('overviewJourneyStep3Title')}</strong>
-              <p>{c('overviewJourneyStep3Body')}</p>
-            </div>
-          </li>
-        </ol>
-      </section>
+        </section>
+      ) : null}
 
       <footer className="ac-quiet-footer">
         <div className="ac-quiet-footer-group">
@@ -1029,7 +685,7 @@ export function AccountOverviewView({
         </div>
 
         <div className="ac-quiet-footer-group">
-          <Link to={homeHref} className="ac-quiet-footer-link">
+          <Link to={exploreHref} className="ac-quiet-footer-link">
             <Compass size={15} aria-hidden="true" />
             <span>{c('overviewExploreHome')}</span>
           </Link>
@@ -1082,18 +738,16 @@ export function AccountOverview({
   }, [c, manager.primary, manager.primaryError, manager.primarySnapshot, manager.primaryStatus]);
 
   useEffect(() => {
-    if (runtimeStatus.kind !== 'bound') {
-      setHostedWebApps([]);
-      return;
-    }
     const abort = new AbortController();
-    void loadHostedWebApps(abort.signal).then((apps) => {
-      if (!abort.signal.aborted) setHostedWebApps(apps);
-    }).catch(() => {
-      if (!abort.signal.aborted) setHostedWebApps([]);
-    });
+    void loadHostedWebApps(abort.signal)
+      .then((apps) => {
+        if (!abort.signal.aborted) setHostedWebApps(apps);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setHostedWebApps([]);
+      });
     return () => abort.abort();
-  }, [runtimeStatus.kind]);
+  }, []);
 
   return (
     <AccountOverviewView

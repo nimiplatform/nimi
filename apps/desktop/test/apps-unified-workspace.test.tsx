@@ -73,7 +73,6 @@ function makeProduct(overrides: Partial<StorefrontCard> & { app_id: string; slug
     tag_ids: ['local-first'],
     accent_color: '#2563EB',
     surface_tone: 'dark',
-    has_storefront: true,
     active_revision: 1,
     published_at: '2026-11-30T00:00:00Z',
     updated_at: '2026-11-30T00:00:00Z',

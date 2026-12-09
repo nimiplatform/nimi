@@ -154,7 +154,7 @@ test('blocks all retired legacy Kit/SDK modules, symbols, and nimi-ui-module--la
   }
 });
 
-test('cross-checks declared ai_slots against <nimi-model-pill slot-id="..."> and warns on unused slots', () => {
+test('cross-checks declared ai_slots against optional <nimi-model-pill slot-id="..."> without warning on hub-managed slots', () => {
   const undeclaredDir = makeProject({
     'index.html': '<nimi-model-pill slot-id="vision"></nimi-model-pill>',
   });
@@ -166,20 +166,21 @@ test('cross-checks declared ai_slots against <nimi-model-pill slot-id="..."> and
     rmSync(undeclaredDir, { recursive: true, force: true });
   }
 
-  const unusedDir = makeProject({
-    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+  // Declared ai_slots without inline <nimi-model-pill> are served automatically by <nimi-shell>'s floating Control Hub
+  const hubManagedDir = makeProject({
+    'index.html': '<nimi-shell></nimi-shell>',
   });
   try {
-    const res = runAppAstChecks(unusedDir, baseManifest({
+    const res = runAppAstChecks(hubManagedDir, baseManifest({
       ai_slots: [
         { slot_id: 'main', capability_contract: 'text.generate' },
         { slot_id: 'embed', capability_contract: 'text.embed' },
       ],
     }));
     assert.equal(res.ok, true, res.errors.join('; '));
-    assert.ok(res.warnings.some((w) => w.code === 'unused_ai_slot' && w.slotId === 'embed'));
+    assert.equal(res.warnings.some((w) => w.code === 'unused_ai_slot'), false);
   } finally {
-    rmSync(unusedDir, { recursive: true, force: true });
+    rmSync(hubManagedDir, { recursive: true, force: true });
   }
 });
 

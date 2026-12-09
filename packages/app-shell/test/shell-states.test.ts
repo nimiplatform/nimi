@@ -1017,4 +1017,78 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
       expect(shell.bootstrap.previewSandboxUrl).toBeUndefined();
     }
   });
+
+  it('renders pure Nimi icon floating dock with border status ring, edge-snapping drag persistence, and zero inline styles', () => {
+    window.localStorage.removeItem('nimi:shell:dock-pos:v1');
+    mountBootstrap({
+      appId: 'app.demo.dock.drag',
+      displayName: 'Canvas Studio',
+      officialWebBaseUrl: 'https://nimi.ai',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Chat' },
+      ],
+    });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const identitySignal = new AbortController().signal;
+    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-drag-1' };
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const shadow = shell.shadowRoot!;
+    assertNoInlineStylesOrStyleTags(shadow);
+    expect(shadow.adoptedStyleSheets.length).toBe(3);
+
+    const dock = shadow.querySelector('[data-shell-part="floating-dock"]') as HTMLElement;
+    const trigger = shadow.querySelector('[data-shell-part="dock-trigger"]') as HTMLButtonElement;
+    expect(dock.getAttribute('data-side')).toBe('right');
+    expect(trigger.getAttribute('data-status')).toBe('connected');
+    expect(trigger.querySelector('svg.dock-nimi-svg')).not.toBeNull();
+    // Unset declared slot displays corner count badge (non-color indicator)
+    expect(trigger.querySelector('.dock-corner-badge')?.textContent).toBe('1');
+    expect(trigger.getAttribute('aria-label')).toContain('PC Connected · Studio PC');
+
+    // Drag across midpoint to the left edge -> snaps to left, persists, does not open hub
+    const makePointer = (type: string, x: number, y: number) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true }) as unknown as PointerEvent;
+      Object.defineProperty(ev, 'clientX', { value: x });
+      Object.defineProperty(ev, 'clientY', { value: y });
+      Object.defineProperty(ev, 'button', { value: 0 });
+      Object.defineProperty(ev, 'pointerId', { value: 1 });
+      return ev;
+    };
+    trigger.dispatchEvent(makePointer('pointerdown', 1200, 600));
+    trigger.dispatchEvent(makePointer('pointermove', 120, 220));
+    expect(dock.getAttribute('data-dragging')).toBe('true');
+    trigger.dispatchEvent(makePointer('pointerup', 120, 220));
+    expect(dock.getAttribute('data-dragging')).toBeNull();
+    expect(dock.getAttribute('data-side')).toBe('left');
+    expect(shadow.querySelector('[data-shell-part="control-hub"]')).toBeNull();
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    const stored = JSON.parse(window.localStorage.getItem('nimi:shell:dock-pos:v1') ?? '{}') as { side?: string };
+    expect(stored.side).toBe('left');
+
+    // Transient disconnect switches border status ring to disconnected + '!' corner badge
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'disconnected', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: null },
+    });
+    const disconnectedTrigger = shadow.querySelector('[data-shell-part="dock-trigger"]') as HTMLButtonElement;
+    expect(disconnectedTrigger.getAttribute('data-status')).toBe('disconnected');
+    expect(disconnectedTrigger.querySelector('.dock-corner-badge')?.textContent).toBe('!');
+    assertNoInlineStylesOrStyleTags(shadow);
+    window.localStorage.removeItem('nimi:shell:dock-pos:v1');
+  });
 });

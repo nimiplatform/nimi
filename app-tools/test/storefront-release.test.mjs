@@ -80,9 +80,9 @@ test('independent storefront CLI packages localized, deduplicated, bounded Store
     );
   const checked = run('check');
   assert.equal(checked.images, 4);
-  assert.ok(checked.warnings.some((w) => w.reason === 'light-edges'));
+  // Pixel-aesthetic heuristics (light-edges, low-luminance-variance, dominant-color) are retired.
   assert.equal(
-    checked.warnings.some((w) => w.field?.startsWith('icon')),
+    checked.warnings.some((w) => ['light-edges', 'low-luminance-variance', 'dominant-color'].includes(w.reason)),
     false,
   );
   const release = run('pack', '--rev', '3');
@@ -99,6 +99,23 @@ test('independent storefront CLI packages localized, deduplicated, bounded Store
   assert.equal(doc.revision, 3);
   doc.media.showcase[0].default.width = 800;
   assert.throws(() => readPublicStorefront(doc), /dimensions/);
+
+  // Minimal slim storefront (omitting optional hero_banner, highlights, secondary_genres, tag_ids, with 1 showcase poster) passes!
+  const minimal = structuredClone(input);
+  delete minimal.metadata.storefront.secondary_genres;
+  delete minimal.metadata.storefront.tag_ids;
+  delete minimal.metadata.storefront.media.hero_banner;
+  minimal.metadata.storefront.media.showcase = [minimal.metadata.storefront.media.showcase[0]];
+  delete minimal.metadata.storefront.locales.en.highlights;
+  delete minimal.metadata.storefront.locales.zh.highlights;
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringify(minimal));
+  const minimalCompiled = compilePublicStorefront(root, 4);
+  assert.equal(minimalCompiled.manifest.media.hero_banner, undefined);
+  assert.equal(minimalCompiled.manifest.media.showcase.length, 1);
+  assert.deepEqual(minimalCompiled.manifest.secondary_genres, []);
+  assert.deepEqual(minimalCompiled.manifest.tag_ids, []);
+  assert.deepEqual(minimalCompiled.manifest.locales.en.highlights, []);
+
   delete input.metadata.storefront.media;
   assert.equal(packageLocalizationFromSource(root, input).locales.en.introduction_markdown, '# Garden\n');
 });

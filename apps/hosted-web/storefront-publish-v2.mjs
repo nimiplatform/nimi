@@ -245,8 +245,6 @@ async function syncTechnicalDocs(root, detail, store, io) {
     if (info.app_id !== p.app_id || info.version !== version || info.target_id !== baselineTargetId) {
       throw new Error(`App info identity mismatch for ${p.app_id}@${version}`);
     }
-    const iconBytes = Buffer.from(info.icon.data_base64, 'base64');
-    const iconAsset = `${digest(iconBytes)}.png`;
     const immutableDoc = {
       schema_version: 1,
       app_id: p.app_id,
@@ -268,7 +266,6 @@ async function syncTechnicalDocs(root, detail, store, io) {
       storage_policy: info.storage_policy,
       safety_profile: info.safety_profile ?? null,
       admission_trust_tier: trustTier,
-      icon_asset: iconAsset,
       ...(info.storefront ? { storefront: info.storefront } : {}),
       ...(info.localization ? { localization: info.localization } : {}),
     };

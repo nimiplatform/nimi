@@ -128,8 +128,8 @@ test('createApp defaults to managed-web with a lean <10-file @nimiplatform/app-s
     const indexHtml = readFileSync(path.join(targetDir, 'index.html'), 'utf8');
     assert.match(indexHtml, /<title>Acme Demo &lt;App&gt;<\/title>/u);
     assert.match(indexHtml, /<nimi-shell><\/nimi-shell>/u);
-    assert.match(indexHtml, /<nimi-status-pill><\/nimi-status-pill>/u);
-    assert.match(indexHtml, /<nimi-model-pill slot-id="main"><\/nimi-model-pill>/u);
+    assert.doesNotMatch(indexHtml, /<nimi-status-pill/u);
+    assert.doesNotMatch(indexHtml, /<nimi-model-pill/u);
 
     const mainTs = readFileSync(path.join(targetDir, 'src/main.ts'), 'utf8');
     assert.match(mainTs, /from '@nimiplatform\/app-shell'/u);

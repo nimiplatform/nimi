@@ -1056,7 +1056,7 @@ function AppsHome({
     ? downloads.jobs.filter((job) => isAppDownloadJob(job) && !packageJobIsTerminal(job)).length
     : 0;
   return (
-    <DesktopStageContent contentClassName="desktop-module-stack">
+    <DesktopStageContent width="wide" contentClassName="desktop-module-stack">
       <header className="desktop-module-header">
         <h1 data-testid="apps-library-title" className="desktop-module-title">
           {t('Apps.library.pageTitle')}

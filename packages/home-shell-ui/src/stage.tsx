@@ -6,12 +6,24 @@ import {
   type ScrollAreaFadeEdges,
 } from '@nimiplatform/kit/ui';
 
+export type HomeStageContentWidth = 'reading' | 'default' | 'wide';
+
+const HOME_STAGE_CONTENT_WIDTH_CLASSES: Readonly<Record<HomeStageContentWidth, string>> = {
+  reading: 'max-w-[var(--nimi-home-content-max-w-reading)]',
+  default: 'max-w-[var(--nimi-home-content-max-w)]',
+  wide: 'max-w-[var(--nimi-home-content-max-w-wide)]',
+};
+
 /**
  * Shared centered content column class locked to `--nimi-home-content-max-w`
- * (1040px) with consistent horizontal padding and container query boundary.
+ * (default 1040px) with consistent horizontal padding and container query boundary.
  */
 export const HOME_STAGE_CONTENT_COLUMN_CLASS =
   '@container mx-auto w-full max-w-[var(--nimi-home-content-max-w)] min-w-0 px-6';
+
+export function resolveHomeStageContentColumnClass(width: HomeStageContentWidth = 'default'): string {
+  return cn('@container mx-auto w-full min-w-0 px-6', HOME_STAGE_CONTENT_WIDTH_CLASSES[width]);
+}
 
 export type HomeStageCardProps = {
   children: ReactNode;
@@ -132,6 +144,8 @@ export function HomeStageLayout({
 
 export type HomeStageContentProps = {
   children: ReactNode;
+  /** Semantic canvas max-width: `reading` (640px), `default` (1040px), or `wide` (1400px, for cover walls & catalogs). */
+  width?: HomeStageContentWidth;
   /** Optional header pinned above the scrollable content, locked to the same max-width column. */
   header?: ReactNode;
   /** Optional footer pinned below the scrollable content, locked to the same max-width column. */
@@ -158,6 +172,7 @@ export type HomeStageContentProps = {
  */
 export function HomeStageContent({
   children,
+  width = 'default',
   header,
   footer,
   className,
@@ -173,21 +188,23 @@ export function HomeStageContent({
   'data-testid': attrTestId,
 }: HomeStageContentProps) {
   const testId = attrTestId ?? dataTestId;
+  const columnClass = resolveHomeStageContentColumnClass(width);
   return (
     <div
       data-testid={testId}
+      data-stage-width={width}
       className={cn('home-stage-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', className)}
     >
       {header ? (
         <div className={cn('shrink-0', headerClassName)}>
-          <div className={cn(HOME_STAGE_CONTENT_COLUMN_CLASS, 'pt-5')}>{header}</div>
+          <div className={cn(columnClass, 'pt-5')}>{header}</div>
         </div>
       ) : null}
 
       {disableScroll ? (
         <div
           className={cn(
-            HOME_STAGE_CONTENT_COLUMN_CLASS,
+            columnClass,
             'flex min-h-0 flex-1 flex-col',
             header ? 'pt-4' : 'pt-5',
             footer ? 'pb-0' : 'pb-6',
@@ -207,7 +224,7 @@ export function HomeStageContent({
             viewportClassName,
           )}
           contentClassName={cn(
-            HOME_STAGE_CONTENT_COLUMN_CLASS,
+            columnClass,
             header ? 'pt-4' : 'pt-5',
             'pb-8',
             fillHeight && 'flex flex-1 flex-col',
@@ -220,7 +237,7 @@ export function HomeStageContent({
 
       {footer ? (
         <div className={cn('shrink-0', footerClassName)}>
-          <div className={cn(HOME_STAGE_CONTENT_COLUMN_CLASS, 'pb-4')}>{footer}</div>
+          <div className={cn(columnClass, 'pb-4')}>{footer}</div>
         </div>
       ) : null}
     </div>

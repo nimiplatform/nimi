@@ -14,7 +14,7 @@ Nimi Apps use a **single mainline dependency contract** declared in `@nimiplatfo
 2. **Remove retired legacy `.nimi` files**:
    - Delete `.nimi/app-scaffold/intent.json`, `.nimi/scaffold.lock.json`, `.nimi/config/app-identity.yaml`, `.nimi/config/build-profile.yaml`, `.nimi/admission/submission.yaml`, and `.nimi/contracts/scaffold-boundary.yaml`. `nimi-app check`/`sync`/`init` fail closed if any of these remain.
 3. **Migrate UI & session wiring to `@nimiplatform/app-shell`**:
-   - Mount `<nimi-shell>`, `<nimi-status-pill>`, and `<nimi-model-pill slot-id="<id>">` (never `slot=`).
+   - Mount `<nimi-shell>` (its built-in floating dock and Control Hub expose status and all `ai_slots` without adding a Nimi header row; inline `<nimi-status-pill>` and `<nimi-model-pill slot-id="<id>">` — never `slot=` — are optional).
    - Replace retired Kit/SDK imports (`@nimiplatform/kit/auth/app*`, `@nimiplatform/kit/core/app-session`, `AppModelConfigSurface`, `ModelConfigPanel`, `AIConfigRecordControls`, `NimiAppClient`, `createNimiRuntimePlatformClient`, `createNimiVercelProvider`, `@nimiplatform/sdk/ai-runner`, `nimi-ui-module--lab`) with `waitForNimiShell()` from `@nimiplatform/app-shell`.
    - Use `@nimiplatform/app-shell/runtime` ONLY in `native` Electron renderers (never in `web`/`managed-web`) and `@nimiplatform/app-shell/mobile` ONLY in `mobile` Android Capacitor apps.
    - Switch `vite.config.ts` to `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`.

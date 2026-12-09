@@ -158,9 +158,31 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     assert.equal(preview.locales.zh?.summary, '花园');
     assert.equal(preview.locales.zh?.introduction_markdown, '# 花园');
     assert.equal(preview.missing_introductions, undefined);
-    assert.equal(preview.media.hero_banner.default.width, 1920);
+    assert.equal(preview.media.hero_banner?.default.width, 1920);
     assert.match(preview.media.showcase[0]!.default.url, /^nimi-shell-file:/);
     assert.equal(tracked.granted.size, 3);
+
+    // Slim v2 storefront without hero_banner, highlights, secondary_genres, tag_ids, and with 1 showcase poster succeeds.
+    const slimManifest = structuredClone(manifest) as Record<string, unknown>;
+    const slimSf = (slimManifest.metadata as Record<string, Record<string, unknown>>).storefront!;
+    delete slimSf.secondary_genres;
+    delete slimSf.tag_ids;
+    const slimMedia = slimSf.media as Record<string, unknown>;
+    delete slimMedia.hero_banner;
+    slimMedia.showcase = (slimMedia.showcase as unknown[]).slice(0, 1);
+    const slimLocales = slimSf.locales as Record<string, Record<string, unknown>>;
+    delete slimLocales.en!.highlights;
+    delete slimLocales.zh!.highlights;
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(slimManifest));
+    const slimResult = await read() as {
+      storefront: { preview?: StorefrontPreview; previewError?: string };
+    };
+    assert.equal(slimResult.storefront.previewError, undefined);
+    assert.equal(slimResult.storefront.preview?.media.hero_banner, undefined);
+    assert.equal(slimResult.storefront.preview?.media.showcase.length, 1);
+    assert.deepEqual(slimResult.storefront.preview?.secondary_genres, []);
+    assert.deepEqual(slimResult.storefront.preview?.tag_ids, []);
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
 
     // Duplicating display_name or summary inside metadata.storefront.locales.<lang> is forbidden in v2.
     manifest.metadata.storefront.locales.zh = { ...sfLocale('花园'), display_name: '花园' };

@@ -1,7 +1,9 @@
 @source "./**/*.{ts,tsx}";
 
 .nimi-home-shell {
+  --nimi-home-content-max-w-reading: 640px;
   --nimi-home-content-max-w: 1040px;
+  --nimi-home-content-max-w-wide: 1400px;
   --nimi-home-sidebar-w: 248px;
 }
 

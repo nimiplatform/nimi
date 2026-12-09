@@ -60,13 +60,13 @@ async function seedV2Catalog(db, slugs, rev = 'a'.repeat(64), commit = 'b'.repea
       pc_targets: [],
       pc_target_releases: {},
       capabilities: [],
-      primary_genre: null,
+      primary_genre: 'creation',
       secondary_genres: [],
       tag_ids: [],
-      accent_color: null,
-      surface_tone: null,
-      has_storefront: false,
-      active_revision: null,
+      accent_color: '#1476d4',
+      surface_tone: 'light',
+      has_storefront: true,
+      active_revision: 1,
       updated_at: '2026-11-01T00:00:00Z',
       published_at: '2026-11-01T00:00:00Z',
       blocked: false,
@@ -79,7 +79,7 @@ async function seedV2Catalog(db, slugs, rev = 'a'.repeat(64), commit = 'b'.repea
       .prepare(
         'INSERT OR REPLACE INTO storefront_products_v2(revision,app_id,slug,publisher_id,primary_genre,featured_rank,updated_at,sort_name,search_text,genres_json,tags_json,modes_json,card_json,detail_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
-      .bind(rev, appId, slug, null, null, rank, card.updated_at, slug, slug, '[]', '[]', '["hosted-web"]', JSON.stringify(card), null)
+      .bind(rev, appId, slug, null, 'creation', rank, card.updated_at, slug, slug, '["creation"]', '[]', '["hosted-web"]', JSON.stringify(card), `storefront-docs/${appId}/storefront-1.json`)
       .run();
   }
 }

@@ -67,6 +67,46 @@ test('complete public catalog revision selects posters, derivatives and current 
     published_at: '2026-11-01T00:00:00Z',
     blocked: false,
   };
+  const minimalRoot = path.join(root, 'minimal-app');
+  await mkdir(minimalRoot, { recursive: true });
+  const minimalSource = structuredClone(source);
+  minimalSource.app_id = 'studio.minimal';
+  minimalSource.locales.en.display_name = 'Minimal';
+  minimalSource.locales.zh.display_name = '极简';
+  delete minimalSource.metadata.storefront.secondary_genres;
+  delete minimalSource.metadata.storefront.tag_ids;
+  delete minimalSource.metadata.storefront.media.hero_banner;
+  minimalSource.metadata.storefront.media.showcase = [minimalSource.metadata.storefront.media.showcase[0]];
+  delete minimalSource.metadata.storefront.locales.en.highlights;
+  delete minimalSource.metadata.storefront.locales.zh.highlights;
+  await Promise.all([
+    writeFile(path.join(minimalRoot, 'nimi.app.yaml'), stringify(minimalSource)),
+    writeFile(path.join(minimalRoot, 'NIMI_APP.md'), '# Minimal'),
+    writeFile(path.join(minimalRoot, 'NIMI_APP.zh.md'), '# 极简'),
+    ...[
+      ['icon.png', 512, 512],
+      ['wide.png', 1280, 720],
+    ].map(([name, w, h], i) => writeFile(path.join(minimalRoot, name), artwork(w, h, [70 + i * 15, 92, 140, 255]))),
+  ]);
+  const minimalPack = packStorefront(minimalRoot, { rev: 1 });
+  const [minimalManifestBytes, minimalArchive] = await Promise.all([
+    readFile(minimalPack.manifest.path),
+    readFile(minimalPack.media_archive.path),
+  ]);
+  const minimalManifest = JSON.parse(minimalManifestBytes);
+  const minimalSnapshot = storefrontSummarySnapshot(minimalManifest);
+
+  const minimalItem = {
+    ...item,
+    app_id: 'studio.minimal',
+    slug: 'minimal',
+    display_name: 'Minimal',
+    names: { en: 'Minimal', zh: '极简' },
+    secondary_genres: [],
+    tag_ids: [],
+    has_storefront: true,
+    active_revision: 1,
+  };
   const second = {
     ...item,
     app_id: 'studio.notes',
@@ -115,7 +155,7 @@ test('complete public catalog revision selects posters, derivatives and current 
     hero_spotlight: [spot],
     shelves: [shelf],
   });
-  await write('catalog.json', { schema_version: 2, revision, products: [item, second] });
+  await write('catalog.json', { schema_version: 2, revision, products: [item, minimalItem, second] });
   const meta = (name, bytes) => ({
     asset_url: repo + '/releases/download/storefront-v1/' + name,
     size: bytes.length,
@@ -129,8 +169,17 @@ test('complete public catalog revision selects posters, derivatives and current 
     manifest_asset: meta('studio.garden-storefront-1.json', manifestBytes),
     media_archive: meta('studio.garden-storefront-1-media.zip', archive),
   };
+  const minimalRecord = {
+    app_id: minimalItem.app_id,
+    revision: 1,
+    release: { tag: 'storefront-v1', immutable: true },
+    summary_snapshot: minimalSnapshot,
+    manifest_asset: meta('studio.minimal-storefront-1.json', minimalManifestBytes),
+    media_archive: meta('studio.minimal-storefront-1-media.zip', minimalArchive),
+  };
   const shared = { schema_version: 2, publisher: null, repository: repo, license: 'MIT', native_info: {} };
   await write('apps/garden.json', { ...shared, product: item, storefront_release: record });
+  await write('apps/minimal.json', { ...shared, product: minimalItem, storefront_release: minimalRecord });
   await write('apps/notes.json', { ...shared, product: second, storefront_release: null });
   const bundle = await build({
     entryPoints: [path.join(here, 'worker.mjs')],
@@ -157,7 +206,7 @@ test('complete public catalog revision selects posters, derivatives and current 
     bucket = await mf.getR2Bucket('ASSETS_BUCKET');
   for (const statement of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u))
     await db.prepare(statement).run();
-  for (const p of [item, second])
+  for (const p of [item, minimalItem, second])
     await db
       .prepare(
         "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,?,'test',?,'MIT','','','[]','[]',1,0,'community',1,'1.0.0',1,?,?)",
@@ -174,10 +223,13 @@ test('complete public catalog revision selects posters, derivatives and current 
   };
   const info = {
     head: async () => commit,
-    download: async (url) => (url.endsWith('.zip') ? archive : manifestBytes),
+    download: async (url) => {
+      if (url.includes('studio.minimal')) return url.endsWith('.zip') ? minimalArchive : minimalManifestBytes;
+      return url.endsWith('.zip') ? archive : manifestBytes;
+    },
   };
   const result = await syncPublicStorefronts(root, commit, store, info);
-  assert.equal(result.products, 2);
+  assert.equal(result.products, 3);
   const get = (q, opts) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q, opts);
   const homeRes = await get('/home');
   assert.equal(homeRes.status, 200);
@@ -191,7 +243,8 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.equal(homeHead304.status, 304);
   const h = await homeRes.json();
   assert.deepEqual(h.hero_spotlight[0].product.web, { url: 'https://garden.nimi.xyz/', version: '1.0.0', client_id: 'web.garden' });
-  assert.equal(h.shelves[0].items.length, 1);
+  // Only products with reviewed storefronts (garden + minimal) appear; unreviewed `notes` is gated out fail closed!
+  assert.equal(h.shelves[0].items.length, 2);
   const firstRes = await get('?limit=1');
   assert.equal(firstRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
   const firstEtag = firstRes.headers.get('etag');
@@ -199,9 +252,11 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.equal((await get('?limit=1', { headers: { 'If-None-Match': firstEtag } })).status, 304);
   const first = await firstRes.json();
   assert.equal(first.products.length, 1);
+  assert.equal(first.products[0].slug, 'garden');
   assert.ok(first.next);
   const next = await (await get('?limit=1&after=' + first.next)).json();
-  assert.equal(next.products[0].slug, 'notes');
+  assert.equal(next.products[0].slug, 'minimal');
+  assert.equal(next.products[0].media.hero_banner, undefined);
   assert.equal(next.next, null);
   const badFilterRes = await get('?genre=research&after=' + first.next);
   assert.equal(badFilterRes.status, 400);

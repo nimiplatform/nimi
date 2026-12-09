@@ -125,13 +125,25 @@ function ManagedAccountFrame({
   children: React.ReactNode;
 }) {
   const manager = useAccountManager();
+  const hostState = manager.connected
+    ? 'connected'
+    : manager.primary === null
+      ? 'unbound'
+      : manager.presence === 'recently_online'
+        ? 'online'
+        : manager.presence === 'offline'
+          ? 'offline'
+          : 'unknown';
   return (
     <AccountFrame
       user={user}
       working={working}
       pendingReceivedCount={pendingReceivedCount}
-      showDownloadPrompt={manager.primary === null}
       hostActive={manager.connected || manager.presence === 'recently_online'}
+      hostStatus={{
+        displayName: manager.primary?.displayName ?? null,
+        state: hostState,
+      }}
       onSignOut={onSignOut}
     >
       {children}
@@ -324,45 +336,48 @@ export function AccountManagementPage() {
     );
   if (verifyingOwner)
     return (
-      <>
-        <div className="web-account-verification-heading">
-          <h1>{t('AccountSecurity.reverifyTitle')}</h1>
-          <p>{t(verifyingDeletion ? 'AccountSecurity.reverifyBody' : 'AccountSecurity.verifyOwnershipBody')}</p>
-          <button
-            type="button"
-            className="ac-button ac-button--secondary"
-            onClick={() => {
-              setVerifyingOwner(null);
-              setUser(null);
-            }}
-          >
-            {c('cancel')}
-          </button>
-        </div>
-        <WebAccountAuthPage
-          initialStage="email"
-          passwordRecoveryLink={<Link to="/account/recovery">{t('Auth.forgotPassword')}</Link>}
-          adapter={adapter}
-          alternatives={resolveWebAuthAlternatives(adapter, t('Auth.comingSoon'))}
-          session={{
-            mode: 'embedded',
-            setAuthSession: (next) => {
-              if (!next) return;
-              setUser(next);
-              setVerifyingOwner(null);
-              setError(
-                String(next.id) === verifyingOwner ? null : t(verifyingDeletion ? 'AccountSecurity.accountChanged' : 'AccountSecurity.ownerChanged'),
-              );
-            },
-          }}
-          branding={{ networkLabel: 'Nimi', logo: '/logo.svg', logoAltText: 'Nimi' }}
-          appearance={{
-            theme: 'custom',
-            footerPlacement: 'inside-content',
-            rootStyle: webHomeAuthPalette,
-          }}
-        />
-      </>
+      <WebAccountAuthPage
+        initialStage="email"
+        passwordRecoveryLink={<Link to="/account/recovery">{t('Auth.forgotPassword')}</Link>}
+        adapter={adapter}
+        alternatives={resolveWebAuthAlternatives(adapter, t('Auth.comingSoon'))}
+        session={{
+          mode: 'embedded',
+          setAuthSession: (next) => {
+            if (!next) return;
+            setUser(next);
+            setVerifyingOwner(null);
+            setError(
+              String(next.id) === verifyingOwner ? null : t(verifyingDeletion ? 'AccountSecurity.accountChanged' : 'AccountSecurity.ownerChanged'),
+            );
+          },
+        }}
+        branding={{ networkLabel: 'Nimi', logo: '/logo.svg', logoAltText: 'Nimi' }}
+        copy={{
+          title: t('AccountSecurity.reverifyTitle'),
+          subtitle: t(verifyingDeletion ? 'AccountSecurity.reverifyBody' : 'AccountSecurity.verifyOwnershipBody'),
+        }}
+        appearance={{
+          theme: 'custom',
+          contentClassName: 'text-balance',
+          footerPlacement: 'inside-content',
+          rootStyle: webHomeAuthPalette,
+        }}
+        footer={(
+          <footer className="web-auth-footer">
+            <button
+              type="button"
+              className="web-auth-footer-link"
+              onClick={() => {
+                setVerifyingOwner(null);
+                setUser(null);
+              }}
+            >
+              {c('cancel')}
+            </button>
+          </footer>
+        )}
+      />
     );
   if (checking)
     return (

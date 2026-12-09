@@ -51,6 +51,7 @@ function UnifiedSpotlight({
 
   const zh = language.toLowerCase().startsWith('zh');
   const product = spot.product;
+  const heroArt = product.media.hero_banner ?? product.media.capsule_wide;
   const name = appName(product, language);
   const defaults = product.default_locale;
 
@@ -62,7 +63,7 @@ function UnifiedSpotlight({
 
   return (
     <section
-      className={'sf-spotlight' + (product.media?.hero_banner ? ' has-art' : '')}
+      className={'sf-spotlight' + (heroArt ? ' has-art' : '')}
       style={artworkStyle(product)}
       aria-label={name}
       data-nimi-density="expressive"
@@ -77,10 +78,10 @@ function UnifiedSpotlight({
         }
       }}
     >
-      {product.media?.hero_banner && (
+      {heroArt && (
         <div className="sf-hero-art">
           <StoreImage
-            slot={product.media.hero_banner}
+            slot={heroArt}
             language={language}
             defaultLocale={defaults}
             sizes="(max-width: 700px) 100vw, 1360px"
@@ -277,6 +278,20 @@ export function AppsUnifiedCoverWall({
     return true;
   }), [directory.products, statusByAppId, readyOnly, genreFilter, carrierFilter, normalizedQuery]);
 
+  const activeGenreIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const product of directory.products) {
+      ids.add(product.primary_genre);
+      for (const sec of product.secondary_genres) ids.add(sec);
+    }
+    return ids;
+  }, [directory.products]);
+
+  const visibleGenres = useMemo(
+    () => (home?.taxonomy.genres ?? []).filter((genre) => genre.id === genreFilter || activeGenreIds.has(genre.id)),
+    [home, genreFilter, activeGenreIds],
+  );
+
   const renderTile = (product: StorefrontCard, portrait = false) => {
     const status = statusByAppId.get(product.app_id);
     return (
@@ -285,7 +300,7 @@ export function AppsUnifiedCoverWall({
         product={product}
         language={language}
         nav={nav}
-        genre={genreLabels.get(product.primary_genre ?? '')}
+        genre={genreLabels.get(product.primary_genre)}
         portrait={portrait}
         statusBadges={status?.cardBadges}
         muted={status?.cardMuted}
@@ -300,7 +315,7 @@ export function AppsUnifiedCoverWall({
       data-nimi-density="regular"
     >
       <div className="sf-filter-bar">
-        {home && home.taxonomy.genres.length > 0 && (
+        {visibleGenres.length > 0 && (
           <div className="sf-genres" role="group" aria-label={t('Apps.unified.genreFilterLabel')}>
             <button
               type="button"
@@ -309,7 +324,7 @@ export function AppsUnifiedCoverWall({
             >
               {t('Apps.unified.allGenres')}
             </button>
-            {home.taxonomy.genres.map((genre) => (
+            {visibleGenres.map((genre) => (
               <button
                 key={genre.id}
                 type="button"

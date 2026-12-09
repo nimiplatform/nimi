@@ -210,19 +210,37 @@ export function AccountRuntimeManagerView({
         data-manager-ready={ready ? 'true' : 'false'}
         aria-labelledby="ac-host-remote-title"
       >
-        <div className="ac-host-connect-head">
-          <span className="ac-host-section-icon" aria-hidden="true">
-            <Radio size={18} />
-          </span>
-          <div className="ac-host-connect-head-copy">
-            <h2 id="ac-host-remote-title">{say('连接我的主电脑', 'Connect to your PC')}</h2>
-            <p>
-              {say(
-                '一键直连你的主电脑，查看在线状态、管理已接入的网页应用，并调整每个应用的 AI 模型。',
-                'Connect straight from this browser to check your PC status, manage web app access, and adjust AI models for each app.',
-              )}
-            </p>
+        <div className="ac-host-connect-head ac-host-connect-head--inline">
+          <div className="ac-host-connect-head-main">
+            <span className="ac-host-section-icon" aria-hidden="true">
+              <Radio size={18} />
+            </span>
+            <div className="ac-host-connect-head-copy">
+              <h2 id="ac-host-remote-title">{say('连接我的主电脑', 'Connect to your PC')}</h2>
+              <p>
+                {say(
+                  '建立直连后可查看服务运行状态、管理网页应用接入权限并调整各应用 AI 模型。',
+                  'Connect directly to inspect live host status, manage Web App access, and adjust per-app AI models.',
+                )}
+              </p>
+            </div>
           </div>
+
+          {ready ? (
+            <button
+              type="button"
+              className="ac-button ac-button--pill"
+              disabled={busy}
+              onClick={onConnect}
+            >
+              <span>{busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to PC')}</span>
+              {busy ? (
+                <LoaderCircle size={15} aria-hidden="true" className="is-spinning" />
+              ) : (
+                <ArrowRight size={15} aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
         </div>
 
         <AccountFeedback error={error} message={!isConnecting ? labels[state] : null} />
@@ -242,84 +260,9 @@ export function AccountRuntimeManagerView({
           </div>
         ) : null}
 
-        <div className="ac-host-capabilities" aria-label={say('直连后可用能力', 'Capabilities once connected')}>
-          <div className="ac-host-capability-tile">
-            <span className="ac-host-capability-icon" aria-hidden="true">
-              <Activity size={16} />
-            </span>
-            <strong>{say('实时服务状态', 'Live host status')}</strong>
-            <p>{say('查看主设备当前运行模式与活跃直连会话数。', 'Inspect current service mode and active direct peers.')}</p>
-          </div>
-
-          <div className="ac-host-capability-tile">
-            <span className="ac-host-capability-icon" aria-hidden="true">
-              <ShieldCheck size={16} />
-            </span>
-            <strong>{say('应用接入控制', 'App access control')}</strong>
-            <p>{say('随时暂停或恢复已授权网页应用与管理来源的访问。', 'Pause or resume access for admitted apps and managers.')}</p>
-          </div>
-
-          <div className="ac-host-capability-tile">
-            <span className="ac-host-capability-icon" aria-hidden="true">
-              <SlidersHorizontal size={16} />
-            </span>
-            <strong>{say('单应用 AI 与停机', 'Per-app AI & power')}</strong>
-            <p>{say('为已接入应用调整模型路由，或在需要时远程停止服务。', 'Adjust per-app AI model routing or stop the host remotely.')}</p>
-          </div>
-        </div>
-
-        <div className="ac-host-prereqs">
-          <span className="ac-host-prereqs-label">{say('连接前提', 'Before connecting')}</span>
-          <ul className="ac-host-prereqs-list">
-            <li>
-              <Laptop size={15} aria-hidden="true" />
-              <span>
-                {say(
-                  '主电脑上的 Nimi Home 需保持运行并开启远程接入，当前网络必须允许直连。',
-                  'Keep Nimi Home running on your PC with remote access enabled on a network that allows direct connections.',
-                )}
-              </span>
-            </li>
-            <li>
-              <KeyRound size={15} aria-hidden="true" />
-              <span>
-                {say(
-                  '首次使用此管理端时，请在 PC 上的 Nimi Home 确认来源；账号、主设备与来源版本未变时，换浏览器或设备不必重新确认。',
-                  'Confirm this management source in PC Nimi Home the first time. Switching browsers or devices needs no re-confirmation if the account, primary host, and source version stay the same.',
-                )}
-              </span>
-            </li>
-          </ul>
-        </div>
-
-        {ready ? (
-          <div className="ac-host-action-bar">
-            <div className="ac-host-action-copy">
-              <Lock size={15} aria-hidden="true" />
-              <span>
-                {say(
-                  '使用当前账号直接连接到你的主电脑，无需离开本页。',
-                  'Uses your signed-in account to connect directly to your PC without leaving this page.',
-                )}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="ac-button ac-button--pill"
-              disabled={busy}
-              onClick={onConnect}
-            >
-              <span>{busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to PC')}</span>
-              {busy ? (
-                <LoaderCircle size={15} aria-hidden="true" className="is-spinning" />
-              ) : (
-                <ArrowRight size={15} aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        ) : (
-          <div className="ac-host-action-bar ac-host-action-bar--unavailable">
-            <div className="ac-host-unavailable-copy" id={unavailableId}>
+        {!ready ? (
+          <div className="ac-host-action-bar ac-host-action-bar--unavailable" role="note" id={unavailableId}>
+            <div className="ac-host-unavailable-copy">
               <span className="ac-host-unavailable-icon" aria-hidden="true">
                 <Lock size={16} />
               </span>
@@ -327,20 +270,26 @@ export function AccountRuntimeManagerView({
                 <strong>{say('当前环境暂不可建立网页直连', 'Direct browser management is unavailable here')}</strong>
                 <p>
                   {say(
-                    '此部署尚未配置 HTTPS 官方管理来源。主设备绑定信息仍可正常查看；如需调整应用接入或 AI 配置，请直接在 PC 端 Nimi Home 操作。',
+                    '此部署尚未配置 HTTPS 官方管理来源。主设备绑定信息仍可查看；如需调整应用接入或 AI 模型，请直接在电脑端 Nimi Home 操作。',
                     'This deployment has no configured HTTPS official manager origin. Primary binding details remain available; manage access and models directly in Nimi Home on your PC.',
                   )}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              className="ac-button ac-button--pill ac-button--unavailable"
-              disabled
-              aria-describedby={unavailableId}
-            >
-              {say('验证并连接', 'Verify and connect')}
-            </button>
+          </div>
+        ) : (
+          <div className="ac-host-prereqs">
+            <ul className="ac-host-prereqs-list">
+              <li>
+                <Laptop size={15} aria-hidden="true" />
+                <span>
+                  {say(
+                    '主电脑上的 Nimi Home 需保持运行并开启远程接入；首次使用需在电脑端确认来源。',
+                    'Keep Nimi Home running on your PC with remote access enabled; confirm this source in PC Nimi Home on first use.',
+                  )}
+                </span>
+              </li>
+            </ul>
           </div>
         )}
       </section>

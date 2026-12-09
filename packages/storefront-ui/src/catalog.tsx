@@ -48,6 +48,7 @@ function Spotlight({
   const p = spot.product;
   const name = appName(p, language);
   const defaults = p.default_locale;
+  const heroArt = p.media.hero_banner ?? p.media.capsule_wide;
 
   const move = (dir: number, focusDot = false) => {
     const nextIdx = (index + dir + count) % count;
@@ -57,7 +58,7 @@ function Spotlight({
 
   return (
     <section
-      className={'sf-spotlight' + (p.media?.hero_banner ? ' has-art' : '')}
+      className={'sf-spotlight' + (heroArt ? ' has-art' : '')}
       style={artworkStyle(p)}
       aria-label={name}
       data-nimi-density="expressive"
@@ -72,10 +73,10 @@ function Spotlight({
         }
       }}
     >
-      {p.media?.hero_banner && (
+      {heroArt && (
         <div className="sf-hero-art">
           <StoreImage
-            slot={p.media.hero_banner}
+            slot={heroArt}
             language={language}
             defaultLocale={defaults}
             sizes="(max-width: 700px) 100vw, 1360px"
@@ -188,6 +189,8 @@ export function StorefrontCatalog({
   title,
   initialHome,
   cardStatusFor,
+  cardActionFor,
+  prioritizeWeb = false,
 }: {
   api: StorefrontDirectory;
   language: string;
@@ -198,6 +201,8 @@ export function StorefrontCatalog({
   title?: string;
   initialHome?: StorefrontHome;
   cardStatusFor?: (product: StorefrontCard) => { badges?: readonly CardStatusBadge[]; muted?: boolean } | undefined;
+  cardActionFor?: (product: StorefrontCard) => ReactNode;
+  prioritizeWeb?: boolean;
 }) {
   const zh = isChinese(language);
   const [home, setHome] = useState<StorefrontHome | null>(initialHome ?? null);
@@ -208,6 +213,7 @@ export function StorefrontCatalog({
   const [refresh, setRefresh] = useState(0);
   const [advanced, setAdvanced] = useState(false);
   const [more, setMore] = useState(false);
+  const knownPopulatedGenres = useRef<Set<string> | null>(null);
   const pageRequest = useRef<AbortController | null>(null);
   const filterKey = JSON.stringify(filters);
 
@@ -273,6 +279,20 @@ export function StorefrontCatalog({
   const hasAdvancedFilter = Boolean(filters.os || filters.origin || filters.tag || filters.sort);
   const labels = new Map(home?.taxonomy.genres.map((g) => [g.id, storefrontText(g.label, language, 'en')]));
 
+  if (!filtered && page && !page.next) {
+    const populated = new Set<string>();
+    for (const p of page.products) {
+      populated.add(p.primary_genre);
+      for (const sec of p.secondary_genres) populated.add(sec);
+    }
+    knownPopulatedGenres.current = populated;
+  }
+  const visibleGenres = (home?.taxonomy.genres ?? []).filter((g) => {
+    if (filters.genre === g.id) return true;
+    const populated = knownPopulatedGenres.current;
+    return !populated || populated.has(g.id);
+  });
+
   const tile = (p: StorefrontCard, portrait = false) => {
     const status = cardStatusFor?.(p);
     return (
@@ -281,9 +301,10 @@ export function StorefrontCatalog({
         product={p}
         language={language}
         nav={nav}
-        genre={labels.get(p.primary_genre ?? '')}
+        genre={labels.get(p.primary_genre)}
         portrait={portrait}
         statusBadges={status?.badges}
+        action={cardActionFor?.(p)}
         muted={status?.muted}
       />
     );
@@ -345,7 +366,7 @@ export function StorefrontCatalog({
           <button type="button" aria-pressed={!filters.genre} onClick={() => change({ genre: undefined })}>
             {zh ? '全部' : 'All'}
           </button>
-          {(home?.taxonomy.genres ?? []).map((g) => (
+          {visibleGenres.map((g) => (
             <button
               key={g.id}
               type="button"
@@ -464,7 +485,33 @@ export function StorefrontCatalog({
             )}
           </div>
         </div>
-        {page && page.products.length > 0 && <div className="sf-grid">{page.products.map((p) => tile(p))}</div>}
+        {page && page.products.length > 0 && (() => {
+          if (prioritizeWeb && !filtered) {
+            const webApps = page.products.filter((p) => Boolean(p.web?.url));
+            const desktopOnlyApps = page.products.filter((p) => !p.web?.url);
+            if (webApps.length > 0 && desktopOnlyApps.length > 0) {
+              return (
+                <div className="sf-grouped-catalog">
+                  <div className="sf-subsection">
+                    <h3 className="sf-subsection-head">
+                      {zh ? '网页即刻使用' : 'Instant Web apps'}
+                      <span>{webApps.length}</span>
+                    </h3>
+                    <div className="sf-grid">{webApps.map((p) => tile(p))}</div>
+                  </div>
+                  <div className="sf-subsection">
+                    <h3 className="sf-subsection-head">
+                      {zh ? '桌面版与预装应用' : 'Desktop & bundled apps'}
+                      <span>{desktopOnlyApps.length}</span>
+                    </h3>
+                    <div className="sf-grid">{desktopOnlyApps.map((p) => tile(p))}</div>
+                  </div>
+                </div>
+              );
+            }
+          }
+          return <div className="sf-grid">{page.products.map((p) => tile(p))}</div>;
+        })()}
         {loading && !page && (
           <p className="sf-status" role="status">
             {zh ? '正在读取应用目录…' : 'Loading the app catalog…'}

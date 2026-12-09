@@ -71,7 +71,7 @@ export function DevelopmentStorefrontPage({
       <header className="sf-detail-hero has-art" data-nimi-density="expressive">
         <div className="sf-hero-art">
           <StoreImage
-            slot={preview.media.hero_banner}
+            slot={preview.media.hero_banner ?? preview.media.capsule_wide}
             language={language}
             defaultLocale={preview.default_locale}
             sizes="960px"

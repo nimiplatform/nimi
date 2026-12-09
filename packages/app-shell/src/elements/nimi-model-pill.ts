@@ -113,8 +113,9 @@ export class NimiModelPillCustomElement extends HTMLElement implements NimiModel
     trigger.setAttribute('data-slot-id', this.slotId);
     trigger.setAttribute('data-source', state?.source ?? 'unset');
 
-    const modelText = state?.modelName || copy.noModelSelected;
-    trigger.setAttribute('aria-label', `${state?.label || this.slotId}: ${modelText}`);
+    const slotLabel = state?.label || this.slotId;
+    const modelText = state?.modelName || `${slotLabel} · ${copy.noModelSelected}`;
+    trigger.setAttribute('aria-label', `${slotLabel}: ${state?.modelName || copy.noModelSelected}`);
 
     trigger.appendChild(createEl(doc, 'span', undefined, modelText));
 

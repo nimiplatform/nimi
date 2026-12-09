@@ -51,7 +51,6 @@ function makeZhiyuProduct(overrides: Partial<StorefrontDetail> = {}): Storefront
     tag_ids: [],
     accent_color: null,
     surface_tone: null,
-    has_storefront: true,
     active_revision: null,
     updated_at: null,
     blocked: false,

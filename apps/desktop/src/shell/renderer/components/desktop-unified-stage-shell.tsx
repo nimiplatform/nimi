@@ -7,6 +7,7 @@ import {
   type HomeRecessedWellProps,
   type HomeStageCardProps,
   type HomeStageContentProps,
+  type HomeStageContentWidth,
   type HomeStageLayoutProps,
 } from '@nimiplatform/home-shell-ui';
 import { cn } from '@nimiplatform/kit/ui';
@@ -26,6 +27,11 @@ const DESKTOP_STAGE_FLUSH_CLASS =
   'desktop-unified-stage-card rounded-none border-0 border-t border-l-0 border-r-0 border-b-0 border-[var(--nimi-border-subtle)]';
 const DESKTOP_STAGE_FILL_VIEWPORT_CLASS = '[&>div]:!flex [&>div]:min-h-full [&>div]:flex-col';
 const DESKTOP_STAGE_BLOCK_VIEWPORT_CLASS = '[&>div]:!block';
+const DESKTOP_STAGE_WIDTH_CLASSES: Readonly<Record<HomeStageContentWidth, string>> = {
+  reading: 'max-w-[var(--nimi-home-content-max-w-reading)]',
+  default: 'max-w-[var(--nimi-home-content-max-w)]',
+  wide: 'max-w-[var(--nimi-home-content-max-w-wide)]',
+};
 
 export type DesktopUnifiedStageCardProps = HomeStageCardProps;
 
@@ -83,15 +89,19 @@ export type DesktopStageContentProps = HomeStageContentProps;
  * `--nimi-home-content-max-w` (1040px) with consistent horizontal padding.
  */
 export function DesktopStageContent({
+  width = 'default',
   className,
+  contentClassName,
   viewportClassName,
   fillHeight = false,
   ...rest
 }: DesktopStageContentProps) {
   return (
     <HomeStageContent
+      width={width}
       fillHeight={fillHeight}
       className={cn('desktop-stage-content', className)}
+      contentClassName={cn(DESKTOP_STAGE_WIDTH_CLASSES[width], contentClassName)}
       viewportClassName={cn(
         fillHeight ? DESKTOP_STAGE_FILL_VIEWPORT_CLASS : DESKTOP_STAGE_BLOCK_VIEWPORT_CLASS,
         viewportClassName,

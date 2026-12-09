@@ -90,15 +90,19 @@ export const SHELL_BASE_CSS = /* css */ `
   width: 44px;
   height: 44px;
   border-radius: var(--_radius, 12px);
-  background: var(--_accent-bg);
-  color: var(--_accent-text);
+  background: var(--_surface-panel);
+  border: 1px solid var(--_border);
+  color: var(--_text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 1.125rem;
-  letter-spacing: -0.02em;
   flex-shrink: 0;
+}
+
+.brand-mark-svg {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 .title-block {
@@ -373,18 +377,144 @@ export const SHELL_BASE_CSS = /* css */ `
   flex-shrink: 0;
 }
 
+@keyframes nimi-dock-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px var(--_status-warning-bg), var(--_shadow-floating);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--_status-warning-bg), var(--_shadow-floating);
+  }
+}
+
 .floating-dock {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  top: var(--_dock-top, auto);
+  left: var(--_dock-left, auto);
+  right: var(--_dock-right, 12px);
+  bottom: var(--_dock-bottom, 16px);
   z-index: var(--_z-index, 2147483000);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+  pointer-events: none;
+}
+
+.floating-dock[data-side="left"] {
+  align-items: flex-start;
+}
+
+.floating-dock[data-side="right"] {
+  align-items: flex-end;
+}
+
+.floating-dock[data-snapping="true"] {
+  transition: left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.floating-dock[data-dragging="true"] {
+  transition: none;
+  user-select: none;
+}
+
+.dock-icon-btn {
+  pointer-events: auto;
+  position: relative;
+  appearance: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 13px;
+  border: 2px solid var(--_border-strong);
+  background: var(--_surface-card);
+  color: var(--_text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: var(--_shadow-floating);
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.dock-icon-btn:hover {
+  transform: scale(1.05);
+  opacity: 1;
+}
+
+.dock-icon-btn:focus-visible {
+  outline: 2px solid var(--_accent-bg);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
+.dock-icon-btn[data-status="connected"] {
+  border-color: var(--_status-success);
+  box-shadow: 0 0 0 3px var(--_status-success-bg), var(--_shadow-floating);
+}
+
+.dock-icon-btn[data-status="connecting"],
+.dock-icon-btn[data-status="recovering"] {
+  border-color: var(--_status-warning);
+  box-shadow: 0 0 0 3px var(--_status-warning-bg), var(--_shadow-floating);
+  animation: nimi-dock-pulse 1.6s ease-in-out infinite;
+}
+
+.dock-icon-btn[data-status="disconnected"],
+.dock-icon-btn[data-status="unavailable"] {
+  border-color: var(--_status-danger);
+  box-shadow: 0 0 0 3px var(--_status-danger-bg), var(--_shadow-floating);
+}
+
+.dock-icon-btn[data-idle-tuck="true"] {
+  opacity: 0.9;
+}
+
+.floating-dock[data-dragging="true"] .dock-icon-btn {
+  cursor: grabbing;
+  transform: scale(1.06);
+  opacity: 1;
+}
+
+.dock-nimi-svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+  pointer-events: none;
+}
+
+.dock-corner-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--_surface-card);
+  pointer-events: none;
+}
+
+.dock-corner-badge[data-tone="warning"] {
+  background: var(--_status-warning);
+  color: #ffffff;
+}
+
+.dock-corner-badge[data-tone="danger"] {
+  background: var(--_status-danger);
+  color: #ffffff;
 }
 
 .dock-pill {
+  pointer-events: auto;
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -417,6 +547,13 @@ export const SHELL_BASE_CSS = /* css */ `
   background: var(--_accent-bg-hover);
 }
 
+.dock-pill-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+}
+
 .status-dot {
   width: 8px;
   height: 8px;
@@ -437,6 +574,227 @@ export const SHELL_BASE_CSS = /* css */ `
 .status-dot[data-status="disconnected"],
 .status-dot[data-status="unavailable"] {
   background: var(--_status-danger);
+}
+
+.dock-hub {
+  pointer-events: auto;
+  position: absolute;
+  width: 332px;
+  max-width: calc(100vw - 24px);
+  max-height: min(560px, calc(100vh - 96px));
+  border-radius: 16px;
+  border: 1px solid var(--_border-subtle);
+  background: var(--_surface-overlay);
+  box-shadow: var(--_shadow-modal);
+  color: var(--_text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  backdrop-filter: blur(16px);
+}
+
+.dock-hub[data-side="right"] {
+  right: 0;
+}
+
+.dock-hub[data-side="left"] {
+  left: 0;
+}
+
+.dock-hub[data-open-dir="up"] {
+  bottom: calc(100% + 10px);
+}
+
+.dock-hub[data-open-dir="down"] {
+  top: calc(100% + 10px);
+}
+
+.hub-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--_border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hub-identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.hub-brand-svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.hub-user-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--_text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hub-pc-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--_border-subtle);
+  background: var(--_surface-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hub-pc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-pc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hub-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hub-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hub-slot-row {
+  width: 100%;
+  appearance: none;
+  text-align: left;
+  border: 1px solid var(--_border-subtle);
+  background: var(--_surface-card);
+  color: var(--_text-primary);
+  border-radius: 12px;
+  padding: 9px 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: inherit;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.hub-slot-row:hover {
+  border-color: var(--_accent-bg);
+  background: var(--_surface-panel);
+}
+
+.hub-slot-row:focus-visible {
+  outline: 2px solid var(--_accent-bg);
+  outline-offset: 2px;
+}
+
+.hub-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-slot-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--_text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-slot-model {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--_text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-slot-model[data-unset="true"] {
+  color: var(--_status-warning-text);
+}
+
+.hub-slot-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hub-chevron {
+  color: var(--_text-muted);
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.hub-sub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-sub-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--_text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-footer {
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--_border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-xs {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  border-radius: 8px;
 }
 
 .popover-panel {
@@ -985,10 +1343,29 @@ export function buildThemeVarsCss(palette: NimiShellThemePalette): string {
 }`;
 }
 
+export interface DockLayoutVars {
+  readonly topPx: number | null;
+  readonly leftPx: number | null;
+  readonly rightPx: number | null;
+  readonly bottomPx: number | null;
+}
+
+export function buildDockLayoutCss(layout: DockLayoutVars): string {
+  const fmt = (value: number | null) => (value === null ? 'auto' : `${Math.round(value)}px`);
+  return `:host {
+  --_dock-top: ${fmt(layout.topPx)};
+  --_dock-left: ${fmt(layout.leftPx)};
+  --_dock-right: ${fmt(layout.rightPx)};
+  --_dock-bottom: ${fmt(layout.bottomPx)};
+}`;
+}
+
 export interface AdoptedSheetPair {
   readonly baseSheet: CSSStyleSheet;
   readonly themeSheet: CSSStyleSheet;
+  readonly layoutSheet: CSSStyleSheet;
   updateTheme(palette: NimiShellThemePalette): void;
+  updateDockLayout(layout: DockLayoutVars): void;
 }
 
 const sharedBaseSheets = new Map<string, CSSStyleSheet>();
@@ -1017,27 +1394,38 @@ export function attachConstructableSheets(
   shadowRoot: ShadowRoot,
   kind: 'shell' | 'pill',
   initialPalette: NimiShellThemePalette,
+  initialLayout?: DockLayoutVars,
 ): AdoptedSheetPair {
   const baseSheet = getSharedBaseSheet(kind, kind === 'shell' ? SHELL_BASE_CSS : PILL_BASE_CSS);
   const themeSheet = createConstructableSheet(buildThemeVarsCss(initialPalette));
+  const layoutSheet = createConstructableSheet(
+    buildDockLayoutCss(initialLayout ?? { topPx: null, leftPx: null, rightPx: 12, bottomPx: 16 }),
+  );
+  const sheets = kind === 'shell' ? [baseSheet, themeSheet, layoutSheet] : [baseSheet, themeSheet];
   if ('adoptedStyleSheets' in shadowRoot) {
-    shadowRoot.adoptedStyleSheets = [baseSheet, themeSheet];
+    shadowRoot.adoptedStyleSheets = sheets;
   } else {
     Object.defineProperty(shadowRoot, 'adoptedStyleSheets', {
       configurable: true,
       writable: true,
-      value: [baseSheet, themeSheet],
+      value: sheets,
     });
   }
   return {
     baseSheet,
     themeSheet,
+    layoutSheet,
     updateTheme(palette: NimiShellThemePalette) {
       if (typeof themeSheet.replaceSync === 'function') {
         themeSheet.replaceSync(buildThemeVarsCss(palette));
       }
       if ('adoptedStyleSheets' in shadowRoot) {
-        shadowRoot.adoptedStyleSheets = [baseSheet, themeSheet];
+        shadowRoot.adoptedStyleSheets = sheets;
+      }
+    },
+    updateDockLayout(layout: DockLayoutVars) {
+      if (typeof layoutSheet.replaceSync === 'function') {
+        layoutSheet.replaceSync(buildDockLayoutCss(layout));
       }
     },
   };

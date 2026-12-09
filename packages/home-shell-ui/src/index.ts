@@ -4,9 +4,11 @@ export {
   HomeStageCard,
   HomeStageContent,
   HomeStageLayout,
+  resolveHomeStageContentColumnClass,
   type HomeRecessedWellProps,
   type HomeStageCardProps,
   type HomeStageContentProps,
+  type HomeStageContentWidth,
   type HomeStageLayoutProps,
 } from './stage.js';
 export {

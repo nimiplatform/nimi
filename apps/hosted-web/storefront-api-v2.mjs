@@ -153,7 +153,7 @@ async function list(url, rev, db, method, ifNoneMatch) {
   const f = requestFilter(url);
   if (!f) return json({ error: 'invalid_filter' }, 400, method);
   const [column, direction] = orderColumns[f.sort];
-  const conditions = ['c.revision=?', 'p.visible=1', 'p.blocked=0'],
+  const conditions = ['c.revision=?', 'p.visible=1', 'p.blocked=0', 'c.detail_key IS NOT NULL'],
     args = [rev];
   if (f.q) {
     conditions.push('instr(c.search_text,?)>0');
@@ -356,7 +356,7 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
       : null;
   let technical = null;
   if (nativeInfo) {
-    const { storefront: _oldMarketing, icon_asset: _oldIcon, ...facts } = nativeInfo;
+    const { storefront: _oldMarketing, ...facts } = nativeInfo;
     technical = { ...facts, pc_target_releases: p.pc_target_releases };
   }
   const status =

@@ -99,6 +99,9 @@ export function StorefrontDetailView({
   const readme = (md: string) =>
     renderIntroduction ? renderIntroduction(md) : <p className="sf-plain-text">{md}</p>;
 
+  const heroArt = p.media?.hero_banner ?? p.media?.capsule_wide;
+  const highlights = text?.highlights ?? [];
+
   return (
     <article
       className={'sf sf-detail sf-detail-' + variant}
@@ -110,13 +113,13 @@ export function StorefrontDetailView({
         {zh ? '返回应用' : 'Back to apps'}
       </button>
       <header
-        className={'sf-detail-hero' + (p.media?.hero_banner ? ' has-art' : '')}
+        className={'sf-detail-hero' + (heroArt ? ' has-art' : '')}
         data-nimi-density="expressive"
       >
-        {p.media?.hero_banner && (
+        {heroArt && (
           <div className="sf-hero-art">
             <StoreImage
-              slot={p.media.hero_banner}
+              slot={heroArt}
               language={language}
               defaultLocale={defaultLocale}
               sizes="(max-width: 680px) 100vw, 1360px"
@@ -207,13 +210,13 @@ export function StorefrontDetailView({
                   posters={s.media.showcase}
                   language={language}
                   defaultLocale={defaultLocale}
-                  highlights={text?.highlights}
+                  highlights={highlights}
                 />
               </>
             ))}
-          {!!text?.highlights.some((h) => !h.showcase_id) && (
+          {!!highlights.some((h) => !h.showcase_id) && (
             <div className="sf-highlights">
-              {text.highlights
+              {highlights
                 .filter((h) => !h.showcase_id)
                 .map((h) => (
                   <section key={h.id}>

@@ -1,31 +1,27 @@
 .ac-root,
 .ac-entry {
-  --ac-ink: #0f172a;
-  --ac-body: #475569;
-  --ac-muted: #64748b;
-  --ac-accent: #1476d4;
-  --ac-accent-hover: #1166b8;
-  --ac-accent-soft: #eaf3fd;
-  --ac-accent-ink: #0c5aa6;
-  --ac-mint: #0d9488;
-  --ac-mint-deep: #0f766e;
-  --ac-line: rgba(15, 23, 42, 0.09);
-  --ac-line-strong: rgba(15, 23, 42, 0.14);
-  --ac-surface-tonal: #eef2f7;
-  --ac-soft: #eaf3fd;
-  --ac-danger: #dc2626;
+  --ac-ink: var(--nimi-text-primary, #0f172a);
+  --ac-body: var(--nimi-text-secondary, #475569);
+  --ac-muted: var(--nimi-text-muted, #64748b);
+  --ac-accent: var(--nimi-action-primary-bg, #1476d4);
+  --ac-accent-hover: var(--nimi-action-primary-bg-hover, #1166b8);
+  --ac-accent-soft: color-mix(in srgb, var(--nimi-action-primary-bg, #1476d4) 11%, var(--nimi-surface-card, #ffffff));
+  --ac-accent-ink: var(--nimi-action-primary-bg, #0c5aa6);
+  --ac-mint: var(--nimi-status-success, #16a34a);
+  --ac-mint-deep: var(--nimi-status-success-text, #166534);
+  --ac-line: var(--nimi-border-subtle, rgba(15, 23, 42, 0.09));
+  --ac-line-strong: var(--nimi-border-strong, rgba(15, 23, 42, 0.14));
+  --ac-surface-tonal: var(--nimi-surface-panel, #f6f9fc);
+  --ac-soft: color-mix(in srgb, var(--nimi-action-primary-bg, #1476d4) 11%, var(--nimi-surface-card, #ffffff));
+  --ac-danger: var(--nimi-status-danger, #dc2626);
   min-height: 100svh;
-  background:
-    radial-gradient(ellipse 70% 420px at 14% 0%, rgba(20, 118, 212, 0.055) 0%, rgba(20, 118, 212, 0) 68%),
-    radial-gradient(ellipse 55% 380px at 88% 0%, rgba(13, 148, 136, 0.045) 0%, rgba(13, 148, 136, 0) 66%),
-    #f6f8fb;
+  background: var(--nimi-surface-canvas, #f1f6fb);
   color: var(--ac-ink);
-  font-family: var(--font-body, 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif);
+  font-family: var(--nimi-font-body, 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif);
   font-size: 0.9375rem;
   font-optical-sizing: auto;
   line-height: 1.6;
   text-align: left;
-  color-scheme: light;
   accent-color: var(--ac-accent);
   caret-color: var(--ac-accent);
   -webkit-font-smoothing: antialiased;
@@ -5420,4 +5416,298 @@
   background: rgba(217, 119, 6, 0.16);
   border-color: rgba(251, 191, 36, 0.34);
   color: #fde68a;
+}
+
+/* ========================================================================= */
+/* Unified Nimi Home Web Chrome & Compact Overview (Kit-Aligned)             */
+/* ========================================================================= */
+.ac-topbar-pc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.1));
+  background: var(--nimi-surface-card, #ffffff);
+  color: var(--nimi-text-primary, #0f172a);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ac-topbar-pc-pill:hover {
+  border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
+  background: var(--nimi-surface-panel, #f6f9fc);
+}
+
+.ac-topbar-pc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--nimi-text-muted, #64748b);
+}
+
+.ac-topbar-pc-pill[data-pc-state="connected"] .ac-topbar-pc-dot,
+.ac-topbar-pc-pill[data-pc-state="online"] .ac-topbar-pc-dot {
+  background: var(--nimi-status-success, #16a34a);
+}
+
+.ac-topbar-pc-pill[data-pc-state="offline"] .ac-topbar-pc-dot {
+  background: var(--nimi-status-warning, #d97706);
+}
+
+.ac-topbar-pc-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-home-greeting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 4px;
+}
+
+.ac-home-greeting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ac-home-host-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--nimi-radius-md, 12px);
+  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.1));
+  background: var(--nimi-surface-panel, #f6f9fc);
+  color: var(--nimi-text-primary, #0f172a);
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ac-home-host-chip:hover {
+  border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
+}
+
+.ac-home-host-chip-name {
+  font-weight: 600;
+}
+
+.ac-home-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ac-home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ac-home-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ac-quick-apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.ac-quick-app-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--nimi-radius-md, 12px);
+  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.1));
+  background: var(--nimi-surface-panel, #f6f9fc);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ac-quick-app-card:hover {
+  border-color: color-mix(in srgb, var(--nimi-action-primary-bg, #1476d4) 42%, var(--nimi-border-subtle, rgba(15, 23, 42, 0.1)));
+  background: var(--nimi-surface-card, #ffffff);
+}
+
+.ac-quick-app-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  color: inherit;
+}
+
+.ac-quick-app-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-quick-app-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ac-quick-app-title-row strong,
+.ac-quick-app-copy > strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nimi-text-primary, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-quick-app-summary {
+  font-size: 12.5px;
+  color: var(--nimi-text-secondary, #475569);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-quick-app-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--nimi-radius-sm, 8px);
+  border: 1px solid color-mix(in srgb, var(--nimi-action-primary-bg, #1476d4) 30%, transparent);
+  background: color-mix(in srgb, var(--nimi-action-primary-bg, #1476d4) 10%, var(--nimi-surface-card, #ffffff));
+  color: var(--nimi-action-primary-bg, #1476d4);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ac-quick-app-btn:hover {
+  background: var(--nimi-action-primary-bg, #1476d4);
+  border-color: var(--nimi-action-primary-bg, #1476d4);
+  color: var(--nimi-action-primary-text, #ffffff);
+}
+
+.ac-quick-app-btn--muted {
+  border-color: var(--nimi-border-subtle, rgba(15, 23, 42, 0.12));
+  background: var(--nimi-surface-card, #ffffff);
+  color: var(--nimi-text-secondary, #475569);
+}
+
+.ac-quick-app-btn--muted:hover {
+  background: var(--nimi-surface-panel, #f6f9fc);
+  border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
+  color: var(--nimi-text-primary, #0f172a);
+}
+
+.ac-portal-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.ac-portal-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--nimi-radius-md, 12px);
+  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.1));
+  background: var(--nimi-surface-panel, #f6f9fc);
+  color: var(--nimi-text-secondary, #475569);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ac-portal-shortcut:hover {
+  border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
+  background: var(--nimi-surface-card, #ffffff);
+  color: var(--nimi-text-primary, #0f172a);
+}
+
+.ac-portal-shortcut-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: var(--nimi-surface-card, #ffffff);
+  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.08));
+  color: var(--nimi-action-primary-bg, #1476d4);
+}
+
+.ac-portal-shortcut-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.ac-portal-shortcut-copy strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--nimi-text-primary, #0f172a);
+}
+
+.ac-portal-shortcut-copy p {
+  font-size: 12px;
+  color: var(--nimi-text-secondary, #475569);
+  margin-top: 2px;
+}
+
+.ac-onboarding-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ac-onboarding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ac-host-connect-head--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ac-host-connect-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .ac-topbar-pc-label {
+    max-width: 112px;
+  }
 }

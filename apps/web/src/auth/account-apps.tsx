@@ -15,12 +15,11 @@ import {
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import { readRuntimeClientSource } from '@nimiplatform/sdk/realm/runtime-client';
-import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
+import type { GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   StorefrontCatalog,
   StorefrontDetailPage,
   StorefrontDetailView,
-  deriveCarrierBadges,
   type StorefrontDirectory,
 } from '@nimiplatform/storefront-ui';
 import {
@@ -38,7 +37,6 @@ import { buildAppLaunchUrl } from './account-center-model.js';
 import { onAccountForeground } from './account-foreground.js';
 import { useAccountManager, type ManagerConnection } from './account-manager-session.js';
 import {
-  appAccessBadgeForCard,
   matchesPublishedSource,
   projectAppAccess,
   type AdmittedSource,
@@ -532,92 +530,21 @@ export function AccountApps() {
     const parsed = storefrontFiltersSchema.safeParse(input);
     return parsed.success ? parsed.data : {};
   });
-  const [observedCards, setObservedCards] = useState<readonly StorefrontCard[]>([]);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [sourceRefreshKey, setSourceRefreshKey] = useState(0);
-  const [now, setNow] = useState(Date.now);
 
-  // Wrap publicStorefrontDirectory so StorefrontCatalog loads live pages and
-  // feeds discovered cards into our Option A source verifier with zero duplicate fetching.
-  const directoryApi = useMemo<StorefrontDirectory>(() => ({
-    async home(signal) {
-      const home = await publicStorefrontDirectory.home(signal);
-      const discovered = [
-        ...home.hero_spotlight.map((spot) => spot.product),
-        ...home.shelves.flatMap((shelf) => shelf.items),
-      ];
-      if (discovered.length > 0) {
-        setObservedCards((prev) => {
-          const map = new Map(prev.map((item) => [item.app_id, item]));
-          for (const item of discovered) map.set(item.app_id, item);
-          return [...map.values()];
-        });
-      }
-      return home;
-    },
-    async list(nextFilters, signal) {
-      const page = await publicStorefrontDirectory.list(nextFilters, signal);
-      if (page.products.length > 0) {
-        setObservedCards((prev) => {
-          const map = new Map(prev.map((item) => [item.app_id, item]));
-          for (const item of page.products) map.set(item.app_id, item);
-          return [...map.values()];
-        });
-      }
-      return page;
-    },
-    detail: (targetSlug, signal) => publicStorefrontDirectory.detail(targetSlug, signal),
-  }), [catalogVersion]);
+  const directoryApi = useMemo<StorefrontDirectory>(
+    () => ({
+      home: (signal) => publicStorefrontDirectory.home(signal),
+      list: (nextFilters, signal) => publicStorefrontDirectory.list(nextFilters, signal),
+      detail: (targetSlug, signal) => publicStorefrontDirectory.detail(targetSlug, signal),
+    }),
+    [catalogVersion],
+  );
 
-  const listActive = !slug;
-  const sources = useVerifiedPublishedSources(observedCards, manager.connection, sourceRefreshKey, listActive);
-  const hasPublishedSources = observedCards.some((card) => Boolean(card.web?.client_id));
   const bumpSources = useCallback(() => {
     setSourceRefreshKey((value) => value + 1);
   }, []);
-
-  const bindingId = manager.primary === null ? null : manager.primary?.bindingId;
-  const earliestExpiry = useMemo(
-    () =>
-      resolveEarliestPendingExpiry({
-        active: listActive,
-        cards: observedCards,
-        bindingId,
-        presence: manager.presence,
-        access: manager.connection ? manager.access : null,
-        sources,
-        nowMs: Math.max(now, Date.now()),
-      }),
-    [listActive, observedCards, bindingId, manager.presence, manager.connection, manager.access, sources, now],
-  );
-
-  const hasPendingAccess = useMemo(() => {
-    if (!listActive) return false;
-    if (Number.isFinite(earliestExpiry)) return true;
-    const currentNow = Math.max(now, Date.now());
-    return Boolean(
-      manager.access?.sources.some((row) => {
-        if (row.state !== RemoteSourceAccessState.PENDING || !row.pendingRequestId) return false;
-        const expiry = row.pendingExpiresAt;
-        const expiresAt = expiry ? Number(expiry.seconds) * 1000 + Math.floor(expiry.nanos / 1e6) : 0;
-        return Number.isSafeInteger(expiresAt) && expiresAt > currentNow;
-      }),
-    );
-  }, [listActive, earliestExpiry, manager.access, now]);
-
-  useAccountAppsRefreshLoop({
-    active: listActive && Boolean(manager.connection) && hasPublishedSources,
-    connection: manager.connection,
-    hasPendingAccess,
-    refreshAccess: () => manager.refreshAccess(),
-    onBumpSources: bumpSources,
-  });
-
-  useEffect(() => {
-    if (!listActive || !Number.isFinite(earliestExpiry)) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, earliestExpiry - Date.now() + 1));
-    return () => clearTimeout(timer);
-  }, [listActive, earliestExpiry]);
 
   const handleRefreshAll = useCallback(() => {
     setCatalogVersion((value) => value + 1);
@@ -629,27 +556,22 @@ export function AccountApps() {
     });
   }, [manager]);
 
-  const cardStatusFor = useCallback(
+  const cardActionFor = useCallback(
     (product: StorefrontCard) => {
-      const baseBadges = deriveCarrierBadges(product, locale);
-      if (!product.web) {
-        return { badges: baseBadges, muted: false };
-      }
-      const projected = projectAppAccess(
-        product,
-        bindingId,
-        manager.presence,
-        manager.connection ? manager.access : null,
-        sources?.get(product.app_id),
-        Math.max(now, Date.now()),
+      if (!product.web?.url) return null;
+      return (
+        <a
+          className="sf-card-launch"
+          href={buildAppLaunchUrl(product.web.url, locale)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span>{zh ? '打开' : 'Open'}</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </a>
       );
-      const accessBadge = appAccessBadgeForCard(projected.status, locale);
-      return {
-        badges: [accessBadge, ...baseBadges.filter((b) => b.id !== 'web')],
-        muted: projected.status === 'paused',
-      };
     },
-    [bindingId, locale, manager.access, manager.connection, manager.presence, now, sources],
+    [locale, zh],
   );
 
   const openProduct = useCallback(
@@ -691,76 +613,8 @@ export function AccountApps() {
     );
   }
 
-  const presenceBadge = manager.connected
-    ? { tone: 'success' as const, label: zh ? '已直连主电脑' : 'Connected to PC' }
-    : manager.primary === null
-      ? { tone: 'neutral' as const, label: zh ? '未绑定主电脑' : 'No primary PC' }
-      : manager.presence === 'recently_online'
-        ? { tone: 'success' as const, label: zh ? '主电脑在线' : 'Primary PC online' }
-        : manager.presence === 'offline'
-          ? { tone: 'warning' as const, label: zh ? '主电脑离线' : 'Primary PC offline' }
-          : { tone: 'neutral' as const, label: zh ? '主电脑状态未知' : 'PC status unknown' };
-
   return (
-    <section className="space-y-5" aria-label={zh ? '应用' : 'Apps'}>
-      <HomeRecessedWell padding="md" className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <Monitor size={19} className="mt-0.5 shrink-0 text-[var(--nimi-action-primary-bg)]" aria-hidden="true" />
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                {manager.primary?.displayName || (zh ? '主电脑与应用接入' : 'Primary PC & App access')}
-              </strong>
-              <StatusBadge tone={presenceBadge.tone}>{presenceBadge.label}</StatusBadge>
-            </div>
-            <NimiText role="caption" className="text-[var(--nimi-text-secondary)]">
-              {manager.connected
-                ? (zh
-                    ? '已连接主电脑，下方显示各网页应用的实时接入状态。点击应用即可启动或配对。'
-                    : 'Connected to your primary PC. Live per-App access states are shown below.')
-                : manager.primary
-                  ? manager.ready
-                    ? (zh
-                        ? '连接主电脑可查看各应用的实时接入与配对状态；首次连接需在电脑端 Nimi Home 确认。'
-                        : 'Connect to your PC to check live per-App access states; confirm first use in Nimi Home on your PC.')
-                    : (zh
-                        ? '当前网站未启用官方管理直连，你仍可浏览应用目录并打开已发布的网页版。'
-                        : 'Official remote management is not configured on this origin; published Web Apps remain openable.')
-                  : (zh
-                      ? '安装并绑定主电脑后，即可在浏览器中直连本地与云端 AI 运行网页应用。'
-                      : 'Install and bind Nimi on your primary PC to run Web Apps with local and cloud AI.')}
-            </NimiText>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {manager.primary && !manager.connected && manager.ready ? (
-            <Button
-              size="sm"
-              tone="primary"
-              disabled={manager.busy}
-              onClick={() => void manager.connect()}
-            >
-              {zh ? '连接我的主电脑' : 'Connect my PC'}
-            </Button>
-          ) : null}
-          {manager.primary === null ? (
-            <Link className="ac-button ac-button--pill ac-button--small" to={withLocaleQuery('/account/runtime', locale)}>
-              {zh ? '绑定主电脑' : 'Bind primary PC'}
-            </Link>
-          ) : null}
-          <Button
-            size="sm"
-            tone="secondary"
-            disabled={manager.busy}
-            leadingIcon={<RefreshCw size={13} aria-hidden="true" />}
-            onClick={handleRefreshAll}
-          >
-            {zh ? '刷新状态' : 'Refresh status'}
-          </Button>
-        </div>
-      </HomeRecessedWell>
-
+    <section className="space-y-4" aria-label={zh ? '应用' : 'Apps'}>
       {manager.error ? <InlineAlert tone="danger">{manager.error}</InlineAlert> : null}
 
       <StorefrontCatalog
@@ -770,7 +624,8 @@ export function AccountApps() {
         title={zh ? '应用' : 'Apps'}
         filters={filters}
         onFilters={setFilters}
-        cardStatusFor={cardStatusFor}
+        prioritizeWeb
+        cardActionFor={cardActionFor}
         nav={{
           onOpen: openProduct,
           hrefFor: (product) => withLocaleQuery(`/account/apps/${encodeURIComponent(product.slug)}`, locale),

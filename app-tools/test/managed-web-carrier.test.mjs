@@ -169,8 +169,8 @@ test('default create produces clean <10-file managed-web @nimiplatform/app-shell
 
     const indexHtml = readFileSync(path.join(target, 'index.html'), 'utf8');
     assert.match(indexHtml, /<nimi-shell><\/nimi-shell>/);
-    assert.match(indexHtml, /<nimi-status-pill><\/nimi-status-pill>/);
-    assert.match(indexHtml, /<nimi-model-pill slot-id="main"><\/nimi-model-pill>/);
+    assert.doesNotMatch(indexHtml, /<nimi-status-pill/);
+    assert.doesNotMatch(indexHtml, /<nimi-model-pill/);
 
     const manifest = parseYaml(readFileSync(path.join(target, 'nimi.app.yaml'), 'utf8'));
     assert.equal(manifest.schema_version, 2);

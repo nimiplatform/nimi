@@ -4,6 +4,7 @@ import {
   HomeStageLayout,
   type HomeShellNavGroup,
   type HomeShellNavItem,
+  type HomeStageContentWidth,
 } from '@nimiplatform/home-shell-ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, type Blocker } from 'react-router-dom';
@@ -21,6 +22,7 @@ import {
   LogOut,
   Monitor,
   Pencil,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   UserRound,
@@ -445,6 +447,11 @@ function IdentityMenu({
               <div className="ac-popover-divider" aria-hidden="true" />
 
               <div className="ac-popover-list ac-popover-list--bottom">
+                <Link to="/account/download" role="menuitem" className="ac-popover-item">
+                  <ArrowDownToLine size={16} aria-hidden="true" />
+                  <span className="ac-popover-item-label">{c('navDownloadDesktop')}</span>
+                  <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
+                </Link>
                 <Link to="/account/recovery" role="menuitem" className="ac-popover-item">
                   <CircleHelp size={16} aria-hidden="true" />
                   <span className="ac-popover-item-label">{c('help')}</span>
@@ -477,21 +484,36 @@ const RAIL_DESTINATIONS: Readonly<Record<string, { to: string; end?: boolean }>>
   runtime: { to: '/account/runtime' },
 };
 
+export type AccountHostTopBarStatus = {
+  readonly displayName: string | null;
+  readonly state: 'connected' | 'online' | 'offline' | 'unbound' | 'unknown';
+};
+
+function resolveStageWidth(layoutMode: AccountLayoutMode): HomeStageContentWidth {
+  if (layoutMode === 'portal' || layoutMode === 'apps' || layoutMode === 'explore') {
+    return 'wide';
+  }
+  if (layoutMode === 'connect') {
+    return 'reading';
+  }
+  return 'default';
+}
+
 export function AccountFrame({
   user,
   onSignOut,
   working,
   pendingReceivedCount = null,
-  showDownloadPrompt = false,
   hostActive = false,
+  hostStatus,
   children,
 }: {
   user: Record<string, unknown>;
   onSignOut: () => void;
   working: boolean;
   pendingReceivedCount?: number | null;
-  showDownloadPrompt?: boolean;
   hostActive?: boolean;
+  hostStatus?: AccountHostTopBarStatus;
   children: ReactNode;
 }) {
   const c = useAccountCopy();
@@ -499,6 +521,7 @@ export function AccountFrame({
   const location = useLocation();
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const layoutMode = resolveLayoutMode(location.pathname);
+  const stageWidth = resolveStageWidth(layoutMode);
   const displayName = String(user.displayName || user.handle || c('profile'));
   const handle = accountHandle(user.handle);
   const email = typeof user.email === 'string' && user.email.trim() ? user.email.trim() : null;
@@ -507,6 +530,7 @@ export function AccountFrame({
   const hasPendingRequests = Boolean(pendingReceivedCount && pendingReceivedCount > 0);
   const normalizedPath = location.pathname.replace(/\/+$/, '') || '/account';
   const isDeleteRoute = normalizedPath === '/account/delete';
+  const settingsActive = layoutMode === 'settings';
 
   const isNavActive = (id: string) => {
     if (id === 'home') return normalizedPath === '/account';
@@ -515,6 +539,33 @@ export function AccountFrame({
     if (id === 'runtime') return normalizedPath === '/account/runtime';
     return false;
   };
+
+  const pcPillMeta = hostStatus
+    ? hostStatus.state === 'connected'
+      ? {
+          tone: 'connected' as const,
+          label: `${hostStatus.displayName || 'My PC'} · ${locale === 'zh' ? '已直连' : 'Connected'}`,
+        }
+      : hostStatus.state === 'online'
+        ? {
+            tone: 'online' as const,
+            label: `${hostStatus.displayName || 'My PC'} · ${locale === 'zh' ? '在线' : 'Online'}`,
+          }
+        : hostStatus.state === 'offline'
+          ? {
+              tone: 'offline' as const,
+              label: `${hostStatus.displayName || 'My PC'} · ${locale === 'zh' ? '离线' : 'Offline'}`,
+            }
+          : hostStatus.state === 'unbound'
+            ? {
+                tone: 'unbound' as const,
+                label: locale === 'zh' ? '未绑定主电脑' : 'No primary PC',
+              }
+            : {
+                tone: 'unknown' as const,
+                label: hostStatus.displayName || (locale === 'zh' ? '我的主电脑' : 'My PC'),
+              }
+    : null;
 
   const railGroups: readonly HomeShellNavGroup[] = [
     {
@@ -553,8 +604,6 @@ export function AccountFrame({
       testId: 'mobile-nav:runtime',
     },
   ];
-
-  const downloadActive = normalizedPath === '/account/download';
 
   const identityMenuSharedProps = {
     user,
@@ -598,6 +647,17 @@ export function AccountFrame({
             </div>
           </div>
         ))}
+        <div className="ac-settings-nav-group">
+          <div className="ac-settings-nav-items">
+            <NavLink
+              to="/account/download"
+              className={({ isActive }) => `ac-settings-nav-item${isActive ? ' is-active' : ''}`}
+            >
+              <ArrowDownToLine size={17} aria-hidden="true" />
+              <span className="ac-settings-nav-text">{c('navDownloadDesktop')}</span>
+            </NavLink>
+          </div>
+        </div>
       </nav>
     </aside>
   ) : undefined;
@@ -637,6 +697,19 @@ export function AccountFrame({
       )}
       topBarTrailing={(
         <div className="ac-topbar-actions">
+          {pcPillMeta ? (
+            <Link
+              to={withLocaleQuery('/account/runtime', locale)}
+              data-testid="home-shell-pc-status"
+              data-pc-state={pcPillMeta.tone}
+              className="ac-topbar-pc-pill"
+              aria-label={`${c('runtimeNav')}: ${pcPillMeta.label}`}
+            >
+              <span className="ac-topbar-pc-dot" aria-hidden="true" />
+              <span className="ac-topbar-pc-label">{pcPillMeta.label}</span>
+            </Link>
+          ) : null}
+
           {hasPendingRequests ? (
             <Link
               to="/account/friends?view=received"
@@ -672,24 +745,18 @@ export function AccountFrame({
       railGroups={railGroups}
       railFooter={(
         <>
-          <Tooltip content={c('navDownloadDesktop')} placement="right">
+          <Tooltip content={c('center')} placement="right">
             <NavLink
-              to="/account/download"
-              aria-label={c('navDownloadDesktop')}
-              data-testid="nav-item:download"
+              to="/account/profile"
+              aria-label={c('center')}
+              data-testid="nav-item:settings"
               className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-[var(--nimi-motion-fast)] active:scale-[var(--nimi-motion-pressed-scale)] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[color:var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 ${
-                downloadActive
+                settingsActive
                   ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,transparent)] text-[var(--nimi-action-primary-bg)]'
                   : 'text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)]'
               }`}
             >
-              <ArrowDownToLine size={18} strokeWidth={1.75} aria-hidden="true" />
-              {showDownloadPrompt && !downloadActive ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--nimi-action-primary-bg)]"
-                />
-              ) : null}
+              <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
             </NavLink>
           </Tooltip>
           <IdentityMenu placement="rail" {...identityMenuSharedProps} />
@@ -732,9 +799,10 @@ export function AccountFrame({
         contentPaneClassName="ac-main"
       >
         <HomeStageContent
+          width={stageWidth}
           contentClassName={
             layoutMode === 'connect'
-              ? 'max-w-[680px] pt-6 pb-12'
+              ? 'pt-6 pb-12'
               : 'pt-5 pb-12 max-md:px-4'
           }
         >

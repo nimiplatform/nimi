@@ -62,7 +62,6 @@ function makeCard(overrides: Record<string, unknown> = {}) {
     tag_ids: ['local-first'],
     accent_color: '#1b6ef3',
     surface_tone: 'dark',
-    has_storefront: true,
     active_revision: 1,
     published_at: '2026-04-01T00:00:00Z',
     updated_at: '2026-04-01T00:00:00Z',
@@ -182,6 +181,18 @@ describe('media.nimi.ai URL & rendition validation', () => {
       web: { url: 'https://other-app.nimi.xyz/', version: '1.0.0' },
     });
     expect(storefrontCardSchema.safeParse(mismatch).success).toBe(false);
+  });
+
+  it('hard-cuts storefrontCardSchema to non-null media/genre/brand while accepting minimal storefront omitting hero_banner', () => {
+    expect(storefrontCardSchema.safeParse(makeCard({ media: null })).success).toBe(false);
+    expect(storefrontCardSchema.safeParse(makeCard({ primary_genre: null })).success).toBe(false);
+    const minimal = makeCard({
+      media: {
+        icon: makeSlot(),
+        capsule_wide: makeSlot(),
+      },
+    });
+    expect(storefrontCardSchema.safeParse(minimal).success).toBe(true);
   });
 });
 

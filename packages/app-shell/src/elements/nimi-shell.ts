@@ -328,6 +328,67 @@ function hasSlotStateChanged(
   );
 }
 
+const DOCK_STORAGE_KEY = 'nimi:shell:dock-pos:v1';
+const DOCK_SIZE_PX = 42;
+const DOCK_EDGE_MARGIN_PX = 12;
+const DOCK_SAFE_TOP_PX = 56;
+const DOCK_SAFE_BOTTOM_PX = 56;
+const DOCK_DRAG_THRESHOLD_PX = 5;
+
+function createNimiBrandSvg(doc: Document, className: string, gradId: string): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = doc.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 32 32');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', className);
+
+  const defs = doc.createElementNS(ns, 'defs');
+  const grad = doc.createElementNS(ns, 'linearGradient');
+  grad.setAttribute('id', gradId);
+  grad.setAttribute('x1', '8%');
+  grad.setAttribute('y1', '24%');
+  grad.setAttribute('x2', '96%');
+  grad.setAttribute('y2', '76%');
+
+  const stop1 = doc.createElementNS(ns, 'stop');
+  stop1.setAttribute('offset', '0%');
+  stop1.setAttribute('stop-color', '#10E598');
+  const stop2 = doc.createElementNS(ns, 'stop');
+  stop2.setAttribute('offset', '48%');
+  stop2.setAttribute('stop-color', '#00C4F8');
+  const stop3 = doc.createElementNS(ns, 'stop');
+  stop3.setAttribute('offset', '100%');
+  stop3.setAttribute('stop-color', '#1476D4');
+
+  grad.appendChild(stop1);
+  grad.appendChild(stop2);
+  grad.appendChild(stop3);
+  defs.appendChild(grad);
+  svg.appendChild(defs);
+
+  const path = doc.createElementNS(ns, 'path');
+  path.setAttribute(
+    'd',
+    'M 6.2 22.4 L 6.2 14.0 C 6.2 8.8 15.8 8.8 15.8 14.0 L 15.8 19.6 C 15.8 24.4 25.4 24.4 25.4 19.6 L 25.4 17.6',
+  );
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', `url(#${gradId})`);
+  path.setAttribute('stroke-width', '5.1');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+
+  const dot = doc.createElementNS(ns, 'circle');
+  dot.setAttribute('cx', '25.4');
+  dot.setAttribute('cy', '9.3');
+  dot.setAttribute('r', '3.35');
+  dot.setAttribute('fill', `url(#${gradId})`);
+  svg.appendChild(dot);
+
+  return svg;
+}
+
 function createEl<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
   tag: K,
@@ -361,6 +422,14 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _manualDisconnect = false;
   private _guestModalOpen = false;
   private _dockPopoverOpen = false;
+  private _hubActiveSlotId: string | null = null;
+  private _dockSide: 'left' | 'right' = 'right';
+  private _dockYRatio = 0.78;
+  private _dockDragging = false;
+  private _dockSnapping = false;
+  private _dockDragX: number | null = null;
+  private _dockDragY: number | null = null;
+  private _dockSnapTimer: ReturnType<typeof setTimeout> | null = null;
   private _externalStatusPillCount = 0;
   private _tunnelTransport: NimiShellTunnelTransport | null = null;
   private _tunnelStatus: NimiShellTunnelStatus | null = null;
@@ -394,6 +463,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _onMediaChange: (() => void) | null = null;
   private _keyDownTarget: EventTarget | null = null;
   private _onKeyDown: ((event: Event) => void) | null = null;
+  private _onWindowResize: (() => void) | null = null;
+  private _onDocumentPointerDown: ((event: Event) => void) | null = null;
   private _drawerReturnFocus: { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } | null = null;
   private _guestModalReturnFocus: { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } | null = null;
 
@@ -460,7 +531,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       htmlLang: this.ownerDocument.documentElement?.getAttribute('lang'),
       navigatorLanguage: this.ownerDocument.defaultView?.navigator?.language,
     });
+    this.loadPersistedDockPosition();
     this.computeAndApplyTheme(true);
+    this.updateDockLayoutSheet();
     this.installObservers();
     registerShellHost(this.ownerDocument, this);
 
@@ -535,7 +608,10 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const next = Math.max(0, count);
     if (this._externalStatusPillCount === next) return;
     this._externalStatusPillCount = next;
-    if (next > 0) this._dockPopoverOpen = false;
+    if (next > 0) {
+      this._dockPopoverOpen = false;
+      this._hubActiveSlotId = null;
+    }
     this.render();
   }
 
@@ -643,6 +719,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._activeDrawerSlotId = targetSlot;
     this._drawerOpen = true;
     this._dockPopoverOpen = false;
+    this._hubActiveSlotId = null;
     this._drawerError = null;
     this._drawerNotice = null;
     this.render();
@@ -738,6 +815,24 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this.closeModelDrawer();
       return;
     }
+    if (this._dockPopoverOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (this._hubActiveSlotId) {
+        this._hubActiveSlotId = null;
+        this._drawerSearch = '';
+        this._drawerError = null;
+        this._drawerNotice = null;
+        this.render();
+      } else {
+        this._dockPopoverOpen = false;
+        this.render();
+        const trigger = this.root.querySelector<HTMLElement>('[data-shell-part="floating-dock"] button');
+        trigger?.focus();
+      }
+      return;
+    }
     if (this.isGuestModalActive()) {
       event.preventDefault();
       event.stopPropagation();
@@ -753,6 +848,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._slotCandidates.clear();
     this._slotPresetVoices.clear();
     this._drawerOpen = false;
+    this._hubActiveSlotId = null;
     this._drawerReturnFocus = null;
     this._activeDrawerSlotId = null;
     this._drawerSearch = '';
@@ -1624,10 +1720,37 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     };
     keyTarget.addEventListener('keydown', this._onKeyDown, true);
     this.root.addEventListener('keydown', this._onKeyDown, true);
+
+    if (win) {
+      this._onWindowResize = () => {
+        this.updateDockLayoutSheet();
+        if (this._dockPopoverOpen) {
+          this.render();
+        }
+      };
+      win.addEventListener('resize', this._onWindowResize);
+    }
+
+    this._onDocumentPointerDown = (event: Event) => {
+      if (!this._dockPopoverOpen) return;
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+      const dock = this.root.querySelector('[data-shell-part="floating-dock"]');
+      if (dock && path.includes(dock)) return;
+      this._dockPopoverOpen = false;
+      this._hubActiveSlotId = null;
+      this._drawerError = null;
+      this._drawerNotice = null;
+      this.render();
+    };
+    doc.addEventListener('pointerdown', this._onDocumentPointerDown, true);
   }
 
   private uninstallObservers(): void {
     this.stopSiblingObserver();
+    if (this._dockSnapTimer !== null) {
+      clearTimeout(this._dockSnapTimer);
+      this._dockSnapTimer = null;
+    }
     this._htmlObserver?.disconnect();
     this._htmlObserver = null;
     if (this._mediaQuery && this._onMediaChange) {
@@ -1643,6 +1766,103 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
     this._keyDownTarget = null;
     this._onKeyDown = null;
+    const win = this.ownerDocument.defaultView;
+    if (win && this._onWindowResize) {
+      win.removeEventListener('resize', this._onWindowResize);
+    }
+    this._onWindowResize = null;
+    if (this._onDocumentPointerDown) {
+      this.ownerDocument.removeEventListener('pointerdown', this._onDocumentPointerDown, true);
+    }
+    this._onDocumentPointerDown = null;
+  }
+
+  private getViewportMetrics(): { readonly width: number; readonly height: number } {
+    const win = this.ownerDocument.defaultView;
+    const width = win && Number.isFinite(win.innerWidth) && win.innerWidth > 0 ? win.innerWidth : 1280;
+    const height = win && Number.isFinite(win.innerHeight) && win.innerHeight > 0 ? win.innerHeight : 800;
+    return { width, height };
+  }
+
+  private computeClampedDockTop(viewportHeight: number): number {
+    const minTop = Math.min(DOCK_SAFE_TOP_PX, Math.max(12, viewportHeight - DOCK_SIZE_PX - 12));
+    const maxTop = Math.max(minTop, viewportHeight - DOCK_SAFE_BOTTOM_PX - DOCK_SIZE_PX);
+    const raw = this._dockYRatio * viewportHeight;
+    return Math.round(Math.max(minTop, Math.min(maxTop, raw)));
+  }
+
+  private loadPersistedDockPosition(): void {
+    const win = this.ownerDocument.defaultView;
+    if (!win) return;
+    try {
+      const raw = win.localStorage?.getItem(DOCK_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { side?: unknown; yRatio?: unknown };
+      if (parsed.side === 'left' || parsed.side === 'right') {
+        this._dockSide = parsed.side;
+      }
+      if (typeof parsed.yRatio === 'number' && Number.isFinite(parsed.yRatio)) {
+        this._dockYRatio = Math.max(0.06, Math.min(0.92, parsed.yRatio));
+      }
+    } catch {
+      // Ignore unavailable or malformed localStorage.
+    }
+  }
+
+  private savePersistedDockPosition(): void {
+    const win = this.ownerDocument.defaultView;
+    if (!win) return;
+    try {
+      win.localStorage?.setItem(
+        DOCK_STORAGE_KEY,
+        JSON.stringify({ side: this._dockSide, yRatio: Number(this._dockYRatio.toFixed(4)) }),
+      );
+    } catch {
+      // Ignore storage quota / privacy restrictions.
+    }
+  }
+
+  private updateDockLayoutSheet(): void {
+    if (!this.sheets) return;
+    const { width, height } = this.getViewportMetrics();
+    if (this._dockDragging && this._dockDragX !== null && this._dockDragY !== null) {
+      const clampedX = Math.max(4, Math.min(width - DOCK_SIZE_PX - 4, this._dockDragX));
+      const clampedY = Math.max(12, Math.min(height - DOCK_SIZE_PX - 12, this._dockDragY));
+      this.sheets.updateDockLayout({
+        topPx: clampedY,
+        leftPx: clampedX,
+        rightPx: null,
+        bottomPx: null,
+      });
+      return;
+    }
+
+    if (this._snapshot.identity.status !== 'signed-in') {
+      this.sheets.updateDockLayout({
+        topPx: null,
+        leftPx: null,
+        rightPx: 16,
+        bottomPx: 16,
+      });
+      return;
+    }
+
+    const topPx = this.computeClampedDockTop(height);
+    if (this._dockSide === 'left') {
+      this.sheets.updateDockLayout({
+        topPx,
+        leftPx: DOCK_EDGE_MARGIN_PX,
+        rightPx: null,
+        bottomPx: null,
+      });
+    } else {
+      this.sheets.updateDockLayout({
+        topPx,
+        leftPx: null,
+        rightPx: DOCK_EDGE_MARGIN_PX,
+        bottomPx: null,
+      });
+    }
   }
 
   private getDeclaredSlots(): readonly NimiDeclaredAiSlot[] {
@@ -1953,8 +2173,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       img.alt = '';
       brandRow.appendChild(img);
     } else {
-      const mark = createEl(doc, 'div', 'brand-mark', 'N');
+      const mark = createEl(doc, 'div', 'brand-mark');
       mark.setAttribute('aria-hidden', 'true');
+      mark.appendChild(createNimiBrandSvg(doc, 'brand-mark-svg', 'nimi-gate-brand-grad'));
       brandRow.appendChild(mark);
     }
 
@@ -2319,13 +2540,20 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private renderFloatingDock(pcName: string): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
+    this.updateDockLayoutSheet();
+
     const dock = createEl(doc, 'div', 'floating-dock');
     dock.setAttribute('data-shell-part', 'floating-dock');
+    dock.setAttribute('data-side', this._dockSide);
+    if (this._dockDragging) dock.setAttribute('data-dragging', 'true');
+    if (this._dockSnapping) dock.setAttribute('data-snapping', 'true');
 
     if (this._snapshot.identity.status !== 'signed-in') {
       // guest-preview non-blocking sign-in pill
-      const pill = createEl(doc, 'button', 'dock-pill dock-pill-primary', copy.guestPreviewPill);
+      const pill = createEl(doc, 'button', 'dock-pill dock-pill-primary');
       pill.type = 'button';
+      pill.appendChild(createNimiBrandSvg(doc, 'dock-pill-svg', 'nimi-dock-guest-grad'));
+      pill.appendChild(createEl(doc, 'span', undefined, copy.guestPreviewPill));
       pill.addEventListener('click', () => {
         this.openGuestModal();
       });
@@ -2340,26 +2568,162 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const status = this._snapshot.runtime.status;
     const statusLabel =
       status === 'connected'
-        ? copy.statusConnected
+        ? `${copy.statusConnected} · ${pcName}`
         : status === 'connecting'
           ? copy.statusConnecting
           : status === 'recovering'
             ? copy.statusReconnecting
             : copy.statusDisconnected;
 
-    const trigger = createEl(doc, 'button', 'dock-pill');
+    const declaredSlots = this.getDeclaredSlots();
+    const unsetSlotCount =
+      status === 'connected'
+        ? declaredSlots.filter((slot) => (this._slotStates.get(slot.slotId)?.source ?? 'unset') === 'unset').length
+        : 0;
+    const isAttentionNeeded =
+      status === 'disconnected' || status === 'unavailable' || unsetSlotCount > 0;
+
+    const trigger = createEl(doc, 'button', 'dock-icon-btn');
     trigger.type = 'button';
+    trigger.setAttribute('data-shell-part', 'dock-trigger');
+    trigger.setAttribute('data-status', status);
     trigger.setAttribute('aria-expanded', String(this._dockPopoverOpen));
-    trigger.setAttribute('aria-label', copy.statusPillAriaLabel(statusLabel));
-    const dot = createEl(doc, 'span', 'status-dot');
-    dot.setAttribute('data-status', status);
-    dot.setAttribute('aria-hidden', 'true');
-    trigger.appendChild(dot);
-    trigger.appendChild(createEl(doc, 'span', undefined, statusLabel));
+    const ariaParts = [copy.statusPillAriaLabel(statusLabel)];
+    if (unsetSlotCount > 0) {
+      ariaParts.push(copy.unsetSlotsBadgeLabel(unsetSlotCount));
+    }
+    trigger.setAttribute('aria-label', ariaParts.join(' · '));
+    trigger.title = copy.dockTitle(statusLabel);
+    if (!this._dockPopoverOpen && !isAttentionNeeded && status === 'connected') {
+      trigger.setAttribute('data-idle-tuck', 'true');
+    }
+
+    trigger.appendChild(createNimiBrandSvg(doc, 'dock-nimi-svg', 'nimi-dock-icon-grad'));
+
+    if (status === 'disconnected' || status === 'unavailable') {
+      const alertBadge = createEl(doc, 'span', 'dock-corner-badge', '!');
+      alertBadge.setAttribute('data-tone', 'danger');
+      alertBadge.setAttribute('aria-hidden', 'true');
+      trigger.appendChild(alertBadge);
+    } else if (unsetSlotCount > 0) {
+      const countBadge = createEl(doc, 'span', 'dock-corner-badge', String(unsetSlotCount));
+      countBadge.setAttribute('data-tone', 'warning');
+      countBadge.setAttribute('aria-hidden', 'true');
+      trigger.appendChild(countBadge);
+    }
+
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+    let originX = 0;
+    let originY = 0;
+    let didDrag = false;
+    let activePointerId: number | null = null;
+    let suppressNextClick = false;
+
+    trigger.addEventListener('pointerdown', (ev) => {
+      const event = ev as PointerEvent;
+      if (event.button !== undefined && event.button !== 0) return;
+      const { width, height } = this.getViewportMetrics();
+      const rect = trigger.getBoundingClientRect();
+      pointerStartX = event.clientX;
+      pointerStartY = event.clientY;
+      originX =
+        rect.width > 0
+          ? rect.left
+          : this._dockSide === 'left'
+            ? DOCK_EDGE_MARGIN_PX
+            : width - DOCK_EDGE_MARGIN_PX - DOCK_SIZE_PX;
+      originY = rect.height > 0 ? rect.top : this.computeClampedDockTop(height);
+      didDrag = false;
+      activePointerId = event.pointerId ?? 1;
+      if (typeof trigger.setPointerCapture === 'function' && event.pointerId !== undefined) {
+        try {
+          trigger.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore synthetic PointerEvents without active pointerId.
+        }
+      }
+    });
+
+    trigger.addEventListener('pointermove', (ev) => {
+      const event = ev as PointerEvent;
+      if (activePointerId === null) return;
+      const dx = event.clientX - pointerStartX;
+      const dy = event.clientY - pointerStartY;
+      if (!didDrag && Math.hypot(dx, dy) < DOCK_DRAG_THRESHOLD_PX) return;
+      didDrag = true;
+      if (!this._dockDragging) {
+        this._dockDragging = true;
+        this._dockSnapping = false;
+        dock.setAttribute('data-dragging', 'true');
+        dock.removeAttribute('data-snapping');
+        if (this._dockPopoverOpen) {
+          this._dockPopoverOpen = false;
+          this._hubActiveSlotId = null;
+          dock.querySelector('.dock-hub')?.remove();
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      }
+      this._dockDragX = originX + dx;
+      this._dockDragY = originY + dy;
+      this.updateDockLayoutSheet();
+    });
+
+    const finishDrag = (event: PointerEvent) => {
+      if (activePointerId === null) return;
+      if (typeof trigger.releasePointerCapture === 'function' && event.pointerId !== undefined) {
+        try {
+          trigger.releasePointerCapture(event.pointerId);
+        } catch {
+          // Ignore release failures.
+        }
+      }
+      activePointerId = null;
+      if (!didDrag) return;
+      suppressNextClick = true;
+      const { width, height } = this.getViewportMetrics();
+      const finalX = this._dockDragX ?? originX;
+      const finalY = this._dockDragY ?? originY;
+      this._dockSide = finalX + DOCK_SIZE_PX / 2 < width / 2 ? 'left' : 'right';
+      const clampedTop = Math.max(DOCK_SAFE_TOP_PX, Math.min(height - DOCK_SAFE_BOTTOM_PX - DOCK_SIZE_PX, finalY));
+      this._dockYRatio = height > 0 ? clampedTop / height : 0.78;
+      this._dockDragging = false;
+      this._dockDragX = null;
+      this._dockDragY = null;
+      this._dockSnapping = true;
+      this.savePersistedDockPosition();
+      dock.removeAttribute('data-dragging');
+      dock.setAttribute('data-side', this._dockSide);
+      dock.setAttribute('data-snapping', 'true');
+      this.updateDockLayoutSheet();
+      if (this._dockSnapTimer !== null) clearTimeout(this._dockSnapTimer);
+      this._dockSnapTimer = setTimeout(() => {
+        this._dockSnapping = false;
+        this._dockSnapTimer = null;
+        dock.removeAttribute('data-snapping');
+      }, 240);
+    };
+
+    trigger.addEventListener('pointerup', (ev) => finishDrag(ev as PointerEvent));
+    trigger.addEventListener('pointercancel', (ev) => finishDrag(ev as PointerEvent));
+
     trigger.addEventListener('click', () => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
       this._dockPopoverOpen = !this._dockPopoverOpen;
+      if (!this._dockPopoverOpen) {
+        this._hubActiveSlotId = null;
+        this._drawerSearch = '';
+        this._drawerError = null;
+        this._drawerNotice = null;
+      } else if (this._snapshot.runtime.status === 'connected' && this.getDeclaredSlots().length > 0) {
+        void this.refreshSlotsInternal();
+      }
       this.render();
     });
+
     dock.appendChild(trigger);
     return dock;
   }
@@ -2367,20 +2731,32 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private renderAccountPopover(pcName: string): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
-    const panel = createEl(doc, 'div', 'popover-panel');
-    panel.setAttribute('role', 'dialog');
+    const { height } = this.getViewportMetrics();
+    const topPx = this.computeClampedDockTop(height);
+    const openDir = topPx > height * 0.52 ? 'up' : 'down';
 
-    const accountSec = createEl(doc, 'div', 'popover-section');
+    const panel = createEl(doc, 'div', 'dock-hub');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('data-shell-part', 'control-hub');
+    panel.setAttribute('data-side', this._dockSide);
+    panel.setAttribute('data-open-dir', openDir);
+
+    // 1. Nimi Kit Hub Header: brand mark + account displayName + Nimi Home entry
+    const header = createEl(doc, 'div', 'hub-header');
+    const identityBox = createEl(doc, 'div', 'hub-identity');
+    identityBox.appendChild(createNimiBrandSvg(doc, 'hub-brand-svg', 'nimi-hub-brand-grad'));
     const userDisplay =
       this._snapshot.identity.status === 'signed-in'
         ? this._snapshot.identity.user?.displayName || copy.signedInLabel
         : copy.signedInLabel;
-    accountSec.appendChild(createEl(doc, 'div', 'popover-title', userDisplay));
+    identityBox.appendChild(createEl(doc, 'span', 'hub-user-name', userDisplay));
+    header.appendChild(identityBox);
+
     if (this._session?.account.kind === 'home-managed') {
-      const manageBtn = createEl(doc, 'button', 'btn btn-secondary btn-sm btn-full', copy.manageAccountInHome);
+      const manageBtn = createEl(doc, 'button', 'btn btn-ghost btn-xs', copy.manageAccountInHome);
       manageBtn.type = 'button';
       manageBtn.addEventListener('click', () => this.triggerOpenAccountOwner());
-      accountSec.appendChild(manageBtn);
+      header.appendChild(manageBtn);
     } else {
       const homeUrl = this.getOfficialUrl('/account');
       if (homeUrl) {
@@ -2388,80 +2764,284 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         homeLink.href = homeUrl;
         homeLink.target = '_blank';
         homeLink.rel = 'noreferrer';
-        accountSec.appendChild(homeLink);
+        header.appendChild(homeLink);
       }
     }
-    panel.appendChild(accountSec);
+    panel.appendChild(header);
 
-    const pcSec = createEl(doc, 'div', 'popover-section');
-    pcSec.appendChild(createEl(doc, 'span', 'popover-heading', copy.myPcStatusHeading));
-    const status = this._snapshot.runtime.status;
-    const statusLabel =
-      status === 'connected'
-        ? `${copy.statusConnected} · ${pcName}`
-        : status === 'recovering'
-          ? copy.statusReconnecting
-          : status === 'connecting'
-            ? copy.statusConnecting
-            : copy.statusDisconnected;
-    const statusLine = createEl(doc, 'div', 'popover-status-line');
-    const dot = createEl(doc, 'span', 'status-dot');
-    dot.setAttribute('data-status', status);
-    dot.setAttribute('aria-hidden', 'true');
-    statusLine.appendChild(dot);
-    statusLine.appendChild(createEl(doc, 'span', undefined, statusLabel));
-    pcSec.appendChild(statusLine);
+    const body = createEl(doc, 'div', 'hub-body');
+    const declaredSlots = this.getDeclaredSlots();
+    const activeHubSlot = this._hubActiveSlotId
+      ? declaredSlots.find((s) => s.slotId === this._hubActiveSlotId) ?? null
+      : null;
 
-    if (this.getDeclaredSlots().length > 0) {
-      const modelsBtn = createEl(doc, 'button', 'btn btn-secondary btn-sm btn-full', copy.manageModels);
-      modelsBtn.type = 'button';
-      modelsBtn.addEventListener('click', () => this.openModelDrawer());
-      pcSec.appendChild(modelsBtn);
-    }
+    if (activeHubSlot) {
+      // Inline Slot Model Picker inside the Hub (zero full-screen drawer needed!)
+      this.populateHubSlotPicker(body, activeHubSlot);
+    } else {
+      // Main Hub Overview: My Nimi PC status card + inline AI Slots list
+      const pcCard = createEl(doc, 'div', 'hub-pc-card');
+      const status = this._snapshot.runtime.status;
+      const statusLabel =
+        status === 'connected'
+          ? `${copy.statusConnected} · ${pcName}`
+          : status === 'recovering'
+            ? copy.statusReconnecting
+            : status === 'connecting'
+              ? copy.statusConnecting
+              : copy.statusDisconnected;
 
-    const deviceUrl = this.getOfficialUrl('/account/runtime');
-    if (deviceUrl && this._session?.account.kind === 'app-session') {
-      const deviceLink = createEl(doc, 'a', 'link', `${copy.viewDeviceStatus} ↗`);
-      deviceLink.href = deviceUrl;
-      deviceLink.target = '_blank';
-      deviceLink.rel = 'noreferrer';
-      pcSec.appendChild(deviceLink);
-    }
-    panel.appendChild(pcSec);
-
-    const actionsSec = createEl(doc, 'div', 'popover-section');
-    if (this._session?.account.kind === 'app-session') {
-      const active = status === 'connected' || status === 'connecting' || status === 'recovering';
-      if (status === 'recovering') {
-        const retryBtn = createEl(doc, 'button', 'btn btn-primary btn-sm', copy.retryNow);
-        retryBtn.type = 'button';
-        retryBtn.addEventListener('click', () => this.triggerConnect());
-        actionsSec.appendChild(retryBtn);
+      const pcTop = createEl(doc, 'div', 'hub-pc-top');
+      pcTop.appendChild(createEl(doc, 'span', 'popover-heading', copy.myPcStatusHeading));
+      const deviceUrl = this.getOfficialUrl('/account/runtime');
+      if (deviceUrl && this._session?.account.kind === 'app-session') {
+        const deviceLink = createEl(doc, 'a', 'link', `${copy.viewDeviceStatus} ↗`);
+        deviceLink.href = deviceUrl;
+        deviceLink.target = '_blank';
+        deviceLink.rel = 'noreferrer';
+        pcTop.appendChild(deviceLink);
       }
-      const connBtn = createEl(
-        doc,
-        'button',
-        'btn btn-secondary btn-sm btn-full',
-        active ? copy.disconnect : copy.connectPcCta,
-      );
-      connBtn.type = 'button';
-      connBtn.addEventListener('click', () => {
-        if (active) this.triggerDisconnect();
-        else this.triggerConnect();
-      });
-      actionsSec.appendChild(connBtn);
+      pcCard.appendChild(pcTop);
 
-      const signOutBtn = createEl(doc, 'button', 'btn btn-ghost btn-sm btn-full', copy.signOut);
+      const statusLine = createEl(doc, 'div', 'popover-status-line');
+      const dot = createEl(doc, 'span', 'status-dot');
+      dot.setAttribute('data-status', status);
+      dot.setAttribute('aria-hidden', 'true');
+      statusLine.appendChild(dot);
+      statusLine.appendChild(createEl(doc, 'span', undefined, statusLabel));
+      pcCard.appendChild(statusLine);
+
+      if (this._session?.account.kind === 'app-session') {
+        const pcActions = createEl(doc, 'div', 'hub-pc-actions');
+        const active = status === 'connected' || status === 'connecting' || status === 'recovering';
+        if (status === 'recovering') {
+          const retryBtn = createEl(doc, 'button', 'btn btn-primary btn-xs', copy.retryNow);
+          retryBtn.type = 'button';
+          retryBtn.addEventListener('click', () => this.triggerConnect());
+          pcActions.appendChild(retryBtn);
+        }
+        const connBtn = createEl(
+          doc,
+          'button',
+          'btn btn-secondary btn-xs',
+          active ? copy.disconnect : copy.connectPcCta,
+        );
+        connBtn.type = 'button';
+        connBtn.addEventListener('click', () => {
+          if (active) this.triggerDisconnect();
+          else this.triggerConnect();
+        });
+        pcActions.appendChild(connBtn);
+        pcCard.appendChild(pcActions);
+      }
+      body.appendChild(pcCard);
+
+      // Inline declared AI Model Slots (1-click access from the floating icon!)
+      if (declaredSlots.length > 0) {
+        const slotsSection = createEl(doc, 'div', 'hub-section');
+        slotsSection.setAttribute('data-shell-part', 'hub-slots');
+        const sectionHead = createEl(doc, 'div', 'hub-section-head');
+        sectionHead.appendChild(createEl(doc, 'span', 'popover-heading', copy.aiModelsHeading));
+
+        const hasUnset = declaredSlots.some(
+          (slot) => (this._slotStates.get(slot.slotId)?.source ?? 'unset') === 'unset',
+        );
+        if (hasUnset && typeof this.scope?.client?.aiConfig?.seedFromAccountDefault === 'function') {
+          const seedBtn = createEl(
+            doc,
+            'button',
+            'btn btn-ghost btn-xs',
+            this._drawerSeeding ? copy.applyingAccountDefaults : copy.applyDefaultsShort,
+          );
+          seedBtn.type = 'button';
+          seedBtn.setAttribute('data-shell-action', 'seed-account-default');
+          seedBtn.disabled = this._drawerSaving || this._drawerSeeding;
+          seedBtn.addEventListener('click', () => {
+            void this.seedSlotsFromAccountDefault();
+          });
+          sectionHead.appendChild(seedBtn);
+        }
+        slotsSection.appendChild(sectionHead);
+
+        if (this._drawerError) {
+          const alert = createEl(doc, 'div', 'status-banner', this._drawerError);
+          alert.setAttribute('data-tone', 'danger');
+          alert.setAttribute('role', 'alert');
+          slotsSection.appendChild(alert);
+        } else if (this._drawerNotice) {
+          const notice = createEl(doc, 'div', 'status-banner', this._drawerNotice);
+          notice.setAttribute('data-tone', 'info');
+          notice.setAttribute('role', 'status');
+          slotsSection.appendChild(notice);
+        }
+
+        const slotList = createEl(doc, 'div', 'hub-slot-list');
+        for (const slot of declaredSlots) {
+          const state = this._slotStates.get(slot.slotId);
+          const slotLabel = state?.label || slot.label || modelConfigCapabilityFallbackLabel(slot.capabilityContract);
+          const isUnset = !state || state.source === 'unset' || !state.modelName;
+          const modelDisplay = state?.modelName
+            ? state.voiceName
+              ? `${state.modelName} · ${state.voiceName}`
+              : state.modelName
+            : copy.noModelSelected;
+
+          const row = createEl(doc, 'button', 'hub-slot-row');
+          row.type = 'button';
+          row.setAttribute('data-hub-slot-id', slot.slotId);
+
+          const info = createEl(doc, 'div', 'hub-slot-info');
+          info.appendChild(createEl(doc, 'span', 'hub-slot-label', slotLabel));
+          const modelEl = createEl(doc, 'span', 'hub-slot-model', modelDisplay);
+          if (isUnset) modelEl.setAttribute('data-unset', 'true');
+          info.appendChild(modelEl);
+          row.appendChild(info);
+
+          const trailing = createEl(doc, 'span', 'hub-slot-trailing');
+          const sourceKey = state?.source ?? 'unset';
+          const srcBadge = createEl(doc, 'span', 'badge', copy.sourceLabels[sourceKey]);
+          srcBadge.setAttribute('data-source', sourceKey);
+          trailing.appendChild(srcBadge);
+          const chev = createEl(doc, 'span', 'hub-chevron', '›');
+          chev.setAttribute('aria-hidden', 'true');
+          trailing.appendChild(chev);
+          row.appendChild(trailing);
+
+          row.addEventListener('click', () => {
+            this._hubActiveSlotId = slot.slotId;
+            this._drawerSearch = '';
+            this._drawerError = null;
+            this._drawerNotice = null;
+            this.render();
+            void this.loadDrawerData(slot.slotId);
+          });
+          slotList.appendChild(row);
+        }
+        slotsSection.appendChild(slotList);
+        body.appendChild(slotsSection);
+      }
+
+      if (this._snapshot.issue) {
+        body.appendChild(this.renderTechnicalDetails());
+      }
+    }
+
+    panel.appendChild(body);
+
+    // Compact Kit Footer
+    if (!activeHubSlot && this._session?.account.kind === 'app-session') {
+      const footer = createEl(doc, 'div', 'hub-footer');
+      const signOutBtn = createEl(doc, 'button', 'btn btn-ghost btn-xs', copy.signOut);
       signOutBtn.type = 'button';
       signOutBtn.addEventListener('click', () => this.triggerSignOut());
-      actionsSec.appendChild(signOutBtn);
+      footer.appendChild(signOutBtn);
+      panel.appendChild(footer);
     }
-    if (actionsSec.childNodes.length > 0) panel.appendChild(actionsSec);
 
-    if (this._snapshot.issue) {
-      panel.appendChild(this.renderTechnicalDetails());
-    }
     return panel;
+  }
+
+  private populateHubSlotPicker(body: HTMLElement, activeSlot: NimiDeclaredAiSlot): void {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const activeState = this._slotStates.get(activeSlot.slotId);
+    const slotLabel =
+      activeState?.label || activeSlot.label || modelConfigCapabilityFallbackLabel(activeSlot.capabilityContract);
+
+    const subHeader = createEl(doc, 'div', 'hub-sub-header');
+    const backBtn = createEl(doc, 'button', 'btn btn-ghost btn-xs', `‹ ${copy.back}`);
+    backBtn.type = 'button';
+    backBtn.setAttribute('data-shell-action', 'hub-back');
+    backBtn.addEventListener('click', () => {
+      this._hubActiveSlotId = null;
+      this._drawerSearch = '';
+      this._drawerError = null;
+      this._drawerNotice = null;
+      this.render();
+    });
+    subHeader.appendChild(backBtn);
+    subHeader.appendChild(createEl(doc, 'span', 'hub-sub-title', slotLabel));
+    if (isSlotLocalOnly(activeSlot)) {
+      const localBadge = createEl(doc, 'span', 'badge', copy.localOnlyBadge);
+      localBadge.setAttribute('data-source', 'local');
+      subHeader.appendChild(localBadge);
+    }
+    body.appendChild(subHeader);
+
+    // Search input (updates ONLY candidate list subtree to preserve focus & IME composition!)
+    const search = createEl(doc, 'input', 'search-input');
+    search.type = 'search';
+    search.placeholder = copy.searchModelsPlaceholder;
+    search.value = this._drawerSearch;
+    body.appendChild(search);
+
+    if (this._drawerError) {
+      const alert = createEl(doc, 'div', 'status-banner', this._drawerError);
+      alert.setAttribute('data-tone', 'danger');
+      alert.setAttribute('role', 'alert');
+      body.appendChild(alert);
+    } else if (this._drawerNotice) {
+      const notice = createEl(doc, 'div', 'status-banner', this._drawerNotice);
+      notice.setAttribute('data-tone', 'info');
+      notice.setAttribute('role', 'status');
+      body.appendChild(notice);
+    }
+
+    const candidateListContainer = createEl(doc, 'div', 'candidate-list-container');
+    candidateListContainer.setAttribute('data-shell-part', 'hub-candidate-list');
+    this.populateDrawerCandidateList(candidateListContainer, activeSlot, activeState);
+    body.appendChild(candidateListContainer);
+
+    let isComposing = false;
+    search.addEventListener('compositionstart', () => {
+      isComposing = true;
+    });
+    search.addEventListener('compositionend', () => {
+      isComposing = false;
+      this._drawerSearch = search.value;
+      this.populateDrawerCandidateList(
+        candidateListContainer,
+        activeSlot,
+        this._slotStates.get(activeSlot.slotId),
+      );
+    });
+    search.addEventListener('input', () => {
+      this._drawerSearch = search.value;
+      if (isComposing) return;
+      this.populateDrawerCandidateList(
+        candidateListContainer,
+        activeSlot,
+        this._slotStates.get(activeSlot.slotId),
+      );
+    });
+
+    // Voice selector for audio.synthesize slots
+    const slotVoices = this._slotPresetVoices.get(activeSlot.slotId) ?? [];
+    if (activeSlot.capabilityContract === 'audio.synthesize' && slotVoices.length > 0) {
+      const voiceSection = createEl(doc, 'div', 'voice-section');
+      const label = createEl(doc, 'label', 'voice-label', copy.voiceSectionLabel);
+      const selectId = `nimi-hub-voice-${activeSlot.slotId}`;
+      label.htmlFor = selectId;
+      voiceSection.appendChild(label);
+
+      const select = createEl(doc, 'select', 'select-input');
+      select.id = selectId;
+      select.disabled = this._drawerSaving || this._drawerSeeding;
+      const defaultOpt = createEl(doc, 'option', undefined, copy.defaultVoiceOption);
+      defaultOpt.value = '';
+      select.appendChild(defaultOpt);
+      for (const voice of slotVoices) {
+        const opt = createEl(doc, 'option', undefined, voice.name);
+        opt.value = voice.voiceId;
+        if (activeState?.voiceId === voice.voiceId) opt.selected = true;
+        select.appendChild(opt);
+      }
+      select.addEventListener('change', () => {
+        void this.selectSlotVoice(activeSlot.slotId, select.value);
+      });
+      voiceSection.appendChild(select);
+      body.appendChild(voiceSection);
+    }
   }
 
   private renderModelDrawer(): HTMLElement {

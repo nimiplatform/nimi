@@ -1330,4 +1330,81 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       document.removeEventListener('keydown', hostDocEsc);
     }
   });
+
+  it('exposes all declared ai_slots directly inside the floating dock Control Hub with inline slot switching and shows slot label on unset <nimi-model-pill>', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.models',
+      displayName: 'Studio',
+      officialWebBaseUrl: 'https://nimi.ai',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Dialogue', allowedRoutes: ['local', 'cloud'] },
+        { slotId: 'image', capabilityContract: 'image.generate', label: 'Illustration', allowedRoutes: ['cloud'] },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '1',
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            route: { oneofKind: 'local', local: {} },
+          },
+        ],
+        effectiveSelections: [makeLocalSelection('text.generate', 'Qwen3-8B Local', 'verified')],
+      },
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+    await shell.refreshSlots();
+
+    // Optional unset <nimi-model-pill> displays slot label alongside Choose model (never ambiguous bare "Choose model")
+    const unsetPill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    unsetPill.setAttribute('slot-id', 'image');
+    document.body.appendChild(unsetPill);
+    expect(unsetPill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toBe('Illustration · Choose model');
+
+    // Click pure Nimi icon trigger -> opens unified Control Hub showing both slots in 1 click!
+    const dockTrigger = shell.shadowRoot!.querySelector('[data-shell-part="dock-trigger"]') as HTMLButtonElement;
+    dockTrigger.click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    const hub = shell.shadowRoot!.querySelector('[data-shell-part="control-hub"]')!;
+    expect(hub).not.toBeNull();
+    expect(hub.textContent).toContain('Alice');
+    expect(hub.textContent).toContain('Studio PC');
+    expect(hub.textContent).toContain('Dialogue');
+    expect(hub.textContent).toContain('Qwen3-8B Local');
+    expect(hub.textContent).toContain('Illustration');
+    for (const term of FORBIDDEN_PRIMARY_UI_JARGON) {
+      expect(hub.textContent ?? '').not.toMatch(new RegExp(`\\b${term}\\b`, 'i'));
+    }
+
+    // Click Illustration slot row -> enters inline slot picker inside the Hub and commits model via real SDK
+    const imageRow = hub.querySelector('[data-hub-slot-id="image"]') as HTMLButtonElement;
+    imageRow.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const cloudCard = shell.shadowRoot!.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]') as HTMLButtonElement;
+    expect(cloudCard).not.toBeNull();
+    cloudCard.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    expect(shell.getSlotState('image')?.modelName).toBe('GPT-4.1');
+    expect(ai.overwriteCalls.at(-1)?.slotId).toBe('image');
+
+    // First Escape returns to Hub overview; second Escape closes Hub
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="control-hub"]')).not.toBeNull();
+    expect(shell.shadowRoot!.querySelector('[data-hub-slot-id="image"]')).not.toBeNull();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="control-hub"]')).toBeNull();
+  });
 });

@@ -116,16 +116,12 @@ export function packageLocalizationFromSource(root, manifest, { requireSummary =
 export function compilePublicStorefront(root, revision) {
   const app = parseAppManifestV2(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'), { requireSummary: true });
   const source = app.metadata?.storefront;
-  storefrontFields(source, 'metadata.storefront', [
-    'schema_version',
-    'default_locale',
-    'primary_genre',
-    'secondary_genres',
-    'tag_ids',
-    'brand',
-    'locales',
-    'media',
-  ]);
+  storefrontFields(
+    source,
+    'metadata.storefront',
+    ['schema_version', 'default_locale', 'primary_genre', 'brand', 'locales', 'media'],
+    ['secondary_genres', 'tag_ids'],
+  );
   if (source.schema_version !== 2) {
     throw new Error('Publishing a storefront requires metadata.storefront.schema_version: 2');
   }
@@ -138,7 +134,7 @@ export function compilePublicStorefront(root, revision) {
     Object.entries(packageTexts).map(([lang, entry]) => {
       const sfEntry = source.locales[lang];
       if (!sfEntry) {
-        throw new Error(`Public storefront requires metadata.storefront.locales.${lang} with tagline and highlights`);
+        throw new Error(`Public storefront requires metadata.storefront.locales.${lang} with tagline`);
       }
       if (entry.introduction_markdown === undefined) {
         throw new Error(
@@ -155,7 +151,7 @@ export function compilePublicStorefront(root, revision) {
         {
           ...entry,
           tagline: sfEntry.tagline,
-          highlights: sfEntry.highlights,
+          highlights: sfEntry.highlights ?? [],
         },
       ];
     }),
@@ -163,8 +159,8 @@ export function compilePublicStorefront(root, revision) {
   storefrontFields(
     source.media,
     'metadata.storefront.media',
-    ['capsule_wide', 'hero_banner', 'showcase'],
-    ['icon', 'capsule_portrait', 'logo_mark'],
+    ['capsule_wide', 'showcase'],
+    ['icon', 'hero_banner', 'capsule_portrait', 'logo_mark'],
   );
   const icon = source.media.icon ?? {
     default: app.metadata.icon,
@@ -184,8 +180,8 @@ export function compilePublicStorefront(root, revision) {
     revision,
     default_locale: 'en',
     primary_genre: source.primary_genre,
-    secondary_genres: source.secondary_genres,
-    tag_ids: source.tag_ids,
+    secondary_genres: source.secondary_genres ?? [],
+    tag_ids: source.tag_ids ?? [],
     brand: source.brand,
     locales,
     media: { ...source.media, icon },

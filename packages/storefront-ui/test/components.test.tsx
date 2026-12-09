@@ -95,7 +95,6 @@ function makeCard(slug: string, overrides: Partial<StorefrontCard> = {}): Storef
     tag_ids: ['local-first'],
     accent_color: '#1b6ef3',
     surface_tone: 'dark',
-    has_storefront: true,
     active_revision: 1,
     published_at: '2026-04-01T00:00:00Z',
     updated_at: '2026-04-01T00:00:00Z',
@@ -113,7 +112,7 @@ function makeCard(slug: string, overrides: Partial<StorefrontCard> = {}): Storef
 }
 
 function makeDetail(slug: string, overrides: Partial<StorefrontDetail> = {}): StorefrontDetail {
-  const card = makeCard(slug, overrides);
+  const card = makeCard(slug, overrides.app_id ? { app_id: overrides.app_id } : {});
   const posters = [
     makePoster('slide-1', card.app_id, HASH_1, { target_carrier: 'hosted-web', is_fictional_sample: true }),
     makePoster('slide-2', card.app_id, HASH_2, { target_carrier: 'desktop' }),
@@ -278,6 +277,31 @@ describe('CapsuleCard and carrier badges', () => {
     );
     expect(container.querySelector('.sf-card')?.classList.contains('is-muted')).toBe(true);
     expect(container.querySelector('.sf-carrier-pill')?.textContent).toBe('Ready');
+  });
+
+  it('renders an independent action slot above the card link without triggering detail navigation', async () => {
+    const card = makeCard('gamma');
+    const onOpen = vi.fn();
+    const onLaunch = vi.fn();
+    const container = await renderNode(
+      <CapsuleCard
+        product={card}
+        language="en"
+        nav={{ onOpen }}
+        action={
+          <button type="button" className="sf-card-launch" onClick={onLaunch}>
+            Open
+          </button>
+        }
+      />,
+    );
+    const launchBtn = container.querySelector('.sf-card-action .sf-card-launch') as HTMLButtonElement;
+    expect(launchBtn).not.toBeNull();
+    await act(async () => {
+      launchBtn.click();
+    });
+    expect(onLaunch).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('omits Web badge when product.web is null even if hosted-web is listed in distribution_modes', () => {
@@ -599,5 +623,48 @@ describe('StorefrontCatalog', () => {
 
     expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(1);
     expect(container.textContent).not.toContain('The app catalog could not be loaded.');
+  });
+
+  it('hides zero-count genres and splits instant Web apps above Desktop-only apps when prioritizeWeb is enabled', async () => {
+    const webApp = makeCard('web-one', { primary_genre: 'creation' });
+    const desktopApp = makeCard('desk-one', {
+      primary_genre: 'creation',
+      distribution_modes: ['desktop'],
+      web: null,
+    });
+    const home = makeHome([webApp, desktopApp]);
+    home.taxonomy.genres.push({
+      id: 'empty-genre',
+      slug: 'empty-genre',
+      label: { en: 'Empty Genre', zh: '空分类' },
+      description: { en: 'No apps', zh: '暂无应用' },
+      icon_token: 'circle',
+      display_order: 2,
+    });
+    const api: StorefrontDirectory = {
+      home: vi.fn<StorefrontDirectory['home']>().mockResolvedValue(home),
+      list: vi
+        .fn<StorefrontDirectory['list']>()
+        .mockResolvedValue({ schema_version: 2, revision: REV, products: [desktopApp, webApp], next: null }),
+      detail: vi.fn<StorefrontDirectory['detail']>(),
+    };
+    const container = await renderNode(
+      <StorefrontCatalog
+        api={api}
+        language="en"
+        filters={{}}
+        onFilters={vi.fn()}
+        nav={{ onOpen: vi.fn() }}
+        prioritizeWeb
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const genreButtons = Array.from(container.querySelectorAll('.sf-genres button')).map((b) => b.textContent);
+    expect(genreButtons).toEqual(['All', 'Creation']);
+    const sectionHeads = Array.from(container.querySelectorAll('.sf-subsection-head')).map((el) => el.textContent);
+    expect(sectionHeads).toEqual(['Instant Web apps1', 'Desktop & bundled apps1']);
   });
 });

@@ -23,6 +23,6 @@ export function readProductSummary(value: unknown) {
     },
     blocked: p.blocked,
     web: p.web,
-    icon_url: p.media?.icon.default.url ?? null,
+    icon_url: p.media.icon.default.url,
   };
 }

@@ -1193,24 +1193,12 @@ export function runAppAstChecks(targetDir, manifest, { plannedSources } = {}) {
   }
 
   const declaredSlotIds = new Set(aiSlots.map((slot) => slot.slot_id));
-  const usedSlotIds = new Set();
 
   for (const ref of referencedSlotIds) {
-    usedSlotIds.add(ref.slotId);
     if (!declaredSlotIds.has(ref.slotId)) {
       errors.push(
         `${ref.file}: <nimi-model-pill slot-id="${ref.slotId}"> references undeclared ai_slots entry "${ref.slotId}"`,
       );
-    }
-  }
-
-  for (const slot of aiSlots) {
-    if (!usedSlotIds.has(slot.slot_id)) {
-      warnings.push({
-        code: 'unused_ai_slot',
-        slotId: slot.slot_id,
-        message: `nimi.app.yaml ai_slots declares "${slot.slot_id}" (${slot.capability_contract}), but no <nimi-model-pill slot-id="${slot.slot_id}"> or openModelDrawer("${slot.slot_id}") reference was found`,
-      });
     }
   }
 

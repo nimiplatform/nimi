@@ -102,7 +102,6 @@ function makeSampleDetail(overrides: Partial<StorefrontDetail> = {}): Storefront
     tag_ids: ['local-first'],
     accent_color: '#0b72a8',
     surface_tone: 'light',
-    has_storefront: true,
     active_revision: 1,
     updated_at: '2026-11-30T00:00:00.000Z',
     blocked: false,

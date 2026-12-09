@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowRight, Expand, ImageOff, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Expand, ImageOff, RefreshCw, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@nimiplatform/kit/ui';
 import { useDockIconFrame } from '@nimiplatform/kit/ui/icon-frame';
 import {
@@ -7,13 +7,14 @@ import {
   storefrontImage,
   storefrontText,
   type StorefrontCard,
+  type StorefrontDetail,
   type StorefrontPoster,
   type StorefrontPreview,
   type StorefrontSlot,
 } from './core.js';
 
 export const isChinese = (language: string) => language.toLowerCase().startsWith('zh');
-type Identity = Pick<StorefrontCard, 'display_name' | 'names' | 'default_locale' | 'media'>;
+type Identity = Pick<StorefrontDetail, 'display_name' | 'names' | 'default_locale' | 'media'>;
 
 export type CardStatusBadge = Readonly<{
   id: string;
@@ -25,7 +26,7 @@ export function appName(p: Identity, language: string) {
   return storefrontText(p.names, language, p.default_locale) || p.display_name;
 }
 
-export function artworkStyle(p: StorefrontCard): CSSProperties {
+export function artworkStyle(p: Pick<StorefrontDetail, 'accent_color'>): CSSProperties {
   return { '--sf-accent': p.accent_color ?? 'var(--nimi-action-primary-bg)' } as CSSProperties;
 }
 
@@ -65,7 +66,7 @@ export function deriveCarrierBadges(
   return badges;
 }
 
-export function OriginLabel({ product, language }: { product: StorefrontCard; language: string }) {
+export function OriginLabel({ product, language }: { product: Pick<StorefrontDetail, 'origin'>; language: string }) {
   const zh = isChinese(language);
   const labels = {
     'nimi-official': zh ? 'Nimi 原生' : 'Nimi original',
@@ -234,6 +235,7 @@ function CapsuleSurface({
   tagline,
   style,
   link,
+  action,
   meta,
   portrait = false,
   muted = false,
@@ -244,6 +246,7 @@ function CapsuleSurface({
   tagline: string;
   style: CSSProperties;
   link?: ReactNode;
+  action?: ReactNode;
   meta: ReactNode;
   portrait?: boolean;
   muted?: boolean;
@@ -260,19 +263,17 @@ function CapsuleSurface({
             slot={image}
             language={language}
             defaultLocale={identity.default_locale}
-            sizes="(max-width: 680px) 94vw, (max-width: 1028px) 48vw, 360px"
+            sizes="(max-width: 680px) 94vw, (max-width: 960px) 48vw, 360px"
           />
         ) : (
-          <div className="sf-art-fallback">
-            <AppIcon product={identity} language={language} />
-          </div>
+          <div className="sf-art-fallback" aria-hidden="true" />
         )}
       </div>
       <div className="sf-card-copy">
         <div className="sf-card-identity">
           <AppIcon product={identity} language={language} />
           <h3>{appName(identity, language)}</h3>
-          <ArrowDownRight size={18} aria-hidden="true" />
+          {action && <div className="sf-card-action">{action}</div>}
         </div>
         <p>{tagline}</p>
         <div className="sf-meta">{meta}</div>
@@ -288,6 +289,7 @@ export function CapsuleCard({
   genre,
   portrait = false,
   statusBadges,
+  action,
   muted = false,
 }: {
   product: StorefrontCard;
@@ -296,6 +298,7 @@ export function CapsuleCard({
   genre?: string;
   portrait?: boolean;
   statusBadges?: readonly CardStatusBadge[];
+  action?: ReactNode;
   muted?: boolean;
 }) {
   const title = appName(p, language);
@@ -304,7 +307,7 @@ export function CapsuleCard({
     <CapsuleSurface
       identity={p}
       language={language}
-      image={(portrait ? p.media?.capsule_portrait : undefined) ?? p.media?.capsule_wide}
+      image={(portrait ? p.media.capsule_portrait : undefined) ?? p.media.capsule_wide}
       style={artworkStyle(p)}
       portrait={portrait}
       muted={muted}
@@ -317,6 +320,7 @@ export function CapsuleCard({
           <span className="sf-sr">{title}</span>
         </ProductLink>
       }
+      action={action}
       meta={
         <>
           {genre && <span className="sf-meta-genre">{genre}</span>}

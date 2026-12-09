@@ -40,14 +40,15 @@ const localized = z.object({
         showcase_id: z.string().optional(),
       }),
     )
-    .max(4),
+    .max(4)
+    .default([]),
 });
 const source = z.object({
   schema_version: z.literal(2),
   default_locale: z.string(),
   primary_genre: z.string(),
-  secondary_genres: z.array(z.string()),
-  tag_ids: z.array(z.string()),
+  secondary_genres: z.array(z.string()).default([]),
+  tag_ids: z.array(z.string()).default([]),
   brand: z.object({
     accent_color: z.string().regex(/^#[0-9a-f]{6}$/iu),
     surface_tone: z.enum(['light', 'dark', 'vivid']),
@@ -57,9 +58,9 @@ const source = z.object({
     icon: slot.optional(),
     capsule_wide: slot,
     capsule_portrait: slot.optional(),
-    hero_banner: hero,
+    hero_banner: hero.optional(),
     logo_mark: slot.optional(),
-    showcase: z.array(poster).min(2).max(6),
+    showcase: z.array(poster).min(1).max(6),
   }),
 });
 type Reader = {
@@ -199,7 +200,7 @@ export async function localStorefrontPreview(
     media: {
       icon: await resolve(iconSlot, 512 * 1024),
       capsule_wide: await resolve(s.media.capsule_wide),
-      hero_banner: await resolve(s.media.hero_banner),
+      ...(s.media.hero_banner ? { hero_banner: await resolve(s.media.hero_banner) } : {}),
       ...(s.media.logo_mark ? { logo_mark: await resolve(s.media.logo_mark, 1024 * 1024) } : {}),
       ...(s.media.capsule_portrait ? { capsule_portrait: await resolve(s.media.capsule_portrait) } : {}),
       showcase: posters,

@@ -484,7 +484,7 @@ test('AST checks in checkAppProject enforce hard errors, emit non-blocking warni
     assert.deepEqual(clean.warnings, []);
 
     // 2. Hard error on <nimi-model-pill slot="main">
-    writeFileSync(indexPath, origIndex.replace('slot-id="main"', 'slot="main"'));
+    writeFileSync(indexPath, origIndex.replace('<nimi-shell></nimi-shell>', '<nimi-shell></nimi-shell><nimi-model-pill slot="main"></nimi-model-pill>'));
     assert.throws(
       () => checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners),
       /App AST check failed.*slot-id/u,
@@ -505,18 +505,18 @@ test('AST checks in checkAppProject enforce hard errors, emit non-blocking warni
       /App AST check failed.*NimiAppClient/u,
     );
 
-    // 5. Warnings (unused_ai_slot + surface_tone_mismatch) do NOT fail checkAppProject
+    // 5. Warning (surface_tone_mismatch) does NOT fail checkAppProject, and hub-managed ai_slots do NOT warn
     writeFileSync(mainPath, origMain);
     const manifestPath = path.join(targetDir, 'nimi.app.yaml');
     const manifest = YAML.parse(readFileSync(manifestPath, 'utf8'));
     manifest.surface_tone = 'dark';
-    manifest.ai_slots.push({ slot_id: 'unused_slot', capability_contract: 'text.embed' });
+    manifest.ai_slots.push({ slot_id: 'embed_slot', capability_contract: 'text.embed' });
     writeFileSync(manifestPath, YAML.stringify(manifest, { lineWidth: 0 }));
     writeFileSync(indexPath, origIndex.replace('body {', 'body { background: #ffffff;'));
     const withWarnings = checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners);
     assert.equal(withWarnings.ok, true);
     const codes = withWarnings.warnings.map((w) => w.code);
-    assert.ok(codes.includes('unused_ai_slot'), `expected unused_ai_slot warning, got: ${JSON.stringify(codes)}`);
+    assert.equal(codes.includes('unused_ai_slot'), false);
     assert.ok(codes.includes('surface_tone_mismatch'), `expected surface_tone_mismatch warning, got: ${JSON.stringify(codes)}`);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });

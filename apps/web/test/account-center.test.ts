@@ -301,9 +301,8 @@ test('hosted web app parser keeps only unblocked v2 storefront cards with verifi
     primary_genre: 'companions-worlds',
     secondary_genres: [],
     tag_ids: [],
-    accent_color: null,
-    surface_tone: null,
-    has_storefront: true,
+    accent_color: '#1476d4',
+    surface_tone: 'light',
     active_revision: 1,
     updated_at: null,
     blocked: false,
@@ -351,13 +350,19 @@ test('the launchpad loads hosted-web apps via v2 list(carrier=hosted-web) + home
   const revision = 'a'.repeat(64);
   const genre = { id: 'ai-games', slug: 'ai-games', label: { en: 'Games', zh: '游戏' }, description: { en: 'Play', zh: '游玩' }, icon_token: 'gamepad', display_order: 1 };
   const tag = { id: 'adventure', label: { en: 'Adventure', zh: '冒险' }, group: 'experience' };
+  const hash = 'b'.repeat(64);
   const card = {
     app_id: 'studio.garden', slug: 'garden', publisher_id: 'studio', display_name: 'Garden', names: { en: 'Garden', zh: '花园' },
     taglines: {}, summaries: { en: 'Visit a garden', zh: '游览花园' }, default_locale: 'en', origin: 'community', upstream: null,
     distribution_modes: ['hosted-web'], bundled_target: null, pc_targets: [], pc_target_releases: {}, displayed_version: null,
     web: { url: 'https://garden.nimi.xyz/', version: '1.1.0' }, capabilities: [], primary_genre: 'ai-games', secondary_genres: [],
-    tag_ids: ['adventure'], accent_color: null, surface_tone: null, has_storefront: false, active_revision: null, updated_at: null,
-    blocked: false, media: null, license: 'MIT', repository: 'https://github.com/studio/garden', safety_summary: null,
+    tag_ids: ['adventure'], accent_color: '#1476d4', surface_tone: 'light', active_revision: 1, updated_at: null,
+    blocked: false,
+    media: {
+      icon: { alt: { en: 'Garden' }, default: { url: `https://media.nimi.ai/studio.garden/${hash}.png`, width: 512, height: 512, media_type: 'image/png' } },
+      capsule_wide: { alt: { en: 'Garden' }, default: { url: `https://media.nimi.ai/studio.garden/${hash}.webp`, width: 1280, height: 720, media_type: 'image/webp' } },
+    },
+    license: 'MIT', repository: 'https://github.com/studio/garden', safety_summary: null,
   };
   const cursor = 'R2F0ZV9BRDU6MTIz-AB_9';
   const urls: string[] = [];
@@ -423,14 +428,11 @@ test('unbound account overview guides new desktop users with honest Beta disclos
     assert.match(macHtml, /data-overview-mode="onboarding"/);
     assert.ok(macHtml.includes(`href="${NIMI_MACOS_DOWNLOAD_URL}"`));
     assert.ok(macHtml.includes('href="/account/runtime"'));
-    assert.ok(macHtml.includes('href="/account/profile"'));
     assert.ok(macHtml.includes('href="/account/security"'));
     assert.ok(macHtml.includes('href="/account/friends"'));
     assert.ok(macHtml.includes(`href="/account/apps?lang=${locale}"`));
     assert.ok(macHtml.includes(`href="/account/explore?lang=${locale}"`));
-    assert.ok(macHtml.includes(`href="/account/apps/utopia?lang=${locale}"`), 'Curated visual gallery links directly into Nimi Home Web app detail pages');
-    assert.ok(macHtml.includes(`/story/app-previews/${locale}/nimi.utopia.webp`), 'Localized app preview thumbnails render in onboarding gallery');
-    assert.ok(macHtml.includes('ac-stage-play-btn'), 'Live companion voice preview button is available immediately on onboarding');
+    assert.ok(!macHtml.includes('ONBOARDING_FEATURED_APPS') && !macHtml.includes('ac-stage-play-btn'), 'Unbound overview stays single-screen without hardcoded landing showcase clones');
     assert.ok(!macHtml.includes('两步验证 · 未开启') && !macHtml.includes('Two-step verification · Not enabled'), 'New unbound users are not nagged with an admin-style 2FA warning badge');
 
     const winHtml = renderToStaticMarkup(
@@ -546,7 +548,8 @@ test('hosted web app parser maps v2 taxonomy genres and tags while omitting unkn
       { id: 'privacy-research', label: { en: 'Research', zh: '隐私研究' }, group: 'privacy' as const },
     ],
   };
-  const makeCard = (slug: string, primaryGenre: string | null, tagIds: string[]) => ({
+  const hash = 'c'.repeat(64);
+  const makeCard = (slug: string, primaryGenre: string, tagIds: string[]) => ({
     app_id: `nimi.${slug}`,
     slug,
     publisher_id: 'nimi',
@@ -567,13 +570,15 @@ test('hosted web app parser maps v2 taxonomy genres and tags while omitting unkn
     primary_genre: primaryGenre,
     secondary_genres: [],
     tag_ids: tagIds,
-    accent_color: null,
-    surface_tone: null,
-    has_storefront: true,
+    accent_color: '#1476d4',
+    surface_tone: 'light',
     active_revision: 1,
     updated_at: null,
     blocked: false,
-    media: null,
+    media: {
+      icon: { alt: { en: slug }, default: { url: `https://media.nimi.ai/nimi.${slug}/${hash}.png`, width: 512, height: 512, media_type: 'image/png' } },
+      capsule_wide: { alt: { en: slug }, default: { url: `https://media.nimi.ai/nimi.${slug}/${hash}.webp`, width: 1280, height: 720, media_type: 'image/webp' } },
+    },
     license: 'MIT',
     repository: `https://github.com/nimiplatform/${slug}`,
     safety_summary: null,
@@ -642,9 +647,9 @@ test('bound overview hides past activation timestamps, surfaces future activatio
   );
   assert.ok(!pastHtml.includes('远程接入最早生效时间'), 'Past activation timestamps belong in /account/runtime');
   assert.ok(!pastHtml.includes('ac-space-pending-link'), 'Pending requests pill stays hidden when count is 0');
-  assert.ok(!pastHtml.includes('ac-utility-strip'), 'Redundant bottom utility cards stay removed');
-  assert.ok(pastHtml.includes('研究与学习'));
-  assert.ok(pastHtml.includes('视频与媒体'));
+  assert.ok(!pastHtml.includes('ac-category-pills'), 'Overview stays a compact Quick Launch without duplicating the full Apps catalog filter bar');
+  assert.ok(pastHtml.includes('Open Notebook'));
+  assert.ok(pastHtml.includes('OpenMontage'));
   assert.ok(pastHtml.includes('隐私研究'));
 
   const futureHtml = renderToStaticMarkup(
@@ -684,6 +689,7 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
         user,
         working: false,
         pendingReceivedCount: 2,
+        hostStatus: { displayName: 'My PC', state: 'online' },
         onSignOut: () => {},
         children: createElement('div', {}, 'portal-body'),
       }),
@@ -692,16 +698,18 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   assert.match(portalHtml, /data-account-layout="portal"/);
   assert.ok(!portalHtml.includes('ac-settings-sidebar'), 'Home stays sidebar-free');
   assert.ok(portalHtml.includes('home-stage-scroll-viewport'), 'HomeStageContent marks its ScrollArea viewport');
+  assert.ok(portalHtml.includes('data-stage-width="wide"'), 'Portal/Apps/Explore routes use wide 1400px canvas');
   assert.ok(portalHtml.includes('data-testid="home-shell-desktop-rail"'), 'Desktop left icon rail is rendered inside HomeShellFrame');
   assert.ok(portalHtml.includes('data-testid="nav-item:home"'));
   assert.ok(portalHtml.includes('data-testid="nav-item:explore"'));
   assert.ok(portalHtml.includes('data-testid="nav-item:apps"'));
   assert.ok(portalHtml.includes('data-testid="nav-item:runtime"'));
-  assert.ok(portalHtml.includes('data-testid="nav-item:download"'));
+  assert.ok(portalHtml.includes('data-testid="nav-item:settings"'), 'Desktop-aligned Settings gear sits in rail footer');
+  assert.ok(!portalHtml.includes('data-testid="nav-item:download"'), 'Download icon no longer clutters primary left rail');
+  assert.ok(portalHtml.includes('data-testid="home-shell-pc-status"'), 'Global My PC status pill renders in top bar');
   assert.ok(portalHtml.includes('data-testid="home-shell-mobile-tabs"'));
   assert.ok(portalHtml.includes('data-testid="mobile-nav:explore"'));
   assert.ok(portalHtml.includes('data-testid="mobile-nav:apps"'));
-  assert.ok(portalHtml.includes('href="/account/download"'), 'Download tab stays inside the account shell');
   assert.ok(portalHtml.includes('ac-friend-alert-pill'));
   assert.ok(portalHtml.includes('ac-topbar-lang'), 'Account topbar uses the shared landing LanguageToggle');
   assert.match(portalHtml, /aria-haspopup="menu"[^>]*aria-label="(?:语言|Language)"/);
@@ -973,8 +981,7 @@ test('remote runtime manager view covers non-HTTPS unavailability, ready standby
   assert.match(unavailableHtml, /data-manager-mode="standby"/);
   assert.match(unavailableHtml, /data-manager-ready="false"/);
   assert.ok(unavailableHtml.includes('此部署尚未配置 HTTPS 官方管理来源'));
-  assert.ok(unavailableHtml.includes('ac-button--unavailable'));
-  assert.match(unavailableHtml, /disabled=""/);
+  assert.ok(!unavailableHtml.includes('验证并连接'), 'Non-HTTPS standby omits fake disabled connect button');
 
   const connectedHtml = renderToStaticMarkup(
     createElement(AccountRuntimeManagerView, {
@@ -1102,6 +1109,7 @@ test('AccountAvatar renders Scheme A deterministic mesh monogram without photo a
 });
 
 test('single-locale v2 summaries fall back via default_locale', () => {
+  const hash = 'd'.repeat(64);
   const singleLocaleCard = {
     app_id: 'nimi.odd-bureau',
     slug: 'odd-bureau',
@@ -1123,13 +1131,15 @@ test('single-locale v2 summaries fall back via default_locale', () => {
     primary_genre: 'ai-games',
     secondary_genres: [],
     tag_ids: [],
-    accent_color: null,
-    surface_tone: null,
-    has_storefront: true,
-    active_revision: null,
+    accent_color: '#1476d4',
+    surface_tone: 'dark',
+    active_revision: 1,
     updated_at: null,
     blocked: false,
-    media: null,
+    media: {
+      icon: { alt: { zh: '异调局' }, default: { url: `https://media.nimi.ai/nimi.odd-bureau/${hash}.png`, width: 512, height: 512, media_type: 'image/png' } },
+      capsule_wide: { alt: { zh: '异调局' }, default: { url: `https://media.nimi.ai/nimi.odd-bureau/${hash}.webp`, width: 1280, height: 720, media_type: 'image/webp' } },
+    },
     license: 'MIT',
     repository: 'https://github.com/nimiplatform/odd-bureau',
     safety_summary: null,

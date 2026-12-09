@@ -68,6 +68,11 @@ export interface NimiShellCopy {
   readonly statusSignedOut: string;
   readonly statusPillAriaLabel: (statusLabel: string) => string;
   readonly myPcStatusHeading: string;
+  readonly aiModelsHeading: string;
+  readonly back: string;
+  readonly applyDefaultsShort: string;
+  readonly dockTitle: (statusLabel: string) => string;
+  readonly unsetSlotsBadgeLabel: (count: number) => string;
   readonly manageModels: string;
   readonly viewDeviceStatus: string;
   readonly modelsDrawerTitle: string;
@@ -174,6 +179,11 @@ const EN_COPY: NimiShellCopy = {
   statusSignedOut: 'Sign in with Nimi',
   statusPillAriaLabel: (statusLabel) => `Nimi account and PC status: ${statusLabel}`,
   myPcStatusHeading: 'My Nimi PC',
+  aiModelsHeading: 'AI Models',
+  back: 'Back',
+  applyDefaultsShort: 'Use defaults',
+  dockTitle: (statusLabel) => `${statusLabel} · Drag to move, click to open Nimi`,
+  unsetSlotsBadgeLabel: (count) => `${count} model slot${count === 1 ? '' : 's'} not configured`,
   manageModels: 'Manage models',
   viewDeviceStatus: 'Check PC status',
   modelsDrawerTitle: 'AI Models',
@@ -285,6 +295,11 @@ const ZH_COPY: NimiShellCopy = {
   statusSignedOut: '使用 Nimi 登录',
   statusPillAriaLabel: (statusLabel) => `Nimi 账号与电脑状态：${statusLabel}`,
   myPcStatusHeading: '我的 Nimi 电脑',
+  aiModelsHeading: 'AI 模型',
+  back: '返回',
+  applyDefaultsShort: '应用默认',
+  dockTitle: (statusLabel) => `${statusLabel} · 可拖拽吸边，点击打开 Nimi`,
+  unsetSlotsBadgeLabel: (count) => `${count} 个模型槽位未配置`,
   manageModels: '管理模型',
   viewDeviceStatus: '查看电脑状态',
   modelsDrawerTitle: 'AI 模型设置',
