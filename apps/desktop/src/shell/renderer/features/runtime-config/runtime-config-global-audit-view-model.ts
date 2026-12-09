@@ -2,7 +2,6 @@ import type { TFunction } from 'i18next';
 import {
   projectNimiRuntimeAuditCallerKindName,
   projectNimiRuntimeHealthStatusName,
-  projectNimiRuntimeUsageWindowName,
   toNimiRuntimeIsoFromTimestamp,
 } from '@nimiplatform/sdk/runtime';
 
@@ -60,14 +59,7 @@ export function callerKindLabel(kind: number, t?: TFunction): string {
   }
 }
 
-export function usageWindowLabel(usageWindow: number, t?: TFunction): string {
-  switch (projectNimiRuntimeUsageWindowName(usageWindow)) {
-    case 'MINUTE': return t ? t('runtimeConfig.runtime.windowMinute', { defaultValue: 'Minute' }) : 'Minute';
-    case 'HOUR': return t ? t('runtimeConfig.runtime.windowHour', { defaultValue: 'Hour' }) : 'Hour';
-    case 'DAY': return t ? t('runtimeConfig.runtime.windowDay', { defaultValue: 'Day' }) : 'Day';
-    default: return '-';
-  }
-}
+
 
 export function formatTokenCount(n: string): string {
   const num = Number(n);

@@ -298,7 +298,7 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
         open={configOpen}
         kind="drawer"
         closeLabel={t('Common.close')}
-        size="M"
+        size="md"
         title={t('StudioModelConfig.drawerTitle')}
         panelClassName="flex flex-col"
         contentClassName="min-h-0 flex-1 overflow-y-auto p-0"

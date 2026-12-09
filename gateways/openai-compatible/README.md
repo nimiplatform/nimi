@@ -1,6 +1,6 @@
 # Nimi OpenAI-Compatible Gateway
 
-Local loopback gateway for OpenAI-compatible clients that want to consume admitted Nimi Runtime model capabilities without depending on Runtime internals.
+This private prototype is frozen. For a shipped App that needs a loopback OpenAI-compatible endpoint, use the local AI bridge provided by the Kit Electron host.
 
 ## Boundaries
 

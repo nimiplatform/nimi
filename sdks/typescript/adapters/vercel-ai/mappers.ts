@@ -48,7 +48,6 @@ import {
 export type NimiVercelUnsupportedFeatureThrower = (feature: string, detail?: string) => never;
 
 const STREAM_TEXT_ID = 'text-1';
-const VERCEL_AI_METADATA_KEY = 'x-nimi-vercel-ai-metadata';
 
 // ---------------------------------------------------------------------------
 // Vercel LanguageModelV4 call options -> Nimi generate-text request
@@ -59,7 +58,6 @@ export function toNimiGenerateTextRequest(
   throwUnsupported: NimiVercelUnsupportedFeatureThrower,
 ): NimiGenerateTextRequest {
   assertSupportedCallOptions(options, throwUnsupported);
-  const metadata = toVercelCallMetadata(options, throwUnsupported);
   return {
     messages: toNimiMessages(options.prompt, throwUnsupported),
     tools: options.tools?.map((tool) => toNimiTool(tool, throwUnsupported)),
@@ -75,7 +73,6 @@ export function toNimiGenerateTextRequest(
       frequencyPenalty: options.frequencyPenalty,
       stop: options.stopSequences,
       seed: options.seed,
-      ...(metadata ? { metadata } : {}),
       ...(options.includeRawChunks ? { includeRawChunks: true } : {}),
     },
     signal: options.abortSignal,
@@ -128,28 +125,6 @@ function toNimiResponseFormat(
     };
   }
   throwUnsupported('responseFormat', `unknown response format ${String((responseFormat as { type?: unknown }).type)}`);
-}
-
-function toVercelCallMetadata(
-  options: LanguageModelV4CallOptions,
-  throwUnsupported: NimiVercelUnsupportedFeatureThrower,
-): NimiJsonObject | undefined {
-  const headers = Object.fromEntries(
-    // The framework's HTTP user-agent is not a Runtime generation parameter.
-    Object.entries(options.headers ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[0].toLowerCase() !== 'user-agent'),
-  );
-  const providerOptions = toNimiProviderOptions(options.providerOptions, throwUnsupported, 'providerOptions');
-  const vercelAi: Record<string, NimiJsonValue> = {};
-  if (Object.keys(headers).length > 0) {
-    vercelAi.headers = headers;
-  }
-  if (providerOptions) {
-    vercelAi.providerOptions = providerOptions;
-  }
-  if (Object.keys(vercelAi).length === 0) {
-    return undefined;
-  }
-  return { [VERCEL_AI_METADATA_KEY]: stableJsonStringify(vercelAi) };
 }
 
 function toNimiProviderOptions(
@@ -273,24 +248,6 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
     chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))));
   }
   return chunks.join('');
-}
-
-function stableJsonStringify(value: NimiJsonValue): string {
-  return JSON.stringify(sortJsonValue(value));
-}
-
-function sortJsonValue(value: NimiJsonValue): NimiJsonValue {
-  if (Array.isArray(value)) {
-    return value.map((entry) => sortJsonValue(entry));
-  }
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, nested]) => [key, sortJsonValue(nested)]),
-    );
-  }
-  return value;
 }
 
 function toNimiToolResultFromPrompt(

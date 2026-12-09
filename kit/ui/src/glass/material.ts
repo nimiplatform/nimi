@@ -6,10 +6,7 @@
  * Glass material taxonomy primitive (5-tier admitted, 2026-04-18).
  *
  * Authority: `.nimi/spec/platform/ui-design-system.authority.yaml`.
- * Generator parallel: kit/ui/src/design-tokens.ts re-exports
- * `SurfaceMaterial` / `SurfaceMaterialTransparency` from this file so
- * that the public `kit/ui` barrel and the carved-out `kit/ui/glass`
- * sub-module share one source of truth (no parallel tier authority).
+ * The public Kit UI entry exports these shared material types.
  *
  * Wave-b carve-out (fork F6): the typed glass primitive contract +
  * transparency-driven downgrade helper live here, not in

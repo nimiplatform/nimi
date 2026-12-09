@@ -100,18 +100,6 @@ methods:
     posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig
     posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/ListDelegatedProviderProfiles
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/ListDelegatedApprovalRequests
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/ListDelegatedDiagnostics
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot
-    posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory
@@ -243,12 +231,4 @@ methods:
   - method_id: /nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection
-    posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.AgentSessionService/CreateAlarm
-    posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.AgentSessionService/ListAlarms
-    posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.AgentSessionService/UpdateAlarm
-    posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.AgentSessionService/DeleteAlarm
     posture: protected_origin_required

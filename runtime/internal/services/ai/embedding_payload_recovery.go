@@ -18,7 +18,7 @@ func (s *Service) scrubEmbeddingRecoveryCopiesLocked(scope embeddingDisposalScop
 		return nil
 	}
 	root := filepath.Dir(store.durablePath)
-	quarantine := filepath.Join(root, scenarioJobIsolationQuarantineDirName)
+	quarantine := store.quarantineDir()
 	for _, directory := range []string{root, quarantine} {
 		temporary, err := filepath.Glob(filepath.Join(directory, ".scenario-jobs-*.tmp"))
 		if err != nil {
@@ -30,64 +30,49 @@ func (s *Service) scrubEmbeddingRecoveryCopiesLocked(scope embeddingDisposalScop
 			}
 		}
 	}
-	paths, err := filepath.Glob(filepath.Join(quarantine, "scenario-jobs.json.*.json"))
+	entries, err := os.ReadDir(quarantine)
+	if os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	released := make(map[string]struct{})
-	for _, path := range paths {
-		raw, err := readScenarioJobDocument(path)
+	for _, entry := range entries {
+		if _, ok := scenarioJobQuarantineIsolatedAt(entry.Name()); !ok {
+			continue
+		}
+		if entry.IsDir() {
+			return fmt.Errorf("embedding cleanup: whole corrupt ScenarioJob database cannot prove payload absence")
+		}
+		path := filepath.Join(quarantine, entry.Name())
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		document, err := parseScenarioJobDurableDocument(raw)
-		if err != nil {
+		var evidence scenarioJobQuarantineEvidence
+		if err := decodeScenarioJobStrictJSON(raw, &evidence); err != nil {
 			return fmt.Errorf("embedding cleanup: uninspectable recovery copy: %w", err)
 		}
-		// A torn final append cannot be attributed; it was never acknowledged,
-		// so the rewritten copy drops it.
-		changed := document.tornBytes > 0
-		filtered := make([]json.RawMessage, 0, len(document.base.Records))
-		for _, rawRecord := range document.base.Records {
-			matched, err := s.disposeEmbeddingRecoveryRow(scope, rawRecord, released)
+		retained := make([]json.RawMessage, 0, len(evidence.Records))
+		for _, record := range evidence.Records {
+			matched, err := s.disposeEmbeddingRecoveryRow(scope, record, released)
 			if err != nil {
 				return err
 			}
-			if matched {
-				changed = true
-				continue
-			}
-			filtered = append(filtered, rawRecord)
-		}
-		document.base.Records = filtered
-		entries := make([]scenarioJobJournalEntry, 0, len(document.entries))
-		for _, entry := range document.entries {
-			rows := make([]scenarioJobJournalRecord, 0, len(entry.Records))
-			for _, row := range entry.Records {
-				matched, err := s.disposeEmbeddingRecoveryRow(scope, row.Record, released)
-				if err != nil {
-					return err
-				}
-				if matched {
-					changed = true
-					continue
-				}
-				rows = append(rows, row)
-			}
-			entry.Records = rows
-			if !entry.empty() {
-				entries = append(entries, entry)
+			if !matched {
+				retained = append(retained, record)
 			}
 		}
-		document.entries = entries
-		if !changed {
+		if len(retained) == len(evidence.Records) {
 			continue
 		}
-		clean, err := document.encode()
+		evidence.Records = retained
+		clean, err := json.Marshal(evidence)
 		if err != nil {
 			return err
 		}
-		if err := writeScenarioJobDocument(path, clean); err != nil {
+		if err = writeScenarioJobEvidence(path, clean); err != nil {
 			return err
 		}
 	}

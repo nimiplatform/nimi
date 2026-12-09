@@ -2,8 +2,6 @@ package ai
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"strings"
@@ -91,7 +89,7 @@ func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifac
 // storeUploadedArtifact is the shared owner-custody sink for the chunked owner
 // UploadArtifact RPC and the trimmed Local App upload. Caller-specific
 // admission and MIME clamps run before this helper; owner identity is always a
-// Runtime-derived argument and is persisted in both artifact indexes.
+// Runtime-derived argument and is committed with the payload.
 func (s *Service) storeUploadedArtifact(
 	ctx context.Context,
 	appID string,
@@ -100,37 +98,18 @@ func (s *Service) storeUploadedArtifact(
 	mimeType string,
 	payload []byte,
 ) (*runtimev1.ScenarioArtifact, string, error) {
-	if s == nil || s.scenarioJobs == nil || s.runtimeArtifacts == nil ||
-		strings.TrimSpace(appID) == "" || strings.TrimSpace(subjectUserID) == "" || len(payload) == 0 {
+	if !runtimeartifact.UploadContentMatches(mimeType, payload) {
+		return nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+	}
+	if s.runtimeArtifacts == nil {
 		return nil, "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
 	}
-	traceID := ulid.Make().String()
-	sum := sha256.Sum256(payload)
-	artifact := &runtimev1.ScenarioArtifact{
-		ArtifactId: "artifact_" + ulid.Make().String(),
-		MimeType:   strings.TrimSpace(mimeType),
-		Bytes:      payload,
-		Sha256:     hex.EncodeToString(sum[:]),
-		SizeBytes:  int64(len(payload)),
+	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: subjectUserID, RegisteredAppSubject: registeredAppSubject, AppID: appID}
+	artifact, err := runtimeartifact.CommitUpload(ctx, s.runtimeArtifacts, owner, mimeType, payload)
+	if err != nil {
+		return nil, "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "uploaded runtime artifact could not be stored"})
 	}
-	stored := s.scenarioJobs.storeUploadedArtifact(appID, subjectUserID, traceID, artifact)
-	if stored == nil {
-		return nil, "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
-	}
-	owner := &runtimeartifact.ArtifactOwner{
-		SubjectUserID:        strings.TrimSpace(subjectUserID),
-		RegisteredAppSubject: strings.TrimSpace(registeredAppSubject),
-		AppID:                strings.TrimSpace(appID),
-	}
-	if err := s.storeRuntimeOwnedArtifacts(ctx, owner, []*runtimev1.ScenarioArtifact{stored}); err != nil {
-		if s.logger != nil {
-			s.logger.Warn("store uploaded runtime artifact failed", "artifact_id", stored.GetArtifactId(), "error", err)
-		}
-		return nil, "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{
-			Message: "uploaded runtime artifact could not be stored",
-		})
-	}
-	return stored, traceID, nil
+	return artifact, ulid.Make().String(), nil
 }
 
 func validateUploadArtifactMetadata(meta *runtimev1.UploadArtifactMetadata) (string, error) {

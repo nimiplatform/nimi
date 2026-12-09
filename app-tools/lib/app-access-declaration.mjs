@@ -16,7 +16,6 @@ export const APP_ACCESS_DOMAINS = Object.freeze([
   'agent.work',
   'agent.body.pc',
   'agent.body.app',
-  'agent.trigger.delegate',
   'integration.consume',
   'integration.provide',
   'integration.manage',

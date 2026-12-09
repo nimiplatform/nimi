@@ -190,7 +190,7 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
                     ariaLabel={translateAgentCenter(i18n, 'AgentCenter.cognition.memory.switchLabel', 'Use Memory')}
                     checked={memoryEnabled}
                     disabled={snapshot.availability.switchMemory.state !== 'available' || pendingAction !== null}
-                    onChange={(enabled) => {
+                    onValueChange={(enabled) => {
                       setPendingAction('switch');
                       setActionError(null);
                       void session.setMemoryEnabled(enabled).catch((error: unknown) => {

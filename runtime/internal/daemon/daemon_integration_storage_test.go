@@ -16,13 +16,10 @@ import (
 
 func TestDaemonLifecycleDoesNotCreateSQLiteBackup(t *testing.T) {
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -36,7 +33,7 @@ func TestDaemonLifecycleDoesNotCreateSQLiteBackup(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- daemon.Run(ctx)
+		done <- runDaemonOwners(ctx, daemon)
 	}()
 	waitForDaemonStatus(t, daemon, health.StatusReady, 2*time.Second)
 	cancel()
@@ -59,13 +56,10 @@ func TestDaemonNewFailsClosedOnCorruptedSQLiteWithoutBackup(t *testing.T) {
 		t.Fatalf("os.WriteFile(memory.db): %v", err)
 	}
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(dir, "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(dir, "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	if _, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test"); err == nil {
 		t.Fatal("expected daemon init to fail closed on corrupted sqlite without backup")

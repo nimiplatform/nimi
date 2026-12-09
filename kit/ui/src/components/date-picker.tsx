@@ -347,31 +347,31 @@ function DrumColumn({
  * change.
  */
 export interface DatePickerLabels {
-  /** Panel title shown above the wheel columns. Default `日期`. */
+  /** Panel title shown above the wheel columns. */
   panelTitle: string;
-  /** Header above the year wheel. Default `年`. */
+  /** Header above the year wheel. */
   yearHeader: string;
-  /** Header above the month wheel. Default `月`. */
+  /** Header above the month wheel. */
   monthHeader: string;
-  /** Header above the day wheel. Default `日`. */
+  /** Header above the day wheel. */
   dayHeader: string;
-  /** aria-label of the year wheel column. Default `年份`. */
+  /** aria-label of the year wheel column. */
   yearWheelAriaLabel: string;
-  /** aria-label of the month wheel column. Default `月份`. */
+  /** aria-label of the month wheel column. */
   monthWheelAriaLabel: string;
-  /** aria-label of the day wheel column. Default `日期`. */
+  /** aria-label of the day wheel column. */
   dayWheelAriaLabel: string;
-  /** Footer button jumping the draft selection to today. Default `今天`. */
+  /** Footer button jumping the draft selection to today. */
   todayButton: string;
-  /** Footer button clearing the current value. Default `清除`. */
+  /** Footer button clearing the current value. */
   clearButton: string;
-  /** Footer button committing the draft selection. Default `确定`. */
+  /** Footer button committing the draft selection. */
   confirmButton: string;
-  /** aria-label of the in-field clear button. Default `清除日期`. */
+  /** aria-label of the in-field clear button. */
   clearValueAriaLabel: string;
 }
 
-const DEFAULT_LABELS: DatePickerLabels = {
+const ZH_LABELS: DatePickerLabels = {
   panelTitle: '日期',
   yearHeader: '年',
   monthHeader: '月',
@@ -385,8 +385,17 @@ const DEFAULT_LABELS: DatePickerLabels = {
   clearValueAriaLabel: '清除日期',
 };
 
+const EN_LABELS: DatePickerLabels = {
+  panelTitle: 'Date', yearHeader: 'Year', monthHeader: 'Month', dayHeader: 'Day',
+  yearWheelAriaLabel: 'Year', monthWheelAriaLabel: 'Month', dayWheelAriaLabel: 'Day',
+  todayButton: 'Today', clearButton: 'Clear', confirmButton: 'Confirm', clearValueAriaLabel: 'Clear date',
+};
+
 function resolveLabels(labels?: Partial<DatePickerLabels>): DatePickerLabels {
-  return labels ? { ...DEFAULT_LABELS, ...labels } : DEFAULT_LABELS;
+  const locale = (typeof document === 'undefined' ? '' : document.documentElement.lang)
+    || (typeof navigator === 'undefined' ? 'en' : navigator.language);
+  const defaults = /^zh(?:-|$)/iu.test(locale) ? ZH_LABELS : EN_LABELS;
+  return labels ? { ...defaults, ...labels } : defaults;
 }
 
 export interface DatePickerPanelProps {
@@ -399,7 +408,7 @@ export interface DatePickerPanelProps {
   readonly minDate?: Date;
   /** Raises the portalled panel above a containing dialog without changing its popover semantics. */
   readonly contentLayer?: 'popover' | 'dialog';
-  /** Copy overrides; omitted keys keep the built-in Chinese defaults. */
+  /** Copy overrides; omitted keys follow the document language. */
   readonly labels?: Partial<DatePickerLabels>;
   readonly onChange: (value: string) => void;
   readonly onClear?: () => void;
@@ -565,18 +574,13 @@ export const DatePickerPanel = forwardRef<HTMLDivElement, DatePickerPanelProps>(
 
 export type DatePickerCanonicalSize = 'sm' | 'md';
 
-/** @deprecated Legacy DatePicker sizes; use `'sm'`/`'md'` (`'small'`→`'sm'`, `'normal'`→`'md'`). */
-export type DatePickerLegacySize = 'small' | 'normal';
-
-export type DatePickerSize = DatePickerCanonicalSize | DatePickerLegacySize;
+export type DatePickerSize = DatePickerCanonicalSize;
 
 export interface DatePickerProps {
   readonly id?: string;
   readonly value: string;
-  /** Called with the committed `YYYY-MM-DD` value (or `''` when cleared). Preferred over `onChange`. */
+  /** Called with the committed `YYYY-MM-DD` value (or `''` when cleared). */
   readonly onValueChange?: (value: string) => void;
-  /** @deprecated Use `onValueChange` instead. When both are passed, `onValueChange` wins. */
-  readonly onChange?: (value: string) => void;
   readonly placeholder?: string;
   readonly className?: string;
   readonly style?: CSSProperties;
@@ -588,7 +592,7 @@ export interface DatePickerProps {
   readonly minDate?: string;
   /** Raises the portalled panel above a containing dialog without changing its popover semantics. */
   readonly contentLayer?: 'popover' | 'dialog';
-  /** Copy overrides; omitted keys keep the built-in Chinese defaults. */
+  /** Copy overrides; omitted keys follow the document language. */
   readonly labels?: Partial<DatePickerLabels>;
   readonly autoOpenNonce?: number;
 }
@@ -597,7 +601,6 @@ export function DatePicker({
   id,
   value,
   onValueChange,
-  onChange,
   placeholder = '',
   className = '',
   style,
@@ -693,17 +696,8 @@ export function DatePicker({
   };
 
   const hasClear = allowClear && Boolean(value);
-  const canonicalSize: DatePickerCanonicalSize =
-    size === 'small' ? 'sm' : size === 'normal' ? 'md' : size;
-  const handleValueChange = (next: string) => {
-    if (onValueChange) {
-      onValueChange(next);
-    } else {
-      onChange?.(next);
-    }
-  };
   const sizeClass =
-    canonicalSize === 'sm'
+    size === 'sm'
       ? `pl-2.5 ${hasClear ? 'pr-14' : 'pr-8'} py-1.5 text-[length:var(--nimi-type-body-size)]`
       : `pl-3 ${hasClear ? 'pr-16' : 'pr-9'} py-2 text-[length:var(--nimi-type-body-size)]`;
 
@@ -730,21 +724,21 @@ export function DatePicker({
           className={`w-full rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] ${sizeClass} cursor-pointer transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_TRIGGER_FOCUS_CLASS_NAME} ${className}`}
           style={style}
         />
-        <div className={`absolute right-2 flex items-center gap-1 ${canonicalSize === 'sm' ? 'text-[length:var(--nimi-type-body-sm-size)]' : ''}`}>
+        <div className={`absolute right-2 flex items-center gap-1 ${size === 'sm' ? 'text-[length:var(--nimi-type-body-sm-size)]' : ''}`}>
           {allowClear && value ? (
             <button
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
-                handleValueChange('');
+                onValueChange?.('');
                 closePanel();
               }}
               className={`flex h-5 w-5 items-center justify-center rounded-full text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] ${FOCUS_RING_CLASS_NAME}`}
               aria-label={text.clearValueAriaLabel}
             >
               <svg
-                width={canonicalSize === 'sm' ? 12 : 13}
-                height={canonicalSize === 'sm' ? 12 : 13}
+                width={size === 'sm' ? 12 : 13}
+                height={size === 'sm' ? 12 : 13}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -757,7 +751,7 @@ export function DatePicker({
             </button>
           ) : null}
           <Calendar
-            size={canonicalSize === 'sm' ? 14 : 16}
+            size={size === 'sm' ? 14 : 16}
             strokeWidth={1.5}
             className={`transition-colors ${
               open ? 'text-[var(--nimi-text-primary)]' : 'text-[var(--nimi-text-muted)] group-focus-within/field:text-[var(--nimi-text-primary)]'
@@ -778,13 +772,13 @@ export function DatePicker({
             contentLayer={contentLayer}
             onChange={(next) => {
               const clamped = clampToMax(parseDateValue(next), parsedMax);
-              handleValueChange(formatDateValue(clamped));
+              onValueChange?.(formatDateValue(clamped));
               closePanel();
             }}
             onClear={
               allowClear
                 ? () => {
-                    handleValueChange('');
+                    onValueChange?.('');
                     closePanel();
                   }
                 : undefined

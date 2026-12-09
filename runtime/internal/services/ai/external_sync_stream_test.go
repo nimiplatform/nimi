@@ -348,7 +348,7 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 			},
 		}},
 	})
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED {
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED {
 		t.Fatalf("expected AI_CONNECTOR_DISABLED on mid-flight disable, got err=%v", err)
 	}
 }

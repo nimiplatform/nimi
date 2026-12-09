@@ -22,7 +22,7 @@ func azureResponsesAppFixture(t *testing.T, model string, handler http.HandlerFu
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	f := newManagedCloudScenarioTestFixture(t, "azure", model, server.URL, Config{AllowLoopbackEndpoint: true})
-	f.connectorService = connector.New(f.service.logger, f.service.connStore, auditlog.New(128, 128))
+	f.connectorService = connector.New(f.service.logger, f.service.connStore, auditlog.New(128))
 	if _, err := f.connectorService.UpdateConnector(f.context, &runtimev1.UpdateConnectorRequest{ConnectorId: f.connectorID, Endpoint: proto.String(server.URL), AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: []*runtimev1.ConnectorAzureDeployment{{ProviderModelId: model, DeploymentName: "tenant-writing"}}}}); err != nil {
 		t.Fatal(err)
 	}

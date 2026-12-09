@@ -180,15 +180,11 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDAgentBodyAppSideEffectAuthorize, class: AuthorityClassAppAccess, domain: "agent.body.app"},
 		{id: AppOperationIDAgentBodyAppStepStream, class: AuthorityClassAppAccess, domain: "agent.body.app"},
 		{id: AppOperationIDAgentBodyAppProjectionReport, class: AuthorityClassAppAccess, domain: "agent.body.app"},
-		{id: AppOperationIDAgentTriggerAlarmCreate, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
-		{id: AppOperationIDAgentTriggerAlarmList, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
-		{id: AppOperationIDAgentTriggerAlarmUpdate, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
-		{id: AppOperationIDAgentTriggerAlarmDelete, class: AuthorityClassAppAccess, domain: "agent.trigger.delegate"},
 		{id: AppOperationIDRemoteAppTunnelServe, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
 		{id: AppOperationIDRemoteAppTunnelStatusGet, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
 		{id: AppOperationIDRemoteAppWakeRequest, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
 	}
-	for _, domain := range []string{"agent.session.manage", "agent.companion", "agent.body.pc", "agent.body.app", "agent.trigger.delegate", "remote.tunnel"} {
+	for _, domain := range []string{"agent.session.manage", "agent.companion", "agent.body.pc", "agent.body.app", "remote.tunnel"} {
 		if !IsSupportedDomain(domain) {
 			t.Fatalf("expected closed static domain %q to be supported", domain)
 		}
@@ -298,14 +294,14 @@ func TestCanonicalContractLookupsAllocateZeroAfterInit(t *testing.T) {
 		t.Fatal("expected realm.data to be supported")
 	}
 	if allocs := testing.AllocsPerRun(100, func() {
-		if _, err := ClassifyIngress(IngressAgentTriggerAlarmDelete); err != nil {
+		if _, err := ClassifyIngress(IngressRemoteAppTunnelServe); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ClassifyOperation(OperationAgentTriggerAlarmDelete); err != nil {
+		if _, err := ClassifyOperation(OperationRemoteAppTunnelServe); err != nil {
 			t.Fatal(err)
 		}
-		if !IsSupportedDomain("agent.trigger.delegate") {
-			t.Fatal("expected agent.trigger.delegate to be supported")
+		if !IsSupportedDomain("remote.tunnel") {
+			t.Fatal("expected remote.tunnel to be supported")
 		}
 	}); allocs != 0 {
 		t.Fatalf("expected 0 allocations per lookup after init, got %v", allocs)

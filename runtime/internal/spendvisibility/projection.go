@@ -1,6 +1,9 @@
 package spendvisibility
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ExecutionInput captures the typed inputs that the spend projection
 // considers when deciding whether to surface a pre-execution
@@ -62,25 +65,31 @@ func categorizeCapability(capabilityID string, isCloudRoute bool) SpendCategory 
 	if !isCloudRoute {
 		return SpendCategoryLocalZero
 	}
-	switch {
-	case startsWith(capabilityID, "text."):
+	family, _, ok := strings.Cut(capabilityID, ".")
+	if !ok {
+		return ""
+	}
+	switch family {
+	case "text":
 		return SpendCategoryCloudText
-	case startsWith(capabilityID, "image."):
+	case "image":
 		return SpendCategoryCloudImage
-	case startsWith(capabilityID, "video."):
+	case "document":
+		return SpendCategoryCloudDocument
+	case "vision":
+		return SpendCategoryCloudVision
+	case "video":
 		return SpendCategoryCloudVideo
-	case startsWith(capabilityID, "audio."):
+	case "audio":
 		return SpendCategoryCloudAudio
-	case capabilityID == "voice.create":
-		return SpendCategoryCloudAudio
-	case startsWith(capabilityID, "music."):
+	case "voice":
+		if capabilityID == "voice.create" {
+			return SpendCategoryCloudAudio
+		}
+	case "music":
 		return SpendCategoryCloudMusic
-	case startsWith(capabilityID, "world."):
+	case "world":
 		return SpendCategoryCloudWorld
 	}
 	return SpendCategory("")
-}
-
-func startsWith(s, prefix string) bool {
-	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }

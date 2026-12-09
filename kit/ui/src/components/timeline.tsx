@@ -19,18 +19,11 @@ export function Timeline({ children, className }: TimelineProps) {
 }
 
 /** Accent tone is `'primary'`; `'brand'` is a deprecated alias for it. */
-export type TimelineDotTone = 'primary' | 'brand' | StatusTone;
+export type TimelineDotTone = 'primary' | StatusTone;
 export type TimelineDotVariant = 'solid' | 'dashed' | 'ring';
 export type TimelineGroupVariant = 'past' | 'future';
 
-type TimelineDotCanonicalTone = 'primary' | StatusTone;
-
-// @deprecated legacy tone alias: 'brand' → 'primary'.
-function normalizeTimelineDotTone(tone: TimelineDotTone): TimelineDotCanonicalTone {
-  return tone === 'brand' ? 'primary' : tone;
-}
-
-const dotToneBorderClass: Record<TimelineDotCanonicalTone, string> = {
+const dotToneBorderClass: Record<TimelineDotTone, string> = {
   primary: 'border-[var(--nimi-action-primary-bg)]',
   neutral: 'border-[var(--nimi-status-neutral)]',
   success: 'border-[var(--nimi-status-success)]',
@@ -39,7 +32,7 @@ const dotToneBorderClass: Record<TimelineDotCanonicalTone, string> = {
   info: 'border-[var(--nimi-status-info)]',
 };
 
-const dotToneFillClass: Record<TimelineDotCanonicalTone, string> = {
+const dotToneFillClass: Record<TimelineDotTone, string> = {
   primary: 'bg-[var(--nimi-action-primary-bg)]',
   neutral: 'bg-[var(--nimi-status-neutral)]',
   success: 'bg-[var(--nimi-status-success)]',
@@ -72,7 +65,6 @@ export function TimelineGroup({
 }: TimelineGroupProps) {
   const effectiveDotVariant: TimelineDotVariant =
     dotVariant ?? (variant === 'future' ? 'dashed' : 'solid');
-  const canonicalTone = normalizeTimelineDotTone(tone);
   return (
     <div
       className={cn(
@@ -91,17 +83,17 @@ export function TimelineGroup({
           effectiveDotVariant !== 'ring' &&
             'bg-[var(--nimi-surface-card)] shadow-[0_0_0_3px_var(--nimi-surface-card)]',
           effectiveDotVariant === 'solid' &&
-            cn('nimi-timeline-group__dot--solid border-2 border-solid', dotToneBorderClass[canonicalTone]),
+            cn('nimi-timeline-group__dot--solid border-2 border-solid', dotToneBorderClass[tone]),
           effectiveDotVariant === 'dashed' &&
-            cn('nimi-timeline-group__dot--dashed border-[1.5px] border-dashed', dotToneBorderClass[canonicalTone]),
+            cn('nimi-timeline-group__dot--dashed border-[1.5px] border-dashed', dotToneBorderClass[tone]),
           effectiveDotVariant === 'ring' &&
-            cn('border-2 border-solid bg-[var(--nimi-surface-card)]', dotToneBorderClass[canonicalTone]),
+            cn('border-2 border-solid bg-[var(--nimi-surface-card)]', dotToneBorderClass[tone]),
         )}
       >
         {effectiveDotVariant === 'ring' ? (
           <span
             aria-hidden="true"
-            className={cn('nimi-timeline-group__dot-core h-1.5 w-1.5 rounded-full', dotToneFillClass[canonicalTone])}
+            className={cn('nimi-timeline-group__dot-core h-1.5 w-1.5 rounded-full', dotToneFillClass[tone])}
           />
         ) : null}
       </span>

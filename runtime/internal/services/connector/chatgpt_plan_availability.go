@@ -86,6 +86,8 @@ type chatGPTPlanAccountAvailability struct {
 
 	mu           sync.Mutex
 	unknownUntil map[string]time.Time
+	renewals     availabilityLookups[string]
+	listings     availabilityLookups[map[string]struct{}]
 }
 
 // NewChatGPTPlanAccountAvailability reads the list-visible models of an SIWC
@@ -111,9 +113,10 @@ func (availability *chatGPTPlanAccountAvailability) ListedModels(ctx context.Con
 		return nil, false
 	}
 	connectorID := strings.TrimSpace(record.ConnectorID)
+	generation := connectorID + "|" + record.CredentialRevision
 	now := availability.store.now()
 	availability.mu.Lock()
-	skip := now.Before(availability.unknownUntil[connectorID])
+	skip := now.Before(availability.unknownUntil[generation])
 	availability.mu.Unlock()
 	if skip {
 		return nil, false
@@ -121,26 +124,26 @@ func (availability *chatGPTPlanAccountAvailability) ListedModels(ctx context.Con
 	accessToken, ok := availability.store.peekChatGPTPlanAccessToken(connectorID, now)
 	if !ok {
 		// The same serialized renewal as a listing or dispatch.
-		token, err := awaitChatGPTPlanAvailability(ctx, availability.renewalWait, func(detached context.Context) (string, error) {
+		token, err := availability.renewals.wait(ctx, generation, availability.renewalWait, func(detached context.Context) (string, error) {
 			return availability.store.OpenChatGPTPlanAccessToken(detached, connectorID)
 		})
 		if err != nil {
-			availability.unknownAfter(connectorID, now, err)
+			availability.unknownAfter(generation, now, err)
 			return nil, false
 		}
 		accessToken = token
 	}
-	models, err := awaitChatGPTPlanAvailability(ctx, availability.listWait, func(detached context.Context) (map[string]struct{}, error) {
+	models, err := availability.listings.wait(ctx, generation, availability.listWait, func(detached context.Context) (map[string]struct{}, error) {
 		listCtx, cancel := context.WithTimeout(detached, chatGPTPlanAvailabilityListTimeout)
 		defer cancel()
 		return availability.lister.ChatGPTPlanAccountModels(listCtx, chatGPTPlanTarget(record, accessToken))
 	})
 	if err != nil {
-		availability.unknownAfter(connectorID, now, err)
+		availability.unknownAfter(generation, now, err)
 		return nil, false
 	}
 	availability.mu.Lock()
-	delete(availability.unknownUntil, connectorID)
+	delete(availability.unknownUntil, generation)
 	availability.mu.Unlock()
 	return models, true
 }
@@ -152,33 +155,63 @@ func (availability *chatGPTPlanAccountAvailability) unknownAfter(connectorID str
 		return
 	}
 	availability.mu.Lock()
+	for id, until := range availability.unknownUntil {
+		if !now.Before(until) {
+			delete(availability.unknownUntil, id)
+		}
+	}
 	availability.unknownUntil[connectorID] = now.Add(chatGPTPlanAvailabilityRetry)
 	availability.mu.Unlock()
 }
 
-// awaitChatGPTPlanAvailability runs work apart from the caller's cancellation
-// and waits for it at most wait, so a renewal is never abandoned mid-exchange
-// and a slow list read still fills the shared cache.
-func awaitChatGPTPlanAvailability[T any](ctx context.Context, wait time.Duration, work func(context.Context) (T, error)) (T, error) {
-	type outcome struct {
-		value T
-		err   error
+type availabilityLookup[T any] struct {
+	done  chan struct{}
+	value T
+	err   error
+}
+
+type availabilityLookups[T any] struct {
+	mu     sync.Mutex
+	active map[string]*availabilityLookup[T]
+}
+
+// A configuration call may stop waiting without abandoning a token rotation.
+// Concurrent reads share that exact generation's pending operation.
+func (lookups *availabilityLookups[T]) wait(ctx context.Context, key string, wait time.Duration, work func(context.Context) (T, error)) (T, error) {
+	var zero T
+	if ctx.Err() != nil {
+		return zero, errChatGPTPlanAvailabilityPending
 	}
-	result := make(chan outcome, 1)
-	go func() {
-		value, err := work(context.WithoutCancel(ctx))
-		result <- outcome{value: value, err: err}
-	}()
+	lookups.mu.Lock()
+	call := lookups.active[key]
+	if call == nil {
+		if len(lookups.active) >= maxConnectorsPerUser {
+			lookups.mu.Unlock()
+			return zero, errChatGPTPlanAvailabilityPending
+		}
+		if lookups.active == nil {
+			lookups.active = make(map[string]*availabilityLookup[T])
+		}
+		call = &availabilityLookup[T]{done: make(chan struct{})}
+		lookups.active[key] = call
+		go func() {
+			call.value, call.err = work(context.WithoutCancel(ctx))
+			lookups.mu.Lock()
+			delete(lookups.active, key)
+			close(call.done)
+			lookups.mu.Unlock()
+		}()
+	}
+	lookups.mu.Unlock()
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case done := <-result:
-		return done.value, done.err
+	case <-call.done:
+		return call.value, call.err
 	case <-timer.C:
 	case <-ctx.Done():
 	}
-	var pending T
-	return pending, errChatGPTPlanAvailabilityPending
+	return zero, errChatGPTPlanAvailabilityPending
 }
 
 // peekChatGPTPlanAccessToken returns the committed access token without

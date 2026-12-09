@@ -48,8 +48,8 @@ func TestOSSConnectorCapturePreservesOriginalStorageAndProviderCredential(t *tes
 	}
 	current, _, _ := s.store.Get(id)
 	payload, _ := s.store.LoadSecretPayload(id)
-	resolved := ResolveCredential(current, payload)
-	if resolved.APIKey != "provider-key-2" || resolved.MediaStorage == nil || resolved.MediaStorage.Config.Bucket != "test-original" {
+	resolved, err := ResolveCredential(current, payload)
+	if err != nil || resolved.APIKey != "provider-key-2" || resolved.MediaStorage == nil || resolved.MediaStorage.Config.Bucket != "test-original" {
 		t.Fatal("provider key update lost OSS custody")
 	}
 	if _, err = s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, MediaStorage: testOSSUpdate("test-replacement")}); err != nil {
@@ -65,23 +65,23 @@ func TestOSSConnectorCapturePreservesOriginalStorageAndProviderCredential(t *tes
 	}
 	current, _, _ = s.store.Get(id)
 	payload, _ = s.store.LoadSecretPayload(id)
-	resolved = ResolveCredential(current, payload)
-	if resolved.APIKey != "provider-key-2" || resolved.MediaStorage != nil {
+	resolved, err = ResolveCredential(current, payload)
+	if err != nil || resolved.APIKey != "provider-key-2" || resolved.MediaStorage != nil {
 		t.Fatal("removal changed provider key or retained storage")
 	}
 	original, err := s.store.LoadCredentialCustody(ref)
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := ResolveCredential(captured, original)
-	if old.APIKey != "provider-key-1" || old.MediaStorage == nil || old.MediaStorage.Config.Bucket != "test-original" {
+	old, err := ResolveCredential(captured, original)
+	if err != nil || old.APIKey != "provider-key-1" || old.MediaStorage == nil || old.MediaStorage.Config.Bucket != "test-original" {
 		t.Fatal("retargeted captured job credential")
 	}
 	bad := captured
 	config := *bad.MediaStorage
 	config.Bucket = "another-bucket"
 	bad.MediaStorage = &config
-	if ResolveCredential(bad, original).APIKey != "" {
+	if rejected, err := ResolveCredential(bad, original); err == nil || rejected.APIKey != "" {
 		t.Fatal("mismatched config and sealed credential accepted")
 	}
 }

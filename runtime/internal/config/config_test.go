@@ -48,12 +48,6 @@ func TestLoadDefaultsWithoutConfigFile(t *testing.T) {
 		t.Fatalf("Load returned error: %v", err)
 	}
 
-	if cfg.GRPCAddr != defaultGRPCAddr {
-		t.Fatalf("grpc default mismatch: got=%q want=%q", cfg.GRPCAddr, defaultGRPCAddr)
-	}
-	if cfg.HTTPAddr != defaultHTTPAddr {
-		t.Fatalf("http default mismatch: got=%q want=%q", cfg.HTTPAddr, defaultHTTPAddr)
-	}
 	if cfg.ShutdownTimeout != 10*time.Second {
 		t.Fatalf("shutdown timeout mismatch: got=%s want=10s", cfg.ShutdownTimeout)
 	}
@@ -96,9 +90,6 @@ func TestLoadDefaultsWithoutConfigFile(t *testing.T) {
 	if cfg.AuditRingBufferSize != 20000 {
 		t.Fatalf("auditRingBufferSize default mismatch: got=%d want=20000", cfg.AuditRingBufferSize)
 	}
-	if cfg.UsageStatsBufferSize != 50000 {
-		t.Fatalf("usageStatsBufferSize default mismatch: got=%d want=50000", cfg.UsageStatsBufferSize)
-	}
 	if cfg.LocalAuditCapacity != 5000 {
 		t.Fatalf("localAuditCapacity default mismatch: got=%d want=5000", cfg.LocalAuditCapacity)
 	}
@@ -110,8 +101,6 @@ func TestLoadFromConfigFileAppliesRuntimeAndProviderDefaults(t *testing.T) {
 	configPath := filepath.Join(configDir, "runtime-config.json")
 	configBody := `{
   "schemaVersion": 1,
-  "grpcAddr": "127.0.0.1:50001",
-  "httpAddr": "127.0.0.1:50002",
   "shutdownTimeoutSeconds": 13,
   "localStatePath": "~/runtime/custom-state.json",
   "aiHttpTimeoutSeconds": 21,
@@ -135,12 +124,6 @@ func TestLoadFromConfigFileAppliesRuntimeAndProviderDefaults(t *testing.T) {
 		t.Fatalf("Load returned error: %v", err)
 	}
 
-	if cfg.GRPCAddr != "127.0.0.1:50001" {
-		t.Fatalf("grpc value mismatch: %q", cfg.GRPCAddr)
-	}
-	if cfg.HTTPAddr != "127.0.0.1:50002" {
-		t.Fatalf("http value mismatch: %q", cfg.HTTPAddr)
-	}
 	if cfg.ShutdownTimeout != 13*time.Second {
 		t.Fatalf("shutdown value mismatch: %s", cfg.ShutdownTimeout)
 	}
@@ -312,8 +295,6 @@ func TestLoadEnvOverridesConfigFile(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "runtime-config.json")
 	configBody := `{
   "schemaVersion": 1,
-  "grpcAddr": "127.0.0.1:50001",
-  "httpAddr": "127.0.0.1:50002",
   "providers": {
     "gemini": {
       "baseUrl": "https://config.example.com/openai",
@@ -327,16 +308,12 @@ func TestLoadEnvOverridesConfigFile(t *testing.T) {
 
 	t.Setenv("NIMI_RUNTIME_CONFIG_PATH", configPath)
 	clearRuntimeConfigEnv(t)
-	t.Setenv("NIMI_RUNTIME_GRPC_ADDR", "127.0.0.1:46399")
 	t.Setenv("NIMI_RUNTIME_CLOUD_GEMINI_BASE_URL", "https://env.example.com/openai")
 	t.Setenv("NIMI_RUNTIME_CLOUD_GEMINI_API_KEY", "env-key")
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load returned error: %v", err)
-	}
-	if cfg.GRPCAddr != "127.0.0.1:46399" {
-		t.Fatalf("grpc env override mismatch: %q", cfg.GRPCAddr)
 	}
 	target := cfg.Providers["gemini"]
 	if got := strings.TrimSpace(target.BaseURL); got != "https://env.example.com/openai" {
@@ -375,7 +352,7 @@ func TestLoadRejectsNestedRuntimeConfigSchema(t *testing.T) {
 	configBody := `{
   "schemaVersion": 1,
   "runtime": {
-    "grpcAddr": "127.0.0.1:50001"
+    "logLevel": "debug"
   }
 }`
 	if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
@@ -393,7 +370,6 @@ func TestLoadIgnoresUnknownConfigFields(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "runtime-config.json")
 	configBody := `{
   "schemaVersion": 1,
-  "grpcAddr": "127.0.0.1:50101",
   "unknownFutureField": "ignored"
 }`
 	if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
@@ -402,12 +378,9 @@ func TestLoadIgnoresUnknownConfigFields(t *testing.T) {
 	t.Setenv("NIMI_RUNTIME_CONFIG_PATH", configPath)
 	clearRuntimeConfigEnv(t)
 
-	cfg, err := Load()
+	_, err := Load()
 	if err != nil {
 		t.Fatalf("expected unknown fields to be ignored, got: %v", err)
-	}
-	if cfg.GRPCAddr != "127.0.0.1:50101" {
-		t.Fatalf("grpc addr mismatch: %q", cfg.GRPCAddr)
 	}
 }
 
@@ -625,5 +598,17 @@ func TestLoadRejectsForbiddenPortableRuntimeConfigPath(t *testing.T) {
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "retired and forbidden") {
 		t.Fatalf("Load error = %v, want forbidden-path rejection", err)
+	}
+}
+
+func TestRuntimeConfigRejectsRetiredListenerSettings(t *testing.T) {
+	for _, field := range []string{"grpcAddr", "httpAddr", "usageStatsBufferSize"} {
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"schemaVersion":1,%q:"unused"}`, field)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadFileConfig(path); err == nil || !strings.Contains(err.Error(), field) {
+			t.Fatalf("%s: %v", field, err)
+		}
 	}
 }

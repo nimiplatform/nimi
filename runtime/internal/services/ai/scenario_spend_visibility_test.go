@@ -13,7 +13,7 @@ import (
 )
 
 func TestReportScenarioSpendDisclosureProjectsCloudUnknownCost(t *testing.T) {
-	store := auditlog.New(8, 8)
+	store := auditlog.New(8)
 	svc := &Service{
 		logger: slog.Default(),
 		audit:  store,

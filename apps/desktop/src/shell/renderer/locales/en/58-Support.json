@@ -50,7 +50,7 @@
   "diagnosticsRuntimeTitle": "Runtime daemon",
   "diagnosticsRuntimeRunning": "Running",
   "diagnosticsRuntimeLaunchMode": "Launch mode",
-  "diagnosticsRuntimeGrpcAddr": "gRPC address",
+  "diagnosticsRuntimeTransport": "Runtime transport",
   "diagnosticsRuntimeVersion": "Version",
   "diagnosticsResourcesTitle": "System resources",
   "diagnosticsResourcesCpu": "CPU",

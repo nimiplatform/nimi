@@ -4,26 +4,17 @@ export type ConnectorAuthProfileSpec = {
   id: string;
   authKind: 'oauth_managed';
   allowedProviders: readonly string[];
-  headerBehavior: 'none' | 'anthropic';
 };
 
 export const CONNECTOR_AUTH_PROFILES: Record<string, ConnectorAuthProfileSpec> = {
-  "anthropic": {
-    id: "anthropic",
-    authKind: "oauth_managed",
-    allowedProviders: ["anthropic"],
-    headerBehavior: "anthropic",
-  },
   "openai_chatgpt_plan": {
     id: "openai_chatgpt_plan",
     authKind: "oauth_managed",
     allowedProviders: ["openai_chatgpt_plan"],
-    headerBehavior: "none",
   },
   "qwen_oauth": {
     id: "qwen_oauth",
     authKind: "oauth_managed",
     allowedProviders: ["openai_compatible"],
-    headerBehavior: "none",
   },
 };

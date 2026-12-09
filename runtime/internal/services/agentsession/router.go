@@ -241,7 +241,7 @@ func extractCommittedHandoffEvents(events []*runtimev1.BrainSessionEventEnvelope
 
 // RouteAndSubmitInput implements the Zero-Cloud-Model Three-Layer Router:
 //   - External channel isolation (always runs before explicit anchor!)
-//   - L1: explicit work_session_ref / selected_candidate_ref / alarm reply / handoff / promotion
+//   - L1: explicit work_session_ref / selected_candidate_ref / handoff / promotion
 //   - L2: deterministic rules (workspace binding, general_inbox 2h/10-turn sliding window, 4th-turn promotion)
 //   - L3: local SQLite FTS5 Chinese overlapping-bigram BM25 + low-entropy follow-up gate (strictly outside write tx!)
 //
@@ -343,7 +343,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 	}
 
-	// --- Layer 1: Explicit target, __general_inbox__ sentinel, candidate selection, or alarm reply ---
+	// --- Layer 1: Explicit target, __general_inbox__ sentinel, candidate selection ---
 	forceNewSession := entrySurface == "new_session" || entrySurface == "harness_new_session"
 	forceGeneralInbox := false
 	if targetRow == nil {
@@ -370,30 +370,6 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 				routeReason = "l1_candidate_confirmed"
 			} else {
 				routeReason = "l1_explicit_session_ref"
-			}
-		} else if replyRef := strings.TrimSpace(req.GetReplyToMessageRef()); !forceNewSession && (replyRef != "" || isLikelyAlarmReplyText(req.GetText())) {
-			if candidates, err := s.resolveAlarmReplyTargets(ctx, decision, agentBinding, replyRef, now); err == nil {
-				switch {
-				case len(candidates) == 1:
-					ref := candidates[0].GetWorkSessionRef()
-					if sess, err := s.store.GetSession(ctx, decision.AccountID, ref); err == nil && s.canRouteToSession(ctx, decision, sess) {
-						targetRow = sess
-						existingTargetUpdate = true
-						routeReason = "l1_alarm_reply_target"
-						if replyRef == "" {
-							routeReason = "l1_alarm_reply_recent_single"
-						}
-					}
-				case len(candidates) >= 2:
-					for index, candidate := range candidates {
-						candidate.Score = float64(len(candidates) - index)
-					}
-					return &runtimev1.RouteAndSubmitInputResponse{
-						Outcome:     runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_AMBIGUOUS_CANDIDATES,
-						RouteReason: "l1_alarm_reply_ambiguous",
-						Candidates:  candidates,
-					}, nil
-				}
 			}
 		}
 	}
@@ -1502,19 +1478,6 @@ func (s *Service) StopBrainSessionTurn(ctx context.Context, req *runtimev1.StopB
 		WorkSessionRef: ref,
 		Stopped:        stopped,
 	}, nil
-}
-
-func isLikelyAlarmReplyText(raw string) bool {
-	lower := strings.ToLower(strings.TrimSpace(raw))
-	if lower == "" || len(lower) > 160 {
-		return false
-	}
-	for _, kw := range []string{"reminder", "alarm", "snooze", "提醒", "闹钟", "推迟", "延后", "取消提醒"} {
-		if strings.Contains(lower, kw) {
-			return true
-		}
-	}
-	return false
 }
 
 func firstNonEmpty(values ...string) string {

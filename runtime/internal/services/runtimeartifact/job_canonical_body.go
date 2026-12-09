@@ -47,8 +47,7 @@ func (s *DiskStore) WriteCanonicalJobBody(ctx context.Context, id string, record
 	if err != nil {
 		return err
 	}
-	defer s.finishJobBodyImport(id)
-	defer func() { _ = file.Close() }()
+	defer s.finishJobBodyImport(reserved, file)
 	writer := &canonicalJobBodyWriter{ctx: ctx, file: file, limit: limit, limitError: jobBodyLimitError(limit, reserved.JobCandidate.MaxBytes)}
 	record.CanonicalAudio, err = produce(writer)
 	if err != nil {
@@ -84,7 +83,7 @@ func (s *DiskStore) WriteCanonicalJobBody(ctx context.Context, id string, record
 	reserved.SizeBytes, reserved.ContentSHA256, reserved.MimeType = size, value.ContentSHA256, value.MimeType
 	reserved.CanonicalAudio, reserved.MusicRecoveryUntil = value.CanonicalAudio, value.MusicRecoveryUntil
 	reserved.JobCandidate.Complete = true
-	if err := s.writeJobBodyRecordLocked(reserved); err != nil {
+	if err := s.writeRecordLocked(reserved); err != nil {
 		return err
 	}
 	return nil

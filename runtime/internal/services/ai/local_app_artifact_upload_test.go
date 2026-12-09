@@ -17,7 +17,7 @@ func localAppArtifactUploadContext() context.Context {
 
 func TestUploadLocalAppArtifactStoresSessionOwnerCustody(t *testing.T) {
 	svc := newTestService(nil)
-	payload := []byte("image-payload")
+	payload := l1CarrierPNGBytes(t)
 	response, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
 		Bytes: payload, MimeType: " IMAGE/PNG ",
 	})
@@ -65,7 +65,10 @@ func TestUploadLocalAppAudioArtifactUsesExistingOwnerCustody(t *testing.T) {
 	for _, mime := range []string{"audio/wav", "audio/mpeg"} {
 		t.Run(mime, func(t *testing.T) {
 			svc := newTestService(nil)
-			payload := []byte("audio-payload")
+			payload := mediaBudgetTestWAV()
+			if mime == "audio/mpeg" {
+				payload = []byte{0xff, 0xfb, 0x90, 0x64}
+			}
 			response, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
 				Bytes: payload, MimeType: mime,
 			})

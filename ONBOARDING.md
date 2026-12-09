@@ -17,7 +17,7 @@ Nimi 是一个多组件组成的 Monorepo，核心目录划分如下：
 | **SDK** | `sdks/typescript/` | TypeScript | 面向生态应用的统一开发接口 (`@nimiplatform/sdk`) |
 | **Kit** | `kit/` | TypeScript + React | 跨 App 共享工具包：基础 UI 组件、身份认证、监控与 Feature 模块 |
 | **App Tools** | `app-tools/` | TypeScript / Node.js | 面向第三方 Nimi App 的脚手架、生命周期校验与打包 CLI (`@nimiplatform/app-tools`) |
-| **Gateways** | `gateways/` | TypeScript | 面向外部客户端的协议网关（如本地环回 OpenAI 兼容网关 `gateways/openai-compatible/`） |
+| **Gateways** | `gateways/` | TypeScript | 已冻结的外部客户端协议原型；应用内本地 AI 桥由 Kit Electron 宿主提供 |
 | **Proto** | `proto/` | Protocol Buffers | 核心 gRPC 通信协议契约 |
 | **Authority** | `.nimi/spec/` | YAML + Markdown | 平台产品权威规范 (Canonical Authority) |
 | **Docs** | `docs/` | VitePress | 官方开发者文档站点 |

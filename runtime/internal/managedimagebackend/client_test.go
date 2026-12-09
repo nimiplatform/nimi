@@ -83,7 +83,6 @@ func TestLoadModelAndGenerateImage(t *testing.T) {
 
 	_, err = LoadModel(context.Background(), LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     modelsRoot,
 		ModelPath:      "resolved/example/model.gguf",
 		Components: []ComponentBinding{
@@ -95,7 +94,6 @@ func TestLoadModelAndGenerateImage(t *testing.T) {
 	}
 	generated, err := GenerateImage(context.Background(), ImageRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		Mode:           ImageRequestModeImageToImage,
 		ModelsRoot:     modelsRoot,
 		ModelPath:      "resolved/example/model.gguf",
@@ -182,7 +180,6 @@ func TestGenerateImageCarriesInstructionEditBytesWithoutSourcePath(t *testing.T)
 
 	generated, err := GenerateImage(context.Background(), ImageRequest{
 		BackendAddress:  listener.Addr().String(),
-		Protocol:        ProtocolManagedWrapper,
 		Mode:            ImageRequestModeInstructionEdit,
 		PositivePrompt:  "make it dusk",
 		ReferenceImages: [][]byte{referenceImage},
@@ -199,193 +196,6 @@ func TestGenerateImageCarriesInstructionEditBytesWithoutSourcePath(t *testing.T)
 	}
 	if _, err := os.Stat(outputPath); !os.IsNotExist(err) {
 		t.Fatal("instruction edit wrote an unowned output body")
-	}
-}
-
-func TestGenerateImageAcceptsResultTerminalShapeWhenArtifactExists(t *testing.T) {
-	if err := ensureDescriptors(); err != nil {
-		t.Fatalf("ensureDescriptors: %v", err)
-	}
-
-	tempDir := t.TempDir()
-	outputPath := filepath.Join(tempDir, "artifact.png")
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	defer func() { _ = listener.Close() }()
-
-	server := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
-		method, _ := grpc.MethodFromServerStream(stream)
-		if method != backendGenerateImageMethod {
-			return status.Error(codes.Unimplemented, method)
-		}
-		in := dynamicpb.NewMessage(generateImageMessageDescriptor)
-		if err := stream.RecvMsg(in); err != nil {
-			return err
-		}
-		if err := os.WriteFile(outputPath, []byte("png"), 0o600); err != nil {
-			return err
-		}
-		return stream.SendMsg(successResult("generated"))
-	}))
-	defer server.Stop()
-
-	go func() {
-		_ = server.Serve(listener)
-	}()
-
-	_, err = GenerateImage(context.Background(), ImageRequest{
-		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolDirectGOSD,
-		Mode:           ImageRequestModeTextToImage,
-		ModelPath:      "resolved/example/model.gguf",
-		Dst:            outputPath,
-	})
-	if err != nil {
-		t.Fatalf("expected Result-shaped generate terminal with artifact to pass, got %v", err)
-	}
-	payload, err := os.ReadFile(outputPath)
-	if err != nil {
-		t.Fatalf("read generated output: %v", err)
-	}
-	if string(payload) != "png" {
-		t.Fatalf("generated payload mismatch: %q", string(payload))
-	}
-}
-
-func TestGenerateImageDirectProtocolMechanicallyLowersTypedMask(t *testing.T) {
-	if err := ensureDescriptors(); err != nil {
-		t.Fatal(err)
-	}
-	outputPath := filepath.Join(t.TempDir(), "artifact.png")
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = listener.Close() }()
-	var enableParameters, wrapperMask, wrapperMode, wrapperSampler, wrapperScheduler string
-	var wrapperCFGScale float32
-	server := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
-		in := dynamicpb.NewMessage(generateImageMessageDescriptor)
-		if err := stream.RecvMsg(in); err != nil {
-			return err
-		}
-		enableParameters = readStringField(in, "EnableParameters")
-		wrapperMask = readStringField(in, "mask")
-		wrapperMode = readStringField(in, "mode")
-		wrapperCFGScale = readFloatField(in, "cfg_scale")
-		wrapperSampler = readStringField(in, "sampler")
-		wrapperScheduler = readStringField(in, "scheduler")
-		if err := os.WriteFile(outputPath, []byte("png"), 0o600); err != nil {
-			return err
-		}
-		return stream.SendMsg(successResult("generated"))
-	}))
-	defer server.Stop()
-	go func() { _ = server.Serve(listener) }()
-
-	maskPath := filepath.Join(t.TempDir(), "mask.png")
-	_, err = GenerateImage(context.Background(), ImageRequest{
-		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolDirectGOSD,
-		Mode:           ImageRequestModeImageToImage,
-		Src:            filepath.Join(t.TempDir(), "source.png"),
-		Mask:           maskPath,
-		Dst:            outputPath,
-		CFGScale:       7,
-		Sampler:        "euler",
-		Scheduler:      "discrete",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if enableParameters != "mask:"+maskPath || wrapperMask != "" || wrapperMode != "" ||
-		wrapperCFGScale != 0 || wrapperSampler != "" || wrapperScheduler != "" {
-		t.Fatalf("direct typed lowering leaked wrapper fields: enable=%q mask=%q mode=%q cfg=%g sampler=%q scheduler=%q", enableParameters, wrapperMask, wrapperMode, wrapperCFGScale, wrapperSampler, wrapperScheduler)
-	}
-}
-
-func TestGenerateImageRejectsResultTerminalWithoutArtifact(t *testing.T) {
-	if err := ensureDescriptors(); err != nil {
-		t.Fatalf("ensureDescriptors: %v", err)
-	}
-
-	outputPath := filepath.Join(t.TempDir(), "artifact.png")
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	defer func() { _ = listener.Close() }()
-
-	server := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
-		method, _ := grpc.MethodFromServerStream(stream)
-		if method != backendGenerateImageMethod {
-			return status.Error(codes.Unimplemented, method)
-		}
-		in := dynamicpb.NewMessage(generateImageMessageDescriptor)
-		if err := stream.RecvMsg(in); err != nil {
-			return err
-		}
-		return stream.SendMsg(successResult("generated"))
-	}))
-	defer server.Stop()
-
-	go func() {
-		_ = server.Serve(listener)
-	}()
-
-	_, err = GenerateImage(context.Background(), ImageRequest{
-		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolDirectGOSD,
-		Mode:           ImageRequestModeTextToImage,
-		ModelPath:      "resolved/example/model.gguf",
-		Dst:            outputPath,
-	})
-	if err == nil || !strings.Contains(err.Error(), "did not produce artifact") {
-		t.Fatalf("expected Result-shaped terminal without artifact to fail closed, got %v", err)
-	}
-}
-
-func TestGenerateImageRejectsResultTerminalFailureShape(t *testing.T) {
-	if err := ensureDescriptors(); err != nil {
-		t.Fatalf("ensureDescriptors: %v", err)
-	}
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	defer func() { _ = listener.Close() }()
-
-	server := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
-		method, _ := grpc.MethodFromServerStream(stream)
-		if method != backendGenerateImageMethod {
-			return status.Error(codes.Unimplemented, method)
-		}
-		in := dynamicpb.NewMessage(generateImageMessageDescriptor)
-		if err := stream.RecvMsg(in); err != nil {
-			return err
-		}
-		return stream.SendMsg(failureResult("legacy generate failed"))
-	}))
-	defer server.Stop()
-
-	go func() {
-		_ = server.Serve(listener)
-	}()
-
-	_, err = GenerateImage(context.Background(), ImageRequest{
-		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolDirectGOSD,
-		Mode:           ImageRequestModeTextToImage,
-		ModelPath:      "resolved/example/model.gguf",
-		Dst:            filepath.Join(t.TempDir(), "artifact.png"),
-	})
-	if err == nil || !strings.Contains(err.Error(), "unknown backend event") {
-		t.Fatalf("expected Result-shaped generate response to fail closed, got %v", err)
 	}
 }
 
@@ -419,42 +229,11 @@ func TestLoadModelReturnsBackendFailure(t *testing.T) {
 
 	_, err = LoadModel(context.Background(), LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     t.TempDir(),
 		ModelPath:      "resolved/example/model.gguf",
 	})
 	if err == nil || !strings.Contains(err.Error(), "load failed") {
 		t.Fatalf("expected backend load failure, got %v", err)
-	}
-}
-
-func TestLoadAndFreeRejectMixedPhysicalCarriers(t *testing.T) {
-	directWithWrapper := LoadModelRequest{
-		BackendAddress: "127.0.0.1:1", Protocol: ProtocolDirectGOSD,
-		ModelsRoot: t.TempDir(), ModelPath: "model.gguf",
-		Components: []ComponentBinding{{OccurrenceID: "vae", EngineSlot: "vae_path", Path: "vae.safetensors"}},
-	}
-	if _, err := LoadModel(context.Background(), directWithWrapper); err == nil || !strings.Contains(err.Error(), "managed wrapper fields") {
-		t.Fatalf("mixed direct load carrier error = %v", err)
-	}
-	if err := FreeModel(context.Background(), directWithWrapper); err == nil || !strings.Contains(err.Error(), "managed wrapper fields") {
-		t.Fatalf("mixed direct free carrier error = %v", err)
-	}
-	checkpoint := directWithWrapper
-	checkpoint.Components = nil
-	checkpoint.Checkpoint = true
-	if err := validateLoadModelRequestCarrier(checkpoint); err == nil {
-		t.Fatal("direct gosd accepted a managed checkpoint load")
-	}
-	wrapperWithDirect := LoadModelRequest{
-		BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper,
-		ModelsRoot: t.TempDir(), ModelPath: "model.gguf", DirectOptions: []string{"diffusion_model"},
-	}
-	if _, err := LoadModel(context.Background(), wrapperWithDirect); err == nil || !strings.Contains(err.Error(), "direct gosd fields") {
-		t.Fatalf("mixed wrapper load carrier error = %v", err)
-	}
-	if err := FreeModel(context.Background(), wrapperWithDirect); err == nil || !strings.Contains(err.Error(), "direct gosd fields") {
-		t.Fatalf("mixed wrapper free carrier error = %v", err)
 	}
 }
 
@@ -495,7 +274,6 @@ func TestFreeModelInvokesBackendFree(t *testing.T) {
 
 	err = FreeModel(context.Background(), LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     "/tmp/models",
 		ModelPath:      "resolved/example/model.gguf",
 	})
@@ -560,7 +338,6 @@ func TestGenerateImageCarriesOrderedMultiRefInitMaskStrengthAndControl(t *testin
 	zeroStrength := float32(0.0)
 	if _, err := GenerateImage(context.Background(), ImageRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		Mode:           ImageRequestModeInstructionEdit,
 		PositivePrompt: "combine all three",
 		ReferenceImages: [][]byte{
@@ -577,7 +354,6 @@ func TestGenerateImageCarriesOrderedMultiRefInitMaskStrengthAndControl(t *testin
 	// 2. Control image must travel on control_images, never reference_images.
 	if _, err := GenerateImage(context.Background(), ImageRequest{
 		BackendAddress:  listener.Addr().String(),
-		Protocol:        ProtocolManagedWrapper,
 		Mode:            ImageRequestModeControl,
 		PositivePrompt:  "guided pose",
 		ControlImages:   [][]byte{[]byte("CONTROL-CANNY")},
@@ -650,7 +426,6 @@ func TestManagedImageProtocolVersionHandshakeRejectsMismatch(t *testing.T) {
 
 	if _, err := LoadModel(context.Background(), LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     t.TempDir(),
 		ModelPath:      "model.gguf",
 	}); err == nil || !strings.Contains(err.Error(), "protocol version mismatch") {
@@ -658,7 +433,6 @@ func TestManagedImageProtocolVersionHandshakeRejectsMismatch(t *testing.T) {
 	}
 	if _, err := GenerateImage(context.Background(), ImageRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		Mode:           ImageRequestModeTextToImage,
 		PositivePrompt: "test",
 	}); err == nil || !strings.Contains(err.Error(), "protocol version mismatch") {
@@ -705,21 +479,21 @@ func TestGenerateImageRejectsUnencodableClientInputs(t *testing.T) {
 		{
 			name: "empty element in reference_images",
 			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeInstructionEdit,
+				BackendAddress: "127.0.0.1:1", Mode: ImageRequestModeInstructionEdit,
 				ReferenceImages: [][]byte{[]byte("a"), {}},
 			},
 		},
 		{
 			name: "multiple control_images exceed sd-server singular control_image",
 			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeControl,
+				BackendAddress: "127.0.0.1:1", Mode: ImageRequestModeControl,
 				ControlImages: [][]byte{[]byte("c1"), []byte("c2")}, ControlType: "canny", ControlStrength: 1,
 			},
 		},
 		{
 			name: "mask_image without base image",
 			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeControl,
+				BackendAddress: "127.0.0.1:1", Mode: ImageRequestModeControl,
 				ControlImages: [][]byte{[]byte("c1")}, ControlType: "canny", ControlStrength: 1,
 				MaskImage: []byte("mask"),
 			},
@@ -727,29 +501,22 @@ func TestGenerateImageRejectsUnencodableClientInputs(t *testing.T) {
 		{
 			name: "strength out of range",
 			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeInstructionEdit,
+				BackendAddress: "127.0.0.1:1", Mode: ImageRequestModeInstructionEdit,
 				ReferenceImages: [][]byte{[]byte("a")}, Strength: &badStrength,
 			},
 		},
 		{
 			name: "text-to-image with strength",
 			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeTextToImage,
+				BackendAddress: "127.0.0.1:1", Mode: ImageRequestModeTextToImage,
 				Strength: &okStrength,
 			},
 		},
 		{
 			name: "conflicting src path and init_image bytes",
 			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeImageToImage,
+				BackendAddress: "127.0.0.1:1", Mode: ImageRequestModeImageToImage,
 				Src: "/tmp/src.png", InitImage: []byte("init"),
-			},
-		},
-		{
-			name: "direct gosd rejects byte-carried init_image",
-			req: ImageRequest{
-				BackendAddress: "127.0.0.1:1", Protocol: ProtocolDirectGOSD, Mode: ImageRequestModeImageToImage,
-				Dst: "/tmp/out.png", InitImage: []byte("init"),
 			},
 		},
 	} {

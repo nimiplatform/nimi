@@ -20,6 +20,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedprincipal"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Service implements RuntimeArtifactService.
@@ -145,7 +146,16 @@ func (s *Service) ReadArtifactBytes(
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, errArtifactUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, status.FromContextError(err).Err()
+		}
+		if errors.Is(err, ErrInvalidArtifactRecord) {
+			return nil, grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_ARTIFACT_CONTENT_INVALID)
+		}
+		if errors.Is(err, ErrArtifactRead) {
+			return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_ARTIFACT_READ_FAILED, err, grpcerr.ReasonOptions{Message: "stored artifact could not be read"})
+		}
+		if errors.Is(err, errArtifactUnavailable) {
 			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
 		}
 		return nil, err
@@ -153,13 +163,16 @@ func (s *Service) ReadArtifactBytes(
 	defer func() { _ = source.Body.Close() }()
 	record := source.Record
 	payload, err := io.ReadAll(io.LimitReader(source.Body, MaxInlineBytes+1))
-	if err != nil || int64(len(payload)) != record.SizeBytes {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_ARTIFACT_READ_FAILED, err, grpcerr.ReasonOptions{Message: "stored artifact could not be read"})
 	}
 	if len(payload) > MaxInlineBytes {
 		return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
 	}
 
+	if int64(len(payload)) != record.SizeBytes {
+		return nil, grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_ARTIFACT_CONTENT_INVALID)
+	}
 	return &runtimev1.ReadArtifactBytesResponse{
 		Bytes:        payload,
 		MimeType:     record.MimeType,

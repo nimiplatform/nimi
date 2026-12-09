@@ -31,22 +31,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "AuthorizeBodySideEffectResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.AgentSessionService/CreateAlarm",
-    "service": "AgentSessionService",
-    "method": "CreateAlarm",
-    "kind": "unary",
-    "requestType": "CreateAlarmRequest",
-    "responseType": "CreateAlarmResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.AgentSessionService/DeleteAlarm",
-    "service": "AgentSessionService",
-    "method": "DeleteAlarm",
-    "kind": "unary",
-    "requestType": "DeleteAlarmRequest",
-    "responseType": "DeleteAlarmResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.AgentSessionService/DeleteSession",
     "service": "AgentSessionService",
     "method": "DeleteSession",
@@ -69,14 +53,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "HeartbeatBodyCarrierRequest",
     "responseType": "HeartbeatBodyCarrierResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.AgentSessionService/ListAlarms",
-    "service": "AgentSessionService",
-    "method": "ListAlarms",
-    "kind": "unary",
-    "requestType": "ListAlarmsRequest",
-    "responseType": "ListAlarmsResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.AgentSessionService/ListSessions",
@@ -157,14 +133,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "UnregisterBodyCarrierRequest",
     "responseType": "UnregisterBodyCarrierResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.AgentSessionService/UpdateAlarm",
-    "service": "AgentSessionService",
-    "method": "UpdateAlarm",
-    "kind": "unary",
-    "requestType": "UpdateAlarmRequest",
-    "responseType": "UpdateAlarmResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.AgentSessionService/UpdateSession",
@@ -399,22 +367,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "GetConversationAnchorSnapshotResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot",
-    "service": "RuntimeAgentService",
-    "method": "GetDelegatedControlSurfaceSnapshot",
-    "kind": "unary",
-    "requestType": "GetDelegatedControlSurfaceSnapshotRequest",
-    "responseType": "GetDelegatedControlSurfaceSnapshotResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace",
-    "service": "RuntimeAgentService",
-    "method": "GetDelegatedReplayTrace",
-    "kind": "unary",
-    "requestType": "GetDelegatedReplayTraceRequest",
-    "responseType": "GetDelegatedReplayTraceResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentAutonomySnapshot",
     "service": "RuntimeAgentService",
     "method": "GetLocalAppAgentAutonomySnapshot",
@@ -565,30 +517,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "ListAgentsRequest",
     "responseType": "ListAgentsResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedApprovalRequests",
-    "service": "RuntimeAgentService",
-    "method": "ListDelegatedApprovalRequests",
-    "kind": "unary",
-    "requestType": "ListDelegatedApprovalRequestsRequest",
-    "responseType": "ListDelegatedApprovalRequestsResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedDiagnostics",
-    "service": "RuntimeAgentService",
-    "method": "ListDelegatedDiagnostics",
-    "kind": "unary",
-    "requestType": "ListDelegatedDiagnosticsRequest",
-    "responseType": "ListDelegatedDiagnosticsResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedProviderProfiles",
-    "service": "RuntimeAgentService",
-    "method": "ListDelegatedProviderProfiles",
-    "kind": "unary",
-    "requestType": "ListDelegatedProviderProfilesRequest",
-    "responseType": "ListDelegatedProviderProfilesResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences",
@@ -797,14 +725,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "StartLocalAppAgentWorkRequest",
     "responseType": "StartLocalAppAgentWorkResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision",
-    "service": "RuntimeAgentService",
-    "method": "SubmitDelegatedApprovalDecision",
-    "kind": "unary",
-    "requestType": "SubmitDelegatedApprovalDecisionRequest",
-    "responseType": "SubmitDelegatedApprovalDecisionResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/SubmitLocalAppAgentWorkToolResult",
@@ -1671,14 +1591,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ListDesktopAuditEventsResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAuditService/ListUsageStats",
-    "service": "RuntimeAuditService",
-    "method": "ListUsageStats",
-    "kind": "unary",
-    "requestType": "ListUsageStatsRequest",
-    "responseType": "ListUsageStatsResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity",
     "service": "RuntimeAuditService",
     "method": "SubscribeDesktopAIActivity",
@@ -1893,38 +1805,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "SetDeveloperModeRequest",
     "responseType": "SetDeveloperModeResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus",
-    "service": "RuntimeExternalAgentService",
-    "method": "GetExternalAgentGatewayStatus",
-    "kind": "unary",
-    "requestType": "ExternalAgentGatewayStatusRequest",
-    "responseType": "ExternalAgentGatewayStatusResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken",
-    "service": "RuntimeExternalAgentService",
-    "method": "IssueExternalAgentToken",
-    "kind": "unary",
-    "requestType": "ExternalAgentIssueTokenRequest",
-    "responseType": "ExternalAgentIssueTokenResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens",
-    "service": "RuntimeExternalAgentService",
-    "method": "ListExternalAgentTokens",
-    "kind": "unary",
-    "requestType": "ExternalAgentListTokensRequest",
-    "responseType": "ExternalAgentListTokensResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken",
-    "service": "RuntimeExternalAgentService",
-    "method": "RevokeExternalAgentToken",
-    "kind": "unary",
-    "requestType": "ExternalAgentRevokeTokenRequest",
-    "responseType": "Ack"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",

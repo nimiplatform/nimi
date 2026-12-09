@@ -5,13 +5,34 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
+	"github.com/nimiplatform/nimi/runtime/internal/modelassetintegrity"
 )
+
+// Proofs distinguish separate file generations even if the filesystem recycles an inode.
+// Deletion and link accounting use only the physical modelFileIdentity.
+type proofFileIdentity struct {
+	modelFileIdentity
+	stamp string
+}
+
+func (s *Service) proofFileIdentityOf(path string) (proofFileIdentity, os.FileInfo, error) {
+	id, info, err := modelFileIdentityOf(path)
+	if err != nil {
+		return proofFileIdentity{}, nil, err
+	}
+	stamp := modelassetintegrity.FileStamp(path, info)
+	if stamp == "" {
+		stamp, err = s.proofPins.Observe(path, info)
+	}
+	return proofFileIdentity{modelFileIdentity: id, stamp: stamp}, info, err
+}
 
 // admissionPayloadProof binds a strong SHA-256 verification made at ingestion,
 // download, import, Check & Sync, or first admission to one canonical regular
@@ -19,7 +40,7 @@ import (
 // modification time, and verification generation. Managed ModelAsset mutations
 // clear all proofs and advance admissionProofGen immediately.
 type admissionPayloadProof struct {
-	identity        modelFileIdentity
+	identity        proofFileIdentity
 	size            int64
 	modTimeUnixNano int64
 	generation      string
@@ -32,7 +53,7 @@ type admissionPayloadProof struct {
 // lookup time so any intervening managed ModelAsset mutation invalidates reuse
 // before the locked capture accepts it.
 type admittedPayload struct {
-	identity        modelFileIdentity
+	identity        proofFileIdentity
 	size            int64
 	modTimeUnixNano int64
 	generation      string
@@ -74,7 +95,7 @@ func (s *Service) verifyAdmissionPayload(ctx context.Context, path string, _ os.
 		return admittedPayload{}, fmt.Errorf("payload path is not canonical and absolute: %s", key)
 	}
 	generation := strings.TrimSpace(generationDigest)
-	identity, currentInfo, err := modelFileIdentityOf(key)
+	identity, currentInfo, err := s.proofFileIdentityOf(key)
 	if err != nil {
 		return admittedPayload{}, err
 	}
@@ -90,7 +111,7 @@ func (s *Service) verifyAdmissionPayload(ctx context.Context, path string, _ os.
 	if err != nil {
 		return admittedPayload{}, err
 	}
-	afterIdentity, afterInfo, err := modelFileIdentityOf(key)
+	afterIdentity, afterInfo, err := s.proofFileIdentityOf(key)
 	if err != nil {
 		return admittedPayload{}, err
 	}
@@ -144,7 +165,7 @@ func (s *Service) admittedPayloadStands(key string, generation string, earlier a
 	if earlier.generation != generation || strings.TrimSpace(earlier.sha256) == "" {
 		return false
 	}
-	currentIdentity, currentInfo, err := modelFileIdentityOf(key)
+	currentIdentity, currentInfo, err := s.proofFileIdentityOf(key)
 	if err != nil || !currentInfo.Mode().IsRegular() || currentInfo.Mode()&os.ModeSymlink != 0 {
 		return false
 	}
@@ -172,7 +193,7 @@ func (s *Service) admittedPayloadStands(key string, generation string, earlier a
 // reuseAdmissionProof returns a cached strong SHA-256 verification when the
 // canonical path still matches the exact verified file identity, size, mtime,
 // and verification generation. Stale proofs are evicted on mismatch.
-func (s *Service) reuseAdmissionProof(key string, identity modelFileIdentity, size int64, modTimeUnixNano int64, generation string) (admittedPayload, bool) {
+func (s *Service) reuseAdmissionProof(key string, identity proofFileIdentity, size int64, modTimeUnixNano int64, generation string) (admittedPayload, bool) {
 	s.mu.RLock()
 	proof, ok := s.admissionPayloadProofs[key]
 	proofGen := s.admissionProofGen
@@ -228,6 +249,7 @@ func (s *Service) retainAdmissionProof(key string, payload admittedPayload) {
 		Path:            key,
 		Volume:          payload.identity.Volume,
 		Index:           payload.identity.Index,
+		FileStamp:       payload.identity.stamp,
 		Size:            payload.size,
 		ModTimeUnixNano: payload.modTimeUnixNano,
 		SHA256:          normalizedDigest,
@@ -236,8 +258,10 @@ func (s *Service) retainAdmissionProof(key string, payload admittedPayload) {
 	if payload.generation != "" && strings.HasSuffix(payload.generation, "/"+normalizedDigest) {
 		s.recordPersistedFileProofs(map[string]persistedVerifiedFileProof{
 			key: {
+				Purpose:         "admission",
 				Volume:          payload.identity.Volume,
 				Index:           payload.identity.Index,
+				FileStamp:       modelassetintegrity.PersistentStamp(payload.identity.stamp),
 				Size:            payload.size,
 				ModTimeUnixNano: payload.modTimeUnixNano,
 				SHA256:          normalizedDigest,
@@ -274,7 +298,7 @@ func (s *Service) lockModelAssetMutation() {
 // computeFileSHA256Context hashes one payload file and stops when ctx ends.
 // The file stays deletable by Runtime reclamation while it is read.
 func computeFileSHA256Context(ctx context.Context, path string) (string, error) {
-	file, err := openVerificationFile(path)
+	file, err := fileio.OpenSharedRead(path)
 	if err != nil {
 		return "", err
 	}

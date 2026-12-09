@@ -175,22 +175,3 @@ func TestMultiStringFlagValues(t *testing.T) {
 		t.Fatalf("values mismatch: %#v", got)
 	}
 }
-
-func TestRuntimeAICallerMetadataFromFlags(t *testing.T) {
-	meta := runtimeAICallerMetadataFromFlags(" third-party-app ", " app:demo ", " screen-1 ", " trace-123 ")
-	if meta == nil {
-		t.Fatalf("metadata must not be nil")
-	}
-	if meta.CallerKind != "third-party-app" {
-		t.Fatalf("caller kind mismatch: %q", meta.CallerKind)
-	}
-	if meta.CallerID != "app:demo" {
-		t.Fatalf("caller id mismatch: %q", meta.CallerID)
-	}
-	if meta.SurfaceID != "screen-1" {
-		t.Fatalf("surface id mismatch: %q", meta.SurfaceID)
-	}
-	if meta.TraceID != "trace-123" {
-		t.Fatalf("trace id mismatch: %q", meta.TraceID)
-	}
-}

@@ -106,7 +106,8 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 		t.Fatal("captured binding changed")
 	}
 	secret, err := s.store.LoadCredentialCustody(custody)
-	if err != nil || ResolveCredential(captured, secret).APIKey != "original-key" {
+	credential, resolveErr := ResolveCredential(captured, secret)
+	if err != nil || resolveErr != nil || credential.APIKey != "original-key" {
 		t.Fatal("captured credential changed")
 	}
 	if _, err := s.UpdateConnector(userContext("another-account"), &runtimev1.UpdateConnectorRequest{ConnectorId: id, AzureDeployments: &runtimev1.ConnectorAzureDeployments{}}); err == nil {

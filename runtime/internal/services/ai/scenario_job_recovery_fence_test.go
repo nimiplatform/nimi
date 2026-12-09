@@ -17,20 +17,12 @@ import (
 	"time"
 )
 
-func TestIsolationFenceWriteFailureKeepsOriginalActiveDocument(t *testing.T) {
+func TestIsolationFenceWriteFailurePreservesOriginalAndFencesNextOpen(t *testing.T) {
 	store, id := admittedDispatchJob(t)
 	path := store.durablePath
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
+	if err := os.WriteFile(path, []byte("corrupt scenario database"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.WriteString("broken acknowledged mutation\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Sync(); err != nil {
-		t.Fatal(err)
-	}
-	_ = file.Close()
 	original, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -45,10 +37,6 @@ func TestIsolationFenceWriteFailureKeepsOriginalActiveDocument(t *testing.T) {
 	}
 	if err := blocked.loadDurableJobs(true); err == nil {
 		t.Fatal("fence write failure was ignored")
-	}
-	active, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(active, original) {
-		t.Fatalf("isolation removed or changed the sole active state: %v", err)
 	}
 	diagnostics := blocked.IsolationDiagnostics()
 	if len(diagnostics) != 1 {
@@ -79,7 +67,7 @@ func TestIsolationCopyFailureLeavesOriginalDocument(t *testing.T) {
 	if err := os.WriteFile(store.durablePath, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(filepath.Dir(store.durablePath), scenarioJobIsolationQuarantineDirName), []byte("blocking file"), 0600); err != nil {
+	if err := os.WriteFile(store.quarantineDir(), []byte("blocking file"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.loadDurableJobs(true); err == nil {
@@ -103,7 +91,7 @@ func TestRecoveryFenceSurvivesQuarantineExpiryAndAnotherRestart(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, payload, 0600); err != nil {
+	if err := seedScenarioJobRowsForTest(path, payload); err != nil {
 		t.Fatal(err)
 	}
 	first, err := newScenarioJobStoreForLocalStatePath(state)

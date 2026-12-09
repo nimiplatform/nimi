@@ -99,7 +99,10 @@ func requestScopedProviderTarget(
 		}
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "connector credential custody is unavailable"})
 	}
-	credential := connector.ResolveCredential(connectorRecord, secretPayload)
+	credential, err := connector.ResolveCredential(connectorRecord, secretPayload)
+	if err != nil {
+		return nil, err
+	}
 	if credential.APIKey == "" {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	}
@@ -108,16 +111,13 @@ func requestScopedProviderTarget(
 	if err := nimillm.ValidateProviderEndpoint(ctx, endpoint, allowLoopback); err != nil {
 		credential.MediaStorage.Clear()
 		credential.APIKey = ""
-		credential.Headers = nil
 		return nil, err
 	}
+	var headers map[string]string
 	if workspace != "" {
-		credential.Headers = cloneRemoteHeaders(credential.Headers)
-		if credential.Headers == nil {
-			credential.Headers = make(map[string]string)
-		}
-		credential.Headers["X-DashScope-WorkSpace"] = workspace
+		headers = map[string]string{"X-DashScope-WorkSpace": workspace}
 	}
+
 	author := ""
 	if connectorRecord.SVGAuthor != nil {
 		author = connectorRecord.SVGAuthor.ProviderModelID
@@ -133,7 +133,7 @@ func requestScopedProviderTarget(
 		ConnectorID:              connectorRecord.ConnectorID,
 		Endpoint:                 endpoint,
 		APIKey:                   credential.APIKey,
-		Headers:                  credential.Headers,
+		Headers:                  headers,
 		MediaStorage:             credential.MediaStorage,
 		AllowLoopback:            allowLoopback,
 	}, nil

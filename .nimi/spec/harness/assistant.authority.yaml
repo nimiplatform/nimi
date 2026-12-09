@@ -32,7 +32,7 @@ units:
     kind: rule
     title: Harness provides Tasks and Deliverables and Project Workspace fixed views
     modality: must
-    statement: Harness exposes two top-level fixed views sharing one underlying session and receipt model—Tasks & Deliverables (default view for daily deliverables, approvals, alarms/delegations, receipts, and one-click typed pre-write file restore) and Project Workspace (pinned repositories, file tree, line-level diff review, terminal output, Follow-Up, Withdraw, and Stop)—alongside cross-Agent sidebar filtering, intake of general_inbox promotion handoff_history, and intake of user-editable Zhiyu handoff briefs.
+    statement: Harness exposes two top-level fixed views sharing one underlying session and receipt model—Tasks & Deliverables (default view for daily deliverables, approvals, receipts, and one-click typed pre-write file restore) and Project Workspace (pinned repositories, file tree, line-level diff review, terminal output, Follow-Up, Withdraw, and Stop)—alongside cross-Agent sidebar filtering, intake of general_inbox promotion handoff_history, and intake of user-editable Zhiyu handoff briefs.
     condition: Whenever a user operates Harness or hands off work from Home or Zhiyu.
     failure: Never claim automatic undo for Shell commands or sent external messages, and never silently ingest unapproved Zhiyu private companion transcripts.
     relations:

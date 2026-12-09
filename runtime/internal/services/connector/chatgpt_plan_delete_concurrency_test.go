@@ -53,7 +53,7 @@ func TestChatGPTPlanDeleteSerializesReauthorizationBeforeAuditWriter(t *testing.
 		}
 	}()
 	writer := &observedConnectorAuditWriter{Backend: backend, entered: make(chan struct{})}
-	svc.audit, err = auditlog.Open(writer, nil, 100, 10)
+	svc.audit, err = auditlog.Open(writer, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

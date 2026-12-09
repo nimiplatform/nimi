@@ -12,7 +12,7 @@ import (
 )
 
 func TestListDesktopEventsAppliesExactFiltersAndWireWhitelist(t *testing.T) {
-	store := New(10, 10)
+	store := New(10)
 	now := time.Now().UTC().Truncate(time.Second)
 	payload, err := structpb.NewStruct(map[string]any{"access_token": "secret-value"})
 	if err != nil {
@@ -90,7 +90,7 @@ func TestListDesktopEventsAppliesExactFiltersAndWireWhitelist(t *testing.T) {
 }
 
 func TestListDesktopEventsBindsPageTokenToCompleteFilter(t *testing.T) {
-	store := New(10, 10)
+	store := New(10)
 	now := time.Now().UTC().Truncate(time.Second)
 	for index := 0; index < 2; index++ {
 		store.AppendEvent(&runtimev1.AuditEventRecord{

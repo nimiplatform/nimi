@@ -1,12 +1,10 @@
 package runtimeartifact
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
@@ -65,29 +63,17 @@ func (s *MemoryStore) ExtendMusicRecovery(jobID string, artifactIDs []string, un
 func (s *DiskStore) MusicRecoverySnapshot(now time.Time) (map[string]MusicRecoveryRecord, int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	entries, err := os.ReadDir(s.recordsDir)
-	if err != nil {
-		return nil, 0, fmt.Errorf("inspect music recovery metadata: %w", err)
-	}
-	result := map[string]MusicRecoveryRecord{}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+	result := make(map[string]MusicRecoveryRecord, len(s.usage.music))
+	for id := range s.usage.music {
+		record, ok := s.readDiskRecordLocked(id)
+		if !ok || record.MusicRecoveryUntil.IsZero() {
+			delete(s.usage.music, id)
 			continue
-		}
-		record, ok := s.readDiskRecordFileLocked(filepath.Join(s.recordsDir, entry.Name()))
-		if !ok {
-			return nil, 0, fmt.Errorf("music recovery accounting encountered unreadable metadata")
-		}
-		if record.MusicRecoveryUntil.IsZero() {
-			continue
-		}
-		key := diskArtifactKey(record.ArtifactID)
-		if entry.Name() != key+".json" || record.PayloadFile != key+".bin" {
-			return nil, 0, ErrInvalidArtifactRecord
 		}
 		metadata, ok := artifactMetadataFromDiskRecord(record)
 		if !ok {
-			return nil, 0, ErrInvalidArtifactRecord
+			delete(s.usage.music, id)
+			continue
 		}
 		if !now.Before(metadata.MusicRecoveryUntil) && (record.JobCandidate == nil || s.jobBodyVisibleLocked(record)) && !s.bodyInUseLocked(record.ArtifactID) {
 			if err := s.deleteDiskRecordByRecordLocked(record); err != nil {
@@ -97,7 +83,8 @@ func (s *DiskStore) MusicRecoverySnapshot(now time.Time) (map[string]MusicRecove
 		}
 		info, err := os.Stat(filepath.Join(s.payloadsDir, record.PayloadFile))
 		if err != nil || !info.Mode().IsRegular() || info.Size() != record.SizeBytes {
-			return nil, 0, fmt.Errorf("music recovery body no longer matches its committed size")
+			delete(s.usage.music, id)
+			continue
 		}
 		result[record.ArtifactID] = MusicRecoveryRecord{ProducerJobID: record.ProducerJobID, SizeBytes: record.SizeBytes, ExpiresAt: record.MusicRecoveryUntil}
 	}
@@ -121,11 +108,7 @@ func (s *DiskStore) ExtendMusicRecovery(jobID string, artifactIDs []string, unti
 		records = append(records, record)
 	}
 	for _, record := range records {
-		data, err := json.MarshalIndent(record, "", "  ")
-		if err != nil {
-			return fmt.Errorf("encode music recovery lifetime: %w", err)
-		}
-		if err := writeFileAtomic(filepath.Join(s.recordsDir, diskArtifactKey(record.ArtifactID)+".json"), data, 0600); err != nil {
+		if err := s.writeRecordLocked(record); err != nil {
 			return fmt.Errorf("retain music recovery body: %w", err)
 		}
 	}

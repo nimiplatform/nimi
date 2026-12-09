@@ -162,7 +162,7 @@ func newProtectedMaintenanceServer(logger *slog.Logger, cfg config.Config, bindi
 		}
 		return nil, err
 	}
-	reason := runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED
+	denial := maintenanceRefusal(refusal.PublicCause)
 	transportUnary := newUnaryProtectedDesktopTransportInterceptor(bindings.DesktopSessions, nil, nil)
 	transportStream := newStreamProtectedDesktopTransportInterceptor(bindings.DesktopSessions, nil)
 	server := grpc.NewServer(
@@ -176,12 +176,12 @@ func newProtectedMaintenanceServer(logger *slog.Logger, cfg config.Config, bindi
 		// Every connection was OS-verified at accept. The gate runs first so any
 		// operation outside the bounded surface, including an unregistered
 		// service, returns the same typed refusal instead of a role error.
-		grpc.ChainUnaryInterceptor(maintenanceUnaryGate, transportUnary),
-		grpc.ChainStreamInterceptor(maintenanceStreamGate, transportStream),
-		grpc.UnknownServiceHandler(func(any, grpc.ServerStream) error { return maintenanceRefusal() }),
+		grpc.ChainUnaryInterceptor(maintenanceUnaryGate(denial), transportUnary),
+		grpc.ChainStreamInterceptor(func(any, grpc.ServerStream, *grpc.StreamServerInfo, grpc.StreamHandler) error { return denial }, transportStream),
+		grpc.UnknownServiceHandler(func(any, grpc.ServerStream) error { return denial }),
 	)
 	runtimev1.RegisterRuntimeServiceControlServiceServer(server, runtimecontrolservice.NewMaintenance(
-		bindings.DesktopSessions, bindings.RuntimeRestartRequester, bindings.RuntimeStopRequester, reason,
+		bindings.DesktopSessions, bindings.RuntimeRestartRequester, bindings.RuntimeStopRequester, refusal.PublicCause,
 	))
 	runtimev1.RegisterRuntimeAuthServiceServer(server, authservice.NewWithDependencies(
 		logger, audit, 0, 0, authservice.WithDesktopSessionManager(bindings.DesktopSessions),
@@ -202,7 +202,7 @@ func openMaintenanceAuditPlane(logger *slog.Logger, cfg config.Config, serviceSt
 	if err != nil {
 		return nil, nil, err
 	}
-	store, err := auditlog.Open(backend, logger, cfg.AuditRingBufferSize, cfg.UsageStatsBufferSize)
+	store, err := auditlog.Open(backend, logger, cfg.AuditRingBufferSize)
 	if err != nil {
 		_ = backend.Close()
 		return nil, nil, err
@@ -229,25 +229,24 @@ func (s maintenanceLocalService) ReplaceProductControlDataRoot(ctx context.Conte
 	return s.productControl.ReplaceProductControlDataRoot(ctx, req)
 }
 
-func maintenanceRefusal() error {
+func maintenanceRefusal(cause runtimev1.RuntimeMaintenanceCause) error {
 	retryable := false
 	return grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED, grpcerr.ReasonOptions{
 		ActionHint: "choose_new_empty_data_root",
+		Metadata:   map[string]string{"maintenance_cause": cause.String()},
 		Retryable:  &retryable,
 		Message:    "Runtime refused the stored data in the selected data root and serves maintenance only",
 	})
 }
 
-func maintenanceUnaryGate(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-	if info == nil {
-		return nil, maintenanceRefusal()
+func maintenanceUnaryGate(denial error) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if info == nil {
+			return nil, denial
+		}
+		if _, admitted := maintenanceMethods[info.FullMethod]; !admitted {
+			return nil, denial
+		}
+		return handler(ctx, req)
 	}
-	if _, admitted := maintenanceMethods[info.FullMethod]; !admitted {
-		return nil, maintenanceRefusal()
-	}
-	return handler(ctx, req)
-}
-
-func maintenanceStreamGate(any, grpc.ServerStream, *grpc.StreamServerInfo, grpc.StreamHandler) error {
-	return maintenanceRefusal()
 }

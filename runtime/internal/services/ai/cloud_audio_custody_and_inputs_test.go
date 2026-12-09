@@ -78,7 +78,7 @@ func TestP12InlineWAVTranscribeZeroRawBytesInScenarioJobsAndReopenCompletes(t *t
 	defer server.Close()
 
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-transcribe", server.URL, Config{AllowLoopbackEndpoint: true})
-	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
+	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store
 	diskArtifacts, err := runtimeartifact.NewDiskStore(t.TempDir())
 	if err != nil {
@@ -137,7 +137,7 @@ func TestP12InlineWAVTranscribeZeroRawBytesInScenarioJobsAndReopenCompletes(t *t
 	jobID := submitResp.GetJob().GetJobId()
 
 	// 1. Inspect persisted scenario-jobs.json & cloudResolvedAssembly.Request: ZERO raw WAV base64 bytes!
-	rawDoc, err := readScenarioJobDocument(store.durablePath)
+	rawDoc, err := inspectScenarioJobRowsForTest(store.durablePath)
 	if err != nil {
 		t.Fatalf("read scenario-jobs.json: %v", err)
 	}
@@ -156,10 +156,7 @@ func TestP12InlineWAVTranscribeZeroRawBytesInScenarioJobsAndReopenCompletes(t *t
 	}
 
 	// 2. Reopen scenario-jobs.json from disk and execute the reopened assembly against the real provider host.
-	reopenedStore, err := newScenarioJobStoreForLocalStatePath(localStatePath)
-	if err != nil {
-		t.Fatalf("reopen scenario-jobs.json: %v", err)
-	}
+	reopenedStore := cloneScenarioJobStoreForReopenTest(t, store)
 	reopenedAssembly, ok := reopenedStore.cloudResolvedAssembly(jobID)
 	if !ok || reopenedAssembly == nil {
 		t.Fatalf("reopened store missing cloudResolvedAssembly for job %s", jobID)
@@ -281,7 +278,7 @@ func TestP14LabArtifactInputsTranscribeAndVoiceCreateZeroRawBytesComplete(t *tes
 		if terminal.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 			t.Fatalf("Lab inputs[] transcribe status = %v reason=%v detail=%q", terminal.GetStatus(), terminal.GetReasonCode(), terminal.GetReasonDetail())
 		}
-		rawDoc, err := readScenarioJobDocument(store.durablePath)
+		rawDoc, err := inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatalf("read scenario-jobs.json: %v", err)
 		}
@@ -381,7 +378,7 @@ func TestP14LabArtifactInputsTranscribeAndVoiceCreateZeroRawBytesComplete(t *tes
 		if terminal.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 			t.Fatalf("Lab inputs[] voice.create status = %v reason=%v detail=%q", terminal.GetStatus(), terminal.GetReasonCode(), terminal.GetReasonDetail())
 		}
-		rawDoc, err := readScenarioJobDocument(store.durablePath)
+		rawDoc, err := inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatalf("read scenario-jobs.json: %v", err)
 		}
@@ -442,7 +439,7 @@ func TestP14LabArtifactInputsTranscribeAndVoiceCreateZeroRawBytesComplete(t *tes
 		if bytes.Contains(inlineAssembly.Request, []byte(secondPrefixB64)) {
 			t.Fatalf("voice.create cloudResolvedAssembly.Request leaked raw WAV bytes: %s", string(inlineAssembly.Request))
 		}
-		rawDoc, err = readScenarioJobDocument(store.durablePath)
+		rawDoc, err = inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatalf("read scenario-jobs.json: %v", err)
 		}

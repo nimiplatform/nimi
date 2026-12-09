@@ -1624,9 +1624,9 @@ func safeExternalErrorMessage(reason runtimev1.ReasonCode) string {
 	switch reason {
 	case runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT:
 		return "external executor request timed out"
-	case runtimev1.ReasonCode_AI_CONNECTOR_DISABLED:
+	case runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED:
 		return "external executor is disabled"
-	case runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND:
+	case runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND:
 		return "external executor is unavailable"
 	case runtimev1.ReasonCode_AI_MODEL_NOT_FOUND:
 		return "external target is unavailable"

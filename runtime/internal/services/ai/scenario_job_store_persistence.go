@@ -21,12 +21,12 @@ import (
 const (
 	scenarioJobDiskStoreVersion           = 1
 	scenarioJobDiskStoreDirName           = "scenario-jobs"
-	scenarioJobDiskStoreFileName          = "scenario-jobs.json"
+	scenarioJobDiskStoreFileName          = "scenario-jobs.sqlite3"
 	scenarioJobIsolationLevelRecord       = "record"
 	scenarioJobIsolationLevelDocument     = "document"
 	scenarioJobRecordQuarantinedReason    = "SCENARIO_JOB_RECORD_QUARANTINED"
 	scenarioJobDocumentQuarantinedReason  = "SCENARIO_JOB_DOCUMENT_QUARANTINED"
-	scenarioJobIsolationQuarantineDirName = "state-quarantine"
+	scenarioJobIsolationQuarantineDirName = "scenario-job-quarantine"
 	scenarioJobQuarantineRecordsLevel     = "records"
 )
 
@@ -38,68 +38,52 @@ type scenarioJobIsolationDiagnostic struct {
 	Section        string
 	RecordIndex    int
 	RecordID       string
-	// JournalLine is the 1-based journal line of the isolated row; zero for a
-	// base snapshot row.
-	JournalLine int
 }
 
-type scenarioJobDiskRawSnapshot struct {
-	RecoveryIncomplete bool              `json:"recovery_incomplete,omitempty"`
-	Version            int               `json:"version"`
-	Records            []json.RawMessage `json:"records"`
-	Idempotency        []json.RawMessage `json:"idempotency,omitempty"`
-	PendingCustody     []json.RawMessage `json:"pending_credential_custody,omitempty"`
+type scenarioJobQuarantineEvidence struct {
+	Records        []json.RawMessage `json:"records,omitempty"`
+	Idempotency    []json.RawMessage `json:"idempotency,omitempty"`
+	PendingCustody []json.RawMessage `json:"pending_credential_custody,omitempty"`
 }
 
 type scenarioJobQuarantinedRecord struct {
 	Section     string
 	RecordIndex int
-	JournalLine int
 	RecordID    string
 	Reason      string
 	Raw         json.RawMessage
 }
 
-// scenarioJobLoadRow is one row reload validates: a base snapshot row, or the
-// final journal row of a key (journalLine > 0).
+// A row read under a single SQLite snapshot.
 type scenarioJobLoadRow struct {
-	raw         json.RawMessage
-	key         string
-	index       int
-	journalLine int
-}
-
-type scenarioJobDiskSnapshot struct {
-	RecoveryIncomplete bool                              `json:"recovery_incomplete,omitempty"`
-	Version            int                               `json:"version"`
-	Records            []scenarioJobDiskRecord           `json:"records"`
-	Idempotency        []scenarioJobDiskIdempotencyEntry `json:"idempotency,omitempty"`
-	PendingCustody     []scenarioJobDiskPendingCustody   `json:"pending_credential_custody,omitempty"`
+	raw   json.RawMessage
+	key   string
+	index int
 }
 
 type scenarioJobDiskRecord struct {
-	DispatchPossible         *bool                          `json:"dispatch_possible,omitempty"`
-	ResultCandidate          *scenarioJobResultCandidate    `json:"result_candidate,omitempty"`
-	PublicEvicted            bool                           `json:"public_evicted,omitempty"`
+	DispatchPossible         *bool                         `json:"dispatch_possible,omitempty"`
+	ResultCandidate          *scenarioJobResultCandidate   `json:"result_candidate,omitempty"`
+	PublicEvicted            bool                          `json:"public_evicted,omitempty"`
 	NativeReceipt            *nimillm.AsyncTaskReceipt     `json:"native_receipt,omitempty"`
 	NativeResult             *nimillm.AsyncTaskObservation `json:"native_result,omitempty"`
-	InputCleanup             *nimillm.InputCleanupResult    `json:"input_cleanup,omitempty"`
-	PikaUploads              []nimillm.PikaInputUpload      `json:"pika_input_uploads,omitempty"`
-	InputBodyArtifactIDs     []string                       `json:"input_body_artifact_ids,omitempty"`
-	OutputBodyArtifactIDs    []string                       `json:"output_body_artifact_ids,omitempty"`
-	Payload                  *embeddingPayload              `json:"embedding_payload,omitempty"`
-	Job                      json.RawMessage                `json:"job"`
-	ResolvedAssembly         json.RawMessage                `json:"resolved_assembly,omitempty"`
-	CloudResolvedAssembly    json.RawMessage                `json:"cloud_resolved_assembly,omitempty"`
-	ExternalResolvedAssembly json.RawMessage                `json:"external_resolved_assembly,omitempty"`
-	VoiceAsset               json.RawMessage                `json:"voice_asset,omitempty"`
-	VoiceReference           json.RawMessage                `json:"voice_reference,omitempty"`
-	VisionLocate             json.RawMessage                `json:"vision_locate,omitempty"`
-	Owner                    *localAppJobOwner              `json:"owner,omitempty"`
-	MusicSubmission          *localAppMusicSubmission       `json:"music_submission,omitempty"`
-	CreatedAt                time.Time                      `json:"created_at"`
-	UpdatedAt                time.Time                      `json:"updated_at"`
-	TerminalAt               time.Time                      `json:"terminal_at,omitempty"`
+	InputCleanup             *nimillm.InputCleanupResult   `json:"input_cleanup,omitempty"`
+	PikaUploads              []nimillm.PikaInputUpload     `json:"pika_input_uploads,omitempty"`
+	InputBodyArtifactIDs     []string                      `json:"input_body_artifact_ids,omitempty"`
+	OutputBodyArtifactIDs    []string                      `json:"output_body_artifact_ids,omitempty"`
+	Payload                  *embeddingPayload             `json:"embedding_payload,omitempty"`
+	Job                      json.RawMessage               `json:"job"`
+	ResolvedAssembly         json.RawMessage               `json:"resolved_assembly,omitempty"`
+	CloudResolvedAssembly    json.RawMessage               `json:"cloud_resolved_assembly,omitempty"`
+	ExternalResolvedAssembly json.RawMessage               `json:"external_resolved_assembly,omitempty"`
+	VoiceAsset               json.RawMessage               `json:"voice_asset,omitempty"`
+	VoiceReference           json.RawMessage               `json:"voice_reference,omitempty"`
+	VisionLocate             json.RawMessage               `json:"vision_locate,omitempty"`
+	Owner                    *localAppJobOwner             `json:"owner,omitempty"`
+	MusicSubmission          *localAppMusicSubmission      `json:"music_submission,omitempty"`
+	CreatedAt                time.Time                     `json:"created_at"`
+	UpdatedAt                time.Time                     `json:"updated_at"`
+	TerminalAt               time.Time                     `json:"terminal_at,omitempty"`
 }
 
 type scenarioJobDiskIdempotencyEntry struct {
@@ -152,35 +136,25 @@ func scenarioJobStorePathForLocalStatePath(localStatePath string) string {
 
 // @nimi-authority: rule.nimi.runtime.service-operations.r072
 func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
-	raw, err := readScenarioJobDocument(s.durablePath)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
+	if _, err := os.Stat(s.durablePath); errors.Is(err, os.ErrNotExist) {
+		return s.loadMissingScenarioDatabase()
+	} else if err != nil {
 		return err
 	}
-	document, err := parseScenarioJobDurableDocument(raw)
+	data, err := readScenarioJobDatabase(s.durablePath)
 	if err != nil {
-		return s.isolateDurableDocument(raw, err)
+		if corruptScenarioJobDatabase(err) {
+			return s.isolateScenarioDatabase(err)
+		}
+		return fmt.Errorf("read ScenarioJob database: %w", err)
 	}
-	snapshot := document.base
-	if snapshot.Version != scenarioJobDiskStoreVersion {
-		return s.isolateDurableDocument(raw, fmt.Errorf("unsupported scenario job store version %d", snapshot.Version))
-	}
-	s.recoveryIncomplete = snapshot.RecoveryIncomplete
-	// A Job, binding, or custody obligation that the journal touched is
-	// represented by its final journal row, never by its base row.
-	replay := replayScenarioJobJournal(document.entries)
-
+	s.durable.current = true
+	s.durable.fenced = data.fenced
+	s.recoveryIncomplete = data.fenced
+	s.durable.versions = data.versions
 	now := time.Now().UTC()
 	quarantined := make([]scenarioJobQuarantinedRecord, 0)
-	recordRows := make([]scenarioJobLoadRow, 0, len(snapshot.Records)+len(replay.records.order))
-	for index, rawRecord := range snapshot.Records {
-		recordRows = append(recordRows, scenarioJobLoadRow{raw: rawRecord, index: index})
-	}
-	for _, row := range replay.records.live() {
-		recordRows = append(recordRows, scenarioJobLoadRow{raw: row.value.Record, key: row.value.JobID, index: row.index, journalLine: row.line})
-	}
+	recordRows := data.rows["records"]
 	registry := s.routeRegistry()
 	for _, row := range recordRows {
 		var item scenarioJobDiskRecord
@@ -190,12 +164,10 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			rowErr = (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(item.Job, &job)
 		}
 		jobID := strings.TrimSpace(job.GetJobId())
-		if rowErr == nil && row.journalLine == 0 && replay.records.touched(jobID) {
-			continue
+		if rowErr == nil && jobID != row.key {
+			rowErr = fmt.Errorf("scenario job key %q contains %q", row.key, jobID)
 		}
-		if rowErr == nil && row.journalLine > 0 && jobID != row.key {
-			rowErr = fmt.Errorf("journal row for scenario job %q holds scenario job %q", row.key, jobID)
-		}
+		s.durable.rowBytes[row.key] = int64(len(row.raw))
 		inputBodyIDs := append([]string(nil), item.InputBodyArtifactIDs...)
 		outputBodyIDs := append([]string(nil), item.OutputBodyArtifactIDs...)
 		loadedRecord := &scenarioJobRecord{
@@ -278,7 +250,7 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 		}
 		if rowErr != nil {
 			quarantined = append(quarantined, scenarioJobQuarantinedRecord{
-				Section: "records", RecordIndex: row.index, JournalLine: row.journalLine, RecordID: jobID, Reason: rowErr.Error(), Raw: row.raw,
+				Section: "records", RecordIndex: row.index, RecordID: row.key, Reason: rowErr.Error(), Raw: row.raw,
 			})
 			continue
 		}
@@ -297,7 +269,7 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			}
 			if projectionErr := prepareFailedScenarioJobProjection(&job); projectionErr != nil {
 				quarantined = append(quarantined, scenarioJobQuarantinedRecord{
-					Section: "records", RecordIndex: row.index, JournalLine: row.journalLine, RecordID: jobID, Reason: projectionErr.Error(), Raw: row.raw,
+					Section: "records", RecordIndex: row.index, RecordID: row.key, Reason: projectionErr.Error(), Raw: row.raw,
 				})
 				continue
 			}
@@ -335,17 +307,13 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 		s.publishLocked(record, scenarioJobEventForStatus(job.GetStatus()))
 	}
 
-	custodyRows, err := scenarioJobLoadRows(snapshot.PendingCustody, replay.pendingCustody.live(), func(item scenarioJobDiskPendingCustody) string { return item.JobID })
-	if err != nil {
-		return err
-	}
-	seenPendingCustody := make(map[string]struct{}, len(custodyRows))
+	custodyRows := data.rows["pending_credential_custody"]
 	for _, row := range custodyRows {
 		var item scenarioJobDiskPendingCustody
 		rowErr := decodeScenarioJobStrictJSON(row.raw, &item)
 		jobID := strings.TrimSpace(item.JobID)
-		if rowErr == nil && row.journalLine == 0 && replay.pendingCustody.touched(jobID) {
-			continue
+		if rowErr == nil && jobID != row.key {
+			rowErr = errors.New("pending custody Job does not match its key")
 		}
 		ref := strings.TrimSpace(item.Ref)
 		if rowErr == nil && (jobID == "" || ref == "" || item.CapturedAt.IsZero()) {
@@ -357,51 +325,35 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 		if rowErr == nil && s.jobs[jobID] != nil {
 			rowErr = fmt.Errorf("pending credential custody targets published scenario job %q", jobID)
 		}
-		if rowErr == nil {
-			if _, duplicate := seenPendingCustody[jobID]; duplicate {
-				rowErr = fmt.Errorf("duplicate pending credential custody for scenario job %q", jobID)
-			}
-		}
 		if rowErr != nil {
 			quarantined = append(quarantined, scenarioJobQuarantinedRecord{
-				Section: "pending_credential_custody", RecordIndex: row.index, JournalLine: row.journalLine, RecordID: jobID, Reason: rowErr.Error(), Raw: row.raw,
+				Section: "pending_credential_custody", RecordIndex: row.index, RecordID: row.key, Reason: rowErr.Error(), Raw: row.raw,
 			})
 			continue
 		}
-		seenPendingCustody[jobID] = struct{}{}
 		s.pendingCloudCustody[jobID] = scenarioPendingCloudCustody{
 			jobID: jobID, ref: ref, capturedAt: item.CapturedAt.UTC(),
 		}
 	}
 
-	bindingRows, err := scenarioJobLoadRows(snapshot.Idempotency, replay.idempotency.live(), func(item scenarioJobDiskIdempotencyEntry) string { return item.ScopeKey })
-	if err != nil {
-		return err
-	}
-	seenScopes := make(map[string]struct{}, len(bindingRows))
+	bindingRows := data.rows["idempotency"]
 	for _, row := range bindingRows {
 		var item scenarioJobDiskIdempotencyEntry
 		rowErr := decodeScenarioJobStrictJSON(row.raw, &item)
 		key := strings.TrimSpace(item.ScopeKey)
-		if rowErr == nil && row.journalLine == 0 && replay.idempotency.touched(key) {
-			continue
+		if rowErr == nil && key != row.key {
+			rowErr = errors.New("idempotency scope does not match its key")
 		}
 		jobID := strings.TrimSpace(item.JobID)
 		if rowErr == nil && (key == "" || jobID == "" || item.BoundAt.IsZero() || s.jobs[jobID] == nil) {
 			rowErr = errors.New("binding has no stable scope, Job, timestamp, or live Job target")
 		}
-		if rowErr == nil {
-			if _, duplicate := seenScopes[key]; duplicate {
-				rowErr = fmt.Errorf("duplicate scenario job idempotency scope %q", key)
-			}
-		}
 		if rowErr != nil {
 			quarantined = append(quarantined, scenarioJobQuarantinedRecord{
-				Section: "idempotency", RecordIndex: row.index, JournalLine: row.journalLine, RecordID: key, Reason: rowErr.Error(), Raw: row.raw,
+				Section: "idempotency", RecordIndex: row.index, RecordID: row.key, Reason: rowErr.Error(), Raw: row.raw,
 			})
 			continue
 		}
-		seenScopes[key] = struct{}{}
 		s.idempotency[key] = scenarioIdempotencyBinding{jobID: jobID, boundAt: item.BoundAt.UTC()}
 	}
 
@@ -412,46 +364,22 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			return fmt.Errorf("preserve isolated scenario job records: %w", quarantineErr)
 		}
 		for _, record := range quarantined {
+			if record.Section == "records" {
+				s.markDurableJobChangedLocked(record.RecordID)
+			} else {
+				s.markDurableControlChangedLocked(record.Section, record.RecordID)
+			}
 			s.isolationDiagnostics = append(s.isolationDiagnostics, scenarioJobIsolationDiagnostic{
 				Level: scenarioJobIsolationLevelRecord, ReasonCode: scenarioJobRecordQuarantinedReason,
 				Message: record.Reason, QuarantinePath: quarantinePath, Section: record.Section,
-				RecordIndex: record.RecordIndex, RecordID: record.RecordID, JournalLine: record.JournalLine,
+				RecordIndex: record.RecordIndex, RecordID: record.RecordID,
 			})
 		}
-	}
-	if document.tornBytes > 0 {
-		s.isolationDiagnostics = append(s.isolationDiagnostics, scenarioJobIsolationDiagnostic{
-			Level: scenarioJobIsolationLevelJournalTail, ReasonCode: scenarioJobJournalTailDiscardedReason,
-			Message:     fmt.Sprintf("discarded %d bytes of a final append that was never acknowledged", document.tornBytes),
-			RecordIndex: -1,
-		})
-	}
-	// Every loaded row was validated above. The load rewrite validates again
-	// only the Jobs that restart recovery changed.
-	for jobID := range s.jobs {
-		s.durable.jobs[jobID] = struct{}{}
 	}
 	if prune {
 		s.pruneLocked(now)
 	}
 	return s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistLoad})
-}
-
-// scenarioJobLoadRows lists base rows followed by the final journal row of
-// each key, encoded in the same row shape.
-func scenarioJobLoadRows[T any](base []json.RawMessage, journal []scenarioJobJournalRow[T], key func(T) string) ([]scenarioJobLoadRow, error) {
-	rows := make([]scenarioJobLoadRow, 0, len(base)+len(journal))
-	for index, raw := range base {
-		rows = append(rows, scenarioJobLoadRow{raw: raw, index: index})
-	}
-	for _, row := range journal {
-		raw, err := json.Marshal(row.value)
-		if err != nil {
-			return nil, fmt.Errorf("encode ScenarioJob journal row: %w", err)
-		}
-		rows = append(rows, scenarioJobLoadRow{raw: raw, key: key(row.value), index: row.index, journalLine: row.line})
-	}
-	return rows, nil
 }
 
 func (s *scenarioJobStore) pruneRecoveredDurableState() error {
@@ -460,7 +388,7 @@ func (s *scenarioJobStore) pruneRecoveredDurableState() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// A missing active document is meaningful after whole-document isolation
+	// A missing active database is meaningful after whole-database isolation
 	// (and on a fresh install). Do not recreate an empty active store merely as
 	// a side effect of the post-reconciliation prune phase; the first healthy
 	// Job write will materialize it.
@@ -500,44 +428,16 @@ func (s *scenarioJobStore) IsolationDiagnostics() []scenarioJobIsolationDiagnost
 	return append([]scenarioJobIsolationDiagnostic(nil), s.isolationDiagnostics...)
 }
 
-func (s *scenarioJobStore) isolateDurableDocument(payload []byte, cause error) error {
-	quarantinePath, err := s.preserveScenarioJobDocument(payload)
-	message := scenarioJobDiskStoreFileName + " document was isolated: " + cause.Error()
-	if err != nil {
-		message += "; quarantine failed: " + err.Error()
-	}
-	s.isolationDiagnostics = append(s.isolationDiagnostics, scenarioJobIsolationDiagnostic{
-		Level: scenarioJobIsolationLevelDocument, ReasonCode: scenarioJobDocumentQuarantinedReason,
-		Message: message, QuarantinePath: quarantinePath, RecordIndex: -1,
-	})
-	if err != nil {
-		return fmt.Errorf("isolate %s document after %v: %w", scenarioJobDiskStoreFileName, cause, err)
-	}
-	s.recoveryIncomplete = true
-	return s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistLoad})
-}
-
-func (s *scenarioJobStore) preserveScenarioJobDocument(payload []byte) (string, error) {
-	target, err := s.scenarioJobQuarantinePath("document")
-	if err != nil {
-		return "", err
-	}
-	// Keep the sole active document until the fenced replacement commits.
-	// A failed copy/fence write or process exit must leave corruption visible
-	// to the next opener, never turn unknown history into an absent store.
-	if err := writeScenarioJobDocument(target, payload); err != nil {
-		return "", err
-	}
-	return target, nil
-}
-
 // preserveIsolatedRecords copies only the isolated rows into quarantine
 // evidence. Healthy sibling rows stay solely in the live store, so their
 // captured inputs follow ordinary retention.
 // @nimi-authority: rule.nimi.runtime.service-operations.scenario-job-isolation-evidence
 func (s *scenarioJobStore) preserveIsolatedRecords(rows []scenarioJobQuarantinedRecord) (string, error) {
-	isolated := scenarioJobDiskRawSnapshot{Version: scenarioJobDiskStoreVersion}
+	var isolated scenarioJobQuarantineEvidence
 	for _, row := range rows {
+		if !json.Valid(row.Raw) {
+			row.Raw, _ = json.Marshal([]byte(row.Raw))
+		}
 		switch row.Section {
 		case "records":
 			isolated.Records = append(isolated.Records, row.Raw)
@@ -557,14 +457,14 @@ func (s *scenarioJobStore) preserveIsolatedRecords(rows []scenarioJobQuarantined
 	if err != nil {
 		return "", err
 	}
-	if err := writeScenarioJobDocument(target, payload); err != nil {
+	if err := writeScenarioJobEvidence(target, payload); err != nil {
 		return "", err
 	}
 	return target, nil
 }
 
 func (s *scenarioJobStore) scenarioJobQuarantinePath(level string) (string, error) {
-	directory := filepath.Join(filepath.Dir(s.durablePath), scenarioJobIsolationQuarantineDirName)
+	directory := s.quarantineDir()
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return "", err
 	}
@@ -602,7 +502,7 @@ func scenarioJobEventForStatus(status runtimev1.ScenarioJobStatus) runtimev1.Sce
 	}
 }
 
-func writeScenarioJobDocument(path string, raw []byte) error {
+func writeScenarioJobEvidence(path string, raw []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -627,5 +527,5 @@ func writeScenarioJobDocument(path string, raw []byte) error {
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	return replaceScenarioJobFileAtomically(temporaryPath, path)
+	return os.Rename(temporaryPath, path)
 }

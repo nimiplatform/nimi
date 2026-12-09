@@ -376,22 +376,35 @@ func chatGPTPlanIdentityValueLong(value string) bool {
 // unrelated Connector operations free to use the store-wide mutex.
 type chatGPTPlanRefreshLocks struct {
 	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	locks map[string]*renewalLock
+}
+type renewalLock struct {
+	mu    sync.Mutex
+	users int
 }
 
 func (locks *chatGPTPlanRefreshLocks) lock(connectorID string) func() {
 	locks.mu.Lock()
 	if locks.locks == nil {
-		locks.locks = make(map[string]*sync.Mutex)
+		locks.locks = make(map[string]*renewalLock)
 	}
 	lock := locks.locks[connectorID]
 	if lock == nil {
-		lock = &sync.Mutex{}
+		lock = &renewalLock{}
 		locks.locks[connectorID] = lock
 	}
+	lock.users++
 	locks.mu.Unlock()
-	lock.Lock()
-	return lock.Unlock
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		locks.mu.Lock()
+		lock.users--
+		if lock.users == 0 {
+			delete(locks.locks, connectorID)
+		}
+		locks.mu.Unlock()
+	}
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.chatgpt-plan-refresh-custody
@@ -517,6 +530,11 @@ func (backoff *chatGPTPlanRenewalBackoff) fail(connectorID string, now time.Time
 	defer backoff.mu.Unlock()
 	if backoff.entries == nil {
 		backoff.entries = make(map[string]chatGPTPlanBackoffEntry)
+	}
+	for id, entry := range backoff.entries {
+		if !now.Before(entry.retryAt.Add(chatGPTPlanRenewalBackoffMax)) {
+			delete(backoff.entries, id)
+		}
 	}
 	delay := chatGPTPlanRenewalBackoffMin
 	if previous, ok := backoff.entries[connectorID]; ok {

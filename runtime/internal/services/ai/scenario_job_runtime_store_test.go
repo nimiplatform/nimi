@@ -129,9 +129,6 @@ func TestScenarioJobStorePrunesExpiredTerminalState(t *testing.T) {
 	if err := store.bindIdempotency("scope-old", "job-old"); err != nil {
 		t.Fatalf("bind old idempotency: %v", err)
 	}
-	if stored := store.storeUploadedArtifact("app", "user", "trace-old", &runtimev1.ScenarioArtifact{ArtifactId: "artifact-old"}); stored == nil {
-		t.Fatalf("expected stored artifact")
-	}
 
 	store.mu.Lock()
 	record := store.jobs["job-old"]
@@ -139,7 +136,6 @@ func TestScenarioJobStorePrunesExpiredTerminalState(t *testing.T) {
 	binding := store.idempotency["scope-old"]
 	binding.boundAt = time.Now().UTC().Add(-scenarioIdempotencyRetention - time.Minute)
 	store.idempotency["scope-old"] = binding
-	store.uploads["artifact-old"].storedAt = time.Now().UTC().Add(-scenarioUploadedArtifactRetention - time.Minute)
 	store.mu.Unlock()
 
 	freshJob := &runtimev1.ScenarioJob{
@@ -159,9 +155,7 @@ func TestScenarioJobStorePrunesExpiredTerminalState(t *testing.T) {
 	if _, ok := store.getByIdempotency("scope-old"); ok {
 		t.Fatalf("expected expired idempotency binding to be pruned")
 	}
-	if _, _, ok := store.findArtifact("app", "user", "artifact-old"); ok {
-		t.Fatalf("expected expired uploaded artifact to be pruned")
-	}
+
 	if _, ok := store.get("job-fresh"); !ok {
 		t.Fatalf("expected fresh job to remain")
 	}

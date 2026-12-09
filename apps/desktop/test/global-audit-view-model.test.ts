@@ -9,7 +9,6 @@ import {
   formatBytes,
   formatCpuMilli,
   callerKindLabel,
-  usageWindowLabel,
   formatTokenCount,
   timestampToIso,
   structToRecord,
@@ -200,23 +199,7 @@ describe('callerKindLabel', () => {
 // usageWindowLabel
 // ---------------------------------------------------------------------------
 
-describe('usageWindowLabel', () => {
-  test('1 → Minute', () => {
-    assert.equal(usageWindowLabel(1), 'Minute');
-  });
 
-  test('2 → Hour', () => {
-    assert.equal(usageWindowLabel(2), 'Hour');
-  });
-
-  test('3 → Day', () => {
-    assert.equal(usageWindowLabel(3), 'Day');
-  });
-
-  test('0 → "-"', () => {
-    assert.equal(usageWindowLabel(0), '-');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // formatTokenCount

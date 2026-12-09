@@ -227,7 +227,7 @@ func TestCloudTextDecisionExecutesThroughCapturedImmediateJob(t *testing.T) {
 	if len(records) != 0 {
 		t.Fatalf("immediate jobs = %d, want 0 (zero-write immediate)", len(records))
 	}
-	if _, err := readScenarioJobDocument(store.durablePath); err == nil {
+	if _, err := inspectScenarioJobRowsForTest(store.durablePath); err == nil {
 		t.Fatalf("immediate cloud text.decide wrote scenario-jobs.json")
 	}
 }

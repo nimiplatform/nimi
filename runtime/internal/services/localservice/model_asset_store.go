@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -178,7 +179,7 @@ func emptyDecodedModelAssetStore() decodedModelAssetStore {
 
 func loadModelAssetStore(path string, modelsRoot string) (decodedModelAssetStore, error) {
 	result := emptyDecodedModelAssetStore()
-	payload, err := os.ReadFile(path)
+	payload, err := fileio.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || strings.TrimSpace(path) == "" {
 			return result, nil
@@ -408,7 +409,7 @@ func exactModelAssetManifestDirectories(modelsRoot string, asset *runtimev1.Mode
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
-		payload, err := os.ReadFile(filepath.Join(directory, localAssetManifestFileName))
+		payload, err := fileio.ReadFile(filepath.Join(directory, localAssetManifestFileName))
 		if err != nil {
 			continue
 		}

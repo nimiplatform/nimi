@@ -33,7 +33,7 @@ func openMaintenanceAuditForTest(t *testing.T) *auditlog.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = backend.Close() })
-	store, err := auditlog.Open(backend, nil, 64, 16)
+	store, err := auditlog.Open(backend, nil, 64)
 	if err != nil {
 		t.Fatal(err)
 	}

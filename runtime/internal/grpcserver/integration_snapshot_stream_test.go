@@ -125,7 +125,7 @@ func TestProtectedLocalAppIntegrationSnapshotStreamAdmissionAndLifecycle(t *test
 		t.Fatalf("open persistence: %v", err)
 	}
 	t.Cleanup(func() { _ = backend.Close() })
-	audit, err := auditlog.Open(backend, nil, 1000, 10)
+	audit, err := auditlog.Open(backend, nil, 1000)
 	if err != nil {
 		t.Fatalf("open audit: %v", err)
 	}

@@ -69,22 +69,6 @@ export enum AiVideoPixelFormat {
   RGB8 = 1,
 }
 
-export enum AlarmDeliveryReceiptState {
-  UNSPECIFIED = 0,
-  PENDING = 1,
-  REJECTED = 2,
-  PROVIDER_ACCEPTED = 3,
-  EFFECT_UNKNOWN = 4,
-}
-
-export enum AlarmKind {
-  UNSPECIFIED = 0,
-  AT = 1,
-  DELAY = 2,
-  CRON = 3,
-  APP_DELEGATION = 4,
-}
-
 export enum AudioInstrumentPartKind {
   UNSPECIFIED = 0,
   DRUMS = 1,
@@ -222,15 +206,6 @@ export enum DocumentRegionRole {
   TABLE_FOOTNOTE = 8,
   ISOLATED_FORMULA = 9,
   FORMULA_CAPTION = 10,
-}
-
-export enum EffectClass {
-  UNSPECIFIED = 0,
-  READ_ONLY = 1,
-  LOCAL_SIDE_EFFECT = 2,
-  EXTERNAL_SIDE_EFFECT = 3,
-  SENSITIVE_READ = 4,
-  UNSUPPORTED_EFFECT = 5,
 }
 
 export enum ExecutionInterruptionCause {
@@ -609,6 +584,14 @@ export enum RoutePolicyConstraint {
   LOCAL_ONLY = 1,
 }
 
+export enum RuntimeMaintenanceCause {
+  UNSPECIFIED = 0,
+  AI_CONFIG_SLOT_CONVERSION = 1,
+  AGENT_SOURCE_SNAPSHOT_CONVERSION = 2,
+  MEMORY_EXECUTION_REPAIR = 3,
+  CONVERSATION_REPAIR = 4,
+}
+
 export enum RuntimeServiceMode {
   UNSPECIFIED = 0,
   ORDINARY = 1,
@@ -692,16 +675,6 @@ export enum SchedulingState {
   UNKNOWN = 6,
 }
 
-export enum SensitivityClass {
-  UNSPECIFIED = 0,
-  NONE = 1,
-  USER_PRIVATE = 2,
-  CREDENTIAL_LIKE = 3,
-  ORG_PRIVATE = 4,
-  REGULATED = 5,
-  UNKNOWN_SENSITIVE = 6,
-}
-
 export enum SpeechAlignmentUnit {
   UNSPECIFIED = 0,
   WORD = 1,
@@ -780,13 +753,6 @@ export enum ToolSpecKind {
   UNSPECIFIED = 0,
   FUNCTION = 1,
   PROVIDER = 2,
-}
-
-export enum UsageWindow {
-  UNSPECIFIED = 0,
-  MINUTE = 1,
-  HOUR = 2,
-  DAY = 3,
 }
 
 export enum VerificationState {

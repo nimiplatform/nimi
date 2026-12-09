@@ -18,7 +18,7 @@ import (
 func TestAzureImageProtectedAppCapturesOwnedMaskAndDeployment(t *testing.T) {
 	const model = "gpt-image-2.5-flare"
 	f, ctx := cloudImageArtifactProviderFixture(t, "azure", model, "https://azure.example/openai/v1")
-	f.connectorService = connector.New(f.service.logger, f.service.connStore, auditlog.New(128, 128))
+	f.connectorService = connector.New(f.service.logger, f.service.connStore, auditlog.New(128))
 	bind := func(deployment string) {
 		t.Helper()
 		if _, err := f.connectorService.UpdateConnector(f.context, &runtimev1.UpdateConnectorRequest{ConnectorId: f.connectorID, AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: []*runtimev1.ConnectorAzureDeployment{{ProviderModelId: model, DeploymentName: deployment}}}}); err != nil {

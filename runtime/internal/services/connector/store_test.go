@@ -130,7 +130,7 @@ func TestConnectorStoreCRUD(t *testing.T) {
 	}
 
 	// LoadCredential
-	apiKey, err := store.LoadCredential(connID)
+	apiKey, err := store.LoadSecretPayload(connID)
 	if err != nil {
 		t.Fatalf("LoadCredential: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestConnectorStoreCRUD(t *testing.T) {
 		t.Errorf("expected updated label, got %q", updated.Label)
 	}
 
-	apiKey2, err := store.LoadCredential(connID)
+	apiKey2, err := store.LoadSecretPayload(connID)
 	if err != nil {
 		t.Fatalf("LoadCredential after update: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestConnectorStoreCRUD(t *testing.T) {
 	}
 
 	// Credential should also be gone
-	apiKey3, err := store.LoadCredential(connID)
+	apiKey3, err := store.LoadSecretPayload(connID)
 	if err != nil {
 		t.Fatalf("LoadCredential after delete: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestConnectorStoreDeleteCompensation(t *testing.T) {
 	connID := records[0].ConnectorID
 
 	// Verify credential exists
-	cred, err := store.LoadCredential(connID)
+	cred, err := store.LoadSecretPayload(connID)
 	if err != nil {
 		t.Fatalf("LoadCredential before delete: %v", err)
 	}
@@ -391,7 +391,7 @@ func TestConnectorStoreDeleteCompensation(t *testing.T) {
 	}
 
 	// Verify credential file is removed
-	credAfterDelete, err := store.LoadCredential(connID)
+	credAfterDelete, err := store.LoadSecretPayload(connID)
 	if err != nil {
 		t.Fatalf("LoadCredential after delete: %v", err)
 	}
@@ -420,7 +420,7 @@ func TestConnectorStoreRejectsTraversalConnectorID(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected invalid connector id error")
 	}
-	if _, loadErr := store.LoadCredential("../escape"); loadErr == nil {
+	if _, loadErr := store.LoadSecretPayload("../escape"); loadErr == nil {
 		t.Fatalf("expected credential path validation error")
 	}
 }

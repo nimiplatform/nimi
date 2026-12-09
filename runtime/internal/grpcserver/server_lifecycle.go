@@ -12,22 +12,6 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
-func (s *Server) Serve() error {
-	if s == nil || s.grpcServer == nil {
-		return fmt.Errorf("public TCP gRPC server is unavailable")
-	}
-	listener, err := net.Listen("tcp", s.addr)
-	if err != nil {
-		return fmt.Errorf("listen grpc %s: %w", s.addr, err)
-	}
-
-	s.logger.Info("grpc server listening", "addr", s.addr)
-	if err := s.grpcServer.Serve(listener); err != nil {
-		return fmt.Errorf("serve grpc: %w", err)
-	}
-	return nil
-}
-
 // ServeProtected serves the dedicated native Desktop control transport. The
 // listener must yield only connections wrapped after OS peer verification.
 func (s *Server) ServeProtected(listener net.Listener) error {
@@ -258,7 +242,6 @@ func (s *Server) SyncServingState() {
 	s.healthServer.SetServingStatus(runtimev1.RuntimeAiRealtimeService_ServiceDesc.ServiceName, servingStatus)
 	s.healthServer.SetServingStatus(runtimev1.RuntimeLocalService_ServiceDesc.ServiceName, servingStatus)
 	s.healthServer.SetServingStatus(runtimev1.RuntimeAgentService_ServiceDesc.ServiceName, servingStatus)
-	s.healthServer.SetServingStatus(runtimev1.RuntimeExternalAgentService_ServiceDesc.ServiceName, servingStatus)
 	s.healthServer.SetServingStatus(runtimev1.RuntimeAuthService_ServiceDesc.ServiceName, servingStatus)
 	s.healthServer.SetServingStatus(runtimev1.RuntimeServiceControlService_ServiceDesc.ServiceName, servingStatus)
 	s.healthServer.SetServingStatus(runtimev1.RuntimeAccountService_ServiceDesc.ServiceName, servingStatus)

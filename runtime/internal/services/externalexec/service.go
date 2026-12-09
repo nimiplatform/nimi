@@ -109,33 +109,33 @@ func (s *Service) CreateExternalExecutor(
 
 	displayName, err := validateDisplayName(req.GetDisplayName())
 	if err != nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	adapterKind, ok := externalexec.AdapterKindFromProto(req.GetAdapterKind())
 	if !ok {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	locality, ok := externalexec.LocalityFromProto(req.GetLocality())
 	if !ok {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	authKind, ok := externalexec.AuthKindFromProto(req.GetAuthKind())
 	if !ok {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 
 	rawToken := req.GetBearerToken()
 	switch authKind {
 	case externalexec.AuthNone:
 		if strings.TrimSpace(rawToken) != "" {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 		}
 	case externalexec.AuthBearerToken:
 		if strings.TrimSpace(rawToken) == "" {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 		}
 		if _, tokenErr := validateBearerToken(rawToken); tokenErr != nil {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 		}
 	}
 
@@ -171,12 +171,12 @@ func (s *Service) CreateExternalExecutor(
 			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AUDIT_RECORD_UNAVAILABLE)
 		}
 		if errors.Is(commitErr, ErrExecutorLimitExceeded) {
-			return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_AI_CONNECTOR_LIMIT_EXCEEDED)
+			return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_LIMIT_EXCEEDED)
 		}
 		if errors.Is(commitErr, ErrProtectedExternalExecCustodyRequired) {
 			return nil, grpcerr.WrapWithReasonCode(
 				codes.FailedPrecondition,
-				runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+				runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING,
 				commitErr,
 				grpcerr.ReasonOptions{Message: "protected credential custody is unavailable"},
 			)
@@ -206,7 +206,7 @@ func (s *Service) UpdateExternalExecutor(
 
 	executorID := strings.TrimSpace(req.GetExecutorId())
 	if executorID == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 
 	existing, found, err := s.store.GetExecutor(accountID, executorID)
@@ -214,7 +214,7 @@ func (s *Service) UpdateExternalExecutor(
 		return nil, s.internalError("update_external_executor.load", err)
 	}
 	if !found {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 
 	updatePaths := req.GetUpdateMask().GetPaths()
@@ -259,21 +259,21 @@ func (s *Service) UpdateExternalExecutor(
 		switch path {
 		case "display_name":
 			if req.DisplayName == nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			val, valErr := validateDisplayName(req.GetDisplayName())
 			if valErr != nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			mut.DisplayName = &val
 			hasChange = true
 		case "locality":
 			if req.Locality == nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			loc, ok := externalexec.LocalityFromProto(req.GetLocality())
 			if !ok {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			mut.Locality = &loc
 			nextLocality = loc
@@ -281,33 +281,33 @@ func (s *Service) UpdateExternalExecutor(
 			hasChange = true
 		case "base_url":
 			if req.BaseUrl == nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			rawURL := strings.TrimSpace(req.GetBaseUrl())
 			if rawURL == "" {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			nextBaseURL = rawURL
 			needEndpointValidation = true
 			hasChange = true
 		case "auth_kind":
 			if req.AuthKind == nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			ak, ok := externalexec.AuthKindFromProto(req.GetAuthKind())
 			if !ok {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			mut.AuthKind = &ak
 			nextAuthKind = ak
 			hasChange = true
 		case "bearer_token":
 			if req.BearerToken == nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			token, tokenErr := validateBearerToken(req.GetBearerToken())
 			if tokenErr != nil {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			mut.BearerToken = &token
 			hasChange = true
@@ -320,26 +320,26 @@ func (s *Service) UpdateExternalExecutor(
 		case "status":
 			st, ok := externalexec.ExecutorStatusFromProto(req.GetStatus())
 			if !ok {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 			}
 			mut.Status = &st
 			hasChange = true
 		default:
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 		}
 	}
 
 	if !hasChange {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if mut.ClearCredential && mut.BearerToken != nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if nextAuthKind == externalexec.AuthNone && mut.BearerToken != nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if nextAuthKind == externalexec.AuthBearerToken && existing.AuthKind != externalexec.AuthBearerToken && !mut.ClearCredential && mut.BearerToken == nil && !existing.HasCredential {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 	}
 
 	if needEndpointValidation {
@@ -365,12 +365,12 @@ func (s *Service) UpdateExternalExecutor(
 			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AUDIT_RECORD_UNAVAILABLE)
 		}
 		if errors.Is(commitErr, ErrExecutorNotFound) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
 		if errors.Is(commitErr, ErrProtectedExternalExecCustodyRequired) {
 			return nil, grpcerr.WrapWithReasonCode(
 				codes.FailedPrecondition,
-				runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+				runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING,
 				commitErr,
 				grpcerr.ReasonOptions{Message: "protected credential custody is unavailable"},
 			)
@@ -400,7 +400,7 @@ func (s *Service) DeleteExternalExecutor(
 	}
 	executorID := strings.TrimSpace(req.GetExecutorId())
 	if executorID == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 
 	_, found, err := s.store.GetExecutor(accountID, executorID)
@@ -408,7 +408,7 @@ func (s *Service) DeleteExternalExecutor(
 		return nil, s.internalError("delete_external_executor.load", err)
 	}
 	if !found {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 
 	var deleted bool
@@ -429,7 +429,7 @@ func (s *Service) DeleteExternalExecutor(
 		return nil, s.internalError("delete_external_executor.persist", commitErr)
 	}
 	if !deleted {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if commitErr != nil {
 		s.logger.Warn("external executor delete committed with audit diagnostic", "executor_id", executorID, "error", commitErr)
@@ -510,7 +510,7 @@ func (s *Service) TestExternalExecutor(
 	}
 	executorID := strings.TrimSpace(req.GetExecutorId())
 	if executorID == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 
 	auditPayload := map[string]any{"executor_id": executorID}
@@ -519,18 +519,18 @@ func (s *Service) TestExternalExecutor(
 		return nil, s.internalError("test_external_executor.load", err)
 	}
 	if !found {
-		s.emitAudit(ctx, "external_executor.test", runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND, auditPayload)
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		s.emitAudit(ctx, "external_executor.test", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND, auditPayload)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 
 	if rec.Status == externalexec.StatusDisabled {
 		health := externalexec.EndpointHealth{
 			OK:         false,
-			ReasonCode: runtimev1.ReasonCode_AI_CONNECTOR_DISABLED,
+			ReasonCode: runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED,
 			Detail:     "external executor is disabled",
 			CheckedAt:  s.store.now(),
 		}
-		s.emitAudit(ctx, "external_executor.test", runtimev1.ReasonCode_AI_CONNECTOR_DISABLED, auditPayload)
+		s.emitAudit(ctx, "external_executor.test", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED, auditPayload)
 		return &runtimev1.TestExternalExecutorResponse{
 			Health:   health.ToProto(),
 			Executor: executorRecordToProto(rec),
@@ -540,9 +540,9 @@ func (s *Service) TestExternalExecutor(
 	captured, token, capErr := s.store.CaptureEndpoint(accountID, executorID)
 	if capErr != nil {
 		if errors.Is(capErr, ErrExecutorNotFound) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
-		reason := runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING
+		reason := runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING
 		if extracted, ok := grpcerr.ExtractReasonCode(capErr); ok {
 			reason = extracted
 		}
@@ -666,7 +666,7 @@ func (s *Service) DiscoverExternalTargets(
 	}
 	executorID := strings.TrimSpace(req.GetExecutorId())
 	if executorID == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	capabilityFilter := strings.TrimSpace(req.GetCapabilityContract())
 	if capabilityFilter != "" && !aicapabilities.IsCanonicalCatalogCapability(capabilityFilter) {
@@ -678,10 +678,10 @@ func (s *Service) DiscoverExternalTargets(
 		return nil, s.internalError("discover_external_targets.load", err)
 	}
 	if !found {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if rec.Status == externalexec.StatusDisabled {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	}
 
 	discovered, discoveredAt, err := s.discoverTargetsForExecutor(ctx, rec, req.GetForceRefresh())
@@ -726,7 +726,7 @@ func (s *Service) SaveExternalTarget(
 	}
 	executorID := strings.TrimSpace(req.GetExecutorId())
 	if executorID == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	displayName, err := validateDisplayName(req.GetDisplayName())
 	if err != nil {
@@ -742,10 +742,10 @@ func (s *Service) SaveExternalTarget(
 		return nil, s.internalError("save_external_target.load_executor", err)
 	}
 	if !found {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if !execRec.AdapterKind.IsComfy() {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if req.GetComfyWorkflow() == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
@@ -788,7 +788,7 @@ func (s *Service) SaveExternalTarget(
 			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AUDIT_RECORD_UNAVAILABLE)
 		}
 		if errors.Is(commitErr, ErrExecutorNotFound) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
 		if errors.Is(commitErr, ErrTargetNotFound) {
 			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
@@ -826,7 +826,7 @@ func (s *Service) DeleteExternalTarget(
 		return nil, s.internalError("delete_external_target.load_executor", err)
 	}
 	if !found {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 
 	_, targetFound, err := s.store.GetTarget(accountID, executorID, targetID)
@@ -883,7 +883,7 @@ func (s *Service) ListExternalTargets(
 			return nil, s.internalError("list_external_targets.load_executor", err)
 		}
 		if !found {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
 	}
 

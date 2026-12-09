@@ -523,7 +523,7 @@ func (s *Service) authorizedLocalAppContext(ctx context.Context, admission local
 		Process: process, DirectPeer: directPeer, ExpiresAt: session.expiresAt,
 		Operation: admission.Operation, AuthorityClass: admission.Class, OperationCapability: capability,
 		ActivatedDomains: session.snapshot.DomainsCSV(),
-		TrustClass: session.trustClass, RegistrationHandle: registrationHandle,
+		TrustClass:       session.trustClass, RegistrationHandle: registrationHandle,
 		SourceGeneration: session.sourceGeneration, DeclarationGeneration: session.declarationGeneration,
 		RegisteredAppSubject: session.registeredAppSubject,
 		SessionInvalidated:   sessionInvalidated,
@@ -1021,11 +1021,7 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		localappop.OperationAgentBodyAppOutboxAck,
 		localappop.OperationAgentBodyAppSideEffectAuthorize,
 		localappop.OperationAgentBodyAppStepStream,
-		localappop.OperationAgentBodyAppProjectionReport,
-		localappop.OperationAgentTriggerAlarmCreate,
-		localappop.OperationAgentTriggerAlarmList,
-		localappop.OperationAgentTriggerAlarmUpdate,
-		localappop.OperationAgentTriggerAlarmDelete:
+		localappop.OperationAgentBodyAppProjectionReport:
 		capability = string(admission.Domain)
 	default:
 		ownerSupported = false

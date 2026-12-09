@@ -87,20 +87,8 @@ func TestSessionBrainAdapterPropagatesRuntimeAccountSubjectOnDetachedContext(t *
 		t.Fatalf("ExecuteAgentBodyStep: %v", err)
 	}
 
-	// 3. RunAlarmLLM called with bare context.Background()
-	if _, _, _, err := svc.RunAlarmLLM(
-		context.Background(),
-		expectedAccount,
-		agentRef,
-		"Standup reminder",
-		"Starts in 5 minutes",
-		"ws_alarm_1", func(int64) error { return nil },
-	); err != nil {
-		t.Fatalf("RunAlarmLLM: %v", err)
-	}
-
-	if len(observedSubjects) != 3 {
-		t.Fatalf("expected 3 StreamChatTurn calls, got %d (%v)", len(observedSubjects), observedSubjects)
+	if len(observedSubjects) != 2 {
+		t.Fatalf("expected 2 StreamChatTurn calls, got %d (%v)", len(observedSubjects), observedSubjects)
 	}
 	for i, got := range observedSubjects {
 		if got != expectedAccount {

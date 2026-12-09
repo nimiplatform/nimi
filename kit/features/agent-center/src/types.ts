@@ -107,8 +107,6 @@ export type AgentCenterAdvancedCopy = Partial<{
   readonly currentEmotionLabel: string;
   readonly sourceCapturedAtLabel: string;
   readonly runtimeTurnLabel: string;
-  /** @deprecated Runtime stream is not part of Agent Center diagnostics. */
-  readonly runtimeStreamLabel: string;
   readonly runtimeErrorLabel: string;
   readonly unavailableValue: string;
   readonly notProjectedValue: string;

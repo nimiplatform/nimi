@@ -374,10 +374,8 @@ func (b *Backend) applyAuthenticationHeaders(request *http.Request) {
 		return
 	}
 	if b.supportsAnthropicMessages() {
-		if isAnthropicOAuthToken(apiKey) {
-			request.Header.Set("Authorization", "Bearer "+apiKey)
-			return
-		}
+		request.Header.Del("Authorization")
+		request.Header.Set("anthropic-version", anthropicVersionHeaderValue)
 		request.Header.Set("x-api-key", apiKey)
 		return
 	}

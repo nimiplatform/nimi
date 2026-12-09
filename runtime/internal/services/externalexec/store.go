@@ -717,19 +717,19 @@ func (s *Store) CaptureEndpoint(accountID, executorID string) (ExecutorRecord, s
 		return rec, "", nil
 	}
 	if !rec.HasCredential {
-		return rec, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return rec, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 	}
 	secret, ok, err := s.readExecutorSecretLocked(rec.ExecutorID)
 	if err != nil {
 		return rec, "", grpcerr.WrapWithReasonCode(
 			codes.FailedPrecondition,
-			runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+			runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING,
 			err,
 			grpcerr.ReasonOptions{Message: "external executor protected credential custody unavailable"},
 		)
 	}
 	if !ok || strings.TrimSpace(secret) == "" {
-		return rec, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return rec, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 	}
 	return rec, secret, nil
 }
@@ -757,33 +757,33 @@ func (s *Store) OpenCredentialForCapture(accountID, executorID string, authKind 
 		return "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
 	}
 	if !found {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if rec.Status != externalexec.StatusActive {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	}
 	switch authKind {
 	case externalexec.AuthNone:
 		return "", nil
 	case externalexec.AuthBearerToken:
 		if rec.AuthKind != externalexec.AuthBearerToken || !rec.HasCredential {
-			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 		}
 		secret, ok, readErr := s.readExecutorSecretLocked(rec.ExecutorID)
 		if readErr != nil {
 			return "", grpcerr.WrapWithReasonCode(
 				codes.FailedPrecondition,
-				runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+				runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING,
 				readErr,
 				grpcerr.ReasonOptions{Message: "external executor credential custody unavailable"},
 			)
 		}
 		if !ok || strings.TrimSpace(secret) == "" {
-			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 		}
 		return secret, nil
 	default:
-		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 }
 
@@ -797,10 +797,10 @@ func (s *Store) BeginJobOutbound(
 	handoff func() error,
 ) error {
 	if s == nil || handoff == nil {
-		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if ctx == nil {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -829,14 +829,14 @@ func (s *Store) CaptureJobCredential(accountID, executorID, jobID string) (Execu
 	}
 	ref, err := jobCredentialRefForJob(jobID)
 	if err != nil {
-		return ExecutorRecord{}, "", grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID, err, grpcerr.ReasonOptions{})
+		return ExecutorRecord{}, "", grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID, err, grpcerr.ReasonOptions{})
 	}
 	secret, ok, readErr := s.readExecutorSecretLocked(rec.ExecutorID)
 	if readErr != nil || !ok || strings.TrimSpace(secret) == "" {
-		return ExecutorRecord{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return ExecutorRecord{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 	}
 	if err := s.secretStore.WriteSecret(ref, secret); err != nil {
-		return ExecutorRecord{}, "", grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING, err, grpcerr.ReasonOptions{})
+		return ExecutorRecord{}, "", grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING, err, grpcerr.ReasonOptions{})
 	}
 	return rec, ref, nil
 }
@@ -852,24 +852,24 @@ func (s *Store) OpenJobCredential(accountID, executorID, jobID, credentialRef st
 		return "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
 	}
 	if !found {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if rec.Status != externalexec.StatusActive {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	}
 	if authKind == externalexec.AuthNone {
 		return "", nil
 	}
 	if authKind != externalexec.AuthBearerToken {
-		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	expectedRef, err := jobCredentialRefForJob(jobID)
 	if err != nil || strings.TrimSpace(credentialRef) != expectedRef {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	secret, ok, readErr := s.secretStore.ReadSecret(expectedRef)
 	if readErr != nil || !ok || strings.TrimSpace(secret) == "" {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 	}
 	return secret, nil
 }
@@ -1157,16 +1157,16 @@ func (s *Store) checkExecutionAccessLocked(accountID, executorID string, expecte
 		return ExecutorRecord{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
 	}
 	if !found {
-		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if rec.Status != externalexec.StatusActive {
-		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	}
 	if expectedGeneration > 0 && rec.Generation != expectedGeneration {
-		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if rec.AuthKind == externalexec.AuthBearerToken && !rec.HasCredential {
-		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return ExecutorRecord{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
 	}
 	return rec, nil
 }

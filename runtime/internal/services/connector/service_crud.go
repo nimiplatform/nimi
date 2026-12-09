@@ -64,8 +64,7 @@ func (s *Service) CreateConnector(ctx context.Context, req *runtimev1.CreateConn
 		if apiKey != "" {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 		}
-		profile, ok := LookupProviderAuthProfile(providerAuthProfile)
-		if !ok || !providerAuthProfileAllowedForProvider(profile, provider) {
+		if !admitsOAuthProfile(providerAuthProfile, provider) {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 		}
 		secretPayload = credentialJSON
@@ -525,8 +524,7 @@ func (s *Service) UpdateConnector(ctx context.Context, req *runtimev1.UpdateConn
 		if nextProviderAuthProfile == "" {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 		}
-		profile, ok := LookupProviderAuthProfile(nextProviderAuthProfile)
-		if !ok || !providerAuthProfileAllowedForProvider(profile, rec.Provider) {
+		if !admitsOAuthProfile(nextProviderAuthProfile, rec.Provider) {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 		}
 		if sawAPIKeyUpdate {

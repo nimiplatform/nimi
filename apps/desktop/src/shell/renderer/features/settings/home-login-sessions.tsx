@@ -241,7 +241,7 @@ export function OwnedLoginSessions({
         confirmLabel={title}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"
-        pending={busy}
+        loading={busy}
         onConfirm={confirm}
         onClose={close}
       />

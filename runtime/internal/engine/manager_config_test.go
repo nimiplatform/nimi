@@ -756,60 +756,6 @@ func TestRestartJitterCap(t *testing.T) {
 
 // --- Command construction tests ---
 
-func TestDiscoverInstalledManagedImageBackendRunPathPrefersAlias(t *testing.T) {
-	backendsPath := t.TempDir()
-	backendDir := filepath.Join(backendsPath, "metal-stablediffusion-ggml")
-	if err := os.MkdirAll(backendDir, 0o755); err != nil {
-		t.Fatalf("mkdir backend dir: %v", err)
-	}
-	runPath := filepath.Join(backendDir, "run.sh")
-	if err := os.WriteFile(runPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatalf("write run.sh: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(backendDir, "metadata.json"), []byte(`{"name":"metal-stablediffusion-ggml","alias":"stablediffusion-ggml"}`), 0o644); err != nil {
-		t.Fatalf("write metadata.json: %v", err)
-	}
-
-	discovered, err := discoverInstalledManagedImageBackendRunPath(backendsPath, "stablediffusion-ggml")
-	if err != nil {
-		t.Fatalf("discoverInstalledManagedImageBackendRunPath: %v", err)
-	}
-	if discovered != runPath {
-		t.Fatalf("run path mismatch: got=%q want=%q", discovered, runPath)
-	}
-}
-
-func TestDiscoverInstalledManagedImageBackendRunPathRejectsMetaBackendTraversal(t *testing.T) {
-	backendsPath := t.TempDir()
-	backendDir := filepath.Join(backendsPath, "meta-stablediffusion-ggml")
-	if err := os.MkdirAll(backendDir, 0o755); err != nil {
-		t.Fatalf("mkdir backend dir: %v", err)
-	}
-	runPath := filepath.Join(backendDir, "run.sh")
-	if err := os.WriteFile(runPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatalf("write run.sh: %v", err)
-	}
-	if err := os.WriteFile(
-		filepath.Join(backendDir, "metadata.json"),
-		[]byte(`{"name":"meta-stablediffusion-ggml","alias":"stablediffusion-ggml","meta_backend_for":"../escape"}`),
-		0o644,
-	); err != nil {
-		t.Fatalf("write metadata.json: %v", err)
-	}
-	escapeDir := filepath.Join(backendsPath, "..", "escape")
-	if err := os.MkdirAll(escapeDir, 0o755); err != nil {
-		t.Fatalf("mkdir escape dir: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(escapeDir, "run.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatalf("write escape run.sh: %v", err)
-	}
-
-	_, err := discoverInstalledManagedImageBackendRunPath(backendsPath, "stablediffusion-ggml")
-	if err == nil {
-		t.Fatal("expected meta_backend_for traversal to be rejected")
-	}
-}
-
 // --- Adapter/DTO conversion tests ---
 
 func TestResolveEngineConfigOverrides(t *testing.T) {

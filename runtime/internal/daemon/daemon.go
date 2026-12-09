@@ -20,7 +20,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcserver"
 	"github.com/nimiplatform/nimi/runtime/internal/health"
-	"github.com/nimiplatform/nimi/runtime/internal/httpserver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -37,7 +36,6 @@ type Daemon struct {
 	state                   *health.State
 	grpc                    *grpcserver.Server
 	maintenance             *grpcserver.MaintenanceServer
-	http                    *httpserver.Server
 	protected               bool
 	fixedService            bool
 	protectedStateClose     func() error
@@ -71,33 +69,6 @@ const (
 	engineSidecar             = engine.EngineKind("sidecar")
 	maxShutdownDrainWait      = 250 * time.Millisecond
 )
-
-// New wires the explicit non-production daemon surface. Production service
-// startup must use NewProtected with OS-verified bindings.
-func New(cfg config.Config, logger *slog.Logger, version string) (*Daemon, error) {
-	if value := strings.TrimSpace(cfg.LocalStatePath); value != "" {
-		if err := runtimeSetenv("NIMI_RUNTIME_LOCAL_STATE_PATH", value); err != nil {
-			return nil, fmt.Errorf("set NIMI_RUNTIME_LOCAL_STATE_PATH: %w", err)
-		}
-	}
-	return newDaemon(cfg, logger, version, func(cfg *config.Config, state *health.State, logger *slog.Logger, version string) (*grpcserver.Server, error) {
-		return grpcserver.NewNonProduction(*cfg, state, logger, version)
-	})
-}
-
-// NewNonProductionAtProductControlRoot preserves the ordinary non-production
-// Runtime while allowing direct owner tests to bind an isolated Product
-// Control directory instead of reading the interactive user's data.
-func NewNonProductionAtProductControlRoot(cfg config.Config, logger *slog.Logger, version string, productControlRoot string) (*Daemon, error) {
-	if value := strings.TrimSpace(cfg.LocalStatePath); value != "" {
-		if err := runtimeSetenv("NIMI_RUNTIME_LOCAL_STATE_PATH", value); err != nil {
-			return nil, fmt.Errorf("set NIMI_RUNTIME_LOCAL_STATE_PATH: %w", err)
-		}
-	}
-	return newDaemon(cfg, logger, version, func(cfg *config.Config, state *health.State, logger *slog.Logger, version string) (*grpcserver.Server, error) {
-		return grpcserver.NewNonProductionAtProductControlRoot(*cfg, state, logger, version, productControlRoot)
-	})
-}
 
 // NewProtected wires a production daemon only from OS-verified service
 // bindings. Unlike New, it never publishes the protected state root through
@@ -359,31 +330,11 @@ func newDaemon(cfg config.Config, logger *slog.Logger, version string, newGRPCSe
 		newEngineManager: engine.NewManager,
 		readyCh:          make(chan struct{}),
 	}
-	d.http = httpserver.New(
-		cfg.HTTPAddr,
-		state,
-		logger,
-	)
 	return d, nil
 }
 
 type daemonServerStarter func(chan<- error)
 type daemonServerStopper func()
-
-// Run starts the explicit non-production daemon surface. Production Runtime
-// instances must use RunProtected with a verified native Desktop carrier.
-func (d *Daemon) Run(ctx context.Context) error {
-	if d == nil {
-		return fmt.Errorf("Runtime daemon is required")
-	}
-	if d.protected {
-		return fmt.Errorf("%s: protected Runtime requires a verified native Desktop listener", protectedlocal.ReasonProtectedLocalTransportUnsupported)
-	}
-	return d.run(ctx, 2, func(errCh chan<- error) {
-		go func() { errCh <- d.grpc.Serve() }()
-		go func() { errCh <- d.http.Serve() }()
-	}, nil, "ordinary-local")
-}
 
 // RunProtected starts a production Runtime only through the native listener
 // that has already verified the Desktop process. It never opens ordinary TCP
@@ -501,11 +452,7 @@ func (d *Daemon) run(ctx context.Context, serverCount int, startServers daemonSe
 			return fmt.Errorf("start runtime-agent life-frame loop: %w", err)
 		}
 	}
-	if d.protected {
-		d.logger.Info("runtime ready", "status", "ready", "transport", transport)
-	} else {
-		d.logger.Info("runtime ready", "status", "ready", "grpc_addr", d.cfg.GRPCAddr, "http_addr", d.cfg.HTTPAddr)
-	}
+	d.logger.Info("runtime ready", "status", "ready", "transport", transport)
 	backgroundWG.Add(1)
 	go func() {
 		defer backgroundWG.Done()
@@ -609,9 +556,7 @@ func (d *Daemon) finishShutdown(background <-chan struct{}) error {
 		}
 		enginesDone <- d.stopSupervisedEngines(context.WithoutCancel(ctx), engineForceCtx, "stopping supervised engines")
 	}()
-	httpDone := make(chan error, 1)
-	go func() { httpDone <- d.http.Shutdown(ctx) }()
-	waitDependencies := func() error { return errors.Join(<-enginesDone, <-httpDone) }
+	waitDependencies := func() error { return <-enginesDone }
 	result := d.grpc.StopWithin(ctx, drainCtx, waitDependencies, func(result grpcserver.StopResult) error {
 		appendShutdownAudit(ctx, d.auditStore, result)
 		return d.closeProtectedState()

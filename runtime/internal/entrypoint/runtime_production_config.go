@@ -16,8 +16,6 @@ func newProtectedRuntimeConfig(runtimeRoot, runtimeID, realmBaseURL string) conf
 	return config.Config{
 		// Protected startup never opens these ordinary listeners. Config keeps
 		// syntactically valid loopback values for shared service construction.
-		GRPCAddr:           "127.0.0.1:46371",
-		HTTPAddr:           "127.0.0.1:46372",
 		ShutdownTimeout:    10 * time.Second,
 		LocalStatePath:     filepath.Join(runtimeRoot, "local-state.json"),
 		LocalModelsPath:    "",
@@ -40,7 +38,6 @@ func newProtectedRuntimeConfig(runtimeRoot, runtimeID, realmBaseURL string) conf
 		IdempotencyCapacity:                  10_000,
 		MaxDelegationDepth:                   3,
 		AuditRingBufferSize:                  20_000,
-		UsageStatsBufferSize:                 50_000,
 		LocalAuditCapacity:                   5_000,
 		LogLevel:                             "info",
 		AuthJWTIssuer:                        realmBaseURL,

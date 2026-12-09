@@ -97,7 +97,7 @@ func TestLocalAuditCapacityRespectedAcrossPersistAndRestore(t *testing.T) {
 }
 
 func TestLocalAuditDoesNotReplicateIntoGlobalRuntimeAuditStore(t *testing.T) {
-	globalAudit := auditlog.New(16, 16)
+	globalAudit := auditlog.New(16)
 	statePath := filepath.Join(t.TempDir(), "local-state.json")
 	svc, err := New(nil, globalAudit, statePath, 16)
 	if err != nil {

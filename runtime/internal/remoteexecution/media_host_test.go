@@ -30,7 +30,7 @@ func TestOriginalAsyncDialectMismatchFailsBeforeCredentialAccess(t *testing.T) {
 	}
 	// No Connector store exists: neither observation nor cancellation may open
 	// credentials for a receipt belonging to another wire dialect.
-	host := NewProviderMediaHost(nil, nil, auditlog.New(16, 16), true)
+	host := NewProviderMediaHost(nil, nil, auditlog.New(16), true)
 	receipt := &nimillm.AsyncTaskReceipt{
 		Version:           nimillm.AsyncTaskReceiptVersion,
 		DialectID:         nimillm.DialectDashScopeVideo,
@@ -97,7 +97,7 @@ func TestProviderMediaHostAuditsActualAlibabaCleanupOutcome(t *testing.T) {
 				Dialect:    nimillm.DialectDashScopeVideo,
 				Capability: "video.generate",
 			}
-			audit := auditlog.New(16, 16)
+			audit := auditlog.New(16)
 			host := NewProviderMediaHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), audit, true)
 			captured, ref, err := store.CaptureCredentialCustody(record.ConnectorID, "original-cleanup-job")
 			if err != nil {
@@ -190,7 +190,7 @@ func TestProviderMediaHostOpensCredentialOnlyInsideDispatch(t *testing.T) {
 	secrets.mu.Unlock()
 
 	target, req := remoteMediaHostSpeechInput()
-	audit := auditlog.New(16, 16)
+	audit := auditlog.New(16)
 	transport := nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true})
 	host := NewProviderMediaHost(store, transport, audit, true)
 	response, err := host.ExecuteSpeech(context.Background(), record, target, req, nil, MediaDispatchAudit{

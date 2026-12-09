@@ -248,7 +248,7 @@ export function StudioBooleanParameter<T extends object>({
         checked={current[field] === true}
         disabled={disabled}
         ariaLabel={label}
-        onChange={(checked) => onChange({ ...current, [field]: checked })}
+        onValueChange={(checked) => onChange({ ...current, [field]: checked })}
       />
     </StudioParameterField>
   );

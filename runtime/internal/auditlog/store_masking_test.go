@@ -141,7 +141,7 @@ func TestMaskSensitiveFields_ListOfStructs(t *testing.T) {
 }
 
 func TestAppendEventMasksPayload(t *testing.T) {
-	store := New(100, 100)
+	store := New(100)
 	payload, _ := structpb.NewStruct(map[string]any{
 		"api_key":    "sk-1234567890abcdef",
 		"model_id":   "gpt-4",

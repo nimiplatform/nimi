@@ -22,11 +22,9 @@ import (
 const (
 	maxScenarioJobEventBacklog                 = 128
 	maxRetainedTerminalScenarioJobs            = 1024
-	maxScenarioUploadedArtifacts               = 1024
 	maxScenarioIdempotencyBindings             = 2048
 	maxScenarioJobTerminalPersistenceAttempts  = 3
 	scenarioJobRetention                       = 30 * time.Minute
-	scenarioUploadedArtifactRetention          = 30 * time.Minute
 	scenarioIdempotencyRetention               = 30 * time.Minute
 	scenarioJobQueuedPersistenceFailedReason   = "scenario-job-queued-persist-failed"
 	scenarioJobRunningPersistenceFailedReason  = "scenario-job-running-persist-failed"
@@ -133,14 +131,6 @@ func runModelAssetReleases(releases []func()) {
 	}
 }
 
-type uploadedArtifactRecord struct {
-	appID         string
-	subjectUserID string
-	traceID       string
-	artifact      *runtimev1.ScenarioArtifact
-	storedAt      time.Time
-}
-
 type scenarioIdempotencyBinding struct {
 	jobID   string
 	boundAt time.Time
@@ -170,7 +160,6 @@ type scenarioJobStore struct {
 	artifactJobs         map[string]string
 	idempotency          map[string]scenarioIdempotencyBinding
 	pendingCloudCustody  map[string]scenarioPendingCloudCustody
-	uploads              map[string]*uploadedArtifactRecord
 	persistenceFailure   func(scenarioJobPersistenceAttempt) error
 	isolationDiagnostics []scenarioJobIsolationDiagnostic
 	durable              scenarioJobDurableState
@@ -192,7 +181,6 @@ func newScenarioJobStoreWithRoutes(routes *scenarioJobRouteRegistry) *scenarioJo
 		artifactJobs:        make(map[string]string),
 		idempotency:         make(map[string]scenarioIdempotencyBinding),
 		pendingCloudCustody: make(map[string]scenarioPendingCloudCustody),
-		uploads:             make(map[string]*uploadedArtifactRecord),
 		durable:             newScenarioJobDurableState(),
 		routes:              routes,
 	}
@@ -456,10 +444,12 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 	}
 	s.jobs[id] = record
 	if consumePendingCloudCustody {
+		s.markDurableControlChangedLocked("pending_credential_custody", id)
 		delete(s.pendingCloudCustody, id)
 	}
 	s.syncArtifactIndexLocked(id, record)
 	if key != "" {
+		s.markDurableControlChangedLocked("idempotency", key)
 		s.idempotency[key] = scenarioIdempotencyBinding{jobID: id, boundAt: nowTime}
 		operation = scenarioJobPersistCreateAndBind
 	}
@@ -472,12 +462,15 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 	if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: operation, JobID: id, Status: record.job.GetStatus()}); err != nil {
 		s.deleteJobLocked(id)
 		if consumePendingCloudCustody {
+			s.markDurableControlChangedLocked("pending_credential_custody", id)
 			s.pendingCloudCustody[id] = pendingCustody
 		}
 		if key != "" {
 			if hadPreviousBinding {
+				s.markDurableControlChangedLocked("idempotency", key)
 				s.idempotency[key] = previousBinding
 			} else {
+				s.markDurableControlChangedLocked("idempotency", key)
 				delete(s.idempotency, key)
 			}
 		}
@@ -517,11 +510,14 @@ func (s *scenarioJobStore) beginCloudCredentialCustody(jobID string, ref string)
 	if hadPrevious && previous.ref != custodyRef {
 		return fmt.Errorf("scenario job %q has another credential custody obligation", id)
 	}
+	s.markDurableControlChangedLocked("pending_credential_custody", id)
 	s.pendingCloudCustody[id] = scenarioPendingCloudCustody{jobID: id, ref: custodyRef, capturedAt: now}
 	if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistCustodyBegin, JobID: id}); err != nil {
 		if hadPrevious {
+			s.markDurableControlChangedLocked("pending_credential_custody", id)
 			s.pendingCloudCustody[id] = previous
 		} else {
+			s.markDurableControlChangedLocked("pending_credential_custody", id)
 			delete(s.pendingCloudCustody, id)
 		}
 		return fmt.Errorf("persist ScenarioJob credential custody obligation: %w", err)
@@ -544,8 +540,10 @@ func (s *scenarioJobStore) clearPendingCloudCredentialCustody(jobID string, ref 
 	if previous.ref != custodyRef {
 		return fmt.Errorf("scenario job %q credential custody obligation does not match", id)
 	}
+	s.markDurableControlChangedLocked("pending_credential_custody", id)
 	delete(s.pendingCloudCustody, id)
 	if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistCustodyAbort, JobID: id}); err != nil {
+		s.markDurableControlChangedLocked("pending_credential_custody", id)
 		s.pendingCloudCustody[id] = previous
 		return fmt.Errorf("persist ScenarioJob credential custody cleanup: %w", err)
 	}
@@ -742,6 +740,7 @@ func (s *scenarioJobStore) bindIdempotency(scopeKey string, jobID string) error 
 		return nil
 	}
 	previous, hadPrevious := s.idempotency[key]
+	s.markDurableControlChangedLocked("idempotency", key)
 	s.idempotency[key] = scenarioIdempotencyBinding{
 		jobID:   id,
 		boundAt: time.Now().UTC(),
@@ -749,8 +748,10 @@ func (s *scenarioJobStore) bindIdempotency(scopeKey string, jobID string) error 
 	s.pruneLocked(time.Now().UTC())
 	if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistBind, JobID: id}); err != nil {
 		if hadPrevious {
+			s.markDurableControlChangedLocked("idempotency", key)
 			s.idempotency[key] = previous
 		} else {
+			s.markDurableControlChangedLocked("idempotency", key)
 			delete(s.idempotency, key)
 		}
 		return fmt.Errorf("persist scenario job %q idempotency binding: %w", id, err)
@@ -1672,15 +1673,6 @@ func (s *scenarioJobStore) findArtifact(appID string, subjectUserID string, arti
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if uploaded := s.uploads[id]; uploaded != nil {
-		if wantAppID != "" && strings.TrimSpace(uploaded.appID) != wantAppID {
-			return nil, "", false
-		}
-		if wantSubjectUserID != "" && strings.TrimSpace(uploaded.subjectUserID) != wantSubjectUserID {
-			return nil, "", false
-		}
-		return cloneScenarioArtifact(uploaded.artifact), strings.TrimSpace(uploaded.traceID), true
-	}
 	if jobID := strings.TrimSpace(s.artifactJobs[id]); jobID != "" {
 		record := s.jobs[jobID]
 		if record != nil && record.job != nil {
@@ -1716,29 +1708,6 @@ func (s *scenarioJobStore) findArtifact(appID string, subjectUserID string, arti
 		}
 	}
 	return nil, "", false
-}
-
-func (s *scenarioJobStore) storeUploadedArtifact(appID string, subjectUserID string, traceID string, artifact *runtimev1.ScenarioArtifact) *runtimev1.ScenarioArtifact {
-	if artifact == nil {
-		return nil
-	}
-	artifactID := strings.TrimSpace(artifact.GetArtifactId())
-	if artifactID == "" {
-		return nil
-	}
-	cloned := cloneScenarioArtifact(artifact)
-	nowTime := time.Now().UTC()
-	s.mu.Lock()
-	s.uploads[artifactID] = &uploadedArtifactRecord{
-		appID:         strings.TrimSpace(appID),
-		subjectUserID: strings.TrimSpace(subjectUserID),
-		traceID:       strings.TrimSpace(traceID),
-		artifact:      cloned,
-		storedAt:      nowTime,
-	}
-	s.pruneLocked(nowTime)
-	s.mu.Unlock()
-	return cloneScenarioArtifact(cloned)
 }
 
 func (s *scenarioJobStore) subscribe(jobID string, buffer int) (uint64, <-chan *runtimev1.ScenarioJobEvent, []*runtimev1.ScenarioJobEvent, bool, bool) {
@@ -1824,7 +1793,6 @@ func (s *scenarioJobStore) publishLocked(record *scenarioJobRecord, eventType ru
 
 func (s *scenarioJobStore) pruneLocked(now time.Time) {
 	s.pruneJobsLocked(now)
-	s.pruneUploadsLocked(now)
 	s.pruneIdempotencyLocked(now)
 }
 
@@ -1916,35 +1884,6 @@ func isImmediateScenarioJob(job *runtimev1.ScenarioJob) bool {
 	}
 }
 
-func (s *scenarioJobStore) pruneUploadsLocked(now time.Time) {
-	cutoff := now.Add(-scenarioUploadedArtifactRetention)
-	type candidate struct {
-		artifactID string
-		at         time.Time
-	}
-	uploads := make([]candidate, 0, len(s.uploads))
-	for artifactID, record := range s.uploads {
-		if record == nil || record.artifact == nil {
-			delete(s.uploads, artifactID)
-			continue
-		}
-		if !record.storedAt.IsZero() && record.storedAt.Before(cutoff) {
-			delete(s.uploads, artifactID)
-			continue
-		}
-		uploads = append(uploads, candidate{artifactID: artifactID, at: record.storedAt})
-	}
-	if len(uploads) <= maxScenarioUploadedArtifacts {
-		return
-	}
-	sort.Slice(uploads, func(i int, j int) bool {
-		return uploads[i].at.Before(uploads[j].at)
-	})
-	for _, item := range uploads[:len(uploads)-maxScenarioUploadedArtifacts] {
-		delete(s.uploads, item.artifactID)
-	}
-}
-
 func (s *scenarioJobStore) pruneIdempotencyLocked(now time.Time) {
 	cutoff := now.Add(-scenarioIdempotencyRetention)
 	type candidate struct {
@@ -1955,10 +1894,12 @@ func (s *scenarioJobStore) pruneIdempotencyLocked(now time.Time) {
 	for key, binding := range s.idempotency {
 		jobID := strings.TrimSpace(binding.jobID)
 		if jobID == "" || s.jobs[jobID] == nil {
+			s.markDurableControlChangedLocked("idempotency", key)
 			delete(s.idempotency, key)
 			continue
 		}
 		if !binding.boundAt.IsZero() && binding.boundAt.Before(cutoff) {
+			s.markDurableControlChangedLocked("idempotency", key)
 			delete(s.idempotency, key)
 			continue
 		}
@@ -1971,6 +1912,7 @@ func (s *scenarioJobStore) pruneIdempotencyLocked(now time.Time) {
 		return bindings[i].at.Before(bindings[j].at)
 	})
 	for _, item := range bindings[:len(bindings)-maxScenarioIdempotencyBindings] {
+		s.markDurableControlChangedLocked("idempotency", item.key)
 		delete(s.idempotency, item.key)
 	}
 }

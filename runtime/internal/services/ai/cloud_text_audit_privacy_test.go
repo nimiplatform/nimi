@@ -12,7 +12,7 @@ import (
 // The durable audit plane keeps the exact request identity of a Cloud text
 // execution, never its prompt content.
 func TestCloudTextCaptureRecordsRequestDigestWithoutPromptContent(t *testing.T) {
-	store := auditlog.New(16, 16)
+	store := auditlog.New(16)
 	service := &Service{audit: store}
 	effective := &cloudTextEffectiveInputs{
 		implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.text.test", DriverId: "driver.test", DriverDialect: "dialect.test"},

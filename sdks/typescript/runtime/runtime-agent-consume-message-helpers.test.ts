@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import {
   ConversationAnchorStatus,
-  DelegatedApprovalDecision,
   NIMI_RUNTIME_AGENT_RESOLVED_MESSAGE_ACTION_SCHEMA_ID,
   asyncEvents,
   buildNimiRuntimeAgentConsumeContext,
@@ -12,7 +11,6 @@ import {
   cloneNimiRuntimeAgentResolvedMessageActionEnvelopeWithCommittedMessage,
   collectAsyncIterable,
   consumeContext,
-  createNimiHostRuntimeAgentDelegatedControlSurface,
   createNimiRuntimeAgentConsumeClient,
   createUnexpectedRuntimeAgentConsumeRuntime,
   isNimiRuntimeAgentProjectionEvent,
@@ -141,74 +139,4 @@ test('Runtime Agent message-action helpers parse structured envelopes and fail c
     }),
     /actionIndex must equal 0/u,
   );
-});
-
-test('Runtime Agent delegated control scopes snapshot, approval, and replay projections', async () => {
-  const delegatedIdentity = {
-    ownerUserId: consumeContext.ownerUserId,
-    runtimeSourceRef: consumeContext.runtimeSourceRef,
-    localAgentRef: consumeContext.localAgentRef,
-  };
-  const calls: Array<{
-    readonly scopes?: readonly string[];
-    readonly method?: string;
-    readonly request?: unknown;
-    readonly options?: unknown;
-  }> = [];
-  const surface = createNimiHostRuntimeAgentDelegatedControlSurface({
-    getSubjectUserId: () => 'owner-1',
-    withScopes: async (scopes, operation) => {
-      calls.push({ scopes });
-      return operation({ metadata: { scoped: scopes.join(',') } });
-    },
-    getRuntime: () => ({
-      appId: 'nimi.avatar',
-      auth: {},
-      agent: {
-        async getDelegatedControlSurfaceSnapshot(request, options) {
-          calls.push({ method: 'snapshot', request, options });
-          return { snapshot: { approvalRequests: [], diagnostics: [] } };
-        },
-        async submitDelegatedApprovalDecision(request, options) {
-          calls.push({ method: 'approval', request, options });
-          return { approvalRequest: undefined };
-        },
-        async getDelegatedReplayTrace(request, options) {
-          calls.push({ method: 'replay', request, options });
-          return { trace: { replayId: 'replay-1' } };
-        },
-      },
-    }),
-  });
-
-  assert.deepEqual(await surface.loadSnapshot({
-    ...delegatedIdentity,
-    conversationAnchorId: 'anchor-1',
-  }), { approvalRequests: [], diagnostics: [] });
-  assert.equal((await surface.submitApprovalDecision({
-    ...delegatedIdentity,
-    approvalRequestId: 'approval-1',
-    decision: 'approve',
-    decisionReason: 'approved by user',
-  })).approvalRequest, undefined);
-  assert.deepEqual(await surface.loadReplayTrace({
-    ...delegatedIdentity,
-    decisionId: 'decision-1',
-    conversationAnchorId: 'anchor-1',
-    turnId: 'turn-1',
-  }), { replayId: 'replay-1' });
-
-  assert.deepEqual(calls.filter((call) => call.scopes).map((call) => call.scopes), [
-    ['runtime.agent.delegation.read'],
-    ['runtime.agent.delegation.write'],
-    ['runtime.agent.delegation.read'],
-  ]);
-  const approvalCall = calls.find((call) => call.method === 'approval') as {
-    readonly request?: { readonly decision?: number };
-  };
-  assert.equal(approvalCall.request?.decision, DelegatedApprovalDecision.APPROVED_ONCE);
-  const snapshotCall = calls.find((call) => call.method === 'snapshot') as {
-    readonly request?: { readonly context?: Record<string, unknown> };
-  };
-  assert.equal('scopedBinding' in (snapshotCall.request?.context ?? {}), false);
 });

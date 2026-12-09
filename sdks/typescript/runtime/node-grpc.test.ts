@@ -104,13 +104,17 @@ async function expectWithin<T>(promise: Promise<T>, timeoutMs: number, label: st
   }
 }
 
+test('node-grpc Runtime transport requires an explicit endpoint', () => {
+  assert.throws(() => createRuntimeNodeGrpcTransport(), { code: 'SDK_RUNTIME_NODE_GRPC_ENDPOINT_REQUIRED' });
+});
+
 test('node-grpc Runtime transport encodes and decodes protobuf bytes', async () => {
   let observedBody: Uint8Array | undefined;
   const bridge: RuntimeNodeGrpcBridge = {
     async unary(request) {
       observedBody = request.body;
       assert.equal(Object.hasOwn(request, 'authorization'), false);
-      assert.equal(request.endpoint, '127.0.0.1:46371');
+      assert.equal(request.endpoint, 'localhost:51234');
       assert.equal(request.methodId, '/nimi.runtime.v1.RuntimeAgentService/ListAgents');
       assert.equal(request.metadata?.appId, 'nimi.app');
       assert.equal(request.metadata?.['x-nimi-access-token-id'], 'bridge-token-id');
@@ -124,7 +128,7 @@ test('node-grpc Runtime transport encodes and decodes protobuf bytes', async () 
   };
 
   const runtime = new Runtime({
-    transport: { type: 'node-grpc', bridge },
+    transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge },
     authMetadata: () => ({ 'x-nimi-access-token-id': 'bridge-token-id' }),
   });
 
@@ -154,7 +158,7 @@ test('ordinary Runtime bridge cannot observe bearer authority', async () => {
   };
   const runtime = new Runtime({
     auth: { accessToken: 'forged-app-token' },
-    transport: { type: 'node-grpc', bridge },
+    transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge },
   } as never);
 
   await runtime.agents.listAgents({
@@ -177,7 +181,7 @@ test('ordinary Runtime mixed stream bridge cannot observe bearer authority', asy
       yield StreamScenarioEvent.toBinary(StreamScenarioEvent.create({}));
     },
   };
-  const runtime = new Runtime({ transport: { type: 'node-grpc', bridge } });
+  const runtime = new Runtime({ transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge } });
 
   for await (const _event of runtime.ai.streamScenario({
     head: {
@@ -264,7 +268,7 @@ test('node-grpc Runtime transport cancels pending server stream returns without 
     },
   };
 
-  const runtime = new Runtime({ transport: { type: 'node-grpc', bridge }, hostOwnedIdentity: true });
+  const runtime = new Runtime({ transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge }, hostOwnedIdentity: true });
   const iterator = runtime.desktopMachineProduct!.subscribeRuntimeHealthEvents({})[Symbol.asyncIterator]();
 
   const pendingNext = iterator.next();
@@ -303,7 +307,7 @@ test('node-grpc Runtime transport preserves structured upstream errors', async (
       throw new Error('unexpected stream call');
     },
   };
-  const runtime = new Runtime({ transport: { type: 'node-grpc', bridge } });
+  const runtime = new Runtime({ transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge } });
 
   await assert.rejects(
     runtime.agents.listAgents(ListAgentsRequest.create({ pageSize: 1 })),
@@ -361,7 +365,7 @@ test('node-grpc Runtime transport rejects authorization in caller metadata', asy
     },
   };
   const runtime = new Runtime({
-    transport: { type: 'node-grpc', bridge },
+    transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge },
     authMetadata: () => ({ authorization: 'Bearer bridge-token' }),
   });
 
@@ -479,7 +483,7 @@ test('node-grpc projects OUTCOME_UNCERTAIN without inferring restart when submit
       });
     },
   };
-  const runtime = new Runtime({ transport: { type: 'node-grpc', bridge } });
+  const runtime = new Runtime({ transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge } });
 
   // Non-execution RPC keeps its normal transport retryable attribute.
   await assert.rejects(
@@ -593,7 +597,7 @@ test('new Runtime(...).generated.uploadArtifact fails closed on public node-grpc
 
   const runtime = new Runtime({
     appId: 'app.upload.public',
-    transport: { type: 'node-grpc', bridge },
+    transport: { type: 'node-grpc', endpoint: 'localhost:51234', bridge },
   });
 
   await assert.rejects(
@@ -647,7 +651,7 @@ test('RuntimeTypedClient.uploadArtifact forwards through deferred node-grpc clie
     },
   };
 
-  const client = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({ bridge }));
+  const client = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({ endpoint: 'localhost:51234', bridge }));
   const response = await client.uploadArtifact((async function* () {
     yield {
       payload: {
@@ -680,6 +684,7 @@ test('RuntimeTypedClient.uploadArtifact forwards through deferred node-grpc clie
 
   // Unexpected plain errors in clientStream fall back to a stream reason code, never UNARY_FAILED.
   const failingClient = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({
+    endpoint: 'localhost:51234',
     bridge: {
       async unary() {
         throw new Error('unexpected unary');
@@ -750,6 +755,7 @@ test('real gRPC RuntimeTypedClient.uploadArtifact abort mid-next rejects with OP
   });
 
   const client = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({
+    endpoint: 'localhost:51234',
     endpoint: `127.0.0.1:${port}`,
   }));
 

@@ -27,7 +27,7 @@ impl RuntimeServiceState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuntimeServiceMode {
     Ordinary,
-    MaintenanceStoredDataUnsupported,
+    MaintenanceStoredDataUnsupported(crate::RuntimeMaintenanceCause),
 }
 
 impl RuntimeServiceMode {
@@ -35,7 +35,14 @@ impl RuntimeServiceMode {
     pub const fn maintenance_reason(self) -> Option<&'static str> {
         match self {
             Self::Ordinary => None,
-            Self::MaintenanceStoredDataUnsupported => Some("runtime-stored-data-unsupported"),
+            Self::MaintenanceStoredDataUnsupported(_) => Some("runtime-stored-data-unsupported"),
+        }
+    }
+
+    pub fn maintenance_cause(self) -> Option<&'static str> {
+        match self {
+            Self::Ordinary | Self::MaintenanceStoredDataUnsupported(crate::RuntimeMaintenanceCause::Unspecified) => None,
+            Self::MaintenanceStoredDataUnsupported(cause) => Some(cause.as_str_name()),
         }
     }
 }

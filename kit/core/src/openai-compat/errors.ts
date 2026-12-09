@@ -25,16 +25,7 @@ export class OpenAICompatibleGatewayError extends Error {
   }
 }
 
-export { OpenAICompatibleGatewayError as OpenAICompatError };
-
 const JSON_HEADERS = Object.freeze({ 'content-type': 'application/json; charset=utf-8' });
-
-export function invalidRequestError(
-  message: string,
-  code = 'NIMI_GATEWAY_REQUEST_INVALID',
-): OpenAICompatibleGatewayError {
-  return new OpenAICompatibleGatewayError(code, message, 400, 'invalid_request_error');
-}
 
 export function unsupportedFeature(
   feature: string,

@@ -7,7 +7,6 @@ import {
   projectNimiLocalAppSharedAgentAIConfigOptions,
   projectNimiLocalAppSharedAgentAIConfigOverwrite,
   projectNimiLocalAppSharedAgentAIConfigSnapshot,
-  projectPlainCloudModelTarget,
   validateAIConfigSlotId,
   validateNimiLocalAppAIConfigCapabilities,
   validateNimiLocalAppAIConfigDeleteSlotInput,
@@ -193,7 +192,7 @@ export function listNimiLocalAppSharedAgentAIConfigOptions(
 function canonicalAIConfigCapabilities(
   capabilities: readonly NimiLocalAppAIConfigIntentInput[],
   command: string,
-): JsonObject[] {
+): readonly NimiLocalAppAIConfigIntentInput[] {
   if (!Array.isArray(capabilities)) throw invalidInput(command, 'capabilities must be an array');
   try {
     const cloned = capabilities.map((intent, index) => {
@@ -205,12 +204,7 @@ function canonicalAIConfigCapabilities(
             const cloud = assertRecord(route.cloud, `${command}: capabilities[${index}].route.cloud is invalid`);
             const nextCloud: JsonObject = { ...cloud };
             if (cloud.target !== undefined) {
-              const rawTarget = canonicalAIConfigJsonValue(cloud.target, command);
-              nextCloud.target = {
-                ...projectPlainCloudModelTarget(rawTarget, (detail) => {
-                  throw invalidInput(command, detail);
-                }),
-              };
+              nextCloud.target = canonicalAIConfigJsonValue(cloud.target, command);
             }
             return { ...route, cloud: nextCloud };
           })()
@@ -225,11 +219,10 @@ function canonicalAIConfigCapabilities(
       }
       return output;
     });
-    validateNimiLocalAppAIConfigCapabilities(
+    return validateNimiLocalAppAIConfigCapabilities(
       cloned as unknown as readonly NimiLocalAppAIConfigIntentInput[],
       { requireRuntimeStruct: false },
     );
-    return cloned;
   } catch (error) {
     if (error instanceof BridgeError) throw error;
     throw invalidInput(command, 'capabilities are invalid');

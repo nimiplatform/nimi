@@ -130,7 +130,7 @@ func newE2EStack(t *testing.T, v2RootCAs *x509.CertPool) *e2eStack {
 	if err := extStore.ReconcileStartup(); err != nil {
 		t.Fatalf("extStore.ReconcileStartup: %v", err)
 	}
-	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, auditlog.New(256, 256))
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, auditlog.New(256))
 	aiSvc.SetExternalExecutorRegistry(reg)
 	aiSvc.SetExternalExecutorService(extSvc)
 
@@ -529,6 +529,9 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 	}
 	close(historyGate)
 	disabledDone := waitForScenarioJobStatus(t, stack.aiSvc, ownerCtx, subDisable.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
+	if reason := disabledDone.GetJob().GetReasonCode(); reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED {
+		t.Fatalf("disabled executor failure reason = %v", reason)
+	}
 	if viewHits.Load() != viewHitsBefore || len(disabledDone.GetJob().GetArtifacts()) != 0 {
 		t.Fatalf("disabled executor allowed /view or published artifacts: viewHits=%d artifacts=%v", viewHits.Load()-viewHitsBefore, disabledDone.GetJob().GetArtifacts())
 	}

@@ -28,8 +28,8 @@ func (source *capturedPeerRejections) SetPeerRejectionObserver(observer protecte
 func newProtectedAuditServerForTest(t *testing.T, serviceStateRoot string, productControlRoot string, consentStorePath string, source PeerRejectionSource) (*Server, protectedAuthoritiesForServerTest) {
 	t.Helper()
 	cfg := config.Config{
-		GRPCAddr: "127.0.0.1:0", HTTPAddr: "127.0.0.1:0", ShutdownTimeout: 2 * time.Second,
-		AuditRingBufferSize: 64, UsageStatsBufferSize: 64, IdempotencyCapacity: 32,
+		ShutdownTimeout: 2 * time.Second,
+		AuditRingBufferSize: 64, IdempotencyCapacity: 32,
 	}
 	authorities := newProtectedAuthoritiesForServerTest(t)
 	server, err := NewProtectedService(&cfg, health.NewState(), slog.New(slog.NewTextHandler(io.Discard, nil)), "test", ProtectedServiceBindings{

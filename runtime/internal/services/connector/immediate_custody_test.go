@@ -158,7 +158,7 @@ func TestImmediateChatGPTPlanRequestCaptureSkipsPerRequestSecretWrites(t *testin
 	if err != nil || strings.Contains(payload, "refresh") || !strings.Contains(payload, chatGPTPlanRequestAccessSchema) {
 		t.Fatalf("captured SIWC payload = %q, err=%v", payload, err)
 	}
-	if resolved := ResolveCredential(record, payload); resolved.APIKey == "" {
+	if resolved, err := ResolveCredential(record, payload); err != nil || resolved.APIKey == "" {
 		t.Fatal("captured immediate SIWC access token is unusable")
 	}
 	if err := store.ReleaseCredentialCustody(ref); err != nil {

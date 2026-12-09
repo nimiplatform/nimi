@@ -216,7 +216,7 @@ func newRemoteAccessTestHarness(t *testing.T, opts ...accountservice.Option) *re
 	if err := registry.UpsertInstance(h.desktopCaller.AppId, h.desktopCaller.AppInstanceId, h.desktopCaller.DeviceId, []string{"account.session.read"}); err != nil {
 		t.Fatal(err)
 	}
-	auditStore := auditlog.New(128, 128)
+	auditStore := auditlog.New(128)
 	baseOpts := []accountservice.Option{
 		accountservice.WithNonProductionHarnessMode(),
 		accountservice.WithCustody(custody),
@@ -684,7 +684,7 @@ func TestRemoteAccessLeavesListeningAndSleepsOnAccessTokenExpiryThenResumesOnRef
 	if err := registry.UpsertInstance(h.desktopCaller.AppId, h.desktopCaller.AppInstanceId, h.desktopCaller.DeviceId, []string{"account.session.read"}); err != nil {
 		t.Fatal(err)
 	}
-	auditStore := auditlog.New(128, 128)
+	auditStore := auditlog.New(128)
 	h.accountSvc = accountservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)),
 		accountservice.WithNonProductionHarnessMode(),
 		accountservice.WithCustody(&memoryAccountCustody{}),

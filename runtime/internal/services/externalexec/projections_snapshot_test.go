@@ -60,7 +60,7 @@ func TestService_PersistedOllamaSnapshotZeroNetworkAndLifecycle(t *testing.T) {
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		store,
 		reg,
-		auditlog.New(256, 256),
+		auditlog.New(256),
 		WithHostResolver(&staticTestResolver{hosts: map[string][]string{"192.168.10.20": {"192.168.10.20"}}}),
 	)
 
@@ -106,7 +106,7 @@ func TestService_PersistedOllamaSnapshotZeroNetworkAndLifecycle(t *testing.T) {
 	restartedReg := externalexec.NewRegistry()
 	_ = restartedReg.RegisterInspector(failingStub)
 	restartedStore := NewStore(stateRoot, secrets)
-	restartedSvc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), restartedStore, restartedReg, auditlog.New(64, 64))
+	restartedSvc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), restartedStore, restartedReg, auditlog.New(64))
 
 	// Zero-network snapshot lookup MUST succeed across restart (even omitting :latest) with 0 outbound calls!
 	snap, found, err := restartedSvc.LookupOllamaEmbeddingSnapshot("acct-1", execID, "nomic-embed-text")
@@ -464,7 +464,7 @@ func TestFindDiscoveredTargetNormalizesStandardOllamaLatestTag(t *testing.T) {
 	if err := reg.RegisterInspector(ollamaStub); err != nil {
 		t.Fatalf("RegisterInspector: %v", err)
 	}
-	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, reg, auditlog.New(64, 64))
+	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, reg, auditlog.New(64))
 	ctx := acctCtx("acct-latest")
 	execResp, err := svc.CreateExternalExecutor(ctx, &runtimev1.CreateExternalExecutorRequest{
 		DisplayName: "Local Ollama",

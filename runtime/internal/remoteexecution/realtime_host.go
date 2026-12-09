@@ -134,15 +134,7 @@ func buildAllowlistedRealtimeHeaders(
 			}
 		}
 	}
-	for key, value := range credential.Headers {
-		canonical, allowed := realtimeAllowedForwardHeaders[strings.ToLower(strings.TrimSpace(key))]
-		if !allowed {
-			continue
-		}
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			headers.Set(canonical, trimmed)
-		}
-	}
+
 	return headers, nil
 }
 
@@ -182,14 +174,11 @@ func (h *ProviderRealtimeHost) openDialect(
 	dialect nimillm.RealtimeDialect,
 	req *nimillm.RealtimeSessionRequest,
 ) (RealtimeSession, nimillm.RealtimeCodec, error) {
-	credential := connector.ResolveCredential(record, string(secretPayload))
-	defer func() {
-		credential.APIKey = ""
-		for key := range credential.Headers {
-			credential.Headers[key] = ""
-			delete(credential.Headers, key)
-		}
-	}()
+	credential, err := connector.ResolveCredential(record, string(secretPayload))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { credential.APIKey = "" }()
 	if strings.TrimSpace(credential.APIKey) == "" {
 		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	}

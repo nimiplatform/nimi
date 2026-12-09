@@ -23,58 +23,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type UsageWindow int32
-
-const (
-	UsageWindow_USAGE_WINDOW_UNSPECIFIED UsageWindow = 0
-	UsageWindow_USAGE_WINDOW_MINUTE      UsageWindow = 1
-	UsageWindow_USAGE_WINDOW_HOUR        UsageWindow = 2
-	UsageWindow_USAGE_WINDOW_DAY         UsageWindow = 3
-)
-
-// Enum value maps for UsageWindow.
-var (
-	UsageWindow_name = map[int32]string{
-		0: "USAGE_WINDOW_UNSPECIFIED",
-		1: "USAGE_WINDOW_MINUTE",
-		2: "USAGE_WINDOW_HOUR",
-		3: "USAGE_WINDOW_DAY",
-	}
-	UsageWindow_value = map[string]int32{
-		"USAGE_WINDOW_UNSPECIFIED": 0,
-		"USAGE_WINDOW_MINUTE":      1,
-		"USAGE_WINDOW_HOUR":        2,
-		"USAGE_WINDOW_DAY":         3,
-	}
-)
-
-func (x UsageWindow) Enum() *UsageWindow {
-	p := new(UsageWindow)
-	*p = x
-	return p
-}
-
-func (x UsageWindow) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (UsageWindow) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_audit_proto_enumTypes[0].Descriptor()
-}
-
-func (UsageWindow) Type() protoreflect.EnumType {
-	return &file_runtime_v1_audit_proto_enumTypes[0]
-}
-
-func (x UsageWindow) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use UsageWindow.Descriptor instead.
-func (UsageWindow) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{0}
-}
-
 type RuntimeHealthStatus int32
 
 const (
@@ -117,11 +65,11 @@ func (x RuntimeHealthStatus) String() string {
 }
 
 func (RuntimeHealthStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_audit_proto_enumTypes[1].Descriptor()
+	return file_runtime_v1_audit_proto_enumTypes[0].Descriptor()
 }
 
 func (RuntimeHealthStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_audit_proto_enumTypes[1]
+	return &file_runtime_v1_audit_proto_enumTypes[0]
 }
 
 func (x RuntimeHealthStatus) Number() protoreflect.EnumNumber {
@@ -130,7 +78,7 @@ func (x RuntimeHealthStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuntimeHealthStatus.Descriptor instead.
 func (RuntimeHealthStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{1}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{0}
 }
 
 type DesktopAIExecutionRoute int32
@@ -166,11 +114,11 @@ func (x DesktopAIExecutionRoute) String() string {
 }
 
 func (DesktopAIExecutionRoute) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_audit_proto_enumTypes[2].Descriptor()
+	return file_runtime_v1_audit_proto_enumTypes[1].Descriptor()
 }
 
 func (DesktopAIExecutionRoute) Type() protoreflect.EnumType {
-	return &file_runtime_v1_audit_proto_enumTypes[2]
+	return &file_runtime_v1_audit_proto_enumTypes[1]
 }
 
 func (x DesktopAIExecutionRoute) Number() protoreflect.EnumNumber {
@@ -179,7 +127,7 @@ func (x DesktopAIExecutionRoute) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DesktopAIExecutionRoute.Descriptor instead.
 func (DesktopAIExecutionRoute) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{1}
 }
 
 type DesktopAIExecutionState int32
@@ -215,11 +163,11 @@ func (x DesktopAIExecutionState) String() string {
 }
 
 func (DesktopAIExecutionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_audit_proto_enumTypes[3].Descriptor()
+	return file_runtime_v1_audit_proto_enumTypes[2].Descriptor()
 }
 
 func (DesktopAIExecutionState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_audit_proto_enumTypes[3]
+	return &file_runtime_v1_audit_proto_enumTypes[2]
 }
 
 func (x DesktopAIExecutionState) Number() protoreflect.EnumNumber {
@@ -228,7 +176,7 @@ func (x DesktopAIExecutionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DesktopAIExecutionState.Descriptor instead.
 func (DesktopAIExecutionState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{2}
 }
 
 type DesktopAICloudAttemptOutcome int32
@@ -273,11 +221,11 @@ func (x DesktopAICloudAttemptOutcome) String() string {
 }
 
 func (DesktopAICloudAttemptOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_audit_proto_enumTypes[4].Descriptor()
+	return file_runtime_v1_audit_proto_enumTypes[3].Descriptor()
 }
 
 func (DesktopAICloudAttemptOutcome) Type() protoreflect.EnumType {
-	return &file_runtime_v1_audit_proto_enumTypes[4]
+	return &file_runtime_v1_audit_proto_enumTypes[3]
 }
 
 func (x DesktopAICloudAttemptOutcome) Number() protoreflect.EnumNumber {
@@ -286,7 +234,7 @@ func (x DesktopAICloudAttemptOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DesktopAICloudAttemptOutcome.Descriptor instead.
 func (DesktopAICloudAttemptOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{3}
 }
 
 type ListAuditEventsRequest struct {
@@ -1060,338 +1008,6 @@ func (x *ExportAuditEventsRequest) GetCompress() bool {
 	return false
 }
 
-type ListUsageStatsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	SubjectUserId string                 `protobuf:"bytes,2,opt,name=subject_user_id,json=subjectUserId,proto3" json:"subject_user_id,omitempty"`
-	CallerKind    CallerKind             `protobuf:"varint,3,opt,name=caller_kind,json=callerKind,proto3,enum=nimi.runtime.v1.CallerKind" json:"caller_kind,omitempty"`
-	CallerId      string                 `protobuf:"bytes,4,opt,name=caller_id,json=callerId,proto3" json:"caller_id,omitempty"`
-	Capability    string                 `protobuf:"bytes,5,opt,name=capability,proto3" json:"capability,omitempty"`
-	ModelId       string                 `protobuf:"bytes,6,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	Window        UsageWindow            `protobuf:"varint,7,opt,name=window,proto3,enum=nimi.runtime.v1.UsageWindow" json:"window,omitempty"`
-	FromTime      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=from_time,json=fromTime,proto3" json:"from_time,omitempty"`
-	ToTime        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=to_time,json=toTime,proto3" json:"to_time,omitempty"`
-	PageSize      int32                  `protobuf:"varint,10,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken     string                 `protobuf:"bytes,11,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListUsageStatsRequest) Reset() {
-	*x = ListUsageStatsRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListUsageStatsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListUsageStatsRequest) ProtoMessage() {}
-
-func (x *ListUsageStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListUsageStatsRequest.ProtoReflect.Descriptor instead.
-func (*ListUsageStatsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *ListUsageStatsRequest) GetAppId() string {
-	if x != nil {
-		return x.AppId
-	}
-	return ""
-}
-
-func (x *ListUsageStatsRequest) GetSubjectUserId() string {
-	if x != nil {
-		return x.SubjectUserId
-	}
-	return ""
-}
-
-func (x *ListUsageStatsRequest) GetCallerKind() CallerKind {
-	if x != nil {
-		return x.CallerKind
-	}
-	return CallerKind_CALLER_KIND_UNSPECIFIED
-}
-
-func (x *ListUsageStatsRequest) GetCallerId() string {
-	if x != nil {
-		return x.CallerId
-	}
-	return ""
-}
-
-func (x *ListUsageStatsRequest) GetCapability() string {
-	if x != nil {
-		return x.Capability
-	}
-	return ""
-}
-
-func (x *ListUsageStatsRequest) GetModelId() string {
-	if x != nil {
-		return x.ModelId
-	}
-	return ""
-}
-
-func (x *ListUsageStatsRequest) GetWindow() UsageWindow {
-	if x != nil {
-		return x.Window
-	}
-	return UsageWindow_USAGE_WINDOW_UNSPECIFIED
-}
-
-func (x *ListUsageStatsRequest) GetFromTime() *timestamppb.Timestamp {
-	if x != nil {
-		return x.FromTime
-	}
-	return nil
-}
-
-func (x *ListUsageStatsRequest) GetToTime() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ToTime
-	}
-	return nil
-}
-
-func (x *ListUsageStatsRequest) GetPageSize() int32 {
-	if x != nil {
-		return x.PageSize
-	}
-	return 0
-}
-
-func (x *ListUsageStatsRequest) GetPageToken() string {
-	if x != nil {
-		return x.PageToken
-	}
-	return ""
-}
-
-type UsageStatRecord struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	SubjectUserId string                 `protobuf:"bytes,2,opt,name=subject_user_id,json=subjectUserId,proto3" json:"subject_user_id,omitempty"`
-	CallerKind    CallerKind             `protobuf:"varint,3,opt,name=caller_kind,json=callerKind,proto3,enum=nimi.runtime.v1.CallerKind" json:"caller_kind,omitempty"`
-	CallerId      string                 `protobuf:"bytes,4,opt,name=caller_id,json=callerId,proto3" json:"caller_id,omitempty"`
-	Capability    string                 `protobuf:"bytes,5,opt,name=capability,proto3" json:"capability,omitempty"`
-	ModelId       string                 `protobuf:"bytes,6,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	Window        UsageWindow            `protobuf:"varint,7,opt,name=window,proto3,enum=nimi.runtime.v1.UsageWindow" json:"window,omitempty"`
-	BucketStart   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=bucket_start,json=bucketStart,proto3" json:"bucket_start,omitempty"`
-	RequestCount  int64                  `protobuf:"varint,9,opt,name=request_count,json=requestCount,proto3" json:"request_count,omitempty"`
-	SuccessCount  int64                  `protobuf:"varint,10,opt,name=success_count,json=successCount,proto3" json:"success_count,omitempty"`
-	ErrorCount    int64                  `protobuf:"varint,11,opt,name=error_count,json=errorCount,proto3" json:"error_count,omitempty"`
-	InputTokens   int64                  `protobuf:"varint,12,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
-	OutputTokens  int64                  `protobuf:"varint,13,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
-	ComputeMs     int64                  `protobuf:"varint,14,opt,name=compute_ms,json=computeMs,proto3" json:"compute_ms,omitempty"`
-	QueueWaitMs   int64                  `protobuf:"varint,15,opt,name=queue_wait_ms,json=queueWaitMs,proto3" json:"queue_wait_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UsageStatRecord) Reset() {
-	*x = UsageStatRecord{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageStatRecord) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageStatRecord) ProtoMessage() {}
-
-func (x *UsageStatRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UsageStatRecord.ProtoReflect.Descriptor instead.
-func (*UsageStatRecord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *UsageStatRecord) GetAppId() string {
-	if x != nil {
-		return x.AppId
-	}
-	return ""
-}
-
-func (x *UsageStatRecord) GetSubjectUserId() string {
-	if x != nil {
-		return x.SubjectUserId
-	}
-	return ""
-}
-
-func (x *UsageStatRecord) GetCallerKind() CallerKind {
-	if x != nil {
-		return x.CallerKind
-	}
-	return CallerKind_CALLER_KIND_UNSPECIFIED
-}
-
-func (x *UsageStatRecord) GetCallerId() string {
-	if x != nil {
-		return x.CallerId
-	}
-	return ""
-}
-
-func (x *UsageStatRecord) GetCapability() string {
-	if x != nil {
-		return x.Capability
-	}
-	return ""
-}
-
-func (x *UsageStatRecord) GetModelId() string {
-	if x != nil {
-		return x.ModelId
-	}
-	return ""
-}
-
-func (x *UsageStatRecord) GetWindow() UsageWindow {
-	if x != nil {
-		return x.Window
-	}
-	return UsageWindow_USAGE_WINDOW_UNSPECIFIED
-}
-
-func (x *UsageStatRecord) GetBucketStart() *timestamppb.Timestamp {
-	if x != nil {
-		return x.BucketStart
-	}
-	return nil
-}
-
-func (x *UsageStatRecord) GetRequestCount() int64 {
-	if x != nil {
-		return x.RequestCount
-	}
-	return 0
-}
-
-func (x *UsageStatRecord) GetSuccessCount() int64 {
-	if x != nil {
-		return x.SuccessCount
-	}
-	return 0
-}
-
-func (x *UsageStatRecord) GetErrorCount() int64 {
-	if x != nil {
-		return x.ErrorCount
-	}
-	return 0
-}
-
-func (x *UsageStatRecord) GetInputTokens() int64 {
-	if x != nil {
-		return x.InputTokens
-	}
-	return 0
-}
-
-func (x *UsageStatRecord) GetOutputTokens() int64 {
-	if x != nil {
-		return x.OutputTokens
-	}
-	return 0
-}
-
-func (x *UsageStatRecord) GetComputeMs() int64 {
-	if x != nil {
-		return x.ComputeMs
-	}
-	return 0
-}
-
-func (x *UsageStatRecord) GetQueueWaitMs() int64 {
-	if x != nil {
-		return x.QueueWaitMs
-	}
-	return 0
-}
-
-type ListUsageStatsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Records       []*UsageStatRecord     `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
-	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListUsageStatsResponse) Reset() {
-	*x = ListUsageStatsResponse{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListUsageStatsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListUsageStatsResponse) ProtoMessage() {}
-
-func (x *ListUsageStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListUsageStatsResponse.ProtoReflect.Descriptor instead.
-func (*ListUsageStatsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ListUsageStatsResponse) GetRecords() []*UsageStatRecord {
-	if x != nil {
-		return x.Records
-	}
-	return nil
-}
-
-func (x *ListUsageStatsResponse) GetNextPageToken() string {
-	if x != nil {
-		return x.NextPageToken
-	}
-	return ""
-}
-
 type GetRuntimeHealthRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1400,7 +1016,7 @@ type GetRuntimeHealthRequest struct {
 
 func (x *GetRuntimeHealthRequest) Reset() {
 	*x = GetRuntimeHealthRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[10]
+	mi := &file_runtime_v1_audit_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1412,7 +1028,7 @@ func (x *GetRuntimeHealthRequest) String() string {
 func (*GetRuntimeHealthRequest) ProtoMessage() {}
 
 func (x *GetRuntimeHealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[10]
+	mi := &file_runtime_v1_audit_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1425,7 +1041,7 @@ func (x *GetRuntimeHealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRuntimeHealthRequest.ProtoReflect.Descriptor instead.
 func (*GetRuntimeHealthRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{7}
 }
 
 type GetRuntimeHealthResponse struct {
@@ -1444,7 +1060,7 @@ type GetRuntimeHealthResponse struct {
 
 func (x *GetRuntimeHealthResponse) Reset() {
 	*x = GetRuntimeHealthResponse{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[11]
+	mi := &file_runtime_v1_audit_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1456,7 +1072,7 @@ func (x *GetRuntimeHealthResponse) String() string {
 func (*GetRuntimeHealthResponse) ProtoMessage() {}
 
 func (x *GetRuntimeHealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[11]
+	mi := &file_runtime_v1_audit_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1469,7 +1085,7 @@ func (x *GetRuntimeHealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRuntimeHealthResponse.ProtoReflect.Descriptor instead.
 func (*GetRuntimeHealthResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetRuntimeHealthResponse) GetStatus() RuntimeHealthStatus {
@@ -1536,7 +1152,7 @@ type SubscribeRuntimeHealthEventsRequest struct {
 
 func (x *SubscribeRuntimeHealthEventsRequest) Reset() {
 	*x = SubscribeRuntimeHealthEventsRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[12]
+	mi := &file_runtime_v1_audit_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1548,7 +1164,7 @@ func (x *SubscribeRuntimeHealthEventsRequest) String() string {
 func (*SubscribeRuntimeHealthEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeRuntimeHealthEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[12]
+	mi := &file_runtime_v1_audit_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1561,7 +1177,7 @@ func (x *SubscribeRuntimeHealthEventsRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SubscribeRuntimeHealthEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeRuntimeHealthEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{9}
 }
 
 type RuntimeHealthEvent struct {
@@ -1581,7 +1197,7 @@ type RuntimeHealthEvent struct {
 
 func (x *RuntimeHealthEvent) Reset() {
 	*x = RuntimeHealthEvent{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[13]
+	mi := &file_runtime_v1_audit_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1209,7 @@ func (x *RuntimeHealthEvent) String() string {
 func (*RuntimeHealthEvent) ProtoMessage() {}
 
 func (x *RuntimeHealthEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[13]
+	mi := &file_runtime_v1_audit_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1222,7 @@ func (x *RuntimeHealthEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeHealthEvent.ProtoReflect.Descriptor instead.
 func (*RuntimeHealthEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RuntimeHealthEvent) GetSequence() uint64 {
@@ -1685,7 +1301,7 @@ type AuditExportChunk struct {
 
 func (x *AuditExportChunk) Reset() {
 	*x = AuditExportChunk{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[14]
+	mi := &file_runtime_v1_audit_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1697,7 +1313,7 @@ func (x *AuditExportChunk) String() string {
 func (*AuditExportChunk) ProtoMessage() {}
 
 func (x *AuditExportChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[14]
+	mi := &file_runtime_v1_audit_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1710,7 +1326,7 @@ func (x *AuditExportChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditExportChunk.ProtoReflect.Descriptor instead.
 func (*AuditExportChunk) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AuditExportChunk) GetExportId() string {
@@ -1759,7 +1375,7 @@ type GetDesktopAIActivitySnapshotRequest struct {
 
 func (x *GetDesktopAIActivitySnapshotRequest) Reset() {
 	*x = GetDesktopAIActivitySnapshotRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[15]
+	mi := &file_runtime_v1_audit_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1387,7 @@ func (x *GetDesktopAIActivitySnapshotRequest) String() string {
 func (*GetDesktopAIActivitySnapshotRequest) ProtoMessage() {}
 
 func (x *GetDesktopAIActivitySnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[15]
+	mi := &file_runtime_v1_audit_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1400,7 @@ func (x *GetDesktopAIActivitySnapshotRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetDesktopAIActivitySnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetDesktopAIActivitySnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetDesktopAIActivitySnapshotRequest) GetLimit() int32 {
@@ -1803,7 +1419,7 @@ type GetDesktopAIActivitySnapshotResponse struct {
 
 func (x *GetDesktopAIActivitySnapshotResponse) Reset() {
 	*x = GetDesktopAIActivitySnapshotResponse{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[16]
+	mi := &file_runtime_v1_audit_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1815,7 +1431,7 @@ func (x *GetDesktopAIActivitySnapshotResponse) String() string {
 func (*GetDesktopAIActivitySnapshotResponse) ProtoMessage() {}
 
 func (x *GetDesktopAIActivitySnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[16]
+	mi := &file_runtime_v1_audit_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1828,7 +1444,7 @@ func (x *GetDesktopAIActivitySnapshotResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetDesktopAIActivitySnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetDesktopAIActivitySnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetDesktopAIActivitySnapshotResponse) GetSnapshot() *DesktopAIActivitySnapshot {
@@ -1847,7 +1463,7 @@ type SubscribeDesktopAIActivityRequest struct {
 
 func (x *SubscribeDesktopAIActivityRequest) Reset() {
 	*x = SubscribeDesktopAIActivityRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[17]
+	mi := &file_runtime_v1_audit_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1859,7 +1475,7 @@ func (x *SubscribeDesktopAIActivityRequest) String() string {
 func (*SubscribeDesktopAIActivityRequest) ProtoMessage() {}
 
 func (x *SubscribeDesktopAIActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[17]
+	mi := &file_runtime_v1_audit_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1872,7 +1488,7 @@ func (x *SubscribeDesktopAIActivityRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SubscribeDesktopAIActivityRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeDesktopAIActivityRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SubscribeDesktopAIActivityRequest) GetLimit() int32 {
@@ -1894,7 +1510,7 @@ type DesktopAIExecutionModel struct {
 
 func (x *DesktopAIExecutionModel) Reset() {
 	*x = DesktopAIExecutionModel{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[18]
+	mi := &file_runtime_v1_audit_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1906,7 +1522,7 @@ func (x *DesktopAIExecutionModel) String() string {
 func (*DesktopAIExecutionModel) ProtoMessage() {}
 
 func (x *DesktopAIExecutionModel) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[18]
+	mi := &file_runtime_v1_audit_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1919,7 +1535,7 @@ func (x *DesktopAIExecutionModel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIExecutionModel.ProtoReflect.Descriptor instead.
 func (*DesktopAIExecutionModel) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DesktopAIExecutionModel) GetModelId() string {
@@ -1961,7 +1577,7 @@ type DesktopAISourceCoverage struct {
 
 func (x *DesktopAISourceCoverage) Reset() {
 	*x = DesktopAISourceCoverage{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[19]
+	mi := &file_runtime_v1_audit_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1973,7 +1589,7 @@ func (x *DesktopAISourceCoverage) String() string {
 func (*DesktopAISourceCoverage) ProtoMessage() {}
 
 func (x *DesktopAISourceCoverage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[19]
+	mi := &file_runtime_v1_audit_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1986,7 +1602,7 @@ func (x *DesktopAISourceCoverage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAISourceCoverage.ProtoReflect.Descriptor instead.
 func (*DesktopAISourceCoverage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DesktopAISourceCoverage) GetSource() string {
@@ -2030,7 +1646,7 @@ type DesktopAIExecution struct {
 
 func (x *DesktopAIExecution) Reset() {
 	*x = DesktopAIExecution{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[20]
+	mi := &file_runtime_v1_audit_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2042,7 +1658,7 @@ func (x *DesktopAIExecution) String() string {
 func (*DesktopAIExecution) ProtoMessage() {}
 
 func (x *DesktopAIExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[20]
+	mi := &file_runtime_v1_audit_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2055,7 +1671,7 @@ func (x *DesktopAIExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIExecution.ProtoReflect.Descriptor instead.
 func (*DesktopAIExecution) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DesktopAIExecution) GetAttemptId() string {
@@ -2160,7 +1776,7 @@ type DesktopAIActivitySnapshot struct {
 
 func (x *DesktopAIActivitySnapshot) Reset() {
 	*x = DesktopAIActivitySnapshot{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[21]
+	mi := &file_runtime_v1_audit_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2172,7 +1788,7 @@ func (x *DesktopAIActivitySnapshot) String() string {
 func (*DesktopAIActivitySnapshot) ProtoMessage() {}
 
 func (x *DesktopAIActivitySnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[21]
+	mi := &file_runtime_v1_audit_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2185,7 +1801,7 @@ func (x *DesktopAIActivitySnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIActivitySnapshot.ProtoReflect.Descriptor instead.
 func (*DesktopAIActivitySnapshot) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DesktopAIActivitySnapshot) GetGenerationId() string {
@@ -2272,7 +1888,7 @@ type GetDesktopAIUsageSummaryRequest struct {
 
 func (x *GetDesktopAIUsageSummaryRequest) Reset() {
 	*x = GetDesktopAIUsageSummaryRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[22]
+	mi := &file_runtime_v1_audit_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2284,7 +1900,7 @@ func (x *GetDesktopAIUsageSummaryRequest) String() string {
 func (*GetDesktopAIUsageSummaryRequest) ProtoMessage() {}
 
 func (x *GetDesktopAIUsageSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[22]
+	mi := &file_runtime_v1_audit_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2297,7 +1913,7 @@ func (x *GetDesktopAIUsageSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDesktopAIUsageSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetDesktopAIUsageSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetDesktopAIUsageSummaryRequest) GetFromTime() *timestamppb.Timestamp {
@@ -2330,7 +1946,7 @@ type GetDesktopAIUsageSummaryResponse struct {
 
 func (x *GetDesktopAIUsageSummaryResponse) Reset() {
 	*x = GetDesktopAIUsageSummaryResponse{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[23]
+	mi := &file_runtime_v1_audit_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2342,7 +1958,7 @@ func (x *GetDesktopAIUsageSummaryResponse) String() string {
 func (*GetDesktopAIUsageSummaryResponse) ProtoMessage() {}
 
 func (x *GetDesktopAIUsageSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[23]
+	mi := &file_runtime_v1_audit_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2355,7 +1971,7 @@ func (x *GetDesktopAIUsageSummaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDesktopAIUsageSummaryResponse.ProtoReflect.Descriptor instead.
 func (*GetDesktopAIUsageSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetDesktopAIUsageSummaryResponse) GetSummary() *DesktopAIUsageSummary {
@@ -2383,7 +1999,7 @@ type DesktopAIUsageTotals struct {
 
 func (x *DesktopAIUsageTotals) Reset() {
 	*x = DesktopAIUsageTotals{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[24]
+	mi := &file_runtime_v1_audit_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2395,7 +2011,7 @@ func (x *DesktopAIUsageTotals) String() string {
 func (*DesktopAIUsageTotals) ProtoMessage() {}
 
 func (x *DesktopAIUsageTotals) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[24]
+	mi := &file_runtime_v1_audit_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2408,7 +2024,7 @@ func (x *DesktopAIUsageTotals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIUsageTotals.ProtoReflect.Descriptor instead.
 func (*DesktopAIUsageTotals) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DesktopAIUsageTotals) GetAttemptCount() int64 {
@@ -2493,7 +2109,7 @@ type DesktopAICostEstimate struct {
 
 func (x *DesktopAICostEstimate) Reset() {
 	*x = DesktopAICostEstimate{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[25]
+	mi := &file_runtime_v1_audit_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2505,7 +2121,7 @@ func (x *DesktopAICostEstimate) String() string {
 func (*DesktopAICostEstimate) ProtoMessage() {}
 
 func (x *DesktopAICostEstimate) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[25]
+	mi := &file_runtime_v1_audit_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2518,7 +2134,7 @@ func (x *DesktopAICostEstimate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAICostEstimate.ProtoReflect.Descriptor instead.
 func (*DesktopAICostEstimate) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DesktopAICostEstimate) GetCurrency() string {
@@ -2556,7 +2172,7 @@ type DesktopAIUsageGroup struct {
 
 func (x *DesktopAIUsageGroup) Reset() {
 	*x = DesktopAIUsageGroup{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[26]
+	mi := &file_runtime_v1_audit_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2568,7 +2184,7 @@ func (x *DesktopAIUsageGroup) String() string {
 func (*DesktopAIUsageGroup) ProtoMessage() {}
 
 func (x *DesktopAIUsageGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[26]
+	mi := &file_runtime_v1_audit_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2581,7 +2197,7 @@ func (x *DesktopAIUsageGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIUsageGroup.ProtoReflect.Descriptor instead.
 func (*DesktopAIUsageGroup) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DesktopAIUsageGroup) GetSourceKind() string {
@@ -2651,7 +2267,7 @@ type DesktopAIUsageSummary struct {
 
 func (x *DesktopAIUsageSummary) Reset() {
 	*x = DesktopAIUsageSummary{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[27]
+	mi := &file_runtime_v1_audit_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2663,7 +2279,7 @@ func (x *DesktopAIUsageSummary) String() string {
 func (*DesktopAIUsageSummary) ProtoMessage() {}
 
 func (x *DesktopAIUsageSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[27]
+	mi := &file_runtime_v1_audit_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2676,7 +2292,7 @@ func (x *DesktopAIUsageSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIUsageSummary.ProtoReflect.Descriptor instead.
 func (*DesktopAIUsageSummary) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DesktopAIUsageSummary) GetGenerationId() string {
@@ -2825,7 +2441,7 @@ type DesktopAICloudAttempt struct {
 
 func (x *DesktopAICloudAttempt) Reset() {
 	*x = DesktopAICloudAttempt{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[28]
+	mi := &file_runtime_v1_audit_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2837,7 +2453,7 @@ func (x *DesktopAICloudAttempt) String() string {
 func (*DesktopAICloudAttempt) ProtoMessage() {}
 
 func (x *DesktopAICloudAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[28]
+	mi := &file_runtime_v1_audit_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2850,7 +2466,7 @@ func (x *DesktopAICloudAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAICloudAttempt.ProtoReflect.Descriptor instead.
 func (*DesktopAICloudAttempt) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *DesktopAICloudAttempt) GetAttemptId() string {
@@ -2983,7 +2599,7 @@ type DesktopAIModelUsage struct {
 
 func (x *DesktopAIModelUsage) Reset() {
 	*x = DesktopAIModelUsage{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[29]
+	mi := &file_runtime_v1_audit_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2995,7 +2611,7 @@ func (x *DesktopAIModelUsage) String() string {
 func (*DesktopAIModelUsage) ProtoMessage() {}
 
 func (x *DesktopAIModelUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[29]
+	mi := &file_runtime_v1_audit_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3008,7 +2624,7 @@ func (x *DesktopAIModelUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAIModelUsage.ProtoReflect.Descriptor instead.
 func (*DesktopAIModelUsage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DesktopAIModelUsage) GetModel() *DesktopAIExecutionModel {
@@ -3038,7 +2654,7 @@ type ListDesktopAICloudHistoryRequest struct {
 
 func (x *ListDesktopAICloudHistoryRequest) Reset() {
 	*x = ListDesktopAICloudHistoryRequest{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[30]
+	mi := &file_runtime_v1_audit_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3050,7 +2666,7 @@ func (x *ListDesktopAICloudHistoryRequest) String() string {
 func (*ListDesktopAICloudHistoryRequest) ProtoMessage() {}
 
 func (x *ListDesktopAICloudHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[30]
+	mi := &file_runtime_v1_audit_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3063,7 +2679,7 @@ func (x *ListDesktopAICloudHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDesktopAICloudHistoryRequest.ProtoReflect.Descriptor instead.
 func (*ListDesktopAICloudHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListDesktopAICloudHistoryRequest) GetConnectorRef() string {
@@ -3115,7 +2731,7 @@ type ListDesktopAICloudHistoryResponse struct {
 
 func (x *ListDesktopAICloudHistoryResponse) Reset() {
 	*x = ListDesktopAICloudHistoryResponse{}
-	mi := &file_runtime_v1_audit_proto_msgTypes[31]
+	mi := &file_runtime_v1_audit_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3127,7 +2743,7 @@ func (x *ListDesktopAICloudHistoryResponse) String() string {
 func (*ListDesktopAICloudHistoryResponse) ProtoMessage() {}
 
 func (x *ListDesktopAICloudHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_audit_proto_msgTypes[31]
+	mi := &file_runtime_v1_audit_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3140,7 +2756,7 @@ func (x *ListDesktopAICloudHistoryResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListDesktopAICloudHistoryResponse.ProtoReflect.Descriptor instead.
 func (*ListDesktopAICloudHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_audit_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListDesktopAICloudHistoryResponse) GetAttempts() []*DesktopAICloudAttempt {
@@ -3280,49 +2896,7 @@ const file_runtime_v1_audit_proto_rawDesc = "" +
 	"\x06format\x18\x03 \x01(\tR\x06format\x127\n" +
 	"\tfrom_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bfromTime\x123\n" +
 	"\ato_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06toTime\x12\x1a\n" +
-	"\bcompress\x18\x06 \x01(\bR\bcompress\"\xcc\x03\n" +
-	"\x15ListUsageStatsRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12&\n" +
-	"\x0fsubject_user_id\x18\x02 \x01(\tR\rsubjectUserId\x12<\n" +
-	"\vcaller_kind\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.CallerKindR\n" +
-	"callerKind\x12\x1b\n" +
-	"\tcaller_id\x18\x04 \x01(\tR\bcallerId\x12\x1e\n" +
-	"\n" +
-	"capability\x18\x05 \x01(\tR\n" +
-	"capability\x12\x19\n" +
-	"\bmodel_id\x18\x06 \x01(\tR\amodelId\x124\n" +
-	"\x06window\x18\a \x01(\x0e2\x1c.nimi.runtime.v1.UsageWindowR\x06window\x127\n" +
-	"\tfrom_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bfromTime\x123\n" +
-	"\ato_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x06toTime\x12\x1b\n" +
-	"\tpage_size\x18\n" +
-	" \x01(\x05R\bpageSize\x12\x1d\n" +
-	"\n" +
-	"page_token\x18\v \x01(\tR\tpageToken\"\xd1\x04\n" +
-	"\x0fUsageStatRecord\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12&\n" +
-	"\x0fsubject_user_id\x18\x02 \x01(\tR\rsubjectUserId\x12<\n" +
-	"\vcaller_kind\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.CallerKindR\n" +
-	"callerKind\x12\x1b\n" +
-	"\tcaller_id\x18\x04 \x01(\tR\bcallerId\x12\x1e\n" +
-	"\n" +
-	"capability\x18\x05 \x01(\tR\n" +
-	"capability\x12\x19\n" +
-	"\bmodel_id\x18\x06 \x01(\tR\amodelId\x124\n" +
-	"\x06window\x18\a \x01(\x0e2\x1c.nimi.runtime.v1.UsageWindowR\x06window\x12=\n" +
-	"\fbucket_start\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vbucketStart\x12#\n" +
-	"\rrequest_count\x18\t \x01(\x03R\frequestCount\x12#\n" +
-	"\rsuccess_count\x18\n" +
-	" \x01(\x03R\fsuccessCount\x12\x1f\n" +
-	"\verror_count\x18\v \x01(\x03R\n" +
-	"errorCount\x12!\n" +
-	"\finput_tokens\x18\f \x01(\x03R\vinputTokens\x12#\n" +
-	"\routput_tokens\x18\r \x01(\x03R\foutputTokens\x12\x1d\n" +
-	"\n" +
-	"compute_ms\x18\x0e \x01(\x03R\tcomputeMs\x12\"\n" +
-	"\rqueue_wait_ms\x18\x0f \x01(\x03R\vqueueWaitMs\"|\n" +
-	"\x16ListUsageStatsResponse\x12:\n" +
-	"\arecords\x18\x01 \x03(\v2 .nimi.runtime.v1.UsageStatRecordR\arecords\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x19\n" +
+	"\bcompress\x18\x06 \x01(\bR\bcompress\"\x19\n" +
 	"\x17GetRuntimeHealthRequest\"\xf7\x02\n" +
 	"\x18GetRuntimeHealthResponse\x12<\n" +
 	"\x06status\x18\x01 \x01(\x0e2$.nimi.runtime.v1.RuntimeHealthStatusR\x06status\x12\x16\n" +
@@ -3505,12 +3079,7 @@ const file_runtime_v1_audit_proto_rawDesc = "" +
 	"\aread_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x06readAt\x121\n" +
 	"\x14attribution_complete\x18\x04 \x01(\bR\x13attributionComplete\x12)\n" +
 	"\x10records_complete\x18\x05 \x01(\bR\x0frecordsComplete\x12'\n" +
-	"\x0fpartial_reasons\x18\x06 \x03(\tR\x0epartialReasons*q\n" +
-	"\vUsageWindow\x12\x1c\n" +
-	"\x18USAGE_WINDOW_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13USAGE_WINDOW_MINUTE\x10\x01\x12\x15\n" +
-	"\x11USAGE_WINDOW_HOUR\x10\x02\x12\x14\n" +
-	"\x10USAGE_WINDOW_DAY\x10\x03*\xec\x01\n" +
+	"\x0fpartial_reasons\x18\x06 \x03(\tR\x0epartialReasons*\xec\x01\n" +
 	"\x13RuntimeHealthStatus\x12%\n" +
 	"!RUNTIME_HEALTH_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dRUNTIME_HEALTH_STATUS_STOPPED\x10\x01\x12\"\n" +
@@ -3532,13 +3101,12 @@ const file_runtime_v1_audit_proto_rawDesc = "" +
 	"*DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED\x10\x02\x12+\n" +
 	"'DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_FAILED\x10\x03\x12.\n" +
 	"*DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_CANCELLED\x10\x04\x12,\n" +
-	"(DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_UNKNOWN\x10\x052\xb8\t\n" +
+	"(DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_UNKNOWN\x10\x052\xd5\b\n" +
 	"\x13RuntimeAuditService\x12\x82\x01\n" +
 	"\x19ListDesktopAICloudHistory\x121.nimi.runtime.v1.ListDesktopAICloudHistoryRequest\x1a2.nimi.runtime.v1.ListDesktopAICloudHistoryResponse\x12d\n" +
 	"\x0fListAuditEvents\x12'.nimi.runtime.v1.ListAuditEventsRequest\x1a(.nimi.runtime.v1.ListAuditEventsResponse\x12y\n" +
 	"\x16ListDesktopAuditEvents\x12..nimi.runtime.v1.ListDesktopAuditEventsRequest\x1a/.nimi.runtime.v1.ListDesktopAuditEventsResponse\x12c\n" +
-	"\x11ExportAuditEvents\x12).nimi.runtime.v1.ExportAuditEventsRequest\x1a!.nimi.runtime.v1.AuditExportChunk0\x01\x12a\n" +
-	"\x0eListUsageStats\x12&.nimi.runtime.v1.ListUsageStatsRequest\x1a'.nimi.runtime.v1.ListUsageStatsResponse\x12g\n" +
+	"\x11ExportAuditEvents\x12).nimi.runtime.v1.ExportAuditEventsRequest\x1a!.nimi.runtime.v1.AuditExportChunk0\x01\x12g\n" +
 	"\x10GetRuntimeHealth\x12(.nimi.runtime.v1.GetRuntimeHealthRequest\x1a).nimi.runtime.v1.GetRuntimeHealthResponse\x12{\n" +
 	"\x1cSubscribeRuntimeHealthEvents\x124.nimi.runtime.v1.SubscribeRuntimeHealthEventsRequest\x1a#.nimi.runtime.v1.RuntimeHealthEvent0\x01\x12\x8b\x01\n" +
 	"\x1cGetDesktopAIActivitySnapshot\x124.nimi.runtime.v1.GetDesktopAIActivitySnapshotRequest\x1a5.nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse\x12~\n" +
@@ -3557,149 +3125,135 @@ func file_runtime_v1_audit_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_audit_proto_rawDescData
 }
 
-var file_runtime_v1_audit_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_runtime_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_runtime_v1_audit_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_runtime_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_runtime_v1_audit_proto_goTypes = []any{
-	(UsageWindow)(0),                             // 0: nimi.runtime.v1.UsageWindow
-	(RuntimeHealthStatus)(0),                     // 1: nimi.runtime.v1.RuntimeHealthStatus
-	(DesktopAIExecutionRoute)(0),                 // 2: nimi.runtime.v1.DesktopAIExecutionRoute
-	(DesktopAIExecutionState)(0),                 // 3: nimi.runtime.v1.DesktopAIExecutionState
-	(DesktopAICloudAttemptOutcome)(0),            // 4: nimi.runtime.v1.DesktopAICloudAttemptOutcome
-	(*ListAuditEventsRequest)(nil),               // 5: nimi.runtime.v1.ListAuditEventsRequest
-	(*AuditEventRecord)(nil),                     // 6: nimi.runtime.v1.AuditEventRecord
-	(*ListAuditEventsResponse)(nil),              // 7: nimi.runtime.v1.ListAuditEventsResponse
-	(*ListDesktopAuditEventsRequest)(nil),        // 8: nimi.runtime.v1.ListDesktopAuditEventsRequest
-	(*DesktopAuditEventProjection)(nil),          // 9: nimi.runtime.v1.DesktopAuditEventProjection
-	(*ListDesktopAuditEventsResponse)(nil),       // 10: nimi.runtime.v1.ListDesktopAuditEventsResponse
-	(*ExportAuditEventsRequest)(nil),             // 11: nimi.runtime.v1.ExportAuditEventsRequest
-	(*ListUsageStatsRequest)(nil),                // 12: nimi.runtime.v1.ListUsageStatsRequest
-	(*UsageStatRecord)(nil),                      // 13: nimi.runtime.v1.UsageStatRecord
-	(*ListUsageStatsResponse)(nil),               // 14: nimi.runtime.v1.ListUsageStatsResponse
-	(*GetRuntimeHealthRequest)(nil),              // 15: nimi.runtime.v1.GetRuntimeHealthRequest
-	(*GetRuntimeHealthResponse)(nil),             // 16: nimi.runtime.v1.GetRuntimeHealthResponse
-	(*SubscribeRuntimeHealthEventsRequest)(nil),  // 17: nimi.runtime.v1.SubscribeRuntimeHealthEventsRequest
-	(*RuntimeHealthEvent)(nil),                   // 18: nimi.runtime.v1.RuntimeHealthEvent
-	(*AuditExportChunk)(nil),                     // 19: nimi.runtime.v1.AuditExportChunk
-	(*GetDesktopAIActivitySnapshotRequest)(nil),  // 20: nimi.runtime.v1.GetDesktopAIActivitySnapshotRequest
-	(*GetDesktopAIActivitySnapshotResponse)(nil), // 21: nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse
-	(*SubscribeDesktopAIActivityRequest)(nil),    // 22: nimi.runtime.v1.SubscribeDesktopAIActivityRequest
-	(*DesktopAIExecutionModel)(nil),              // 23: nimi.runtime.v1.DesktopAIExecutionModel
-	(*DesktopAISourceCoverage)(nil),              // 24: nimi.runtime.v1.DesktopAISourceCoverage
-	(*DesktopAIExecution)(nil),                   // 25: nimi.runtime.v1.DesktopAIExecution
-	(*DesktopAIActivitySnapshot)(nil),            // 26: nimi.runtime.v1.DesktopAIActivitySnapshot
-	(*GetDesktopAIUsageSummaryRequest)(nil),      // 27: nimi.runtime.v1.GetDesktopAIUsageSummaryRequest
-	(*GetDesktopAIUsageSummaryResponse)(nil),     // 28: nimi.runtime.v1.GetDesktopAIUsageSummaryResponse
-	(*DesktopAIUsageTotals)(nil),                 // 29: nimi.runtime.v1.DesktopAIUsageTotals
-	(*DesktopAICostEstimate)(nil),                // 30: nimi.runtime.v1.DesktopAICostEstimate
-	(*DesktopAIUsageGroup)(nil),                  // 31: nimi.runtime.v1.DesktopAIUsageGroup
-	(*DesktopAIUsageSummary)(nil),                // 32: nimi.runtime.v1.DesktopAIUsageSummary
-	(*DesktopAICloudAttempt)(nil),                // 33: nimi.runtime.v1.DesktopAICloudAttempt
-	(*DesktopAIModelUsage)(nil),                  // 34: nimi.runtime.v1.DesktopAIModelUsage
-	(*ListDesktopAICloudHistoryRequest)(nil),     // 35: nimi.runtime.v1.ListDesktopAICloudHistoryRequest
-	(*ListDesktopAICloudHistoryResponse)(nil),    // 36: nimi.runtime.v1.ListDesktopAICloudHistoryResponse
-	(ReasonCode)(0),                              // 37: nimi.runtime.v1.ReasonCode
-	(*timestamppb.Timestamp)(nil),                // 38: google.protobuf.Timestamp
-	(CallerKind)(0),                              // 39: nimi.runtime.v1.CallerKind
-	(*structpb.Struct)(nil),                      // 40: google.protobuf.Struct
-	(*UsageStats)(nil),                           // 41: nimi.runtime.v1.UsageStats
+	(RuntimeHealthStatus)(0),                     // 0: nimi.runtime.v1.RuntimeHealthStatus
+	(DesktopAIExecutionRoute)(0),                 // 1: nimi.runtime.v1.DesktopAIExecutionRoute
+	(DesktopAIExecutionState)(0),                 // 2: nimi.runtime.v1.DesktopAIExecutionState
+	(DesktopAICloudAttemptOutcome)(0),            // 3: nimi.runtime.v1.DesktopAICloudAttemptOutcome
+	(*ListAuditEventsRequest)(nil),               // 4: nimi.runtime.v1.ListAuditEventsRequest
+	(*AuditEventRecord)(nil),                     // 5: nimi.runtime.v1.AuditEventRecord
+	(*ListAuditEventsResponse)(nil),              // 6: nimi.runtime.v1.ListAuditEventsResponse
+	(*ListDesktopAuditEventsRequest)(nil),        // 7: nimi.runtime.v1.ListDesktopAuditEventsRequest
+	(*DesktopAuditEventProjection)(nil),          // 8: nimi.runtime.v1.DesktopAuditEventProjection
+	(*ListDesktopAuditEventsResponse)(nil),       // 9: nimi.runtime.v1.ListDesktopAuditEventsResponse
+	(*ExportAuditEventsRequest)(nil),             // 10: nimi.runtime.v1.ExportAuditEventsRequest
+	(*GetRuntimeHealthRequest)(nil),              // 11: nimi.runtime.v1.GetRuntimeHealthRequest
+	(*GetRuntimeHealthResponse)(nil),             // 12: nimi.runtime.v1.GetRuntimeHealthResponse
+	(*SubscribeRuntimeHealthEventsRequest)(nil),  // 13: nimi.runtime.v1.SubscribeRuntimeHealthEventsRequest
+	(*RuntimeHealthEvent)(nil),                   // 14: nimi.runtime.v1.RuntimeHealthEvent
+	(*AuditExportChunk)(nil),                     // 15: nimi.runtime.v1.AuditExportChunk
+	(*GetDesktopAIActivitySnapshotRequest)(nil),  // 16: nimi.runtime.v1.GetDesktopAIActivitySnapshotRequest
+	(*GetDesktopAIActivitySnapshotResponse)(nil), // 17: nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse
+	(*SubscribeDesktopAIActivityRequest)(nil),    // 18: nimi.runtime.v1.SubscribeDesktopAIActivityRequest
+	(*DesktopAIExecutionModel)(nil),              // 19: nimi.runtime.v1.DesktopAIExecutionModel
+	(*DesktopAISourceCoverage)(nil),              // 20: nimi.runtime.v1.DesktopAISourceCoverage
+	(*DesktopAIExecution)(nil),                   // 21: nimi.runtime.v1.DesktopAIExecution
+	(*DesktopAIActivitySnapshot)(nil),            // 22: nimi.runtime.v1.DesktopAIActivitySnapshot
+	(*GetDesktopAIUsageSummaryRequest)(nil),      // 23: nimi.runtime.v1.GetDesktopAIUsageSummaryRequest
+	(*GetDesktopAIUsageSummaryResponse)(nil),     // 24: nimi.runtime.v1.GetDesktopAIUsageSummaryResponse
+	(*DesktopAIUsageTotals)(nil),                 // 25: nimi.runtime.v1.DesktopAIUsageTotals
+	(*DesktopAICostEstimate)(nil),                // 26: nimi.runtime.v1.DesktopAICostEstimate
+	(*DesktopAIUsageGroup)(nil),                  // 27: nimi.runtime.v1.DesktopAIUsageGroup
+	(*DesktopAIUsageSummary)(nil),                // 28: nimi.runtime.v1.DesktopAIUsageSummary
+	(*DesktopAICloudAttempt)(nil),                // 29: nimi.runtime.v1.DesktopAICloudAttempt
+	(*DesktopAIModelUsage)(nil),                  // 30: nimi.runtime.v1.DesktopAIModelUsage
+	(*ListDesktopAICloudHistoryRequest)(nil),     // 31: nimi.runtime.v1.ListDesktopAICloudHistoryRequest
+	(*ListDesktopAICloudHistoryResponse)(nil),    // 32: nimi.runtime.v1.ListDesktopAICloudHistoryResponse
+	(ReasonCode)(0),                              // 33: nimi.runtime.v1.ReasonCode
+	(*timestamppb.Timestamp)(nil),                // 34: google.protobuf.Timestamp
+	(CallerKind)(0),                              // 35: nimi.runtime.v1.CallerKind
+	(*structpb.Struct)(nil),                      // 36: google.protobuf.Struct
+	(*UsageStats)(nil),                           // 37: nimi.runtime.v1.UsageStats
 }
 var file_runtime_v1_audit_proto_depIdxs = []int32{
-	37, // 0: nimi.runtime.v1.ListAuditEventsRequest.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	38, // 1: nimi.runtime.v1.ListAuditEventsRequest.from_time:type_name -> google.protobuf.Timestamp
-	38, // 2: nimi.runtime.v1.ListAuditEventsRequest.to_time:type_name -> google.protobuf.Timestamp
-	39, // 3: nimi.runtime.v1.ListAuditEventsRequest.caller_kind:type_name -> nimi.runtime.v1.CallerKind
-	37, // 4: nimi.runtime.v1.AuditEventRecord.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	38, // 5: nimi.runtime.v1.AuditEventRecord.timestamp:type_name -> google.protobuf.Timestamp
-	40, // 6: nimi.runtime.v1.AuditEventRecord.payload:type_name -> google.protobuf.Struct
-	39, // 7: nimi.runtime.v1.AuditEventRecord.caller_kind:type_name -> nimi.runtime.v1.CallerKind
-	6,  // 8: nimi.runtime.v1.ListAuditEventsResponse.events:type_name -> nimi.runtime.v1.AuditEventRecord
-	37, // 9: nimi.runtime.v1.ListDesktopAuditEventsRequest.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	39, // 10: nimi.runtime.v1.ListDesktopAuditEventsRequest.caller_kind:type_name -> nimi.runtime.v1.CallerKind
-	38, // 11: nimi.runtime.v1.ListDesktopAuditEventsRequest.from_time:type_name -> google.protobuf.Timestamp
-	38, // 12: nimi.runtime.v1.ListDesktopAuditEventsRequest.to_time:type_name -> google.protobuf.Timestamp
-	37, // 13: nimi.runtime.v1.DesktopAuditEventProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	38, // 14: nimi.runtime.v1.DesktopAuditEventProjection.timestamp:type_name -> google.protobuf.Timestamp
-	39, // 15: nimi.runtime.v1.DesktopAuditEventProjection.caller_kind:type_name -> nimi.runtime.v1.CallerKind
-	9,  // 16: nimi.runtime.v1.ListDesktopAuditEventsResponse.events:type_name -> nimi.runtime.v1.DesktopAuditEventProjection
-	38, // 17: nimi.runtime.v1.ExportAuditEventsRequest.from_time:type_name -> google.protobuf.Timestamp
-	38, // 18: nimi.runtime.v1.ExportAuditEventsRequest.to_time:type_name -> google.protobuf.Timestamp
-	39, // 19: nimi.runtime.v1.ListUsageStatsRequest.caller_kind:type_name -> nimi.runtime.v1.CallerKind
-	0,  // 20: nimi.runtime.v1.ListUsageStatsRequest.window:type_name -> nimi.runtime.v1.UsageWindow
-	38, // 21: nimi.runtime.v1.ListUsageStatsRequest.from_time:type_name -> google.protobuf.Timestamp
-	38, // 22: nimi.runtime.v1.ListUsageStatsRequest.to_time:type_name -> google.protobuf.Timestamp
-	39, // 23: nimi.runtime.v1.UsageStatRecord.caller_kind:type_name -> nimi.runtime.v1.CallerKind
-	0,  // 24: nimi.runtime.v1.UsageStatRecord.window:type_name -> nimi.runtime.v1.UsageWindow
-	38, // 25: nimi.runtime.v1.UsageStatRecord.bucket_start:type_name -> google.protobuf.Timestamp
-	13, // 26: nimi.runtime.v1.ListUsageStatsResponse.records:type_name -> nimi.runtime.v1.UsageStatRecord
-	1,  // 27: nimi.runtime.v1.GetRuntimeHealthResponse.status:type_name -> nimi.runtime.v1.RuntimeHealthStatus
-	38, // 28: nimi.runtime.v1.GetRuntimeHealthResponse.sampled_at:type_name -> google.protobuf.Timestamp
-	1,  // 29: nimi.runtime.v1.RuntimeHealthEvent.status:type_name -> nimi.runtime.v1.RuntimeHealthStatus
-	38, // 30: nimi.runtime.v1.RuntimeHealthEvent.sampled_at:type_name -> google.protobuf.Timestamp
-	26, // 31: nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse.snapshot:type_name -> nimi.runtime.v1.DesktopAIActivitySnapshot
-	23, // 32: nimi.runtime.v1.DesktopAIExecution.models:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
-	2,  // 33: nimi.runtime.v1.DesktopAIExecution.route:type_name -> nimi.runtime.v1.DesktopAIExecutionRoute
-	3,  // 34: nimi.runtime.v1.DesktopAIExecution.state:type_name -> nimi.runtime.v1.DesktopAIExecutionState
-	38, // 35: nimi.runtime.v1.DesktopAIExecution.started_at:type_name -> google.protobuf.Timestamp
-	38, // 36: nimi.runtime.v1.DesktopAIExecution.observed_at:type_name -> google.protobuf.Timestamp
-	38, // 37: nimi.runtime.v1.DesktopAIActivitySnapshot.observed_at:type_name -> google.protobuf.Timestamp
-	25, // 38: nimi.runtime.v1.DesktopAIActivitySnapshot.executions:type_name -> nimi.runtime.v1.DesktopAIExecution
-	24, // 39: nimi.runtime.v1.DesktopAIActivitySnapshot.source_coverage:type_name -> nimi.runtime.v1.DesktopAISourceCoverage
-	38, // 40: nimi.runtime.v1.GetDesktopAIUsageSummaryRequest.from_time:type_name -> google.protobuf.Timestamp
-	38, // 41: nimi.runtime.v1.GetDesktopAIUsageSummaryRequest.to_time:type_name -> google.protobuf.Timestamp
-	32, // 42: nimi.runtime.v1.GetDesktopAIUsageSummaryResponse.summary:type_name -> nimi.runtime.v1.DesktopAIUsageSummary
-	23, // 43: nimi.runtime.v1.DesktopAIUsageGroup.models:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
-	2,  // 44: nimi.runtime.v1.DesktopAIUsageGroup.route:type_name -> nimi.runtime.v1.DesktopAIExecutionRoute
-	29, // 45: nimi.runtime.v1.DesktopAIUsageGroup.totals:type_name -> nimi.runtime.v1.DesktopAIUsageTotals
-	30, // 46: nimi.runtime.v1.DesktopAIUsageGroup.estimates:type_name -> nimi.runtime.v1.DesktopAICostEstimate
-	38, // 47: nimi.runtime.v1.DesktopAIUsageSummary.read_at:type_name -> google.protobuf.Timestamp
-	38, // 48: nimi.runtime.v1.DesktopAIUsageSummary.from_time:type_name -> google.protobuf.Timestamp
-	38, // 49: nimi.runtime.v1.DesktopAIUsageSummary.to_time:type_name -> google.protobuf.Timestamp
-	38, // 50: nimi.runtime.v1.DesktopAIUsageSummary.effective_to:type_name -> google.protobuf.Timestamp
-	29, // 51: nimi.runtime.v1.DesktopAIUsageSummary.totals:type_name -> nimi.runtime.v1.DesktopAIUsageTotals
-	31, // 52: nimi.runtime.v1.DesktopAIUsageSummary.groups:type_name -> nimi.runtime.v1.DesktopAIUsageGroup
-	30, // 53: nimi.runtime.v1.DesktopAIUsageSummary.estimates:type_name -> nimi.runtime.v1.DesktopAICostEstimate
-	24, // 54: nimi.runtime.v1.DesktopAIUsageSummary.source_coverage:type_name -> nimi.runtime.v1.DesktopAISourceCoverage
-	38, // 55: nimi.runtime.v1.DesktopAIUsageSummary.coverage_from:type_name -> google.protobuf.Timestamp
-	38, // 56: nimi.runtime.v1.DesktopAIUsageSummary.coverage_to:type_name -> google.protobuf.Timestamp
-	23, // 57: nimi.runtime.v1.DesktopAICloudAttempt.models:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
-	38, // 58: nimi.runtime.v1.DesktopAICloudAttempt.started_at:type_name -> google.protobuf.Timestamp
-	38, // 59: nimi.runtime.v1.DesktopAICloudAttempt.observed_at:type_name -> google.protobuf.Timestamp
-	38, // 60: nimi.runtime.v1.DesktopAICloudAttempt.finished_at:type_name -> google.protobuf.Timestamp
-	4,  // 61: nimi.runtime.v1.DesktopAICloudAttempt.outcome:type_name -> nimi.runtime.v1.DesktopAICloudAttemptOutcome
-	37, // 62: nimi.runtime.v1.DesktopAICloudAttempt.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	41, // 63: nimi.runtime.v1.DesktopAICloudAttempt.usage:type_name -> nimi.runtime.v1.UsageStats
-	34, // 64: nimi.runtime.v1.DesktopAICloudAttempt.model_usage:type_name -> nimi.runtime.v1.DesktopAIModelUsage
-	23, // 65: nimi.runtime.v1.DesktopAIModelUsage.model:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
-	41, // 66: nimi.runtime.v1.DesktopAIModelUsage.usage:type_name -> nimi.runtime.v1.UsageStats
-	38, // 67: nimi.runtime.v1.ListDesktopAICloudHistoryRequest.from_time:type_name -> google.protobuf.Timestamp
-	38, // 68: nimi.runtime.v1.ListDesktopAICloudHistoryRequest.to_time:type_name -> google.protobuf.Timestamp
-	33, // 69: nimi.runtime.v1.ListDesktopAICloudHistoryResponse.attempts:type_name -> nimi.runtime.v1.DesktopAICloudAttempt
-	38, // 70: nimi.runtime.v1.ListDesktopAICloudHistoryResponse.read_at:type_name -> google.protobuf.Timestamp
-	35, // 71: nimi.runtime.v1.RuntimeAuditService.ListDesktopAICloudHistory:input_type -> nimi.runtime.v1.ListDesktopAICloudHistoryRequest
-	5,  // 72: nimi.runtime.v1.RuntimeAuditService.ListAuditEvents:input_type -> nimi.runtime.v1.ListAuditEventsRequest
-	8,  // 73: nimi.runtime.v1.RuntimeAuditService.ListDesktopAuditEvents:input_type -> nimi.runtime.v1.ListDesktopAuditEventsRequest
-	11, // 74: nimi.runtime.v1.RuntimeAuditService.ExportAuditEvents:input_type -> nimi.runtime.v1.ExportAuditEventsRequest
-	12, // 75: nimi.runtime.v1.RuntimeAuditService.ListUsageStats:input_type -> nimi.runtime.v1.ListUsageStatsRequest
-	15, // 76: nimi.runtime.v1.RuntimeAuditService.GetRuntimeHealth:input_type -> nimi.runtime.v1.GetRuntimeHealthRequest
-	17, // 77: nimi.runtime.v1.RuntimeAuditService.SubscribeRuntimeHealthEvents:input_type -> nimi.runtime.v1.SubscribeRuntimeHealthEventsRequest
-	20, // 78: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIActivitySnapshot:input_type -> nimi.runtime.v1.GetDesktopAIActivitySnapshotRequest
-	22, // 79: nimi.runtime.v1.RuntimeAuditService.SubscribeDesktopAIActivity:input_type -> nimi.runtime.v1.SubscribeDesktopAIActivityRequest
-	27, // 80: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIUsageSummary:input_type -> nimi.runtime.v1.GetDesktopAIUsageSummaryRequest
-	36, // 81: nimi.runtime.v1.RuntimeAuditService.ListDesktopAICloudHistory:output_type -> nimi.runtime.v1.ListDesktopAICloudHistoryResponse
-	7,  // 82: nimi.runtime.v1.RuntimeAuditService.ListAuditEvents:output_type -> nimi.runtime.v1.ListAuditEventsResponse
-	10, // 83: nimi.runtime.v1.RuntimeAuditService.ListDesktopAuditEvents:output_type -> nimi.runtime.v1.ListDesktopAuditEventsResponse
-	19, // 84: nimi.runtime.v1.RuntimeAuditService.ExportAuditEvents:output_type -> nimi.runtime.v1.AuditExportChunk
-	14, // 85: nimi.runtime.v1.RuntimeAuditService.ListUsageStats:output_type -> nimi.runtime.v1.ListUsageStatsResponse
-	16, // 86: nimi.runtime.v1.RuntimeAuditService.GetRuntimeHealth:output_type -> nimi.runtime.v1.GetRuntimeHealthResponse
-	18, // 87: nimi.runtime.v1.RuntimeAuditService.SubscribeRuntimeHealthEvents:output_type -> nimi.runtime.v1.RuntimeHealthEvent
-	21, // 88: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIActivitySnapshot:output_type -> nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse
-	26, // 89: nimi.runtime.v1.RuntimeAuditService.SubscribeDesktopAIActivity:output_type -> nimi.runtime.v1.DesktopAIActivitySnapshot
-	28, // 90: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIUsageSummary:output_type -> nimi.runtime.v1.GetDesktopAIUsageSummaryResponse
-	81, // [81:91] is the sub-list for method output_type
-	71, // [71:81] is the sub-list for method input_type
-	71, // [71:71] is the sub-list for extension type_name
-	71, // [71:71] is the sub-list for extension extendee
-	0,  // [0:71] is the sub-list for field type_name
+	33, // 0: nimi.runtime.v1.ListAuditEventsRequest.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	34, // 1: nimi.runtime.v1.ListAuditEventsRequest.from_time:type_name -> google.protobuf.Timestamp
+	34, // 2: nimi.runtime.v1.ListAuditEventsRequest.to_time:type_name -> google.protobuf.Timestamp
+	35, // 3: nimi.runtime.v1.ListAuditEventsRequest.caller_kind:type_name -> nimi.runtime.v1.CallerKind
+	33, // 4: nimi.runtime.v1.AuditEventRecord.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	34, // 5: nimi.runtime.v1.AuditEventRecord.timestamp:type_name -> google.protobuf.Timestamp
+	36, // 6: nimi.runtime.v1.AuditEventRecord.payload:type_name -> google.protobuf.Struct
+	35, // 7: nimi.runtime.v1.AuditEventRecord.caller_kind:type_name -> nimi.runtime.v1.CallerKind
+	5,  // 8: nimi.runtime.v1.ListAuditEventsResponse.events:type_name -> nimi.runtime.v1.AuditEventRecord
+	33, // 9: nimi.runtime.v1.ListDesktopAuditEventsRequest.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	35, // 10: nimi.runtime.v1.ListDesktopAuditEventsRequest.caller_kind:type_name -> nimi.runtime.v1.CallerKind
+	34, // 11: nimi.runtime.v1.ListDesktopAuditEventsRequest.from_time:type_name -> google.protobuf.Timestamp
+	34, // 12: nimi.runtime.v1.ListDesktopAuditEventsRequest.to_time:type_name -> google.protobuf.Timestamp
+	33, // 13: nimi.runtime.v1.DesktopAuditEventProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	34, // 14: nimi.runtime.v1.DesktopAuditEventProjection.timestamp:type_name -> google.protobuf.Timestamp
+	35, // 15: nimi.runtime.v1.DesktopAuditEventProjection.caller_kind:type_name -> nimi.runtime.v1.CallerKind
+	8,  // 16: nimi.runtime.v1.ListDesktopAuditEventsResponse.events:type_name -> nimi.runtime.v1.DesktopAuditEventProjection
+	34, // 17: nimi.runtime.v1.ExportAuditEventsRequest.from_time:type_name -> google.protobuf.Timestamp
+	34, // 18: nimi.runtime.v1.ExportAuditEventsRequest.to_time:type_name -> google.protobuf.Timestamp
+	0,  // 19: nimi.runtime.v1.GetRuntimeHealthResponse.status:type_name -> nimi.runtime.v1.RuntimeHealthStatus
+	34, // 20: nimi.runtime.v1.GetRuntimeHealthResponse.sampled_at:type_name -> google.protobuf.Timestamp
+	0,  // 21: nimi.runtime.v1.RuntimeHealthEvent.status:type_name -> nimi.runtime.v1.RuntimeHealthStatus
+	34, // 22: nimi.runtime.v1.RuntimeHealthEvent.sampled_at:type_name -> google.protobuf.Timestamp
+	22, // 23: nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse.snapshot:type_name -> nimi.runtime.v1.DesktopAIActivitySnapshot
+	19, // 24: nimi.runtime.v1.DesktopAIExecution.models:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
+	1,  // 25: nimi.runtime.v1.DesktopAIExecution.route:type_name -> nimi.runtime.v1.DesktopAIExecutionRoute
+	2,  // 26: nimi.runtime.v1.DesktopAIExecution.state:type_name -> nimi.runtime.v1.DesktopAIExecutionState
+	34, // 27: nimi.runtime.v1.DesktopAIExecution.started_at:type_name -> google.protobuf.Timestamp
+	34, // 28: nimi.runtime.v1.DesktopAIExecution.observed_at:type_name -> google.protobuf.Timestamp
+	34, // 29: nimi.runtime.v1.DesktopAIActivitySnapshot.observed_at:type_name -> google.protobuf.Timestamp
+	21, // 30: nimi.runtime.v1.DesktopAIActivitySnapshot.executions:type_name -> nimi.runtime.v1.DesktopAIExecution
+	20, // 31: nimi.runtime.v1.DesktopAIActivitySnapshot.source_coverage:type_name -> nimi.runtime.v1.DesktopAISourceCoverage
+	34, // 32: nimi.runtime.v1.GetDesktopAIUsageSummaryRequest.from_time:type_name -> google.protobuf.Timestamp
+	34, // 33: nimi.runtime.v1.GetDesktopAIUsageSummaryRequest.to_time:type_name -> google.protobuf.Timestamp
+	28, // 34: nimi.runtime.v1.GetDesktopAIUsageSummaryResponse.summary:type_name -> nimi.runtime.v1.DesktopAIUsageSummary
+	19, // 35: nimi.runtime.v1.DesktopAIUsageGroup.models:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
+	1,  // 36: nimi.runtime.v1.DesktopAIUsageGroup.route:type_name -> nimi.runtime.v1.DesktopAIExecutionRoute
+	25, // 37: nimi.runtime.v1.DesktopAIUsageGroup.totals:type_name -> nimi.runtime.v1.DesktopAIUsageTotals
+	26, // 38: nimi.runtime.v1.DesktopAIUsageGroup.estimates:type_name -> nimi.runtime.v1.DesktopAICostEstimate
+	34, // 39: nimi.runtime.v1.DesktopAIUsageSummary.read_at:type_name -> google.protobuf.Timestamp
+	34, // 40: nimi.runtime.v1.DesktopAIUsageSummary.from_time:type_name -> google.protobuf.Timestamp
+	34, // 41: nimi.runtime.v1.DesktopAIUsageSummary.to_time:type_name -> google.protobuf.Timestamp
+	34, // 42: nimi.runtime.v1.DesktopAIUsageSummary.effective_to:type_name -> google.protobuf.Timestamp
+	25, // 43: nimi.runtime.v1.DesktopAIUsageSummary.totals:type_name -> nimi.runtime.v1.DesktopAIUsageTotals
+	27, // 44: nimi.runtime.v1.DesktopAIUsageSummary.groups:type_name -> nimi.runtime.v1.DesktopAIUsageGroup
+	26, // 45: nimi.runtime.v1.DesktopAIUsageSummary.estimates:type_name -> nimi.runtime.v1.DesktopAICostEstimate
+	20, // 46: nimi.runtime.v1.DesktopAIUsageSummary.source_coverage:type_name -> nimi.runtime.v1.DesktopAISourceCoverage
+	34, // 47: nimi.runtime.v1.DesktopAIUsageSummary.coverage_from:type_name -> google.protobuf.Timestamp
+	34, // 48: nimi.runtime.v1.DesktopAIUsageSummary.coverage_to:type_name -> google.protobuf.Timestamp
+	19, // 49: nimi.runtime.v1.DesktopAICloudAttempt.models:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
+	34, // 50: nimi.runtime.v1.DesktopAICloudAttempt.started_at:type_name -> google.protobuf.Timestamp
+	34, // 51: nimi.runtime.v1.DesktopAICloudAttempt.observed_at:type_name -> google.protobuf.Timestamp
+	34, // 52: nimi.runtime.v1.DesktopAICloudAttempt.finished_at:type_name -> google.protobuf.Timestamp
+	3,  // 53: nimi.runtime.v1.DesktopAICloudAttempt.outcome:type_name -> nimi.runtime.v1.DesktopAICloudAttemptOutcome
+	33, // 54: nimi.runtime.v1.DesktopAICloudAttempt.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	37, // 55: nimi.runtime.v1.DesktopAICloudAttempt.usage:type_name -> nimi.runtime.v1.UsageStats
+	30, // 56: nimi.runtime.v1.DesktopAICloudAttempt.model_usage:type_name -> nimi.runtime.v1.DesktopAIModelUsage
+	19, // 57: nimi.runtime.v1.DesktopAIModelUsage.model:type_name -> nimi.runtime.v1.DesktopAIExecutionModel
+	37, // 58: nimi.runtime.v1.DesktopAIModelUsage.usage:type_name -> nimi.runtime.v1.UsageStats
+	34, // 59: nimi.runtime.v1.ListDesktopAICloudHistoryRequest.from_time:type_name -> google.protobuf.Timestamp
+	34, // 60: nimi.runtime.v1.ListDesktopAICloudHistoryRequest.to_time:type_name -> google.protobuf.Timestamp
+	29, // 61: nimi.runtime.v1.ListDesktopAICloudHistoryResponse.attempts:type_name -> nimi.runtime.v1.DesktopAICloudAttempt
+	34, // 62: nimi.runtime.v1.ListDesktopAICloudHistoryResponse.read_at:type_name -> google.protobuf.Timestamp
+	31, // 63: nimi.runtime.v1.RuntimeAuditService.ListDesktopAICloudHistory:input_type -> nimi.runtime.v1.ListDesktopAICloudHistoryRequest
+	4,  // 64: nimi.runtime.v1.RuntimeAuditService.ListAuditEvents:input_type -> nimi.runtime.v1.ListAuditEventsRequest
+	7,  // 65: nimi.runtime.v1.RuntimeAuditService.ListDesktopAuditEvents:input_type -> nimi.runtime.v1.ListDesktopAuditEventsRequest
+	10, // 66: nimi.runtime.v1.RuntimeAuditService.ExportAuditEvents:input_type -> nimi.runtime.v1.ExportAuditEventsRequest
+	11, // 67: nimi.runtime.v1.RuntimeAuditService.GetRuntimeHealth:input_type -> nimi.runtime.v1.GetRuntimeHealthRequest
+	13, // 68: nimi.runtime.v1.RuntimeAuditService.SubscribeRuntimeHealthEvents:input_type -> nimi.runtime.v1.SubscribeRuntimeHealthEventsRequest
+	16, // 69: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIActivitySnapshot:input_type -> nimi.runtime.v1.GetDesktopAIActivitySnapshotRequest
+	18, // 70: nimi.runtime.v1.RuntimeAuditService.SubscribeDesktopAIActivity:input_type -> nimi.runtime.v1.SubscribeDesktopAIActivityRequest
+	23, // 71: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIUsageSummary:input_type -> nimi.runtime.v1.GetDesktopAIUsageSummaryRequest
+	32, // 72: nimi.runtime.v1.RuntimeAuditService.ListDesktopAICloudHistory:output_type -> nimi.runtime.v1.ListDesktopAICloudHistoryResponse
+	6,  // 73: nimi.runtime.v1.RuntimeAuditService.ListAuditEvents:output_type -> nimi.runtime.v1.ListAuditEventsResponse
+	9,  // 74: nimi.runtime.v1.RuntimeAuditService.ListDesktopAuditEvents:output_type -> nimi.runtime.v1.ListDesktopAuditEventsResponse
+	15, // 75: nimi.runtime.v1.RuntimeAuditService.ExportAuditEvents:output_type -> nimi.runtime.v1.AuditExportChunk
+	12, // 76: nimi.runtime.v1.RuntimeAuditService.GetRuntimeHealth:output_type -> nimi.runtime.v1.GetRuntimeHealthResponse
+	14, // 77: nimi.runtime.v1.RuntimeAuditService.SubscribeRuntimeHealthEvents:output_type -> nimi.runtime.v1.RuntimeHealthEvent
+	17, // 78: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIActivitySnapshot:output_type -> nimi.runtime.v1.GetDesktopAIActivitySnapshotResponse
+	22, // 79: nimi.runtime.v1.RuntimeAuditService.SubscribeDesktopAIActivity:output_type -> nimi.runtime.v1.DesktopAIActivitySnapshot
+	24, // 80: nimi.runtime.v1.RuntimeAuditService.GetDesktopAIUsageSummary:output_type -> nimi.runtime.v1.GetDesktopAIUsageSummaryResponse
+	72, // [72:81] is the sub-list for method output_type
+	63, // [63:72] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_audit_proto_init() }
@@ -3713,8 +3267,8 @@ func file_runtime_v1_audit_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_audit_proto_rawDesc), len(file_runtime_v1_audit_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   32,
+			NumEnums:      4,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

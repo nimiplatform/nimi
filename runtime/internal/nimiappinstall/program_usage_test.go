@@ -99,7 +99,7 @@ func TestStartupRecoveryPublishesEmptyUsageLeaseEagerly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	core.audit = auditlog.New(64, 16)
+	core.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = core.Close() })
 
 	reg, _ := installLocalManagedWebForUsageTest(t, core, coreKernel, "0.2.1")
@@ -134,7 +134,7 @@ func TestUsedProgramDigestsReportsPermissionErrorInsteadOfMissingLease(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	core.audit = auditlog.New(64, 16)
+	core.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = core.Close() })
 
 	reg, _ := installLocalManagedWebForUsageTest(t, core, coreKernel, "0.2.2")
@@ -192,7 +192,7 @@ func TestReconcileUnusedProgramsSweepsOrphansOnlyWhenAllSlotsKnown(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	devOwner.audit = auditlog.New(64, 16)
+	devOwner.audit = auditlog.New(64)
 	orphanReg, _ := installLocalManagedWebForUsageTest(t, devOwner, devKernel, "0.2.3")
 	if err := devOwner.Close(); err != nil {
 		t.Fatal(err)
@@ -222,7 +222,7 @@ func TestReconcileUnusedProgramsSweepsOrphansOnlyWhenAllSlotsKnown(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	core.audit = auditlog.New(64, 16)
+	core.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = core.Close() })
 
 	// r045 safety floor: a historical foreign slot existing on disk without a
@@ -267,7 +267,7 @@ func TestReconcileUnusedProgramsSkipsOrphanSweepWhileJobActive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	devOwner.audit = auditlog.New(64, 16)
+	devOwner.audit = auditlog.New(64)
 	orphanReg, _ := installLocalManagedWebForUsageTest(t, devOwner, devKernel, "0.2.4")
 	if err := devOwner.Close(); err != nil {
 		t.Fatal(err)
@@ -287,7 +287,7 @@ func TestReconcileUnusedProgramsSkipsOrphanSweepWhileJobActive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	core.audit = auditlog.New(64, 16)
+	core.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = core.Close() })
 
 	// Create a non-terminal queued install job.
@@ -328,7 +328,7 @@ func TestSharedPackagesOSLockSerializesCrossSlotReconcile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	core.audit = auditlog.New(64, 16)
+	core.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = core.Close() })
 
 	devKernel := openProgramUsageTestKernel(t, root, "dev/local", "source-home")
@@ -336,7 +336,7 @@ func TestSharedPackagesOSLockSerializesCrossSlotReconcile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dev.audit = auditlog.New(64, 16)
+	dev.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = dev.Close() })
 
 	// Publish initial leases for both slots via startup recovery.

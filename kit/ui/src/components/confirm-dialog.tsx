@@ -13,11 +13,6 @@ type ConfirmDialogProps = {
   /** Async submission in progress: confirmation shows a spinner and the
    * dialog's confirm, cancel, backdrop, and Escape dismissal are locked. */
   loading?: boolean;
-  /**
-   * @deprecated Use `loading` instead. Maps to the Button `loading` state
-   * (spinner + `aria-busy` + disabled).
-   */
-  pending?: boolean;
   pendingLabel?: string;
   onConfirm: () => void;
   onClose: () => void;
@@ -30,18 +25,16 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = 'Cancel',
   confirmTone = 'danger',
-  loading,
-  pending,
+  loading = false,
   pendingLabel,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
-  const submitting = loading ?? pending ?? false;
   return (
     <OverlayShell
       open={open}
       kind="dialog"
-      onClose={submitting ? undefined : onClose}
+      onClose={loading ? undefined : onClose}
       title={title}
       footer={
         // Each button is wrapped in a `flex-1` cell so the two actions split
@@ -50,13 +43,13 @@ export function ConfirmDialog({
         // shrink and the second one would overflow outside the dialog.
         <div className="flex gap-3">
           <div className="flex-1">
-            <Button tone="secondary" fullWidth onClick={onClose} disabled={submitting}>
+            <Button tone="secondary" fullWidth onClick={onClose} disabled={loading}>
               {cancelLabel}
             </Button>
           </div>
           <div className="flex-1">
-            <Button tone={confirmTone} fullWidth onClick={onConfirm} loading={submitting}>
-              {submitting && pendingLabel ? pendingLabel : confirmLabel}
+            <Button tone={confirmTone} fullWidth onClick={onConfirm} loading={loading}>
+              {loading && pendingLabel ? pendingLabel : confirmLabel}
             </Button>
           </div>
         </div>

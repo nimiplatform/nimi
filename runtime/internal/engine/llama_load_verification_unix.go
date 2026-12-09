@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/nimiplatform/nimi/runtime/internal/modelassetintegrity"
 )
 
 func engineFileIdentityOf(path string) (engineFileIdentity, error) {
@@ -29,5 +31,6 @@ func engineFileIdentityOf(path string) (engineFileIdentity, error) {
 		index:           uint64(stat.Ino),
 		size:            info.Size(),
 		modTimeUnixNano: info.ModTime().UnixNano(),
+		fileStamp:       modelassetintegrity.FileStamp(path, info),
 	}, nil
 }

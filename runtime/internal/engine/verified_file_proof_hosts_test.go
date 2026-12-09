@@ -50,6 +50,7 @@ func writeVerifiedModelFixture(t *testing.T, dir, name string, payload []byte, a
 		Index:           identity.index,
 		Size:            identity.size,
 		ModTimeUnixNano: identity.modTimeUnixNano,
+		FileStamp:       identity.fileStamp,
 		SHA256:          digest,
 		ModelAssetID:    assetID,
 	}
@@ -79,6 +80,11 @@ func TestSharedVerifiedFileProofColdStartZeroHashAndTamperDetection(t *testing.T
 
 	// (a) Cold-start Manager seeded from persisted strong proof hashes 0 times across
 	// Llama ExecutionHost and every other host sharing Manager.fileProofCache().
+	// Only a durable generation can carry a cold proof across processes.
+	var coldHashes int32
+	if proof.FileStamp == "" {
+		coldHashes = 1
+	}
 	mgr.SeedVerifiedFileProofs(proof)
 
 	llamaSubstrate := newManagerLlamaInvocationSubstrate(mgr)
@@ -86,8 +92,8 @@ func TestSharedVerifiedFileProofColdStartZeroHashAndTamperDetection(t *testing.T
 	if err := llamaHost.validateInvocationModelContent(context.Background(), []capabilitydriver.InvocationExactBinding{binding}); err != nil {
 		t.Fatalf("cold-start seeded Llama validateInvocationModelContent: %v", err)
 	}
-	if got := hashes.Load(); got != 0 {
-		t.Fatalf("cold-start seeded Llama hashed %d times, want 0", got)
+	if got, want := hashes.Load(), coldHashes+0; got != want {
+		t.Fatalf("cold-start seeded Llama hashed %d times, want %d", got, want)
 	}
 
 	// Same shared proof works across Vision, ONNX-image, SpeakerEmbedding, Speech/Diarization,
@@ -103,8 +109,8 @@ func TestSharedVerifiedFileProofColdStartZeroHashAndTamperDetection(t *testing.T
 	if _, err := sealInvocationModelContentWithProofs(context.Background(), mlxHost.proofs, []capabilitydriver.InvocationExactBinding{binding}); err != nil {
 		t.Fatalf("MLXSpeechExecutionHost seeded proof check: %v", err)
 	}
-	if got := hashes.Load(); got != 0 {
-		t.Fatalf("shared seeded proofs across hosts hashed %d times, want 0", got)
+	if got, want := hashes.Load(), coldHashes+0; got != want {
+		t.Fatalf("shared seeded proofs across hosts hashed %d times, want %d", got, want)
 	}
 
 	// (c) Same-size file replacement with exact original mtime (different inode!) MUST
@@ -129,8 +135,8 @@ func TestSharedVerifiedFileProofColdStartZeroHashAndTamperDetection(t *testing.T
 
 	err = validateInvocationModelContentWithProofs(context.Background(), mgr.fileProofCache(), []capabilitydriver.InvocationExactBinding{binding})
 	assertContentMismatchWithRepairGuidance(t, err)
-	if got := hashes.Load(); got != 1 {
-		t.Fatalf("same-size old-mtime inode replacement hashed %d times, want 1", got)
+	if got, want := hashes.Load(), coldHashes+1; got != want {
+		t.Fatalf("same-size old-mtime inode replacement hashed %d times, want %d", got, want)
 	}
 
 	// (d) Restore original bytes, re-verify once, then RetireModelAsset / InvalidateVerifiedFileProofs
@@ -141,15 +147,15 @@ func TestSharedVerifiedFileProofColdStartZeroHashAndTamperDetection(t *testing.T
 	if err := validateInvocationModelContentWithProofs(context.Background(), mgr.fileProofCache(), []capabilitydriver.InvocationExactBinding{binding}); err != nil {
 		t.Fatalf("re-verify restored file: %v", err)
 	}
-	if got := hashes.Load(); got != 2 {
-		t.Fatalf("after re-verify hashed %d times, want 2", got)
+	if got, want := hashes.Load(), coldHashes+2; got != want {
+		t.Fatalf("after re-verify hashed %d times, want %d", got, want)
 	}
 	// Warm check hashes 0 more times.
 	if err := validateInvocationModelContentWithProofs(context.Background(), mgr.fileProofCache(), []capabilitydriver.InvocationExactBinding{binding}); err != nil {
 		t.Fatalf("warm check: %v", err)
 	}
-	if got := hashes.Load(); got != 2 {
-		t.Fatalf("warm check hashed %d times, want 2", got)
+	if got, want := hashes.Load(), coldHashes+2; got != want {
+		t.Fatalf("warm check hashed %d times, want %d", got, want)
 	}
 	// RetireModelAsset on VisionExecutionHost invalidates the shared asset proof immediately.
 	visionHost := NewVisionExecutionHost(mgr)
@@ -159,8 +165,8 @@ func TestSharedVerifiedFileProofColdStartZeroHashAndTamperDetection(t *testing.T
 	if err := validateInvocationModelContentWithProofs(context.Background(), mgr.fileProofCache(), []capabilitydriver.InvocationExactBinding{binding}); err != nil {
 		t.Fatalf("post-retirement verify: %v", err)
 	}
-	if got := hashes.Load(); got != 3 {
-		t.Fatalf("post-retirement verify hashed %d times, want 3", got)
+	if got, want := hashes.Load(), coldHashes+3; got != want {
+		t.Fatalf("post-retirement verify hashed %d times, want %d", got, want)
 	}
 }
 

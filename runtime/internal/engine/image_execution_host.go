@@ -21,14 +21,9 @@ const engineImageExecutionHost EngineKind = "image-execution-host"
 // ImageExecutionHostConfig contains Host-owned substrate facts. None of these
 // values participate in capability selection or Driver interpretation.
 type ImageExecutionHostConfig struct {
-	PackageSource    string
-	BackendDirectory string
-	ExecutablePath   string
-	LibraryPath      string
-	WorkRoot         string
-	Environment      map[string]string
-	StartupTimeout   time.Duration
-	ShutdownTimeout  time.Duration
+	PackageSource   string
+	StartupTimeout  time.Duration
+	ShutdownTimeout time.Duration
 }
 
 type imageInvocationSubstrate interface {

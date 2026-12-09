@@ -138,7 +138,7 @@ func newLocalDevWebTestHarness(t *testing.T) (context.Context, *Service, *remote
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = persistence.Close() })
-	audit, err := auditlog.Open(persistence, nil, 100, 10)
+	audit, err := auditlog.Open(persistence, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

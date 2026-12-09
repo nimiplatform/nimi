@@ -1050,6 +1050,14 @@ export enum ReasonCode {
      */
     ARTIFACT_UPLOAD_CONTENT_MISMATCH = 617,
     /**
+     * @generated from protobuf enum value: ARTIFACT_READ_FAILED = 618;
+     */
+    ARTIFACT_READ_FAILED = 618,
+    /**
+     * @generated from protobuf enum value: ARTIFACT_CONTENT_INVALID = 619;
+     */
+    ARTIFACT_CONTENT_INVALID = 619,
+    /**
      * PROTECTED_LOCAL family (620+). These values are shared by protected
      * transport, verified Desktop origin, and their sanitized fail-closed
      * projections (K-PLOCAL-001..007).
@@ -1749,13 +1757,29 @@ export enum ReasonCode {
      */
     AGENT_BODY_LEASE_CONFLICT = 782,
     /**
-     * @generated from protobuf enum value: AGENT_ALARM_BUDGET_EXCEEDED = 783;
-     */
-    AGENT_ALARM_BUDGET_EXCEEDED = 783,
-    /**
      * @generated from protobuf enum value: AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784;
      */
-    AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784
+    AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_EXECUTOR_NOT_FOUND = 785;
+     */
+    EXTERNAL_EXECUTOR_NOT_FOUND = 785,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_EXECUTOR_DISABLED = 786;
+     */
+    EXTERNAL_EXECUTOR_DISABLED = 786,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_EXECUTOR_INVALID = 787;
+     */
+    EXTERNAL_EXECUTOR_INVALID = 787,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_EXECUTOR_CREDENTIAL_MISSING = 788;
+     */
+    EXTERNAL_EXECUTOR_CREDENTIAL_MISSING = 788,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_EXECUTOR_LIMIT_EXCEEDED = 789;
+     */
+    EXTERNAL_EXECUTOR_LIMIT_EXCEEDED = 789
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.CallerKind

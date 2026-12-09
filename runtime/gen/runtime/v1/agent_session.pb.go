@@ -177,116 +177,6 @@ func (BodyOutboxCommandKind) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{2}
 }
 
-type AlarmKind int32
-
-const (
-	AlarmKind_ALARM_KIND_UNSPECIFIED    AlarmKind = 0
-	AlarmKind_ALARM_KIND_AT             AlarmKind = 1
-	AlarmKind_ALARM_KIND_DELAY          AlarmKind = 2
-	AlarmKind_ALARM_KIND_CRON           AlarmKind = 3
-	AlarmKind_ALARM_KIND_APP_DELEGATION AlarmKind = 4
-)
-
-// Enum value maps for AlarmKind.
-var (
-	AlarmKind_name = map[int32]string{
-		0: "ALARM_KIND_UNSPECIFIED",
-		1: "ALARM_KIND_AT",
-		2: "ALARM_KIND_DELAY",
-		3: "ALARM_KIND_CRON",
-		4: "ALARM_KIND_APP_DELEGATION",
-	}
-	AlarmKind_value = map[string]int32{
-		"ALARM_KIND_UNSPECIFIED":    0,
-		"ALARM_KIND_AT":             1,
-		"ALARM_KIND_DELAY":          2,
-		"ALARM_KIND_CRON":           3,
-		"ALARM_KIND_APP_DELEGATION": 4,
-	}
-)
-
-func (x AlarmKind) Enum() *AlarmKind {
-	p := new(AlarmKind)
-	*p = x
-	return p
-}
-
-func (x AlarmKind) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AlarmKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_session_proto_enumTypes[3].Descriptor()
-}
-
-func (AlarmKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_session_proto_enumTypes[3]
-}
-
-func (x AlarmKind) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AlarmKind.Descriptor instead.
-func (AlarmKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{3}
-}
-
-type AlarmDeliveryReceiptState int32
-
-const (
-	AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_UNSPECIFIED       AlarmDeliveryReceiptState = 0
-	AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PENDING           AlarmDeliveryReceiptState = 1
-	AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_REJECTED          AlarmDeliveryReceiptState = 2
-	AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED AlarmDeliveryReceiptState = 3
-	AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_EFFECT_UNKNOWN    AlarmDeliveryReceiptState = 4
-)
-
-// Enum value maps for AlarmDeliveryReceiptState.
-var (
-	AlarmDeliveryReceiptState_name = map[int32]string{
-		0: "ALARM_DELIVERY_RECEIPT_STATE_UNSPECIFIED",
-		1: "ALARM_DELIVERY_RECEIPT_STATE_PENDING",
-		2: "ALARM_DELIVERY_RECEIPT_STATE_REJECTED",
-		3: "ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED",
-		4: "ALARM_DELIVERY_RECEIPT_STATE_EFFECT_UNKNOWN",
-	}
-	AlarmDeliveryReceiptState_value = map[string]int32{
-		"ALARM_DELIVERY_RECEIPT_STATE_UNSPECIFIED":       0,
-		"ALARM_DELIVERY_RECEIPT_STATE_PENDING":           1,
-		"ALARM_DELIVERY_RECEIPT_STATE_REJECTED":          2,
-		"ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED": 3,
-		"ALARM_DELIVERY_RECEIPT_STATE_EFFECT_UNKNOWN":    4,
-	}
-)
-
-func (x AlarmDeliveryReceiptState) Enum() *AlarmDeliveryReceiptState {
-	p := new(AlarmDeliveryReceiptState)
-	*p = x
-	return p
-}
-
-func (x AlarmDeliveryReceiptState) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AlarmDeliveryReceiptState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_session_proto_enumTypes[4].Descriptor()
-}
-
-func (AlarmDeliveryReceiptState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_session_proto_enumTypes[4]
-}
-
-func (x AlarmDeliveryReceiptState) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AlarmDeliveryReceiptState.Descriptor instead.
-func (AlarmDeliveryReceiptState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{4}
-}
-
 type WorkSessionRecord struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	WorkSessionRef       string                 `protobuf:"bytes,1,opt,name=work_session_ref,json=workSessionRef,proto3" json:"work_session_ref,omitempty"`
@@ -3977,802 +3867,6 @@ func (x *ReportBodySessionProjectionResponse) GetStaleIgnored() bool {
 	return false
 }
 
-type SessionAlarmRecord struct {
-	state                protoimpl.MessageState    `protogen:"open.v1"`
-	AlarmId              string                    `protobuf:"bytes,1,opt,name=alarm_id,json=alarmId,proto3" json:"alarm_id,omitempty"`
-	AgentBinding         string                    `protobuf:"bytes,2,opt,name=agent_binding,json=agentBinding,proto3" json:"agent_binding,omitempty"`
-	TargetWorkSessionRef string                    `protobuf:"bytes,3,opt,name=target_work_session_ref,json=targetWorkSessionRef,proto3" json:"target_work_session_ref,omitempty"`
-	AlarmKind            AlarmKind                 `protobuf:"varint,4,opt,name=alarm_kind,json=alarmKind,proto3,enum=nimi.runtime.v1.AlarmKind" json:"alarm_kind,omitempty"`
-	CronExpr             string                    `protobuf:"bytes,5,opt,name=cron_expr,json=cronExpr,proto3" json:"cron_expr,omitempty"`
-	TimeZone             string                    `protobuf:"bytes,6,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	SourcePublisher      string                    `protobuf:"bytes,7,opt,name=source_publisher,json=sourcePublisher,proto3" json:"source_publisher,omitempty"`
-	SourceObjectId       string                    `protobuf:"bytes,8,opt,name=source_object_id,json=sourceObjectId,proto3" json:"source_object_id,omitempty"`
-	SourceObjectVersion  string                    `protobuf:"bytes,9,opt,name=source_object_version,json=sourceObjectVersion,proto3" json:"source_object_version,omitempty"`
-	TemplateTitle        string                    `protobuf:"bytes,10,opt,name=template_title,json=templateTitle,proto3" json:"template_title,omitempty"`
-	TemplateBody         string                    `protobuf:"bytes,11,opt,name=template_body,json=templateBody,proto3" json:"template_body,omitempty"`
-	TemplatePayloadJson  string                    `protobuf:"bytes,12,opt,name=template_payload_json,json=templatePayloadJson,proto3" json:"template_payload_json,omitempty"`
-	RequiresLlm          bool                      `protobuf:"varint,13,opt,name=requires_llm,json=requiresLlm,proto3" json:"requires_llm,omitempty"`
-	DeliveryChannels     []string                  `protobuf:"bytes,14,rep,name=delivery_channels,json=deliveryChannels,proto3" json:"delivery_channels,omitempty"`
-	Status               string                    `protobuf:"bytes,15,opt,name=status,proto3" json:"status,omitempty"`
-	UnackStreak          int32                     `protobuf:"varint,16,opt,name=unack_streak,json=unackStreak,proto3" json:"unack_streak,omitempty"`
-	NextFireAt           string                    `protobuf:"bytes,17,opt,name=next_fire_at,json=nextFireAt,proto3" json:"next_fire_at,omitempty"`
-	Version              int64                     `protobuf:"varint,18,opt,name=version,proto3" json:"version,omitempty"`
-	ExpiresAt            string                    `protobuf:"bytes,19,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	LastReceiptState     AlarmDeliveryReceiptState `protobuf:"varint,20,opt,name=last_receipt_state,json=lastReceiptState,proto3,enum=nimi.runtime.v1.AlarmDeliveryReceiptState" json:"last_receipt_state,omitempty"`
-	LastDeliveryAt       string                    `protobuf:"bytes,21,opt,name=last_delivery_at,json=lastDeliveryAt,proto3" json:"last_delivery_at,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
-}
-
-func (x *SessionAlarmRecord) Reset() {
-	*x = SessionAlarmRecord{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[45]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SessionAlarmRecord) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SessionAlarmRecord) ProtoMessage() {}
-
-func (x *SessionAlarmRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[45]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SessionAlarmRecord.ProtoReflect.Descriptor instead.
-func (*SessionAlarmRecord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{45}
-}
-
-func (x *SessionAlarmRecord) GetAlarmId() string {
-	if x != nil {
-		return x.AlarmId
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetAgentBinding() string {
-	if x != nil {
-		return x.AgentBinding
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetTargetWorkSessionRef() string {
-	if x != nil {
-		return x.TargetWorkSessionRef
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetAlarmKind() AlarmKind {
-	if x != nil {
-		return x.AlarmKind
-	}
-	return AlarmKind_ALARM_KIND_UNSPECIFIED
-}
-
-func (x *SessionAlarmRecord) GetCronExpr() string {
-	if x != nil {
-		return x.CronExpr
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetTimeZone() string {
-	if x != nil {
-		return x.TimeZone
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetSourcePublisher() string {
-	if x != nil {
-		return x.SourcePublisher
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetSourceObjectId() string {
-	if x != nil {
-		return x.SourceObjectId
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetSourceObjectVersion() string {
-	if x != nil {
-		return x.SourceObjectVersion
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetTemplateTitle() string {
-	if x != nil {
-		return x.TemplateTitle
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetTemplateBody() string {
-	if x != nil {
-		return x.TemplateBody
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetTemplatePayloadJson() string {
-	if x != nil {
-		return x.TemplatePayloadJson
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetRequiresLlm() bool {
-	if x != nil {
-		return x.RequiresLlm
-	}
-	return false
-}
-
-func (x *SessionAlarmRecord) GetDeliveryChannels() []string {
-	if x != nil {
-		return x.DeliveryChannels
-	}
-	return nil
-}
-
-func (x *SessionAlarmRecord) GetStatus() string {
-	if x != nil {
-		return x.Status
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetUnackStreak() int32 {
-	if x != nil {
-		return x.UnackStreak
-	}
-	return 0
-}
-
-func (x *SessionAlarmRecord) GetNextFireAt() string {
-	if x != nil {
-		return x.NextFireAt
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetVersion() int64 {
-	if x != nil {
-		return x.Version
-	}
-	return 0
-}
-
-func (x *SessionAlarmRecord) GetExpiresAt() string {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return ""
-}
-
-func (x *SessionAlarmRecord) GetLastReceiptState() AlarmDeliveryReceiptState {
-	if x != nil {
-		return x.LastReceiptState
-	}
-	return AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_UNSPECIFIED
-}
-
-func (x *SessionAlarmRecord) GetLastDeliveryAt() string {
-	if x != nil {
-		return x.LastDeliveryAt
-	}
-	return ""
-}
-
-type CreateAlarmRequest struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	AgentHandle          string                 `protobuf:"bytes,1,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
-	TargetWorkSessionRef string                 `protobuf:"bytes,2,opt,name=target_work_session_ref,json=targetWorkSessionRef,proto3" json:"target_work_session_ref,omitempty"`
-	AlarmKind            AlarmKind              `protobuf:"varint,3,opt,name=alarm_kind,json=alarmKind,proto3,enum=nimi.runtime.v1.AlarmKind" json:"alarm_kind,omitempty"`
-	FireAt               string                 `protobuf:"bytes,4,opt,name=fire_at,json=fireAt,proto3" json:"fire_at,omitempty"`
-	DelaySeconds         int64                  `protobuf:"varint,5,opt,name=delay_seconds,json=delaySeconds,proto3" json:"delay_seconds,omitempty"`
-	CronExpr             string                 `protobuf:"bytes,6,opt,name=cron_expr,json=cronExpr,proto3" json:"cron_expr,omitempty"`
-	TimeZone             string                 `protobuf:"bytes,7,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	SourceObjectId       string                 `protobuf:"bytes,8,opt,name=source_object_id,json=sourceObjectId,proto3" json:"source_object_id,omitempty"`
-	SourceObjectVersion  string                 `protobuf:"bytes,9,opt,name=source_object_version,json=sourceObjectVersion,proto3" json:"source_object_version,omitempty"`
-	TemplateTitle        string                 `protobuf:"bytes,10,opt,name=template_title,json=templateTitle,proto3" json:"template_title,omitempty"`
-	TemplateBody         string                 `protobuf:"bytes,11,opt,name=template_body,json=templateBody,proto3" json:"template_body,omitempty"`
-	TemplatePayloadJson  string                 `protobuf:"bytes,12,opt,name=template_payload_json,json=templatePayloadJson,proto3" json:"template_payload_json,omitempty"`
-	RequiresLlm          bool                   `protobuf:"varint,13,opt,name=requires_llm,json=requiresLlm,proto3" json:"requires_llm,omitempty"`
-	DeliveryChannels     []string               `protobuf:"bytes,14,rep,name=delivery_channels,json=deliveryChannels,proto3" json:"delivery_channels,omitempty"`
-	ExpiresAt            string                 `protobuf:"bytes,15,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
-}
-
-func (x *CreateAlarmRequest) Reset() {
-	*x = CreateAlarmRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[46]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateAlarmRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateAlarmRequest) ProtoMessage() {}
-
-func (x *CreateAlarmRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[46]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateAlarmRequest.ProtoReflect.Descriptor instead.
-func (*CreateAlarmRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{46}
-}
-
-func (x *CreateAlarmRequest) GetAgentHandle() string {
-	if x != nil {
-		return x.AgentHandle
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetTargetWorkSessionRef() string {
-	if x != nil {
-		return x.TargetWorkSessionRef
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetAlarmKind() AlarmKind {
-	if x != nil {
-		return x.AlarmKind
-	}
-	return AlarmKind_ALARM_KIND_UNSPECIFIED
-}
-
-func (x *CreateAlarmRequest) GetFireAt() string {
-	if x != nil {
-		return x.FireAt
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetDelaySeconds() int64 {
-	if x != nil {
-		return x.DelaySeconds
-	}
-	return 0
-}
-
-func (x *CreateAlarmRequest) GetCronExpr() string {
-	if x != nil {
-		return x.CronExpr
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetTimeZone() string {
-	if x != nil {
-		return x.TimeZone
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetSourceObjectId() string {
-	if x != nil {
-		return x.SourceObjectId
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetSourceObjectVersion() string {
-	if x != nil {
-		return x.SourceObjectVersion
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetTemplateTitle() string {
-	if x != nil {
-		return x.TemplateTitle
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetTemplateBody() string {
-	if x != nil {
-		return x.TemplateBody
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetTemplatePayloadJson() string {
-	if x != nil {
-		return x.TemplatePayloadJson
-	}
-	return ""
-}
-
-func (x *CreateAlarmRequest) GetRequiresLlm() bool {
-	if x != nil {
-		return x.RequiresLlm
-	}
-	return false
-}
-
-func (x *CreateAlarmRequest) GetDeliveryChannels() []string {
-	if x != nil {
-		return x.DeliveryChannels
-	}
-	return nil
-}
-
-func (x *CreateAlarmRequest) GetExpiresAt() string {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return ""
-}
-
-type CreateAlarmResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Alarm         *SessionAlarmRecord    `protobuf:"bytes,1,opt,name=alarm,proto3" json:"alarm,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CreateAlarmResponse) Reset() {
-	*x = CreateAlarmResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[47]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateAlarmResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateAlarmResponse) ProtoMessage() {}
-
-func (x *CreateAlarmResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[47]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateAlarmResponse.ProtoReflect.Descriptor instead.
-func (*CreateAlarmResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{47}
-}
-
-func (x *CreateAlarmResponse) GetAlarm() *SessionAlarmRecord {
-	if x != nil {
-		return x.Alarm
-	}
-	return nil
-}
-
-type ListAlarmsRequest struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	AgentHandle          string                 `protobuf:"bytes,1,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
-	TargetWorkSessionRef string                 `protobuf:"bytes,2,opt,name=target_work_session_ref,json=targetWorkSessionRef,proto3" json:"target_work_session_ref,omitempty"`
-	IncludeInactive      bool                   `protobuf:"varint,3,opt,name=include_inactive,json=includeInactive,proto3" json:"include_inactive,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
-}
-
-func (x *ListAlarmsRequest) Reset() {
-	*x = ListAlarmsRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[48]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAlarmsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAlarmsRequest) ProtoMessage() {}
-
-func (x *ListAlarmsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[48]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAlarmsRequest.ProtoReflect.Descriptor instead.
-func (*ListAlarmsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{48}
-}
-
-func (x *ListAlarmsRequest) GetAgentHandle() string {
-	if x != nil {
-		return x.AgentHandle
-	}
-	return ""
-}
-
-func (x *ListAlarmsRequest) GetTargetWorkSessionRef() string {
-	if x != nil {
-		return x.TargetWorkSessionRef
-	}
-	return ""
-}
-
-func (x *ListAlarmsRequest) GetIncludeInactive() bool {
-	if x != nil {
-		return x.IncludeInactive
-	}
-	return false
-}
-
-type ListAlarmsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Alarms        []*SessionAlarmRecord  `protobuf:"bytes,1,rep,name=alarms,proto3" json:"alarms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAlarmsResponse) Reset() {
-	*x = ListAlarmsResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[49]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAlarmsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAlarmsResponse) ProtoMessage() {}
-
-func (x *ListAlarmsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[49]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAlarmsResponse.ProtoReflect.Descriptor instead.
-func (*ListAlarmsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{49}
-}
-
-func (x *ListAlarmsResponse) GetAlarms() []*SessionAlarmRecord {
-	if x != nil {
-		return x.Alarms
-	}
-	return nil
-}
-
-type UpdateAlarmRequest struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	AlarmId             string                 `protobuf:"bytes,1,opt,name=alarm_id,json=alarmId,proto3" json:"alarm_id,omitempty"`
-	ExpectedVersion     int64                  `protobuf:"varint,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
-	Status              *string                `protobuf:"bytes,3,opt,name=status,proto3,oneof" json:"status,omitempty"`
-	FireAt              *string                `protobuf:"bytes,4,opt,name=fire_at,json=fireAt,proto3,oneof" json:"fire_at,omitempty"`
-	CronExpr            *string                `protobuf:"bytes,5,opt,name=cron_expr,json=cronExpr,proto3,oneof" json:"cron_expr,omitempty"`
-	TimeZone            *string                `protobuf:"bytes,6,opt,name=time_zone,json=timeZone,proto3,oneof" json:"time_zone,omitempty"`
-	SourceObjectVersion *string                `protobuf:"bytes,7,opt,name=source_object_version,json=sourceObjectVersion,proto3,oneof" json:"source_object_version,omitempty"`
-	TemplateTitle       *string                `protobuf:"bytes,8,opt,name=template_title,json=templateTitle,proto3,oneof" json:"template_title,omitempty"`
-	TemplateBody        *string                `protobuf:"bytes,9,opt,name=template_body,json=templateBody,proto3,oneof" json:"template_body,omitempty"`
-	TemplatePayloadJson *string                `protobuf:"bytes,10,opt,name=template_payload_json,json=templatePayloadJson,proto3,oneof" json:"template_payload_json,omitempty"`
-	RequiresLlm         *bool                  `protobuf:"varint,11,opt,name=requires_llm,json=requiresLlm,proto3,oneof" json:"requires_llm,omitempty"`
-	DeliveryChannels    []string               `protobuf:"bytes,12,rep,name=delivery_channels,json=deliveryChannels,proto3" json:"delivery_channels,omitempty"`
-	ResetUnackStreak    bool                   `protobuf:"varint,13,opt,name=reset_unack_streak,json=resetUnackStreak,proto3" json:"reset_unack_streak,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *UpdateAlarmRequest) Reset() {
-	*x = UpdateAlarmRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[50]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateAlarmRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateAlarmRequest) ProtoMessage() {}
-
-func (x *UpdateAlarmRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[50]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateAlarmRequest.ProtoReflect.Descriptor instead.
-func (*UpdateAlarmRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{50}
-}
-
-func (x *UpdateAlarmRequest) GetAlarmId() string {
-	if x != nil {
-		return x.AlarmId
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetExpectedVersion() int64 {
-	if x != nil {
-		return x.ExpectedVersion
-	}
-	return 0
-}
-
-func (x *UpdateAlarmRequest) GetStatus() string {
-	if x != nil && x.Status != nil {
-		return *x.Status
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetFireAt() string {
-	if x != nil && x.FireAt != nil {
-		return *x.FireAt
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetCronExpr() string {
-	if x != nil && x.CronExpr != nil {
-		return *x.CronExpr
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetTimeZone() string {
-	if x != nil && x.TimeZone != nil {
-		return *x.TimeZone
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetSourceObjectVersion() string {
-	if x != nil && x.SourceObjectVersion != nil {
-		return *x.SourceObjectVersion
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetTemplateTitle() string {
-	if x != nil && x.TemplateTitle != nil {
-		return *x.TemplateTitle
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetTemplateBody() string {
-	if x != nil && x.TemplateBody != nil {
-		return *x.TemplateBody
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetTemplatePayloadJson() string {
-	if x != nil && x.TemplatePayloadJson != nil {
-		return *x.TemplatePayloadJson
-	}
-	return ""
-}
-
-func (x *UpdateAlarmRequest) GetRequiresLlm() bool {
-	if x != nil && x.RequiresLlm != nil {
-		return *x.RequiresLlm
-	}
-	return false
-}
-
-func (x *UpdateAlarmRequest) GetDeliveryChannels() []string {
-	if x != nil {
-		return x.DeliveryChannels
-	}
-	return nil
-}
-
-func (x *UpdateAlarmRequest) GetResetUnackStreak() bool {
-	if x != nil {
-		return x.ResetUnackStreak
-	}
-	return false
-}
-
-type UpdateAlarmResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Alarm         *SessionAlarmRecord    `protobuf:"bytes,1,opt,name=alarm,proto3" json:"alarm,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateAlarmResponse) Reset() {
-	*x = UpdateAlarmResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[51]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateAlarmResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateAlarmResponse) ProtoMessage() {}
-
-func (x *UpdateAlarmResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[51]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateAlarmResponse.ProtoReflect.Descriptor instead.
-func (*UpdateAlarmResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{51}
-}
-
-func (x *UpdateAlarmResponse) GetAlarm() *SessionAlarmRecord {
-	if x != nil {
-		return x.Alarm
-	}
-	return nil
-}
-
-type DeleteAlarmRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	AlarmId         string                 `protobuf:"bytes,1,opt,name=alarm_id,json=alarmId,proto3" json:"alarm_id,omitempty"`
-	ExpectedVersion int64                  `protobuf:"varint,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *DeleteAlarmRequest) Reset() {
-	*x = DeleteAlarmRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[52]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteAlarmRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteAlarmRequest) ProtoMessage() {}
-
-func (x *DeleteAlarmRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[52]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteAlarmRequest.ProtoReflect.Descriptor instead.
-func (*DeleteAlarmRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{52}
-}
-
-func (x *DeleteAlarmRequest) GetAlarmId() string {
-	if x != nil {
-		return x.AlarmId
-	}
-	return ""
-}
-
-func (x *DeleteAlarmRequest) GetExpectedVersion() int64 {
-	if x != nil {
-		return x.ExpectedVersion
-	}
-	return 0
-}
-
-type DeleteAlarmResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AlarmId       string                 `protobuf:"bytes,1,opt,name=alarm_id,json=alarmId,proto3" json:"alarm_id,omitempty"`
-	Deleted       bool                   `protobuf:"varint,2,opt,name=deleted,proto3" json:"deleted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeleteAlarmResponse) Reset() {
-	*x = DeleteAlarmResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[53]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteAlarmResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteAlarmResponse) ProtoMessage() {}
-
-func (x *DeleteAlarmResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[53]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteAlarmResponse.ProtoReflect.Descriptor instead.
-func (*DeleteAlarmResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{53}
-}
-
-func (x *DeleteAlarmResponse) GetAlarmId() string {
-	if x != nil {
-		return x.AlarmId
-	}
-	return ""
-}
-
-func (x *DeleteAlarmResponse) GetDeleted() bool {
-	if x != nil {
-		return x.Deleted
-	}
-	return false
-}
-
 var File_runtime_v1_agent_session_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_session_proto_rawDesc = "" +
@@ -5125,95 +4219,7 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"#ReportBodySessionProjectionResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\bR\aapplied\x124\n" +
 	"\x16current_projection_seq\x18\x02 \x01(\x03R\x14currentProjectionSeq\x12#\n" +
-	"\rstale_ignored\x18\x03 \x01(\bR\fstaleIgnored\"\xf3\x06\n" +
-	"\x12SessionAlarmRecord\x12\x19\n" +
-	"\balarm_id\x18\x01 \x01(\tR\aalarmId\x12#\n" +
-	"\ragent_binding\x18\x02 \x01(\tR\fagentBinding\x125\n" +
-	"\x17target_work_session_ref\x18\x03 \x01(\tR\x14targetWorkSessionRef\x129\n" +
-	"\n" +
-	"alarm_kind\x18\x04 \x01(\x0e2\x1a.nimi.runtime.v1.AlarmKindR\talarmKind\x12\x1b\n" +
-	"\tcron_expr\x18\x05 \x01(\tR\bcronExpr\x12\x1b\n" +
-	"\ttime_zone\x18\x06 \x01(\tR\btimeZone\x12)\n" +
-	"\x10source_publisher\x18\a \x01(\tR\x0fsourcePublisher\x12(\n" +
-	"\x10source_object_id\x18\b \x01(\tR\x0esourceObjectId\x122\n" +
-	"\x15source_object_version\x18\t \x01(\tR\x13sourceObjectVersion\x12%\n" +
-	"\x0etemplate_title\x18\n" +
-	" \x01(\tR\rtemplateTitle\x12#\n" +
-	"\rtemplate_body\x18\v \x01(\tR\ftemplateBody\x122\n" +
-	"\x15template_payload_json\x18\f \x01(\tR\x13templatePayloadJson\x12!\n" +
-	"\frequires_llm\x18\r \x01(\bR\vrequiresLlm\x12+\n" +
-	"\x11delivery_channels\x18\x0e \x03(\tR\x10deliveryChannels\x12\x16\n" +
-	"\x06status\x18\x0f \x01(\tR\x06status\x12!\n" +
-	"\funack_streak\x18\x10 \x01(\x05R\vunackStreak\x12 \n" +
-	"\fnext_fire_at\x18\x11 \x01(\tR\n" +
-	"nextFireAt\x12\x18\n" +
-	"\aversion\x18\x12 \x01(\x03R\aversion\x12\x1d\n" +
-	"\n" +
-	"expires_at\x18\x13 \x01(\tR\texpiresAt\x12X\n" +
-	"\x12last_receipt_state\x18\x14 \x01(\x0e2*.nimi.runtime.v1.AlarmDeliveryReceiptStateR\x10lastReceiptState\x12(\n" +
-	"\x10last_delivery_at\x18\x15 \x01(\tR\x0elastDeliveryAt\"\xee\x04\n" +
-	"\x12CreateAlarmRequest\x12!\n" +
-	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x125\n" +
-	"\x17target_work_session_ref\x18\x02 \x01(\tR\x14targetWorkSessionRef\x129\n" +
-	"\n" +
-	"alarm_kind\x18\x03 \x01(\x0e2\x1a.nimi.runtime.v1.AlarmKindR\talarmKind\x12\x17\n" +
-	"\afire_at\x18\x04 \x01(\tR\x06fireAt\x12#\n" +
-	"\rdelay_seconds\x18\x05 \x01(\x03R\fdelaySeconds\x12\x1b\n" +
-	"\tcron_expr\x18\x06 \x01(\tR\bcronExpr\x12\x1b\n" +
-	"\ttime_zone\x18\a \x01(\tR\btimeZone\x12(\n" +
-	"\x10source_object_id\x18\b \x01(\tR\x0esourceObjectId\x122\n" +
-	"\x15source_object_version\x18\t \x01(\tR\x13sourceObjectVersion\x12%\n" +
-	"\x0etemplate_title\x18\n" +
-	" \x01(\tR\rtemplateTitle\x12#\n" +
-	"\rtemplate_body\x18\v \x01(\tR\ftemplateBody\x122\n" +
-	"\x15template_payload_json\x18\f \x01(\tR\x13templatePayloadJson\x12!\n" +
-	"\frequires_llm\x18\r \x01(\bR\vrequiresLlm\x12+\n" +
-	"\x11delivery_channels\x18\x0e \x03(\tR\x10deliveryChannels\x12\x1d\n" +
-	"\n" +
-	"expires_at\x18\x0f \x01(\tR\texpiresAt\"P\n" +
-	"\x13CreateAlarmResponse\x129\n" +
-	"\x05alarm\x18\x01 \x01(\v2#.nimi.runtime.v1.SessionAlarmRecordR\x05alarm\"\x98\x01\n" +
-	"\x11ListAlarmsRequest\x12!\n" +
-	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x125\n" +
-	"\x17target_work_session_ref\x18\x02 \x01(\tR\x14targetWorkSessionRef\x12)\n" +
-	"\x10include_inactive\x18\x03 \x01(\bR\x0fincludeInactive\"Q\n" +
-	"\x12ListAlarmsResponse\x12;\n" +
-	"\x06alarms\x18\x01 \x03(\v2#.nimi.runtime.v1.SessionAlarmRecordR\x06alarms\"\xc1\x05\n" +
-	"\x12UpdateAlarmRequest\x12\x19\n" +
-	"\balarm_id\x18\x01 \x01(\tR\aalarmId\x12)\n" +
-	"\x10expected_version\x18\x02 \x01(\x03R\x0fexpectedVersion\x12\x1b\n" +
-	"\x06status\x18\x03 \x01(\tH\x00R\x06status\x88\x01\x01\x12\x1c\n" +
-	"\afire_at\x18\x04 \x01(\tH\x01R\x06fireAt\x88\x01\x01\x12 \n" +
-	"\tcron_expr\x18\x05 \x01(\tH\x02R\bcronExpr\x88\x01\x01\x12 \n" +
-	"\ttime_zone\x18\x06 \x01(\tH\x03R\btimeZone\x88\x01\x01\x127\n" +
-	"\x15source_object_version\x18\a \x01(\tH\x04R\x13sourceObjectVersion\x88\x01\x01\x12*\n" +
-	"\x0etemplate_title\x18\b \x01(\tH\x05R\rtemplateTitle\x88\x01\x01\x12(\n" +
-	"\rtemplate_body\x18\t \x01(\tH\x06R\ftemplateBody\x88\x01\x01\x127\n" +
-	"\x15template_payload_json\x18\n" +
-	" \x01(\tH\aR\x13templatePayloadJson\x88\x01\x01\x12&\n" +
-	"\frequires_llm\x18\v \x01(\bH\bR\vrequiresLlm\x88\x01\x01\x12+\n" +
-	"\x11delivery_channels\x18\f \x03(\tR\x10deliveryChannels\x12,\n" +
-	"\x12reset_unack_streak\x18\r \x01(\bR\x10resetUnackStreakB\t\n" +
-	"\a_statusB\n" +
-	"\n" +
-	"\b_fire_atB\f\n" +
-	"\n" +
-	"_cron_exprB\f\n" +
-	"\n" +
-	"_time_zoneB\x18\n" +
-	"\x16_source_object_versionB\x11\n" +
-	"\x0f_template_titleB\x10\n" +
-	"\x0e_template_bodyB\x18\n" +
-	"\x16_template_payload_jsonB\x0f\n" +
-	"\r_requires_llm\"P\n" +
-	"\x13UpdateAlarmResponse\x129\n" +
-	"\x05alarm\x18\x01 \x01(\v2#.nimi.runtime.v1.SessionAlarmRecordR\x05alarm\"Z\n" +
-	"\x12DeleteAlarmRequest\x12\x19\n" +
-	"\balarm_id\x18\x01 \x01(\tR\aalarmId\x12)\n" +
-	"\x10expected_version\x18\x02 \x01(\x03R\x0fexpectedVersion\"J\n" +
-	"\x13DeleteAlarmResponse\x12\x19\n" +
-	"\balarm_id\x18\x01 \x01(\tR\aalarmId\x12\x18\n" +
-	"\adeleted\x18\x02 \x01(\bR\adeleted*\xcf\x01\n" +
+	"\rstale_ignored\x18\x03 \x01(\bR\fstaleIgnored*\xcf\x01\n" +
 	"\x15RouteAndSubmitOutcome\x12(\n" +
 	"$ROUTE_AND_SUBMIT_OUTCOME_UNSPECIFIED\x10\x00\x12%\n" +
 	"!ROUTE_AND_SUBMIT_OUTCOME_ACCEPTED\x10\x01\x121\n" +
@@ -5228,19 +4234,7 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"#BODY_OUTBOX_COMMAND_KIND_NEW_INTENT\x10\x01\x12.\n" +
 	"*BODY_OUTBOX_COMMAND_KIND_INVALIDATE_MEMORY\x10\x02\x12*\n" +
 	"&BODY_OUTBOX_COMMAND_KIND_PURGE_SESSION\x10\x03\x12(\n" +
-	"$BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT\x10\x04*\x84\x01\n" +
-	"\tAlarmKind\x12\x1a\n" +
-	"\x16ALARM_KIND_UNSPECIFIED\x10\x00\x12\x11\n" +
-	"\rALARM_KIND_AT\x10\x01\x12\x14\n" +
-	"\x10ALARM_KIND_DELAY\x10\x02\x12\x13\n" +
-	"\x0fALARM_KIND_CRON\x10\x03\x12\x1d\n" +
-	"\x19ALARM_KIND_APP_DELEGATION\x10\x04*\x83\x02\n" +
-	"\x19AlarmDeliveryReceiptState\x12,\n" +
-	"(ALARM_DELIVERY_RECEIPT_STATE_UNSPECIFIED\x10\x00\x12(\n" +
-	"$ALARM_DELIVERY_RECEIPT_STATE_PENDING\x10\x01\x12)\n" +
-	"%ALARM_DELIVERY_RECEIPT_STATE_REJECTED\x10\x02\x122\n" +
-	".ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED\x10\x03\x12/\n" +
-	"+ALARM_DELIVERY_RECEIPT_STATE_EFFECT_UNKNOWN\x10\x042\xe5\x11\n" +
+	"$BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT\x10\x042\x80\x0f\n" +
 	"\x13AgentSessionService\x12p\n" +
 	"\x13RouteAndSubmitInput\x12+.nimi.runtime.v1.RouteAndSubmitInputRequest\x1a,.nimi.runtime.v1.RouteAndSubmitInputResponse\x12s\n" +
 	"\x14SplitOrRedirectInput\x12,.nimi.runtime.v1.SplitOrRedirectInputRequest\x1a-.nimi.runtime.v1.SplitOrRedirectInputResponse\x12U\n" +
@@ -5259,12 +4253,7 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\rAckBodyOutbox\x12%.nimi.runtime.v1.AckBodyOutboxRequest\x1a&.nimi.runtime.v1.AckBodyOutboxResponse\x12|\n" +
 	"\x17AuthorizeBodySideEffect\x12/.nimi.runtime.v1.AuthorizeBodySideEffectRequest\x1a0.nimi.runtime.v1.AuthorizeBodySideEffectResponse\x12t\n" +
 	"\x18StreamLocalAgentBodyStep\x120.nimi.runtime.v1.StreamLocalAgentBodyStepRequest\x1a$.nimi.runtime.v1.BodyStepStreamEvent0\x01\x12\x88\x01\n" +
-	"\x1bReportBodySessionProjection\x123.nimi.runtime.v1.ReportBodySessionProjectionRequest\x1a4.nimi.runtime.v1.ReportBodySessionProjectionResponse\x12X\n" +
-	"\vCreateAlarm\x12#.nimi.runtime.v1.CreateAlarmRequest\x1a$.nimi.runtime.v1.CreateAlarmResponse\x12U\n" +
-	"\n" +
-	"ListAlarms\x12\".nimi.runtime.v1.ListAlarmsRequest\x1a#.nimi.runtime.v1.ListAlarmsResponse\x12X\n" +
-	"\vUpdateAlarm\x12#.nimi.runtime.v1.UpdateAlarmRequest\x1a$.nimi.runtime.v1.UpdateAlarmResponse\x12X\n" +
-	"\vDeleteAlarm\x12#.nimi.runtime.v1.DeleteAlarmRequest\x1a$.nimi.runtime.v1.DeleteAlarmResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
+	"\x1bReportBodySessionProjection\x123.nimi.runtime.v1.ReportBodySessionProjectionRequest\x1a4.nimi.runtime.v1.ReportBodySessionProjectionResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_runtime_v1_agent_session_proto_rawDescOnce sync.Once
@@ -5278,148 +4267,123 @@ func file_runtime_v1_agent_session_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_agent_session_proto_rawDescData
 }
 
-var file_runtime_v1_agent_session_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_runtime_v1_agent_session_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_runtime_v1_agent_session_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_runtime_v1_agent_session_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_runtime_v1_agent_session_proto_goTypes = []any{
 	(RouteAndSubmitOutcome)(0),                  // 0: nimi.runtime.v1.RouteAndSubmitOutcome
 	(BodyStepPurpose)(0),                        // 1: nimi.runtime.v1.BodyStepPurpose
 	(BodyOutboxCommandKind)(0),                  // 2: nimi.runtime.v1.BodyOutboxCommandKind
-	(AlarmKind)(0),                              // 3: nimi.runtime.v1.AlarmKind
-	(AlarmDeliveryReceiptState)(0),              // 4: nimi.runtime.v1.AlarmDeliveryReceiptState
-	(*WorkSessionRecord)(nil),                   // 5: nimi.runtime.v1.WorkSessionRecord
-	(*SessionRouteCandidate)(nil),               // 6: nimi.runtime.v1.SessionRouteCandidate
-	(*PendingAttentionRecord)(nil),              // 7: nimi.runtime.v1.PendingAttentionRecord
-	(*PendingAttentionInput)(nil),               // 8: nimi.runtime.v1.PendingAttentionInput
-	(*RouteAndSubmitInputRequest)(nil),          // 9: nimi.runtime.v1.RouteAndSubmitInputRequest
-	(*RouteAndSubmitInputResponse)(nil),         // 10: nimi.runtime.v1.RouteAndSubmitInputResponse
-	(*SplitOrRedirectInputRequest)(nil),         // 11: nimi.runtime.v1.SplitOrRedirectInputRequest
-	(*SplitOrRedirectInputResponse)(nil),        // 12: nimi.runtime.v1.SplitOrRedirectInputResponse
-	(*GetSessionRequest)(nil),                   // 13: nimi.runtime.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),                  // 14: nimi.runtime.v1.GetSessionResponse
-	(*ListSessionsRequest)(nil),                 // 15: nimi.runtime.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),                // 16: nimi.runtime.v1.ListSessionsResponse
-	(*UpdateSessionRequest)(nil),                // 17: nimi.runtime.v1.UpdateSessionRequest
-	(*UpdateSessionResponse)(nil),               // 18: nimi.runtime.v1.UpdateSessionResponse
-	(*DeleteSessionRequest)(nil),                // 19: nimi.runtime.v1.DeleteSessionRequest
-	(*DeleteSessionResponse)(nil),               // 20: nimi.runtime.v1.DeleteSessionResponse
-	(*WatchSessionOverviewRequest)(nil),         // 21: nimi.runtime.v1.WatchSessionOverviewRequest
-	(*SessionOverviewDelta)(nil),                // 22: nimi.runtime.v1.SessionOverviewDelta
-	(*SubscribeBrainSessionEventsRequest)(nil),  // 23: nimi.runtime.v1.SubscribeBrainSessionEventsRequest
-	(*BrainSessionEventEnvelope)(nil),           // 24: nimi.runtime.v1.BrainSessionEventEnvelope
-	(*StopBrainSessionTurnRequest)(nil),         // 25: nimi.runtime.v1.StopBrainSessionTurnRequest
-	(*StopBrainSessionTurnResponse)(nil),        // 26: nimi.runtime.v1.StopBrainSessionTurnResponse
-	(*BodyOutboxEnvelope)(nil),                  // 27: nimi.runtime.v1.BodyOutboxEnvelope
-	(*RegisterBodyCarrierRequest)(nil),          // 28: nimi.runtime.v1.RegisterBodyCarrierRequest
-	(*RegisterBodyCarrierResponse)(nil),         // 29: nimi.runtime.v1.RegisterBodyCarrierResponse
-	(*HeartbeatBodyCarrierRequest)(nil),         // 30: nimi.runtime.v1.HeartbeatBodyCarrierRequest
-	(*HeartbeatBodyCarrierResponse)(nil),        // 31: nimi.runtime.v1.HeartbeatBodyCarrierResponse
-	(*UnregisterBodyCarrierRequest)(nil),        // 32: nimi.runtime.v1.UnregisterBodyCarrierRequest
-	(*UnregisterBodyCarrierResponse)(nil),       // 33: nimi.runtime.v1.UnregisterBodyCarrierResponse
-	(*SubscribeBodyOutboxRequest)(nil),          // 34: nimi.runtime.v1.SubscribeBodyOutboxRequest
-	(*AckBodyOutboxRequest)(nil),                // 35: nimi.runtime.v1.AckBodyOutboxRequest
-	(*AckBodyOutboxResponse)(nil),               // 36: nimi.runtime.v1.AckBodyOutboxResponse
-	(*AuthorizeBodySideEffectRequest)(nil),      // 37: nimi.runtime.v1.AuthorizeBodySideEffectRequest
-	(*AuthorizeBodySideEffectResponse)(nil),     // 38: nimi.runtime.v1.AuthorizeBodySideEffectResponse
-	(*BodyToolDefinition)(nil),                  // 39: nimi.runtime.v1.BodyToolDefinition
-	(*BodyWorkingMessage)(nil),                  // 40: nimi.runtime.v1.BodyWorkingMessage
-	(*BodyAdvisoryContext)(nil),                 // 41: nimi.runtime.v1.BodyAdvisoryContext
-	(*StreamLocalAgentBodyStepRequest)(nil),     // 42: nimi.runtime.v1.StreamLocalAgentBodyStepRequest
-	(*BodyToolCallActivity)(nil),                // 43: nimi.runtime.v1.BodyToolCallActivity
-	(*BodyToolCall)(nil),                        // 44: nimi.runtime.v1.BodyToolCall
-	(*BodyStepDone)(nil),                        // 45: nimi.runtime.v1.BodyStepDone
-	(*BodyStepFailure)(nil),                     // 46: nimi.runtime.v1.BodyStepFailure
-	(*BodyStepStreamEvent)(nil),                 // 47: nimi.runtime.v1.BodyStepStreamEvent
-	(*ReportBodySessionProjectionRequest)(nil),  // 48: nimi.runtime.v1.ReportBodySessionProjectionRequest
-	(*ReportBodySessionProjectionResponse)(nil), // 49: nimi.runtime.v1.ReportBodySessionProjectionResponse
-	(*SessionAlarmRecord)(nil),                  // 50: nimi.runtime.v1.SessionAlarmRecord
-	(*CreateAlarmRequest)(nil),                  // 51: nimi.runtime.v1.CreateAlarmRequest
-	(*CreateAlarmResponse)(nil),                 // 52: nimi.runtime.v1.CreateAlarmResponse
-	(*ListAlarmsRequest)(nil),                   // 53: nimi.runtime.v1.ListAlarmsRequest
-	(*ListAlarmsResponse)(nil),                  // 54: nimi.runtime.v1.ListAlarmsResponse
-	(*UpdateAlarmRequest)(nil),                  // 55: nimi.runtime.v1.UpdateAlarmRequest
-	(*UpdateAlarmResponse)(nil),                 // 56: nimi.runtime.v1.UpdateAlarmResponse
-	(*DeleteAlarmRequest)(nil),                  // 57: nimi.runtime.v1.DeleteAlarmRequest
-	(*DeleteAlarmResponse)(nil),                 // 58: nimi.runtime.v1.DeleteAlarmResponse
-	(ReasonCode)(0),                             // 59: nimi.runtime.v1.ReasonCode
+	(*WorkSessionRecord)(nil),                   // 3: nimi.runtime.v1.WorkSessionRecord
+	(*SessionRouteCandidate)(nil),               // 4: nimi.runtime.v1.SessionRouteCandidate
+	(*PendingAttentionRecord)(nil),              // 5: nimi.runtime.v1.PendingAttentionRecord
+	(*PendingAttentionInput)(nil),               // 6: nimi.runtime.v1.PendingAttentionInput
+	(*RouteAndSubmitInputRequest)(nil),          // 7: nimi.runtime.v1.RouteAndSubmitInputRequest
+	(*RouteAndSubmitInputResponse)(nil),         // 8: nimi.runtime.v1.RouteAndSubmitInputResponse
+	(*SplitOrRedirectInputRequest)(nil),         // 9: nimi.runtime.v1.SplitOrRedirectInputRequest
+	(*SplitOrRedirectInputResponse)(nil),        // 10: nimi.runtime.v1.SplitOrRedirectInputResponse
+	(*GetSessionRequest)(nil),                   // 11: nimi.runtime.v1.GetSessionRequest
+	(*GetSessionResponse)(nil),                  // 12: nimi.runtime.v1.GetSessionResponse
+	(*ListSessionsRequest)(nil),                 // 13: nimi.runtime.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),                // 14: nimi.runtime.v1.ListSessionsResponse
+	(*UpdateSessionRequest)(nil),                // 15: nimi.runtime.v1.UpdateSessionRequest
+	(*UpdateSessionResponse)(nil),               // 16: nimi.runtime.v1.UpdateSessionResponse
+	(*DeleteSessionRequest)(nil),                // 17: nimi.runtime.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),               // 18: nimi.runtime.v1.DeleteSessionResponse
+	(*WatchSessionOverviewRequest)(nil),         // 19: nimi.runtime.v1.WatchSessionOverviewRequest
+	(*SessionOverviewDelta)(nil),                // 20: nimi.runtime.v1.SessionOverviewDelta
+	(*SubscribeBrainSessionEventsRequest)(nil),  // 21: nimi.runtime.v1.SubscribeBrainSessionEventsRequest
+	(*BrainSessionEventEnvelope)(nil),           // 22: nimi.runtime.v1.BrainSessionEventEnvelope
+	(*StopBrainSessionTurnRequest)(nil),         // 23: nimi.runtime.v1.StopBrainSessionTurnRequest
+	(*StopBrainSessionTurnResponse)(nil),        // 24: nimi.runtime.v1.StopBrainSessionTurnResponse
+	(*BodyOutboxEnvelope)(nil),                  // 25: nimi.runtime.v1.BodyOutboxEnvelope
+	(*RegisterBodyCarrierRequest)(nil),          // 26: nimi.runtime.v1.RegisterBodyCarrierRequest
+	(*RegisterBodyCarrierResponse)(nil),         // 27: nimi.runtime.v1.RegisterBodyCarrierResponse
+	(*HeartbeatBodyCarrierRequest)(nil),         // 28: nimi.runtime.v1.HeartbeatBodyCarrierRequest
+	(*HeartbeatBodyCarrierResponse)(nil),        // 29: nimi.runtime.v1.HeartbeatBodyCarrierResponse
+	(*UnregisterBodyCarrierRequest)(nil),        // 30: nimi.runtime.v1.UnregisterBodyCarrierRequest
+	(*UnregisterBodyCarrierResponse)(nil),       // 31: nimi.runtime.v1.UnregisterBodyCarrierResponse
+	(*SubscribeBodyOutboxRequest)(nil),          // 32: nimi.runtime.v1.SubscribeBodyOutboxRequest
+	(*AckBodyOutboxRequest)(nil),                // 33: nimi.runtime.v1.AckBodyOutboxRequest
+	(*AckBodyOutboxResponse)(nil),               // 34: nimi.runtime.v1.AckBodyOutboxResponse
+	(*AuthorizeBodySideEffectRequest)(nil),      // 35: nimi.runtime.v1.AuthorizeBodySideEffectRequest
+	(*AuthorizeBodySideEffectResponse)(nil),     // 36: nimi.runtime.v1.AuthorizeBodySideEffectResponse
+	(*BodyToolDefinition)(nil),                  // 37: nimi.runtime.v1.BodyToolDefinition
+	(*BodyWorkingMessage)(nil),                  // 38: nimi.runtime.v1.BodyWorkingMessage
+	(*BodyAdvisoryContext)(nil),                 // 39: nimi.runtime.v1.BodyAdvisoryContext
+	(*StreamLocalAgentBodyStepRequest)(nil),     // 40: nimi.runtime.v1.StreamLocalAgentBodyStepRequest
+	(*BodyToolCallActivity)(nil),                // 41: nimi.runtime.v1.BodyToolCallActivity
+	(*BodyToolCall)(nil),                        // 42: nimi.runtime.v1.BodyToolCall
+	(*BodyStepDone)(nil),                        // 43: nimi.runtime.v1.BodyStepDone
+	(*BodyStepFailure)(nil),                     // 44: nimi.runtime.v1.BodyStepFailure
+	(*BodyStepStreamEvent)(nil),                 // 45: nimi.runtime.v1.BodyStepStreamEvent
+	(*ReportBodySessionProjectionRequest)(nil),  // 46: nimi.runtime.v1.ReportBodySessionProjectionRequest
+	(*ReportBodySessionProjectionResponse)(nil), // 47: nimi.runtime.v1.ReportBodySessionProjectionResponse
+	(ReasonCode)(0),                             // 48: nimi.runtime.v1.ReasonCode
 }
 var file_runtime_v1_agent_session_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.RouteAndSubmitInputResponse.outcome:type_name -> nimi.runtime.v1.RouteAndSubmitOutcome
-	6,  // 1: nimi.runtime.v1.RouteAndSubmitInputResponse.candidates:type_name -> nimi.runtime.v1.SessionRouteCandidate
-	5,  // 2: nimi.runtime.v1.RouteAndSubmitInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	5,  // 3: nimi.runtime.v1.SplitOrRedirectInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	5,  // 4: nimi.runtime.v1.GetSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	24, // 5: nimi.runtime.v1.GetSessionResponse.recent_events:type_name -> nimi.runtime.v1.BrainSessionEventEnvelope
-	5,  // 6: nimi.runtime.v1.ListSessionsResponse.items:type_name -> nimi.runtime.v1.WorkSessionRecord
-	5,  // 7: nimi.runtime.v1.UpdateSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	5,  // 8: nimi.runtime.v1.SessionOverviewDelta.upserted_sessions:type_name -> nimi.runtime.v1.WorkSessionRecord
-	7,  // 9: nimi.runtime.v1.SessionOverviewDelta.attention_items:type_name -> nimi.runtime.v1.PendingAttentionRecord
+	4,  // 1: nimi.runtime.v1.RouteAndSubmitInputResponse.candidates:type_name -> nimi.runtime.v1.SessionRouteCandidate
+	3,  // 2: nimi.runtime.v1.RouteAndSubmitInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	3,  // 3: nimi.runtime.v1.SplitOrRedirectInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	3,  // 4: nimi.runtime.v1.GetSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	22, // 5: nimi.runtime.v1.GetSessionResponse.recent_events:type_name -> nimi.runtime.v1.BrainSessionEventEnvelope
+	3,  // 6: nimi.runtime.v1.ListSessionsResponse.items:type_name -> nimi.runtime.v1.WorkSessionRecord
+	3,  // 7: nimi.runtime.v1.UpdateSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	3,  // 8: nimi.runtime.v1.SessionOverviewDelta.upserted_sessions:type_name -> nimi.runtime.v1.WorkSessionRecord
+	5,  // 9: nimi.runtime.v1.SessionOverviewDelta.attention_items:type_name -> nimi.runtime.v1.PendingAttentionRecord
 	2,  // 10: nimi.runtime.v1.BodyOutboxEnvelope.command_kind:type_name -> nimi.runtime.v1.BodyOutboxCommandKind
-	27, // 11: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_tombstones:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
-	27, // 12: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_intents:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
+	25, // 11: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_tombstones:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
+	25, // 12: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_intents:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
 	1,  // 13: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.purpose:type_name -> nimi.runtime.v1.BodyStepPurpose
-	39, // 14: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.tools:type_name -> nimi.runtime.v1.BodyToolDefinition
-	40, // 15: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.working_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
-	41, // 16: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.body_advisory_context:type_name -> nimi.runtime.v1.BodyAdvisoryContext
-	40, // 17: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.kept_tail_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
-	59, // 18: nimi.runtime.v1.BodyStepFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	43, // 19: nimi.runtime.v1.BodyStepStreamEvent.tool_call_activity:type_name -> nimi.runtime.v1.BodyToolCallActivity
-	44, // 20: nimi.runtime.v1.BodyStepStreamEvent.tool_call:type_name -> nimi.runtime.v1.BodyToolCall
-	45, // 21: nimi.runtime.v1.BodyStepStreamEvent.done:type_name -> nimi.runtime.v1.BodyStepDone
-	46, // 22: nimi.runtime.v1.BodyStepStreamEvent.failed:type_name -> nimi.runtime.v1.BodyStepFailure
-	8,  // 23: nimi.runtime.v1.ReportBodySessionProjectionRequest.pending_attention:type_name -> nimi.runtime.v1.PendingAttentionInput
-	3,  // 24: nimi.runtime.v1.SessionAlarmRecord.alarm_kind:type_name -> nimi.runtime.v1.AlarmKind
-	4,  // 25: nimi.runtime.v1.SessionAlarmRecord.last_receipt_state:type_name -> nimi.runtime.v1.AlarmDeliveryReceiptState
-	3,  // 26: nimi.runtime.v1.CreateAlarmRequest.alarm_kind:type_name -> nimi.runtime.v1.AlarmKind
-	50, // 27: nimi.runtime.v1.CreateAlarmResponse.alarm:type_name -> nimi.runtime.v1.SessionAlarmRecord
-	50, // 28: nimi.runtime.v1.ListAlarmsResponse.alarms:type_name -> nimi.runtime.v1.SessionAlarmRecord
-	50, // 29: nimi.runtime.v1.UpdateAlarmResponse.alarm:type_name -> nimi.runtime.v1.SessionAlarmRecord
-	9,  // 30: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:input_type -> nimi.runtime.v1.RouteAndSubmitInputRequest
-	11, // 31: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:input_type -> nimi.runtime.v1.SplitOrRedirectInputRequest
-	13, // 32: nimi.runtime.v1.AgentSessionService.GetSession:input_type -> nimi.runtime.v1.GetSessionRequest
-	15, // 33: nimi.runtime.v1.AgentSessionService.ListSessions:input_type -> nimi.runtime.v1.ListSessionsRequest
-	17, // 34: nimi.runtime.v1.AgentSessionService.UpdateSession:input_type -> nimi.runtime.v1.UpdateSessionRequest
-	19, // 35: nimi.runtime.v1.AgentSessionService.DeleteSession:input_type -> nimi.runtime.v1.DeleteSessionRequest
-	21, // 36: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:input_type -> nimi.runtime.v1.WatchSessionOverviewRequest
-	23, // 37: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:input_type -> nimi.runtime.v1.SubscribeBrainSessionEventsRequest
-	25, // 38: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:input_type -> nimi.runtime.v1.StopBrainSessionTurnRequest
-	28, // 39: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:input_type -> nimi.runtime.v1.RegisterBodyCarrierRequest
-	30, // 40: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:input_type -> nimi.runtime.v1.HeartbeatBodyCarrierRequest
-	32, // 41: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:input_type -> nimi.runtime.v1.UnregisterBodyCarrierRequest
-	34, // 42: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:input_type -> nimi.runtime.v1.SubscribeBodyOutboxRequest
-	35, // 43: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:input_type -> nimi.runtime.v1.AckBodyOutboxRequest
-	37, // 44: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:input_type -> nimi.runtime.v1.AuthorizeBodySideEffectRequest
-	42, // 45: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:input_type -> nimi.runtime.v1.StreamLocalAgentBodyStepRequest
-	48, // 46: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:input_type -> nimi.runtime.v1.ReportBodySessionProjectionRequest
-	51, // 47: nimi.runtime.v1.AgentSessionService.CreateAlarm:input_type -> nimi.runtime.v1.CreateAlarmRequest
-	53, // 48: nimi.runtime.v1.AgentSessionService.ListAlarms:input_type -> nimi.runtime.v1.ListAlarmsRequest
-	55, // 49: nimi.runtime.v1.AgentSessionService.UpdateAlarm:input_type -> nimi.runtime.v1.UpdateAlarmRequest
-	57, // 50: nimi.runtime.v1.AgentSessionService.DeleteAlarm:input_type -> nimi.runtime.v1.DeleteAlarmRequest
-	10, // 51: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:output_type -> nimi.runtime.v1.RouteAndSubmitInputResponse
-	12, // 52: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:output_type -> nimi.runtime.v1.SplitOrRedirectInputResponse
-	14, // 53: nimi.runtime.v1.AgentSessionService.GetSession:output_type -> nimi.runtime.v1.GetSessionResponse
-	16, // 54: nimi.runtime.v1.AgentSessionService.ListSessions:output_type -> nimi.runtime.v1.ListSessionsResponse
-	18, // 55: nimi.runtime.v1.AgentSessionService.UpdateSession:output_type -> nimi.runtime.v1.UpdateSessionResponse
-	20, // 56: nimi.runtime.v1.AgentSessionService.DeleteSession:output_type -> nimi.runtime.v1.DeleteSessionResponse
-	22, // 57: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:output_type -> nimi.runtime.v1.SessionOverviewDelta
-	24, // 58: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:output_type -> nimi.runtime.v1.BrainSessionEventEnvelope
-	26, // 59: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:output_type -> nimi.runtime.v1.StopBrainSessionTurnResponse
-	29, // 60: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:output_type -> nimi.runtime.v1.RegisterBodyCarrierResponse
-	31, // 61: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:output_type -> nimi.runtime.v1.HeartbeatBodyCarrierResponse
-	33, // 62: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:output_type -> nimi.runtime.v1.UnregisterBodyCarrierResponse
-	27, // 63: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:output_type -> nimi.runtime.v1.BodyOutboxEnvelope
-	36, // 64: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:output_type -> nimi.runtime.v1.AckBodyOutboxResponse
-	38, // 65: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:output_type -> nimi.runtime.v1.AuthorizeBodySideEffectResponse
-	47, // 66: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:output_type -> nimi.runtime.v1.BodyStepStreamEvent
-	49, // 67: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:output_type -> nimi.runtime.v1.ReportBodySessionProjectionResponse
-	52, // 68: nimi.runtime.v1.AgentSessionService.CreateAlarm:output_type -> nimi.runtime.v1.CreateAlarmResponse
-	54, // 69: nimi.runtime.v1.AgentSessionService.ListAlarms:output_type -> nimi.runtime.v1.ListAlarmsResponse
-	56, // 70: nimi.runtime.v1.AgentSessionService.UpdateAlarm:output_type -> nimi.runtime.v1.UpdateAlarmResponse
-	58, // 71: nimi.runtime.v1.AgentSessionService.DeleteAlarm:output_type -> nimi.runtime.v1.DeleteAlarmResponse
-	51, // [51:72] is the sub-list for method output_type
-	30, // [30:51] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	37, // 14: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.tools:type_name -> nimi.runtime.v1.BodyToolDefinition
+	38, // 15: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.working_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
+	39, // 16: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.body_advisory_context:type_name -> nimi.runtime.v1.BodyAdvisoryContext
+	38, // 17: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.kept_tail_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
+	48, // 18: nimi.runtime.v1.BodyStepFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	41, // 19: nimi.runtime.v1.BodyStepStreamEvent.tool_call_activity:type_name -> nimi.runtime.v1.BodyToolCallActivity
+	42, // 20: nimi.runtime.v1.BodyStepStreamEvent.tool_call:type_name -> nimi.runtime.v1.BodyToolCall
+	43, // 21: nimi.runtime.v1.BodyStepStreamEvent.done:type_name -> nimi.runtime.v1.BodyStepDone
+	44, // 22: nimi.runtime.v1.BodyStepStreamEvent.failed:type_name -> nimi.runtime.v1.BodyStepFailure
+	6,  // 23: nimi.runtime.v1.ReportBodySessionProjectionRequest.pending_attention:type_name -> nimi.runtime.v1.PendingAttentionInput
+	7,  // 24: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:input_type -> nimi.runtime.v1.RouteAndSubmitInputRequest
+	9,  // 25: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:input_type -> nimi.runtime.v1.SplitOrRedirectInputRequest
+	11, // 26: nimi.runtime.v1.AgentSessionService.GetSession:input_type -> nimi.runtime.v1.GetSessionRequest
+	13, // 27: nimi.runtime.v1.AgentSessionService.ListSessions:input_type -> nimi.runtime.v1.ListSessionsRequest
+	15, // 28: nimi.runtime.v1.AgentSessionService.UpdateSession:input_type -> nimi.runtime.v1.UpdateSessionRequest
+	17, // 29: nimi.runtime.v1.AgentSessionService.DeleteSession:input_type -> nimi.runtime.v1.DeleteSessionRequest
+	19, // 30: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:input_type -> nimi.runtime.v1.WatchSessionOverviewRequest
+	21, // 31: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:input_type -> nimi.runtime.v1.SubscribeBrainSessionEventsRequest
+	23, // 32: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:input_type -> nimi.runtime.v1.StopBrainSessionTurnRequest
+	26, // 33: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:input_type -> nimi.runtime.v1.RegisterBodyCarrierRequest
+	28, // 34: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:input_type -> nimi.runtime.v1.HeartbeatBodyCarrierRequest
+	30, // 35: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:input_type -> nimi.runtime.v1.UnregisterBodyCarrierRequest
+	32, // 36: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:input_type -> nimi.runtime.v1.SubscribeBodyOutboxRequest
+	33, // 37: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:input_type -> nimi.runtime.v1.AckBodyOutboxRequest
+	35, // 38: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:input_type -> nimi.runtime.v1.AuthorizeBodySideEffectRequest
+	40, // 39: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:input_type -> nimi.runtime.v1.StreamLocalAgentBodyStepRequest
+	46, // 40: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:input_type -> nimi.runtime.v1.ReportBodySessionProjectionRequest
+	8,  // 41: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:output_type -> nimi.runtime.v1.RouteAndSubmitInputResponse
+	10, // 42: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:output_type -> nimi.runtime.v1.SplitOrRedirectInputResponse
+	12, // 43: nimi.runtime.v1.AgentSessionService.GetSession:output_type -> nimi.runtime.v1.GetSessionResponse
+	14, // 44: nimi.runtime.v1.AgentSessionService.ListSessions:output_type -> nimi.runtime.v1.ListSessionsResponse
+	16, // 45: nimi.runtime.v1.AgentSessionService.UpdateSession:output_type -> nimi.runtime.v1.UpdateSessionResponse
+	18, // 46: nimi.runtime.v1.AgentSessionService.DeleteSession:output_type -> nimi.runtime.v1.DeleteSessionResponse
+	20, // 47: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:output_type -> nimi.runtime.v1.SessionOverviewDelta
+	22, // 48: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:output_type -> nimi.runtime.v1.BrainSessionEventEnvelope
+	24, // 49: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:output_type -> nimi.runtime.v1.StopBrainSessionTurnResponse
+	27, // 50: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:output_type -> nimi.runtime.v1.RegisterBodyCarrierResponse
+	29, // 51: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:output_type -> nimi.runtime.v1.HeartbeatBodyCarrierResponse
+	31, // 52: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:output_type -> nimi.runtime.v1.UnregisterBodyCarrierResponse
+	25, // 53: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:output_type -> nimi.runtime.v1.BodyOutboxEnvelope
+	34, // 54: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:output_type -> nimi.runtime.v1.AckBodyOutboxResponse
+	36, // 55: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:output_type -> nimi.runtime.v1.AuthorizeBodySideEffectResponse
+	45, // 56: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:output_type -> nimi.runtime.v1.BodyStepStreamEvent
+	47, // 57: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:output_type -> nimi.runtime.v1.ReportBodySessionProjectionResponse
+	41, // [41:58] is the sub-list for method output_type
+	24, // [24:41] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_session_proto_init() }
@@ -5437,14 +4401,13 @@ func file_runtime_v1_agent_session_proto_init() {
 		(*BodyStepStreamEvent_Done)(nil),
 		(*BodyStepStreamEvent_Failed)(nil),
 	}
-	file_runtime_v1_agent_session_proto_msgTypes[50].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_session_proto_rawDesc), len(file_runtime_v1_agent_session_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   54,
+			NumEnums:      3,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

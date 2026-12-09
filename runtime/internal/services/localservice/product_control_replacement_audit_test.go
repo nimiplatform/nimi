@@ -57,7 +57,7 @@ func TestDataRootReplacementRecordsOneResultAroundActivation(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = persistence.Close() })
 	backend := &replacementAuditBackend{Backend: persistence}
-	store, err := auditlog.Open(backend, nil, 100, 10)
+	store, err := auditlog.Open(backend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestDataRootReplacementCommittedWithoutRecordIsReportedTruthfully(t *testin
 	}
 	t.Cleanup(func() { _ = persistence.Close() })
 	backend := &replacementAuditBackend{Backend: persistence}
-	store, err := auditlog.Open(backend, nil, 100, 10)
+	store, err := auditlog.Open(backend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestMaintenanceReplacementReportsCommittedUnrecordedResult(t *testing.T) {
 		}
 	}()
 	backend := &replacementAuditBackend{Backend: persistence}
-	store, err := auditlog.Open(backend, nil, 100, 10)
+	store, err := auditlog.Open(backend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -458,7 +458,7 @@ test('listConnectorAuthOptionsForProvider exposes admitted oauth-managed options
   );
   assert.deepEqual(
     listConnectorAuthOptionsForProvider('anthropic', PROVIDER_CATALOG).map((item) => item.value),
-    ['api_key', 'oauth:anthropic'],
+    ['api_key'],
   );
   assert.deepEqual(
     listConnectorAuthOptionsForProvider('openai_compatible', PROVIDER_CATALOG).map((item) => item.value),

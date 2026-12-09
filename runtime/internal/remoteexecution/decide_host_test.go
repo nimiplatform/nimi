@@ -58,7 +58,7 @@ func newDecideHostFixture(t *testing.T, endpoint string, secret string) decideHo
 	req := &nimillm.DecideRequest{
 		RawPayload: json.RawMessage(`{"state":"My payouts are failing.","model":"jev-1.13.0","questions":{"urgent":{"type":"noul","instructions":"Urgent?"},"team":{"type":"choice","instructions":"Which team?","criteria":{"billing":null,"technical":null}}}}`),
 	}
-	audit := auditlog.New(64, 64)
+	audit := auditlog.New(64)
 	host := NewProviderDecideHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: 5 * time.Second, AllowLoopbackEndpoint: true}), audit, true)
 	secrets.mu.Lock()
 	secrets.reads = 0

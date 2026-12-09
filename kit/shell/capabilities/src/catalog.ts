@@ -573,7 +573,6 @@ const LOCAL_APP_FORBIDDEN_OPERATIONS = [
   'floating-window.moveManualDrag',
   'floating-window.constrainToVisibleArea',
   'desktop-private.product-control',
-  'tauri-only.commands',
   'electron.raw-ipc',
   'node.raw-fs',
 ] as const;

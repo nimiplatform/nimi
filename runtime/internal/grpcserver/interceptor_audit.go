@@ -3,7 +3,6 @@ package grpcserver
 import (
 	"context"
 	"sync"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -12,7 +11,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
 )
 
 func newUnaryAuditInterceptor(store *auditlog.Store) grpc.UnaryServerInterceptor {
@@ -20,8 +18,7 @@ func newUnaryAuditInterceptor(store *auditlog.Store) grpc.UnaryServerInterceptor
 		if store == nil {
 			return nil, status.Error(codes.Internal, "audit store is required")
 		}
-		startedAt := time.Now().UTC()
-		handlerCtx, queueWaitRecorder := usagemetrics.WithQueueWaitRecorder(ctx)
+		handlerCtx := ctx
 		var (
 			resp any
 			err  error
@@ -59,7 +56,6 @@ func newUnaryAuditInterceptor(store *auditlog.Store) grpc.UnaryServerInterceptor
 		if modelFromResp, ok := inferModelResolved(resp); ok && modelFromResp != "" {
 			modelID = modelFromResp
 		}
-		usage, _ := inferUsage(resp)
 
 		if requiresDurableAudit(fullMethod, success, ordinaryAuditUnaryReads) {
 			payload := map[string]any{
@@ -91,18 +87,6 @@ func newUnaryAuditInterceptor(store *auditlog.Store) grpc.UnaryServerInterceptor
 				Payload:       payload,
 			})
 		}
-		store.RecordUsage(auditlog.UsageInput{
-			Timestamp:     startedAt,
-			AppID:         appID,
-			SubjectUserID: subjectUserID,
-			CallerKind:    callerKind,
-			CallerID:      callerID,
-			Capability:    capability,
-			ModelID:       modelID,
-			Success:       success,
-			Usage:         usage,
-			QueueWaitMs:   queueWaitRecorder.Value(),
-		})
 		return resp, err
 	}
 }
@@ -112,15 +96,12 @@ func newStreamAuditInterceptor(store *auditlog.Store) grpc.StreamServerIntercept
 		if store == nil {
 			return status.Error(codes.Internal, "audit store is required")
 		}
-		startedAt := time.Now().UTC()
-		_, queueWaitRecorder := usagemetrics.WithQueueWaitRecorder(ss.Context())
 		wrapped := &auditStream{
-			ServerStream:      ss,
-			queueWaitRecorder: queueWaitRecorder,
+			ServerStream: ss,
 		}
 		err := handler(srv, wrapped)
 		streamCtx := wrapped.Context()
-		request, usage, modelResolved, traceID := wrapped.snapshot()
+		request, modelResolved, traceID := wrapped.snapshot()
 
 		fullMethod := ""
 		if info != nil {
@@ -177,30 +158,16 @@ func newStreamAuditInterceptor(store *auditlog.Store) grpc.StreamServerIntercept
 				Payload:       payload,
 			})
 		}
-		store.RecordUsage(auditlog.UsageInput{
-			Timestamp:     startedAt,
-			AppID:         appID,
-			SubjectUserID: subjectUserID,
-			CallerKind:    callerKind,
-			CallerID:      callerID,
-			Capability:    capability,
-			ModelID:       modelID,
-			Success:       success,
-			Usage:         usage,
-			QueueWaitMs:   queueWaitRecorder.Value(),
-		})
 		return err
 	}
 }
 
 type auditStream struct {
 	grpc.ServerStream
-	request           any
-	usage             *runtimev1.UsageStats
-	modelResolved     string
-	traceID           string
-	queueWaitRecorder *usagemetrics.QueueWaitRecorder
-	mu                sync.RWMutex
+	request       any
+	modelResolved string
+	traceID       string
+	mu            sync.RWMutex
 }
 
 func (s *auditStream) RecvMsg(m any) error {
@@ -216,10 +183,6 @@ func (s *auditStream) RecvMsg(m any) error {
 	return nil
 }
 
-func (s *auditStream) Context() context.Context {
-	return usagemetrics.WithExistingQueueWaitRecorder(s.ServerStream.Context(), s.queueWaitRecorder)
-}
-
 func (s *auditStream) SendMsg(m any) error {
 	if err := s.ServerStream.SendMsg(m); err != nil {
 		return err
@@ -229,23 +192,17 @@ func (s *auditStream) SendMsg(m any) error {
 	defer s.mu.Unlock()
 	switch msg := m.(type) {
 	case *runtimev1.StreamScenarioEvent:
-		if usage := msg.GetUsage(); usage != nil {
-			s.usage = cloneUsage(usage)
-		}
+
 		if started := msg.GetStarted(); started != nil && started.GetModelResolved() != "" {
 			s.modelResolved = started.GetModelResolved()
 		}
-		if completed := msg.GetCompleted(); completed != nil && completed.GetUsage() != nil {
-			s.usage = cloneUsage(completed.GetUsage())
-		}
+
 		if msg.GetTraceId() != "" {
 			s.traceID = msg.GetTraceId()
 		}
 	case *runtimev1.ScenarioJobEvent:
 		if job := msg.GetJob(); job != nil {
-			if usage := job.GetUsage(); usage != nil {
-				s.usage = cloneUsage(usage)
-			}
+
 			if job.GetModelResolved() != "" {
 				s.modelResolved = job.GetModelResolved()
 			}
@@ -257,7 +214,7 @@ func (s *auditStream) SendMsg(m any) error {
 	return nil
 }
 
-func (s *auditStream) snapshot() (any, *runtimev1.UsageStats, string, string) {
+func (s *auditStream) snapshot() (any, string, string) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -266,5 +223,5 @@ func (s *auditStream) snapshot() (any, *runtimev1.UsageStats, string, string) {
 		request = cloneAnyProto(s.request)
 	}
 
-	return request, cloneUsage(s.usage), s.modelResolved, s.traceID
+	return request, s.modelResolved, s.traceID
 }

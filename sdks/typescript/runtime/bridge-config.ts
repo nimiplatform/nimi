@@ -2,8 +2,6 @@ import type { JsonObject } from '../types';
 
 export type NimiRuntimeBridgeConfigDefaults = Readonly<{
   schemaVersion: number;
-  grpcAddr: string;
-  httpAddr: string;
 }>;
 
 export type NimiRuntimeBridgeConfigJson = JsonObject;
@@ -23,8 +21,6 @@ export type NimiRuntimeBridgeRealmConfigDefaults = {
 // local bridge config file, but these default values are Runtime-owned.
 export const NIMI_RUNTIME_BRIDGE_CONFIG_DEFAULTS = {
   schemaVersion: 1,
-  grpcAddr: '127.0.0.1:46371',
-  httpAddr: '127.0.0.1:46372',
 } as const satisfies NimiRuntimeBridgeConfigDefaults;
 
 export function normalizeNimiRuntimeBridgeEndpoint(value: unknown, fallback = ''): string {
@@ -63,8 +59,6 @@ export function buildNimiRuntimeBridgeConfigWithLocalEndpoint(
 ): NimiRuntimeBridgeConfigJson {
   const configRecord = cloneConfig(baseConfigRaw);
   configRecord.schemaVersion = NIMI_RUNTIME_BRIDGE_CONFIG_DEFAULTS.schemaVersion;
-  configRecord.grpcAddr = readString(configRecord.grpcAddr) || NIMI_RUNTIME_BRIDGE_CONFIG_DEFAULTS.grpcAddr;
-  configRecord.httpAddr = readString(configRecord.httpAddr) || NIMI_RUNTIME_BRIDGE_CONFIG_DEFAULTS.httpAddr;
 
   const existingEngines = asRecord(configRecord.engines);
   const currentLlamaEngine = asRecord(existingEngines.llama);

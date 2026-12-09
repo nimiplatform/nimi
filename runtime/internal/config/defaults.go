@@ -19,8 +19,6 @@ func DefaultFileConfig() FileConfig {
 	return FileConfig{
 		SchemaVersion:          DefaultSchemaVersion,
 		RuntimeID:              "",
-		GRPCAddr:               defaultGRPCAddr,
-		HTTPAddr:               defaultHTTPAddr,
 		ShutdownTimeoutSeconds: intPtr(10),
 		LocalStatePath:         "~/" + defaultLocalStateRelPath,
 		DataRootRef:            "",
@@ -35,7 +33,6 @@ func DefaultFileConfig() FileConfig {
 		IdempotencyCapacity:     intPtr(10000),
 		MaxDelegationDepth:      intPtr(3),
 		AuditRingBufferSize:     intPtr(20000),
-		UsageStatsBufferSize:    intPtr(50000),
 		LocalAuditCapacity:      intPtr(5000),
 		SessionTTLMinSeconds:    intPtr(60),
 		SessionTTLMaxSeconds:    intPtr(86400),

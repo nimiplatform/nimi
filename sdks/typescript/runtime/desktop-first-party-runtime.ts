@@ -96,14 +96,7 @@ export type NimiDesktopMachineProductRuntimeClient = {
   readonly audit: Pick<DesktopMachineProductRuntimeMethods,
     | 'getRuntimeHealth'
     | 'listDesktopAuditEvents'
-    | 'listUsageStats'
     | 'subscribeRuntimeHealthEvents'>;
-  readonly externalAgents: Pick<DesktopMachineProductRuntimeMethods,
-    | 'getExternalAgentGatewayStatus'
-    | 'issueExternalAgentToken'
-    | 'revokeExternalAgentToken'
-    | 'listExternalAgentTokens'>;
-  // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040a
   readonly apps: Pick<DesktopMachineProductRuntimeMethods,
     | 'listApprovedAppCatalogTargets'
     | 'startAppPackageInstall'
@@ -161,10 +154,7 @@ export type NimiDesktopAccountProductRuntimeClient = {
     | 'overwriteSharedLocalAgentAIConfig'
     | 'listSharedLocalAgentAIConfigOptions'
     | 'previewSharedLocalAgentAIProfile'
-    | 'applySharedLocalAgentAIProfile'
-    | 'getDelegatedControlSurfaceSnapshot'
-    | 'getDelegatedReplayTrace'
-    | 'submitDelegatedApprovalDecision'>;
+    | 'applySharedLocalAgentAIProfile'>;
   readonly sessions: Pick<DesktopAccountProductRuntimeMethods,
     | 'routeAndSubmitInput'
     | 'splitOrRedirectInput'
@@ -174,11 +164,7 @@ export type NimiDesktopAccountProductRuntimeClient = {
     | 'deleteSession'
     | 'watchSessionOverview'
     | 'subscribeBrainSessionEvents'
-    | 'stopBrainSessionTurn'
-    | 'createAlarm'
-    | 'listAlarms'
-    | 'updateAlarm'
-    | 'deleteAlarm'>;
+    | 'stopBrainSessionTurn'>;
   readonly connectors: Pick<DesktopAccountProductRuntimeMethods,
     | 'listModelCatalogProviders'
     | 'listCatalogProviderModels'
@@ -418,9 +404,6 @@ export function createNimiDesktopFirstPartyRuntimeClients(
     listSharedLocalAgentAIConfigOptions: protectedAgents.listSharedLocalAgentAIConfigOptions,
     previewSharedLocalAgentAIProfile: protectedAgents.previewSharedLocalAgentAIProfile,
     applySharedLocalAgentAIProfile: protectedAgents.applySharedLocalAgentAIProfile,
-    getDelegatedControlSurfaceSnapshot: protectedAgent(protectedAgents.getDelegatedControlSurfaceSnapshot),
-    getDelegatedReplayTrace: protectedAgent(protectedAgents.getDelegatedReplayTrace),
-    submitDelegatedApprovalDecision: protectedAgent(protectedAgents.submitDelegatedApprovalDecision),
   });
   const agentPurpose: NimiDesktopRuntimeAgentPurposeClient = accountAgents;
   const appAIConfig = (appId: string): NimiAppAIConfigClient => createNimiAppAIConfigClient({
@@ -552,14 +535,7 @@ export function createNimiDesktopFirstPartyRuntimeClients(
       audit: Object.freeze({
         getRuntimeHealth: machineProductRuntime.getRuntimeHealth,
         listDesktopAuditEvents: machineProductRuntime.listDesktopAuditEvents,
-        listUsageStats: machineProductRuntime.listUsageStats,
         subscribeRuntimeHealthEvents: machineProductRuntime.subscribeRuntimeHealthEvents,
-      }),
-      externalAgents: Object.freeze({
-        getExternalAgentGatewayStatus: runtime.externalAgents.getExternalAgentGatewayStatus,
-        issueExternalAgentToken: runtime.externalAgents.issueExternalAgentToken,
-        revokeExternalAgentToken: runtime.externalAgents.revokeExternalAgentToken,
-        listExternalAgentTokens: runtime.externalAgents.listExternalAgentTokens,
       }),
       apps: Object.freeze({
         listApprovedAppCatalogTargets: machineProductRuntime.listApprovedAppCatalogTargets,
@@ -618,10 +594,6 @@ export function createNimiDesktopFirstPartyRuntimeClients(
         watchSessionOverview: protectedGenerated.watchSessionOverview.bind(protectedGenerated),
         subscribeBrainSessionEvents: protectedGenerated.subscribeBrainSessionEvents.bind(protectedGenerated),
         stopBrainSessionTurn: protectedGenerated.stopBrainSessionTurn.bind(protectedGenerated),
-        createAlarm: protectedGenerated.createAlarm.bind(protectedGenerated),
-        listAlarms: protectedGenerated.listAlarms.bind(protectedGenerated),
-        updateAlarm: protectedGenerated.updateAlarm.bind(protectedGenerated),
-        deleteAlarm: protectedGenerated.deleteAlarm.bind(protectedGenerated),
       }),
       connectors: Object.freeze({
         listModelCatalogProviders: runtime.connectors.listModelCatalogProviders,

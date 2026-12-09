@@ -30,7 +30,7 @@ func TestFluxImageLoadUsesBothNamedEncoderSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := imageLoadRequest("127.0.0.1:9999", plan, managedimagebackend.ProtocolManagedWrapper)
+	request, err := imageLoadRequest("127.0.0.1:9999", plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,15 +41,6 @@ func TestFluxImageLoadUsesBothNamedEncoderSlots(t *testing.T) {
 	if len(slots) != 3 || slots["t5xxl_path"] != bindings[1].AbsolutePath || slots["clip_l_path"] != bindings[3].AbsolutePath || slots["vae_path"] != bindings[2].AbsolutePath {
 		t.Fatalf("encoder mapping=%v", slots)
 	}
-	direct, err := imageLoadRequest("127.0.0.1:9999", plan, managedimagebackend.ProtocolDirectGOSD)
-	if err != nil {
-		t.Fatal(err)
-	}
-	joined := strings.Join(direct.DirectOptions, "\n")
-	if !strings.Contains(joined, "t5xxl_path:"+bindings[1].AbsolutePath) || !strings.Contains(joined, "clip_l_path:"+bindings[3].AbsolutePath) || strings.Contains(joined, "llm_path:") {
-		t.Fatalf("direct encoder mapping=%v", direct.DirectOptions)
-	}
-
 	// Exercise the actual gRPC serializer, server decoder and component
 	// normalization. The model is deliberately absent: this test stops before
 	// native execution and must never report a successful model load.

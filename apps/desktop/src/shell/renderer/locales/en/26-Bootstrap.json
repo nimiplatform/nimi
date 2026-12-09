@@ -15,7 +15,11 @@
   "stillStartingDescription": "Nimi is taking longer than usual to start its local services. You can keep waiting or try again.",
   "technicalDetails": "Technical details",
   "maintenanceTitle": "Nimi can't open the data in its folder",
-  "maintenanceDescription": "This data was saved by an earlier version of Nimi, and this version can't read it. Nimi hasn't changed or removed any of it.",
+  "maintenanceDescription": "Nimi could not open the selected data folder. Your data is still in that folder.",
+  "maintenanceAiConfig": "The saved AI model settings use an older format and need offline conversion.",
+  "maintenancePartnerSources": "The saved partner source snapshots use an older format and need offline conversion.",
+  "maintenanceMemoryExecution": "Memory processing records are missing information needed to resume safely. They need offline repair.",
+  "maintenanceConversations": "The saved conversation records could not be read consistently. They need offline repair.",
   "maintenanceCurrentFolder": "Current folder",
   "maintenanceChooseHelp": "To keep using Nimi now, choose a new, empty folder. Nimi will start fresh there, and the current folder stays exactly as it is.",
   "maintenanceChooseFolder": "Choose a new empty folder…",
@@ -32,5 +36,5 @@
   "maintenanceNotEmpty": "That folder isn't empty. Choose an empty folder, or create a new one.",
   "maintenanceOverlaps": "Choose a folder outside the current data folder.",
   "maintenanceFailed": "Nimi couldn't use that folder. Try another folder.",
-  "maintenanceDeveloperHint": "Developers can also convert or repair this data offline: stop the source Runtime, then run pnpm runtime:convert-chat-storage or pnpm runtime:repair-local-agent-chat."
+  "maintenanceDeveloperHint": "Stop the source Runtime before attempting an offline conversion or repair."
 }

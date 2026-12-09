@@ -220,7 +220,7 @@ units:
     kind: rule
     title: P-DESIGN-013 overlay sizing and sidebar
     modality: must
-    statement: OverlayShell admits S 480-pixel, M 720-pixel, L 960-pixel, XL 1120-pixel, and full viewport-minus-32-pixel panel sizes with the same viewport-safe maximum, preserves its default medium-width layout when size is absent, and offers an optional Kit-chromed 200-pixel sidebar while retaining single-column default behavior.
+    statement: OverlayShell admits sm 480-pixel, md 720-pixel, lg 960-pixel, xl 1120-pixel, and full viewport-minus-32-pixel panel sizes with the same viewport-safe maximum, preserves its default medium-width layout when size is absent, and offers an optional Kit-chromed 200-pixel sidebar while retaining single-column default behavior.
     condition: Whenever OverlayShell sizing or two-column composition is requested.
     failure: Reject an unknown size, viewport-unsafe panel, caller-owned sidebar chrome, or changed default composition.
     relations:

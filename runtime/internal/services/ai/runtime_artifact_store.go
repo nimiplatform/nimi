@@ -288,39 +288,6 @@ func (s *Service) resolveRuntimeCustodyReference(
 	return record, nil
 }
 
-func (s *Service) storeRuntimeOwnedArtifacts(ctx context.Context, owner *runtimeartifact.ArtifactOwner, artifacts []*runtimev1.ScenarioArtifact) error {
-	if s == nil || s.runtimeArtifacts == nil {
-		return nil
-	}
-	if owner == nil {
-		return fmt.Errorf("store Runtime owned artifact: owner is incomplete")
-	}
-	for _, artifact := range artifacts {
-		if artifact == nil {
-			continue
-		}
-		artifactID := strings.TrimSpace(artifact.GetArtifactId())
-		if artifactID == "" {
-			return fmt.Errorf("store Runtime owned artifact: artifact id is missing")
-		}
-		payload := artifact.GetBytes()
-		if err := s.runtimeArtifacts.PutStream(ctx, artifactID, runtimeartifact.ArtifactRecord{
-			MimeType:      artifact.GetMimeType(),
-			SizeBytes:     int64(len(payload)),
-			ContentSHA256: scenarioArtifactDigest(artifact),
-			Owner:         owner,
-		}, io.NopCloser(bytes.NewReader(payload))); err != nil {
-			return fmt.Errorf("store Runtime owned artifact %s: %w", artifactID, err)
-		}
-		metadata, ok := s.runtimeArtifacts.Stat(artifactID)
-		if !ok {
-			return fmt.Errorf("store Runtime owned artifact %s: committed metadata is unavailable", artifactID)
-		}
-		projectCommittedArtifactMetadata(artifact, metadata)
-	}
-	return nil
-}
-
 func (s *Service) runtimeArtifactOwnerForJob(jobID string, head *runtimev1.ScenarioRequestHead) *runtimeartifact.ArtifactOwner {
 	if s != nil && s.scenarioJobs != nil {
 		if localOwner, ok := s.scenarioJobs.localAppOwner(jobID); ok {

@@ -15,7 +15,11 @@
   "stillStartingDescription": "Nimi 启动本地服务的时间比平时长。可以继续等待，也可以重试。",
   "technicalDetails": "技术详情",
   "maintenanceTitle": "Nimi 无法打开当前文件夹中的数据",
-  "maintenanceDescription": "这些数据由更早版本的 Nimi 保存，当前版本无法读取。Nimi 没有更改或删除其中任何内容。",
+  "maintenanceDescription": "Nimi 无法打开所选数据文件夹。你的数据仍保存在该文件夹中。",
+  "maintenanceAiConfig": "已保存的 AI 模型设置采用旧格式，需要离线转换。",
+  "maintenancePartnerSources": "已保存的伙伴来源快照采用旧格式，需要离线转换。",
+  "maintenanceMemoryExecution": "记忆处理记录缺少安全恢复所需的信息，需要离线修复。",
+  "maintenanceConversations": "已保存的对话记录不一致，需要离线修复。",
   "maintenanceCurrentFolder": "当前文件夹",
   "maintenanceChooseHelp": "若要继续使用 Nimi，请选择一个新的空文件夹。Nimi 会在新文件夹中重新开始，当前文件夹保持原样。",
   "maintenanceChooseFolder": "选择新的空文件夹…",
@@ -32,5 +36,5 @@
   "maintenanceNotEmpty": "这个文件夹不是空的。请选择空文件夹，或新建一个。",
   "maintenanceOverlaps": "请选择当前数据文件夹之外的文件夹。",
   "maintenanceFailed": "Nimi 无法使用这个文件夹。请换一个文件夹试试。",
-  "maintenanceDeveloperHint": "开发者也可以离线转换或修复这些数据：先停止源码 Runtime，再运行 pnpm runtime:convert-chat-storage 或 pnpm runtime:repair-local-agent-chat。"
+  "maintenanceDeveloperHint": "如需离线转换或修复，请先停止源码 Runtime。"
 }

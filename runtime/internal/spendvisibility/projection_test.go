@@ -63,6 +63,9 @@ func TestProject_CloudImageWithoutHintReturnsUnknownDisclosure(t *testing.T) {
 func TestProject_CloudVideoAndAudio(t *testing.T) {
 	for capability, want := range map[string]SpendCategory{
 		"video.generate":   SpendCategoryCloudVideo,
+		"document.ocr":     SpendCategoryCloudDocument,
+		"document.layout":  SpendCategoryCloudDocument,
+		"vision.locate":    SpendCategoryCloudVision,
 		"audio.synthesize": SpendCategoryCloudAudio,
 		"voice.create":     SpendCategoryCloudAudio,
 		"music.generate":   SpendCategoryCloudMusic,

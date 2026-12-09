@@ -631,8 +631,11 @@ test('identity validation, Nimi Lab reservation, license rendering, Windows reso
       /prefix collision/u,
     );
 
-    // APP_ACCESS_DOMAINS includes remote.tunnel (18 domains) and TIER1 closed whitelist
-    assert.equal(APP_ACCESS_DOMAINS.length, 18);
+    // Body work and session management remain independently declarable.
+    assert.ok(APP_ACCESS_DOMAINS.includes('agent.body.pc'));
+    assert.ok(APP_ACCESS_DOMAINS.includes('agent.body.app'));
+    assert.ok(APP_ACCESS_DOMAINS.includes('agent.session.manage'));
+    assert.equal(APP_ACCESS_DOMAINS.includes('agent.trigger.delegate'), false);
     assert.ok(APP_ACCESS_DOMAINS.includes('remote.tunnel'));
     assert.deepEqual(TIER1_APP_ACCESS_DOMAINS, ['runtime.consume', 'realm.data', 'app.activity']);
   } finally {

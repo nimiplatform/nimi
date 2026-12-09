@@ -268,6 +268,7 @@ pub use macos_service_control::terminate_source_local_development_host;
 #[cfg(target_os = "macos")]
 pub use macos_service_control::{macos_runtime_service_registration, MacOsUnixSocketCarrier};
 pub use reason::{ProtectedCarrierError, ProtectedCarrierReasonCode};
+pub use generated::RuntimeMaintenanceCause;
 pub use service::{
     FixedRuntimeServiceControl, RuntimeServiceAction, RuntimeServiceActionOutcome,
     RuntimeServiceMode, RuntimeServiceState, RuntimeServiceStatus,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +40,29 @@ func (lister *fakeChatGPTPlanAccountLister) finishedReads() int {
 // A configuration read waits only briefly: a slow account list read is not a
 // failure and keeps running, the next read is answered, and only a failed
 // read makes further reads skip the lookup for a while.
+func TestSlowAccountInventoryCoalescesConcurrentReaders(t *testing.T) {
+	var flight availabilityLookups[int]
+	first, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var calls atomic.Int32
+	run := func(context.Context) (int, error) {
+		calls.Add(1)
+		once.Do(func() { close(first) })
+		<-release
+		return 1, nil
+	}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() { _, _ = flight.wait(t.Context(), "one-generation", 10*time.Millisecond, run) })
+	}
+	<-first
+	wg.Wait()
+	close(release)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("one credential generation started %d separate lookups", got)
+	}
+}
+
 func TestChatGPTPlanAccountAvailabilityOutlivesSlowReads(t *testing.T) {
 	store, _, record := newChatGPTPlanTestStore(t, &fakeChatGPTPlanRenewer{result: func(int32, string) (ChatGPTPlanTokenSet, error) {
 		return ChatGPTPlanTokenSet{}, errors.New("a fresh credential is not renewed")

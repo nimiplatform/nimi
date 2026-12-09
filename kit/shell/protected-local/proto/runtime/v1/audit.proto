@@ -100,13 +100,6 @@ message ExportAuditEventsRequest {
   bool compress = 6;
 }
 
-enum UsageWindow {
-  USAGE_WINDOW_UNSPECIFIED = 0;
-  USAGE_WINDOW_MINUTE = 1;
-  USAGE_WINDOW_HOUR = 2;
-  USAGE_WINDOW_DAY = 3;
-}
-
 enum RuntimeHealthStatus {
   RUNTIME_HEALTH_STATUS_UNSPECIFIED = 0;
   RUNTIME_HEALTH_STATUS_STOPPED = 1;
@@ -114,43 +107,6 @@ enum RuntimeHealthStatus {
   RUNTIME_HEALTH_STATUS_READY = 3;
   RUNTIME_HEALTH_STATUS_DEGRADED = 4;
   RUNTIME_HEALTH_STATUS_STOPPING = 5;
-}
-
-message ListUsageStatsRequest {
-  string app_id = 1;
-  string subject_user_id = 2;
-  CallerKind caller_kind = 3;
-  string caller_id = 4;
-  string capability = 5;
-  string model_id = 6;
-  UsageWindow window = 7;
-  google.protobuf.Timestamp from_time = 8;
-  google.protobuf.Timestamp to_time = 9;
-  int32 page_size = 10;
-  string page_token = 11;
-}
-
-message UsageStatRecord {
-  string app_id = 1;
-  string subject_user_id = 2;
-  CallerKind caller_kind = 3;
-  string caller_id = 4;
-  string capability = 5;
-  string model_id = 6;
-  UsageWindow window = 7;
-  google.protobuf.Timestamp bucket_start = 8;
-  int64 request_count = 9;
-  int64 success_count = 10;
-  int64 error_count = 11;
-  int64 input_tokens = 12;
-  int64 output_tokens = 13;
-  int64 compute_ms = 14;
-  int64 queue_wait_ms = 15;
-}
-
-message ListUsageStatsResponse {
-  repeated UsageStatRecord records = 1;
-  string next_page_token = 2;
 }
 
 message GetRuntimeHealthRequest {}
@@ -382,7 +338,6 @@ service RuntimeAuditService {
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
   rpc ListDesktopAuditEvents(ListDesktopAuditEventsRequest) returns (ListDesktopAuditEventsResponse);
   rpc ExportAuditEvents(ExportAuditEventsRequest) returns (stream AuditExportChunk);
-  rpc ListUsageStats(ListUsageStatsRequest) returns (ListUsageStatsResponse);
   rpc GetRuntimeHealth(GetRuntimeHealthRequest) returns (GetRuntimeHealthResponse);
   rpc SubscribeRuntimeHealthEvents(SubscribeRuntimeHealthEventsRequest) returns (stream RuntimeHealthEvent);
   rpc GetDesktopAIActivitySnapshot(GetDesktopAIActivitySnapshotRequest) returns (GetDesktopAIActivitySnapshotResponse);

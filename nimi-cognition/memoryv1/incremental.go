@@ -33,7 +33,7 @@ func (c *Core) prepareEmbeddingDelta(ctx context.Context, operationID, bankRef s
 		// if a competing build subsequently retires the source generation.
 		_, err = tx.ExecContext(ctx, `INSERT INTO memory_vector_items(generation_ref,memory_ref,dimension,vector_json)
 			SELECT ?,v.memory_ref,v.dimension,v.vector_json FROM memory_vector_items v JOIN visible_session_memories m ON m.memory_ref=v.memory_ref
-			WHERE m.bank_ref=? AND m.lifecycle=? AND v.generation_ref=(SELECT generation_ref FROM memory_derived_generations WHERE bank_ref=? AND kind='embedding' AND lifecycle_ref=? AND embedding_space_ref=? AND status='ready' AND canonical_version<=? ORDER BY canonical_version DESC,updated_at DESC,generation_ref LIMIT 1)`, operationID, bankRef, LifecycleCurrent, bankRef, lifecycle, snapshot.EmbeddingSpaceRef, version)
+			WHERE m.bank_ref=? AND m.lifecycle=? AND v.generation_ref=(SELECT generation_ref FROM memory_derived_generations WHERE bank_ref=? AND kind='embedding' AND lifecycle_ref=? AND embedding_space_ref=? AND status='ready' AND canonical_version<=? ORDER BY canonical_version DESC,`+sortableTimeSQL("updated_at")+` DESC,generation_ref LIMIT 1)`, operationID, bankRef, LifecycleCurrent, bankRef, lifecycle, snapshot.EmbeddingSpaceRef, version)
 		if err != nil {
 			return
 		}
@@ -138,7 +138,7 @@ func (c *Core) ensureFTSCurrent(ctx context.Context, bankRef string) error {
 // The V1 Remember plan uses only identity, lifecycle and text. Provenance is
 // validated by Core at commit; it is not loaded per row for this lexical plan.
 func (c *Core) rememberInputs(ctx context.Context, bankRef string) ([]Memory, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT memory_ref,content,lifecycle,scope_tag FROM visible_session_memories WHERE bank_ref=? AND lifecycle=? ORDER BY updated_at DESC,memory_ref`, bankRef, LifecycleCurrent)
+	rows, err := c.db.QueryContext(ctx, `SELECT memory_ref,content,lifecycle,scope_tag FROM visible_session_memories WHERE bank_ref=? AND lifecycle=? ORDER BY `+sortableTimeSQL("updated_at")+` DESC,memory_ref`, bankRef, LifecycleCurrent)
 	if err != nil {
 		return nil, err
 	}

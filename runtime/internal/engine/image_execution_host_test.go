@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -451,7 +450,7 @@ func TestImageExecutionHostResolvesRandomBatchSeedBeforeDispatch(t *testing.T) {
 func TestImageGenerateRequestPreservesSignedInt32Seed(t *testing.T) {
 	for _, seed := range []int64{0, math.MaxInt32} {
 		plan := imagePlanForHostTestWithSeed(t, "seed", 1, seed)
-		request, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, plan, seed)
+		request, err := imageGenerateRequest("127.0.0.1:43210", plan, seed)
 		if err != nil {
 			t.Fatalf("imageGenerateRequest(seed=%d): %v", seed, err)
 		}
@@ -460,14 +459,14 @@ func TestImageGenerateRequestPreservesSignedInt32Seed(t *testing.T) {
 		}
 	}
 	plan := imagePlanForHostTestWithSeed(t, "random-seed", 1, -1)
-	if _, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, plan, -1); err == nil {
+	if _, err := imageGenerateRequest("127.0.0.1:43210", plan, -1); err == nil {
 		t.Fatal("unresolved seed -1 reached native request")
 	}
 }
 
 func TestImageInvocationTransportUsesCanonicalDriverComponentsAndPrompt(t *testing.T) {
 	plan := imagePlanWithUncondForHostTest(t)
-	request, err := imageLoadRequest("127.0.0.1:43210", plan, managedimagebackend.ProtocolManagedWrapper)
+	request, err := imageLoadRequest("127.0.0.1:43210", plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +477,7 @@ func TestImageInvocationTransportUsesCanonicalDriverComponentsAndPrompt(t *testi
 		request.Components[2].EngineSlot != "uncond_diffusion_model" {
 		t.Fatalf("canonical component transport = %+v", request.Components)
 	}
-	generate, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, plan, plan.RequestPlan().Seed())
+	generate, err := imageGenerateRequest("127.0.0.1:43210", plan, plan.RequestPlan().Seed())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +526,7 @@ func TestQwenInstructionEditTransportUsesThreeSlotRecipeAndReferenceCarrier(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	loadRequest, err := imageLoadRequest("127.0.0.1:43210", plan, managedimagebackend.ProtocolManagedWrapper)
+	loadRequest, err := imageLoadRequest("127.0.0.1:43210", plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +538,7 @@ func TestQwenInstructionEditTransportUsesThreeSlotRecipeAndReferenceCarrier(t *t
 		!loadRequest.QwenImageZeroCondT || loadRequest.FlowShift != 3 {
 		t.Fatalf("Qwen edit load transport = %+v", loadRequest)
 	}
-	generateRequest, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, plan, plan.RequestPlan().Seed())
+	generateRequest, err := imageGenerateRequest("127.0.0.1:43210", plan, plan.RequestPlan().Seed())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -598,7 +597,7 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 	if err != nil {
 		t.Fatalf("PlanImageInvocation(multi-ref): %v", err)
 	}
-	req, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, plan, 11)
+	req, err := imageGenerateRequest("127.0.0.1:43210", plan, 11)
 	if err != nil {
 		t.Fatalf("imageGenerateRequest(multi-ref): %v", err)
 	}
@@ -660,7 +659,7 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 	if err != nil {
 		t.Fatalf("PlanImageInvocation(control): %v", err)
 	}
-	controlReq, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, controlPlan, 42)
+	controlReq, err := imageGenerateRequest("127.0.0.1:43210", controlPlan, 42)
 	if err != nil {
 		t.Fatalf("imageGenerateRequest(control): %v", err)
 	}
@@ -689,7 +688,7 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 	if err != nil {
 		t.Fatalf("PlanImageInvocation(sdxl-inpaint): %v", err)
 	}
-	inpaintReq, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, inpaintPlan, 42)
+	inpaintReq, err := imageGenerateRequest("127.0.0.1:43210", inpaintPlan, 42)
 	if err != nil {
 		t.Fatalf("imageGenerateRequest(sdxl-inpaint): %v", err)
 	}
@@ -698,102 +697,6 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 		inpaintReq.Strength == nil || math.Abs(float64(*inpaintReq.Strength)-0.45) > 1e-5 ||
 		len(inpaintReq.ReferenceImages) != 0 || len(inpaintReq.ControlImages) != 0 {
 		t.Fatalf("sdxl inpaint transport = %+v", inpaintReq)
-	}
-}
-
-func TestImageInvocationLoadOptionsUsesCanonicalUncondComponentToken(t *testing.T) {
-	plan := imagePlanWithUncondForHostTest(t)
-	request, err := imageLoadRequest("127.0.0.1:43210", plan, managedimagebackend.ProtocolDirectGOSD)
-	if err != nil {
-		t.Fatal(err)
-	}
-	joinedOptions := strings.Join(request.DirectOptions, "\n")
-	load := plan.LoadPlan().(capabilitydriver.StableDiffusionCPPLoadPlan)
-	uncond, ok := load.UncondDiffusion()
-	if !ok {
-		t.Fatal("unconditional diffusion component missing")
-	}
-	wanted := "uncond_diffusion_model:" + uncond.AbsolutePath()
-	if !strings.Contains(joinedOptions, wanted) || strings.Contains(joinedOptions, "high_noise_diffusion_model_path:") {
-		t.Fatalf("unconditional diffusion options = %q, want canonical %q only", joinedOptions, wanted)
-	}
-}
-
-func TestImageExecutionEngineConfigUsesExplicitSDLibraryAndLoopbackAddress(t *testing.T) {
-	directory := t.TempDir()
-	executable := filepath.Join(directory, "stablediffusion-ggml")
-	library := filepath.Join(directory, "selected-gosd.so")
-	if err := os.WriteFile(executable, []byte("binary"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(library, []byte("library"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	firstAddress, err := reserveImageExecutionAddress()
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondAddress, err := reserveImageExecutionAddress()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if firstAddress == "127.0.0.1:50052" || secondAddress == "127.0.0.1:50052" ||
-		!strings.HasPrefix(firstAddress, "127.0.0.1:") || !strings.HasPrefix(secondAddress, "127.0.0.1:") {
-		t.Fatalf("addresses were not ephemeral and private: %q %q", firstAddress, secondAddress)
-	}
-	config, err := imageExecutionEngineConfigFromDirectory(directory, firstAddress, ImageExecutionHostConfig{LibraryPath: library})
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolvedExecutable, _ := filepath.EvalSymlinks(executable)
-	resolvedLibrary, _ := filepath.EvalSymlinks(library)
-	if config.Kind != engineImageExecutionHost || config.Address != firstAddress || config.CommandEnv["SD_LIBRARY"] != resolvedLibrary ||
-		!reflect.DeepEqual(config.CommandArgs, []string{"--addr", firstAddress}) || config.BinaryPath != resolvedExecutable {
-		t.Fatalf("image engine config = %+v", config)
-	}
-}
-
-func TestImageExecutionEngineConfigRejectsAmbientOrEscapingPackageContent(t *testing.T) {
-	directory := t.TempDir()
-	executable := filepath.Join(directory, "stablediffusion-ggml")
-	if err := os.WriteFile(executable, []byte("binary"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	candidate := imageExecutionLibraryCandidates()[0]
-	packageLibrary := filepath.Join(directory, candidate)
-	if err := os.MkdirAll(filepath.Dir(packageLibrary), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(packageLibrary, []byte("package-library"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	externalRoot := t.TempDir()
-	externalLibrary := filepath.Join(externalRoot, "ambient-library")
-	externalExecutable := filepath.Join(externalRoot, "ambient-executable")
-	if err := os.WriteFile(externalLibrary, []byte("ambient"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(externalExecutable, []byte("ambient"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SD_LIBRARY", externalLibrary)
-	address, err := reserveImageExecutionAddress()
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := imageExecutionEngineConfigFromDirectory(directory, address, ImageExecutionHostConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolvedPackageLibrary, _ := filepath.EvalSymlinks(packageLibrary)
-	if config.CommandEnv["SD_LIBRARY"] != resolvedPackageLibrary {
-		t.Fatalf("ambient SD_LIBRARY replaced package library: %q", config.CommandEnv["SD_LIBRARY"])
-	}
-	if _, err := imageExecutionEngineConfigFromDirectory(directory, address, ImageExecutionHostConfig{LibraryPath: externalLibrary}); err == nil || !strings.Contains(err.Error(), "admitted package root") {
-		t.Fatalf("external library error = %v", err)
-	}
-	if _, err := imageExecutionEngineConfigFromDirectory(directory, address, ImageExecutionHostConfig{ExecutablePath: externalExecutable}); err == nil || !strings.Contains(err.Error(), "admitted package root") {
-		t.Fatalf("external executable error = %v", err)
 	}
 }
 
@@ -962,7 +865,7 @@ func TestImageLoadRequestAllowsSingleFileSDXLCheckpointWithoutControlNet(t *test
 	if err != nil {
 		t.Fatalf("PlanImageInvocation(sdxl): %v", err)
 	}
-	req, err := imageLoadRequest("127.0.0.1:1234", plan, managedimagebackend.ProtocolManagedWrapper)
+	req, err := imageLoadRequest("127.0.0.1:1234", plan)
 	if err != nil {
 		t.Fatalf("imageLoadRequest(sdxl): %v", err)
 	}

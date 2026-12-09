@@ -138,7 +138,7 @@ func bindVoiceAssetDeleteTarget(t *testing.T, svc *Service, assetID string, prov
 		t.Fatalf("create voice delete connector: %v", err)
 	}
 	transport := nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true})
-	svc.remoteMediaHost = remoteexecution.NewProviderMediaHost(svc.connStore, transport, auditlog.New(32, 32), true)
+	svc.remoteMediaHost = remoteexecution.NewProviderMediaHost(svc.connStore, transport, auditlog.New(32), true)
 	svc.voiceAssets.mu.Lock()
 	providerModelID := "voice-delete-model-" + assetID
 	svc.voiceAssets.targets[assetID] = &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
@@ -562,7 +562,7 @@ func TestDeleteVoiceAssetProviderFailureMarksPendingReconciliationAndRetryClears
 		},
 		AllowLoopbackEndpoint: true,
 	})
-	svc.audit = auditlog.New(128, 128)
+	svc.audit = auditlog.New(128)
 
 	const assetID = "asset-elevenlabs-reconcile-1"
 	bindVoiceAssetDeleteTarget(t, svc, assetID, "elevenlabs", server.URL, "test-key")
@@ -691,7 +691,7 @@ func TestVoiceMaintenanceRetriesPendingVoiceDeleteReconciliation(t *testing.T) {
 		},
 		AllowLoopbackEndpoint: true,
 	})
-	svc.audit = auditlog.New(128, 128)
+	svc.audit = auditlog.New(128)
 
 	const assetID = "asset-elevenlabs-list-reconcile-1"
 	bindVoiceAssetDeleteTarget(t, svc, assetID, "elevenlabs", server.URL, "test-key")
@@ -844,7 +844,7 @@ func TestVoiceMaintenanceMarksVoiceDeleteReconciliationExhaustedAfterMaxAttempts
 		},
 		AllowLoopbackEndpoint: true,
 	})
-	svc.audit = auditlog.New(128, 128)
+	svc.audit = auditlog.New(128)
 
 	const assetID = "asset-elevenlabs-exhausted-1"
 	bindVoiceAssetDeleteTarget(t, svc, assetID, "elevenlabs", server.URL, "test-key")
@@ -949,7 +949,7 @@ func TestRunVoiceAssetDeleteReconciliationLoopRetriesPendingDelete(t *testing.T)
 		},
 		AllowLoopbackEndpoint: true,
 	})
-	svc.audit = auditlog.New(128, 128)
+	svc.audit = auditlog.New(128)
 	svc.voiceAssetDeleteReconciliationInterval = 10 * time.Millisecond
 
 	const assetID = "asset-elevenlabs-loop-1"

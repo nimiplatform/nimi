@@ -63,13 +63,13 @@ type Manager struct {
 	slotLockMu      sync.Mutex
 	slotLockRelease func()
 	fixedService    bool
-	privateState  string
-	privateHandle *os.File
-	logger        *slog.Logger
-	baseDir       string
-	depsDir       string
-	registry      *Registry
-	onState       StateChangeFunc
+	privateState    string
+	privateHandle   *os.File
+	logger          *slog.Logger
+	baseDir         string
+	depsDir         string
+	registry        *Registry
+	onState         StateChangeFunc
 
 	speechModelsPath                  string
 	speechQwen3TTSPackageSetRoot      string
@@ -823,6 +823,7 @@ func (m *Manager) StopAll(ctx context.Context) error {
 // StopAllWithin allows the daemon to escalate within the remaining process
 // budget and still wait for actual tree termination.
 func (m *Manager) StopAllWithin(ctx, forceCtx context.Context) error {
+	defer m.verifiedFileProofs.clear()
 	type managedSupervisor struct {
 		kind EngineKind
 		sup  *Supervisor

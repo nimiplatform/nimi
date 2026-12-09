@@ -1,7 +1,6 @@
 package config
 
 import (
-	"cmp"
 	"fmt"
 	"os"
 	"strconv"
@@ -65,10 +64,6 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	usageStatsBufferSize, err := readIntWithFileConfigFallback("NIMI_RUNTIME_USAGE_STATS_BUFFER_SIZE", fileCfg.UsageStatsBufferSize, 50000)
-	if err != nil {
-		return Config{}, err
-	}
 	localAuditCapacity, err := readIntWithFileConfigFallback("NIMI_RUNTIME_LOCAL_AUDIT_CAPACITY", fileCfg.LocalAuditCapacity, 5000)
 	if err != nil {
 		return Config{}, err
@@ -82,8 +77,6 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{
-		GRPCAddr:                        readString("NIMI_RUNTIME_GRPC_ADDR", cmp.Or(strings.TrimSpace(fileCfg.GRPCAddr), defaultGRPCAddr)),
-		HTTPAddr:                        readString("NIMI_RUNTIME_HTTP_ADDR", cmp.Or(strings.TrimSpace(fileCfg.HTTPAddr), defaultHTTPAddr)),
 		ShutdownTimeout:                 DefaultShutdownTimeout,
 		LocalStatePath:                  resolveLocalStatePath(fileCfg),
 		LocalModelsPath:                 resolveLocalModelsPath(fileCfg),
@@ -100,7 +93,6 @@ func Load() (Config, error) {
 		IdempotencyCapacity:             idempotencyCapacity,
 		MaxDelegationDepth:              maxDelegationDepth,
 		AuditRingBufferSize:             auditRingBufferSize,
-		UsageStatsBufferSize:            usageStatsBufferSize,
 		LocalAuditCapacity:              localAuditCapacity,
 		LogLevel:                        readStringWithFileConfigFallback("NIMI_RUNTIME_LOG_LEVEL", fileCfg.LogLevel, "info"),
 		AuthJWTIssuer:                   readStringWithFileConfigFallback("NIMI_RUNTIME_AUTH_JWT_ISSUER", fileConfigJWTField(fileCfg, func(j *FileConfigJWT) string { return j.Issuer }), ""),

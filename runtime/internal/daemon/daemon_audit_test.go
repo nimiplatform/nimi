@@ -36,7 +36,7 @@ func TestProviderTargetNameForEngineIncludesSidecar(t *testing.T) {
 }
 
 func TestAppendEngineBootstrapFailureAuditIncludesImageMatrixAttribution(t *testing.T) {
-	store := auditlog.New(32, 32)
+	store := auditlog.New(32)
 	selection := &engine.ImageSupervisedMatrixSelection{Entry: &engine.ImageSupervisedMatrixEntry{
 		EntryID: "linux-x64-nvidia-safetensors-native", BackendFamily: engine.ImageBackendFamilyStableDiffusionGGML,
 		BackendClass: engine.ImageBackendClassNativeBinary, ProductState: engine.ImageProductStateUnsupported,
@@ -47,7 +47,7 @@ func TestAppendEngineBootstrapFailureAuditIncludesImageMatrixAttribution(t *test
 }
 
 func TestAppendRepairResolvedAuditIncludesImageMatrixAttribution(t *testing.T) {
-	store := auditlog.New(32, 32)
+	store := auditlog.New(32)
 	selection := &engine.ImageSupervisedMatrixSelection{Entry: &engine.ImageSupervisedMatrixEntry{
 		EntryID: "linux-x64-nvidia-safetensors-native", BackendFamily: engine.ImageBackendFamilyStableDiffusionGGML,
 		BackendClass: engine.ImageBackendClassNativeBinary, ProductState: engine.ImageProductStateUnsupported,

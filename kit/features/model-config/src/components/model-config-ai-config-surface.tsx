@@ -49,7 +49,7 @@ import {
   modelConfigHasExactExternalTarget,
   modelConfigJsonHasExactCloudTarget,
   modelConfigMissingRequiredFeatures,
-} from '../projection.js';
+} from '@nimiplatform/kit/core/sdk-contract';
 import type {
   ModelConfigAIConfigOwnerContext,
   ModelConfigCapabilityPosture,

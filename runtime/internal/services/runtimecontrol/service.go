@@ -18,10 +18,10 @@ type LifecycleRequester func() bool
 // post-restart verification stay with the OS service manager and Kit carrier.
 type Service struct {
 	runtimev1.UnimplementedRuntimeServiceControlServiceServer
-	desktopSessions   *protectedlocal.DesktopSessionManager
-	requestRestart    LifecycleRequester
-	requestStop       LifecycleRequester
-	maintenanceReason runtimev1.ReasonCode
+	desktopSessions  *protectedlocal.DesktopSessionManager
+	requestRestart   LifecycleRequester
+	requestStop      LifecycleRequester
+	maintenanceCause *runtimev1.RuntimeMaintenanceCause
 }
 
 // New serves the ordinary protected Runtime.
@@ -30,11 +30,8 @@ func New(desktopSessions *protectedlocal.DesktopSessionManager, requestRestart L
 }
 
 // NewMaintenance serves a Runtime that refused ordinary startup for reason.
-func NewMaintenance(desktopSessions *protectedlocal.DesktopSessionManager, requestRestart LifecycleRequester, requestStop LifecycleRequester, reason runtimev1.ReasonCode) *Service {
-	if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
-		reason = runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED
-	}
-	return &Service{desktopSessions: desktopSessions, requestRestart: requestRestart, requestStop: requestStop, maintenanceReason: reason}
+func NewMaintenance(desktopSessions *protectedlocal.DesktopSessionManager, requestRestart LifecycleRequester, requestStop LifecycleRequester, cause runtimev1.RuntimeMaintenanceCause) *Service {
+	return &Service{desktopSessions: desktopSessions, requestRestart: requestRestart, requestStop: requestStop, maintenanceCause: &cause}
 }
 
 // @nimi-authority: rule.nimi.runtime.protected-session.r006
@@ -65,10 +62,11 @@ func (service *Service) GetRuntimeServiceState(ctx context.Context, _ *runtimev1
 	if err := service.authorizeOwnerControl(ctx); err != nil {
 		return nil, protectedLifecycleAuthorizationError(err)
 	}
-	if service.maintenanceReason != runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+	if service.maintenanceCause != nil {
 		return &runtimev1.GetRuntimeServiceStateResponse{
-			Mode:       runtimev1.RuntimeServiceMode_RUNTIME_SERVICE_MODE_MAINTENANCE,
-			ReasonCode: service.maintenanceReason,
+			Mode:             runtimev1.RuntimeServiceMode_RUNTIME_SERVICE_MODE_MAINTENANCE,
+			ReasonCode:       runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED,
+			MaintenanceCause: *service.maintenanceCause,
 		}, nil
 	}
 	return &runtimev1.GetRuntimeServiceStateResponse{Mode: runtimev1.RuntimeServiceMode_RUNTIME_SERVICE_MODE_ORDINARY}, nil
@@ -122,7 +120,7 @@ func protectedLifecycleAuthorizationError(err error) error {
 		)
 	}
 	retryable := failure.Retryable()
-	return grpcerr.WrapWithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode(reasonValue), err, grpcerr.ReasonOptions{
+	return grpcerr.WrapWithReasonCode(grpcerr.DesktopAuthorizationCode(runtimev1.ReasonCode(reasonValue)), runtimev1.ReasonCode(reasonValue), err, grpcerr.ReasonOptions{
 		ActionHint: failure.ActionHint(),
 		Retryable:  &retryable,
 		Message:    "runtime lifecycle authorization failed",

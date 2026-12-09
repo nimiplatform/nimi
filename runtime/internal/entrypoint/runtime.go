@@ -1,20 +1,10 @@
 package entrypoint
 
 import (
-	"context"
-	"flag"
 	"fmt"
-	"github.com/nimiplatform/nimi/runtime/internal/config"
-	"github.com/nimiplatform/nimi/runtime/internal/daemon"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeinstance"
-	"io"
-	"log/slog"
-	"os"
-	"os/signal"
 	"strings"
-	"syscall"
-	"time"
 )
 
 // RunProductionDaemonFromArgs never promotes argv, environment, or user-writable
@@ -34,80 +24,6 @@ func RunProductionDaemonFromArgs(_ string, args []string, version ...string) err
 	return runProductionDaemon(runtimeVersion)
 }
 
-type nonProductionDaemonConstructor func(config.Config, *slog.Logger, string) (*daemon.Daemon, error)
-
-func runNonProductionDaemonFromArgsWithConstructor(program string, args []string, constructDaemon nonProductionDaemonConstructor, version ...string) error {
-	runtimeVersion := "0.0.0-dev"
-	if len(version) > 0 && version[0] != "" {
-		runtimeVersion = version[0]
-	}
-	baseCfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-
-	fs := flag.NewFlagSet(program, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	grpcAddr := fs.String("grpc-addr", baseCfg.GRPCAddr, "gRPC listen address")
-	httpAddr := fs.String("http-addr", baseCfg.HTTPAddr, "HTTP listen address")
-	shutdownTimeoutRaw := fs.String("shutdown-timeout", baseCfg.ShutdownTimeout.String(), "graceful shutdown timeout")
-	localStatePath := fs.String("local-state-path", baseCfg.LocalStatePath, "local runtime state persistence path")
-	logLevel := fs.String("log-level", baseCfg.LogLevel, "log level (debug, info, warn, error)")
-
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("parse flags: %w", err)
-	}
-
-	shutdownTimeout, err := time.ParseDuration(*shutdownTimeoutRaw)
-	if err != nil {
-		return fmt.Errorf("parse shutdown-timeout: %w", err)
-	}
-
-	// Preserve all Config fields from Load(), only override flags that were explicitly set.
-	cfg := baseCfg
-	cfg.GRPCAddr = *grpcAddr
-	cfg.HTTPAddr = *httpAddr
-	cfg.ShutdownTimeout = shutdownTimeout
-	cfg.LocalStatePath = *localStatePath
-	cfg.LogLevel = *logLevel
-	if err := cfg.Validate(); err != nil {
-		return err
-	}
-	slogLevel, err := config.ParseLogLevel(cfg.LogLevel)
-	if err != nil {
-		return err
-	}
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slogLevel}))
-	// Package-level diagnostics log through the Runtime logger too.
-	slog.SetDefault(logger)
-	d, err := constructDaemon(cfg, logger, runtimeVersion)
-	if err != nil {
-		return err
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	signalCh := make(chan os.Signal, 2)
-	signal.Notify(signalCh, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signalCh)
-	go func() {
-		signalCount := 0
-		for sig := range signalCh {
-			signalCount++
-			if signalCount == 1 {
-				d.BeginShutdown()
-				cancel()
-				logger.Info("runtime shutdown signal received", "signal", sig.String())
-				continue
-			}
-			logger.Warn("runtime repeated shutdown signal received; forcing supervised engine cleanup", "signal", sig.String())
-			d.EmergencyStopSupervisedEngines()
-			cancel()
-		}
-	}()
-	return d.Run(ctx)
-}
-
 func acquireRuntimeInstanceLock() (func(), error) {
 	release, err := runtimeinstance.AcquireLock()
 	if err != nil {
@@ -115,31 +31,3 @@ func acquireRuntimeInstanceLock() (func(), error) {
 	}
 	return func() { _ = release() }, nil
 }
-
-// AuditExportResult is a collected view from AuditExportChunk streaming RPC.
-type AuditExportResult struct {
-	ExportID string
-	MimeType string
-	Payload  []byte
-}
-
-// ClientMetadata carries optional call attribution metadata for runtime gRPC.
-type ClientMetadata struct {
-	ProtocolVersion            string
-	ParticipantProtocolVersion string
-	ParticipantID              string
-	Domain                     string
-	IdempotencyKey             string
-	CallerKind                 string
-	CallerID                   string
-	SurfaceID                  string
-	TraceID                    string
-	SessionID                  string
-	SessionToken               string
-}
-
-const (
-	cliCallerKind = "third-party-service"
-	cliCallerID   = "nimi-cli"
-	cliSurfaceID  = "runtime-cli"
-)

@@ -343,7 +343,7 @@ export function HomeQuickJumpModal({
       open={open}
       kind="dialog"
       onClose={onClose}
-      dataTestId="home-quick-jump-modal"
+      data-testid="home-quick-jump-modal"
       panelClassName="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]"
       contentClassName="flex flex-col p-0"
     >

@@ -53,7 +53,7 @@ func dialTestTransport(t *testing.T, server *grpc.Server, listener net.Listener,
 
 func TestProtectedDesktopChainRecordsOnlyTransportRefusals(t *testing.T) {
 	manager, connection := newProtectedRPCFixture(t)
-	audit := auditlog.New(256, 16)
+	audit := auditlog.New(256)
 	authService := authservice.NewWithDependencies(slog.New(slog.NewTextHandler(io.Discard, nil)), audit, 60, 86400, authservice.WithDesktopSessionManager(manager))
 	accountService := &protectedDesktopAccountTestService{}
 	server := newProtectedDesktopRPCServer(
@@ -61,7 +61,7 @@ func TestProtectedDesktopChainRecordsOnlyTransportRefusals(t *testing.T) {
 		&runtimev1.UnimplementedRuntimeRealmRealtimeServiceServer{}, &protectedDesktopAuditTestService{},
 		&protectedDesktopLocalTestService{}, &protectedDesktopVideoAITestService{},
 		&runtimev1.UnimplementedRuntimeAgentServiceServer{}, &runtimev1.UnimplementedRuntimeConnectorServiceServer{},
-		&runtimev1.UnimplementedRuntimeExternalAgentServiceServer{}, &protectedDesktopAppTestService{},
+		&protectedDesktopAppTestService{},
 		&runtimev1.UnimplementedRuntimeDevelopmentServiceServer{}, &runtimev1.UnimplementedRuntimeArtifactServiceServer{},
 		manager, accountService, nil, &recordingFormalAppAdmission{}, newActiveRPCRegistry(nil), newTransportRefusalAudit(audit, transportDesktop),
 	)
@@ -111,7 +111,7 @@ func TestProtectedLocalAppChainRecordsOnlyTransportRefusals(t *testing.T) {
 	if err := connection.BindSession(protectedlocal.LocalAppSessionHandle{SessionID: grpcLocalAppIdentifier(0x5b), SessionProof: grpcLocalAppIdentifier(0x5c)}); err != nil {
 		t.Fatal(err)
 	}
-	audit := auditlog.New(256, 16)
+	audit := auditlog.New(256)
 	appService := &protectedLocalAppAdmissionServer{}
 	server := newProtectedLocalAppRPCServer(
 		&runtimev1.UnimplementedRuntimeServiceControlServiceServer{}, &protectedLocalAppRootHandoffAuthService{},
@@ -161,7 +161,7 @@ func TestProtectedLocalAppChainRecordsOnlyTransportRefusals(t *testing.T) {
 }
 
 func TestTransportRefusalAuditIgnoresCancellation(t *testing.T) {
-	audit := newTransportRefusalAudit(auditlog.New(64, 16), transportLocalApp)
+	audit := newTransportRefusalAudit(auditlog.New(64), transportLocalApp)
 	audit.record(context.Background(), "/nimi.runtime.v1.RuntimeAppService/Canceled", transportRefusalStageRPC, context.Canceled)
 	audit.record(context.Background(), "/nimi.runtime.v1.RuntimeAppService/Deadline", transportRefusalStageRPC, grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE))
 	if records := transportRefusalRecords(t, audit.store); len(records) != 0 {
@@ -177,7 +177,7 @@ func TestTransportRefusalAuditIgnoresCancellation(t *testing.T) {
 }
 
 func TestTransportHandshakeRefusalIsRecordedUnattributed(t *testing.T) {
-	audit := auditlog.New(64, 16)
+	audit := auditlog.New(64)
 	refusals := newTransportRefusalAudit(audit, transportLocalApp)
 	serverSide, clientSide := net.Pipe()
 	t.Cleanup(func() { _ = serverSide.Close(); _ = clientSide.Close() })

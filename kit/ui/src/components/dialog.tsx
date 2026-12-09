@@ -46,8 +46,6 @@ type DialogContentProps = {
   overlayClassName?: string;
   children?: ReactNode;
   style?: CSSProperties;
-  /** @deprecated Use `'data-testid'` instead. When both are passed, `'data-testid'` wins. */
-  dataTestId?: string;
   'data-testid'?: string;
 };
 
@@ -120,15 +118,13 @@ export function DialogContent({
   overlayClassName,
   children,
   style,
-  dataTestId,
-  'data-testid': dataTestIdKebab,
+  'data-testid': resolvedDataTestId,
 }: DialogContentProps) {
   const open = useContext(DialogPresenceContext);
   const reducedMotion = useNimiReducedMotion();
   const panelMotion = nimiOverlayPanelMotion({ kind: 'dialog', reducedMotion });
   const backdropMotion = nimiOverlayBackdropMotion({ reducedMotion });
   const focusReturnTargetRef = React.useRef<HTMLElement | null>(null);
-  const resolvedDataTestId = dataTestIdKebab ?? dataTestId;
 
   // Same focus contract as OverlayShell: the previously focused element is
   // captured on open and restored on close, while Radix performs its default
@@ -195,22 +191,7 @@ type OverlayShellKind = 'dialog' | 'drawer' | 'popover';
 
 export type OverlayShellCanonicalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full';
 
-/** @deprecated Legacy uppercase sizes; use the lowercase forms (`'S'`→`'sm'`, `'M'`→`'md'`, `'L'`→`'lg'`, `'XL'`→`'xl'`). */
-export type OverlayShellLegacySize = 'S' | 'M' | 'L' | 'XL';
-
-export type OverlayShellSize = OverlayShellCanonicalSize | OverlayShellLegacySize;
-
-const OVERLAY_SHELL_SIZE_NORMALIZE: Record<OverlayShellSize, OverlayShellCanonicalSize> = {
-  sm: 'sm',
-  md: 'md',
-  lg: 'lg',
-  xl: 'xl',
-  full: 'full',
-  S: 'sm',
-  M: 'md',
-  L: 'lg',
-  XL: 'xl',
-};
+export type OverlayShellSize = OverlayShellCanonicalSize;
 
 export const OVERLAY_SHELL_SIZE_WIDTH: Record<OverlayShellSize, string> = {
   sm: '480px',
@@ -218,10 +199,6 @@ export const OVERLAY_SHELL_SIZE_WIDTH: Record<OverlayShellSize, string> = {
   lg: '960px',
   xl: '1120px',
   full: 'calc(100vw - 32px)',
-  S: '480px',
-  M: '720px',
-  L: '960px',
-  XL: '1120px',
 };
 
 const OVERLAY_SHELL_SIZE_CLASS: Record<OverlayShellCanonicalSize, string> = {
@@ -258,8 +235,6 @@ type OverlayShellProps = {
   panelStyle?: CSSProperties;
   contentClassName?: string;
   children?: ReactNode;
-  /** @deprecated Use `'data-testid'` instead. When both are passed, `'data-testid'` wins. */
-  dataTestId?: string;
   'data-testid'?: string;
 };
 
@@ -405,8 +380,7 @@ export function OverlayShell({
   panelStyle,
   contentClassName,
   children,
-  dataTestId,
-  'data-testid': dataTestIdKebab,
+  'data-testid': resolvedDataTestId,
 }: OverlayShellProps) {
   // Capture before descendants commit: a child's autoFocus runs before
   // Radix's onOpenAutoFocus and would otherwise replace the external trigger.
@@ -493,13 +467,12 @@ export function OverlayShell({
       : 'top-[var(--nimi-titlebar-area-height,env(titlebar-area-height,0px))] right-0 bottom-0 left-auto h-[calc(100dvh-var(--nimi-titlebar-area-height,env(titlebar-area-height,0px)))] max-h-[calc(100dvh-var(--nimi-titlebar-area-height,env(titlebar-area-height,0px)))] translate-x-0 translate-y-0 max-w-sm rounded-l-[var(--nimi-radius-lg)] rounded-r-none')
     : '';
 
-  const canonicalSize = size === undefined ? undefined : OVERLAY_SHELL_SIZE_NORMALIZE[size];
-  const hasSize = canonicalSize !== undefined;
-  const sizeClass = hasSize ? OVERLAY_SHELL_SIZE_CLASS[canonicalSize] : '';
+  const hasSize = size !== undefined;
+  const sizeClass = hasSize ? OVERLAY_SHELL_SIZE_CLASS[size] : '';
   const defaultWidthClass = hasSize ? '' : 'max-w-[min(28rem,calc(100vw-2rem))]';
 
   const mergedPanelStyle: CSSProperties | undefined = hasSize
-    ? { width: OVERLAY_SHELL_SIZE_WIDTH[canonicalSize], maxWidth: OVERLAY_SHELL_MAX_WIDTH, ...panelStyle }
+    ? { width: OVERLAY_SHELL_SIZE_WIDTH[size], maxWidth: OVERLAY_SHELL_MAX_WIDTH, ...panelStyle }
     : panelStyle;
 
   const hasSidebar = sidebar !== undefined;
@@ -588,7 +561,7 @@ export function OverlayShell({
             handleCloseAutoFocus={handleCloseAutoFocus}
             closeOnBackdrop={closeOnBackdrop}
             onClose={onClose ? requestClose : undefined}
-            resolvedDataTestId={dataTestIdKebab ?? dataTestId}
+            resolvedDataTestId={resolvedDataTestId}
             defaultWidthClass={defaultWidthClass}
             panelKindClass={panelKindClass}
             drawerClasses={drawerClasses}

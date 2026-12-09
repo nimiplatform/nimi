@@ -141,7 +141,7 @@ func TestCutoverCloudV4ZeroRawMediaBytesAndRehydration(t *testing.T) {
 	}
 	assertNoRawMediaBytesInJSON(t, "Cloud v3 assembly JSON", assemblyJSON, payload)
 
-	diskJSON, err := readScenarioJobDocument(store.durablePath)
+	diskJSON, err := inspectScenarioJobRowsForTest(store.durablePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestCutoverLocalV5ZeroRawMediaBytesAndRehydration(t *testing.T) {
 		}
 		assertNoRawMediaBytesInJSON(t, "Local v5 image assembly JSON", assemblyJSON, payload)
 
-		diskJSON, err := readScenarioJobDocument(store.durablePath)
+		diskJSON, err := inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -337,7 +337,7 @@ func TestCutoverLocalV5ZeroRawMediaBytesAndRehydration(t *testing.T) {
 		}
 		assertNoRawMediaBytesInJSON(t, "Local v5 video assembly JSON", assemblyJSON, payload)
 
-		diskJSON, err := readScenarioJobDocument(store.durablePath)
+		diskJSON, err := inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -550,7 +550,7 @@ func TestCutoverExternalV2ZeroRawBytesAndCustodyReadAfterSourceDelete(t *testing
 	}
 	assertNoRawMediaBytesInJSON(t, "External v2 assembly JSON", assemblyJSON, payload)
 
-	diskJSON, err := readScenarioJobDocument(stack.aiSvc.scenarioJobs.durablePath)
+	diskJSON, err := inspectScenarioJobRowsForTest(stack.aiSvc.scenarioJobs.durablePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +614,7 @@ func mutateDiskScenarioRecordAssemblyForTest(
 	mutate func(recMap map[string]any, asmMap map[string]any),
 ) {
 	t.Helper()
-	raw, err := readScenarioJobDocument(durablePath)
+	raw, err := inspectScenarioJobRowsForTest(durablePath)
 	if err != nil {
 		t.Fatalf("read scenario-jobs.json: %v", err)
 	}
@@ -696,7 +696,7 @@ func mutateDiskScenarioRecordAssemblyForTest(
 		t.Fatalf("marshal mutated scenario-jobs.json: %v", err)
 	}
 	encoded = append(encoded, '\n')
-	if err := os.WriteFile(durablePath, encoded, 0o600); err != nil {
+	if err := seedScenarioJobRowsForTest(durablePath, encoded); err != nil {
 		t.Fatalf("write mutated scenario-jobs.json: %v", err)
 	}
 }
@@ -754,12 +754,12 @@ func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 		if err := os.MkdirAll(restartDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		snap, err := readScenarioJobDocument(store.durablePath)
+		snap, err := inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}
 		restartDurable := filepath.Join(restartDir, scenarioJobDiskStoreFileName)
-		if err := os.WriteFile(restartDurable, snap, 0o600); err != nil {
+		if err := seedScenarioJobRowsForTest(restartDurable, snap); err != nil {
 			t.Fatal(err)
 		}
 		mutateDiskScenarioRecordAssemblyForTest(t, restartDurable, jobID, "cloud_resolved_assembly", func(_ map[string]any, m map[string]any) {
@@ -813,7 +813,7 @@ func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 		if reopenedStore.startExecution(jobID) {
 			t.Fatal("retired Cloud v2 allowed blind re-dispatch")
 		}
-		rewritten, err := readScenarioJobDocument(reopenedStore.durablePath)
+		rewritten, err := inspectScenarioJobRowsForTest(reopenedStore.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -919,7 +919,7 @@ func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 		if reopenedStore.startExecution(jobID) {
 			t.Fatal("retired Cloud v2 receipt job allowed blind re-dispatch")
 		}
-		rewritten, err := readScenarioJobDocument(reopenedStore.durablePath)
+		rewritten, err := inspectScenarioJobRowsForTest(reopenedStore.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1009,12 +1009,12 @@ func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 		if err := os.MkdirAll(restartDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		snap, err := readScenarioJobDocument(store.durablePath)
+		snap, err := inspectScenarioJobRowsForTest(store.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}
 		restartDurable := filepath.Join(restartDir, scenarioJobDiskStoreFileName)
-		if err := os.WriteFile(restartDurable, snap, 0o600); err != nil {
+		if err := seedScenarioJobRowsForTest(restartDurable, snap); err != nil {
 			t.Fatal(err)
 		}
 		mutateDiskScenarioRecordAssemblyForTest(t, restartDurable, legacyV4ID, "resolved_assembly", func(_ map[string]any, m map[string]any) {
@@ -1069,7 +1069,7 @@ func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 		if !ok || gotV5.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 			t.Fatalf("healthy sibling v5 job affected by v4 quarantine: %+v ok=%v", gotV5, ok)
 		}
-		rewritten, err := readScenarioJobDocument(reopenedStore.durablePath)
+		rewritten, err := inspectScenarioJobRowsForTest(reopenedStore.durablePath)
 		if err != nil {
 			t.Fatal(err)
 		}

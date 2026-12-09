@@ -9,7 +9,6 @@ import {
   getNimiRuntimeReasonCodeDefaultMessage,
   normalizeNimiRuntimeReasonCode,
   projectNimiRuntimeAuditCallerKindName,
-  projectNimiRuntimeUsageWindowName,
   runNimiRuntimeScenarioJob,
   toNimiRuntimeProtoStruct,
   toNimiRuntimeUserFacingError,
@@ -25,7 +24,6 @@ import {
   ScenarioJobStatus,
   ScenarioJobEventType,
   ScenarioType,
-  UsageWindow,
   VoiceAssetPersistence,
   VoiceAssetStatus,
   VoiceCreationSource,
@@ -113,10 +111,6 @@ test('Runtime audit projections cover generated enum names', () => {
   assert.equal(projectNimiRuntimeAuditCallerKindName(CallerKind.THIRD_PARTY_APP), 'THIRD_PARTY_APP');
   assert.equal(projectNimiRuntimeAuditCallerKindName(CallerKind.THIRD_PARTY_SERVICE), 'THIRD_PARTY_SERVICE');
   assert.equal(projectNimiRuntimeAuditCallerKindName(999), undefined);
-  assert.equal(projectNimiRuntimeUsageWindowName(UsageWindow.MINUTE), 'MINUTE');
-  assert.equal(projectNimiRuntimeUsageWindowName(UsageWindow.HOUR), 'HOUR');
-  assert.equal(projectNimiRuntimeUsageWindowName(UsageWindow.DAY), 'DAY');
-  assert.equal(projectNimiRuntimeUsageWindowName('bad'), undefined);
 });
 
 test('Runtime speech voice projection maps public refs and rejects provider-native handles', () => {

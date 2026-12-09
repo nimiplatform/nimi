@@ -51,7 +51,7 @@ func TestProviderEmbedHostConfinesCredentialToOneAuditedDispatch(t *testing.T) {
 		Capability: "text.embed",
 	}
 	req := &nimillm.EmbedRequest{Texts: []string{"hello"}}
-	audit := auditlog.New(16, 16)
+	audit := auditlog.New(16)
 	host := NewProviderEmbedHost(
 		store,
 		nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}),
@@ -307,7 +307,7 @@ func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHo
 		Texts:   inputs,
 		Purpose: "retrieval_document",
 	}
-	audit := auditlog.New(16, 16)
+	audit := auditlog.New(16)
 	host := NewProviderEmbedHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: 10 * time.Second, AllowLoopbackEndpoint: true}), audit, true)
 	dispatch := EmbedDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.embed", ImplementationID: "cloud.text.embed.dashscope", DriverID: "driver.dashscope", DriverDialect: nimillm.DialectOpenAIEmbeddings, ConnectorID: record.ConnectorID, Provider: "dashscope", ProviderModelID: "text-embedding-v4", WireDialect: nimillm.DialectOpenAIEmbeddings}
 	return host, record, target, req, audit, dispatch, secrets

@@ -509,7 +509,7 @@ func TestRunRuntimeConfigSetReturnsWriteLocked(t *testing.T) {
 
 	err := runRuntimeConfig([]string{
 		"set",
-		"--set", "grpcAddr=127.0.0.1:50099",
+		"--set", "shutdownTimeoutSeconds=21",
 	})
 	if err == nil {
 		t.Fatalf("expected write lock error")
@@ -544,7 +544,7 @@ func TestRunRuntimeConfigSetConcurrentWriteConflict(t *testing.T) {
 	go func() {
 		firstErrCh <- runRuntimeConfig([]string{
 			"set",
-			"--set", "grpcAddr=127.0.0.1:50101",
+			"--set", "shutdownTimeoutSeconds=22",
 			"--json",
 		})
 	}()
@@ -553,7 +553,7 @@ func TestRunRuntimeConfigSetConcurrentWriteConflict(t *testing.T) {
 
 	secondErr := runRuntimeConfig([]string{
 		"set",
-		"--set", "grpcAddr=127.0.0.1:50102",
+		"--set", "shutdownTimeoutSeconds=23",
 		"--json",
 	})
 	if secondErr == nil {
@@ -578,8 +578,8 @@ func TestRunRuntimeConfigSetConcurrentWriteConflict(t *testing.T) {
 	if fileCfg.SchemaVersion != config.DefaultSchemaVersion {
 		t.Fatalf("schema version mismatch: got=%d want=%d", fileCfg.SchemaVersion, config.DefaultSchemaVersion)
 	}
-	if fileCfg.GRPCAddr != "127.0.0.1:50101" {
-		t.Fatalf("grpc addr mismatch after concurrent set: %q", fileCfg.GRPCAddr)
+	if fileCfg.ShutdownTimeoutSeconds==nil || *fileCfg.ShutdownTimeoutSeconds!=22 {
+		t.Fatalf("shutdown timeout mismatch after concurrent set: %v", fileCfg.ShutdownTimeoutSeconds)
 	}
 }
 

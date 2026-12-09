@@ -229,7 +229,7 @@ func newApplySyncTestHarness(t *testing.T, bindingID string) (*applySyncTestHarn
 	if err := registry.UpsertInstance(h.desktopCaller.AppId, h.desktopCaller.AppInstanceId, h.desktopCaller.DeviceId, []string{"account.session.read"}); err != nil {
 		t.Fatal(err)
 	}
-	auditStore := auditlog.New(128, 128)
+	auditStore := auditlog.New(128)
 	h.accountSvc = accountservice.New(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		accountservice.WithNonProductionHarnessMode(),

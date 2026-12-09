@@ -29,18 +29,16 @@ import (
 )
 
 const (
-	DomainAgentLocal           = "agent.local"
-	DomainAgentSessionManage   = "agent.session.manage"
-	DomainAgentCompanion       = "agent.companion"
-	DomainAgentBodyPC          = "agent.body.pc"
-	DomainAgentBodyApp         = "agent.body.app"
-	DomainAgentTriggerDelegate = "agent.trigger.delegate"
+	DomainAgentLocal         = "agent.local"
+	DomainAgentSessionManage = "agent.session.manage"
+	DomainAgentCompanion     = "agent.companion"
+	DomainAgentBodyPC        = "agent.body.pc"
+	DomainAgentBodyApp       = "agent.body.app"
 
 	CorePCNamespacePrefix = "os.pc."
 	DefaultPCNamespace    = "os.pc.workspace"
 	DefaultHeartbeatMs    = 10_000
 	LeaseTTL              = 35 * time.Second
-	maxAlarmSleepWait     = 15 * time.Minute
 
 	NamedHarnessAppID    = "nimi.harness"
 	MaxHandoffBriefRunes = 4000
@@ -59,29 +57,25 @@ type AgentHandleResolver func(ctx context.Context, decision accountservice.Local
 type MemoryQualifier func(context.Context, string, cognitionmemory.MemoryReadSet) (map[string]bool, error)
 
 type Options struct {
-	QualifyMemory             MemoryQualifier
-	BodyNamespaceOwner        func(context.Context, string) (string, error)
-	NamedRecipientResolver    NamedRecipientResolver
-	NamedRecipientVerifier    NamedRecipientVerifier
-	Logger                    *slog.Logger
-	Now                       func() time.Time
-	Store                     *Store
-	DBPath                    string
-	RequirePersistentDB       bool
-	LedgerSecret              []byte
-	Scheduler                 *scheduler.Scheduler
-	EndpointResolver          func(agentBinding string) string
-	AgentHandleResolver       AgentHandleResolver
-	BodyStepExecutor          BodyStepExecutor
-	ReadSetQualifier          ReadSetQualifier
-	MilestoneHook             MilestoneHook
-	MemoryCleanupHook         MemoryCleanupHook
-	BrainTurnExecutor         BrainTurnExecutor
-	AlarmDeliverySender       AlarmDeliverySender
-	SupportedDeliveryChannel  func(channel string) bool
-	AlarmLLMRunner            AlarmLLMRunner
-	DailyAlarmLLMBudgetTokens int64
-	AgentTerminatedChecker    func(accountID, agentBinding string) bool
+	QualifyMemory          MemoryQualifier
+	BodyNamespaceOwner     func(context.Context, string) (string, error)
+	NamedRecipientResolver NamedRecipientResolver
+	NamedRecipientVerifier NamedRecipientVerifier
+	Logger                 *slog.Logger
+	Now                    func() time.Time
+	Store                  *Store
+	DBPath                 string
+	RequirePersistentDB    bool
+	LedgerSecret           []byte
+	Scheduler              *scheduler.Scheduler
+	EndpointResolver       func(agentBinding string) string
+	AgentHandleResolver    AgentHandleResolver
+	BodyStepExecutor       BodyStepExecutor
+	ReadSetQualifier       ReadSetQualifier
+	MilestoneHook          MilestoneHook
+	MemoryCleanupHook      MemoryCleanupHook
+	BrainTurnExecutor      BrainTurnExecutor
+	AgentTerminatedChecker func(accountID, agentBinding string) bool
 }
 
 type carrierLease struct {
@@ -151,31 +145,27 @@ type Service struct {
 	endpointResolver    func(agentBinding string) string
 	agentHandleResolver AgentHandleResolver
 
-	bodyStepExecutor          BodyStepExecutor
-	readSetQualifier          ReadSetQualifier
-	milestoneMu               sync.Mutex
-	milestoneHook             MilestoneHook
-	memoryCleanupHook         MemoryCleanupHook
-	brainTurnExecutor         BrainTurnExecutor
-	alarmDeliverySender       AlarmDeliverySender
-	supportedDeliveryChannel  func(channel string) bool
-	alarmLLMRunner            AlarmLLMRunner
-	dailyAlarmLLMBudgetTokens int64
-	agentTerminatedChecker    func(accountID, agentBinding string) bool
+	bodyStepExecutor       BodyStepExecutor
+	readSetQualifier       ReadSetQualifier
+	milestoneMu            sync.Mutex
+	milestoneHook          MilestoneHook
+	memoryCleanupHook      MemoryCleanupHook
+	brainTurnExecutor      BrainTurnExecutor
+	agentTerminatedChecker func(accountID, agentBinding string) bool
 
-	mu                    sync.Mutex
-	closed                bool
-	outboxSubscribers     map[string]map[*outboxSubscriber]struct{}
-	overviewSubscribers   map[*overviewSubscriber]struct{}
-	brainEventSubscribers map[string]map[*brainEventSubscriber]struct{}
-	brainTurnCancels      map[string]brainTurnCancelEntry
-	brainTurnSeq          uint64
-	brainTurnsWg          sync.WaitGroup
-	sessionStepLocks      map[string]*sessionLock
-	alarmTickerParent     context.Context
-	alarmTickerInterval   time.Duration
-	alarmTickerCancel     context.CancelFunc
-	alarmTickerDone       chan struct{}
+	mu                         sync.Mutex
+	closed                     bool
+	outboxSubscribers          map[string]map[*outboxSubscriber]struct{}
+	overviewSubscribers        map[*overviewSubscriber]struct{}
+	brainEventSubscribers      map[string]map[*brainEventSubscriber]struct{}
+	brainTurnCancels           map[string]brainTurnCancelEntry
+	brainTurnSeq               uint64
+	brainTurnsWg               sync.WaitGroup
+	sessionStepLocks           map[string]*sessionLock
+	recoveryLoopParent         context.Context
+	recoveryLoopInterval       time.Duration
+	recoveryLoopCancel         context.CancelFunc
+	recoveryLoopDone           chan struct{}
 	bgWakeup                   chan struct{}
 	bgSweeps                   atomic.Int64
 	reconcileTerminatedPending atomic.Bool
@@ -238,35 +228,31 @@ func Open(opts Options) (*Service, error) {
 	}
 
 	return &Service{
-		logger:                    opts.Logger,
-		now:                       now,
-		store:                     store,
-		ownsStore:                 ownsStore,
-		tempDir:                   tempDir,
-		ledgerSecret:              secret,
-		scheduler:                 opts.Scheduler,
-		endpointResolver:          opts.EndpointResolver,
-		agentHandleResolver:       opts.AgentHandleResolver,
-		bodyStepExecutor:          opts.BodyStepExecutor,
-		readSetQualifier:          opts.ReadSetQualifier,
-		qualifyMemory:             opts.QualifyMemory,
-		milestoneHook:             opts.MilestoneHook,
-		memoryCleanupHook:         opts.MemoryCleanupHook,
-		brainTurnExecutor:         opts.BrainTurnExecutor,
-		alarmDeliverySender:       opts.AlarmDeliverySender,
-		supportedDeliveryChannel:  opts.SupportedDeliveryChannel,
-		bodyNamespaceOwner:        opts.BodyNamespaceOwner,
-		namedRecipientResolver:    opts.NamedRecipientResolver,
-		namedRecipientVerifier:    opts.NamedRecipientVerifier,
-		alarmLLMRunner:            opts.AlarmLLMRunner,
-		dailyAlarmLLMBudgetTokens: opts.DailyAlarmLLMBudgetTokens,
-		agentTerminatedChecker:    opts.AgentTerminatedChecker,
-		outboxSubscribers:         make(map[string]map[*outboxSubscriber]struct{}),
-		overviewSubscribers:       make(map[*overviewSubscriber]struct{}),
-		brainEventSubscribers:     make(map[string]map[*brainEventSubscriber]struct{}),
-		brainTurnCancels:          make(map[string]brainTurnCancelEntry),
-		sessionStepLocks:          make(map[string]*sessionLock),
-		bgWakeup:                  make(chan struct{}, 1),
+		logger:                 opts.Logger,
+		now:                    now,
+		store:                  store,
+		ownsStore:              ownsStore,
+		tempDir:                tempDir,
+		ledgerSecret:           secret,
+		scheduler:              opts.Scheduler,
+		endpointResolver:       opts.EndpointResolver,
+		agentHandleResolver:    opts.AgentHandleResolver,
+		bodyStepExecutor:       opts.BodyStepExecutor,
+		readSetQualifier:       opts.ReadSetQualifier,
+		qualifyMemory:          opts.QualifyMemory,
+		milestoneHook:          opts.MilestoneHook,
+		memoryCleanupHook:      opts.MemoryCleanupHook,
+		brainTurnExecutor:      opts.BrainTurnExecutor,
+		bodyNamespaceOwner:     opts.BodyNamespaceOwner,
+		namedRecipientResolver: opts.NamedRecipientResolver,
+		namedRecipientVerifier: opts.NamedRecipientVerifier,
+		agentTerminatedChecker: opts.AgentTerminatedChecker,
+		outboxSubscribers:      make(map[string]map[*outboxSubscriber]struct{}),
+		overviewSubscribers:    make(map[*overviewSubscriber]struct{}),
+		brainEventSubscribers:  make(map[string]map[*brainEventSubscriber]struct{}),
+		brainTurnCancels:       make(map[string]brainTurnCancelEntry),
+		sessionStepLocks:       make(map[string]*sessionLock),
+		bgWakeup:               make(chan struct{}, 1),
 	}, nil
 }
 
@@ -288,9 +274,9 @@ func (s *Service) Quiesce() {
 	}
 	s.mu.Lock()
 	s.closed = true
-	alarmCancel := s.alarmTickerCancel
-	alarmDone := s.alarmTickerDone
-	s.alarmTickerCancel = nil
+	recoveryCancel := s.recoveryLoopCancel
+	recoveryDone := s.recoveryLoopDone
+	s.recoveryLoopCancel = nil
 	for _, cancel := range s.stepCancels {
 		cancel()
 	}
@@ -300,14 +286,14 @@ func (s *Service) Quiesce() {
 		delete(s.brainTurnCancels, ref)
 	}
 	s.mu.Unlock()
-	if alarmCancel != nil {
-		alarmCancel()
+	if recoveryCancel != nil {
+		recoveryCancel()
 	}
 	for _, cancel := range cancels {
 		cancel()
 	}
-	if alarmDone != nil {
-		<-alarmDone
+	if recoveryDone != nil {
+		<-recoveryDone
 	}
 	s.brainTurnsWg.Wait()
 	s.stepWG.Wait()
@@ -368,25 +354,6 @@ func (s *Service) SetBrainTurnExecutor(fn BrainTurnExecutor) {
 func (s *Service) SetEndpointResolver(fn func(agentBinding string) string) {
 	s.mu.Lock()
 	s.endpointResolver = fn
-	s.mu.Unlock()
-}
-
-func (s *Service) SetAlarmDeliverySender(fn AlarmDeliverySender) {
-	s.mu.Lock()
-	s.alarmDeliverySender = fn
-	s.mu.Unlock()
-	s.notifyBackgroundWork()
-}
-
-func (s *Service) SetAlarmLLMRunner(fn AlarmLLMRunner) {
-	s.mu.Lock()
-	s.alarmLLMRunner = fn
-	s.mu.Unlock()
-}
-
-func (s *Service) SetDailyAlarmLLMBudgetTokens(limit int64) {
-	s.mu.Lock()
-	s.dailyAlarmLLMBudgetTokens = limit
 	s.mu.Unlock()
 }
 
@@ -542,10 +509,10 @@ func (s *Service) notifyBackgroundWork() {
 	}
 }
 
-func (s *Service) runBackgroundSweep(ctx context.Context, reconcileTerminated bool) (int, error) {
+func (s *Service) runBackgroundSweep(ctx context.Context, reconcileTerminated bool) error {
 	defer s.bgSweeps.Add(1)
 	if s == nil || s.store == nil {
-		return 0, nil
+		return nil
 	}
 	delErr := s.RecoverPendingDeletions(ctx)
 	purgeErr := s.recoverPendingAgentPurgesOnly(ctx)
@@ -557,67 +524,20 @@ func (s *Service) runBackgroundSweep(ctx context.Context, reconcileTerminated bo
 		}
 	}
 	mileErr := s.deliverMilestones(ctx, "")
-	fired, alarmErr := s.TickAlarms(ctx, s.now().UTC())
-	return len(fired), errors.Join(delErr, purgeErr, reconcileErr, mileErr, alarmErr)
+	return errors.Join(delErr, purgeErr, reconcileErr, mileErr)
 }
 
-func (s *Service) computeBackgroundWait(ctx context.Context, interval time.Duration, firedCount int, sweepErr error) (time.Duration, bool) {
-	if s == nil || s.store == nil {
-		return 0, false
-	}
+func (s *Service) backgroundWorkPending(ctx context.Context) bool {
 	s.mu.Lock()
-	hasMilestoneHook := s.milestoneHook != nil
+	includeMilestones := s.milestoneHook != nil
 	s.mu.Unlock()
-
-	hasPendingRecovery, nextAlarmDue, hasAlarm, err := s.store.NextBackgroundSchedule(ctx, hasMilestoneHook)
-	if err != nil {
-		return interval, true
-	}
-	if s.reconcileTerminatedPending.Load() {
-		hasPendingRecovery = true
-	}
-	if !hasPendingRecovery && !hasAlarm {
-		return 0, false
-	}
-	if sweepErr != nil {
-		return interval, true
-	}
-
-	now := s.now().UTC()
-	var waitDur time.Duration
-	haveWait := false
-	if hasPendingRecovery {
-		waitDur = interval
-		haveWait = true
-	}
-	if hasAlarm {
-		untilDue := nextAlarmDue.Sub(now)
-		if untilDue <= 0 {
-			if firedCount > 0 {
-				// Forward progress was made (e.g. LIMIT 100 overflow); drain remaining due alarms.
-				untilDue = 0
-			} else {
-				// No alarm advanced during the sweep; guard against hot-spinning.
-				untilDue = interval
-			}
-		} else if untilDue > maxAlarmSleepWait {
-			// Cap long future alarm waits so OS sleep monotonic-clock suspension
-			// cannot drift active alarms by hours after wake; idle mode (no active
-			// alarms or pending recovery) still blocks with zero polling.
-			untilDue = maxAlarmSleepWait
-		}
-		if !haveWait || untilDue < waitDur {
-			waitDur = untilDue
-			haveWait = true
-		}
-	}
-	return waitDur, haveWait
+	pending, err := s.store.HasPendingRecovery(ctx, includeMilestones)
+	return err != nil || pending || s.reconcileTerminatedPending.Load()
 }
 
-// StartAlarmTicker launches a cancelable event-driven background loop that runs
-// startup/resume recovery and alarm evaluation, then blocks with zero polling
-// when all pending recovery and active alarm sets are empty.
-func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duration) {
+// StartRecoveryLoop reconciles deleting sessions, agent purges and milestones
+// at startup and on demand. A failed or incomplete queue wakes again after interval.
+func (s *Service) StartRecoveryLoop(parent context.Context, interval time.Duration) {
 	if s == nil {
 		return
 	}
@@ -635,12 +555,12 @@ func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duratio
 		cancel()
 		return
 	}
-	prevCancel := s.alarmTickerCancel
-	prevDone := s.alarmTickerDone
-	s.alarmTickerParent = parent
-	s.alarmTickerInterval = interval
-	s.alarmTickerCancel = cancel
-	s.alarmTickerDone = done
+	prevCancel := s.recoveryLoopCancel
+	prevDone := s.recoveryLoopDone
+	s.recoveryLoopParent = parent
+	s.recoveryLoopInterval = interval
+	s.recoveryLoopCancel = cancel
+	s.recoveryLoopDone = done
 	s.mu.Unlock()
 	if prevCancel != nil {
 		prevCancel()
@@ -660,8 +580,8 @@ func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duratio
 			}
 		}
 		// Run immediate startup/resume recovery for interrupted deletes/purges,
-		// terminated agents, pending milestones, and wake-merge alarm sweep.
-		firedCount, sweepErr := s.runBackgroundSweep(ctx, true)
+		// terminated agents, pending milestones, and pending milestones.
+		sweepErr := s.runBackgroundSweep(ctx, true)
 
 		var timer *time.Timer
 		stopTimer := func() {
@@ -681,25 +601,10 @@ func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duratio
 			if ctx.Err() != nil {
 				return
 			}
-			waitDur, useTimer := s.computeBackgroundWait(ctx, interval, firedCount, sweepErr)
+			useTimer := sweepErr != nil || s.backgroundWorkPending(ctx)
 			var timerCh <-chan time.Time
 			if useTimer {
-				if waitDur <= 0 {
-					select {
-					case <-ctx.Done():
-						return
-					default:
-					}
-					if s.bgWakeup != nil {
-						select {
-						case <-s.bgWakeup:
-						default:
-						}
-					}
-					firedCount, sweepErr = s.runBackgroundSweep(ctx, false)
-					continue
-				}
-				timer = time.NewTimer(waitDur)
+				timer = time.NewTimer(interval)
 				timerCh = timer.C
 			}
 
@@ -716,12 +621,12 @@ func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duratio
 			if ctx.Err() != nil {
 				return
 			}
-			firedCount, sweepErr = s.runBackgroundSweep(ctx, false)
+			sweepErr = s.runBackgroundSweep(ctx, false)
 		}
 	}()
 }
 
-// QuiesceDataRootContext stops the background alarm loop, cancels in-flight
+// QuiesceDataRootContext stops the recovery loop, cancels in-flight
 // brain turns, and flushes sessions.db WAL before Product Control switches roots.
 func (s *Service) QuiesceDataRootContext(ctx context.Context) error {
 	if s == nil {
@@ -729,9 +634,9 @@ func (s *Service) QuiesceDataRootContext(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	s.closed = true
-	alarmCancel := s.alarmTickerCancel
-	alarmDone := s.alarmTickerDone
-	s.alarmTickerCancel = nil
+	recoveryCancel := s.recoveryLoopCancel
+	recoveryDone := s.recoveryLoopDone
+	s.recoveryLoopCancel = nil
 	for _, cancel := range s.stepCancels {
 		cancel()
 	}
@@ -743,15 +648,15 @@ func (s *Service) QuiesceDataRootContext(ctx context.Context) error {
 		delete(s.brainTurnCancels, ref)
 	}
 	s.mu.Unlock()
-	if alarmCancel != nil {
-		alarmCancel()
+	if recoveryCancel != nil {
+		recoveryCancel()
 	}
 	for _, cancel := range cancels {
 		cancel()
 	}
-	if alarmDone != nil {
+	if recoveryDone != nil {
 		select {
-		case <-alarmDone:
+		case <-recoveryDone:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -773,7 +678,7 @@ func (s *Service) QuiesceDataRootContext(ctx context.Context) error {
 	return nil
 }
 
-// ResumeDataRootAfterAbort restarts the alarm ticker if Product Control aborts
+// ResumeDataRootAfterAbort restarts the recovery loop if Product Control aborts
 // a data-root handoff.
 func (s *Service) ResumeDataRootAfterAbort() {
 	if s == nil {
@@ -781,56 +686,12 @@ func (s *Service) ResumeDataRootAfterAbort() {
 	}
 	s.mu.Lock()
 	s.closed = false
-	parent := s.alarmTickerParent
-	interval := s.alarmTickerInterval
-	active := s.alarmTickerCancel != nil
+	parent := s.recoveryLoopParent
+	interval := s.recoveryLoopInterval
+	active := s.recoveryLoopCancel != nil
 	s.mu.Unlock()
 	if !active && parent != nil && parent.Err() == nil && interval > 0 {
-		s.StartAlarmTicker(parent, interval)
-	}
-}
-
-func buildDesktopAlarmAttention(alarm *runtimev1.SessionAlarmRecord, renderedTitle, renderedBody string, now time.Time) *runtimev1.PendingAttentionRecord {
-	occ := strings.TrimSpace(alarm.GetNextFireAt())
-	if occ == "" {
-		occ = formatRFC3339(now.UTC().Truncate(time.Second))
-	}
-	// Deterministic idempotency key per (alarm_id, scheduled_occurrence) prevents
-	// duplicate desktop notifications across crashes or claim-lease retries.
-	attentionID := fmt.Sprintf("alarm_%s_%s", alarm.GetAlarmId(), occ)
-	summaryJSON, _ := jsonMarshalNoEscape(map[string]any{
-		"alarmId":   alarm.GetAlarmId(),
-		"title":     renderedTitle,
-		"body":      renderedBody,
-		"alarmKind": int32(alarm.GetAlarmKind()),
-	})
-	trustScope := strings.TrimSpace(alarm.GetSourcePublisher())
-	if trustScope == "" {
-		trustScope = "account:session_manage"
-	}
-	return &runtimev1.PendingAttentionRecord{
-		AttentionId:    attentionID,
-		WorkSessionRef: alarm.GetTargetWorkSessionRef(),
-		AgentBinding:   alarm.GetAgentBinding(),
-		AttentionKind:  "alarm_reminder",
-		TrustScope:     trustScope,
-		SummaryJson:    summaryJSON,
-		ExpiresAt:      formatRFC3339(now.Add(24 * time.Hour)),
-		UpdatedAt:      formatRFC3339(now),
-	}
-}
-
-// NotifyDesktopAlarm prepares the Home attention item. TickAlarms commits it with its
-// receipt only while the occurrence's claim version is still current.
-func (s *Service) NotifyDesktopAlarm(alarm *runtimev1.SessionAlarmRecord, title, body string) AlarmDeliveryOutcome {
-	if s == nil || s.store == nil || alarm == nil {
-		return AlarmDeliveryOutcome{ReceiptState: runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_REJECTED, Detail: "desktop alarm notification unavailable"}
-	}
-	att := buildDesktopAlarmAttention(alarm, title, body, s.now().UTC())
-	return AlarmDeliveryOutcome{
-		ReceiptState:       runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED,
-		ProviderMessageRef: "desktop-attention:" + att.GetAttentionId(),
-		desktopAttention:   att,
+		s.StartRecoveryLoop(parent, interval)
 	}
 }
 
@@ -895,7 +756,7 @@ func (s *Service) RecoverPendingDeletions(ctx context.Context) error {
 }
 
 // RecoverPendingAgentPurges replays durable pending agent purges AND reconciles
-// any active sessions/alarms whose LocalAgent is already terminated (closing the
+// any active sessions whose LocalAgent is already terminated (closing the
 // startup hook-ordering window).
 func (s *Service) RecoverPendingAgentPurges(ctx context.Context) error {
 	purgeErr := s.recoverPendingAgentPurgesOnly(ctx)
@@ -961,13 +822,13 @@ func (s *Service) reconcileTerminatedAgents(ctx context.Context) error {
 }
 
 // PurgeAgent cascades LocalAgent termination into sessions.db: cancels active
-// brain turns, marks all agent sessions deleted, cancels all agent alarms,
+// brain turns, marks all agent sessions deleted,
 // neutralizes pending NEW_INTENTs, and enqueues PURGE_AGENT tombstones.
 func (s *Service) PurgeAgent(ctx context.Context, accountID, agentBinding string) error {
 	if s == nil || s.store == nil || strings.TrimSpace(accountID) == "" || strings.TrimSpace(agentBinding) == "" {
 		return nil
 	}
-	deletedMetas, purgeEnvs, err := s.store.PurgeAgentSessionsAndAlarms(ctx, strings.TrimSpace(accountID), strings.TrimSpace(agentBinding), s.now().UTC())
+	deletedMetas, purgeEnvs, err := s.store.PurgeAgentSessions(ctx, strings.TrimSpace(accountID), strings.TrimSpace(agentBinding), s.now().UTC())
 	if err != nil {
 		return err
 	}

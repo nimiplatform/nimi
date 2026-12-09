@@ -90,7 +90,7 @@ func TestScenarioJobStorePersistsJobAndCapturedResolvedAssemblyInOneRecord(t *te
 	if err != nil || created == nil || !published {
 		t.Fatalf("atomic create = %#v, published=%v err=%v", created, published, err)
 	}
-	raw, err := readScenarioJobDocument(scenarioJobStorePathForLocalStatePath(localStatePath))
+	raw, err := inspectScenarioJobRowsForTest(scenarioJobStorePathForLocalStatePath(localStatePath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestScenarioJobStoreIsolatesInvalidRowsAndStartsAIService(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, poisoned, 0o600); err != nil {
+			if err := seedScenarioJobRowsForTest(path, poisoned); err != nil {
 				t.Fatal(err)
 			}
 
@@ -497,7 +497,7 @@ func TestScenarioJobStoreIsolatesInvalidRowsAndStartsAIService(t *testing.T) {
 				t.Fatalf("record quarantine holds %d rows, want only the isolated row", len(isolatedRows))
 			}
 			var rewritten scenarioJobDiskRawSnapshot
-			rewrittenRaw, err := readScenarioJobDocument(path)
+			rewrittenRaw, err := inspectScenarioJobRowsForTest(path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -583,7 +583,7 @@ func TestScenarioJobStorePersistsCloudAssemblyWithoutCredentialAndUsesCloudResta
 	if err := store.markScenarioDispatchPossible(context.Background(), job.JobId); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := readScenarioJobDocument(store.durablePath)
+	raw, err := inspectScenarioJobRowsForTest(store.durablePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1165,7 +1165,7 @@ func TestScenarioJobStoreIsolatesTruncatedDocumentAndStartsEmptyAIService(t *tes
 		t.Fatal(err)
 	}
 	poisoned := []byte(`{"version":1,"records":[`)
-	if err := os.WriteFile(path, poisoned, 0o600); err != nil {
+	if err := seedScenarioJobRowsForTest(path, poisoned); err != nil {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
@@ -1192,7 +1192,7 @@ func TestScenarioJobStoreIsolatesTruncatedDocumentAndStartsEmptyAIService(t *tes
 	if err != nil || !bytes.Equal(quarantined, poisoned) {
 		t.Fatalf("document quarantine did not preserve original bytes: err=%v", err)
 	}
-	current, err := readScenarioJobDocument(path)
+	current, err := inspectScenarioJobRowsForTest(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1551,7 +1551,7 @@ func TestScenarioJobStoreSynchronouslyPersistsTerminalEffectiveInputIdentity(t *
 		t.Fatalf("terminal transition = %#v, transitioned=%v err=%v", terminal, transitioned, err)
 	}
 
-	raw, err := readScenarioJobDocument(scenarioJobStorePathForLocalStatePath(localStatePath))
+	raw, err := inspectScenarioJobRowsForTest(scenarioJobStorePathForLocalStatePath(localStatePath))
 	if err != nil {
 		t.Fatal(err)
 	}

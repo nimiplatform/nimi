@@ -18,10 +18,19 @@ type persistedRuntimeAgentState struct {
 	SavedAt       string                `json:"savedAt"`
 	Sequence      uint64                `json:"sequence"`
 	Agents        []persistedAgentState `json:"agents"`
-	Events        []json.RawMessage     `json:"events"`
+	Events        []persistedAgentEvent `json:"events"`
+}
+
+type persistedAgentEvent struct {
+	sequence  uint64
+	ref       string
+	kind      int
+	timestamp string
+	raw       []byte
 }
 
 type persistedAgentState struct {
+	ref   string
 	Agent json.RawMessage `json:"agent"`
 	State json.RawMessage `json:"state"`
 	Life  *agentLifeState `json:"life"`
@@ -139,7 +148,7 @@ func (r *runtimeAgentStateRepository) snapshotStateLocked(s *Service) (persisted
 		SavedAt:       time.Now().UTC().Format(time.RFC3339),
 		Sequence:      s.sequence,
 		Agents:        make([]persistedAgentState, 0, len(s.agents)),
-		Events:        make([]json.RawMessage, 0, len(s.events)),
+		Events:        make([]persistedAgentEvent, 0, len(s.events)),
 	}
 	for _, entry := range s.agents {
 		agentRaw, err := protojson.Marshal(entry.Agent)
@@ -151,6 +160,7 @@ func (r *runtimeAgentStateRepository) snapshotStateLocked(s *Service) (persisted
 			return persistedRuntimeAgentState{}, fmt.Errorf("marshal agent state: %w", err)
 		}
 		item := persistedAgentState{
+			ref:   entry.Agent.GetLocalAgentRef(),
 			Agent: agentRaw,
 			State: stateRaw,
 			Life:  cloneAgentLifeState(entry.Life),
@@ -163,7 +173,7 @@ func (r *runtimeAgentStateRepository) snapshotStateLocked(s *Service) (persisted
 		if err != nil {
 			return persistedRuntimeAgentState{}, fmt.Errorf("marshal event: %w", err)
 		}
-		persisted.Events = append(persisted.Events, raw)
+		persisted.Events = append(persisted.Events, persistedAgentEvent{sequence: event.GetSequence(), ref: event.GetLocalAgentRef(), kind: int(event.GetEventType()), timestamp: timestampString(event.GetTimestamp()), raw: raw})
 	}
 	return persisted, nil
 }
@@ -284,20 +294,10 @@ func (r *runtimeAgentStateRepository) persistSnapshotTx(tx *sql.Tx, persisted pe
 	refs := make([]string, 0, len(persisted.Agents))
 	sequences := make([]uint64, 0, len(persisted.Events))
 	for _, item := range persisted.Agents {
-		agent := &runtimev1.LocalAgentRecord{}
-		if err := protojson.Unmarshal(item.Agent, agent); err != nil {
-			return err
-		}
-		ref := strings.TrimSpace(agent.GetLocalAgentRef())
-		refs = append(refs, ref)
-
+		refs = append(refs, item.ref)
 	}
-	for _, raw := range persisted.Events {
-		event := &agentEvent{}
-		if err := unmarshalAgentEventJSON(raw, event); err != nil {
-			return err
-		}
-		sequences = append(sequences, event.GetSequence())
+	for _, event := range persisted.Events {
+		sequences = append(sequences, event.sequence)
 	}
 	refsJSON, err := json.Marshal(refs)
 	if err != nil {
@@ -316,11 +316,7 @@ func (r *runtimeAgentStateRepository) persistSnapshotTx(tx *sql.Tx, persisted pe
 		return err
 	}
 	for _, item := range persisted.Agents {
-		agent := &runtimev1.LocalAgentRecord{}
-		if err := protojson.Unmarshal(item.Agent, agent); err != nil {
-			return err
-		}
-		localAgentRef := strings.TrimSpace(agent.GetLocalAgentRef())
+		localAgentRef := item.ref
 		if localAgentRef == "" {
 			return fmt.Errorf("persist runtime agent missing local_agent_ref")
 		}
@@ -335,12 +331,8 @@ func (r *runtimeAgentStateRepository) persistSnapshotTx(tx *sql.Tx, persisted pe
 		}
 
 	}
-	for _, eventRaw := range persisted.Events {
-		event := &agentEvent{}
-		if err := unmarshalAgentEventJSON(eventRaw, event); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`INSERT INTO runtime_local_agent_event_log(sequence, local_agent_ref, event_type, timestamp, event_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sequence) DO UPDATE SET local_agent_ref=excluded.local_agent_ref,event_type=excluded.event_type,timestamp=excluded.timestamp,event_json=excluded.event_json WHERE event_json<>excluded.event_json`, event.GetSequence(), event.GetLocalAgentRef(), int(event.GetEventType()), timestampString(event.GetTimestamp()), string(eventRaw)); err != nil {
+	for _, event := range persisted.Events {
+		if _, err := tx.Exec(`INSERT INTO runtime_local_agent_event_log(sequence, local_agent_ref, event_type, timestamp, event_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sequence) DO UPDATE SET local_agent_ref=excluded.local_agent_ref,event_type=excluded.event_type,timestamp=excluded.timestamp,event_json=excluded.event_json WHERE event_json<>excluded.event_json`, event.sequence, event.ref, event.kind, event.timestamp, string(event.raw)); err != nil {
 			return err
 		}
 	}

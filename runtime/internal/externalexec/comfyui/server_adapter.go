@@ -1866,7 +1866,7 @@ func isFatalObserveError(err error) bool {
 	}
 	if reason, ok := grpcerr.ExtractReasonCode(err); ok {
 		switch reason {
-		case runtimev1.ReasonCode_AI_CONNECTOR_DISABLED, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND, runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED,
+		case runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND, runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED,
 			runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN,
 			runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_FOUND,
 			runtimev1.ReasonCode_AI_PROVIDER_TASK_CANCELED:

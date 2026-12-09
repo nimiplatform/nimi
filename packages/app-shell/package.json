@@ -43,7 +43,8 @@
     }
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "generate:commands": "node scripts/generate-shell-commands.mjs",
+    "build": "node scripts/generate-shell-commands.mjs --check && node scripts/build.mjs",
     "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "pnpm run typecheck",

@@ -15,7 +15,7 @@ func newTestService(t *testing.T) *Service {
 	t.Helper()
 	store := newTestStore(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(logger, store, auditlog.New(128, 128))
+	return New(logger, store, auditlog.New(128))
 }
 
 func newTestServiceWithModelCatalog(t *testing.T) *Service {

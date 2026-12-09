@@ -50,7 +50,7 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner.audit = auditlog.New(128, 128)
+	owner.audit = auditlog.New(128)
 	t.Cleanup(func() { _ = owner.Close() })
 
 	for _, mode := range []string{"lock", "write-during-copy"} {

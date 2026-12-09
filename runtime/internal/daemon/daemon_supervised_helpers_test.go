@@ -1,6 +1,9 @@
 package daemon
 
 import (
+	"context"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcserver"
+	"github.com/nimiplatform/nimi/runtime/internal/health"
 	"io"
 	"log/slog"
 	"os"
@@ -16,14 +19,14 @@ import (
 func newDaemonForTest(t *testing.T, cfg config.Config, logger *slog.Logger, version string) (*Daemon, error) {
 	t.Helper()
 	productControlRoot := filepath.Join(t.TempDir(), ".nimi")
-	return NewNonProductionAtProductControlRoot(cfg, logger, version, productControlRoot)
+	return newDaemon(cfg, logger, version, func(cfg *config.Config, state *health.State, logger *slog.Logger, version string) (*grpcserver.Server, error) {
+		return grpcserver.NewNonProductionAtProductControlRoot(*cfg, state, logger, version, productControlRoot)
+	})
 }
 
 func newTestDaemon(t *testing.T, logger *slog.Logger) *Daemon {
 	t.Helper()
 	daemon, err := newDaemonForTest(t, config.Config{
-		GRPCAddr:            "127.0.0.1:0",
-		HTTPAddr:            "127.0.0.1:0",
 		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
 		IdempotencyCapacity: 32,
 	}, logger, "test")
@@ -74,4 +77,9 @@ func newHealthyEngineManager(t *testing.T, kind engine.EngineKind, port int) *en
 	supervisor.SetStateForTesting(engine.StatusHealthy, time.Now())
 	manager.SetSupervisorForTesting(kind, supervisor)
 	return manager
+}
+
+// Lifecycle tests exercise owner startup and shutdown without opening network listeners.
+func runDaemonOwners(ctx context.Context, d *Daemon) error {
+	return d.run(ctx, 1, func(chan<- error) {}, nil, "in-process")
 }

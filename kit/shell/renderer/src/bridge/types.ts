@@ -1,3 +1,4 @@
+import { readRuntimeMaintenanceCause, type RuntimeMaintenanceCause } from '@nimiplatform/kit/shell/capabilities';
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | undefined | readonly JsonValue[] | JsonObject;
 export type JsonObject = {
@@ -33,6 +34,7 @@ export type RuntimeBridgeDaemonStatus = {
   grpcAddr: string;
   pid?: number;
   version?: string;
+  maintenanceCause?: RuntimeMaintenanceCause;
   lastError?: string;
   debugLogPath?: string;
 };
@@ -144,6 +146,7 @@ export function parseRuntimeBridgeDaemonStatus(value: unknown): RuntimeBridgeDae
     grpcAddr: parseRequiredString(record.grpcAddr, 'grpcAddr', 'nimi.shell.runtimeLifecycle.status'),
     pid: parseOptionalNumber(record.pid),
     version: parseOptionalString(record.version),
+    ...(record.maintenanceCause != null && { maintenanceCause: readRuntimeMaintenanceCause(record.maintenanceCause) }),
     lastError: parseOptionalString(record.lastError),
     debugLogPath: parseOptionalString(record.debugLogPath),
   };

@@ -106,7 +106,7 @@ func TestMemoryEmbeddingBridgeUsesCapturedJobsAfterConfigChange(t *testing.T) {
 						return cognitionmemory.ResolvedEmbeddingBinding{}, err
 					}
 					captured = raw
-					durable, readErr := readScenarioJobDocument(store.durablePath)
+					durable, readErr := inspectScenarioJobRowsForTest(store.durablePath)
 					if readErr != nil || !bytes.Contains(durable, []byte("ai_config_revision")) || bytes.Contains(durable, []byte("test-key")) {
 						t.Fatalf("incomplete or secret-bearing Memory Job capture: %v", readErr)
 					}
@@ -495,7 +495,7 @@ func TestMemoryEmbeddingExternalOllamaBranch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CaptureMemoryEmbedding native: %v", err)
 	}
-	durable, readErr := readScenarioJobDocument(jobStore.durablePath)
+	durable, readErr := inspectScenarioJobRowsForTest(jobStore.durablePath)
 	if readErr != nil || !bytes.Contains(durable, []byte("ai_config_revision")) || bytes.Contains(durable, []byte("super-secret-bearer-token-999")) {
 		t.Fatalf("durable External Memory Job capture incomplete or leaked secret: %v", readErr)
 	}

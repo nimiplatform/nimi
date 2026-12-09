@@ -24,15 +24,13 @@ type managedImageBackendPackageFormat string
 
 const (
 	managedImageBackendPackageFormatNone          managedImageBackendPackageFormat = "none"
-	managedImageBackendPackageFormatOCIPayload    managedImageBackendPackageFormat = "oci_payload"
 	managedImageBackendPackageFormatDirectArchive managedImageBackendPackageFormat = "direct_archive"
 )
 
 type managedImageBackendLaunchMode string
 
 const (
-	managedImageBackendLaunchModePackageEntrypoint managedImageBackendLaunchMode = "package_entrypoint"
-	managedImageBackendLaunchModeRuntimeWrapper    managedImageBackendLaunchMode = "runtime_wrapper"
+	managedImageBackendLaunchModeRuntimeWrapper managedImageBackendLaunchMode = "runtime_wrapper"
 )
 
 type managedImageBackendArchiveSource struct {
@@ -58,8 +56,6 @@ type managedImageBackendPackageSpec struct {
 	SourceCommit           string
 	InstallDirName         string
 	PackageFormat          managedImageBackendPackageFormat
-	ImageRef               string
-	OCILayerDigest         string
 	ArchiveURL             string
 	DevelopmentArchive     string
 	ArchiveSHA256          string
@@ -88,8 +84,6 @@ type managedImageBackendPackageEntry struct {
 	ReleaseTag               string   `yaml:"release_tag"`
 	SourceCommit             string   `yaml:"source_commit"`
 	InstallDirName           string   `yaml:"install_dir_name"`
-	ImageRef                 string   `yaml:"image_ref"`
-	OCILayerDigest           string   `yaml:"oci_layer_digest"`
 	ArchiveURL               string   `yaml:"archive_url"`
 	SourceDevelopmentArchive bool     `yaml:"source_development_archive"`
 	ArchiveSHA256            string   `yaml:"archive_sha256"`
@@ -301,8 +295,6 @@ func loadManagedImageBackendPackageSpecs(developmentArchive string) ([]managedIm
 			SourceCommit:           strings.ToLower(strings.TrimSpace(entry.SourceCommit)),
 			InstallDirName:         strings.TrimSpace(entry.InstallDirName),
 			PackageFormat:          managedImageBackendPackageFormat(strings.TrimSpace(entry.PackageFormat)),
-			ImageRef:               strings.TrimSpace(entry.ImageRef),
-			OCILayerDigest:         strings.TrimSpace(entry.OCILayerDigest),
 			ArchiveURL:             strings.TrimSpace(entry.ArchiveURL),
 			ArchiveSHA256:          strings.TrimSpace(entry.ArchiveSHA256),
 			ExecutableCandidates:   append([]string(nil), entry.ExecutableCandidates...),
@@ -348,10 +340,6 @@ func validateManagedImageBackendPackageSpec(spec managedImageBackendPackageSpec)
 		}
 	}
 	switch spec.PackageFormat {
-	case managedImageBackendPackageFormatOCIPayload:
-		if strings.TrimSpace(spec.ImageRef) == "" || strings.TrimSpace(spec.OCILayerDigest) == "" {
-			return fmt.Errorf("supported OCI managed image backend package %q is missing image digest proof", spec.BackendName)
-		}
 	case managedImageBackendPackageFormatDirectArchive:
 		if strings.TrimSpace(spec.ArchiveURL) == "" || strings.TrimSpace(spec.ArchiveSHA256) == "" {
 			return fmt.Errorf("supported archive managed image backend package %q is missing archive hash proof", spec.BackendName)

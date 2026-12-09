@@ -46,7 +46,7 @@ func TestEmbedTextsForMemoryUsesResolvedCloudBinding(t *testing.T) {
 			if !captured {
 				t.Error("provider Host started before RUNNING memory embed Job and Cloud assembly were durable")
 			}
-			raw, readErr := readScenarioJobDocument(durableStore.durablePath)
+			raw, readErr := inspectScenarioJobRowsForTest(durableStore.durablePath)
 			if readErr != nil || !bytes.Contains(raw, []byte("alpha")) || bytes.Contains(raw, []byte("test-key")) {
 				t.Errorf("provider Host durable snapshot = %s readErr=%v", raw, readErr)
 			}

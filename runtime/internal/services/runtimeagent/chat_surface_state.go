@@ -24,7 +24,7 @@ const (
 )
 
 func conversationStateRepairRefusal(cause error) *storedformat.Refusal {
-	return storedformat.Refuse(conversationStorageOwner, storedformat.OfflineRepair,
+	return storedformat.Refuse(conversationStorageOwner, storedformat.OfflineRepair, runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR,
 		fmt.Errorf("public chat surface state requires explicit offline repair: %w", cause))
 }
 

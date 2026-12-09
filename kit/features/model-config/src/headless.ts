@@ -22,5 +22,5 @@ export {
   modelConfigCapabilityFallbackLabel,
   modelConfigCapabilityPosture,
   modelConfigMissingRequiredFeatures,
-} from './projection.js';
+} from '@nimiplatform/kit/core/sdk-contract';
 export { DEFAULT_MODEL_CONFIG_COPY, resolveModelConfigCopy } from './copy.js';

@@ -180,7 +180,6 @@ export const agentCenterEnCatalog = {
   "AgentCenter.advanced.privateRecallFormat": "{{count}} this turn",
   "AgentCenter.advanced.privateRecallLabel": "Private recall",
   "AgentCenter.advanced.runtimeErrorLabel": "Agent settings read error",
-  "AgentCenter.advanced.runtimeStreamLabel": "Runtime stream",
   "AgentCenter.advanced.runtimeTurnLabel": "Runtime turn",
   "AgentCenter.advanced.sourceContextBlockedValue": "Needs attention",
   "AgentCenter.advanced.sourceContextFailedValue": "Unavailable",

@@ -16,7 +16,6 @@ import {
   type NimiDesktopFirstPartyRuntimeClients,
   type NimiDesktopMachineProductRuntimeClient,
   type NimiDesktopRuntimeAgentPurposeClient,
-  type NimiHostRuntimeAgentDelegatedControlClient,
   type NimiHostRuntimeAgentLifecycleClient,
   type NimiRuntimeAccountCaller,
   type NimiRuntimeAgentAuthClient,
@@ -379,9 +378,6 @@ export function getDesktopExternalAIHostClient(): NimiDesktopExternalAIHostClien
   return getDesktopRuntimeRealmSession().runtimeClients.externalAIHost;
 }
 
-export function getDesktopExternalAgentClient(): NimiDesktopMachineProductRuntimeClient['externalAgents'] {
-  return getDesktopRuntimeRealmSession().runtimeClients.machineProduct.externalAgents;
-}
 
 export function getDesktopRealmRealtimeClient(): NimiRealmRealtimeClient {
 	return getDesktopFormalAppClient().realm.realtime;
@@ -407,18 +403,15 @@ export function getDesktopAgentConfigureClient() {
 	return getDesktopFormalAppClient().agentConfigure;
 }
 
-export function getDesktopHostRuntimeAgentClient(): DesktopHostRuntimeAgentClient &
-  NimiHostRuntimeAgentDelegatedControlClient;
-export function getDesktopHostRuntimeAgentClient(): DesktopLifecycleCompatibleHostRuntimeAgentClient &
-  NimiHostRuntimeAgentDelegatedControlClient;
+export function getDesktopHostRuntimeAgentClient(): DesktopHostRuntimeAgentClient;
+export function getDesktopHostRuntimeAgentClient(): DesktopLifecycleCompatibleHostRuntimeAgentClient;
 export function getDesktopHostRuntimeAgentClient() {
   const session = getDesktopRuntimeRealmSession();
   return {
     appId: session.appId,
     auth: session.accountRuntime.auth,
     agent: session.runtimeClients.agentPurpose,
-  } as DesktopLifecycleCompatibleHostRuntimeAgentClient &
-    NimiHostRuntimeAgentDelegatedControlClient;
+  } as DesktopLifecycleCompatibleHostRuntimeAgentClient;
 }
 
 export function createDesktopRuntimeAgentDiscoverySurface(

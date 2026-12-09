@@ -836,7 +836,7 @@ func TestRecoveryPreservesUnboundInstalledPackageWithoutDisablingNewInstalls(t *
 	if _, err := os.Stat(workPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unrelated interrupted work was not cleaned: %v", err)
 	}
-	owner, err := NewCoordinator(client, reopened, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64, 16))
+	owner, err := NewCoordinator(client, reopened, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatalf("new installation owner is unavailable: %v", err)
 	}
@@ -959,7 +959,7 @@ func newInstallFixture(t *testing.T, switchAfterAsset bool) (*Coordinator, *publ
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = kernel.Close() })
-	coordinator, err := NewCoordinator(client, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64, 16))
+	coordinator, err := NewCoordinator(client, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatal(err)
 	}

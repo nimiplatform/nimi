@@ -60,7 +60,7 @@ func TestListDesktopAuditEventsRequiresProtectedDesktopOrigin(t *testing.T) {
 	}
 	for name, ctx := range tests {
 		t.Run(name, func(t *testing.T) {
-			store := auditlog.New(10, 10)
+			store := auditlog.New(10)
 			svc := newDesktopAuditProjectionService(store)
 			_, err := svc.ListDesktopAuditEvents(ctx, validDesktopAuditProjectionRequest(time.Now().UTC()))
 			if status.Code(err) != codes.PermissionDenied {
@@ -97,7 +97,7 @@ func TestListDesktopAuditEventsRejectsUnboundedFilters(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := validDesktopAuditProjectionRequest(now)
 			tc.mutate(req)
-			_, err := newDesktopAuditProjectionService(auditlog.New(10, 10)).ListDesktopAuditEvents(
+			_, err := newDesktopAuditProjectionService(auditlog.New(10)).ListDesktopAuditEvents(
 				protectedDesktopAuditContext("trace-invalid"),
 				req,
 			)
@@ -112,7 +112,7 @@ func TestListDesktopAuditEventsRejectsUnboundedFilters(t *testing.T) {
 }
 
 func TestListDesktopAuditEventsProjectsCanonicalStoreAndAuditsRead(t *testing.T) {
-	store := auditlog.New(20, 10)
+	store := auditlog.New(20)
 	now := time.Now().UTC().Truncate(time.Second)
 	payload, err := structpb.NewStruct(map[string]any{"refresh_token": "not-for-desktop"})
 	if err != nil {

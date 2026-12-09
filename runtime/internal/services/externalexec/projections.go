@@ -139,7 +139,7 @@ func (s *Service) ListTargetProjectionsFiltered(
 			return nil, false, s.internalError("list_target_projections.load_executor", err)
 		}
 		if !found {
-			return nil, false, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, false, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
 		executors = []ExecutorRecord{rec}
 	} else {
@@ -267,7 +267,7 @@ func (s *Service) ProjectEffectiveSelection(
 	if !found {
 		return nil,
 			runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING,
-			[]string{runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND.String()}
+			[]string{runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND.String()}
 	}
 
 	if capabilityContract != "" && !adapterSupportsCapability(execRec.AdapterKind, capabilityContract) {
@@ -386,7 +386,7 @@ func (s *Service) ValidateAIConfigSelection(
 		return s.internalError("validate_ai_config_selection", err)
 	}
 	if !found {
-		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
 	if !adapterSupportsCapability(execRec.AdapterKind, capabilityContract) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
@@ -436,7 +436,7 @@ func (s *Service) ResolveForCapabilityExecution(
 	rec, token, err := s.store.CaptureEndpoint(accountID, executorID)
 	if err != nil {
 		if errors.Is(err, ErrExecutorNotFound) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
 		if _, typed := grpcerr.ExtractReasonCode(err); typed {
 			return nil, err
@@ -444,7 +444,7 @@ func (s *Service) ResolveForCapabilityExecution(
 		return nil, s.internalError("resolve_for_execution.load_executor", err)
 	}
 	if rec.Status != externalexec.StatusActive {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	}
 	if capabilityContract != "" && !adapterSupportsCapability(rec.AdapterKind, capabilityContract) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
@@ -587,7 +587,7 @@ func (s *Service) discoverTargetsForExecutor(
 	capturedRec, token, err := s.store.CaptureEndpoint(rec.OwnerAccountID, rec.ExecutorID)
 	if err != nil {
 		if errors.Is(err, ErrExecutorNotFound) {
-			return nil, time.Time{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+			return nil, time.Time{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 		}
 		if _, typed := grpcerr.ExtractReasonCode(err); typed {
 			return nil, time.Time{}, err
@@ -595,7 +595,7 @@ func (s *Service) discoverTargetsForExecutor(
 		return nil, time.Time{}, s.internalError("discover_targets.capture", err)
 	}
 	if capturedRec.Status != externalexec.StatusActive {
-		return nil, time.Time{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return nil, time.Time{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	}
 	normalizedOrigin, err := externalexec.ValidateBaseURLForDispatch(ctx, s.resolver, nil, capturedRec.Locality, capturedRec.BaseURL)
 	if err != nil {
@@ -882,10 +882,10 @@ func adapterSupportsCapability(kind externalexec.AdapterKind, capabilityContract
 func executorEffectiveState(rec ExecutorRecord) (runtimev1.AIConfigEffectiveState, []string) {
 	reasons := make([]string, 0, 2)
 	if rec.Status != externalexec.StatusActive {
-		reasons = append(reasons, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED.String())
+		reasons = append(reasons, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED.String())
 	}
 	if rec.AuthKind == externalexec.AuthBearerToken && !rec.HasCredential {
-		reasons = append(reasons, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING.String())
+		reasons = append(reasons, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING.String())
 	}
 	if len(reasons) > 0 {
 		return runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED, reasons

@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
 	"github.com/nimiplatform/nimi/runtime/internal/filedownload"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/modelassetintegrity"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -69,6 +70,7 @@ type ProductControlRootHandoff interface {
 // @nimi-authority: definition.nimi.runtime.service-operations.local-service-plane
 // Service implements RuntimeLocalService with persisted local state.
 type Service struct {
+	proofPins modelassetintegrity.FilePins
 	runtimev1.UnimplementedRuntimeLocalServiceServer
 
 	logger                                *slog.Logger
@@ -199,7 +201,7 @@ type Service struct {
 }
 
 type entryHashCacheState struct {
-	identity         modelFileIdentity
+	identity         proofFileIdentity
 	size             int64
 	modTimeUnixNano  int64
 	generationDigest string
@@ -419,6 +421,7 @@ func (s *Service) SetProductControlRootHandoff(handoff ProductControlRootHandoff
 }
 
 func (s *Service) Close() {
+	defer s.proofPins.Clear()
 	s.StopProductControlCheckSync()
 	s.mu.Lock()
 	jobCancel := s.jobLifetimeCancel

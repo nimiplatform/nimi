@@ -35,7 +35,6 @@ import {
   RUNTIME_ARTIFACT_METHODS,
   RUNTIME_AUDIT_METHODS,
   RUNTIME_CONNECTOR_METHODS,
-  RUNTIME_EXTERNAL_AGENT_METHODS,
   RUNTIME_LOCAL_METHODS,
   RUNTIME_AI_REALTIME_METHODS,
   RUNTIME_REALM_REALTIME_METHODS,
@@ -49,7 +48,6 @@ import {
   type RuntimeArtifactModule,
   type RuntimeAuditModule,
   type RuntimeConnectorModule,
-  type RuntimeExternalAgentModule,
   type RuntimeLocalModule,
   type RuntimeMethodModule,
   type RuntimeAiRealtimeModule,
@@ -83,7 +81,6 @@ export {
   RUNTIME_ARTIFACT_METHODS,
   RUNTIME_AUDIT_METHODS,
   RUNTIME_CONNECTOR_METHODS,
-  RUNTIME_EXTERNAL_AGENT_METHODS,
   RUNTIME_LOCAL_METHODS,
   RUNTIME_AI_REALTIME_METHODS,
   RUNTIME_REALM_REALTIME_METHODS,
@@ -99,7 +96,6 @@ export type {
   RuntimeArtifactModule,
   RuntimeAuditModule,
   RuntimeConnectorModule,
-  RuntimeExternalAgentModule,
   RuntimeLocalModule,
   RuntimeMethodModule,
   RuntimeAiRealtimeModule,
@@ -130,7 +126,6 @@ export * from './connector-inventory';
 export * from './cloud-ai-config.js';
 export * from './config-projections';
 export * from './execution-diagnostic';
-export * from './external-agent';
 export * from './health-coordinator';
 export * from './immediate-execution-outcome';
 export * from './local-asset-vocabulary';
@@ -139,6 +134,7 @@ export * from './runtime-local-environment-client';
 export * from './runtime-local-app-agent-configure';
 export * from './runtime-local-recommendation';
 export * from './model-catalog';
+export { nimiRuntimeProtoStructToJson, nimiRuntimeJsonToProtoStruct } from '../core/ai/struct-json.js';
 export * from './proposal-intake';
 export * from './product-control-types';
 export * from './product-control-projection';
@@ -158,7 +154,6 @@ export * from './runtime-agent-voice-input';
 export * from './runtime-agent-protected';
 export * from './runtime-agent-identity-safety';
 export * from './runtime-agent-lifecycle';
-export * from './runtime-agent-delegated';
 export * from './shared-local-agent-ai-config';
 export type {
   NimiRuntimeAgentAutonomyMode,
@@ -289,7 +284,6 @@ export class Runtime {
   readonly aiRealtime: RuntimeAiRealtimeModule;
   readonly realmRealtime: RuntimeRealmRealtimeModule;
   readonly connectors: RuntimeConnectorModule;
-  readonly externalAgents: RuntimeExternalAgentModule;
   readonly audit: RuntimeAuditModule;
   readonly local: RuntimeLocalModule;
   readonly appMessages: RuntimeAppMessageModule;
@@ -330,7 +324,6 @@ export class Runtime {
     this.aiRealtime = bindRuntimeModule(this.generated, RUNTIME_AI_REALTIME_METHODS);
     this.realmRealtime = bindRuntimeModule(this.generated, RUNTIME_REALM_REALTIME_METHODS);
     this.connectors = bindRuntimeModule(generated, RUNTIME_CONNECTOR_METHODS);
-    this.externalAgents = bindRuntimeModule(generated, RUNTIME_EXTERNAL_AGENT_METHODS);
     this.audit = bindRuntimeModule(this.generated, RUNTIME_AUDIT_METHODS);
     this.local = bindRuntimeModule(this.generated, RUNTIME_LOCAL_METHODS);
     this.appMessages = bindRuntimeModule(generated, RUNTIME_APP_MESSAGE_METHODS);

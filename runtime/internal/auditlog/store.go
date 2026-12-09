@@ -8,10 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -28,7 +26,6 @@ import (
 
 const (
 	defaultMaxEvents = 20000
-	defaultMaxUsage  = 50000
 
 	// MaxRecordBytes caps one encoded audit record. A payload that would exceed
 	// it is replaced by its size and digest, so one owner cannot exhaust the
@@ -53,25 +50,10 @@ type Backend interface {
 	WriteTx(context.Context, func(*sql.Tx) error) error
 }
 
-// UsageInput is a write contract for runtime usage accounting.
-type UsageInput struct {
-	Timestamp     time.Time
-	AppID         string
-	SubjectUserID string
-	CallerKind    runtimev1.CallerKind
-	CallerID      string
-	Capability    string
-	ModelID       string
-	Success       bool
-	Usage         *runtimev1.UsageStats
-	QueueWaitMs   int64
-}
-
 // @nimi-authority: definition.nimi.runtime.rpc-foundations.audit-plane
 // @nimi-authority: rule.nimi.runtime.rpc-foundations.r003
 // Store is the Runtime audit plane. Audit records persist in the Runtime
-// persistence backend with a count and byte bound; usage accounting is a
-// non-security aggregate kept in a bounded in-process window.
+// persistence backend with count and byte bounds.
 type Store struct {
 	backend   Backend
 	openErr   error
@@ -80,20 +62,15 @@ type Store struct {
 	maxBytes  int64
 
 	refusals refusalLimiter
-
-	usageMu   sync.RWMutex
-	maxUsage  int
-	usageNext int
-	usage     []UsageInput
 }
 
 // Open binds the audit plane to the Runtime persistence backend and applies
 // the current retention bound to the records kept by previous processes.
-func Open(backend Backend, logger *slog.Logger, maxEvents int, maxUsage int) (*Store, error) {
+func Open(backend Backend, logger *slog.Logger, maxEvents int) (*Store, error) {
 	if backend == nil {
 		return nil, errors.New("audit store: Runtime persistence backend is required")
 	}
-	store := newStore(backend, logger, maxEvents, maxUsage)
+	store := newStore(backend, logger, maxEvents)
 	err := backend.WriteTx(context.Background(), func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`UPDATE runtime_audit_retention SET retained_bytes = (SELECT COALESCE(SUM(record_bytes), 0) FROM runtime_audit_event) WHERE singleton = 1`); err != nil {
 			return fmt.Errorf("measure retained audit records: %w", err)
@@ -109,9 +86,9 @@ func Open(backend Backend, logger *slog.Logger, maxEvents int, maxUsage int) (*S
 // New returns a store backed by a private in-process database. It serves
 // unit tests and offline tools that construct Runtime owners outside the
 // daemon and retains nothing across processes; Runtime composition uses Open.
-func New(maxEvents int, maxUsage int) *Store {
+func New(maxEvents int) *Store {
 	backend, err := openEphemeralBackend()
-	store := newStore(backend, nil, maxEvents, maxUsage)
+	store := newStore(backend, nil, maxEvents)
 	if err != nil {
 		store.backend = nil
 		store.openErr = err
@@ -119,12 +96,9 @@ func New(maxEvents int, maxUsage int) *Store {
 	return store
 }
 
-func newStore(backend Backend, logger *slog.Logger, maxEvents int, maxUsage int) *Store {
+func newStore(backend Backend, logger *slog.Logger, maxEvents int) *Store {
 	if maxEvents <= 0 {
 		maxEvents = defaultMaxEvents
-	}
-	if maxUsage <= 0 {
-		maxUsage = defaultMaxUsage
 	}
 	return &Store{
 		backend:   backend,
@@ -132,8 +106,6 @@ func newStore(backend Backend, logger *slog.Logger, maxEvents int, maxUsage int)
 		maxEvents: maxEvents,
 		maxBytes:  MaxRetainedBytes,
 		refusals:  refusalLimiter{now: time.Now, kinds: make(map[string]*refusalKind)},
-		maxUsage:  maxUsage,
-		usage:     make([]UsageInput, 0, maxUsage),
 	}
 }
 
@@ -456,38 +428,6 @@ func evictThroughTx(ctx context.Context, tx *sql.Tx, sequence int64) (int64, err
 	return evicted.Int64, nil
 }
 
-func (s *Store) RecordUsage(input UsageInput) {
-	if s == nil || strings.TrimSpace(input.Capability) == "" {
-		return
-	}
-	ts := input.Timestamp.UTC()
-	if ts.IsZero() {
-		ts = time.Now().UTC()
-	}
-
-	item := UsageInput{
-		Timestamp:     ts,
-		AppID:         strings.TrimSpace(input.AppID),
-		SubjectUserID: strings.TrimSpace(input.SubjectUserID),
-		CallerKind:    input.CallerKind,
-		CallerID:      strings.TrimSpace(input.CallerID),
-		Capability:    strings.TrimSpace(input.Capability),
-		ModelID:       strings.TrimSpace(input.ModelID),
-		Success:       input.Success,
-		Usage:         cloneUsage(input.Usage),
-		QueueWaitMs:   input.QueueWaitMs,
-	}
-
-	s.usageMu.Lock()
-	if len(s.usage) == s.maxUsage {
-		s.usage[s.usageNext] = item
-		s.usageNext = (s.usageNext + 1) % s.maxUsage
-	} else {
-		s.usage = append(s.usage, item)
-	}
-	s.usageMu.Unlock()
-}
-
 // eventQuery is one bounded, filter-bound page over the retained records.
 type eventQuery struct {
 	where []string
@@ -693,156 +633,6 @@ func (s *Store) ListDesktopEvents(req *runtimev1.ListDesktopAuditEventsRequest) 
 	return &runtimev1.ListDesktopAuditEventsResponse{Events: events, NextPageToken: nextToken}, nil
 }
 
-func (s *Store) ListUsage(req *runtimev1.ListUsageStatsRequest) (*runtimev1.ListUsageStatsResponse, error) {
-	window := normalizeWindow(req.GetWindow())
-	filterDigest := usageFilterDigest(req, window)
-	type usageKey struct {
-		AppID         string
-		SubjectUserID string
-		CallerKind    runtimev1.CallerKind
-		CallerID      string
-		Capability    string
-		ModelID       string
-		Window        runtimev1.UsageWindow
-		BucketStart   time.Time
-	}
-
-	agg := make(map[usageKey]*runtimev1.UsageStatRecord)
-	s.usageMu.RLock()
-	for _, sample := range s.usage {
-		if !matchesUsageFilter(sample, req) {
-			continue
-		}
-		bucket := truncateByWindow(sample.Timestamp, window)
-		key := usageKey{
-			AppID:         sample.AppID,
-			SubjectUserID: sample.SubjectUserID,
-			CallerKind:    sample.CallerKind,
-			CallerID:      sample.CallerID,
-			Capability:    sample.Capability,
-			ModelID:       sample.ModelID,
-			Window:        window,
-			BucketStart:   bucket,
-		}
-		item, exists := agg[key]
-		if !exists {
-			item = &runtimev1.UsageStatRecord{
-				AppId:         sample.AppID,
-				SubjectUserId: sample.SubjectUserID,
-				CallerKind:    sample.CallerKind,
-				CallerId:      sample.CallerID,
-				Capability:    sample.Capability,
-				ModelId:       sample.ModelID,
-				Window:        window,
-				BucketStart:   timestamppb.New(bucket),
-			}
-			agg[key] = item
-		}
-		item.RequestCount++
-		if sample.Success {
-			item.SuccessCount++
-		} else {
-			item.ErrorCount++
-		}
-		item.QueueWaitMs += sample.QueueWaitMs
-		if sample.Usage != nil {
-			item.InputTokens += sample.Usage.GetInputTokens()
-			item.OutputTokens += sample.Usage.GetOutputTokens()
-			item.ComputeMs += sample.Usage.GetComputeMs()
-		}
-	}
-	s.usageMu.RUnlock()
-
-	records := make([]*runtimev1.UsageStatRecord, 0, len(agg))
-	for _, item := range agg {
-		records = append(records, item)
-	}
-	sort.Slice(records, func(i, j int) bool {
-		left := records[i].GetBucketStart().AsTime()
-		right := records[j].GetBucketStart().AsTime()
-		if left.Equal(right) {
-			if records[i].GetCapability() == records[j].GetCapability() {
-				return records[i].GetCallerId() < records[j].GetCallerId()
-			}
-			return records[i].GetCapability() < records[j].GetCapability()
-		}
-		return left.After(right)
-	})
-
-	start, err := parsePageToken(req.GetPageToken(), filterDigest)
-	if err != nil {
-		return nil, err
-	}
-	if start > len(records) {
-		start = 0
-	}
-
-	pageSize := boundedPageSize(req.GetPageSize(), 200)
-	end := start + pageSize
-	if end > len(records) {
-		end = len(records)
-	}
-	nextToken := ""
-	if end < len(records) {
-		nextToken = pagination.Encode(strconv.Itoa(end), filterDigest)
-	}
-
-	return &runtimev1.ListUsageStatsResponse{
-		Records:       records[start:end],
-		NextPageToken: nextToken,
-	}, nil
-}
-
-func matchesUsageFilter(sample UsageInput, req *runtimev1.ListUsageStatsRequest) bool {
-	if req == nil {
-		return true
-	}
-	if req.GetAppId() != "" && req.GetAppId() != sample.AppID {
-		return false
-	}
-	if req.GetSubjectUserId() != "" && req.GetSubjectUserId() != sample.SubjectUserID {
-		return false
-	}
-	if req.GetCallerKind() != runtimev1.CallerKind_CALLER_KIND_UNSPECIFIED && req.GetCallerKind() != sample.CallerKind {
-		return false
-	}
-	if req.GetCallerId() != "" && req.GetCallerId() != sample.CallerID {
-		return false
-	}
-	if req.GetCapability() != "" && req.GetCapability() != sample.Capability {
-		return false
-	}
-	if req.GetModelId() != "" && req.GetModelId() != sample.ModelID {
-		return false
-	}
-	if req.GetFromTime() != nil && sample.Timestamp.Before(req.GetFromTime().AsTime()) {
-		return false
-	}
-	if req.GetToTime() != nil && sample.Timestamp.After(req.GetToTime().AsTime()) {
-		return false
-	}
-	return true
-}
-
-func normalizeWindow(window runtimev1.UsageWindow) runtimev1.UsageWindow {
-	if window == runtimev1.UsageWindow_USAGE_WINDOW_UNSPECIFIED {
-		return runtimev1.UsageWindow_USAGE_WINDOW_MINUTE
-	}
-	return window
-}
-
-func truncateByWindow(ts time.Time, window runtimev1.UsageWindow) time.Time {
-	switch window {
-	case runtimev1.UsageWindow_USAGE_WINDOW_DAY:
-		y, m, d := ts.UTC().Date()
-		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	case runtimev1.UsageWindow_USAGE_WINDOW_HOUR:
-		return ts.UTC().Truncate(time.Hour)
-	default:
-		return ts.UTC().Truncate(time.Minute)
-	}
-}
-
 func parsePageToken(token string, filterDigest string) (int, error) {
 	if strings.TrimSpace(token) == "" {
 		return 0, nil
@@ -879,18 +669,6 @@ func cloneAuditEvent(input *runtimev1.AuditEventRecord) *runtimev1.AuditEventRec
 		return nil
 	}
 	return recordCopy
-}
-
-func cloneUsage(input *runtimev1.UsageStats) *runtimev1.UsageStats {
-	if input == nil {
-		return nil
-	}
-	cloned := proto.Clone(input)
-	statsCopy, ok := cloned.(*runtimev1.UsageStats)
-	if !ok {
-		return nil
-	}
-	return statsCopy
 }
 
 func isSensitiveKey(key string) bool {
@@ -935,23 +713,6 @@ func desktopEventFilterDigest(req *runtimev1.ListDesktopAuditEventsRequest) stri
 		req.GetCallerKind().String(),
 		formatPageTime(req.GetFromTime()),
 		formatPageTime(req.GetToTime()),
-	)
-}
-
-func usageFilterDigest(req *runtimev1.ListUsageStatsRequest, window runtimev1.UsageWindow) string {
-	if req == nil {
-		return pagination.FilterDigest(window.String())
-	}
-	return pagination.FilterDigest(
-		strings.TrimSpace(req.GetAppId()),
-		strings.TrimSpace(req.GetSubjectUserId()),
-		req.GetCallerKind().String(),
-		strings.TrimSpace(req.GetCallerId()),
-		strings.TrimSpace(req.GetCapability()),
-		strings.TrimSpace(req.GetModelId()),
-		formatPageTime(req.GetFromTime()),
-		formatPageTime(req.GetToTime()),
-		window.String(),
 	)
 }
 

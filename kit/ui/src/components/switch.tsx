@@ -3,23 +3,17 @@ import { FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
 
 type ToggleProps = {
   checked: boolean;
-  /** Called with the next checked state. Preferred over `onChange`. */
+  /** Called with the next checked state. */
   onValueChange?: (checked: boolean) => void;
-  /** @deprecated Use `onValueChange` instead. When both are passed, `onValueChange` wins. */
-  onChange?: (checked: boolean) => void;
   disabled?: boolean;
   className?: string;
   ariaLabel?: string;
 };
 
-export function Toggle({ checked, onValueChange, onChange, disabled = false, className, ariaLabel }: ToggleProps) {
+export function Toggle({ checked, onValueChange, disabled = false, className, ariaLabel }: ToggleProps) {
   const state = checked ? 'checked' : 'unchecked';
   const handleToggle = () => {
-    if (onValueChange) {
-      onValueChange(!checked);
-    } else {
-      onChange?.(!checked);
-    }
+    onValueChange?.(!checked);
   };
   return (
     <button

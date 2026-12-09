@@ -64,6 +64,9 @@ func TestBackendProbeConnectorAndListModelsUseAnthropicAPI(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		capturedAPIKey = r.Header.Get("x-api-key")
+		if r.Header.Get("anthropic-version") == "" || r.Header.Get("Authorization") != "" {
+			t.Error("Anthropic discovery must send the version and API key headers")
+		}
 		switch r.URL.Path {
 		case "/v1/models":
 			if r.Method == http.MethodGet {
@@ -78,7 +81,7 @@ func TestBackendProbeConnectorAndListModelsUseAnthropicAPI(t *testing.T) {
 	}))
 	defer func() { server.Close() }()
 
-	backend := NewBackendWithHeaders("cloud-anthropic", server.URL, "sk-ant-api-test", anthropicCredentialHeaders("sk-ant-api-test"), defaultHTTPTimeout).
+	backend := NewBackendWithHeaders("cloud-anthropic", server.URL, "sk-ant-api-test", nil, defaultHTTPTimeout).
 		WithDiscoverySpec(DiscoverySpec{Transport: "anthropic_models", Path: "/v1/models"})
 	if backend == nil {
 		t.Fatal("expected backend")

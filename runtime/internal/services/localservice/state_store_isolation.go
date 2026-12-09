@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"io"
 	"os"
 	"path/filepath"
@@ -99,7 +100,7 @@ func rejectRetiredMachineConfiguration(statePath string) error {
 
 func loadLocalStateSnapshotIsolated(path string) (localStateSnapshot, []stateIsolationDiagnostic, bool, error) {
 	result := emptyLocalStateSnapshot()
-	payload, err := os.ReadFile(path)
+	payload, err := fileio.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return result, nil, false, nil
@@ -510,7 +511,7 @@ func writeFileAtomically(path string, payload []byte, mode os.FileMode) error {
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	if err := replaceLocalStateFileAtomically(temporaryPath, path); err != nil {
+	if err := fileio.Replace(temporaryPath, path); err != nil {
 		return err
 	}
 	keep = false

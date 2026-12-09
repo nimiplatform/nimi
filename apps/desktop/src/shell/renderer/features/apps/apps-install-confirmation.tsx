@@ -51,7 +51,7 @@ export function AppsInstallConfirmationDialog({
       ) : ''}
       confirmLabel={t(intent?.update ? 'Apps.update.confirmAction' : 'Apps.catalog.unsignedConfirmAction')}
       cancelLabel={t(intent?.update ? 'Apps.update.cancelAction' : 'Common.cancel')}
-      pending={pending}
+      loading={pending}
       onConfirm={onConfirm}
       onClose={onClose}
     />

@@ -11,8 +11,6 @@ const tablePath = path.join(repoRoot, 'config', 'runtime-connector-auth-profiles
 const runtimeOutPath = path.join(repoRoot, 'runtime', 'internal', 'services', 'connector', 'auth_profiles.generated.go');
 const sdkVnextOutPath = path.join(repoRoot, 'sdks', 'typescript', 'runtime', 'connector-auth-profiles.generated.ts');
 
-const allowedHeaderBehaviors = new Set(['none', 'anthropic']);
-
 function normalizeString(value) {
   return String(value || '').trim();
 }
@@ -57,15 +55,10 @@ function parseProfiles(raw) {
     if (authKind !== 'oauth_managed') {
       throw new Error(`profile ${id} must use auth_kind=oauth_managed`);
     }
-    const headerBehavior = normalizeLower(entry?.header_behavior) || 'none';
-    if (!allowedHeaderBehaviors.has(headerBehavior)) {
-      throw new Error(`profile ${id} uses unsupported header_behavior ${headerBehavior}`);
-    }
     return {
       id,
       authKind,
       allowedProviders: normalizeStringArray(entry?.allowed_providers, 'allowed_providers', id),
-      headerBehavior,
     };
   }).sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -85,7 +78,6 @@ function renderGo(profiles) {
       `\t\tID: ${quoteGo(profile.id)},\n` +
       `\t\tAuthKind: ${quoteGo(profile.authKind)},\n` +
       `\t\tAllowedProviders: []string{\n${providers}\n\t\t},\n` +
-      `\t\tHeaderBehavior: ${quoteGo(profile.headerBehavior)},\n` +
       `\t},`;
   }).join('\n');
 
@@ -95,7 +87,6 @@ function renderGo(profiles) {
     `\tID string\n` +
     `\tAuthKind string\n` +
     `\tAllowedProviders []string\n` +
-    `\tHeaderBehavior string\n` +
     `}\n\n` +
     `var GeneratedProviderAuthProfiles = map[string]ProviderAuthProfileSpec{\n${records}\n}\n`;
 }
@@ -107,7 +98,6 @@ function renderTS(profiles) {
       `    id: ${quoteTS(profile.id)},\n` +
       `    authKind: ${quoteTS(profile.authKind)},\n` +
       `    allowedProviders: [${providers}],\n` +
-      `    headerBehavior: ${quoteTS(profile.headerBehavior)},\n` +
       `  },`;
   }).join('\n');
 
@@ -116,7 +106,6 @@ function renderTS(profiles) {
     `  id: string;\n` +
     `  authKind: 'oauth_managed';\n` +
     `  allowedProviders: readonly string[];\n` +
-    `  headerBehavior: 'none' | 'anthropic';\n` +
     `};\n\n` +
     `export const CONNECTOR_AUTH_PROFILES: Record<string, ConnectorAuthProfileSpec> = {\n${records}\n};\n`;
 }

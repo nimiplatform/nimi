@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -23,12 +22,6 @@ func mergeFileConfigWithDefaults(raw config.FileConfig) config.FileConfig {
 	if raw.LocalService != nil {
 		localServiceCopy := *raw.LocalService
 		merged.LocalService = &localServiceCopy
-	}
-	if v := strings.TrimSpace(raw.GRPCAddr); v != "" {
-		merged.GRPCAddr = v
-	}
-	if v := strings.TrimSpace(raw.HTTPAddr); v != "" {
-		merged.HTTPAddr = v
 	}
 	if raw.ShutdownTimeoutSeconds != nil {
 		merged.ShutdownTimeoutSeconds = raw.ShutdownTimeoutSeconds
@@ -59,9 +52,6 @@ func mergeFileConfigWithDefaults(raw config.FileConfig) config.FileConfig {
 	}
 	if raw.AuditRingBufferSize != nil {
 		merged.AuditRingBufferSize = raw.AuditRingBufferSize
-	}
-	if raw.UsageStatsBufferSize != nil {
-		merged.UsageStatsBufferSize = raw.UsageStatsBufferSize
 	}
 	if raw.LocalAuditCapacity != nil {
 		merged.LocalAuditCapacity = raw.LocalAuditCapacity
@@ -156,12 +146,6 @@ func validateMergedRuntimeFields(fileCfg config.FileConfig) error {
 		return err
 	}
 
-	if _, _, err := net.SplitHostPort(strings.TrimSpace(fileCfg.GRPCAddr)); err != nil {
-		return fmt.Errorf("grpcAddr invalid: %w", err)
-	}
-	if _, _, err := net.SplitHostPort(strings.TrimSpace(fileCfg.HTTPAddr)); err != nil {
-		return fmt.Errorf("httpAddr invalid: %w", err)
-	}
 	if fileCfg.ShutdownTimeoutSeconds != nil && *fileCfg.ShutdownTimeoutSeconds <= 0 {
 		return fmt.Errorf("shutdownTimeoutSeconds must be > 0")
 	}

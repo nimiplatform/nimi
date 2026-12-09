@@ -3,6 +3,7 @@ package ai
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	runtimecfg "github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"log/slog"
@@ -20,7 +21,7 @@ func TestAgentCleanupDisposesQuarantinedUnpublishedPayload(t *testing.T) {
 	if err := json.Unmarshal(raw, &capture); err != nil {
 		t.Fatal(err)
 	}
-	durable, err := readScenarioJobDocument(service.scenarioJobs.durablePath)
+	durable, err := inspectScenarioJobRowsForTest(service.scenarioJobs.durablePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +36,7 @@ func TestAgentCleanupDisposesQuarantinedUnpublishedPayload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(service.scenarioJobs.durablePath, poisoned, 0600); err != nil {
+	if err := seedScenarioJobRowsForTest(service.scenarioJobs.durablePath, poisoned); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := newScenarioJobStoreForLocalStatePathBeforeStartupPrune(statePath)
@@ -116,11 +117,11 @@ func TestMemoryCleanupFailureDoesNotPreventServiceStartup(t *testing.T) {
 	if err := json.Unmarshal(raw, &execution); err != nil {
 		t.Fatal(err)
 	}
-	directory := filepath.Join(filepath.Dir(original.scenarioJobs.durablePath), scenarioJobIsolationQuarantineDirName)
+	directory := original.scenarioJobs.quarantineDir()
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, "scenario-jobs.json.unreadable.document.json"), []byte("{incomplete"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, fmt.Sprintf("%s.%d.records.json", scenarioJobDiskStoreFileName, time.Now().UnixNano())), []byte("{incomplete"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	scratch := filepath.Join(filepath.Dir(original.scenarioJobs.durablePath), ".scenario-jobs-interrupted.tmp")

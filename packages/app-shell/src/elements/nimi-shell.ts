@@ -1,3 +1,4 @@
+import type { NimiJsonObject, NimiJsonValue } from '@nimiplatform/sdk/contracts';
 import {
   createNimiCloudAIConfigCapabilityIntent,
   createNimiExternalAIConfigCapabilityIntent,
@@ -8,6 +9,10 @@ import {
   type NimiAIConfigLocalLoadoutOption,
   type NimiAIConfigSnapshot,
   type NimiAppAIConfigPresetVoiceOption,
+  nimiRuntimeJsonToProtoStruct,
+  runtimeAIConfigStructToJson,
+  modelConfigCapabilityPosture,
+  modelConfigCapabilityFallbackLabel,
   type NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk/ai';
 import {
@@ -17,11 +22,6 @@ import {
 } from '../browser/preload-bridge.js';
 import { createDesktopNimiAppSession } from '../core/desktop.js';
 import { detectShellLocale, getShellCopy } from '../core/i18n.js';
-import {
-  filterModelPickerCandidates,
-  modelConfigCapabilityFallbackLabel,
-  modelConfigCapabilityPosture,
-} from '../core/model-helpers.js';
 import { hasElectronRuntime } from '../core/renderer-bridge.js';
 import {
   buildThemePalette,
@@ -67,7 +67,7 @@ interface SlotCandidateOption {
   readonly capabilityContract: string;
   readonly applyIntent: (
     slot: NimiDeclaredAiSlot,
-    existingDefaults?: Record<string, unknown>,
+    existingDefaults?: NimiJsonObject,
   ) => NimiPortableAppAIConfigIntent;
 }
 
@@ -101,21 +101,6 @@ const REVOCATION_REASON_CODES = new Set([
   'RUNTIME_CLIENT_SOURCE_CHANGED',
 ]);
 
-type ProtoValue = {
-  readonly kind:
-    | { readonly oneofKind: 'nullValue'; readonly nullValue: 0 }
-    | { readonly oneofKind: 'numberValue'; readonly numberValue: number }
-    | { readonly oneofKind: 'stringValue'; readonly stringValue: string }
-    | { readonly oneofKind: 'boolValue'; readonly boolValue: boolean }
-    | { readonly oneofKind: 'structValue'; readonly structValue: ProtoStruct }
-    | { readonly oneofKind: 'listValue'; readonly listValue: { readonly values: readonly ProtoValue[] } }
-    | { readonly oneofKind: undefined };
-};
-
-type ProtoStruct = {
-  readonly fields: Record<string, ProtoValue>;
-};
-
 function safeExternalUrl(base: string | undefined, path: string): string | undefined {
   const targetBase = base || DEFAULT_OFFICIAL_WEB_URL;
   try {
@@ -147,92 +132,9 @@ function isSlotLocalOnly(slot: NimiDeclaredAiSlot): boolean {
   return allowed.size === 1 && allowed.has('local');
 }
 
-function protoValueToJsonValue(value: unknown): unknown {
-  if (!value || typeof value !== 'object') return undefined;
-  const kind = (value as { kind?: ProtoValue['kind'] }).kind;
-  if (!kind || typeof kind !== 'object') return undefined;
-  switch (kind.oneofKind) {
-    case 'nullValue':
-      return null;
-    case 'numberValue':
-      return kind.numberValue;
-    case 'stringValue':
-      return kind.stringValue;
-    case 'boolValue':
-      return kind.boolValue;
-    case 'listValue':
-      return (kind.listValue?.values ?? []).map((item) => protoValueToJsonValue(item));
-    case 'structValue':
-      return protoStructToJsonObject(kind.structValue) ?? {};
-    default:
-      return undefined;
-  }
-}
-
-function protoStructToJsonObject(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>;
-  if (Object.hasOwn(record, 'fields') && record.fields && typeof record.fields === 'object' && !Array.isArray(record.fields)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(record.fields as Record<string, unknown>)) {
-      const decoded = protoValueToJsonValue(v);
-      if (decoded !== undefined) {
-        out[k] = decoded;
-      }
-    }
-    return out;
-  }
-  return undefined;
-}
-
-function jsonValueToProtoValue(value: unknown): ProtoValue {
-  if (value === null || value === undefined) {
-    return { kind: { oneofKind: 'nullValue', nullValue: 0 } };
-  }
-  if (typeof value === 'boolean') {
-    return { kind: { oneofKind: 'boolValue', boolValue: value } };
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) {
-      throw new TypeError('Protobuf Struct does not support non-finite numbers.');
-    }
-    return { kind: { oneofKind: 'numberValue', numberValue: value } };
-  }
-  if (typeof value === 'string') {
-    return { kind: { oneofKind: 'stringValue', stringValue: value } };
-  }
-  if (Array.isArray(value)) {
-    return {
-      kind: {
-        oneofKind: 'listValue',
-        listValue: { values: value.map((item) => jsonValueToProtoValue(item)) },
-      },
-    };
-  }
-  if (typeof value === 'object') {
-    return {
-      kind: {
-        oneofKind: 'structValue',
-        structValue: jsonObjectToProtoStruct(value as Record<string, unknown>),
-      },
-    };
-  }
-  throw new TypeError(`Unsupported Protobuf Struct value type: ${typeof value}`);
-}
-
-function jsonObjectToProtoStruct(record: Readonly<Record<string, unknown>>): ProtoStruct {
-  const fields: Record<string, ProtoValue> = {};
-  for (const [key, val] of Object.entries(record)) {
-    if (val === undefined) continue;
-    fields[key] = jsonValueToProtoValue(val);
-  }
-  return { fields };
-}
-
-function readDefaultsFromIntent(intent: NimiPortableAppAIConfigIntent): Record<string, unknown> | undefined {
-  const decoded = protoStructToJsonObject(intent.defaults);
-  if (!decoded || Object.keys(decoded).length === 0) return undefined;
-  return decoded;
+function readDefaultsFromIntent(intent: NimiPortableAppAIConfigIntent): NimiJsonObject | undefined {
+  const defaults = runtimeAIConfigStructToJson(intent.defaults);
+  return Object.keys(defaults).length ? defaults : undefined;
 }
 
 function readVoiceIdFromIntent(intent: NimiPortableAppAIConfigIntent | undefined): string | undefined {
@@ -1126,7 +1028,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
               requiredFeatures: [...(slot.requiredFeatures ?? [])],
             });
       const existingDefaults = readDefaultsFromIntent(baseIntent) ?? {};
-      const nextDefaults: Record<string, unknown> = { ...existingDefaults };
+      const nextDefaults: Record<string, NimiJsonValue> = { ...existingDefaults };
       if (voiceId) {
         nextDefaults.voiceId = voiceId;
       } else {
@@ -1138,9 +1040,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         route: baseIntent.route,
         ...(Object.keys(nextDefaults).length > 0
           ? {
-              defaults: jsonObjectToProtoStruct(nextDefaults) as unknown as NonNullable<
-                NimiPortableAppAIConfigIntent['defaults']
-              >,
+              defaults: nimiRuntimeJsonToProtoStruct(nextDefaults),
             }
           : {}),
       };
@@ -1953,9 +1853,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           }),
           ...(existingDefaults && Object.keys(existingDefaults).length > 0
             ? {
-                defaults: jsonObjectToProtoStruct(existingDefaults) as unknown as NonNullable<
-                  NimiPortableAppAIConfigIntent['defaults']
-                >,
+                defaults: nimiRuntimeJsonToProtoStruct(existingDefaults),
               }
             : {}),
         }),
@@ -1997,9 +1895,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
                   }),
                   ...(existingDefaults && Object.keys(existingDefaults).length > 0
                     ? {
-                        defaults: jsonObjectToProtoStruct(existingDefaults) as unknown as NonNullable<
-                          NimiPortableAppAIConfigIntent['defaults']
-                        >,
+                        defaults: nimiRuntimeJsonToProtoStruct(existingDefaults),
                       }
                     : {}),
                 }),
@@ -2045,9 +1941,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
                   }),
                   ...(existingDefaults && Object.keys(existingDefaults).length > 0
                     ? {
-                        defaults: jsonObjectToProtoStruct(existingDefaults) as unknown as NonNullable<
-                          NimiPortableAppAIConfigIntent['defaults']
-                        >,
+                        defaults: nimiRuntimeJsonToProtoStruct(existingDefaults),
                       }
                     : {}),
                 }),
@@ -3223,16 +3117,10 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         targetId: local ? `local:${local.loadoutRef}` : undefined,
       };
     });
-    const filtered = filterModelPickerCandidates({
-      candidates,
-      adapter: {
-        getId: (item) => item.id,
-        getTitle: (item) => item.title,
-        getDescription: (item) => item.subtitle,
-        getSource: (item) => item.source,
-      },
-      searchQuery: this._drawerSearch,
-    });
+    const query = this._drawerSearch.trim().toLowerCase();
+    const filtered = query ? candidates.filter((item) =>
+      [item.id, item.title, item.subtitle, item.source].join(' ').toLowerCase().includes(query),
+    ) : candidates;
 
     if (filtered.length === 0) return createEl(doc, 'p', 'subtitle', copy.noModelsAvailable);
 

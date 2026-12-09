@@ -898,7 +898,7 @@ export function SectionAITesting({
         open={configOpen}
         kind="drawer"
         closeLabel={t('Common.close')}
-        size="M"
+        size="md"
         title={t('StudioModelConfig.drawerTitle')}
         description={t('StudioModelConfig.drawerDescription', { appTitle })}
         panelClassName="flex flex-col"

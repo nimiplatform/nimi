@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"io"
 	"os"
 	"path/filepath"
@@ -443,7 +444,7 @@ func (s *Service) readProductControlCheckSyncObligation() (*productControlCheckS
 	if err != nil {
 		return nil, err
 	}
-	payload, err := os.ReadFile(path)
+	payload, err := fileio.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

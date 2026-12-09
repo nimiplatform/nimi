@@ -785,38 +785,20 @@ func buildPolicyDialContext(
 	}
 }
 
-func buildProxySafeDialContext(
-	resolver HostResolver,
-	dialFn func(ctx context.Context, network, addr string) (net.Conn, error),
-) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, wrapEndpointPolicyError(fmt.Errorf("invalid proxy address %q: %w", addr, err))
-		}
-		if endpointsec.IsBlockedMetadataHost(host) {
-			return nil, wrapEndpointPolicyError(fmt.Errorf("proxy metadata host %q is forbidden", host))
-		}
-		rawIPs, err := lookupHostAddresses(ctx, resolver, host)
-		if err != nil {
-			return nil, wrapDNSResolutionError(host, err)
-		}
-		safeIPs, err := validateResolvedIPs(rawIPs, checkAlwaysForbiddenIP)
-		if err != nil {
+func buildProxySafeDialContext(resolver HostResolver, dialFn func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	dialProxy := endpointsec.NewProxySafeDialContext(resolver, dialFn)
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dialProxy(ctx, network, address)
+		if errors.Is(err, endpointsec.ErrEndpointPolicy) {
 			return nil, wrapEndpointPolicyError(err)
 		}
-		var lastErr error
-		for _, ip := range safeIPs {
-			conn, dialErr := dialFn(ctx, network, net.JoinHostPort(ip, port))
-			if dialErr == nil {
-				return conn, nil
-			}
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			lastErr = dialErr
+		if errors.Is(err, endpointsec.ErrDNSResolution) {
+			return nil, wrapDNSResolutionError(address, err)
 		}
-		return nil, lastErr
+		return conn, err
 	}
 }
 

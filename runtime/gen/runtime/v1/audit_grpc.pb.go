@@ -23,7 +23,6 @@ const (
 	RuntimeAuditService_ListAuditEvents_FullMethodName              = "/nimi.runtime.v1.RuntimeAuditService/ListAuditEvents"
 	RuntimeAuditService_ListDesktopAuditEvents_FullMethodName       = "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents"
 	RuntimeAuditService_ExportAuditEvents_FullMethodName            = "/nimi.runtime.v1.RuntimeAuditService/ExportAuditEvents"
-	RuntimeAuditService_ListUsageStats_FullMethodName               = "/nimi.runtime.v1.RuntimeAuditService/ListUsageStats"
 	RuntimeAuditService_GetRuntimeHealth_FullMethodName             = "/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth"
 	RuntimeAuditService_SubscribeRuntimeHealthEvents_FullMethodName = "/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents"
 	RuntimeAuditService_GetDesktopAIActivitySnapshot_FullMethodName = "/nimi.runtime.v1.RuntimeAuditService/GetDesktopAIActivitySnapshot"
@@ -39,7 +38,6 @@ type RuntimeAuditServiceClient interface {
 	ListAuditEvents(ctx context.Context, in *ListAuditEventsRequest, opts ...grpc.CallOption) (*ListAuditEventsResponse, error)
 	ListDesktopAuditEvents(ctx context.Context, in *ListDesktopAuditEventsRequest, opts ...grpc.CallOption) (*ListDesktopAuditEventsResponse, error)
 	ExportAuditEvents(ctx context.Context, in *ExportAuditEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AuditExportChunk], error)
-	ListUsageStats(ctx context.Context, in *ListUsageStatsRequest, opts ...grpc.CallOption) (*ListUsageStatsResponse, error)
 	GetRuntimeHealth(ctx context.Context, in *GetRuntimeHealthRequest, opts ...grpc.CallOption) (*GetRuntimeHealthResponse, error)
 	SubscribeRuntimeHealthEvents(ctx context.Context, in *SubscribeRuntimeHealthEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RuntimeHealthEvent], error)
 	GetDesktopAIActivitySnapshot(ctx context.Context, in *GetDesktopAIActivitySnapshotRequest, opts ...grpc.CallOption) (*GetDesktopAIActivitySnapshotResponse, error)
@@ -103,16 +101,6 @@ func (c *runtimeAuditServiceClient) ExportAuditEvents(ctx context.Context, in *E
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RuntimeAuditService_ExportAuditEventsClient = grpc.ServerStreamingClient[AuditExportChunk]
-
-func (c *runtimeAuditServiceClient) ListUsageStats(ctx context.Context, in *ListUsageStatsRequest, opts ...grpc.CallOption) (*ListUsageStatsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListUsageStatsResponse)
-	err := c.cc.Invoke(ctx, RuntimeAuditService_ListUsageStats_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
 
 func (c *runtimeAuditServiceClient) GetRuntimeHealth(ctx context.Context, in *GetRuntimeHealthRequest, opts ...grpc.CallOption) (*GetRuntimeHealthResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -190,7 +178,6 @@ type RuntimeAuditServiceServer interface {
 	ListAuditEvents(context.Context, *ListAuditEventsRequest) (*ListAuditEventsResponse, error)
 	ListDesktopAuditEvents(context.Context, *ListDesktopAuditEventsRequest) (*ListDesktopAuditEventsResponse, error)
 	ExportAuditEvents(*ExportAuditEventsRequest, grpc.ServerStreamingServer[AuditExportChunk]) error
-	ListUsageStats(context.Context, *ListUsageStatsRequest) (*ListUsageStatsResponse, error)
 	GetRuntimeHealth(context.Context, *GetRuntimeHealthRequest) (*GetRuntimeHealthResponse, error)
 	SubscribeRuntimeHealthEvents(*SubscribeRuntimeHealthEventsRequest, grpc.ServerStreamingServer[RuntimeHealthEvent]) error
 	GetDesktopAIActivitySnapshot(context.Context, *GetDesktopAIActivitySnapshotRequest) (*GetDesktopAIActivitySnapshotResponse, error)
@@ -216,9 +203,6 @@ func (UnimplementedRuntimeAuditServiceServer) ListDesktopAuditEvents(context.Con
 }
 func (UnimplementedRuntimeAuditServiceServer) ExportAuditEvents(*ExportAuditEventsRequest, grpc.ServerStreamingServer[AuditExportChunk]) error {
 	return status.Error(codes.Unimplemented, "method ExportAuditEvents not implemented")
-}
-func (UnimplementedRuntimeAuditServiceServer) ListUsageStats(context.Context, *ListUsageStatsRequest) (*ListUsageStatsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListUsageStats not implemented")
 }
 func (UnimplementedRuntimeAuditServiceServer) GetRuntimeHealth(context.Context, *GetRuntimeHealthRequest) (*GetRuntimeHealthResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetRuntimeHealth not implemented")
@@ -320,24 +304,6 @@ func _RuntimeAuditService_ExportAuditEvents_Handler(srv interface{}, stream grpc
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RuntimeAuditService_ExportAuditEventsServer = grpc.ServerStreamingServer[AuditExportChunk]
 
-func _RuntimeAuditService_ListUsageStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListUsageStatsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAuditServiceServer).ListUsageStats(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAuditService_ListUsageStats_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAuditServiceServer).ListUsageStats(ctx, req.(*ListUsageStatsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeAuditService_GetRuntimeHealth_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetRuntimeHealthRequest)
 	if err := dec(in); err != nil {
@@ -432,10 +398,6 @@ var RuntimeAuditService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListDesktopAuditEvents",
 			Handler:    _RuntimeAuditService_ListDesktopAuditEvents_Handler,
-		},
-		{
-			MethodName: "ListUsageStats",
-			Handler:    _RuntimeAuditService_ListUsageStats_Handler,
 		},
 		{
 			MethodName: "GetRuntimeHealth",

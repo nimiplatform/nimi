@@ -2,91 +2,63 @@ package connector
 
 import (
 	"encoding/json"
-	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"strings"
 	"time"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
+	"google.golang.org/grpc/codes"
 )
 
 type ResolvedCredential struct {
 	MediaStorage *ossmedia.Credentials
 	APIKey       string
-	Headers      map[string]string
 }
 
-func ResolveCredential(record ConnectorRecord, secretPayload string) ResolvedCredential {
+func storedConnectorAuthAdmitted(record ConnectorRecord) bool {
+	switch normalizeAuthKind(record.AuthKind) {
+	case runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY:
+		return record.ProviderAuthProfile == "" && !IsChatGPTPlanRecord(record)
+	case runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED:
+		return admitsOAuthProfile(record.ProviderAuthProfile, record.Provider)
+	default:
+		return false
+	}
+}
+
+func ResolveCredential(record ConnectorRecord, payload string) (ResolvedCredential, error) {
+	if !storedConnectorAuthAdmitted(record) {
+		return ResolvedCredential{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+	}
 	if IsChatGPTPlanRecord(record) {
-		// Only a captured request-scoped token is usable; the sealed SIWC
-		// record itself is opened solely by the renewal owner.
-		token, err := ChatGPTPlanRequestAccessToken(secretPayload, time.Now().UTC())
-		if err != nil {
-			return ResolvedCredential{}
-		}
-		return ResolvedCredential{APIKey: token}
+		token, err := ChatGPTPlanRequestAccessToken(payload, time.Now().UTC())
+		return ResolvedCredential{APIKey: token}, err
 	}
-	resolved := ResolvedCredential{
-		APIKey: strings.TrimSpace(extractAPIKeyFromSecretPayload(secretPayload)),
+	if record.AuthKind == runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED {
+		return resolveManagedOAuthCredential(payload)
 	}
-	storage, err := decodeMediaCredential(record, secretPayload)
+	stored, err := decodeMediaCredential(record, payload)
 	if err != nil {
-		return ResolvedCredential{}
+		return ResolvedCredential{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	}
-	resolved.MediaStorage = storage
-	if resolved.APIKey == "" {
-		return resolved
-	}
-	profile, ok := LookupProviderAuthProfile(record.ProviderAuthProfile)
-	if !ok {
-		profile, ok = LookupProviderAuthProfile(record.Provider)
-	}
-	if ok && profile.ResolveHeaders != nil {
-		resolved.Headers = profile.ResolveHeaders(resolved.APIKey)
-	}
-	return resolved
+	return ResolvedCredential{APIKey: stored.APIKey, MediaStorage: stored.MediaStorage}, nil
 }
 
-func anthropicCredentialHeaders(accessToken string) map[string]string {
-	headers := map[string]string{
-		"anthropic-version": "2023-06-01",
+// Managed-token connectors accept a pasted token or a credential document.
+// The registered auth profile has already selected the protocol.
+func resolveManagedOAuthCredential(payload string) (ResolvedCredential, error) {
+	token := strings.TrimSpace(payload)
+	if !strings.HasPrefix(token, "{") {
+		return ResolvedCredential{APIKey: token}, nil
 	}
-	if !IsAnthropicOAuthToken(accessToken) {
-		return headers
-	}
-	headers["anthropic-beta"] = "fine-grained-tool-streaming-2025-05-14,claude-code-20250219,oauth-2025-04-20"
-	headers["user-agent"] = "claude-cli/2.1.74 (external, cli)"
-	headers["x-app"] = "cli"
-	return headers
-}
-
-// IsAnthropicOAuthToken reports whether token carries an Anthropic OAuth access
-// token (as opposed to an API key prefixed with sk-ant-api).
-func IsAnthropicOAuthToken(token string) bool {
-	normalized := strings.TrimSpace(token)
-	if normalized == "" {
-		return false
-	}
-	if strings.HasPrefix(normalized, "sk-ant-api") {
-		return false
-	}
-	return strings.HasPrefix(normalized, "sk-ant-") || strings.HasPrefix(normalized, "eyJ")
-}
-
-func extractAPIKeyFromSecretPayload(payload string) string {
-	trimmed := strings.TrimSpace(payload)
-	if trimmed == "" {
-		return ""
-	}
-	if !strings.HasPrefix(trimmed, "{") {
-		return trimmed
-	}
-	var raw map[string]any
-	if err := json.Unmarshal([]byte(trimmed), &raw); err != nil {
-		return ""
-	}
-	for _, key := range []string{"api_key", "access_token", "token"} {
-		value, _ := raw[key].(string)
-		if normalized := strings.TrimSpace(value); normalized != "" {
-			return normalized
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(token), &fields); err == nil {
+		for _, name := range []string{"api_key", "access_token", "token"} {
+			if value, ok := fields[name].(string); ok && strings.TrimSpace(value) != "" {
+				return ResolvedCredential{APIKey: strings.TrimSpace(value)}, nil
+			}
 		}
 	}
-	return ""
+	return ResolvedCredential{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 }

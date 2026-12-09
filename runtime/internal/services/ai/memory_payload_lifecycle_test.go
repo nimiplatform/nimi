@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -67,16 +68,24 @@ func TestMemoryPayloadDispositionAcrossCoreJobsAndRecoveryCopies(t *testing.T) {
 			d, raw, err := service.CaptureMemoryEmbedding(ctx, req.Inputs, req.EmbeddingSpaceRef, EmbeddingOwner{Kind: "memory", AgentRef: agent, OperationID: req.OperationID, BankRef: req.BankRef, LifecycleRef: req.LifecycleRef, MemoryRefs: req.MemoryRefs}, runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED)
 			captured = raw
 			if err == nil {
-				snapshot, readErr := readScenarioJobDocument(service.scenarioJobs.durablePath)
+				data, readErr := readScenarioJobDatabase(service.scenarioJobs.durablePath)
 				if readErr != nil {
 					t.Fatal(readErr)
 				}
-				// A recovery copy of the live document, journal included.
-				copyPath, pathErr := service.scenarioJobs.scenarioJobQuarantinePath("records")
-				if pathErr != nil {
-					t.Fatal(pathErr)
+				var capture memoryEmbeddingExecution
+				if err := json.Unmarshal(raw, &capture); err != nil {
+					t.Fatal(err)
 				}
-				if err := os.WriteFile(copyPath, snapshot, 0o600); err != nil {
+				var evidence []scenarioJobQuarantinedRecord
+				for _, row := range data.rows["records"] {
+					if slices.Contains(capture.Jobs, row.key) {
+						evidence = append(evidence, scenarioJobQuarantinedRecord{Section: "records", Raw: row.raw})
+					}
+				}
+				if len(evidence) != len(capture.Jobs) || len(evidence) == 0 {
+					t.Fatalf("missing captured rows: %d of %d", len(evidence), len(capture.Jobs))
+				}
+				if _, err := service.scenarioJobs.preserveIsolatedRecords(evidence); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -121,21 +130,23 @@ func TestMemoryPayloadDispositionAcrossCoreJobsAndRecoveryCopies(t *testing.T) {
 			t.Fatalf("retained recovery copy: %s %s %v %v", state, payload, hasResult, err)
 		}
 	}
-	err = filepath.WalkDir(filepath.Dir(service.scenarioJobs.durablePath), func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		raw, err := os.ReadFile(path)
+	for _, directory := range []string{filepath.Dir(service.scenarioJobs.durablePath), service.scenarioJobs.quarantineDir()} {
+		err = filepath.WalkDir(directory, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if bytes.Contains(raw, []byte(content)) {
+				t.Errorf("disposed content remains in %s", path)
+			}
+			return nil
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		if bytes.Contains(raw, []byte(content)) {
-			t.Errorf("disposed content remains in %s", path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	restored, err := newScenarioJobStoreForLocalStatePath(statePath)
 	if err != nil {

@@ -51,6 +51,7 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 		name      string
 		ddl       string
 		wantOwner string
+		wantCause runtimev1.RuntimeMaintenanceCause
 	}{
 		{
 			name: "legacy-ai-config-without-slot-id",
@@ -64,6 +65,7 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 			);
 			INSERT INTO runtime_ai_config VALUES ('acct-legacy', 1, 'owner-1', X'0102', 1);`,
 			wantOwner: "runtimepersistence.ai-config-slot",
+			wantCause: runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION,
 		},
 		{
 			name: "legacy-source-snapshot-v2",
@@ -97,6 +99,7 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 				'ocsh', 'csmh', 'v1', 'v1', X'7B7D'
 			);`,
 			wantOwner: "runtimepersistence.local-agent-source-snapshot",
+			wantCause: runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION,
 		},
 		{
 			name: "legacy-source-snapshot-missing-v3-columns",
@@ -106,6 +109,7 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 				CHECK(snapshot_schema_version = 3)
 			);`,
 			wantOwner: "runtimepersistence.local-agent-source-snapshot",
+			wantCause: runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,10 +132,9 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 			}
 
 			cfg := config.Config{
-				DataRootRef:          root,
-				LocalStatePath:       filepath.Join(root, "local-state.json"),
-				AuditRingBufferSize:  64,
-				UsageStatsBufferSize: 64,
+				DataRootRef:         root,
+				LocalStatePath:      filepath.Join(root, "local-state.json"),
+				AuditRingBufferSize: 64,
 			}
 			refusal := preflightProtectedStoredData(cfg)
 			if refusal == nil || refusal.Owner() != tc.wantOwner || refusal.Handling() != storedformat.OfflineConversion {
@@ -197,7 +200,7 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 				&runtimev1.GetRuntimeServiceStateRequest{},
 			)
 			if err != nil || state.GetMode() != runtimev1.RuntimeServiceMode_RUNTIME_SERVICE_MODE_MAINTENANCE ||
-				state.GetReasonCode() != runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED {
+				state.GetReasonCode() != runtimev1.ReasonCode_RUNTIME_STORED_DATA_UNSUPPORTED || state.GetMaintenanceCause() != tc.wantCause {
 				t.Fatalf("maintenance service state = %+v, err=%v", state, err)
 			}
 
@@ -223,10 +226,10 @@ func TestMaintenanceServerServesOnlyTheBoundedSurfaceWithTheTypedReason(t *testi
 	serviceStateRoot := t.TempDir()
 	var restarts atomic.Int32
 	var stops atomic.Int32
-	refusal := storedformat.Refuse("runtimeagent.conversation", storedformat.OfflineConversion, errors.New("retired layout"))
+	refusal := storedformat.Refuse("runtimeagent.conversation", storedformat.OfflineRepair, runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR, errors.New("retired layout"))
 	maintenance, err := newProtectedMaintenanceServer(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		config.Config{AuditRingBufferSize: 64, UsageStatsBufferSize: 64},
+		config.Config{AuditRingBufferSize: 64},
 		ProtectedServiceBindings{
 			ServiceStateRoot:        serviceStateRoot,
 			DesktopSessions:         manager,

@@ -57,10 +57,6 @@ export interface RequestRuntimeStopResponse {
     reasonCode: ReasonCode;
 }
 /**
- * GetRuntimeServiceStateRequest is intentionally empty; the verified
- * desktop_control connection or verified remote owner-manager session supplies
- * the authority input. No caller-selected account or role is accepted.
- *
  * @generated from protobuf message nimi.runtime.v1.GetRuntimeServiceStateRequest
  */
 export interface GetRuntimeServiceStateRequest {
@@ -79,6 +75,12 @@ export interface GetRuntimeServiceStateResponse {
      * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 2
      */
     reasonCode: ReasonCode;
+    /**
+     * Set only when maintenance identifies a known stored-data cause.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.RuntimeMaintenanceCause maintenance_cause = 3
+     */
+    maintenanceCause: RuntimeMaintenanceCause;
 }
 /**
  * RuntimeServiceMode is the protected surface this Runtime process serves on
@@ -105,6 +107,37 @@ export enum RuntimeServiceMode {
      * @generated from protobuf enum value: RUNTIME_SERVICE_MODE_MAINTENANCE = 2;
      */
     MAINTENANCE = 2
+}
+/**
+ * GetRuntimeServiceStateRequest is intentionally empty; the verified
+ * desktop_control connection or verified remote owner-manager session supplies
+ * the authority input. No caller-selected account or role is accepted.
+ * Owner-classified causes for refusing stored data. The verified Desktop
+ * carrier may present these without disclosing paths or underlying errors.
+ *
+ * @generated from protobuf enum nimi.runtime.v1.RuntimeMaintenanceCause
+ */
+export enum RuntimeMaintenanceCause {
+    /**
+     * @generated from protobuf enum value: RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION = 1;
+     */
+    AI_CONFIG_SLOT_CONVERSION = 1,
+    /**
+     * @generated from protobuf enum value: RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION = 2;
+     */
+    AGENT_SOURCE_SNAPSHOT_CONVERSION = 2,
+    /**
+     * @generated from protobuf enum value: RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR = 3;
+     */
+    MEMORY_EXECUTION_REPAIR = 3,
+    /**
+     * @generated from protobuf enum value: RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR = 4;
+     */
+    CONVERSATION_REPAIR = 4
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class RequestRuntimeRestartRequest$Type extends MessageType<RequestRuntimeRestartRequest> {
@@ -335,13 +368,15 @@ class GetRuntimeServiceStateResponse$Type extends MessageType<GetRuntimeServiceS
     constructor() {
         super("nimi.runtime.v1.GetRuntimeServiceStateResponse", [
             { no: 1, name: "mode", kind: "enum", T: () => ["nimi.runtime.v1.RuntimeServiceMode", RuntimeServiceMode, "RUNTIME_SERVICE_MODE_"] },
-            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 3, name: "maintenance_cause", kind: "enum", T: () => ["nimi.runtime.v1.RuntimeMaintenanceCause", RuntimeMaintenanceCause, "RUNTIME_MAINTENANCE_CAUSE_"] }
         ]);
     }
     create(value?: PartialMessage<GetRuntimeServiceStateResponse>): GetRuntimeServiceStateResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.mode = 0;
         message.reasonCode = 0;
+        message.maintenanceCause = 0;
         if (value !== undefined)
             reflectionMergePartial<GetRuntimeServiceStateResponse>(this, message, value);
         return message;
@@ -356,6 +391,9 @@ class GetRuntimeServiceStateResponse$Type extends MessageType<GetRuntimeServiceS
                     break;
                 case /* nimi.runtime.v1.ReasonCode reason_code */ 2:
                     message.reasonCode = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.RuntimeMaintenanceCause maintenance_cause */ 3:
+                    message.maintenanceCause = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -375,6 +413,9 @@ class GetRuntimeServiceStateResponse$Type extends MessageType<GetRuntimeServiceS
         /* nimi.runtime.v1.ReasonCode reason_code = 2; */
         if (message.reasonCode !== 0)
             writer.tag(2, WireType.Varint).int32(message.reasonCode);
+        /* nimi.runtime.v1.RuntimeMaintenanceCause maintenance_cause = 3; */
+        if (message.maintenanceCause !== 0)
+            writer.tag(3, WireType.Varint).int32(message.maintenanceCause);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

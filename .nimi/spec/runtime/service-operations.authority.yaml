@@ -614,7 +614,7 @@ units:
     kind: rule
     title: Protected origin is derived before request interpretation
     modality: must
-    statement: On protected Third-party App ingress Runtime derives immutable origin before interpreting caller authority fields and binds the connected peer only to Desktop's current exact Host launch and process relation; the proof establishes no binary integrity, mutable-project integrity, OS sandbox, machine identity, complete process attestation, same-user resistance, or long-lived authorization lineage, and public TCP remains explicitly non-protected.
+    statement: On protected Third-party App ingress Runtime derives immutable origin before interpreting caller authority fields and binds the connected peer only to Desktop's current exact Host launch and process relation; the proof establishes no binary integrity, mutable-project integrity, OS sandbox, machine identity, complete process attestation, same-user resistance, or long-lived authorization lineage, and Runtime exposes no public TCP carrier.
     condition: Whenever a protected Third-party App request enters Runtime.
     failure: Reject transport or role mismatch before parsing authority-bearing request material.
     relations:
@@ -914,7 +914,7 @@ units:
     kind: rule
     title: Isolated ScenarioJob evidence is minimal and expires
     modality: must
-    statement: When restart validation isolates ScenarioJob store rows, Runtime copies only the isolated rows into quarantine evidence and keeps healthy sibling rows only in the live store, while a store document that cannot be read as a whole is preserved whole. Every quarantine copy expires 30 minutes after its isolation, the same period as terminal ScenarioJob retention, and Runtime deletes expired copies and interrupted temporary store writes at startup and within one minute while it runs; authorized Memory-derived payload disposal still scrubs matching copies before expiry.
+    statement: When restart validation isolates ScenarioJob rows, Runtime preserves only the affected rows as evidence and commits their removal with a durable incomplete-recovery fence. An unreadable database is isolated together with its transaction files, and an interrupted replacement retains the fence. Quarantine evidence expires after the same thirty-minute period as terminal Jobs. Runtime removes expired evidence and abandoned temporary writes at startup and within one minute while running. Authorized Memory disposal scrubs attributable quarantined payloads before expiry and reports pending cleanup when evidence cannot be inspected.
     condition: Whenever Runtime isolates ScenarioJob durable state, sweeps its quarantine, or disposes Memory-derived payload.
     failure: Reject copying healthy rows into quarantine, keeping a quarantine copy or interrupted temporary write past its expiry, or serving isolated rows as Jobs; a failed deletion stays pending and is retried.
     relations:
@@ -926,9 +926,9 @@ units:
     kind: rule
     title: ScenarioJob persistence follows the changed Job
     modality: must
-    statement: Each ScenarioJob store mutation validates and durably appends only the Jobs, idempotency bindings, and credential-custody obligations it changed as one atomic record before its result is published, so per-mutation persistence cost follows the changed Job rather than the retained set. Runtime rewrites the store from live state when appended history outgrows the live state, when removed captured inputs must leave durable storage, and at startup. Reload applies appended records in order and may discard an unterminated final append under the append acknowledgement contract. A terminated unreadable mutation or other inconsistent content is corruption and is isolated rather than silently rolling back acknowledged dispatch, cancellation or terminal facts. Lost or uninspectable state never proves non-dispatch or absence of an action owner.
-    condition: Whenever Runtime persists, rewrites, or reloads the ScenarioJob store.
-    failure: Reject publication before the append is durable, per-mutation revalidation or rewrite of unchanged Jobs outside a store rewrite, a partially applied multi-row mutation, or silent acceptance of corrupt acknowledged state.
+    statement: Runtime commits each changed ScenarioJob, its affected idempotency bindings and credential-custody obligations together in its ScenarioJob SQLite database before acknowledging the mutation. SQLite WAL recovery preserves committed rows and discards unfinished transactions. Updating one Job does not reserialize other retained Jobs. A stale writer cannot replace a newer acknowledged fact, and missing or quarantined state cannot establish non-dispatch or absence of an action owner.
+    condition: Whenever Runtime writes or recovers ScenarioJob state.
+    failure: Reject published but uncommitted facts, partial multi-row changes, stale overwrites and silently rolled-back cancellation or dispatch facts.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.service-operations.scenario-job-plane

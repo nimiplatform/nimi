@@ -148,7 +148,7 @@ func NewOutboundTransport(opts OutboundTransportOptions) *OutboundTransport {
 			}
 			return proxyResolver.ProxyURL(req)
 		},
-		DialContext:           newProxySafeDialContext(resolver, baseDial),
+		DialContext:           NewProxySafeDialContext(resolver, baseDial),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          maxIdle,
 		MaxIdleConnsPerHost:   maxIdlePerHost,
@@ -360,7 +360,7 @@ func NewProxyTunnelDialContext(
 	if baseDial == nil {
 		baseDial = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	}
-	proxySafeDial := newProxySafeDialContext(resolver, baseDial)
+	proxySafeDial := NewProxySafeDialContext(resolver, baseDial)
 
 	scheme := strings.ToLower(proxyURL.Scheme)
 	switch scheme {
@@ -564,9 +564,9 @@ func validateTunnelTargetHost(targetHost string) error {
 	return nil
 }
 
-// newProxySafeDialContext dials an outbound proxy server (loopback, LAN, Tailscale,
+// NewProxySafeDialContext dials an outbound proxy server (loopback, LAN, Tailscale,
 // ULA, or public) while still blocking cloud metadata / link-local proxy addresses.
-func newProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dialContextFunc {
+func NewProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dialContextFunc {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {

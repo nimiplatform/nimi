@@ -7,8 +7,6 @@ import { asNimiError } from '@nimiplatform/sdk/types';
 import type {
   ListDesktopAuditEventsRequest,
   ListDesktopAuditEventsResponse,
-  ListUsageStatsRequest,
-  ListUsageStatsResponse,
   GetRuntimeHealthResponse,
   RuntimeHealthEvent,
 } from '@nimiplatform/sdk/runtime/wire-types';
@@ -103,26 +101,7 @@ export async function fetchDesktopAuditEvents(
   );
 }
 
-export async function fetchUsageStats(
-  runtimeAudit: RuntimeAuditClient,
-  req: Partial<ListUsageStatsRequest>,
-): Promise<ListUsageStatsResponse> {
-  return withAuditError(
-    runtimeAudit.listUsageStats({
-      appId: '',
-      subjectUserId: '',
-      callerKind: req.callerKind ?? 0,
-      callerId: req.callerId ?? '',
-      capability: req.capability ?? '',
-      modelId: req.modelId ?? '',
-      window: req.window ?? 0,
-      fromTime: req.fromTime,
-      toTime: req.toTime,
-      pageSize: req.pageSize ?? 100,
-      pageToken: req.pageToken ?? '',
-    }),
-  );
-}
+
 
 export async function fetchRuntimeHealth(runtimeAudit: RuntimeAuditClient): Promise<GetRuntimeHealthResponse> {
   return withAuditError(

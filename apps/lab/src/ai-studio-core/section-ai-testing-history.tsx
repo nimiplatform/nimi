@@ -842,7 +842,7 @@ export function CapabilityRunHistory({
       <OverlayShell
         open={comparisonOpen && comparisonRecords.length === 2}
         kind="dialog"
-        size="L"
+        size="lg"
         title={t('History.compareRuns')}
         description={t('History.comparisonDescription')}
         footer={<Button type="button" tone="secondary" onClick={() => setComparisonOpen(false)}>{t('Common.close')}</Button>}

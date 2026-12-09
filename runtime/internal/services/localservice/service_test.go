@@ -27,7 +27,7 @@ func newTestService(t *testing.T) *Service {
 	testRuntimeRoot := t.TempDir()
 	svc, err := NewWithProductControlDataRoot(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		auditlog.New(64, 16),
+		auditlog.New(64),
 		statePath,
 		0,
 		filepath.Join(testRuntimeRoot, "models"),

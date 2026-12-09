@@ -198,7 +198,7 @@ func newLocalAppAssetFixture(t *testing.T, domains ...string) (localAppSessionFi
 	t.Helper()
 	f := newLocalAppSessionFixture(t, domains, WithAppStorageDataRoot(t.TempDir()))
 	t.Cleanup(f.service.CloseLocalAppStorage)
-	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 	WithRuntimeAccountProjectionProvider(account)(f.service)
 	if _, err := f.service.OpenLocalAppSessionProjection(f.context); err != nil {
 		t.Fatal(err)

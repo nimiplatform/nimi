@@ -632,3 +632,13 @@ export type {
   NimiLocalAppVoiceAssetsListResult,
   NimiLocalAppVideoFaceSwapSummary,
 } from '@nimiplatform/sdk/app';
+
+export {
+  modelConfigCapabilityFallbackLabel,
+  modelConfigCapabilityPosture,
+  modelConfigHasExactCloudTarget,
+  modelConfigHasExactExternalTarget,
+  modelConfigJsonHasExactCloudTarget,
+  modelConfigMissingRequiredFeatures,
+  type ModelConfigCapabilityPosture,
+} from '@nimiplatform/sdk/ai';

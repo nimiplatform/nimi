@@ -13,4 +13,6 @@ var ErrInvalidArtifactRecord = errors.New("runtimeartifact: artifact record is i
 // ErrArtifactTooLarge reports a body that exceeds its custody or read bound.
 var ErrArtifactTooLarge = errors.New("runtimeartifact: artifact body is too large")
 
+var ErrArtifactRead = errors.New("runtimeartifact: unable to read committed body")
+
 var errArtifactUnavailable = errors.New("runtimeartifact: artifact body is unavailable")

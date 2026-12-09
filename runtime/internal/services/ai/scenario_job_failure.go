@@ -149,6 +149,8 @@ func rejectionLayerForReason(reason runtimev1.ReasonCode) aidiagnostic.Rejection
 		runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND,
 		runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND,
 		runtimev1.ReasonCode_AI_CONNECTOR_DISABLED,
+		runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED,
+		runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND,
 		runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
 		runtimev1.ReasonCode_AI_CONNECTOR_INVALID,
 		runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,

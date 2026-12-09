@@ -54,7 +54,6 @@ const checks = [
   ['@nimiplatform/sdk/features/conversation', 'buildNimiConversationHistoryMessages'],
   ['@nimiplatform/sdk/features/generation', 'createNimiGenerationJob'],
   ['@nimiplatform/sdk/features/evaluation', 'createNimiGoldenRun'],
-  ['@nimiplatform/sdk/features/toolkits', 'createNimiToolRegistry'],
 ];
 
 for (const [specifier, exportName] of checks) {
@@ -244,7 +243,6 @@ import { createNimiMockModel, userTextMessage } from '@nimiplatform/sdk/testing'
 import { buildNimiConversationHistoryWindow } from '@nimiplatform/sdk/features/conversation';
 import { createNimiGenerationJob } from '@nimiplatform/sdk/features/generation';
 import { createNimiGoldenRun } from '@nimiplatform/sdk/features/evaluation';
-import { createNimiToolRegistry } from '@nimiplatform/sdk/features/toolkits';
 
 const transport: CoreTransport = {
   async unary<Response>() { return { status: 3 } as Response; },
@@ -485,10 +483,9 @@ void realm.generated.requestMyAppPermissionGrant({ path: {}, body: {} });
 void realm.generated.worldCoreControllerCreateSourceMaterializationPacket({ path: {}, body: {} });
 // @ts-expect-error Realm does not expose its raw CoreClient transport.
 void realm.core;
-const registry = createNimiToolRegistry([]);
 
 void runtime; void realm; void createNimiLocalAppClient; void localApp; void error; void json; void generatedReason; void scenarioRequest; void resolveAvatarHostTargetRequest; void revalidateAvatarHostTargetRequest; void generatedResolveAvatarHostTargetRequest; void generatedRevalidateAvatarHostTargetRequest; void realmModelName; void sourceCard; void packetModelName; void grantModelName; void sourceRefModelName; void message;
-void manifest; void model; void retiredModelRequest; void registry;
+void manifest; void model; void retiredModelRequest;
 void collectNimiTextStream; void userTextMessage;
 void buildNimiConversationHistoryWindow; void createNimiGenerationJob; void createNimiGoldenRun;
 `);

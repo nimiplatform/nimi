@@ -590,7 +590,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
               </p>
             </div>
             <span className="inline-flex shrink-0" data-agent-center-avatar-autoplay={appearance.avatarAutoplay ? 'enabled' : 'disabled'}>
-              <Toggle ariaLabel={voiceCopy.avatarAutoplayLabel} checked={appearance.avatarAutoplay === true} disabled={!canToggleAutoplay} onChange={(next) => void toggleAutoplay(next)} />
+              <Toggle ariaLabel={voiceCopy.avatarAutoplayLabel} checked={appearance.avatarAutoplay === true} disabled={!canToggleAutoplay} onValueChange={(next) => void toggleAutoplay(next)} />
             </span>
           </div>
         </section>

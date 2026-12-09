@@ -1,7 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog } from '@nimiplatform/kit/ui';
 import { SupportDegradedEntry } from '../../features/support/support-degraded-entry.js';
+import type { RuntimeBridgeDaemonStatus } from '../../bridge/runtime-bridge/types.js';
 import type { ProductControlMaintenanceReplacementProjection } from '../../bridge/runtime-bridge/product-control.js';
+
+const causeLabels = {
+  RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION: 'Bootstrap.maintenanceAiConfig',
+  RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION: 'Bootstrap.maintenancePartnerSources',
+  RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR: 'Bootstrap.maintenanceMemoryExecution',
+  RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR: 'Bootstrap.maintenanceConversations',
+} as const satisfies Record<NonNullable<RuntimeBridgeDaemonStatus['maintenanceCause']>, string>;
 
 export type RuntimeMaintenanceRecoveryPhase =
   | 'idle'
@@ -16,6 +24,7 @@ export type RuntimeMaintenanceRecoveryPhase =
 
 export type RuntimeMaintenanceRecoveryViewProps = {
   readonly reasonCode: string;
+  readonly maintenanceCause?: RuntimeBridgeDaemonStatus['maintenanceCause'];
   readonly currentRoot: string | null;
   readonly phase: RuntimeMaintenanceRecoveryPhase;
   readonly pendingTarget: string | null;
@@ -70,12 +79,14 @@ export function RuntimeMaintenanceRecoveryContent(props: RuntimeMaintenanceRecov
           : null;
   const technicalLines = [
     props.reasonCode,
+    props.maintenanceCause,
     props.technicalDetail,
     props.sourceRuntime ? t('Bootstrap.maintenanceDeveloperHint') : null,
   ].filter((line): line is string => Boolean(line));
   return (
     <>
       <div data-testid="runtime-maintenance-recovery" data-phase={props.phase} className="mt-5 flex w-full flex-col gap-4 text-left">
+        {props.maintenanceCause && <p className="text-sm leading-6">{t(causeLabels[props.maintenanceCause])}</p>}
         <div className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-3">
           <p className="text-xs text-[var(--nimi-text-muted)]">{t('Bootstrap.maintenanceCurrentFolder')}</p>
           <p data-testid="runtime-maintenance-current-root" className="mt-1 break-all text-sm text-[var(--nimi-text-secondary)]">

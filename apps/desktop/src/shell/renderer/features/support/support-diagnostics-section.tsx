@@ -104,7 +104,7 @@ export function SupportDiagnosticsSection({ embedded = false }: { embedded?: boo
           value={daemon.launchMode}
         />
         <SupportInfoRow
-          label={t('Support.diagnosticsRuntimeGrpcAddr')}
+          label={t('Support.diagnosticsRuntimeTransport')}
           value={daemon.grpcAddr || t('Support.valueUnknown')}
         />
         <SupportInfoRow

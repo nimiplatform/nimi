@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"golang.org/x/sys/windows"
 )
@@ -48,5 +49,6 @@ func engineFileIdentityOf(path string) (engineFileIdentity, error) {
 		index:           uint64(fileInfo.FileIndexHigh)<<32 | uint64(fileInfo.FileIndexLow),
 		size:            int64(uint64(fileInfo.FileSizeHigh)<<32 | uint64(fileInfo.FileSizeLow)),
 		modTimeUnixNano: fileInfo.LastWriteTime.Nanoseconds(),
+		fileStamp:       strconv.FormatInt(fileInfo.CreationTime.Nanoseconds(), 16),
 	}, nil
 }

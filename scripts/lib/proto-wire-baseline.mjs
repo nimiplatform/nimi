@@ -237,6 +237,27 @@ export function formatFinding(finding) {
   return `  ${finding.path}${finding.line ? `:${finding.line}` : ''}: ${finding.message} (${finding.rule})`;
 }
 
+// Buf omits the source path for package-level findings when an entire proto
+// file disappears. Resolve that exact deleted symbol in the compared image.
+function deletedSymbolFiles(buf, againstImage) {
+  const result = run(buf.command, ['build', againstImage, '-o', '-#format=json']);
+  if (result.status !== 0) fail('cannot read baseline descriptors: ' + describeFailure(result));
+  const owners = new Map();
+  for (const file of JSON.parse(result.stdout).file) {
+    function visit(container, prefix) {
+      for (const [field, kind] of [['messageType', 'message'], ['nestedType', 'message'], ['enumType', 'enum'], ['service', 'service']]) {
+        for (const item of container[field] || []) {
+          const name = prefix + item.name;
+          owners.set(kind + ' ' + file.package + '.' + name, file.name);
+          if (kind === 'message') visit(item, name + '.');
+        }
+      }
+    }
+    visit(file, '');
+  }
+  return owners;
+}
+
 // Findings are Buf's exact annotations. COMPILE annotations are not wire
 // differences; unreadable input fails the gate instead of being classified.
 export function breakingFindings({ buf, protoDir, againstImage }) {
@@ -244,6 +265,7 @@ export function breakingFindings({ buf, protoDir, againstImage }) {
   if (result.error) fail(`buf breaking could not start: ${result.error.message}`);
   if (result.status === 0) return [];
   if (result.status !== 100) fail(`buf breaking failed (exit ${result.status}): ${describeFailure(result)}`);
+  let deletedFiles;
   const findings = result.stdout.split(/\r?\n/u).filter((line) => line.trim()).map((line) => {
     let annotation;
     try {
@@ -251,9 +273,17 @@ export function breakingFindings({ buf, protoDir, againstImage }) {
     } catch {
       fail(`buf breaking returned unreadable output: ${line}`);
     }
+    let sourcePath = annotation.path;
+    if (!sourcePath && /^PACKAGE_(MESSAGE|ENUM|SERVICE)_NO_DELETE$/u.test(annotation.type)) {
+      const match = /^Previously present (message|enum|service) "([^"]+)" was deleted from package "([^"]+)"\.$/u.exec(annotation.message);
+      if (match) {
+        deletedFiles ??= deletedSymbolFiles(buf, againstImage);
+        sourcePath = deletedFiles.get(match[1] + ' ' + match[3] + '.' + match[2]);
+      }
+    }
     return {
       rule: text(annotation.type, 'buf finding type'),
-      path: text(annotation.path, 'buf finding path').replaceAll('\\', '/'),
+      path: text(sourcePath, 'buf finding path').replaceAll('\\', '/'),
       message: text(annotation.message, 'buf finding message'),
       line: Number(annotation.start_line) || 0,
     };

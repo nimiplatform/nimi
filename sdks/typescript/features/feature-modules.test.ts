@@ -39,13 +39,6 @@ import {
   createNimiGoldenRun,
   parseNimiStructuredJson,
 } from './evaluation';
-import {
-  createNimiToolRegistry,
-  createNimiApprovalTool,
-  createNimiArtifactTool,
-  createNimiExternalExecutionTool,
-  createNimiFileDescriptorTool,
-} from './toolkits';
 
 test('conversation feature builds history windows and UI-friendly stream events', () => {
   const sourceMessages = buildNimiConversationHistoryMessages({
@@ -593,40 +586,6 @@ test('evaluation feature checks golden event order and adapter parity', () => {
     failure: failed,
     originalText: 'not-json',
   }).failureReason, 'invalid-json');
-});
-
-test('toolkits feature creates approval external artifact and file tools', async () => {
-  const tools = [
-    createNimiApprovalTool({ name: 'approve', description: 'Approve work' }),
-    createNimiExternalExecutionTool({ name: 'run', description: 'Run work' }),
-    createNimiArtifactTool({ name: 'artifact', description: 'Create artifact', artifactKind: 'image' }),
-    createNimiFileDescriptorTool({ name: 'file', description: 'Describe file' }),
-  ];
-
-  assert.deepEqual(
-    tools.map((tool) => tool.name),
-    ['approve', 'run', 'artifact', 'file'],
-  );
-  assert.equal(tools[0]?.policy, 'approval-required');
-
-  const registry = createNimiToolRegistry([
-    {
-      name: 'local',
-      description: 'Local tool',
-      inputSchema: {},
-      execute: () => ({ ok: true }),
-    },
-    createNimiApprovalTool({ name: 'approval', description: 'Approval tool' }),
-    createNimiExternalExecutionTool({ name: 'external', description: 'External tool' }),
-  ]);
-  assert.deepEqual(registry.select({ include: ['local'] }).map((tool) => tool.name), ['local']);
-  assert.equal((await registry.execute({ toolName: 'local' })).ok, true);
-  const approvalResult = await registry.execute({ toolName: 'approval' });
-  assert.equal(approvalResult.ok, false);
-  assert.equal(approvalResult.reason, 'approval-required');
-  const externalResult = await registry.execute({ toolName: 'external' });
-  assert.equal(externalResult.ok, false);
-  assert.equal(externalResult.reason, 'external-execution-required');
 });
 
 function kitLikeRowsFromConversationEvents(

@@ -29,7 +29,7 @@ func TestLocalAppCommitSharedWriterOrdersActualLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = backend.Close() }()
-	audit, err := auditlog.Open(backend, nil, 128, 128)
+	audit, err := auditlog.Open(backend, nil, 128)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func (a *accountCommitBarrier) CommitAuthenticatedRuntimeGeneration(ctx context.
 // A result authorized earlier must still fail at the account's final fence.
 func TestLocalAppCommitRejectsLogoutBeforeSessionWatcher(t *testing.T) {
 	f, _, _ := runAccessFixture(t)
-	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", CurrentUserHandle: "user", DisplayName: "User", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", CurrentUserHandle: "user", DisplayName: "User", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 	barrier := &accountCommitBarrier{Service: account, entered: make(chan struct{}), release: make(chan struct{})}
 	defer func() {
 		select {
@@ -152,7 +152,7 @@ func TestLocalAppCommitRejectsRegistrationChangeBeforeSessionNotification(t *tes
 	for _, change := range []string{"tombstone", "declaration", "source"} {
 		t.Run(change, func(t *testing.T) {
 			f := newLocalAppSessionFixture(t, []string{"agent.local"})
-			account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+			account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 			barrier := &accountCommitBarrier{Service: account, entered: make(chan struct{}), release: make(chan struct{})}
 			WithRuntimeAccountProjectionProvider(barrier)(f.service)
 			if _, err := f.service.OpenLocalAppSessionProjection(f.context); err != nil {
@@ -217,7 +217,7 @@ func TestLocalAppCommitRegistrationWithdrawalWaitsForActualSQLCommit(t *testing.
 			t.Errorf("close backend: %v", err)
 		}
 	}()
-	audit, err := auditlog.Open(backend, nil, 128, 128)
+	audit, err := auditlog.Open(backend, nil, 128)
 	if err != nil {
 		t.Fatal(err)
 	}

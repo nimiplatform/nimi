@@ -50,7 +50,7 @@ export function DemoCloudForm({ connection, connected, references, onSave, onRem
     });
   };
   return <OverlayShell open kind={connection ? 'drawer' : 'dialog'} size={connection ? 'sm' : 'md'} onClose={onClose}
-    title={connection ? t('编辑连接', 'Edit connection') : t('添加云服务', 'Add cloud service')} dataTestId="demo-cloud-form">
+    title={connection ? t('编辑连接', 'Edit connection') : t('添加云服务', 'Add cloud service')} data-testid="demo-cloud-form">
     <div className="cloud-form">
       {!provider ? <>
         <p>{t('选择要连接的服务，再按提示填写所需信息。', 'Choose a service, then fill in its connection details.')}</p>

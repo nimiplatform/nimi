@@ -87,7 +87,7 @@ function OpenModelPickerDialog<TCandidate>({
           </Button>
         </div>
       )}
-      dataTestId="nimi-model-picker-dialog"
+      data-testid="nimi-model-picker-dialog"
     >
       <ModelPicker
         state={state}

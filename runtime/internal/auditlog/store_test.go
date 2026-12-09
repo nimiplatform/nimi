@@ -2,7 +2,6 @@ package auditlog
 
 import (
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
@@ -11,8 +10,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func TestStoreListEventsAndUsage(t *testing.T) {
-	store := New(128, 128)
+func TestStoreListEvents(t *testing.T) {
+	store := New(128)
 	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
 
 	store.AppendEvent(&runtimev1.AuditEventRecord{
@@ -44,123 +43,10 @@ func TestStoreListEventsAndUsage(t *testing.T) {
 		t.Fatalf("expected 2 events, got %d", got)
 	}
 
-	store.RecordUsage(UsageInput{
-		Timestamp:     now,
-		AppID:         "nimi.desktop",
-		SubjectUserID: "user-001",
-		CallerKind:    runtimev1.CallerKind_CALLER_KIND_DESKTOP_CORE,
-		CallerID:      "desktop",
-		Capability:    "runtime.ai.generate",
-		ModelID:       "qwen2.5",
-		Success:       true,
-		Usage: &runtimev1.UsageStats{
-			InputTokens:  10,
-			OutputTokens: 20,
-			ComputeMs:    30,
-		},
-	})
-	store.RecordUsage(UsageInput{
-		Timestamp:     now.Add(10 * time.Second),
-		AppID:         "nimi.desktop",
-		SubjectUserID: "user-001",
-		CallerKind:    runtimev1.CallerKind_CALLER_KIND_DESKTOP_CORE,
-		CallerID:      "desktop",
-		Capability:    "runtime.ai.generate",
-		ModelID:       "qwen2.5",
-		Success:       false,
-		Usage: &runtimev1.UsageStats{
-			InputTokens:  5,
-			OutputTokens: 1,
-			ComputeMs:    6,
-		},
-	})
-
-	usageResp, err := store.ListUsage(&runtimev1.ListUsageStatsRequest{
-		AppId:      "nimi.desktop",
-		Capability: "runtime.ai.generate",
-		Window:     runtimev1.UsageWindow_USAGE_WINDOW_MINUTE,
-		PageSize:   10,
-	})
-	if err != nil {
-		t.Fatalf("ListUsage: %v", err)
-	}
-	if got := len(usageResp.GetRecords()); got != 1 {
-		t.Fatalf("expected 1 usage record, got %d", got)
-	}
-	record := usageResp.GetRecords()[0]
-	if record.GetRequestCount() != 2 {
-		t.Fatalf("request count mismatch: %d", record.GetRequestCount())
-	}
-	if record.GetSuccessCount() != 1 || record.GetErrorCount() != 1 {
-		t.Fatalf("success/error mismatch: %d/%d", record.GetSuccessCount(), record.GetErrorCount())
-	}
-	if record.GetInputTokens() != 15 || record.GetOutputTokens() != 21 {
-		t.Fatalf("token aggregation mismatch: in=%d out=%d", record.GetInputTokens(), record.GetOutputTokens())
-	}
-}
-
-func TestStoreListUsageByCallerKindAndCapability(t *testing.T) {
-	store := New(128, 128)
-	now := time.Now().UTC().Truncate(time.Minute)
-
-	store.RecordUsage(UsageInput{
-		Timestamp:     now,
-		AppID:         "nimi.desktop",
-		SubjectUserID: "user-001",
-		CallerKind:    runtimev1.CallerKind_CALLER_KIND_DESKTOP_CORE,
-		CallerID:      "desktop-core",
-		Capability:    "runtime.ai.generate",
-		Success:       true,
-	})
-	store.RecordUsage(UsageInput{
-		Timestamp:     now,
-		AppID:         "nimi.desktop",
-		SubjectUserID: "user-001",
-		CallerKind:    runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_APP,
-		CallerID:      "app-test-ai",
-		Capability:    "runtime.ai.generate",
-		Success:       true,
-	})
-	store.RecordUsage(UsageInput{
-		Timestamp:     now,
-		AppID:         "nimi.desktop",
-		SubjectUserID: "user-001",
-		CallerKind:    runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_SERVICE,
-		CallerID:      "svc-novelizer",
-		Capability:    "runtime.agent.read",
-		Success:       true,
-	})
-
-	desktopCore, err := store.ListUsage(&runtimev1.ListUsageStatsRequest{
-		AppId:      "nimi.desktop",
-		CallerKind: runtimev1.CallerKind_CALLER_KIND_DESKTOP_CORE,
-		Window:     runtimev1.UsageWindow_USAGE_WINDOW_MINUTE,
-	})
-	if err != nil {
-		t.Fatalf("ListUsage(desktop-core): %v", err)
-	}
-	if len(desktopCore.GetRecords()) != 1 {
-		t.Fatalf("expected 1 desktop-core record, got=%d", len(desktopCore.GetRecords()))
-	}
-	if desktopCore.GetRecords()[0].GetCallerId() != "desktop-core" {
-		t.Fatalf("unexpected caller id: %s", desktopCore.GetRecords()[0].GetCallerId())
-	}
-
-	aiCapability, err := store.ListUsage(&runtimev1.ListUsageStatsRequest{
-		AppId:      "nimi.desktop",
-		Capability: "runtime.ai.generate",
-		Window:     runtimev1.UsageWindow_USAGE_WINDOW_MINUTE,
-	})
-	if err != nil {
-		t.Fatalf("ListUsage(capability): %v", err)
-	}
-	if len(aiCapability.GetRecords()) != 2 {
-		t.Fatalf("expected 2 runtime.ai.generate records, got=%d", len(aiCapability.GetRecords()))
-	}
 }
 
 func TestListEventsPageSizeDefault50(t *testing.T) {
-	store := New(500, 100)
+	store := New(500)
 	for i := 0; i < 60; i++ {
 		payload, _ := structpb.NewStruct(map[string]any{"i": float64(i)})
 		store.AppendEvent(&runtimev1.AuditEventRecord{
@@ -183,7 +69,7 @@ func TestListEventsPageSizeDefault50(t *testing.T) {
 }
 
 func TestListEventsPageSizeMaxCap200(t *testing.T) {
-	store := New(500, 100)
+	store := New(500)
 	for i := 0; i < 300; i++ {
 		payload, _ := structpb.NewStruct(map[string]any{"i": float64(i)})
 		store.AppendEvent(&runtimev1.AuditEventRecord{
@@ -206,7 +92,7 @@ func TestListEventsPageSizeMaxCap200(t *testing.T) {
 }
 
 func TestListEventsPageSizeExact200(t *testing.T) {
-	store := New(500, 100)
+	store := New(500)
 	for i := 0; i < 300; i++ {
 		payload, _ := structpb.NewStruct(map[string]any{"i": float64(i)})
 		store.AppendEvent(&runtimev1.AuditEventRecord{
@@ -232,7 +118,7 @@ func TestListEventsPageSizeExact200(t *testing.T) {
 func TestAuditRetentionPolicyEnforced(t *testing.T) {
 	const bufSize = 5
 	const totalEvents = 10
-	store := New(bufSize, 100)
+	store := New(bufSize)
 
 	// Insert 10 events with sequential operation names so we can identify them.
 	now := time.Now().UTC()
@@ -282,7 +168,7 @@ func TestAuditRetentionPolicyEnforced(t *testing.T) {
 }
 
 func TestAppendEventRingBufferWrapPreservesNewestEvents(t *testing.T) {
-	store := New(3, 10)
+	store := New(3)
 	now := time.Now().UTC()
 	for i := 0; i < 6; i++ {
 		store.AppendEvent(&runtimev1.AuditEventRecord{
@@ -308,37 +194,5 @@ func TestAppendEventRingBufferWrapPreservesNewestEvents(t *testing.T) {
 		if event.GetOperation() != want[i] {
 			t.Fatalf("event[%d] = %q, want %q", i, event.GetOperation(), want[i])
 		}
-	}
-}
-
-func TestUsageWindowRetainsTheNewestSamplesAcrossWraps(t *testing.T) {
-	for _, capacity := range []int{1, 4} {
-		for _, count := range []int{1, 3, 13} {
-			store := New(16, capacity)
-			now := time.Now().UTC().Truncate(time.Minute)
-			for i := 1; i <= count; i++ {
-				store.RecordUsage(UsageInput{Timestamp: now, AppID: "ring", Capability: "text", QueueWaitMs: int64(i)})
-			}
-			out, err := store.ListUsage(&runtimev1.ListUsageStatsRequest{AppId: "ring", Window: runtimev1.UsageWindow_USAGE_WINDOW_MINUTE})
-			n := min(count, capacity)
-			want := int64((2*count - n + 1) * n / 2)
-			if err != nil || len(out.Records) != 1 || out.Records[0].GetQueueWaitMs() != want || out.Records[0].GetRequestCount() != int64(n) {
-				t.Fatalf("capacity=%d samples=%d: %v %v", capacity, count, out, err)
-			}
-		}
-	}
-	store := New(1, 4)
-	var group sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			store.RecordUsage(UsageInput{Timestamp: time.Now().UTC().Truncate(time.Hour), AppID: "ring", Capability: "text", Success: true})
-		}()
-	}
-	group.Wait()
-	out, err := store.ListUsage(&runtimev1.ListUsageStatsRequest{AppId: "ring", Window: runtimev1.UsageWindow_USAGE_WINDOW_HOUR})
-	if err != nil || len(out.Records) != 1 || out.Records[0].GetSuccessCount() != 4 {
-		t.Fatalf("concurrent wrap: %v %v", out, err)
 	}
 }

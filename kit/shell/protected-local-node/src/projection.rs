@@ -143,6 +143,7 @@ pub(super) fn project_verified_runtime_service_mode(
             "releaseVersion": JsonValue::Null,
             "releasePosture": "non_release",
             "reasonCode": reason,
+            "maintenanceCause": mode.maintenance_cause(),
             "retryable": false,
         }),
     }
@@ -427,12 +428,13 @@ mod tests {
         assert!(ordinary["reasonCode"].is_null());
 
         let maintenance = project_verified_runtime_service_mode(
-            nimi_shell_protected_local::RuntimeServiceMode::MaintenanceStoredDataUnsupported,
+            nimi_shell_protected_local::RuntimeServiceMode::MaintenanceStoredDataUnsupported(nimi_shell_protected_local::RuntimeMaintenanceCause::ConversationRepair),
         );
         assert_eq!(maintenance["running"], false);
         assert_eq!(maintenance["managed"], true);
         assert_eq!(maintenance["state"], "maintenance");
         assert_eq!(maintenance["reasonCode"], "runtime-stored-data-unsupported");
+        assert_eq!(maintenance["maintenanceCause"], "RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR");
         assert_eq!(maintenance["retryable"], false);
     }
 

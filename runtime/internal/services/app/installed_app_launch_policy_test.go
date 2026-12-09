@@ -348,7 +348,7 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	t.Cleanup(func() { _ = kernel.Close() })
 
 	registryClient := publicappregistry.NewCanonicalClient()
-	coordinator, err := nimiappinstall.NewCoordinator(registryClient, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64, 16))
+	coordinator, err := nimiappinstall.NewCoordinator(registryClient, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatal(err)
 	}

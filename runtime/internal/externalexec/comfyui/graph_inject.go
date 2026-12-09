@@ -1761,7 +1761,7 @@ func sanitizeTransportError(err error, operation string) (codes.Code, runtimev1.
 	}
 	if reason, ok := grpcerr.ExtractReasonCode(err); ok {
 		switch reason {
-		case runtimev1.ReasonCode_AI_CONNECTOR_DISABLED, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND:
+		case runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND:
 			return codes.PermissionDenied, reason, "external execution access withdrawn", grpcerr.WithReasonCode(codes.PermissionDenied, reason)
 		}
 	}

@@ -44,7 +44,7 @@ export function RemoveFriendConfirmDialog({
       })}
       cancelLabel={i18n.t('Common.cancel', { defaultValue: 'Cancel' })}
       confirmTone="danger"
-      pending={confirmationState.actionsDisabled}
+      loading={confirmationState.actionsDisabled}
       pendingLabel={i18n.t('Profile.removing', { defaultValue: 'Removing...' })}
       onConfirm={onConfirm}
       onClose={() => {
@@ -79,7 +79,7 @@ export function BlockUserConfirmDialog({
       confirmLabel={i18n.t('Profile.blockUser', { defaultValue: 'Block User' })}
       cancelLabel={i18n.t('Common.cancel', { defaultValue: 'Cancel' })}
       confirmTone="danger"
-      pending={pending}
+      loading={pending}
       pendingLabel={i18n.t('Profile.blocking', { defaultValue: 'Blocking...' })}
       onConfirm={onConfirm}
       onClose={() => {

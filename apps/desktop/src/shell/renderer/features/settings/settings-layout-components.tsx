@@ -166,7 +166,7 @@ export function ToggleRow({
       title={title}
       description={description}
       className={className}
-      control={<KitToggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={title} />}
+      control={<KitToggle checked={checked} onValueChange={onChange} disabled={disabled} ariaLabel={title} />}
     />
   );
 }

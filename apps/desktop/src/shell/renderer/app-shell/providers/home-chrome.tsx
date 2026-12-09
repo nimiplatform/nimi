@@ -38,7 +38,7 @@ export function HomeChrome() {
     ]}
     sidebar={ordinaryHomeMounted ? { visible, onVisibleChange } : undefined} />
     <OverlayShell open={legal !== null} kind="dialog" size="lg" title={legal ? t(`Legal.${legal}.title`) : ''} onClose={() => setLegal(null)}
-      dataTestId="home-legal-reader" panelClassName="flex max-h-[88vh] flex-col" contentClassName="flex min-h-0 flex-1 flex-col p-0"
+      data-testid="home-legal-reader" panelClassName="flex max-h-[88vh] flex-col" contentClassName="flex min-h-0 flex-1 flex-col p-0"
       footer={<Button onClick={() => setLegal(null)}>{t('Common.close')}</Button>}>
       {legal ? <LegalDocumentView documentKey={legal} hideTitle /> : null}
     </OverlayShell>

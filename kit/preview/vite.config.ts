@@ -19,7 +19,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@nimiplatform/kit/ui/motion': path.join(kitUiSrc, 'motion/index.ts'),
-      '@nimiplatform/kit/ui/glass': path.join(kitUiSrc, 'glass/index.ts'),
       '@nimiplatform/kit/ui/a11y': path.join(kitUiSrc, 'a11y/index.ts'),
       '@nimiplatform/kit/ui': path.join(kitUiSrc, 'index.ts'),
     },

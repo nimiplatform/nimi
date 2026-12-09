@@ -18,13 +18,10 @@ import (
 // still open, so the next process reads it back.
 func TestDaemonShutdownRecordSurvivesRestart(t *testing.T) {
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -35,7 +32,7 @@ func TestDaemonShutdownRecordSurvivesRestart(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- daemon.Run(ctx) }()
+	go func() { done <- runDaemonOwners(ctx, daemon) }()
 	readyCtx, cancelReady := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelReady()
 	if err := daemon.WaitReady(readyCtx); err != nil {
@@ -54,7 +51,7 @@ func TestDaemonShutdownRecordSurvivesRestart(t *testing.T) {
 		t.Fatalf("reopen Runtime persistence: %v", err)
 	}
 	t.Cleanup(func() { _ = backend.Close() })
-	store, err := auditlog.Open(backend, nil, 64, 16)
+	store, err := auditlog.Open(backend, nil, 64)
 	if err != nil {
 		t.Fatal(err)
 	}

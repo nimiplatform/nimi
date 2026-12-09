@@ -6,25 +6,15 @@ type ProviderAuthProfileSpec struct {
 	ID string
 	AuthKind string
 	AllowedProviders []string
-	HeaderBehavior string
 }
 
 var GeneratedProviderAuthProfiles = map[string]ProviderAuthProfileSpec{
-	"anthropic": {
-		ID: "anthropic",
-		AuthKind: "oauth_managed",
-		AllowedProviders: []string{
-			"anthropic",
-		},
-		HeaderBehavior: "anthropic",
-	},
 	"openai_chatgpt_plan": {
 		ID: "openai_chatgpt_plan",
 		AuthKind: "oauth_managed",
 		AllowedProviders: []string{
 			"openai_chatgpt_plan",
 		},
-		HeaderBehavior: "none",
 	},
 	"qwen_oauth": {
 		ID: "qwen_oauth",
@@ -32,6 +22,5 @@ var GeneratedProviderAuthProfiles = map[string]ProviderAuthProfileSpec{
 		AllowedProviders: []string{
 			"openai_compatible",
 		},
-		HeaderBehavior: "none",
 	},
 }

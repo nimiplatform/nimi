@@ -143,7 +143,7 @@ func newDesktopSessionService(manager *protectedlocal.DesktopSessionManager) *Se
 	}
 	return NewWithDependencies(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		auditlog.New(64, 64),
+		auditlog.New(64),
 		60,
 		86400,
 		options...,

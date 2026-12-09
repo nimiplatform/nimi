@@ -18,7 +18,7 @@ import (
 
 func TestProtectedLocalAppStorageRoundTripIsBoundedAndIdempotent(t *testing.T) {
 	f := newLocalAppSessionFixture(t, nil, WithAppStorageDataRoot(t.TempDir()))
-	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 	WithRuntimeAccountProjectionProvider(account)(f.service)
 	service := f.service
 	t.Cleanup(service.CloseLocalAppStorage)
@@ -63,7 +63,7 @@ func TestStorageWriteUsesFinalScopeFence(t *testing.T) {
 		t.Run(fence, func(t *testing.T) {
 			f := newLocalAppSessionFixture(t, nil, WithAppStorageDataRoot(t.TempDir()))
 			t.Cleanup(f.service.CloseLocalAppStorage)
-			account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+			account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 			barrier := &accountCommitBarrier{Service: account, entered: make(chan struct{}), release: make(chan struct{})}
 			WithRuntimeAccountProjectionProvider(barrier)(f.service)
 			if _, err := f.service.OpenLocalAppSessionProjection(f.context); err != nil {

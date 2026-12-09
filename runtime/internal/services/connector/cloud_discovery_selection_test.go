@@ -42,7 +42,7 @@ func TestListConnectorModelsSnapshotZeroOutboundVsLiveDiscoveryCacheAndForceRefr
 
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir(), WithClock(func() time.Time { return now }))
-	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, auditlog.New(128, 128))
+	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, auditlog.New(128))
 	svc.SetCloudProvider(nimillm.NewCloudProvider(nimillm.CloudConfig{
 		HTTPTimeout:           5 * time.Second,
 		AllowLoopbackEndpoint: true,

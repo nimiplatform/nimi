@@ -1,9 +1,7 @@
 package ai
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -38,16 +36,9 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 	}
 	mimeType := strings.ToLower(strings.TrimSpace(req.GetMimeType()))
 	switch mimeType {
-	case "application/pdf":
-		if !bytes.HasPrefix(req.GetBytes(), []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(req.GetBytes()), []byte("%%EOF")) {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-		}
-	case "image/png", "image/jpeg", "image/webp", "image/gif", "audio/wav", "audio/mpeg", "video/mp4":
+	case "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "audio/wav", "audio/mpeg", "video/mp4":
 	default:
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
-	}
-	if mimeType == "video/mp4" && !isMP4Artifact(req.GetBytes()) {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	}
 	stored, _, err := s.storeUploadedArtifact(ctx, decision.AppID, decision.AccountID, decision.RegisteredAppSubject, mimeType, req.GetBytes())
 	if err != nil {
@@ -58,46 +49,4 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 		SizeBytes:  stored.GetSizeBytes(),
 		MimeType:   stored.GetMimeType(),
 	}, nil
-}
-
-// Container admission is independent of a model configuration. The selected
-// video Driver subsequently validates codecs and decodes the entire timeline.
-func isMP4Artifact(data []byte) bool {
-	ftyp, moov, mdat := false, false, false
-	for offset := 0; offset < len(data); {
-		if len(data)-offset < 8 {
-			return false
-		}
-		size, header := uint64(binary.BigEndian.Uint32(data[offset:])), 8
-		kind := string(data[offset+4 : offset+8])
-		if size == 1 {
-			if len(data)-offset < 16 {
-				return false
-			}
-			size, header = binary.BigEndian.Uint64(data[offset+8:]), 16
-		} else if size == 0 {
-			size = uint64(len(data) - offset)
-		}
-		if size < uint64(header) || size > uint64(len(data)-offset) {
-			return false
-		}
-		switch kind {
-		case "ftyp":
-			if size < uint64(header+8) {
-				return false
-			}
-			for index := offset + header; index+4 <= offset+int(size); index += 4 {
-				switch string(data[index : index+4]) {
-				case "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ":
-					ftyp = true
-				}
-			}
-		case "moov":
-			moov = size > uint64(header)
-		case "mdat":
-			mdat = size > uint64(header)
-		}
-		offset += int(size)
-	}
-	return ftyp && moov && mdat
 }

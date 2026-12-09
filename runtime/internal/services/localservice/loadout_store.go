@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,7 +60,7 @@ func (store *diskLoadoutStore) Load() ([]*runtimev1.Loadout, []*runtimev1.Loadou
 	}
 	store.diagnostics = nil
 	store.retainedRecords = nil
-	payload, err := os.ReadFile(store.path)
+	payload, err := fileio.ReadFile(store.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil, nil, nil

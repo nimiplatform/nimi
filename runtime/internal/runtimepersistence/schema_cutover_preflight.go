@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"strings"
 
 	"github.com/nimiplatform/nimi/runtime/internal/storedformat"
@@ -58,7 +59,7 @@ func validateAIConfigSlotStorage(db *sql.DB) error {
 	if columns == 0 || slotColumns != 0 {
 		return nil
 	}
-	return storedformat.Refuse(aiConfigSlotStorageOwner, storedformat.OfflineConversion,
+	return storedformat.Refuse(aiConfigSlotStorageOwner, storedformat.OfflineConversion, runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION,
 		errors.New("unsupported AIConfig slot schema: runtime_ai_config lacks slot_id and requires explicit offline conversion or a fresh data root while Runtime is stopped"))
 }
 
@@ -105,12 +106,12 @@ func validateLocalAgentSourceSnapshotStorage(db *sql.DB) error {
 	}
 	for _, required := range requiredLocalAgentSourceSnapshotV3Columns {
 		if _, ok := present[required]; !ok {
-			return storedformat.Refuse(localAgentSourceSnapshotStorageOwner, storedformat.OfflineConversion,
+			return storedformat.Refuse(localAgentSourceSnapshotStorageOwner, storedformat.OfflineConversion, runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION,
 				fmt.Errorf("unsupported LocalAgent source snapshot schema: missing required v3 column %s", required))
 		}
 	}
 	if !hasSnapshotSchemaVersionV3Check(ddl.String) {
-		return storedformat.Refuse(localAgentSourceSnapshotStorageOwner, storedformat.OfflineConversion,
+		return storedformat.Refuse(localAgentSourceSnapshotStorageOwner, storedformat.OfflineConversion, runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION,
 			errors.New("unsupported LocalAgent source snapshot schema: snapshot_schema_version must be hard-cut to 3"))
 	}
 	return nil

@@ -16,8 +16,6 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAuditService/ExportAuditEvents
     posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeAuditService/ListUsageStats
-    posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeAuditService/GetDesktopAIActivitySnapshot
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity

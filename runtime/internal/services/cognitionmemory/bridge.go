@@ -9,7 +9,6 @@ import (
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"google.golang.org/protobuf/proto"
 )
 
 type DrainAuthorizer func(context.Context, Binding) error
@@ -202,7 +201,8 @@ func (b *Bridge) drainOneLocked(ctx context.Context, localAgentRef string) (Drai
 			}
 		}
 	}
-	envelope := proto.Clone(item.Envelope).(*runtimev1.CognitionMemoryCommittedEventEnvelope)
+	// The outbox reader decoded this envelope exclusively for this delivery.
+	envelope := item.Envelope
 	envelope.ContractVersion = memoryv1.ContractVersion
 	envelope.BankBinding = &runtimev1.CognitionMemoryBankBindingRef{Value: binding.BindingRef}
 	envelope.Bank = &runtimev1.CognitionMemoryBankRef{Value: binding.BankRef}
@@ -216,8 +216,7 @@ func (b *Bridge) drainOneLocked(ctx context.Context, localAgentRef string) (Drai
 	if (ownerOutcome != memoryv1.OutcomeReceived && !ownerOutcome.TerminalRemember()) || received.GetBank().GetValue() != binding.BankRef || received.GetEvent().GetValue() != item.EventRef || received.GetOperation().GetValue() != item.OperationID || received.GetDeliverySequence() != item.DeliverySequence {
 		return DrainResult{BindingRef: binding.BindingRef, EventRef: item.EventRef, OperationID: item.OperationID, DeliverySequence: item.DeliverySequence, Outcome: ownerOutcome}, fmt.Errorf("drain cognition memory outbox: invalid custody owner result")
 	}
-	acknowledgement := proto.Clone(received).(*runtimev1.CognitionMemoryCommitResponse)
-	acknowledgement.Outcome = runtimev1.CognitionMemoryOutcome_COGNITION_MEMORY_OUTCOME_RECEIVED
+	acknowledgement := &runtimev1.CognitionMemoryCommitResponse{Outcome: runtimev1.CognitionMemoryOutcome_COGNITION_MEMORY_OUTCOME_RECEIVED, Bank: received.Bank, Event: received.Event, Operation: received.Operation, DeliverySequence: received.DeliverySequence, ReceivedFrontier: received.ReceivedFrontier}
 	if err := b.store.AcknowledgeReceived(ctx, acknowledgement); err != nil {
 		return DrainResult{BindingRef: binding.BindingRef, EventRef: item.EventRef, OperationID: item.OperationID, DeliverySequence: item.DeliverySequence, Outcome: memoryv1.OutcomeUnavailable}, fmt.Errorf("drain cognition memory outbox: persist custody acknowledgement: %w", err)
 	}

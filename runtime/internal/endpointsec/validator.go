@@ -225,7 +225,7 @@ func newProxiedSingleTransport(parsed *url.URL, proxyURL *url.URL, dialFn dialCo
 	}
 	transport := &http.Transport{
 		Proxy:                 http.ProxyURL(proxyURL),
-		DialContext:           newProxySafeDialContext(net.DefaultResolver, dialFn),
+		DialContext:           NewProxySafeDialContext(net.DefaultResolver, dialFn),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          10,
 		MaxIdleConnsPerHost:   5,

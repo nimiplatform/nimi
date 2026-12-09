@@ -903,7 +903,6 @@ func TestAgentSessionFormalAdmissionZeroPrivilegeDomains(t *testing.T) {
 		"agent.companion",
 		"agent.body.pc",
 		"agent.body.app",
-		"agent.trigger.delegate",
 	})
 	if _, err := fixture.service.OpenLocalAppSessionProjection(fixture.context); err != nil {
 		t.Fatal(err)
@@ -919,7 +918,6 @@ func TestAgentSessionFormalAdmissionZeroPrivilegeDomains(t *testing.T) {
 		{localappop.IngressAgentBodyPCRegister, localappop.OperationAgentBodyPCRegister, "agent.body.pc"},
 		{localappop.IngressAgentBodyAppRegister, localappop.OperationAgentBodyAppRegister, "agent.body.app"},
 		{localappop.IngressAgentBodyAppStepStream, localappop.OperationAgentBodyAppStepStream, "agent.body.app"},
-		{localappop.IngressAgentTriggerAlarmCreate, localappop.OperationAgentTriggerAlarmCreate, "agent.trigger.delegate"},
 	} {
 		ctx, err := fixture.service.AuthorizeLocalAppIngress(fixture.context, item.ingress)
 		if err != nil {
@@ -934,7 +932,7 @@ func TestAgentSessionFormalAdmissionZeroPrivilegeDomains(t *testing.T) {
 		}
 	}
 
-	// 2. Any App without agent.local / agent.body.pc / agent.body.app / agent.trigger.delegate is rejected.
+	// 2. Any App without agent.local / agent.body.pc / agent.body.app is rejected.
 	minimal := newLocalAppSessionFixture(t, []string{"runtime.consume"})
 	if _, err := minimal.service.OpenLocalAppSessionProjection(minimal.context); err != nil {
 		t.Fatal(err)
@@ -944,7 +942,6 @@ func TestAgentSessionFormalAdmissionZeroPrivilegeDomains(t *testing.T) {
 		localappop.IngressAgentBodyPCRegister,
 		localappop.IngressAgentBodyAppRegister,
 		localappop.IngressAgentBodyAppStepStream,
-		localappop.IngressAgentTriggerAlarmCreate,
 	} {
 		_, err := minimal.service.AuthorizeLocalAppIngress(minimal.context, ingress)
 		assertLocalAppReason(t, err, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)

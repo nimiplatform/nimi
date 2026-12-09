@@ -77,7 +77,8 @@ func TestSVGAuthorSelectionUsesCurrentCatalogAndFrozenTaskSnapshot(t *testing.T)
 		t.Fatal("captured author changed")
 	}
 	secret, err := s.store.LoadCredentialCustody(ref)
-	if err != nil || ResolveCredential(captured, secret).APIKey != "provider-key" {
+	resolved, resolveErr := ResolveCredential(captured, secret)
+	if err != nil || resolveErr != nil || resolved.APIKey != "provider-key" {
 		t.Fatal("captured credential changed")
 	}
 	if _, err = s.UpdateConnector(userContext("other-user"), &runtimev1.UpdateConnectorRequest{ConnectorId: id, SvgAuthor: &runtimev1.ConnectorSVGAuthorUpdate{Change: &runtimev1.ConnectorSVGAuthorUpdate_Remove{Remove: true}}}); err == nil {

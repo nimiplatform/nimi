@@ -17,7 +17,7 @@ func testCallerCtx(appID, subject, domain string, op localappop.Operation) conte
 	domains := []string{domain}
 	switch appID {
 	case "nimi.desktop":
-		domains = append(domains, DomainAgentSessionManage, DomainAgentLocal, DomainAgentTriggerDelegate)
+		domains = append(domains, DomainAgentSessionManage, DomainAgentLocal)
 	case "nimi.harness":
 		domains = append(domains, DomainAgentBodyPC, DomainAgentSessionManage, DomainAgentLocal)
 	case "nimi.zhiyu":

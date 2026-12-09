@@ -56,12 +56,10 @@ func TestNonProductionServerWiresExternalExecutorServiceAndStatePartition(t *tes
 	stateDir := filepath.Join(dir, "runtime-state")
 	dataRoot := filepath.Join(dir, "shared-data-root")
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
 		LocalStatePath:       filepath.Join(stateDir, "local-state.json"),
 		DataRootRef:          dataRoot,
 		IdempotencyCapacity:  128,
 		AuditRingBufferSize:  128,
-		UsageStatsBufferSize: 128,
 		SessionTTLMinSeconds: 60,
 		SessionTTLMaxSeconds: 3600,
 	}

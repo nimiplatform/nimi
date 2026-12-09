@@ -22,7 +22,7 @@ func openDurableTestStore(t *testing.T, statePath string, maxEvents int) (*runti
 	if err != nil {
 		t.Fatalf("open Runtime persistence: %v", err)
 	}
-	store, err := Open(backend, nil, maxEvents, 16)
+	store, err := Open(backend, nil, maxEvents)
 	if err != nil {
 		_ = backend.Close()
 		t.Fatalf("open audit store: %v", err)
@@ -169,7 +169,7 @@ func TestDurableAuditStoreEvictsOldestBeyondByteBound(t *testing.T) {
 }
 
 func TestAuditRecordSizeBoundReplacesOversizedPayloadWithDigest(t *testing.T) {
-	store := New(10, 10)
+	store := New(10)
 	payload, err := structpb.NewStruct(map[string]any{"detail": strings.Repeat("y", MaxRecordBytes)})
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +193,7 @@ func TestAppendEventTxCommitsWithOwnerTransactionOnly(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "local-state.json")
 	backend, store := openDurableTestStore(t, statePath, 100)
 	t.Cleanup(func() { _ = backend.Close() })
-	if !store.PersistsIn(backend) || New(1, 1).PersistsIn(backend) {
+	if !store.PersistsIn(backend) || New(1).PersistsIn(backend) {
 		t.Fatal("PersistsIn must identify exactly the durable backend")
 	}
 	ownerFailure := errors.New("owner commit refused")

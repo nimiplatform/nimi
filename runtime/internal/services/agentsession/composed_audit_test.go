@@ -613,82 +613,6 @@ func TestComposedZeroPrivilegeSubjectIsolationAndPagination(t *testing.T) {
 	}
 }
 
-func TestComposedHonestDesktopAlarmsAndFailClosedExternalChannels(t *testing.T) {
-	clock := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
-	var svc *Service
-	svc = newStage2Service(t, Options{
-		Now: func() time.Time { return clock },
-		SupportedDeliveryChannel: func(channel string) bool {
-			switch strings.ToLower(strings.TrimSpace(channel)) {
-			case "desktop_notification", "desktop", "home", "local":
-				return true
-			default:
-				return false
-			}
-		},
-		AlarmDeliverySender: func(ctx context.Context, accountID string, alarm *runtimev1.SessionAlarmRecord, channel, renderedTitle, renderedBody string, _ time.Duration) AlarmDeliveryOutcome {
-			return svc.NotifyDesktopAlarm(alarm, renderedTitle, renderedBody)
-		},
-	})
-
-	createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-	// Unconnected external IM channel MUST fail closed immediately at CreateAlarm!
-	if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-		AgentHandle:      "agent-1",
-		AlarmKind:        runtimev1.AlarmKind_ALARM_KIND_DELAY,
-		DelaySeconds:     10,
-		TemplateTitle:    "WeChat reminder",
-		DeliveryChannels: []string{"wechat"},
-	}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("unconnected wechat channel MUST fail closed at CreateAlarm, got %v", err)
-	}
-
-	// Default desktop notification succeeds and delivers honestly via NotifyDesktopAlarm!
-	created, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-		AgentHandle:   "agent-1",
-		AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_DELAY,
-		DelaySeconds:  5,
-		TemplateTitle: "Desktop standup",
-		TemplateBody:  "Time for standup",
-	})
-	if err != nil {
-		t.Fatalf("CreateAlarm desktop: %v", err)
-	}
-	clock = clock.Add(10 * time.Second)
-	fires, err := svc.TickAlarms(context.Background(), clock)
-	if err != nil || len(fires) != 1 || len(fires[0].Deliveries) != 1 {
-		t.Fatalf("TickAlarms: fires=%+v err=%v", fires, err)
-	}
-	if fires[0].Deliveries[0].ReceiptState != runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED {
-		t.Fatalf("expected PROVIDER_ACCEPTED for desktop notification, got %+v", fires[0].Deliveries[0])
-	}
-	att, err := svc.Store().ListPendingAttention(context.Background(), "acct-1", clock)
-	if err != nil || len(att) != 1 || att[0].GetAttentionKind() != "alarm_reminder" {
-		t.Fatalf("expected durable desktop alarm PendingAttentionRecord, got %+v err=%v", att, err)
-	}
-
-	// Unknown replyToMessageRef MUST NOT fall back to the recent alarm!
-	reader := accountservice.LocalAppCallerDecision{AccountID: "acct-1", ActivatedDomains: DomainAgentSessionManage}
-	res, err := svc.resolveAlarmReplyTargets(context.Background(), reader, "agent-1", "nonexistent-msg-ref", clock)
-	if err != nil || len(res) != 0 {
-		t.Fatalf("unknown replyToMessageRef must NOT match unrelated alarm, got %+v err=%v", res, err)
-	}
-
-	// Cancelled alarm MUST NOT be revivable via UpdateAlarm!
-	delCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmDelete)
-	updCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmUpdate)
-	if _, err := svc.DeleteAlarm(delCtx, &runtimev1.DeleteAlarmRequest{AlarmId: created.GetAlarm().GetAlarmId()}); err != nil {
-		t.Fatalf("DeleteAlarm: %v", err)
-	}
-	revive := "active"
-	if _, err := svc.UpdateAlarm(updCtx, &runtimev1.UpdateAlarmRequest{
-		AlarmId: created.GetAlarm().GetAlarmId(),
-		Status:  &revive,
-	}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("cancelled alarm MUST NOT be revivable via UpdateAlarm, got %v", err)
-	}
-}
-
 type fakeOverviewStream struct {
 	grpc.ServerStream
 	ctx    context.Context
@@ -1130,7 +1054,7 @@ func TestAuditToolGrantNoUnconsumeAndStepReplayAcrossStreamDrop(t *testing.T) {
 	}
 }
 
-func TestAuditBrainLiveDeltasAndClearAttentionPreservesAlarmAndZeroEpochConverges(t *testing.T) {
+func TestAuditBrainLiveDeltasAndClearAttentionAndZeroEpochConverges(t *testing.T) {
 	clock := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
 	var memEpoch atomic.Int64
 	memEpoch.Store(42)
@@ -1138,12 +1062,6 @@ func TestAuditBrainLiveDeltasAndClearAttentionPreservesAlarmAndZeroEpochConverge
 	var svc *Service
 	svc = newStage2Service(t, Options{
 		Now: func() time.Time { return clock },
-		SupportedDeliveryChannel: func(ch string) bool {
-			return strings.ToLower(strings.TrimSpace(ch)) == "desktop_notification"
-		},
-		AlarmDeliverySender: func(ctx context.Context, accountID string, alarm *runtimev1.SessionAlarmRecord, _, title, body string, _ time.Duration) AlarmDeliveryOutcome {
-			return svc.NotifyDesktopAlarm(alarm, title, body)
-		},
 		ReadSetQualifier: func(_ context.Context, _, _, _ string, lastEpoch int64) (bool, int64, error) {
 			cur := memEpoch.Load()
 			if lastEpoch > 0 && cur != lastEpoch {
@@ -1206,7 +1124,7 @@ func TestAuditBrainLiveDeltasAndClearAttentionPreservesAlarmAndZeroEpochConverge
 		t.Fatalf("SubscribeBrainSessionEvents MUST deliver live Seq==0 text_delta events, got %+v", brainStream.events)
 	}
 
-	// 2. Verify Body ClearPendingAttention preserves delivered desktop alarm_reminder AND supports 'strict' mode!
+	// Body projection can clear pending attention in strict mode.
 	regCtx := callerCtxWithExactDomains("app.harness", "subj-harness", DomainAgentBodyPC, localappop.OperationAgentBodyPCRegister, DomainAgentBodyPC)
 	reg, err := svc.RegisterBodyCarrier(regCtx, &runtimev1.RegisterBodyCarrierRequest{
 		DeviceId:            "pc-1",
@@ -1227,22 +1145,6 @@ func TestAuditBrainLiveDeltasAndClearAttentionPreservesAlarmAndZeroEpochConverge
 		t.Fatalf("RouteAndSubmitInput pc: %v", err)
 	}
 	pcRef := routedPC.GetResolvedWorkSessionRef()
-	createAlarmCtx := callerCtxWithExactDomains("app.home", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate, DomainAgentLocal+","+DomainAgentSessionManage+","+DomainAgentTriggerDelegate)
-	if _, err := svc.CreateAlarm(createAlarmCtx, &runtimev1.CreateAlarmRequest{
-		AgentHandle:          "agent-1",
-		TargetWorkSessionRef: pcRef,
-		AlarmKind:            runtimev1.AlarmKind_ALARM_KIND_DELAY,
-		DelaySeconds:         5,
-		TemplateTitle:        "Build check",
-		TemplateBody:         "Check status",
-	}); err != nil {
-		t.Fatalf("CreateAlarm: %v", err)
-	}
-	clock = clock.Add(10 * time.Second)
-	if _, err := svc.TickAlarms(context.Background(), clock); err != nil {
-		t.Fatalf("TickAlarms: %v", err)
-	}
-
 	projCtx := callerCtxWithExactDomains("app.harness", "subj-harness", DomainAgentBodyPC, localappop.OperationAgentBodyPCProjectionReport, DomainAgentBodyPC)
 	if _, err := svc.ReportBodySessionProjection(projCtx, &runtimev1.ReportBodySessionProjectionRequest{
 		WorkSessionRef:        pcRef,
@@ -1256,8 +1158,8 @@ func TestAuditBrainLiveDeltasAndClearAttentionPreservesAlarmAndZeroEpochConverge
 		t.Fatalf("ReportBodySessionProjection with strict mode & ClearPendingAttention failed: %v", err)
 	}
 	atts, err := svc.Store().ListPendingAttention(context.Background(), "acct-1", clock)
-	if err != nil || len(atts) != 1 || atts[0].GetAttentionKind() != "alarm_reminder" {
-		t.Fatalf("ClearPendingAttention MUST preserve alarm_reminder, got %+v err=%v", atts, err)
+	if err != nil || len(atts) != 0 {
+		t.Fatalf("clear pending attention: items=%v err=%v", atts, err)
 	}
 
 	// 3. Verify disabling memory (epoch 42 -> 0) converges cleanly after ACK instead of infinite invalidation!

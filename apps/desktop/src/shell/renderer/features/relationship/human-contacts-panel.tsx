@@ -700,7 +700,7 @@ function AccountContactsPanel({
         message={confirmation ? t('Relationship.contacts.confirmBody.' + confirmation.action, { name: confirmation.row.displayName || confirmation.row.handle || t('Relationship.contacts.deletedUser') }) : ''}
         confirmLabel={confirmation ? t('Relationship.contacts.confirmTitle.' + confirmation.action) : ''}
         cancelLabel={t('Common.cancel')}
-        pending={Boolean(pending)}
+        loading={Boolean(pending)}
         confirmTone={confirmation?.action === 'unblock' ? 'primary' : 'danger'}
         onConfirm={applyConfirmation}
         onClose={() => { if (!pending) setConfirmation(null); }}

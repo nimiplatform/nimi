@@ -10,7 +10,6 @@ import {
   buildNimiRuntimeAgentResolvedOutputText,
   buildNimiRuntimeAgentSnapshotRecoveryEvents,
   cloneNimiRuntimeAgentResolvedMessageActionEnvelopeWithCommittedMessage,
-  createNimiHostRuntimeAgentDelegatedControlSurface,
   createNimiRuntimeAgentConsumeClient,
   isNimiRuntimeAgentProjectionEvent,
   matchesNimiRuntimeAgentProjectionScope,
@@ -30,13 +29,6 @@ import {
 } from './index';
 import {
   ConversationAnchorStatus,
-  DelegatedApprovalDecision,
-  DelegatedProviderKind,
-  DelegatedProviderState,
-  DelegatedProviderTrustTier,
-  DelegatedTransportKind,
-  EffectClass,
-  SensitivityClass,
 } from '../core-generated/runtime-typed-client';
 
 export type {
@@ -48,19 +40,11 @@ export type {
 
 export {
   ConversationAnchorStatus,
-  DelegatedApprovalDecision,
-  DelegatedProviderKind,
-  DelegatedProviderState,
-  DelegatedProviderTrustTier,
-  DelegatedTransportKind,
-  EffectClass,
   NIMI_RUNTIME_AGENT_RESOLVED_MESSAGE_ACTION_SCHEMA_ID,
-  SensitivityClass,
   buildNimiRuntimeAgentConsumeContext,
   buildNimiRuntimeAgentResolvedOutputText,
   buildNimiRuntimeAgentSnapshotRecoveryEvents,
   cloneNimiRuntimeAgentResolvedMessageActionEnvelopeWithCommittedMessage,
-  createNimiHostRuntimeAgentDelegatedControlSurface,
   createNimiRuntimeAgentConsumeClient,
   isNimiRuntimeAgentProjectionEvent,
   matchesNimiRuntimeAgentProjectionScope,

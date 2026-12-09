@@ -36,7 +36,7 @@ func TestPackageOwnerRecordsOneResultPerTerminalJob(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
 	owner, registry, kernel := newQueueOwner(t, server, []byte("unused"), nil)
-	audit := auditlog.New(100, 10)
+	audit := auditlog.New(100)
 	owner.audit = audit
 	ctx := context.Background()
 
@@ -154,7 +154,7 @@ func TestPackageCommitAuditFailureRetainsTerminalJobAndDiagnostic(t *testing.T) 
 		}
 	}()
 	backend := &failingPackageAuditBackend{Backend: persistence}
-	owner.audit, err = auditlog.Open(backend, nil, 100, 10)
+	owner.audit, err = auditlog.Open(backend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

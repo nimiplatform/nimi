@@ -80,7 +80,7 @@ func TestLocalSpeechJobsPersistCompleteEffectiveInputIdentity(t *testing.T) {
 			}
 			assertEffectiveInputIdentityFields(t, terminal.GetEffectiveInputIdentity(), expected)
 
-			raw, err := readScenarioJobDocument(scenarioJobStorePathForLocalStatePath(localStatePath))
+			raw, err := inspectScenarioJobRowsForTest(scenarioJobStorePathForLocalStatePath(localStatePath))
 			if err != nil {
 				t.Fatal(err)
 			}

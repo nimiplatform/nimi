@@ -54,7 +54,7 @@ func TestIntegrationNativePhaseSurvivesConsumerRenewal(t *testing.T) {
 			t.Errorf("close backend: %v", err)
 		}
 	}()
-	audit, err := auditlog.Open(backend, nil, 128, 128)
+	audit, err := auditlog.Open(backend, nil, 128)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func testIntegrationProviderRemovalOrder(t *testing.T, effect, order string) {
 		}
 	}()
 	backend := realBackend
-	audit, err := auditlog.Open(backend, nil, 128, 128)
+	audit, err := auditlog.Open(backend, nil, 128)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -221,16 +221,6 @@ func prepareAnthropicRequestTarget(target DialectTarget, bedrock bool) (DialectT
 	if _, has := headers["anthropic-version"]; !has {
 		headers["anthropic-version"] = version
 	}
-	if eff.AuthKind == AuthKindOAuthBearer || (eff.AuthKind == AuthKindUnspecified && isAnthropicOAuthToken(eff.APIKey)) {
-		eff.AuthKind = AuthKindOAuthBearer
-		for k, v := range anthropicCredentialHeaders(eff.APIKey) {
-			if _, exists := headers[k]; !exists {
-				headers[k] = v
-			}
-		}
-		eff.Headers = headers
-		return eff, ""
-	}
 	eff.Headers = headers
 	return eff, "x-api-key"
 }

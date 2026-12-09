@@ -39,7 +39,7 @@ func countDomainRecords(t *testing.T, store *Store, domain string) int {
 }
 
 func TestRefusalsAreCoalescedPerKindAndCappedPerWindow(t *testing.T) {
-	store := New(4096, 16)
+	store := New(4096)
 	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 	store.refusals.now = func() time.Time { return now }
 

@@ -33,7 +33,7 @@ func findAccountAuditEvent(events []*runtimev1.AuditEventRecord, operation strin
 }
 
 func TestAccountLoginEmitsOwnerAttributedAuditEvents(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	svc := newHarnessService(t, nil, WithAuditStore(store))
 
 	completeLogin(t, svc)
@@ -67,7 +67,7 @@ func TestAccountLoginEmitsOwnerAttributedAuditEvents(t *testing.T) {
 }
 
 func TestAccountLogoutEmitsOwnerAttributedAuditEvent(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	svc := newHarnessService(t, nil, WithAuditStore(store))
 
 	completeLogin(t, svc)
@@ -89,7 +89,7 @@ func TestAccountLogoutEmitsOwnerAttributedAuditEvent(t *testing.T) {
 }
 
 func TestAccountSwitchEmitsOwnerAttributedAuditEvent(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	svc := newHarnessService(t, nil, WithAuditStore(store))
 
 	completeLogin(t, svc)
@@ -122,7 +122,7 @@ func TestAccountDeletedRefreshCleanupEmitsAuditEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	service := New(nil,
 		WithProductionActivation(),
 		WithCustody(custody),
@@ -164,7 +164,7 @@ func TestAccountDeletedReplayCleanupEmitsAuditEvent(t *testing.T) {
 	pending := observed
 	material.pendingRealmDeletion = &pending
 	custody := &refreshRestartProofCustody{material: material, has: true}
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	service := New(nil,
 		WithProductionActivation(),
 		WithCustody(custody),
@@ -191,7 +191,7 @@ func TestAccountDeletedReplayCleanupEmitsAuditEvent(t *testing.T) {
 }
 
 func TestAccountLoginProofRejectionEmitsAuditEvent(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	svc := newHarnessService(t, nil, WithAuditStore(store))
 
 	begin, err := svc.BeginLogin(context.Background(), &runtimev1.BeginLoginRequest{Caller: desktopAccountControlCaller()})
@@ -222,7 +222,7 @@ func TestAccountLoginProofRejectionEmitsAuditEvent(t *testing.T) {
 }
 
 func TestAccountRefreshSuccessEmitsAuditEvent(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	svc := newHarnessService(t, nil,
 		WithAuditStore(store),
 		WithRefresher(staticRefresher{material: testMaterial("acct-1", "refresh-audit-access", "refresh-audit-refresh")}),
@@ -310,7 +310,7 @@ func TestCompleteLoginRejectionFamilyProducesOneSafeAudit(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			store := auditlog.New(128, 128)
+			store := auditlog.New(128)
 			custody := &memoryCustody{}
 			s := newHarnessService(t, custody, WithAuditStore(store))
 			begin, err := s.BeginLogin(context.Background(), &runtimev1.BeginLoginRequest{Caller: desktopAccountControlCaller()})
@@ -358,7 +358,7 @@ func TestCompleteLoginRejectionFamilyProducesOneSafeAudit(t *testing.T) {
 }
 
 func TestAccountControlDenialsAreAudited(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	s := newHarnessService(t, nil, WithAuditStore(store))
 	calls := []struct {
 		operation string
@@ -382,7 +382,7 @@ func TestAccountControlDenialsAreAudited(t *testing.T) {
 func TestAccountMutationFailuresAreAuditedOnce(t *testing.T) {
 	for _, operation := range []string{"account.logout.rejected", "account.switch.rejected", "account.refresh.failed"} {
 		t.Run(operation, func(t *testing.T) {
-			store := auditlog.New(128, 128)
+			store := auditlog.New(128)
 			custody := &memoryCustody{}
 			s := newHarnessService(t, custody, WithAuditStore(store), WithRefresher(staticRefresher{err: errors.New("private-refresh-error")}))
 			completeLogin(t, s)
@@ -432,7 +432,7 @@ func (ctx *pausedAuditContext) Value(key any) any {
 }
 
 func TestRejectedAuditPrecedesNextAccountMutation(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	s := newHarnessService(t, nil, WithAuditStore(store), WithRefresher(staticRefresher{
 		err: newRefreshFailure(refreshFailureTokenInvalid, errors.New("invalid token")),
 	}))
@@ -488,7 +488,7 @@ func TestRejectedAuditPrecedesNextAccountMutation(t *testing.T) {
 }
 
 func TestExpiredSwitchRejectionKeepsKnownAuditSubject(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	now := time.Now().UTC()
 	s := newHarnessService(t, nil, WithAuditStore(store), WithClock(func() time.Time { return now }))
 	stopAccountRefreshTimer(t, s)
@@ -519,7 +519,7 @@ func TestRestartMarkerRejectionIsAudited(t *testing.T) {
 	material := testMaterial("acct-restart", "access-restart", "refresh-restart")
 	material.RefreshTokenHashes = map[string]bool{refreshHash(material.RefreshToken): true}
 	custody := &refreshRestartProofCustody{material: material, has: true}
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	s := New(nil, WithProductionActivation(), WithCustody(custody), WithAuditStore(store))
 	stopAccountRefreshTimer(t, s)
 	if s.currentState() != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED ||
@@ -537,7 +537,7 @@ func TestRestartMarkerRejectionIsAudited(t *testing.T) {
 func TestSuccessfulCustodyRecoveryIsAudited(t *testing.T) {
 	material := testMaterial("acct-recovered", "private-recovered-access", "private-recovered-refresh")
 	custody := &refreshRestartProofCustody{material: material, has: true}
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	s := New(nil, WithProductionActivation(), WithCustody(custody), WithAuditStore(store))
 	stopAccountRefreshTimer(t, s)
 	if s.currentState() != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED {

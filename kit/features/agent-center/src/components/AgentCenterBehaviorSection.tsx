@@ -115,7 +115,7 @@ export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementA
       <p className={`${helpClass} mt-1.5`}>{input.description}</p>
       {input.enabled !== input.draftEnabled ? <p className="m-0 mt-2 text-[length:var(--nimi-type-caption-size)] font-medium text-[var(--nimi-action-primary-bg)]">{input.pendingLabel}</p> : null}
     </div>
-    <Toggle checked={input.draftEnabled} ariaLabel={input.title} disabled={!available || saving} onChange={input.onChange} />
+    <Toggle checked={input.draftEnabled} ariaLabel={input.title} disabled={!available || saving} onValueChange={input.onChange} />
   </div>;
   const errorId = 'agent-center-behavior-validation';
   const fieldError = (key: Exclude<ValidationError, null>) => validationError === key ? errorId : undefined;
@@ -145,7 +145,7 @@ export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementA
                 <span className="text-[length:var(--nimi-type-body-sm-size)] font-medium">{text('quiet')}</span>
                 <p className={`${helpClass} mt-1`}>{text('quietHelp')}</p>
               </div>
-              <Toggle checked={draft.quiet} ariaLabel={text('quiet')} onChange={value => change('quiet', value)} />
+              <Toggle checked={draft.quiet} ariaLabel={text('quiet')} onValueChange={value => change('quiet', value)} />
             </div>
             {draft.quiet ? <div className="grid gap-3 rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-3">
               <div className="grid grid-cols-2 gap-3">

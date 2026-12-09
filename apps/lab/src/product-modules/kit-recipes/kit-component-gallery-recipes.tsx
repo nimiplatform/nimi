@@ -333,7 +333,7 @@ export const RECIPES: Recipe[] = [
 
   return (
     <div className="kit-selection-recipe grid w-full min-w-0 max-w-md gap-3 justify-items-start">
-      <Toggle checked={toggleOn} onChange={setToggleOn} />
+      <Toggle checked={toggleOn} onValueChange={setToggleOn} />
       <Checkbox
         checked={checked}
         onChange={(event) => setChecked(event.currentTarget.checked)}
@@ -408,7 +408,7 @@ export const RECIPES: Recipe[] = [
       <OverlayShell
         open={open}
         kind="drawer"
-        size="M"
+        size="md"
         title="SDK projection detail"
         footer={<Button tone="primary" size="sm" onClick={() => setOpen(false)}>Done</Button>}
         onClose={() => setOpen(false)}

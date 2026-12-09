@@ -38,8 +38,6 @@ Core command groups:
 - `logs`
 
 Advanced runtime groups:
-- `app`
-- `audit`
 - `health`
 - `config`
 
@@ -78,7 +76,6 @@ Registered runtime gRPC services defined in `proto/runtime/v1/` currently includ
 - `RuntimeLocalService` — local model inventory, Loadouts, acquisition, and supervision (`local_runtime.proto`)
 - `RuntimeAgentService` — live agent execution, hook lifecycle, and Runtime-mediated LocalAgent Memory (`agent_service.proto`)
 - `AgentSessionService` — durable agent session lifecycle and turns (`agent_session.proto`, protected/local-app transports)
-- `RuntimeExternalAgentService` — external agent registration and lifecycle (`external_agent.proto`)
 - `RuntimeConnectorService` — provider connector lifecycle and credential hosting (`connector.proto`)
 - `RuntimeAuthService` — authentication and token management (`auth.proto`)
 - `RuntimeAccountService` — account session and Runtime-mediated account operations (`account.proto`)
@@ -99,24 +96,13 @@ Notes:
 - standard `grpc.health.v1.Health` probing is also registered for daemon health, but
   it is not part of the runtime-owned proto service inventory above.
 
-The explicit nonproduction foreground configuration may expose:
-- gRPC on `127.0.0.1:46371` by default
-- HTTP health endpoints on `127.0.0.1:46372` by default
-
-Production does not open these ordinary listeners. Desktop reaches protected
-Runtime methods through the verified native transport.
+Desktop reaches Runtime through its verified native transport.
 
 CLI runtime management semantics:
 - `serve`: production daemon entry point for the admitted platform service launcher
 - `start` / `stop`: control the installed Windows fixed service; other OS builds return an unsupported failure. There is no `stop --force` option.
 - `status` / `health`: sanitized service-controller state (`service-running` or `stopped`), without probing protected RPC or AI readiness
 - `logs`: currently returns `protected Runtime service logs are unavailable`. Source-development logs appear in the terminal running `pnpm dev:runtime`.
-
-Health endpoints:
-- `GET /livez`
-- `GET /readyz`
-- `GET /healthz`
-- `GET /v1/runtime/health`
 
 ## Config Notes
 

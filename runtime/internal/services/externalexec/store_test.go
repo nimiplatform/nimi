@@ -191,7 +191,7 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 	// CheckExecutionAccess with stale generation 1 detects generation bump.
 	if _, err := store.CheckExecutionAccess("acct-1", rec.ExecutorID, capture.ExecutorGeneration); err == nil {
 		t.Fatalf("expected generation mismatch error for expectedGeneration=1")
-	} else if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_INVALID {
+	} else if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID {
 		t.Fatalf("expected AI_CONNECTOR_INVALID on generation mismatch, got %v", reason)
 	}
 
@@ -243,7 +243,7 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 		"BeginJobOutbound":     store.BeginJobOutbound(context.Background(), "acct-1", rec.ExecutorID, 0, func() error { return nil }),
 	} {
 		reason, ok := grpcerr.ExtractReasonCode(checkErr)
-		if !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED {
+		if !ok || reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED {
 			t.Fatalf("%s on disabled executor: expected AI_CONNECTOR_DISABLED, got err=%v reason=%v", name, checkErr, reason)
 		}
 	}
@@ -251,7 +251,7 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 	// Cross-account access always blocked with AI_CONNECTOR_NOT_FOUND.
 	if _, err := store.OpenCredentialForCapture("acct-other", rec.ExecutorID, externalexec.AuthNone); err == nil {
 		t.Fatalf("expected foreign account rejection")
-	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND {
+	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND {
 		t.Fatalf("expected AI_CONNECTOR_NOT_FOUND for foreign account, got %v", reason)
 	}
 

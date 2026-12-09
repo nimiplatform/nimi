@@ -53,7 +53,7 @@ export function DemoCloudUseDialog({ connection, model, demo, t, onClose, onChoo
   const [query, setQuery] = useState('');
   const owners = ownerOptions(cap, t);
   const visible = owners.filter(owner => owner.name.toLowerCase().includes(query.trim().toLowerCase()));
-  return <OverlayShell open kind="dialog" size="md" onClose={onClose} dataTestId="demo-cloud-use"
+  return <OverlayShell open kind="dialog" size="md" onClose={onClose} data-testid="demo-cloud-use"
     title={t('选择使用这个模型的应用', 'Choose an app for this model')}>
     <div className="cloud-form">
       <p className="cloud-model-token"><Cloud size={16} />{model.label}</p>

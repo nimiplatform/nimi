@@ -237,6 +237,8 @@ func isUncertainCloudImmediateError(ctx context.Context, err error) bool {
 			runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND,
 			runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
 			runtimev1.ReasonCode_AI_CONNECTOR_DISABLED,
+			runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED,
+			runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND,
 			runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND,
 			runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE,
 			runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH,

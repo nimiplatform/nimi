@@ -63,7 +63,7 @@ func TestExecuteScenarioTextGenerateCloudTargetRefFollowsEndpointChangeAndReject
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := connector.NewConnectorStoreWithMemorySecrets(t.TempDir())
-	connectorSvc := connector.New(logger, store, auditlog.New(128, 128))
+	connectorSvc := connector.New(logger, store, auditlog.New(128))
 	ctx := scenarioJobUserContext("nimi.desktop", "user-001")
 	created, err := connectorSvc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
 		Provider: "openai",

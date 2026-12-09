@@ -669,14 +669,14 @@ func TestChatGPTPlanRequestCaptureNeverCopiesRefreshToken(t *testing.T) {
 	if err != nil || strings.Contains(payload, "refresh") || !strings.Contains(payload, chatGPTPlanRequestAccessSchema) {
 		t.Fatalf("captured payload leaked or malformed: %q err=%v", payload, err)
 	}
-	if resolved := ResolveCredential(record, payload); resolved.APIKey == "" {
+	if resolved, err := ResolveCredential(record, payload); err != nil || resolved.APIKey == "" {
 		t.Fatal("captured request token is unusable")
 	}
 	sealed, err := store.LoadSecretPayload(record.ConnectorID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resolved := ResolveCredential(record, sealed); resolved.APIKey != "" {
+	if resolved, err := ResolveCredential(record, sealed); err == nil || resolved.APIKey != "" {
 		t.Fatal("generic resolution opened the sealed SIWC record without renewal ownership")
 	}
 }

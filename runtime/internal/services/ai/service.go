@@ -269,7 +269,6 @@ func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *conn
 				"level", diagnostic.Level,
 				"section", diagnostic.Section,
 				"record_index", diagnostic.RecordIndex,
-				"journal_line", diagnostic.JournalLine,
 				"record_id", diagnostic.RecordID,
 				"quarantine_path", diagnostic.QuarantinePath,
 				"detail", diagnostic.Message,
@@ -307,7 +306,7 @@ func newFromProviderConfig(logger *slog.Logger, auditStore *auditlog.Store, conn
 	if hostAudit == nil {
 		// Unit/in-process construction still receives an auditable Host seam;
 		// production always supplies the unified Runtime audit store.
-		hostAudit = auditlog.New(256, 256)
+		hostAudit = auditlog.New(256)
 	}
 	svc := &Service{
 		textRisk:                               riskcontrol.New(),

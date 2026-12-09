@@ -4,15 +4,6 @@ import "strings"
 
 const anthropicVersionHeaderValue = "2023-06-01"
 
-var anthropicCommonBetas = []string{
-	"fine-grained-tool-streaming-2025-05-14",
-}
-
-var anthropicOAuthBetas = []string{
-	"claude-code-20250219",
-	"oauth-2025-04-20",
-}
-
 func (b *Backend) supportsAnthropicMessages() bool {
 	if b == nil || b.azureOpenAI {
 		return false
@@ -21,29 +12,4 @@ func (b *Backend) supportsAnthropicMessages() bool {
 		return true
 	}
 	return normalizeProbeProviderToken(b.Name) == "anthropic"
-}
-
-func isAnthropicOAuthToken(token string) bool {
-	normalized := strings.TrimSpace(token)
-	if normalized == "" {
-		return false
-	}
-	if strings.HasPrefix(normalized, "sk-ant-api") {
-		return false
-	}
-	return strings.HasPrefix(normalized, "sk-ant-") || strings.HasPrefix(normalized, "eyJ")
-}
-
-func anthropicCredentialHeaders(token string) map[string]string {
-	headers := map[string]string{
-		"anthropic-version": anthropicVersionHeaderValue,
-	}
-	if isAnthropicOAuthToken(token) {
-		betas := append([]string{}, anthropicCommonBetas...)
-		betas = append(betas, anthropicOAuthBetas...)
-		headers["anthropic-beta"] = strings.Join(betas, ",")
-		headers["user-agent"] = "claude-cli/2.1.74 (external, cli)"
-		headers["x-app"] = "cli"
-	}
-	return headers
 }

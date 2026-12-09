@@ -42,7 +42,7 @@ func testProviderCompletionAfterSessionRenewal(t *testing.T, effect string) {
 			t.Errorf("close backend: %v", err)
 		}
 	}()
-	audit, err := auditlog.Open(backend, nil, 128, 128)
+	audit, err := auditlog.Open(backend, nil, 128)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestIntegrationProviderTickerReleasesAdmissionWatchers(t *testing.T) {
 			t.Errorf("close backend: %v", err)
 		}
 	}()
-	audit, err := auditlog.Open(backend, nil, 128, 128)
+	audit, err := auditlog.Open(backend, nil, 128)
 	if err != nil {
 		t.Fatal(err)
 	}

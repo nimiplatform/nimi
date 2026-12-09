@@ -34,6 +34,7 @@ type VerifiedFileProof struct {
 	Index           uint64
 	Size            int64
 	ModTimeUnixNano int64
+	FileStamp       string
 	SHA256          string
 	ModelAssetID    string
 }
@@ -46,6 +47,7 @@ type engineFileIdentity struct {
 	index           uint64
 	size            int64
 	modTimeUnixNano int64
+	fileStamp       string
 }
 
 type verifiedEngineFileProof struct {
@@ -55,9 +57,23 @@ type verifiedEngineFileProof struct {
 }
 
 type verifiedFileProofCache struct {
+	pins     modelassetintegrity.FilePins
 	mu       sync.RWMutex
 	entries  map[string]verifiedEngineFileProof
 	hashFile func(context.Context, string) (string, error)
+}
+
+func (c *verifiedFileProofCache) identity(path string) (engineFileIdentity, error) {
+	id, err := engineFileIdentityOf(path)
+	if err != nil || id.fileStamp != "" {
+		return id, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return id, err
+	}
+	id.fileStamp, err = c.pins.Observe(path, info)
+	return id, err
 }
 
 func (c *verifiedFileProofCache) get(path string) (verifiedEngineFileProof, bool) {
@@ -91,7 +107,7 @@ func (c *verifiedFileProofCache) seed(proofs ...VerifiedFileProof) {
 	for _, proof := range proofs {
 		path := filepath.Clean(strings.TrimSpace(proof.Path))
 		digest := strings.ToLower(strings.TrimSpace(proof.SHA256))
-		if path == "" || !filepath.IsAbs(path) || len(digest) != 64 || proof.Size < 0 || (proof.Volume == 0 && proof.Index == 0) {
+		if path == "" || !filepath.IsAbs(path) || len(digest) != 64 || proof.Size < 0 || modelassetintegrity.PersistentStamp(proof.FileStamp) == "" || (proof.Volume == 0 && proof.Index == 0) {
 			continue
 		}
 		if _, err := hex.DecodeString(digest); err != nil {
@@ -103,6 +119,7 @@ func (c *verifiedFileProofCache) seed(proofs ...VerifiedFileProof) {
 				index:           proof.Index,
 				size:            proof.Size,
 				modTimeUnixNano: proof.ModTimeUnixNano,
+				fileStamp:       proof.FileStamp,
 			},
 			sha256:  digest,
 			assetID: strings.TrimSpace(proof.ModelAssetID),
@@ -131,6 +148,7 @@ func (c *verifiedFileProofCache) evictPaths(paths []string) {
 	}
 	c.mu.Lock()
 	for _, path := range paths {
+		c.pins.Drop(path)
 		delete(c.entries, path)
 	}
 	c.mu.Unlock()
@@ -143,10 +161,12 @@ func (c *verifiedFileProofCache) invalidateAsset(modelAssetID string) {
 	trimmed := strings.TrimSpace(modelAssetID)
 	c.mu.Lock()
 	if trimmed == "" {
+		c.pins.Clear()
 		c.entries = nil
 	} else {
 		for path, proof := range c.entries {
 			if proof.assetID == trimmed {
+				c.pins.Drop(path)
 				delete(c.entries, path)
 			}
 		}
@@ -159,6 +179,7 @@ func (c *verifiedFileProofCache) clear() {
 		return
 	}
 	c.mu.Lock()
+	c.pins.Clear()
 	c.entries = nil
 	c.mu.Unlock()
 }
@@ -457,7 +478,7 @@ func verifyOrHashEngineFile(
 		}
 		return digest, proof, false, nil
 	}
-	identity, err := engineFileIdentityOf(path)
+	identity, err := cache.identity(path)
 	if err != nil {
 		return "", verifiedEngineFileProof{}, false, modelContentMismatchFailure(fmt.Errorf("open captured model content: %w", err))
 	}
@@ -468,7 +489,7 @@ func verifyOrHashEngineFile(
 	if err != nil {
 		return "", verifiedEngineFileProof{}, false, err
 	}
-	afterIdentity, err := engineFileIdentityOf(path)
+	afterIdentity, err := cache.identity(path)
 	if err != nil {
 		return "", verifiedEngineFileProof{}, false, modelContentMismatchFailure(fmt.Errorf("open captured model content: %w", err))
 	}

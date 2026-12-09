@@ -32,7 +32,6 @@ entries:
     release_tag: master-1147-3b0426f
     source_commit: 3b0426f7faf6256d1dbfa2046330cb2dc0c25861 # pragma: allowlist secret
     install_dir_name: sd-macos-metal-arm64-stablediffusion-ggml-3b0426f
-    image_ref: ""
     archive_url: https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1147-3b0426f/sd-master-3b0426f-bin-Darwin-macOS-26.7.2-arm64.zip
     archive_sha256: f354db28227615974edec21cf64df336f0312a11279fe7574f23c9d622afe226 # pragma: allowlist secret
     executable_candidates: [sd-cli, sd-server]
@@ -85,7 +84,6 @@ entries:
     release_tag: master-1147-3b0426f
     source_commit: 3b0426f7faf6256d1dbfa2046330cb2dc0c25861 # pragma: allowlist secret
     install_dir_name: sd-win-cuda12-x64-stablediffusion-ggml-3b0426f
-    image_ref: ""
     archive_url: https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1147-3b0426f/sd-master-3b0426f-bin-win-cuda12-x64.zip
     archive_sha256: cd62cb294132e175ca17024d997b8925888438c2d4bdb72968f61935dcdab68e # pragma: allowlist secret
     dependency_requirements:
@@ -118,7 +116,6 @@ entries:
     package_source: canonical_unavailable
     package_format: none
     install_dir_name: ""
-    image_ref: ""
     product_state: unsupported
     detail: >-
       No published runtime-owned managed image backend package is currently

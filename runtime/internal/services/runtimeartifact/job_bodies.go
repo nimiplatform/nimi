@@ -105,46 +105,6 @@ func validJobBodyCandidate(record ArtifactRecord) bool {
 	return r == nil || (r.MaxBytes > 0 && r.MaxBytes <= MaxCustodyBytes && record.ProducerJobID != "" && record.Owner != nil && (!r.Published || r.Complete) && (!r.Complete || (record.SizeBytes > 0 && record.SizeBytes <= r.MaxBytes)))
 }
 
-func (s *DiskStore) jobBodyChargesLocked() (int64, map[jobBodyOwner]int64, error) {
-	entries, err := os.ReadDir(s.recordsDir)
-	if err != nil {
-		return 0, nil, err
-	}
-	owners := map[jobBodyOwner]int64{}
-	var total int64
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		r, ok := s.readDiskRecordFileLocked(filepath.Join(s.recordsDir, entry.Name()))
-		if !ok {
-			return 0, nil, ErrInvalidArtifactRecord
-		}
-		key := diskArtifactKey(r.ArtifactID)
-		if entry.Name() != key+".json" || r.PayloadFile != key+".bin" {
-			return 0, nil, ErrInvalidArtifactRecord
-		}
-		info, err := os.Stat(filepath.Join(s.payloadsDir, r.PayloadFile))
-		if err != nil {
-			return 0, nil, err
-		}
-		charge := info.Size()
-		if !info.Mode().IsRegular() {
-			return 0, nil, ErrInvalidArtifactRecord
-		}
-		// Only an active import has a bounded current-work allowance. Future
-		// members of a required result set consume no bytes here.
-		charge = max(charge, s.jobBodyImports[r.ArtifactID])
-		owner := jobBodyOwnerOf(artifactOwnerFromDisk(r.Owner))
-		if charge < 0 || charge > jobBodyMachineBytes-total || charge > jobBodyOwnerBytes-owners[owner] {
-			return 0, nil, ErrJobBodyCapacity
-		}
-		total += charge
-		owners[owner] += charge
-	}
-	return total, owners, nil
-}
-
 // @nimi-authority: rule.nimi.runtime.service-operations.scenario-job-admission
 // Establish collision-free private ownership and per-body limits. Ordinary
 // files grow only when this body's bounded import writes actual bytes.
@@ -189,7 +149,7 @@ func (s *DiskStore) PrepareJobBodies(jobID string, owner *ArtifactOwner, slots [
 		created = append(created, r)
 		// The exclusive empty file establishes collision-free ownership. Its
 		// record is saved before any body is fetched or written.
-		if err := s.writeJobBodyRecordLocked(r); err != nil {
+		if err := s.writeRecordLocked(r); err != nil {
 			_ = file.Close()
 			return rollback(err)
 		}
@@ -200,12 +160,12 @@ func (s *DiskStore) PrepareJobBodies(jobID string, owner *ArtifactOwner, slots [
 	return nil
 }
 
-func (s *DiskStore) writeJobBodyRecordLocked(record diskArtifactRecord) error {
+func (s *DiskStore) writeRecordLocked(record diskArtifactRecord) error {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
-	if len(data) > 64<<10 {
+	if record.JobCandidate != nil && len(data) > 64<<10 {
 		return ErrInvalidArtifactRecord
 	}
 	key := diskArtifactKey(record.ArtifactID)
@@ -225,7 +185,11 @@ func (s *DiskStore) writeJobBodyRecordLocked(record diskArtifactRecord) error {
 	if err != nil || closeErr != nil {
 		return errors.Join(err, closeErr)
 	}
-	return replaceJobBodyRecord(temp, filepath.Join(s.recordsDir, key+".json"))
+	if err := replaceJobBodyRecord(temp, filepath.Join(s.recordsDir, key+".json")); err != nil {
+		return err
+	}
+	s.usage.record(record, record.SizeBytes)
+	return nil
 }
 
 type boundedJobBodyWriter struct {
@@ -268,29 +232,29 @@ func (s *DiskStore) openJobBodyImport(id string, record ArtifactRecord) (*os.Fil
 	if err := file.Truncate(0); err != nil {
 		return fail(err)
 	}
-	total, owners, err := s.jobBodyChargesLocked()
-	if err != nil {
-		return fail(err)
-	}
-	limit := min(r.JobCandidate.MaxBytes, jobBodyMachineBytes-total, jobBodyOwnerBytes-owners[jobBodyOwnerOf(record.Owner)])
+	owner := jobBodyOwnerOf(record.Owner)
+	key := diskArtifactKey(id)
+	s.usage.setCharge(key, owner, 0)
+	limit := min(r.JobCandidate.MaxBytes, jobBodyMachineBytes-s.usage.total, jobBodyOwnerBytes-s.usage.byOwner[owner])
 	if limit <= 0 || record.SizeBytes > limit {
 		return fail(ErrJobBodyCapacity)
 	}
 	if s.activeJobBodies == nil {
 		s.activeJobBodies = map[string]bool{}
 	}
-	if s.jobBodyImports == nil {
-		s.jobBodyImports = map[string]int64{}
-	}
-	s.activeJobBodies[id], s.jobBodyImports[id] = true, limit
+	s.usage.setCharge(key, owner, limit)
+	s.activeJobBodies[id] = true
 	return file, r, limit, nil
 }
 
-func (s *DiskStore) finishJobBodyImport(id string) {
+func (s *DiskStore) finishJobBodyImport(r diskArtifactRecord, file *os.File) {
 	s.mu.Lock()
-	delete(s.activeJobBodies, id)
-	delete(s.jobBodyImports, id)
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	if info, err := file.Stat(); err == nil {
+		s.usage.setCharge(diskArtifactKey(r.ArtifactID), jobBodyOwnerOf(artifactOwnerFromDisk(r.Owner)), info.Size())
+	}
+	delete(s.activeJobBodies, r.ArtifactID)
+	_ = file.Close()
 }
 
 func jobBodyLimitError(limit, contractLimit int64) error {
@@ -309,8 +273,7 @@ func (s *DiskStore) StageJobBody(ctx context.Context, id string, record Artifact
 	if err != nil {
 		return err
 	}
-	defer s.finishJobBodyImport(id)
-	defer func() { _ = file.Close() }()
+	defer s.finishJobBodyImport(reserved, file)
 	hash := sha256.New()
 	size, err := copyArtifactStream(ctx, &boundedJobBodyWriter{writer: file, remaining: limit, limitError: jobBodyLimitError(limit, reserved.JobCandidate.MaxBytes)}, hash, source)
 	if err != nil {
@@ -343,7 +306,7 @@ func (s *DiskStore) StageJobBody(ctx context.Context, id string, record Artifact
 	reserved.CanonicalAudio = value.CanonicalAudio
 	reserved.MusicRecoveryUntil = value.MusicRecoveryUntil
 	reserved.JobCandidate.Complete = true
-	if err := s.writeJobBodyRecordLocked(reserved); err != nil {
+	if err := s.writeRecordLocked(reserved); err != nil {
 		return err
 	}
 	return nil
@@ -393,7 +356,7 @@ func (s *DiskStore) PublishJobBodies(jobID string, ids []string, commit func() e
 	// same durable Job rebuilds this visibility at quiescent startup.
 	for _, r := range records {
 		r.JobCandidate.Published = true
-		if err := s.writeJobBodyRecordLocked(r); err == nil {
+		if err := s.writeRecordLocked(r); err == nil {
 			delete(s.publishedJobBodies, r.ArtifactID)
 		}
 	}
@@ -436,7 +399,7 @@ func (s *DiskStore) ReconcileJobBodyPublications(published func(string, string) 
 		}
 		if published(r.ProducerJobID, r.ArtifactID) {
 			r.JobCandidate.Published = true
-			if err := s.writeJobBodyRecordLocked(r); err != nil {
+			if err := s.writeRecordLocked(r); err != nil {
 				return fmt.Errorf("recover Job body publication: %w", err)
 			}
 		}
@@ -456,7 +419,7 @@ func (s *DiskStore) FinalizeJobBodyPublications(jobID string) error {
 			continue
 		}
 		r.JobCandidate.Published = true
-		if err := s.writeJobBodyRecordLocked(r); err != nil {
+		if err := s.writeRecordLocked(r); err != nil {
 			return err
 		}
 		delete(s.publishedJobBodies, id)

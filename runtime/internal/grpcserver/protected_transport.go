@@ -243,7 +243,6 @@ func newProtectedDesktopRPCServer(
 	aiService runtimev1.RuntimeAiServiceServer,
 	agentService runtimev1.RuntimeAgentServiceServer,
 	connectorService runtimev1.RuntimeConnectorServiceServer,
-	externalAgentService runtimev1.RuntimeExternalAgentServiceServer,
 	appService runtimev1.RuntimeAppServiceServer,
 	developmentService runtimev1.RuntimeDevelopmentServiceServer,
 	artifactService runtimev1.RuntimeArtifactServiceServer,
@@ -284,7 +283,6 @@ func newProtectedDesktopRPCServer(
 	}
 	runtimev1.RegisterRuntimeAgentServiceServer(server, agentService)
 	runtimev1.RegisterRuntimeConnectorServiceServer(server, connectorService)
-	runtimev1.RegisterRuntimeExternalAgentServiceServer(server, externalAgentService)
 	runtimev1.RegisterRuntimeAppServiceServer(server, appService)
 	runtimev1.RegisterRuntimeDevelopmentServiceServer(server, developmentService)
 	runtimev1.RegisterRuntimeArtifactServiceServer(server, artifactService)
@@ -940,29 +938,11 @@ func protectedDesktopSessionAuthorizationError(err error) error {
 		)
 	}
 	retryable := failure.Retryable()
-	return grpcerr.WrapWithReasonCode(protectedDesktopSessionAuthorizationCode(failure.Reason()), runtimev1.ReasonCode(reasonValue), err, grpcerr.ReasonOptions{
+	return grpcerr.WrapWithReasonCode(grpcerr.DesktopAuthorizationCode(runtimev1.ReasonCode(reasonValue)), runtimev1.ReasonCode(reasonValue), err, grpcerr.ReasonOptions{
 		ActionHint: failure.ActionHint(),
 		Retryable:  &retryable,
 		Message:    "protected desktop session authorization failed",
 	})
-}
-
-func protectedDesktopSessionAuthorizationCode(reason protectedlocal.Reason) codes.Code {
-	switch reason {
-	case protectedlocal.ReasonDesktopControlTransportRequired,
-		protectedlocal.ReasonDesktopExecutableTrustFailed,
-		protectedlocal.ReasonProtectedOriginRoleMismatch,
-		protectedlocal.ReasonProtectedLocalRuntimePrincipalRequired:
-		return codes.PermissionDenied
-	case protectedlocal.ReasonDesktopProcessVerificationUnavailable:
-		return codes.Unauthenticated
-	case protectedlocal.ReasonProtectedLocalBootEpochMismatch:
-		return codes.FailedPrecondition
-	case protectedlocal.ReasonProtectedLocalLedgerRollbackDetected:
-		return codes.DataLoss
-	default:
-		return codes.Unavailable
-	}
 }
 
 func protectedDesktopConnectionFromPeer(ctx context.Context) (*protectedlocal.Connection, error) {

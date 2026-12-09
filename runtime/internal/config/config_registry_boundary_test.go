@@ -19,7 +19,7 @@ func TestLoadRejectsNestedRuntimeObjectAtExplicitPortablePath(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		t.Fatalf("mkdir portable config dir: %v", err)
 	}
-	body := `{"schemaVersion":1,"runtime":{"grpcAddr":"127.0.0.1:59001"}}`
+	body := `{"schemaVersion":1,"runtime":{"logLevel":"debug"}}`
 	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
 		t.Fatalf("write nested runtime config: %v", err)
 	}
@@ -151,7 +151,6 @@ func TestLoadEnvOverridesNewFields(t *testing.T) {
 	t.Setenv("NIMI_RUNTIME_IDEMPOTENCY_CAPACITY", "5000")
 	t.Setenv("NIMI_RUNTIME_MAX_DELEGATION_DEPTH", "5")
 	t.Setenv("NIMI_RUNTIME_AUDIT_RING_BUFFER_SIZE", "10000")
-	t.Setenv("NIMI_RUNTIME_USAGE_STATS_BUFFER_SIZE", "25000")
 	t.Setenv("NIMI_RUNTIME_LOCAL_AUDIT_CAPACITY", "2000")
 	t.Setenv("NIMI_RUNTIME_AI_HTTP_TIMEOUT_SECONDS", "60")
 
@@ -173,9 +172,6 @@ func TestLoadEnvOverridesNewFields(t *testing.T) {
 	}
 	if cfg.AuditRingBufferSize != 10000 {
 		t.Fatalf("auditRingBufferSize got=%d want=10000", cfg.AuditRingBufferSize)
-	}
-	if cfg.UsageStatsBufferSize != 25000 {
-		t.Fatalf("usageStatsBufferSize got=%d want=25000", cfg.UsageStatsBufferSize)
 	}
 	if cfg.LocalAuditCapacity != 2000 {
 		t.Fatalf("localAuditCapacity got=%d want=2000", cfg.LocalAuditCapacity)
@@ -284,8 +280,6 @@ func TestLoadFlatFileConfig(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "runtime-config.json")
 	configBody := `{
   "schemaVersion": 1,
-  "grpcAddr": "127.0.0.1:50001",
-  "httpAddr": "127.0.0.1:50002",
   "shutdownTimeoutSeconds": 15,
   "localStatePath": "~/custom/state.json"
 }`
@@ -301,12 +295,6 @@ func TestLoadFlatFileConfig(t *testing.T) {
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load returned error: %v", err)
-	}
-	if cfg.GRPCAddr != "127.0.0.1:50001" {
-		t.Fatalf("grpc mismatch: %q", cfg.GRPCAddr)
-	}
-	if cfg.HTTPAddr != "127.0.0.1:50002" {
-		t.Fatalf("http mismatch: %q", cfg.HTTPAddr)
 	}
 	if cfg.ShutdownTimeout != 15*time.Second {
 		t.Fatalf("shutdown timeout mismatch: %s", cfg.ShutdownTimeout)
@@ -345,8 +333,6 @@ func TestLoadRejectsOutOfRangeNumericConfig(t *testing.T) {
 func clearRuntimeConfigEnv(t *testing.T) {
 	t.Helper()
 	keys := []string{
-		"NIMI_RUNTIME_GRPC_ADDR",
-		"NIMI_RUNTIME_HTTP_ADDR",
 		"NIMI_RUNTIME_SHUTDOWN_TIMEOUT",
 		"NIMI_RUNTIME_LOCAL_STATE_PATH",
 		"NIMI_RUNTIME_LOCAL_MODELS_PATH",
@@ -378,7 +364,6 @@ func clearRuntimeConfigEnv(t *testing.T) {
 		"NIMI_RUNTIME_IDEMPOTENCY_CAPACITY",
 		"NIMI_RUNTIME_MAX_DELEGATION_DEPTH",
 		"NIMI_RUNTIME_AUDIT_RING_BUFFER_SIZE",
-		"NIMI_RUNTIME_USAGE_STATS_BUFFER_SIZE",
 		"NIMI_RUNTIME_LOCAL_AUDIT_CAPACITY",
 		"NIMI_RUNTIME_ENGINE_MEDIA_ENABLED",
 		"NIMI_RUNTIME_ENGINE_MEDIA_VERSION",
@@ -400,7 +385,6 @@ func clearRuntimeConfigEnv(t *testing.T) {
 func TestLoadFileConfigRejectsMissingSchemaVersion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	raw := `{
-  "grpcAddr": "127.0.0.1:47001",
   "providers": {
     "gemini": {
       "apiKeyEnv": "NIMI_RUNTIME_CLOUD_GEMINI_API_KEY"
@@ -437,14 +421,11 @@ func TestConfigDefaultsMatchSpec(t *testing.T) {
 	}
 
 	table := []specEntry{
-		{"grpcAddr", cfg.GRPCAddr, "127.0.0.1:46371"},
-		{"httpAddr", cfg.HTTPAddr, "127.0.0.1:46372"},
 		{"globalConcurrencyLimit", cfg.GlobalConcurrencyLimit, 8},
 		{"perAppConcurrencyLimit", cfg.PerAppConcurrencyLimit, 2},
 		{"idempotencyCapacity", cfg.IdempotencyCapacity, 10000},
 		{"maxDelegationDepth", cfg.MaxDelegationDepth, 3},
 		{"auditRingBufferSize", cfg.AuditRingBufferSize, 20000},
-		{"usageStatsBufferSize", cfg.UsageStatsBufferSize, 50000},
 		{"localAuditCapacity", cfg.LocalAuditCapacity, 5000},
 		{"sessionTtlMinSeconds", cfg.SessionTTLMinSeconds, 60},
 		{"sessionTtlMaxSeconds", cfg.SessionTTLMaxSeconds, 86400},

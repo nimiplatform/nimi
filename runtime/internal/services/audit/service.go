@@ -128,13 +128,6 @@ func (s *Service) ExportAuditEvents(req *runtimev1.ExportAuditEventsRequest, str
 	return nil
 }
 
-func (s *Service) ListUsageStats(_ context.Context, req *runtimev1.ListUsageStatsRequest) (*runtimev1.ListUsageStatsResponse, error) {
-	if s.store == nil {
-		return &runtimev1.ListUsageStatsResponse{}, nil
-	}
-	return s.store.ListUsage(req)
-}
-
 func (s *Service) GetRuntimeHealth(context.Context, *runtimev1.GetRuntimeHealthRequest) (*runtimev1.GetRuntimeHealthResponse, error) {
 	snapshot := s.state.Snapshot()
 	return &runtimev1.GetRuntimeHealthResponse{

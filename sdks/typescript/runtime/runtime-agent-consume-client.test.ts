@@ -3,14 +3,7 @@ import test from 'node:test';
 
 import {
   ConversationAnchorStatus,
-  DelegatedApprovalDecision,
-  DelegatedProviderKind,
-  DelegatedProviderState,
-  DelegatedProviderTrustTier,
-  DelegatedTransportKind,
-  EffectClass,
   NIMI_RUNTIME_AGENT_RESOLVED_MESSAGE_ACTION_SCHEMA_ID,
-  SensitivityClass,
   asyncEvents,
   buildNimiRuntimeAgentConsumeContext,
   buildNimiRuntimeAgentResolvedOutputText,

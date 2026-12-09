@@ -700,50 +700,6 @@ export type {
 };
 
 import type {
-  DelegatedApprovalRequest,
-  DelegatedControlSurfaceSnapshot,
-  DelegatedDiagnostic,
-  DelegatedProviderProfile,
-  DelegatedReplayTrace,
-  DelegatedReplayTraceStage,
-  DelegatedToolAllowlistEntry,
-  GetDelegatedControlSurfaceSnapshotRequest,
-  GetDelegatedControlSurfaceSnapshotResponse,
-  GetDelegatedReplayTraceRequest,
-  GetDelegatedReplayTraceResponse,
-  ListDelegatedApprovalRequestsRequest,
-  ListDelegatedApprovalRequestsResponse,
-  ListDelegatedDiagnosticsRequest,
-  ListDelegatedDiagnosticsResponse,
-  ListDelegatedProviderProfilesRequest,
-  ListDelegatedProviderProfilesResponse,
-  SubmitDelegatedApprovalDecisionRequest,
-  SubmitDelegatedApprovalDecisionResponse,
-} from "../../core-generated/runtime-protobuf/runtime/v1/delegated_control";
-
-export type {
-  DelegatedApprovalRequest,
-  DelegatedControlSurfaceSnapshot,
-  DelegatedDiagnostic,
-  DelegatedProviderProfile,
-  DelegatedReplayTrace,
-  DelegatedReplayTraceStage,
-  DelegatedToolAllowlistEntry,
-  GetDelegatedControlSurfaceSnapshotRequest,
-  GetDelegatedControlSurfaceSnapshotResponse,
-  GetDelegatedReplayTraceRequest,
-  GetDelegatedReplayTraceResponse,
-  ListDelegatedApprovalRequestsRequest,
-  ListDelegatedApprovalRequestsResponse,
-  ListDelegatedDiagnosticsRequest,
-  ListDelegatedDiagnosticsResponse,
-  ListDelegatedProviderProfilesRequest,
-  ListDelegatedProviderProfilesResponse,
-  SubmitDelegatedApprovalDecisionRequest,
-  SubmitDelegatedApprovalDecisionResponse,
-};
-
-import type {
   ConnectLocalDevelopmentWebPeerRequest,
   ConnectLocalDevelopmentWebPeerResponse,
   DisconnectLocalDevelopmentWebPeersRequest,

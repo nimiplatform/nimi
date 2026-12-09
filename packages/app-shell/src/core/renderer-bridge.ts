@@ -1,6 +1,6 @@
+import { localAppShellCommands as commands } from './shell-commands.generated.js';
 import {
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
-  projectPlainCloudModelTarget,
   validateAIConfigSlotId,
   validateAppAIConfigSelection,
   validateRoutePolicyConstraint,
@@ -118,12 +118,12 @@ export interface StandardShellErrorEnvelope {
   readonly code: string;
   readonly reasonCode: string;
   readonly actionHint: string;
-  readonly source: 'renderer' | 'tauri' | 'electron' | 'runtime' | 'host';
+  readonly source: 'renderer' | 'electron' | 'runtime' | 'host';
   readonly details?: Record<string, unknown>;
   readonly diagnostic?: Record<string, unknown>;
 }
 
-const VALID_ERROR_SOURCES = new Set(['renderer', 'tauri', 'electron', 'runtime', 'host']);
+const VALID_ERROR_SOURCES = new Set(['renderer', 'electron', 'runtime', 'host']);
 
 export class RendererBridgeError extends Error {
   readonly code?: string;
@@ -170,151 +170,6 @@ const FORBIDDEN_AI_CONFIG_INPUT_KEYS = new Set([
   ...FORBIDDEN_PROJECTION_KEYS,
   'owner', 'appid',
 ]);
-
-const CMD = {
-  desktopOpenIntent: 'nimi.shell.desktopOpen.openIntent',
-  hostLocaleGet: 'nimi.shell.ui.hostLocaleGet',
-  sessionStatus: 'nimi.shell.localApp.sessionStatus',
-  aiConfigGet: 'nimi.shell.localApp.aiConfigGet',
-  aiConfigOverwrite: 'nimi.shell.localApp.aiConfigOverwrite',
-  aiConfigLocalOptions: 'nimi.shell.localApp.aiConfigLocalOptions',
-  aiConfigSeedFromAccountDefault: 'nimi.shell.localApp.aiConfigSeedFromAccountDefault',
-  aiConfigDeleteSlot: 'nimi.shell.localApp.aiConfigDeleteSlot',
-  sharedAgentAIConfigGet: 'nimi.shell.localApp.sharedAgentAIConfigGet',
-  sharedAgentAIConfigOverwrite: 'nimi.shell.localApp.sharedAgentAIConfigOverwrite',
-  sharedAgentAIConfigLocalOptions: 'nimi.shell.localApp.sharedAgentAIConfigLocalOptions',
-  textTurnStream: 'nimi.shell.localApp.textTurnStream',
-  scenarioExecute: 'nimi.shell.localApp.scenarioExecute',
-  scenarioJobSubmit: 'nimi.shell.localApp.scenarioJobSubmit',
-  scenarioJobGet: 'nimi.shell.localApp.scenarioJobGet',
-  scenarioJobSubscribe: 'nimi.shell.localApp.scenarioJobSubscribe',
-  scenarioJobCancel: 'nimi.shell.localApp.scenarioJobCancel',
-  artifactRead: 'nimi.shell.localApp.artifactRead',
-  artifactUpload: 'nimi.shell.localApp.artifactUpload',
-  voiceAssetsList: 'nimi.shell.localApp.voiceAssetsList',
-  voiceAssetsDelete: 'nimi.shell.localApp.voiceAssetsDelete',
-  videoSessionOpen: 'nimi.shell.localApp.videoSessionOpen',
-  videoSessionSubmit: 'nimi.shell.localApp.videoSessionSubmit',
-  videoSessionRead: 'nimi.shell.localApp.videoSessionRead',
-  videoSessionClose: 'nimi.shell.localApp.videoSessionClose',
-  aiRealtimeOpen: 'nimi.shell.localApp.aiRealtimeOpen',
-  aiRealtimeAppendInput: 'nimi.shell.localApp.aiRealtimeAppendInput',
-  aiRealtimeSubmitOwnerControl: 'nimi.shell.localApp.aiRealtimeSubmitOwnerControl',
-  aiRealtimeSubscribe: 'nimi.shell.localApp.aiRealtimeSubscribe',
-  aiRealtimeInterruptOutput: 'nimi.shell.localApp.aiRealtimeInterruptOutput',
-  aiRealtimeClose: 'nimi.shell.localApp.aiRealtimeClose',
-  agentRealtimeOpen: 'nimi.shell.localApp.agentRealtimeOpen',
-  agentRealtimeAppendInput: 'nimi.shell.localApp.agentRealtimeAppendInput',
-  agentRealtimeSubscribe: 'nimi.shell.localApp.agentRealtimeSubscribe',
-  agentRealtimeStatus: 'nimi.shell.localApp.agentRealtimeStatus',
-  agentRealtimeInterruptOutput: 'nimi.shell.localApp.agentRealtimeInterruptOutput',
-  agentRealtimeClose: 'nimi.shell.localApp.agentRealtimeClose',
-  realmRealtimeOpen: 'nimi.shell.localApp.realmRealtimeOpen',
-  realmRealtimeSubscribe: 'nimi.shell.localApp.realmRealtimeSubscribe',
-  realmRealtimeAck: 'nimi.shell.localApp.realmRealtimeAck',
-  realmRealtimeSubscriptionClose: 'nimi.shell.localApp.realmRealtimeSubscriptionClose',
-  realmRealtimeChannelClose: 'nimi.shell.localApp.realmRealtimeChannelClose',
-  realmChatList: 'nimi.shell.localApp.realmChatList',
-  realmWorldCreationEligibilityGet: 'nimi.shell.localApp.realmWorldCreationEligibilityGet',
-  realmWorldCoreList: 'nimi.shell.localApp.realmWorldCoreList',
-  realmWorldCoreCreate: 'nimi.shell.localApp.realmWorldCoreCreate',
-  realmWorldCoreGet: 'nimi.shell.localApp.realmWorldCoreGet',
-  realmWorldCoreReplace: 'nimi.shell.localApp.realmWorldCoreReplace',
-  realmWorldCharacterList: 'nimi.shell.localApp.realmWorldCharacterList',
-  realmWorldCharacterGet: 'nimi.shell.localApp.realmWorldCharacterGet',
-  realmWorldCharacterCreate: 'nimi.shell.localApp.realmWorldCharacterCreate',
-  realmWorldCharacterReplace: 'nimi.shell.localApp.realmWorldCharacterReplace',
-  realmWorldEntityList: 'nimi.shell.localApp.realmWorldEntityList',
-  realmWorldEntityGet: 'nimi.shell.localApp.realmWorldEntityGet',
-  realmWorldEntityCreate: 'nimi.shell.localApp.realmWorldEntityCreate',
-  realmWorldRelationshipList: 'nimi.shell.localApp.realmWorldRelationshipList',
-  realmWorldRelationshipGet: 'nimi.shell.localApp.realmWorldRelationshipGet',
-  realmPersonaCharacterListOwned: 'nimi.shell.localApp.realmPersonaCharacterListOwned',
-  realmPersonaCharacterGetOwned: 'nimi.shell.localApp.realmPersonaCharacterGetOwned',
-  realmPersonaCharacterCreate: 'nimi.shell.localApp.realmPersonaCharacterCreate',
-  realmPersonaCharacterReplace: 'nimi.shell.localApp.realmPersonaCharacterReplace',
-  realmPersonaCharacterDelete: 'nimi.shell.localApp.realmPersonaCharacterDelete',
-  storageReadJson: 'nimi.shell.storage.readJson',
-  storageWriteJson: 'nimi.shell.storage.writeJson',
-  storageRemoveJson: 'nimi.shell.storage.removeJson',
-  storageAssetStat: 'nimi.shell.storage.assetStat',
-  storageAssetList: 'nimi.shell.storage.assetList',
-  storageAssetWriteOpen: 'nimi.shell.storage.assetWriteOpen',
-  storageAssetWriteChunk: 'nimi.shell.storage.assetWriteChunk',
-  storageAssetWriteCommit: 'nimi.shell.storage.assetWriteCommit',
-  storageAssetWriteAbort: 'nimi.shell.storage.assetWriteAbort',
-  storageAssetReadOpen: 'nimi.shell.storage.assetReadOpen',
-  storageAssetReadNext: 'nimi.shell.storage.assetReadNext',
-  storageAssetReadClose: 'nimi.shell.storage.assetReadClose',
-  storageAssetRemove: 'nimi.shell.storage.assetRemove',
-  storageAssetMove: 'nimi.shell.storage.assetMove',
-  storageAssetReveal: 'nimi.shell.storage.assetReveal',
-  storageAssetAdopt: 'nimi.shell.storage.assetAdopt',
-  characterSourceList: 'nimi.shell.localApp.characterSourceList',
-  characterSourceConnect: 'nimi.shell.localApp.characterSourceConnect',
-  agentIntroductionGet: 'nimi.shell.localApp.agentIntroductionGet',
-  agentReferenceList: 'nimi.shell.localApp.agentReferenceList',
-  agentManagerSnapshot: 'nimi.shell.localApp.agentManagerSnapshot',
-  agentUpdateConversationContext: 'nimi.shell.localApp.agentUpdateConversationContext',
-  agentAutonomySnapshot: 'nimi.shell.localApp.agentAutonomySnapshot',
-  agentUpdateAutonomy: 'nimi.shell.localApp.agentUpdateAutonomy',
-  agentPresentationSnapshot: 'nimi.shell.localApp.agentPresentationSnapshot',
-  agentPresentationReadAsset: 'nimi.shell.localApp.agentPresentationReadAsset',
-  agentCommitPresentation: 'nimi.shell.localApp.agentCommitPresentation',
-  agentMemoryInspect: 'nimi.shell.localApp.agentMemoryInspect',
-  agentMemoryCorrect: 'nimi.shell.localApp.agentMemoryCorrect',
-  agentMemoryForget: 'nimi.shell.localApp.agentMemoryForget',
-  agentMemorySwitch: 'nimi.shell.localApp.agentMemorySwitch',
-  agentMemoryDelete: 'nimi.shell.localApp.agentMemoryDelete',
-  agentUtopiaSnapshot: 'nimi.shell.localApp.agentUtopiaSnapshot',
-  agentUtopiaUpdate: 'nimi.shell.localApp.agentUtopiaUpdate',
-  agentWorkReferenceList: 'nimi.shell.localApp.agentWorkReferenceList',
-  agentWorkStart: 'nimi.shell.localApp.agentWorkStart',
-  agentWorkGet: 'nimi.shell.localApp.agentWorkGet',
-  agentWorkStatus: 'nimi.shell.localApp.agentWorkStatus',
-  agentWorkToolCallsList: 'nimi.shell.localApp.agentWorkToolCallsList',
-  agentWorkToolResultSubmit: 'nimi.shell.localApp.agentWorkToolResultSubmit',
-  agentWorkCancel: 'nimi.shell.localApp.agentWorkCancel',
-  agentWorkSubscribe: 'nimi.shell.localApp.agentWorkSubscribe',
-  integrationListCatalog: 'nimi.shell.localApp.integrationListCatalog',
-  integrationListConnections: 'nimi.shell.localApp.integrationListConnections',
-  integrationInvoke: 'nimi.shell.localApp.integrationInvoke',
-  integrationGetCall: 'nimi.shell.localApp.integrationGetCall',
-  integrationListCalls: 'nimi.shell.localApp.integrationListCalls',
-  integrationCancelCall: 'nimi.shell.localApp.integrationCancelCall',
-  integrationRegisterProvider: 'nimi.shell.localApp.integrationRegisterProvider',
-  integrationUnregisterProvider: 'nimi.shell.localApp.integrationUnregisterProvider',
-  integrationPollProvider: 'nimi.shell.localApp.integrationPollProvider',
-  integrationCompleteProvider: 'nimi.shell.localApp.integrationCompleteProvider',
-  integrationGetManagement: 'nimi.shell.localApp.integrationGetManagement',
-  integrationPutConnection: 'nimi.shell.localApp.integrationPutConnection',
-  integrationRemoveConnection: 'nimi.shell.localApp.integrationRemoveConnection',
-  integrationSetPermission: 'nimi.shell.localApp.integrationSetPermission',
-  integrationStartConnectionSetup: 'nimi.shell.localApp.integrationStartConnectionSetup',
-  integrationGetConnectionSetup: 'nimi.shell.localApp.integrationGetConnectionSetup',
-  integrationSubmitConnectionSetup: 'nimi.shell.localApp.integrationSubmitConnectionSetup',
-  integrationCancelConnectionSetup: 'nimi.shell.localApp.integrationCancelConnectionSetup',
-  conversationOpen: 'nimi.shell.localApp.conversationOpen',
-  conversationSendTurn: 'nimi.shell.localApp.conversationSendTurn',
-  conversationFollowUpCancel: 'nimi.shell.localApp.conversationFollowUpCancel',
-  conversationMessageRead: 'nimi.shell.localApp.conversationMessageRead',
-  conversationAttachmentUpload: 'nimi.shell.localApp.conversationAttachmentUpload',
-  conversationArtifactRead: 'nimi.shell.localApp.conversationArtifactRead',
-  conversationVoiceTranscribe: 'nimi.shell.localApp.conversationVoiceTranscribe',
-  conversationVoiceRender: 'nimi.shell.localApp.conversationVoiceRender',
-  conversationInterruptTurn: 'nimi.shell.localApp.conversationInterruptTurn',
-  conversationSubscribe: 'nimi.shell.localApp.conversationSubscribe',
-  conversationSnapshot: 'nimi.shell.localApp.conversationSnapshot',
-  embodimentSnapshot: 'nimi.shell.localApp.embodimentSnapshot',
-  embodimentSubscribe: 'nimi.shell.localApp.embodimentSubscribe',
-  activityPut: 'nimi.shell.localApp.activityPut',
-  activityList: 'nimi.shell.localApp.activityList',
-  activitySubscribe: 'nimi.shell.localApp.activitySubscribe',
-  activityMarkRead: 'nimi.shell.localApp.activityMarkRead',
-  activityOpen: 'nimi.shell.localApp.activityOpen',
-  activityOpenRequestsSubscribe: 'nimi.shell.localApp.activityOpenRequestsSubscribe',
-  activityOpenRequestComplete: 'nimi.shell.localApp.activityOpenRequestComplete',
-} as const;
 
 function electronHook(): NimiElectronRuntimeHook | undefined {
   const g = globalThis as ShellRuntimeGlobal;
@@ -572,38 +427,9 @@ function rejectPortableAppAIConfigFields(value: unknown, command: string): void 
 function canonicalAIConfigCapabilities(
   capabilities: readonly NimiLocalAppAIConfigIntentInput[],
   command: string,
-): JsonObject[] {
-  if (!Array.isArray(capabilities)) throw invalidInput(command, 'capabilities must be an array');
-  const cloned = capabilities.map((intent, index) => {
-    rejectAIConfigAuthorityFields(intent, command);
-    const record = assertRecord(intent, `${command}: capabilities[${index}] is invalid`);
-    const route = assertRecord(record.route, `${command}: capabilities[${index}].route is invalid`);
-    const clonedRoute: JsonObject =
-      route.oneofKind === 'cloud'
-        ? (() => {
-            const cloud = assertRecord(route.cloud, `${command}: capabilities[${index}].route.cloud is invalid`);
-            const nextCloud: JsonObject = { ...cloud };
-            if (cloud.target !== undefined) {
-              nextCloud.target = {
-                ...projectPlainCloudModelTarget(cloud.target, (detail) => {
-                  throw invalidInput(command, detail);
-                }),
-              };
-            }
-            return { ...route, cloud: nextCloud };
-          })()
-        : { ...route };
-    return {
-      ...record,
-      ...(Array.isArray(record.requiredFeatures) ? { requiredFeatures: [...record.requiredFeatures] } : {}),
-      route: clonedRoute,
-    };
-  });
-  validateNimiLocalAppAIConfigCapabilities(
-    cloned as unknown as readonly NimiLocalAppAIConfigIntentInput[],
-    { requireRuntimeStruct: false },
-  );
-  return cloned;
+): readonly NimiLocalAppAIConfigIntentInput[] {
+  rejectAIConfigAuthorityFields(capabilities, command);
+  return validateNimiLocalAppAIConfigCapabilities(capabilities, { requireRuntimeStruct: false });
 }
 
 class LocalAppEventStream<T> {
@@ -839,7 +665,7 @@ async function* assetBodyChunks(body: NimiLocalAppAssetBody, command: string): A
 export async function openDesktopIntent(request: unknown): Promise<NimiDesktopOpenResult> {
   const payload = parseNimiDesktopOpenRendererRequest(request);
   return invokeChecked(
-    CMD.desktopOpenIntent,
+    commands['desktop-open.openIntent'],
     { payload: payload as unknown as JsonObject },
     parseNimiDesktopOpenResult,
   );
@@ -847,7 +673,7 @@ export async function openDesktopIntent(request: unknown): Promise<NimiDesktopOp
 
 export async function getShellHostLocale(): Promise<NimiHostLocale | null> {
   if (!hasElectronInvoke()) return null;
-  const result = await invokeChecked(CMD.hostLocaleGet, {}, parseNimiHostLocaleResult);
+  const result = await invokeChecked(commands['shell-ui.hostLocaleGet'], {}, parseNimiHostLocaleResult);
   return result.locale;
 }
 
@@ -860,27 +686,27 @@ let scenarioExecuteSequence = 0;
 export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardShell {
   return {
     session: {
-      status: () => invokeChecked(CMD.sessionStatus, {}, (value) => parseSafeProjection(value, CMD.sessionStatus)),
+      status: () => invokeChecked(commands['local-app.sessionStatus'], {}, (value) => parseSafeProjection(value, commands['local-app.sessionStatus'])),
     },
     host: {
       getLocale: getShellHostLocale,
     },
     utopia: {
-      snapshot: () => invokeLocalAppRecord(CMD.agentUtopiaSnapshot, {}),
-      update: (input) => invokeLocalAppRecord(CMD.agentUtopiaUpdate, input as unknown as JsonObject),
+      snapshot: () => invokeLocalAppRecord(commands['local-app.agentUtopiaSnapshot'], {}),
+      update: (input) => invokeLocalAppRecord(commands['local-app.agentUtopiaUpdate'], input as unknown as JsonObject),
     },
     ai: {
       text: {
         streamTurn: async (input: NimiLocalAppTextTurnInput) => {
           const payload = validateNimiLocalAppTextInput(input) as unknown as JsonObject;
           let deltaBytes = 0;
-          return openEventStream<NimiLocalAppTextTurnEvent>(CMD.textTurnStream, payload, (value) => {
+          return openEventStream<NimiLocalAppTextTurnEvent>(commands['local-app.textTurnStream'], payload, (value) => {
             const event = projectNimiLocalAppTextTurnEvent(value);
             if ((event.type === 'delta' || event.type === 'reasoning-summary') && typeof event.text === 'string') {
               deltaBytes += new TextEncoder().encode(event.text).byteLength;
             }
             if (deltaBytes > MAX_TEXT_CANDIDATE_RESULT_BYTES) {
-              throw new Error(`${CMD.textTurnStream}: text-turn output is too large`);
+              throw new Error(`${commands['local-app.textTurnStream']}: text-turn output is too large`);
             }
             return event;
           });
@@ -891,7 +717,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
           spec: NimiLocalAppScenarioExecuteShellSpec,
           options?: NimiLocalAppScenarioExecuteOptions,
         ): Promise<NimiLocalAppScenarioExecuteResult> => {
-          const record = assertRecord(spec, `${CMD.scenarioExecute}: scenario spec must be an object`);
+          const record = assertRecord(spec, `${commands['local-app.scenarioExecute']}: scenario spec must be an object`);
           let canonical: JsonObject;
           if (record.type === 'text-decide') {
             canonical = validateNimiLocalAppTextDecideShellSpec(record) as unknown as JsonObject;
@@ -917,7 +743,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
             options?.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
           const callId = signal ? `scenario-execute-${Date.now().toString(36)}-${++scenarioExecuteSequence}` : undefined;
           const operation = invokeChecked(
-            CMD.scenarioExecute,
+            commands['local-app.scenarioExecute'],
             {
               payload: {
                 spec: canonical,
@@ -928,9 +754,9 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               },
             },
             (value) => {
-              const res = assertRecord(value, `${CMD.scenarioExecute}: execute result is invalid`);
+              const res = assertRecord(value, `${commands['local-app.scenarioExecute']}: execute result is invalid`);
               if (canonical.type !== 'text-decide' && canonical.type !== 'text-generate') {
-                validateProjectionValue(res, CMD.scenarioExecute);
+                validateProjectionValue(res, commands['local-app.scenarioExecute']);
               }
               return projectNimiLocalAppScenarioExecuteResult(res, {
                 ...(canonical.type === 'text-decide' ? { decide: canonical as unknown as NimiLocalAppTextDecideShellSpec } : {}),
@@ -947,7 +773,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               cb();
             };
             const onAbort = () => {
-              void invokeBridge(CMD.scenarioExecute, { payload: { action: 'cancel', callId } }).catch(() => undefined);
+              void invokeBridge(commands['local-app.scenarioExecute'], { payload: { action: 'cancel', callId } }).catch(() => undefined);
               const error = new Error('Local-app scenario execution was canceled.');
               error.name = 'AbortError';
               finish(() => reject(error));
@@ -971,7 +797,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
           const routePolicy =
             options.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
           return invokeChecked(
-            CMD.scenarioJobSubmit,
+            commands['local-app.scenarioJobSubmit'],
             {
               payload: {
                 spec: validated,
@@ -980,58 +806,46 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
                 ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
               },
             },
-            (value) => {
-              parseSafeProjection(value, CMD.scenarioJobSubmit);
-              return projectNimiLocalAppScenarioJobSubmitResult(value);
-            },
+            projectNimiLocalAppScenarioJobSubmitResult,
           );
         },
         get: (jobId: string, clientSubmissionId?: string): Promise<NimiLocalAppScenarioJobGetResult> =>
           invokeChecked(
-            CMD.scenarioJobGet,
+            commands['local-app.scenarioJobGet'],
             {
               payload:
                 clientSubmissionId === undefined
-                  ? { jobId: requiredText(jobId, 'jobId', CMD.scenarioJobGet, 128) }
+                  ? { jobId: requiredText(jobId, 'jobId', commands['local-app.scenarioJobGet'], 128) }
                   : { clientSubmissionId },
             },
-            (value) => {
-              parseSafeProjection(value, CMD.scenarioJobGet);
-              return projectNimiLocalAppScenarioJobGetResult(value);
-            },
+            projectNimiLocalAppScenarioJobGetResult,
           ),
         subscribe: (jobId: string) =>
           openEventStream<NimiLocalAppScenarioJobEvent>(
-            CMD.scenarioJobSubscribe,
-            { jobId: requiredText(jobId, 'jobId', CMD.scenarioJobSubscribe, 128) },
-            (value) => {
-              parseSafeProjection(value, CMD.scenarioJobSubscribe);
-              return projectNimiLocalAppScenarioJobEvent(value);
-            },
+            commands['local-app.scenarioJobSubscribe'],
+            { jobId: requiredText(jobId, 'jobId', commands['local-app.scenarioJobSubscribe'], 128) },
+            projectNimiLocalAppScenarioJobEvent,
           ),
         cancel: (jobId: string, reason = ''): Promise<{ readonly job: NimiLocalAppScenarioJob }> =>
           invokeChecked(
-            CMD.scenarioJobCancel,
-            { payload: { jobId: requiredText(jobId, 'jobId', CMD.scenarioJobCancel, 128), reason } },
-            (value) => {
-              parseSafeProjection(value, CMD.scenarioJobCancel);
-              return projectNimiLocalAppScenarioJobEnvelope(value);
-            },
+            commands['local-app.scenarioJobCancel'],
+            { payload: { jobId: requiredText(jobId, 'jobId', commands['local-app.scenarioJobCancel'], 128), reason } },
+            projectNimiLocalAppScenarioJobEnvelope,
           ),
       },
       artifacts: {
         read: (artifactId: string) =>
           invokeChecked(
-            CMD.artifactRead,
-            { payload: { artifactId: requiredText(artifactId, 'artifactId', CMD.artifactRead, 128) } },
+            commands['local-app.artifactRead'],
+            { payload: { artifactId: requiredText(artifactId, 'artifactId', commands['local-app.artifactRead'], 128) } },
             (value) => {
-              parseSafeProjection(value, CMD.artifactRead);
+              parseSafeProjection(value, commands['local-app.artifactRead']);
               return projectNimiLocalAppArtifactReadResult(value);
             },
           ),
         upload: (input: NimiLocalAppArtifactUploadShellInput): Promise<NimiLocalAppArtifactUploadResult> => {
           const prepared = validateNimiLocalAppArtifactUploadShellInput(input);
-          return invokeChecked(CMD.artifactUpload, { payload: prepared }, (value) =>
+          return invokeChecked(commands['local-app.artifactUpload'], { payload: prepared }, (value) =>
             validateNimiLocalAppArtifactUploadResult(value, prepared),
           );
         },
@@ -1039,11 +853,11 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       voiceAssets: {
         delete: (voiceAssetId: string) =>
           invokeChecked(
-            CMD.voiceAssetsDelete,
-            { payload: { voiceAssetId: requiredText(voiceAssetId, 'voiceAssetId', CMD.voiceAssetsDelete, 128) } },
+            commands['local-app.voiceAssetsDelete'],
+            { payload: { voiceAssetId: requiredText(voiceAssetId, 'voiceAssetId', commands['local-app.voiceAssetsDelete'], 128) } },
             (value) => {
-              const record = assertRecord(value, CMD.voiceAssetsDelete);
-              if (record.deleted !== true) throw new Error(`${CMD.voiceAssetsDelete}: deletion not confirmed`);
+              const record = assertRecord(value, commands['local-app.voiceAssetsDelete']);
+              if (record.deleted !== true) throw new Error(`${commands['local-app.voiceAssetsDelete']}: deletion not confirmed`);
               return { deleted: true as const };
             },
           ),
@@ -1052,46 +866,46 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
           readonly nextPageToken: string;
         }> =>
           invokeChecked(
-            CMD.voiceAssetsList,
+            commands['local-app.voiceAssetsList'],
             { payload: { pageSize: input.pageSize ?? 0, pageToken: input.pageToken ?? '' } },
             (value) => {
-              parseSafeProjection(value, CMD.voiceAssetsList);
+              parseSafeProjection(value, commands['local-app.voiceAssetsList']);
               return projectNimiLocalAppVoiceAssetsListResult(value);
             },
           ),
       },
       realtime: {
-        open: (input) => invokeLocalAppRecord(CMD.aiRealtimeOpen, input as JsonObject),
-        appendInput: (input) => invokeLocalAppRecord(CMD.aiRealtimeAppendInput, input as JsonObject),
-        submitOwnerControl: (input) => invokeLocalAppRecord(CMD.aiRealtimeSubmitOwnerControl, input as JsonObject),
-        subscribe: (input) => openEventStream(CMD.aiRealtimeSubscribe, input as JsonObject, (v) => parseSafeProjection(v, CMD.aiRealtimeSubscribe)),
-        interruptOutput: (input) => invokeLocalAppRecord(CMD.aiRealtimeInterruptOutput, input as JsonObject),
-        close: (input) => invokeLocalAppRecord(CMD.aiRealtimeClose, input as JsonObject),
+        open: (input) => invokeLocalAppRecord(commands['local-app.aiRealtimeOpen'], input as JsonObject),
+        appendInput: (input) => invokeLocalAppRecord(commands['local-app.aiRealtimeAppendInput'], input as JsonObject),
+        submitOwnerControl: (input) => invokeLocalAppRecord(commands['local-app.aiRealtimeSubmitOwnerControl'], input as JsonObject),
+        subscribe: (input) => openEventStream(commands['local-app.aiRealtimeSubscribe'], input as JsonObject, (v) => parseSafeProjection(v, commands['local-app.aiRealtimeSubscribe'])),
+        interruptOutput: (input) => invokeLocalAppRecord(commands['local-app.aiRealtimeInterruptOutput'], input as JsonObject),
+        close: (input) => invokeLocalAppRecord(commands['local-app.aiRealtimeClose'], input as JsonObject),
       },
       videoSessions: {
-        open: (input) => invokeLocalAppRecord(CMD.videoSessionOpen, input as JsonObject),
-        submitFrame: (input) => invokeLocalAppRecord(CMD.videoSessionSubmit, input as JsonObject),
-        read: (input) => invokeLocalAppRecord(CMD.videoSessionRead, input as JsonObject),
-        close: (input) => invokeLocalAppRecord(CMD.videoSessionClose, input as JsonObject),
+        open: (input) => invokeLocalAppRecord(commands['local-app.videoSessionOpen'], input as JsonObject),
+        submitFrame: (input) => invokeLocalAppRecord(commands['local-app.videoSessionSubmit'], input as JsonObject),
+        read: (input) => invokeLocalAppRecord(commands['local-app.videoSessionRead'], input as JsonObject),
+        close: (input) => invokeLocalAppRecord(commands['local-app.videoSessionClose'], input as JsonObject),
       },
     },
     aiConfig: {
       get: (query?: NimiAIConfigQuery): Promise<NimiAIConfigSnapshot> =>
-        invokeChecked(CMD.aiConfigGet, query ?? {}, (value) => {
-          const snapshot = parseSafeProjection(value, CMD.aiConfigGet);
-          rejectPortableAppAIConfigFields(snapshot, CMD.aiConfigGet);
+        invokeChecked(commands['local-app.aiConfigGet'], query ?? {}, (value) => {
+          const snapshot = parseSafeProjection(value, commands['local-app.aiConfigGet']);
+          rejectPortableAppAIConfigFields(snapshot, commands['local-app.aiConfigGet']);
           return projectNimiLocalAppAIConfigSnapshot(snapshot);
         }),
       overwrite: (input: NimiAIConfigOverwriteInput): Promise<NimiAIConfigOverwriteResult> => {
         const slotId = input.slotId !== undefined ? validateAIConfigSlotId(input.slotId) : undefined;
         const payload = {
           ...(slotId !== undefined ? { slotId } : {}),
-          expectedRevision: requiredText(input.expectedRevision, 'expectedRevision', CMD.aiConfigOverwrite),
-          capabilities: canonicalAIConfigCapabilities(input.capabilities, CMD.aiConfigOverwrite),
+          expectedRevision: requiredText(input.expectedRevision, 'expectedRevision', commands['local-app.aiConfigOverwrite']),
+          capabilities: canonicalAIConfigCapabilities(input.capabilities, commands['local-app.aiConfigOverwrite']),
         };
-        return invokeChecked(CMD.aiConfigOverwrite, payload, (value) => {
-          const result = parseSafeProjection(value, CMD.aiConfigOverwrite);
-          rejectPortableAppAIConfigFields(result, CMD.aiConfigOverwrite);
+        return invokeChecked(commands['local-app.aiConfigOverwrite'], payload, (value) => {
+          const result = parseSafeProjection(value, commands['local-app.aiConfigOverwrite']);
+          rejectPortableAppAIConfigFields(result, commands['local-app.aiConfigOverwrite']);
           return projectNimiLocalAppAIConfigOverwrite(result);
         });
       },
@@ -1110,120 +924,120 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               }
             : {
                 kind: query.kind,
-                capabilityContract: requiredText(query.capabilityContract, 'capabilityContract', CMD.aiConfigLocalOptions),
+                capabilityContract: requiredText(query.capabilityContract, 'capabilityContract', commands['local-app.aiConfigLocalOptions']),
                 ...(query.kind === 'cloud-targets'
-                  ? { connectorRef: requiredText(query.connectorRef, 'connectorRef', CMD.aiConfigLocalOptions) }
+                  ? { connectorRef: requiredText(query.connectorRef, 'connectorRef', commands['local-app.aiConfigLocalOptions']) }
                   : {}),
                 ...(query.kind === 'external-targets'
-                  ? { executorRef: requiredText(query.executorRef, 'executorRef', CMD.aiConfigLocalOptions) }
+                  ? { executorRef: requiredText(query.executorRef, 'executorRef', commands['local-app.aiConfigLocalOptions']) }
                   : {}),
                 search: query.search ?? '',
               };
-        return invokeChecked(CMD.aiConfigLocalOptions, payload, (value) => {
-          const result = parseSafeProjection(value, CMD.aiConfigLocalOptions);
-          rejectPortableAppAIConfigFields(result, CMD.aiConfigLocalOptions);
+        return invokeChecked(commands['local-app.aiConfigLocalOptions'], payload, (value) => {
+          const result = parseSafeProjection(value, commands['local-app.aiConfigLocalOptions']);
+          rejectPortableAppAIConfigFields(result, commands['local-app.aiConfigLocalOptions']);
           return projectNimiLocalAppAIConfigOptions(result);
         });
       },
       seedFromAccountDefault: (input: NimiAIConfigSeedInput): Promise<NimiAIConfigSeedResult> => {
         const payload = validateNimiLocalAppAIConfigSeedInput(input) as unknown as JsonObject;
-        return invokeChecked(CMD.aiConfigSeedFromAccountDefault, payload, (value) => {
-          const result = parseSafeProjection(value, CMD.aiConfigSeedFromAccountDefault);
+        return invokeChecked(commands['local-app.aiConfigSeedFromAccountDefault'], payload, (value) => {
+          const result = parseSafeProjection(value, commands['local-app.aiConfigSeedFromAccountDefault']);
           return projectNimiLocalAppAIConfigSeed(result);
         });
       },
       deleteSlot: (input: NimiAIConfigDeleteSlotInput): Promise<NimiAIConfigDeleteSlotResult> => {
         const payload = validateNimiLocalAppAIConfigDeleteSlotInput(input) as unknown as JsonObject;
-        return invokeChecked(CMD.aiConfigDeleteSlot, payload, (value) => {
-          const result = parseSafeProjection(value, CMD.aiConfigDeleteSlot);
+        return invokeChecked(commands['local-app.aiConfigDeleteSlot'], payload, (value) => {
+          const result = parseSafeProjection(value, commands['local-app.aiConfigDeleteSlot']);
           return projectNimiLocalAppAIConfigDeleteSlot(result);
         });
       },
     },
     storage: {
       ...createNimiAppRuntimeStorageClient({
-        readJson: (relativePath) => invokeBridge(CMD.storageReadJson, { payload: { relativePath } }),
-        writeJson: (relativePath, value) => invokeBridge(CMD.storageWriteJson, { payload: { relativePath, value } }),
-        removeJson: (relativePath) => invokeBridge(CMD.storageRemoveJson, { payload: { relativePath } }),
+        readJson: (relativePath) => invokeBridge(commands['storage.readJson'], { payload: { relativePath } }),
+        writeJson: (relativePath, value) => invokeBridge(commands['storage.writeJson'], { payload: { relativePath, value } }),
+        removeJson: (relativePath) => invokeBridge(commands['storage.removeJson'], { payload: { relativePath } }),
       }),
       assets: {
         stat: (relativePath: string) =>
           invokeChecked(
-            CMD.storageAssetStat,
-            { payload: { relativePath: canonicalAssetPath(relativePath, CMD.storageAssetStat) } },
-            (value) => parseSafeProjection(value, CMD.storageAssetStat) as unknown as NimiLocalAppAssetRecord,
+            commands['storage.assetStat'],
+            { payload: { relativePath: canonicalAssetPath(relativePath, commands['storage.assetStat']) } },
+            (value) => parseSafeProjection(value, commands['storage.assetStat']) as unknown as NimiLocalAppAssetRecord,
           ),
         list: (input) =>
           invokeChecked(
-            CMD.storageAssetList,
+            commands['storage.assetList'],
             { payload: { prefix: input.prefix, cursor: input.cursor ?? '', pageSize: input.pageSize ?? 0 } },
-            (value) => parseSafeProjection(value, CMD.storageAssetList) as unknown as {
+            (value) => parseSafeProjection(value, commands['storage.assetList']) as unknown as {
               readonly assets: readonly NimiLocalAppAssetRecord[];
               readonly nextCursor: string;
             },
           ),
         write: async (input) => {
           const opened = await invokeChecked(
-            CMD.storageAssetWriteOpen,
+            commands['storage.assetWriteOpen'],
             {
               payload: {
-                relativePath: canonicalAssetPath(input.relativePath, CMD.storageAssetWriteOpen),
+                relativePath: canonicalAssetPath(input.relativePath, commands['storage.assetWriteOpen']),
                 mediaType: input.mediaType ?? '',
                 overwrite: input.overwrite ?? false,
                 ...(input.expectedSha256 === undefined ? {} : { expectedSha256: input.expectedSha256 }),
               },
             },
-            (value) => requiredText(assertRecord(value, CMD.storageAssetWriteOpen).streamId, 'streamId', CMD.storageAssetWriteOpen),
+            (value) => requiredText(assertRecord(value, commands['storage.assetWriteOpen']).streamId, 'streamId', commands['storage.assetWriteOpen']),
           );
           let committed = false;
           try {
-            for await (const chunk of assetBodyChunks(input.body, CMD.storageAssetWriteChunk)) {
-              await invokeBridge(CMD.storageAssetWriteChunk, { payload: { streamId: opened, bodyChunk: chunk } });
+            for await (const chunk of assetBodyChunks(input.body, commands['storage.assetWriteChunk'])) {
+              await invokeBridge(commands['storage.assetWriteChunk'], { payload: { streamId: opened, bodyChunk: chunk } });
             }
             const asset = await invokeChecked(
-              CMD.storageAssetWriteCommit,
+              commands['storage.assetWriteCommit'],
               { payload: { streamId: opened } },
-              (value) => parseSafeProjection(value, CMD.storageAssetWriteCommit) as unknown as NimiLocalAppAssetRecord,
+              (value) => parseSafeProjection(value, commands['storage.assetWriteCommit']) as unknown as NimiLocalAppAssetRecord,
             );
             committed = true;
             return asset;
           } finally {
             if (!committed) {
-              await invokeBridge(CMD.storageAssetWriteAbort, { payload: { streamId: opened } }).catch(() => undefined);
+              await invokeBridge(commands['storage.assetWriteAbort'], { payload: { streamId: opened } }).catch(() => undefined);
             }
           }
         },
         read: async (input): Promise<NimiLocalAppAssetReadResult> => {
           const opened = await invokeChecked(
-            CMD.storageAssetReadOpen,
+            commands['storage.assetReadOpen'],
             {
               payload: {
-                relativePath: canonicalAssetPath(input.relativePath, CMD.storageAssetReadOpen),
+                relativePath: canonicalAssetPath(input.relativePath, commands['storage.assetReadOpen']),
                 ...(input.offset !== undefined ? { offset: input.offset } : {}),
                 ...(input.length !== undefined ? { length: input.length } : {}),
               },
             },
             (value) => {
-              const record = assertRecord(value, CMD.storageAssetReadOpen);
+              const record = assertRecord(value, commands['storage.assetReadOpen']);
               return {
-                streamId: requiredText(record.streamId, 'streamId', CMD.storageAssetReadOpen),
-                asset: parseSafeProjection(record.asset, CMD.storageAssetReadOpen) as unknown as NimiLocalAppAssetRecord,
-                range: parseSafeProjection(record.range, CMD.storageAssetReadOpen) as unknown as NimiLocalAppAssetReadResult['range'],
+                streamId: requiredText(record.streamId, 'streamId', commands['storage.assetReadOpen']),
+                asset: parseSafeProjection(record.asset, commands['storage.assetReadOpen']) as unknown as NimiLocalAppAssetRecord,
+                range: parseSafeProjection(record.range, commands['storage.assetReadOpen']) as unknown as NimiLocalAppAssetReadResult['range'],
               };
             },
           );
           let closing: Promise<unknown> | undefined;
           const close = () =>
-            (closing ??= invokeBridge(CMD.storageAssetReadClose, { payload: { streamId: opened.streamId } }).catch(() => undefined));
+            (closing ??= invokeBridge(commands['storage.assetReadClose'], { payload: { streamId: opened.streamId } }).catch(() => undefined));
           const body: AsyncIterable<Uint8Array> = {
             [Symbol.asyncIterator]() {
               const reader = (async function* () {
                 try {
                   for (;;) {
                     const next = await invokeChecked(
-                      CMD.storageAssetReadNext,
+                      commands['storage.assetReadNext'],
                       { payload: { streamId: opened.streamId } },
-                      (value) => assertRecord(value, CMD.storageAssetReadNext),
+                      (value) => assertRecord(value, commands['storage.assetReadNext']),
                     );
                     if (next.completed === true) return;
                     yield new Uint8Array(next.bodyChunk as Uint8Array);
@@ -1249,84 +1063,84 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
         },
         remove: (relativePath: string) =>
           invokeChecked(
-            CMD.storageAssetRemove,
-            { payload: { relativePath: canonicalAssetPath(relativePath, CMD.storageAssetRemove) } },
-            (value) => parseSafeProjection(value, CMD.storageAssetRemove) as unknown as { readonly removed: boolean },
+            commands['storage.assetRemove'],
+            { payload: { relativePath: canonicalAssetPath(relativePath, commands['storage.assetRemove']) } },
+            (value) => parseSafeProjection(value, commands['storage.assetRemove']) as unknown as { readonly removed: boolean },
           ),
         move: (input) =>
           invokeChecked(
-            CMD.storageAssetMove,
+            commands['storage.assetMove'],
             {
               payload: {
-                fromRelativePath: canonicalAssetPath(input.from, CMD.storageAssetMove),
-                toRelativePath: canonicalAssetPath(input.to, CMD.storageAssetMove),
+                fromRelativePath: canonicalAssetPath(input.from, commands['storage.assetMove']),
+                toRelativePath: canonicalAssetPath(input.to, commands['storage.assetMove']),
                 overwrite: input.overwrite ?? false,
               },
             },
-            (value) => parseSafeProjection(value, CMD.storageAssetMove) as unknown as NimiLocalAppAssetRecord,
+            (value) => parseSafeProjection(value, commands['storage.assetMove']) as unknown as NimiLocalAppAssetRecord,
           ),
         reveal: (relativePath: string) =>
           invokeChecked(
-            CMD.storageAssetReveal,
-            { payload: { relativePath: canonicalAssetPath(relativePath, CMD.storageAssetReveal) } },
+            commands['storage.assetReveal'],
+            { payload: { relativePath: canonicalAssetPath(relativePath, commands['storage.assetReveal']) } },
             () => ({ revealed: true as const }),
           ),
         adoptArtifact: (input) =>
           invokeChecked(
-            CMD.storageAssetAdopt,
+            commands['storage.assetAdopt'],
             {
               payload: {
-                artifactId: requiredText(input.artifactId, 'artifactId', CMD.storageAssetAdopt),
-                relativePath: canonicalAssetPath(input.relativePath, CMD.storageAssetAdopt),
+                artifactId: requiredText(input.artifactId, 'artifactId', commands['storage.assetAdopt']),
+                relativePath: canonicalAssetPath(input.relativePath, commands['storage.assetAdopt']),
                 overwrite: input.overwrite ?? false,
               },
             },
-            (value) => parseSafeProjection(value, CMD.storageAssetAdopt) as unknown as NimiLocalAppAssetRecord,
+            (value) => parseSafeProjection(value, commands['storage.assetAdopt']) as unknown as NimiLocalAppAssetRecord,
           ),
       },
     },
     realm: {
       chat: {
-        list: (input = {}) => invokeLocalAppRecord(CMD.realmChatList, input as JsonObject),
+        list: (input = {}) => invokeLocalAppRecord(commands['local-app.realmChatList'], input as JsonObject),
       },
       worldCore: {
-        getCreationEligibility: () => invokeChecked(CMD.realmWorldCreationEligibilityGet, {}, (v) => parseSafeProjection(v, CMD.realmWorldCreationEligibilityGet)),
-        list: (input = {}) => invokeChecked(CMD.realmWorldCoreList, { payload: input }, (v) => v as readonly JsonObject[]),
-        create: (input) => invokeLocalAppRecord(CMD.realmWorldCoreCreate, input as JsonObject),
-        get: (worldId) => invokeLocalAppRecord(CMD.realmWorldCoreGet, { worldId }),
-        replace: (worldId, input) => invokeLocalAppRecord(CMD.realmWorldCoreReplace, { worldId, body: input }),
-        listCharacters: (worldId, input = {}) => invokeChecked(CMD.realmWorldCharacterList, { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
-        getCharacter: (characterId) => invokeLocalAppRecord(CMD.realmWorldCharacterGet, { characterId }),
-        createCharacter: (worldId, input) => invokeLocalAppRecord(CMD.realmWorldCharacterCreate, { worldId, body: input }),
-        replaceCharacter: (characterId, input) => invokeLocalAppRecord(CMD.realmWorldCharacterReplace, { characterId, body: input }),
-        listEntities: (worldId, input = {}) => invokeChecked(CMD.realmWorldEntityList, { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
-        getEntity: (entityId) => invokeLocalAppRecord(CMD.realmWorldEntityGet, { entityId }),
-        createEntity: (worldId, input) => invokeLocalAppRecord(CMD.realmWorldEntityCreate, { worldId, body: input }),
-        listRelationships: (worldId, input = {}) => invokeChecked(CMD.realmWorldRelationshipList, { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
-        getRelationship: (relationshipId) => invokeLocalAppRecord(CMD.realmWorldRelationshipGet, { relationshipId }),
+        getCreationEligibility: () => invokeChecked(commands['local-app.realmWorldCreationEligibilityGet'], {}, (v) => parseSafeProjection(v, commands['local-app.realmWorldCreationEligibilityGet'])),
+        list: (input = {}) => invokeChecked(commands['local-app.realmWorldCoreList'], { payload: input }, (v) => v as readonly JsonObject[]),
+        create: (input) => invokeLocalAppRecord(commands['local-app.realmWorldCoreCreate'], input as JsonObject),
+        get: (worldId) => invokeLocalAppRecord(commands['local-app.realmWorldCoreGet'], { worldId }),
+        replace: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCoreReplace'], { worldId, body: input }),
+        listCharacters: (worldId, input = {}) => invokeChecked(commands['local-app.realmWorldCharacterList'], { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
+        getCharacter: (characterId) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterGet'], { characterId }),
+        createCharacter: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterCreate'], { worldId, body: input }),
+        replaceCharacter: (characterId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterReplace'], { characterId, body: input }),
+        listEntities: (worldId, input = {}) => invokeChecked(commands['local-app.realmWorldEntityList'], { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
+        getEntity: (entityId) => invokeLocalAppRecord(commands['local-app.realmWorldEntityGet'], { entityId }),
+        createEntity: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldEntityCreate'], { worldId, body: input }),
+        listRelationships: (worldId, input = {}) => invokeChecked(commands['local-app.realmWorldRelationshipList'], { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
+        getRelationship: (relationshipId) => invokeLocalAppRecord(commands['local-app.realmWorldRelationshipGet'], { relationshipId }),
       },
       personaCharacter: {
-        listOwned: (input = {}) => invokeChecked(CMD.realmPersonaCharacterListOwned, { payload: input }, (v) => v as readonly JsonObject[]),
-        getOwned: (personaCharacterId) => invokeLocalAppRecord(CMD.realmPersonaCharacterGetOwned, { personaCharacterId }),
-        create: (input) => invokeLocalAppRecord(CMD.realmPersonaCharacterCreate, input as unknown as JsonObject),
-        replace: (input) => invokeLocalAppRecord(CMD.realmPersonaCharacterReplace, input as unknown as JsonObject),
-        delete: (personaCharacterId) => invokeLocalAppRecord(CMD.realmPersonaCharacterDelete, { personaCharacterId }),
+        listOwned: (input = {}) => invokeChecked(commands['local-app.realmPersonaCharacterListOwned'], { payload: input }, (v) => v as readonly JsonObject[]),
+        getOwned: (personaCharacterId) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterGetOwned'], { personaCharacterId }),
+        create: (input) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterCreate'], input as unknown as JsonObject),
+        replace: (input) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterReplace'], input as unknown as JsonObject),
+        delete: (personaCharacterId) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterDelete'], { personaCharacterId }),
       },
       realtime: {
-        open: () => invokeLocalAppRecord(CMD.realmRealtimeOpen, {}),
-        subscribe: (input) => openEventStream(CMD.realmRealtimeSubscribe, input as JsonObject, (v) => parseSafeProjection(v, CMD.realmRealtimeSubscribe)),
-        ack: (input) => invokeLocalAppRecord(CMD.realmRealtimeAck, input as JsonObject),
-        closeSubscription: (input) => invokeLocalAppRecord(CMD.realmRealtimeSubscriptionClose, input as JsonObject),
-        closeChannel: (input) => invokeLocalAppRecord(CMD.realmRealtimeChannelClose, input as JsonObject),
+        open: () => invokeLocalAppRecord(commands['local-app.realmRealtimeOpen'], {}),
+        subscribe: (input) => openEventStream(commands['local-app.realmRealtimeSubscribe'], input as JsonObject, (v) => parseSafeProjection(v, commands['local-app.realmRealtimeSubscribe'])),
+        ack: (input) => invokeLocalAppRecord(commands['local-app.realmRealtimeAck'], input as JsonObject),
+        closeSubscription: (input) => invokeLocalAppRecord(commands['local-app.realmRealtimeSubscriptionClose'], input as JsonObject),
+        closeChannel: (input) => invokeLocalAppRecord(commands['local-app.realmRealtimeChannelClose'], input as JsonObject),
       },
     },
     agents: {
-      listCharacters: (input) => invokeChecked(CMD.characterSourceList, input, (v) => assertRecord(v, CMD.characterSourceList)),
-      connectCharacter: (input) => invokeChecked(CMD.characterSourceConnect, input, (v) => assertRecord(v, CMD.characterSourceConnect)),
-      getIntroduction: (input) => invokeChecked(CMD.agentIntroductionGet, input, (v) => assertRecord(v, CMD.agentIntroductionGet)),
+      listCharacters: (input) => invokeChecked(commands['local-app.characterSourceList'], input, (v) => assertRecord(v, commands['local-app.characterSourceList'])),
+      connectCharacter: (input) => invokeChecked(commands['local-app.characterSourceConnect'], input, (v) => assertRecord(v, commands['local-app.characterSourceConnect'])),
+      getIntroduction: (input) => invokeChecked(commands['local-app.agentIntroductionGet'], input, (v) => assertRecord(v, commands['local-app.agentIntroductionGet'])),
       listReferences: () =>
-        invokeChecked(CMD.agentReferenceList, {}, (v) => {
-          if (!Array.isArray(v)) throw new Error(`${CMD.agentReferenceList}: expected array`);
+        invokeChecked(commands['local-app.agentReferenceList'], {}, (v) => {
+          if (!Array.isArray(v)) throw new Error(`${commands['local-app.agentReferenceList']}: expected array`);
           return v as readonly {
             readonly agentBinding: string;
             readonly activityAgentRef: string;
@@ -1338,34 +1152,34 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
     },
     agentConfigure: {
       conversationContext: {
-        update: (input) => invokeLocalAppRecord(CMD.agentUpdateConversationContext, input as unknown as JsonObject),
+        update: (input) => invokeLocalAppRecord(commands['local-app.agentUpdateConversationContext'], input as unknown as JsonObject),
       },
       manager: {
-        snapshot: (input) => invokeLocalAppRecord(CMD.agentManagerSnapshot, input as unknown as JsonObject),
+        snapshot: (input) => invokeLocalAppRecord(commands['local-app.agentManagerSnapshot'], input as unknown as JsonObject),
       },
       sharedAIConfig: {
         get: (): Promise<NimiSharedLocalAgentAIConfigSnapshot> =>
-          invokeChecked(CMD.sharedAgentAIConfigGet, {}, (value) =>
-            projectNimiLocalAppSharedAgentAIConfigSnapshot(parseSafeProjection(value, CMD.sharedAgentAIConfigGet)),
+          invokeChecked(commands['local-app.sharedAgentAIConfigGet'], {}, (value) =>
+            projectNimiLocalAppSharedAgentAIConfigSnapshot(parseSafeProjection(value, commands['local-app.sharedAgentAIConfigGet'])),
           ),
         overwrite: (input: NimiAIConfigOverwriteInput): Promise<NimiSharedLocalAgentAIConfigOverwriteResult> =>
           invokeChecked(
-            CMD.sharedAgentAIConfigOverwrite,
+            commands['local-app.sharedAgentAIConfigOverwrite'],
             {
               payload: {
                 expectedRevision: input.expectedRevision,
-                capabilities: canonicalAIConfigCapabilities(input.capabilities, CMD.sharedAgentAIConfigOverwrite),
+                capabilities: canonicalAIConfigCapabilities(input.capabilities, commands['local-app.sharedAgentAIConfigOverwrite']),
               },
             },
             (value) =>
               projectNimiLocalAppSharedAgentAIConfigOverwrite(
-                parseSafeProjection(value, CMD.sharedAgentAIConfigOverwrite),
+                parseSafeProjection(value, commands['local-app.sharedAgentAIConfigOverwrite']),
               ),
           ),
         listOptions: (query: NimiSharedLocalAgentAIConfigOptionsQuery): Promise<NimiSharedLocalAgentAIConfigOptionsResult> => {
           const voiceQuery = query.kind === 'preset-voices' || query.kind === 'voice-assets';
           return invokeChecked(
-            CMD.sharedAgentAIConfigLocalOptions,
+            commands['local-app.sharedAgentAIConfigLocalOptions'],
             {
               kind: query.kind,
               capabilityContract: voiceQuery ? '' : query.capabilityContract,
@@ -1375,68 +1189,68 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
             },
             (value) =>
               projectNimiLocalAppSharedAgentAIConfigOptions(
-                parseSafeProjection(value, CMD.sharedAgentAIConfigLocalOptions),
+                parseSafeProjection(value, commands['local-app.sharedAgentAIConfigLocalOptions']),
               ),
           );
         },
       },
       autonomy: {
-        snapshot: (input) => invokeLocalAppRecord(CMD.agentAutonomySnapshot, input as unknown as JsonObject),
-        update: (input) => invokeLocalAppRecord(CMD.agentUpdateAutonomy, input as unknown as JsonObject),
+        snapshot: (input) => invokeLocalAppRecord(commands['local-app.agentAutonomySnapshot'], input as unknown as JsonObject),
+        update: (input) => invokeLocalAppRecord(commands['local-app.agentUpdateAutonomy'], input as unknown as JsonObject),
       },
       presentation: {
-        snapshot: (input) => invokeLocalAppRecord(CMD.agentPresentationSnapshot, input as unknown as JsonObject),
-        readAsset: (input) => invokeLocalAppRecord(CMD.agentPresentationReadAsset, input as unknown as JsonObject),
-        commit: (input) => invokeLocalAppRecord(CMD.agentCommitPresentation, input as unknown as JsonObject),
+        snapshot: (input) => invokeLocalAppRecord(commands['local-app.agentPresentationSnapshot'], input as unknown as JsonObject),
+        readAsset: (input) => invokeLocalAppRecord(commands['local-app.agentPresentationReadAsset'], input as unknown as JsonObject),
+        commit: (input) => invokeLocalAppRecord(commands['local-app.agentCommitPresentation'], input as unknown as JsonObject),
       },
       memory: {
-        inspect: (input) => invokeLocalAppRecord(CMD.agentMemoryInspect, input as unknown as JsonObject),
-        correct: (input) => invokeLocalAppRecord(CMD.agentMemoryCorrect, input as unknown as JsonObject),
-        forget: (input) => invokeLocalAppRecord(CMD.agentMemoryForget, input as unknown as JsonObject),
-        setEnabled: (input) => invokeLocalAppRecord(CMD.agentMemorySwitch, input as unknown as JsonObject),
-        deleteAll: (input) => invokeLocalAppRecord(CMD.agentMemoryDelete, input as unknown as JsonObject),
+        inspect: (input) => invokeLocalAppRecord(commands['local-app.agentMemoryInspect'], input as unknown as JsonObject),
+        correct: (input) => invokeLocalAppRecord(commands['local-app.agentMemoryCorrect'], input as unknown as JsonObject),
+        forget: (input) => invokeLocalAppRecord(commands['local-app.agentMemoryForget'], input as unknown as JsonObject),
+        setEnabled: (input) => invokeLocalAppRecord(commands['local-app.agentMemorySwitch'], input as unknown as JsonObject),
+        deleteAll: (input) => invokeLocalAppRecord(commands['local-app.agentMemoryDelete'], input as unknown as JsonObject),
       },
     },
     agentWork: {
-      listReferences: async () => (await invokeLocalAppRecord(CMD.agentWorkReferenceList, {})).references,
-      start: (input) => invokeLocalAppRecord(CMD.agentWorkStart, input as unknown as JsonObject),
-      get: (input) => invokeLocalAppRecord(CMD.agentWorkGet, input as unknown as JsonObject),
-      status: (input) => invokeLocalAppRecord(CMD.agentWorkStatus, input as unknown as JsonObject),
-      listToolCalls: (input) => invokeLocalAppRecord(CMD.agentWorkToolCallsList, input as unknown as JsonObject),
-      submitToolResult: (input) => invokeLocalAppRecord(CMD.agentWorkToolResultSubmit, input as unknown as JsonObject),
-      cancel: (input) => invokeLocalAppRecord(CMD.agentWorkCancel, input as unknown as JsonObject),
-      subscribe: (input) => openPullStream(CMD.agentWorkSubscribe, input as unknown as JsonObject),
+      listReferences: async () => (await invokeLocalAppRecord(commands['local-app.agentWorkReferenceList'], {})).references,
+      start: (input) => invokeLocalAppRecord(commands['local-app.agentWorkStart'], input as unknown as JsonObject),
+      get: (input) => invokeLocalAppRecord(commands['local-app.agentWorkGet'], input as unknown as JsonObject),
+      status: (input) => invokeLocalAppRecord(commands['local-app.agentWorkStatus'], input as unknown as JsonObject),
+      listToolCalls: (input) => invokeLocalAppRecord(commands['local-app.agentWorkToolCallsList'], input as unknown as JsonObject),
+      submitToolResult: (input) => invokeLocalAppRecord(commands['local-app.agentWorkToolResultSubmit'], input as unknown as JsonObject),
+      cancel: (input) => invokeLocalAppRecord(commands['local-app.agentWorkCancel'], input as unknown as JsonObject),
+      subscribe: (input) => openPullStream(commands['local-app.agentWorkSubscribe'], input as unknown as JsonObject),
     },
     integration: {
-      listCatalog: () => invokeLocalAppRecord(CMD.integrationListCatalog, {}),
-      listConnections: () => invokeLocalAppRecord(CMD.integrationListConnections, {}),
-      invoke: (input) => invokeLocalAppRecord(CMD.integrationInvoke, input as unknown as JsonObject),
-      getCall: (input) => invokeLocalAppRecord(CMD.integrationGetCall, input as unknown as JsonObject),
-      listCalls: (input) => invokeLocalAppRecord(CMD.integrationListCalls, input as unknown as JsonObject),
-      cancelCall: (input) => invokeLocalAppRecord(CMD.integrationCancelCall, input as unknown as JsonObject),
-      registerProvider: (input) => invokeLocalAppRecord(CMD.integrationRegisterProvider, input as unknown as JsonObject),
-      unregisterProvider: (input) => invokeLocalAppRecord(CMD.integrationUnregisterProvider, input as unknown as JsonObject),
-      pollProvider: (input) => invokeLocalAppRecord(CMD.integrationPollProvider, input as unknown as JsonObject),
-      completeProvider: (input) => invokeLocalAppRecord(CMD.integrationCompleteProvider, input as unknown as JsonObject),
-      getManagement: () => invokeLocalAppRecord(CMD.integrationGetManagement, {}),
-      putConnection: (input) => invokeLocalAppRecord(CMD.integrationPutConnection, input as unknown as JsonObject),
-      removeConnection: (input) => invokeLocalAppRecord(CMD.integrationRemoveConnection, input as unknown as JsonObject),
-      setPermission: (input) => invokeLocalAppRecord(CMD.integrationSetPermission, input as unknown as JsonObject),
-      startConnectionSetup: (input) => invokeLocalAppRecord(CMD.integrationStartConnectionSetup, input as unknown as JsonObject),
-      getConnectionSetup: (input) => invokeLocalAppRecord(CMD.integrationGetConnectionSetup, input as unknown as JsonObject),
-      submitConnectionSetup: (input) => invokeLocalAppRecord(CMD.integrationSubmitConnectionSetup, input as unknown as JsonObject),
-      cancelConnectionSetup: (input) => invokeLocalAppRecord(CMD.integrationCancelConnectionSetup, input as unknown as JsonObject),
+      listCatalog: () => invokeLocalAppRecord(commands['local-app.integrationListCatalog'], {}),
+      listConnections: () => invokeLocalAppRecord(commands['local-app.integrationListConnections'], {}),
+      invoke: (input) => invokeLocalAppRecord(commands['local-app.integrationInvoke'], input as unknown as JsonObject),
+      getCall: (input) => invokeLocalAppRecord(commands['local-app.integrationGetCall'], input as unknown as JsonObject),
+      listCalls: (input) => invokeLocalAppRecord(commands['local-app.integrationListCalls'], input as unknown as JsonObject),
+      cancelCall: (input) => invokeLocalAppRecord(commands['local-app.integrationCancelCall'], input as unknown as JsonObject),
+      registerProvider: (input) => invokeLocalAppRecord(commands['local-app.integrationRegisterProvider'], input as unknown as JsonObject),
+      unregisterProvider: (input) => invokeLocalAppRecord(commands['local-app.integrationUnregisterProvider'], input as unknown as JsonObject),
+      pollProvider: (input) => invokeLocalAppRecord(commands['local-app.integrationPollProvider'], input as unknown as JsonObject),
+      completeProvider: (input) => invokeLocalAppRecord(commands['local-app.integrationCompleteProvider'], input as unknown as JsonObject),
+      getManagement: () => invokeLocalAppRecord(commands['local-app.integrationGetManagement'], {}),
+      putConnection: (input) => invokeLocalAppRecord(commands['local-app.integrationPutConnection'], input as unknown as JsonObject),
+      removeConnection: (input) => invokeLocalAppRecord(commands['local-app.integrationRemoveConnection'], input as unknown as JsonObject),
+      setPermission: (input) => invokeLocalAppRecord(commands['local-app.integrationSetPermission'], input as unknown as JsonObject),
+      startConnectionSetup: (input) => invokeLocalAppRecord(commands['local-app.integrationStartConnectionSetup'], input as unknown as JsonObject),
+      getConnectionSetup: (input) => invokeLocalAppRecord(commands['local-app.integrationGetConnectionSetup'], input as unknown as JsonObject),
+      submitConnectionSetup: (input) => invokeLocalAppRecord(commands['local-app.integrationSubmitConnectionSetup'], input as unknown as JsonObject),
+      cancelConnectionSetup: (input) => invokeLocalAppRecord(commands['local-app.integrationCancelConnectionSetup'], input as unknown as JsonObject),
     },
     conversation: {
       cancelFollowUp: (input: NimiLocalAppConversationFollowUpCancelInput) =>
-        invokeLocalAppRecord(CMD.conversationFollowUpCancel, input as unknown as JsonObject),
-      open: (input) => invokeLocalAppRecord(CMD.conversationOpen, input as unknown as JsonObject),
+        invokeLocalAppRecord(commands['local-app.conversationFollowUpCancel'], input as unknown as JsonObject),
+      open: (input) => invokeLocalAppRecord(commands['local-app.conversationOpen'], input as unknown as JsonObject),
       send: (input) => {
         const record = input as unknown as JsonObject;
         if (record.retryOfTurnId !== undefined) {
-          return invokeLocalAppRecord(CMD.conversationSendTurn, record);
+          return invokeLocalAppRecord(commands['local-app.conversationSendTurn'], record);
         }
-        return invokeLocalAppRecord(CMD.conversationSendTurn, {
+        return invokeLocalAppRecord(commands['local-app.conversationSendTurn'], {
           ...record,
           parts: validateNimiLocalAppConversationInputParts(record.parts as never),
           ...(record.quote !== undefined
@@ -1445,23 +1259,23 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
         });
       },
       uploadAttachment: (input) =>
-        invokeLocalAppRecord(CMD.conversationAttachmentUpload, {
+        invokeLocalAppRecord(commands['local-app.conversationAttachmentUpload'], {
           ...input,
           bytes: copyNimiLocalAppBytes(input.bytes),
         }),
       readArtifact: (input) =>
-        invokeChecked(CMD.conversationArtifactRead, { payload: input }, (value) => {
-          const record = assertRecord(value, CMD.conversationArtifactRead);
-          assertProjectionKeys(record, ['artifactId', 'bytes', 'mimeType', 'byteLength'], CMD.conversationArtifactRead, 'artifact read');
+        invokeChecked(commands['local-app.conversationArtifactRead'], { payload: input }, (value) => {
+          const record = assertRecord(value, commands['local-app.conversationArtifactRead']);
+          assertProjectionKeys(record, ['artifactId', 'bytes', 'mimeType', 'byteLength'], commands['local-app.conversationArtifactRead'], 'artifact read');
           return Object.freeze({
-            artifactId: requiredText(record.artifactId, 'artifactId', CMD.conversationArtifactRead),
+            artifactId: requiredText(record.artifactId, 'artifactId', commands['local-app.conversationArtifactRead']),
             bytes: exactNimiLocalAppBytes(record.bytes as Uint8Array),
-            mimeType: requiredText(record.mimeType, 'mimeType', CMD.conversationArtifactRead, 128),
+            mimeType: requiredText(record.mimeType, 'mimeType', commands['local-app.conversationArtifactRead'], 128),
             byteLength: record.byteLength as number,
           });
         }),
       transcribeVoice: (input, options) => {
-        const operation = invokeLocalAppRecord(CMD.conversationVoiceTranscribe, {
+        const operation = invokeLocalAppRecord(commands['local-app.conversationVoiceTranscribe'], {
           ...input,
           audioBytes: copyNimiLocalAppBytes(input.audioBytes),
         });
@@ -1476,7 +1290,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
             cb();
           };
           const onAbort = () => {
-            void invokeBridge(CMD.conversationVoiceTranscribe, {
+            void invokeBridge(commands['local-app.conversationVoiceTranscribe'], {
               payload: { action: 'cancel', requestId: input.requestId },
             }).catch(() => undefined);
             const error = new Error('Local-app conversation voice transcription was canceled.');
@@ -1490,45 +1304,45 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
           );
         });
       },
-      renderVoice: (input) => invokeLocalAppRecord(CMD.conversationVoiceRender, input as unknown as JsonObject),
-      interruptTurn: (input) => invokeLocalAppRecord(CMD.conversationInterruptTurn, input as unknown as JsonObject),
+      renderVoice: (input) => invokeLocalAppRecord(commands['local-app.conversationVoiceRender'], input as unknown as JsonObject),
+      interruptTurn: (input) => invokeLocalAppRecord(commands['local-app.conversationInterruptTurn'], input as unknown as JsonObject),
       subscribe: (input) =>
-        openEventStream(CMD.conversationSubscribe, input as unknown as JsonObject, (event) => {
-          parseSafeProjection(event, CMD.conversationSubscribe);
+        openEventStream(commands['local-app.conversationSubscribe'], input as unknown as JsonObject, (event) => {
+          parseSafeProjection(event, commands['local-app.conversationSubscribe']);
           return projectNimiLocalAppConversationEvent(event);
         }),
       snapshot: (input) =>
-        invokeChecked(CMD.conversationSnapshot, { payload: input }, (value) => {
-          parseSafeProjection(value, CMD.conversationSnapshot);
+        invokeChecked(commands['local-app.conversationSnapshot'], { payload: input }, (value) => {
+          parseSafeProjection(value, commands['local-app.conversationSnapshot']);
           return projectNimiLocalAppConversationSnapshot(value);
         }),
       readMessage: (input) =>
-        invokeChecked(CMD.conversationMessageRead, { payload: input }, (value) =>
+        invokeChecked(commands['local-app.conversationMessageRead'], { payload: input }, (value) =>
           projectNimiLocalAppConversationMessageReadResult(value),
         ),
     },
     embodiment: {
-      snapshot: (input) => invokeLocalAppRecord(CMD.embodimentSnapshot, input as unknown as JsonObject),
-      subscribe: (input) => openPullStream(CMD.embodimentSubscribe, input as unknown as JsonObject),
+      snapshot: (input) => invokeLocalAppRecord(commands['local-app.embodimentSnapshot'], input as unknown as JsonObject),
+      subscribe: (input) => openPullStream(commands['local-app.embodimentSubscribe'], input as unknown as JsonObject),
     },
     activity: {
-      put: (input) => invokeLocalAppRecord(CMD.activityPut, validateNimiAppActivityShellPutInput(input) as unknown as JsonObject),
-      list: (input) => invokeLocalAppRecord(CMD.activityList, validateNimiAppActivityShellListInput(input) as unknown as JsonObject),
-      subscribe: (input) => openPullStream(CMD.activitySubscribe, input as unknown as JsonObject),
-      markRead: (input) => invokeLocalAppRecord(CMD.activityMarkRead, input as unknown as JsonObject),
-      open: (input) => invokeLocalAppRecord(CMD.activityOpen, input as unknown as JsonObject),
+      put: (input) => invokeLocalAppRecord(commands['local-app.activityPut'], validateNimiAppActivityShellPutInput(input) as unknown as JsonObject),
+      list: (input) => invokeLocalAppRecord(commands['local-app.activityList'], validateNimiAppActivityShellListInput(input) as unknown as JsonObject),
+      subscribe: (input) => openPullStream(commands['local-app.activitySubscribe'], input as unknown as JsonObject),
+      markRead: (input) => invokeLocalAppRecord(commands['local-app.activityMarkRead'], input as unknown as JsonObject),
+      open: (input) => invokeLocalAppRecord(commands['local-app.activityOpen'], input as unknown as JsonObject),
       openRequests: {
-        subscribe: () => openPullStream(CMD.activityOpenRequestsSubscribe, {}),
-        complete: (input) => invokeLocalAppRecord(CMD.activityOpenRequestComplete, input as unknown as JsonObject),
+        subscribe: () => openPullStream(commands['local-app.activityOpenRequestsSubscribe'], {}),
+        complete: (input) => invokeLocalAppRecord(commands['local-app.activityOpenRequestComplete'], input as unknown as JsonObject),
       },
     },
     agentRealtime: {
-      open: (input) => invokeLocalAppRecord(CMD.agentRealtimeOpen, input as JsonObject),
-      appendInput: (input) => invokeLocalAppRecord(CMD.agentRealtimeAppendInput, input as JsonObject),
-      subscribe: (input) => openEventStream(CMD.agentRealtimeSubscribe, input as JsonObject, (v) => parseSafeProjection(v, CMD.agentRealtimeSubscribe)),
-      status: (input) => invokeLocalAppRecord(CMD.agentRealtimeStatus, input as JsonObject),
-      interruptOutput: (input) => invokeLocalAppRecord(CMD.agentRealtimeInterruptOutput, input as JsonObject),
-      close: (input) => invokeLocalAppRecord(CMD.agentRealtimeClose, input as JsonObject),
+      open: (input) => invokeLocalAppRecord(commands['local-app.agentRealtimeOpen'], input as JsonObject),
+      appendInput: (input) => invokeLocalAppRecord(commands['local-app.agentRealtimeAppendInput'], input as JsonObject),
+      subscribe: (input) => openEventStream(commands['local-app.agentRealtimeSubscribe'], input as JsonObject, (v) => parseSafeProjection(v, commands['local-app.agentRealtimeSubscribe'])),
+      status: (input) => invokeLocalAppRecord(commands['local-app.agentRealtimeStatus'], input as JsonObject),
+      interruptOutput: (input) => invokeLocalAppRecord(commands['local-app.agentRealtimeInterruptOutput'], input as JsonObject),
+      close: (input) => invokeLocalAppRecord(commands['local-app.agentRealtimeClose'], input as JsonObject),
     },
   };
 }

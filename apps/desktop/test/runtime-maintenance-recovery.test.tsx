@@ -52,9 +52,10 @@ test('the recovery page offers only the new empty folder, keeps Support and fold
 
 test('the source Runtime adds the developer offline hint inside technical details only', async () => {
   await initI18n(); await changeLocale('en');
-  const html = render({ sourceRuntime: true });
-  assert.match(html, /<details[\s\S]*pnpm runtime:convert-chat-storage[\s\S]*<\/details>/u);
-  assert.doesNotMatch(outsideDetails(html), /pnpm runtime:convert-chat-storage/);
+  const html = render({ sourceRuntime: true, maintenanceCause: 'RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR' });
+  assert.match(outsideDetails(html), /conversation records/i);
+  assert.match(html, /<details[\s\S]*RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR[\s\S]*<\/details>/u);
+  assert.doesNotMatch(outsideDetails(html), /RUNTIME_MAINTENANCE_CAUSE/);
 });
 
 test('typed non-activation keeps the choice open with a plain explanation', async () => {

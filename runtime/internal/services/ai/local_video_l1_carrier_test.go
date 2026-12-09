@@ -67,7 +67,7 @@ func TestLocalVideoL1ArtifactReferenceRejectsBeforeJobCreation(t *testing.T) {
 			name: "non image MIME",
 			prepare: func(t *testing.T, svc *Service) (context.Context, string) {
 				ctx := localVideoIntentContext(scenarioJobUserContext("app.local", "user-l1"))
-				return ctx, uploadL1CarrierArtifact(t, svc, ctx, "app.local", "user-l1", "audio/wav", []byte("RIFFaudio"))
+				return ctx, uploadL1CarrierArtifact(t, svc, ctx, "app.local", "user-l1", "audio/wav", mediaBudgetTestWAV())
 			},
 			wantCode: codes.InvalidArgument, wantReason: runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH,
 		},

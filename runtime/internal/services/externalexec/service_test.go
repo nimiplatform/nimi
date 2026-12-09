@@ -76,7 +76,7 @@ func newTestService(t *testing.T, inspectors ...externalexec.EndpointInspector) 
 			"cloud.comfy.org": {"93.184.216.34"},
 		},
 	}
-	return New(logger, store, reg, auditlog.New(256, 256), WithHostResolver(resolver))
+	return New(logger, store, reg, auditlog.New(256), WithHostResolver(resolver))
 }
 
 func acctCtx(accountID string) context.Context {
@@ -400,7 +400,7 @@ func TestService_ComfyTargetSaveInPlaceUpdateHashAndSafeProjections(t *testing.T
 		t.Fatalf("disable executor: %v", err)
 	}
 	resProj, state, reasons := svc.ProjectEffectiveSelection(ctx, "acct-1", execID, target2.GetTargetId(), aicapabilities.ImageGenerate)
-	if state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || len(reasons) == 0 || reasons[0] != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED.String() {
+	if state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || len(reasons) == 0 || reasons[0] != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED.String() {
 		t.Fatalf("expected BLOCKED(AI_CONNECTOR_DISABLED), got state=%v reasons=%v proj=%+v", state, reasons, resProj)
 	}
 	if _, err := svc.ResolveForCapabilityExecution(ctx, "acct-1", execID, target2.GetTargetId(), ""); err == nil {
@@ -608,12 +608,12 @@ func TestService_ProjectEffectiveSelectionStrictWireInvariants(t *testing.T) {
 	ctx := acctCtx("acct-1")
 
 	// 1. Missing executor -> nil resource + MISSING.
-	if res, state, reasons := svc.ProjectEffectiveSelection(ctx, "acct-1", "missing-exec", "t1", aicapabilities.ImageGenerate); res != nil || state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING || len(reasons) != 1 || reasons[0] != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND.String() {
+	if res, state, reasons := svc.ProjectEffectiveSelection(ctx, "acct-1", "missing-exec", "t1", aicapabilities.ImageGenerate); res != nil || state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING || len(reasons) != 1 || reasons[0] != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND.String() {
 		t.Fatalf("missing executor: res=%v state=%v reasons=%v", res, state, reasons)
 	}
 
 	// 2. Store error (empty stateRoot) -> nil resource + UNAVAILABLE.
-	brokenSvc := New(nil, NewStoreWithMemorySecrets(""), nil, auditlog.New(16, 16))
+	brokenSvc := New(nil, NewStoreWithMemorySecrets(""), nil, auditlog.New(16))
 	if res, state, reasons := brokenSvc.ProjectEffectiveSelection(ctx, "acct-1", "exec-1", "t1", aicapabilities.ImageGenerate); res != nil || state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE || len(reasons) == 0 {
 		t.Fatalf("store error: res=%v state=%v reasons=%v", res, state, reasons)
 	}
@@ -705,7 +705,7 @@ func TestService_ProjectEffectiveSelectionStrictWireInvariants(t *testing.T) {
 	}
 	res, state, reasons = svc.ProjectEffectiveSelection(ctx, "acct-1", ollamaID, "qwen3:8b", aicapabilities.TextGenerate)
 	assertValidExternalResourceProjection(t, res)
-	if state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || len(reasons) != 1 || reasons[0] != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED.String() {
+	if state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || len(reasons) != 1 || reasons[0] != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED.String() {
 		t.Fatalf("disabled ollama: state=%v reasons=%v", state, reasons)
 	}
 }
@@ -825,7 +825,7 @@ func TestService_CreateAndUpdateExternalExecutorOfflineWithoutDNS(t *testing.T) 
 	reg := externalexec.NewRegistry()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	offlineDNS := &failingDNSResolver{}
-	svc := New(logger, store, reg, auditlog.New(256, 256), WithHostResolver(offlineDNS))
+	svc := New(logger, store, reg, auditlog.New(256), WithHostResolver(offlineDNS))
 	ctx := acctCtx("acct-offline")
 
 	// 1. Offline CreateExternalExecutor succeeds for LAN Tailscale/DNS and Cloud hostnames without invoking DNS.

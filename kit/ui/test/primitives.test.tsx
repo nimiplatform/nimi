@@ -397,7 +397,7 @@ test('overlay shell connects its visible title and description to dialog semanti
         open
         title={<span>Allow this development project?</span>}
         description={<span>Review the project identity and requested capabilities.</span>}
-        dataTestId="semantic-dialog"
+        data-testid="semantic-dialog"
       >
         Content
       </OverlayShell>,
@@ -431,7 +431,7 @@ test('overlay shell moves, traps, and restores focus for modal dialogs', async (
           open={open}
           title="Focus contract"
           description="Focus remains inside this modal until it closes."
-          dataTestId="focus-dialog"
+          data-testid="focus-dialog"
           onClose={() => {
             setCloseCount((current) => current + 1);
             setOpen(false);
@@ -511,7 +511,7 @@ test('overlay shell closes once from the backdrop and can keep the backdrop iner
           open={open}
           title="Backdrop contract"
           closeOnBackdrop={closeOnBackdrop}
-          dataTestId="backdrop-dialog"
+          data-testid="backdrop-dialog"
           onClose={() => {
             setCloseCount((current) => current + 1);
             setOpen(false);
@@ -643,8 +643,8 @@ test('select field retains content until its symmetric exit completes', async ()
 test('toggle primitive renders canonical switch slots and states', () => {
   const html = renderToStaticMarkup(
     <div>
-      <Toggle checked onChange={() => {}} />
-      <Toggle checked={false} onChange={() => {}} disabled />
+      <Toggle checked onValueChange={() => {}} />
+      <Toggle checked={false} onValueChange={() => {}} disabled />
     </div>,
   );
 
@@ -662,7 +662,7 @@ test('toggle primitive is a local button switch without Radix ref state', async 
   root = createRoot(container);
 
   await act(async () => {
-    root?.render(<Toggle checked={false} onChange={(next) => changes.push(next)} />);
+    root?.render(<Toggle checked={false} onValueChange={(next) => changes.push(next)} />);
     await flush();
   });
 
@@ -871,7 +871,7 @@ test('confirm dialog uses governed overlay and action primitives', async () => {
         message="This action cannot be undone."
         confirmLabel="Delete"
         cancelLabel="Cancel"
-        pending
+        loading
         pendingLabel="Deleting"
         onConfirm={() => {}}
         onClose={() => {}}

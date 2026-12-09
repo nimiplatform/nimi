@@ -42,7 +42,7 @@ func TestOSSInputCleanupCannotRecreateAuthorityFromHistoricalJob(t *testing.T) {
 	captured := connector.ConnectorRecord{Provider: "dashscope", CredentialCustodyRef: ref, MediaStorage: &ossmedia.Config{Region: "cn-beijing", Bucket: "test-bucket", KeyPrefix: "nimi-input/"}}
 	// No credential store or transport is bound. Historical capture alone must
 	// be rejected before attempting either credential access or storage IO.
-	host := NewProviderMediaHost(nil, nil, auditlog.New(16, 16), false)
+	host := NewProviderMediaHost(nil, nil, auditlog.New(16), false)
 	result := host.CleanupOwnedMedia(context.Background(), captured, target, []nimillm.CloudVideoMediaReference{{ContentIndex: 1, Reference: nimillm.CapturedMediaReference{MIMEType: "audio/wav", SHA256: strings.Repeat("a", 64)}}}, MediaDispatchAudit{AppID: "app", AccountID: "account", TraceID: "cleanup-test", Provider: "dashscope", CapabilityContract: "video.generate"})
 	if result.State != "unconfirmed" || result.Unconfirmed != 1 || result.ReasonCode != runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN {
 		t.Fatal(result)
@@ -243,7 +243,7 @@ func TestP15DashScopeVideoRealProviderMediaHostOSSUploadParamsAndCleanup(t *test
 	}
 	defer ossTransport.CloseIdleConnections()
 
-	host := NewProviderMediaHost(connStore, nil, auditlog.New(64, 64), true).
+	host := NewProviderMediaHost(connStore, nil, auditlog.New(64), true).
 		WithOSSInputClientFactory(func(_ context.Context, creds *ossmedia.Credentials) (*nimillm.OSSInputClient, error) {
 			return nimillm.NewOSSInputClientWithHTTPClient(creds, &http.Client{Transport: ossTransport})
 		})
@@ -266,15 +266,15 @@ func TestP15DashScopeVideoRealProviderMediaHostOSSUploadParamsAndCleanup(t *test
 	}
 	media := &p15ResolvedMedia{
 		inputs: []mediacustody.CapturedInput{{
-			Role:       mediacustody.RoleReference,
-			MediaKind:  mediacustody.MediaKindAudio,
-			Ordinal:    1,
-			SourceKind: mediacustody.SourceKindArtifact,
+			Role:          mediacustody.RoleReference,
+			MediaKind:     mediacustody.MediaKindAudio,
+			Ordinal:       1,
+			SourceKind:    mediacustody.SourceKindArtifact,
 			ArtifactID:    "art-owned-audio-p15",
 			CustodyBodyID: "body-audio-1",
 			MIMEType:      "audio/wav",
-			SHA256:     audioSHA,
-			Attributes: map[string]string{"content_index": "1"},
+			SHA256:        audioSHA,
+			Attributes:    map[string]string{"content_index": "1"},
 		}},
 		bodies: map[string][]byte{"body-audio-1": audioBytes},
 	}

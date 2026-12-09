@@ -123,7 +123,6 @@ func TestServerLoadGenerateAndFree(t *testing.T) {
 	defer cancel()
 	if _, err := LoadModel(ctx, LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     tempDir,
 		ModelPath:      modelPath,
 		Components: []ComponentBinding{
@@ -135,7 +134,6 @@ func TestServerLoadGenerateAndFree(t *testing.T) {
 	}
 	generated, err := GenerateImage(ctx, ImageRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		Mode:           ImageRequestModeTextToImage,
 		PositivePrompt: "orange cat",
 		Width:          512,
@@ -147,7 +145,6 @@ func TestServerLoadGenerateAndFree(t *testing.T) {
 	}
 	if err := FreeModel(ctx, LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     tempDir,
 		ModelPath:      modelPath,
 		Components: []ComponentBinding{
@@ -808,7 +805,7 @@ func TestMetalDevelopmentArchiveRejectsResidentImageBeforeLoading(t *testing.T) 
 	defer stop()
 	model, _ := writeManagedImageModelFixtures(t)
 	_, err := LoadModel(t.Context(), LoadModelRequest{
-		BackendAddress: address, Protocol: ProtocolManagedWrapper, ModelPath: model, ModelsRoot: filepath.Dir(model),
+		BackendAddress: address, ModelPath: model, ModelsRoot: filepath.Dir(model),
 	})
 	if err == nil || !strings.Contains(err.Error(), "authenticated resident image") || len(driver.loads) != 0 {
 		t.Fatalf("incompatible archive load: %v (driver loads=%d)", err, len(driver.loads))
@@ -1287,7 +1284,6 @@ func TestServerEndToEndOrderedMultiRefMaskInitAndStrengthReachSDCPPJSONPayload(t
 	defer cancel()
 	if _, err := LoadModel(ctx, LoadModelRequest{
 		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
 		ModelsRoot:     modelsRoot,
 		ModelPath:      modelPath,
 		Components: []ComponentBinding{
@@ -1306,7 +1302,6 @@ func TestServerEndToEndOrderedMultiRefMaskInitAndStrengthReachSDCPPJSONPayload(t
 
 	res, err := GenerateImage(ctx, ImageRequest{
 		BackendAddress:  listener.Addr().String(),
-		Protocol:        ProtocolManagedWrapper,
 		Mode:            ImageRequestModeInstructionEdit,
 		PositivePrompt:  "subject wearing outfit in target pose",
 		NegativePrompt:  "blurry, artifacts",

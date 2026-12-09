@@ -75,7 +75,7 @@ func TestTextObservationExcludesPreDispatchAccountAdmission(t *testing.T) {
 				defer func() { _ = owner.Close() }()
 				from := time.Now().Add(-time.Second)
 				ctx := aitelemetry.WithInvocation(context.Background(), owner, aitelemetry.Facts{AccountID: "account-a", OperationID: "text-op", Source: aitelemetry.Source{Kind: "app", ID: "app", ParentID: "text-op", ParentKind: "scenario"}, Capability: "text.generate", Route: runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_CLOUD})
-				host := NewProviderTextHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), auditlog.New(16, 16), true)
+				host := NewProviderTextHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), auditlog.New(16), true)
 				audit := TextDispatchAudit{
 					AccountID: "account-a", AppID: "app", CapabilityContract: "text.generate",
 					Provider: target.Provider(), ProviderModelID: target.ProviderModelID(),

@@ -88,11 +88,11 @@ func IsKnownProvider(provider string) bool {
 }
 
 // storedConnectorProviderAdmitted reports whether a stored Connector still
-// carries a canonical provider identity. When a provider leaves the source
+// carries an admitted provider and authentication profile. When either leaves the
 // catalog, its Connectors stay listed and deletable, but Test Connector and
 // List Connector Models reject them before any credential or provider access.
 //
 // @nimi-authority: rule.nimi.runtime.ai-provider.r032
 func storedConnectorProviderAdmitted(rec ConnectorRecord) bool {
-	return IsKnownProvider(strings.TrimSpace(rec.Provider))
+	return IsKnownProvider(strings.TrimSpace(rec.Provider)) && storedConnectorAuthAdmitted(rec)
 }

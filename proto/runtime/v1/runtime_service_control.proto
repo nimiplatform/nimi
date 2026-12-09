@@ -42,6 +42,16 @@ enum RuntimeServiceMode {
 // GetRuntimeServiceStateRequest is intentionally empty; the verified
 // desktop_control connection or verified remote owner-manager session supplies
 // the authority input. No caller-selected account or role is accepted.
+// Owner-classified causes for refusing stored data. The verified Desktop
+// carrier may present these without disclosing paths or underlying errors.
+enum RuntimeMaintenanceCause {
+  RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED = 0;
+  RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION = 1;
+  RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION = 2;
+  RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR = 3;
+  RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR = 4;
+}
+
 message GetRuntimeServiceStateRequest {
 }
 
@@ -49,6 +59,8 @@ message GetRuntimeServiceStateResponse {
   RuntimeServiceMode mode = 1;
   // Set only in maintenance mode: the owner-classified refusal reason.
   ReasonCode reason_code = 2;
+  // Set only when maintenance identifies a known stored-data cause.
+  RuntimeMaintenanceCause maintenance_cause = 3;
 }
 
 // RuntimeServiceControlService is registered only for the protected Runtime

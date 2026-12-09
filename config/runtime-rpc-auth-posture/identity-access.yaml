@@ -162,14 +162,6 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken
-    posture: anonymous_read
-  - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens
-    posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeIntegrationService/ListIntegrationCatalog
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeIntegrationService/ListIntegrationConnections

@@ -194,7 +194,7 @@ units:
     kind: rule
     title: Auth profiles come from the admitted registry
     modality: must
-    statement: provider_auth_profile is never a free string, belongs only to the admitted connector auth profile registry, and stays compatible with the connector provider on create and on update.
+    statement: Runtime admits managed OAuth only for a registered profile and its declared provider on creation, update, and credential use. The Anthropic connector uses developer API key authentication. Credential contents do not select a different authentication protocol or client identity.
     condition: Whenever a connector carries or changes provider_auth_profile.
     failure: Reject undeclared or provider-incompatible auth profiles.
     relations:

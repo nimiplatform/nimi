@@ -606,6 +606,15 @@ func validContent(value string) bool {
 	return strings.TrimSpace(value) == value && value != "" && len([]byte(value)) <= 16*1024 && utf8.ValidString(value)
 }
 
+// sortableTimeSQL compares the canonical UTC timestamps stored by formatTime
+// at full nanosecond precision, including rows written on an exact second.
+// SQLite's date functions retain only millisecond precision.
+func sortableTimeSQL(column string) string {
+	return "substr(" + column + ",1,19) || '.' || substr(substr(rtrim(" + column + ",'Z'),21) || '000000000',1,9) || 'Z'"
+}
+
+const sortableTimeLayout = "2006-01-02T15:04:05.000000000Z"
+
 func formatTime(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
 
 func parseTime(value string) (time.Time, error) {

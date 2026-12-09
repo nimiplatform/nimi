@@ -342,12 +342,9 @@ import type {
   ListDesktopAICloudHistoryResponse,
   ListDesktopAuditEventsRequest,
   ListDesktopAuditEventsResponse,
-  ListUsageStatsRequest,
-  ListUsageStatsResponse,
   RuntimeHealthEvent,
   SubscribeDesktopAIActivityRequest,
   SubscribeRuntimeHealthEventsRequest,
-  UsageStatRecord,
 } from "../../core-generated/runtime-protobuf/runtime/v1/audit";
 
 export type {
@@ -377,12 +374,9 @@ export type {
   ListDesktopAICloudHistoryResponse,
   ListDesktopAuditEventsRequest,
   ListDesktopAuditEventsResponse,
-  ListUsageStatsRequest,
-  ListUsageStatsResponse,
   RuntimeHealthEvent,
   SubscribeDesktopAIActivityRequest,
   SubscribeRuntimeHealthEventsRequest,
-  UsageStatRecord,
 };
 
 import type {
@@ -521,28 +515,4 @@ export type {
   TestConnectorResponse,
   UpdateConnectorRequest,
   UpdateConnectorResponse,
-};
-
-import type {
-  ExternalAgentActionScope,
-  ExternalAgentGatewayStatusRequest,
-  ExternalAgentGatewayStatusResponse,
-  ExternalAgentIssueTokenRequest,
-  ExternalAgentIssueTokenResponse,
-  ExternalAgentListTokensRequest,
-  ExternalAgentListTokensResponse,
-  ExternalAgentRevokeTokenRequest,
-  ExternalAgentTokenRecord,
-} from "../../core-generated/runtime-protobuf/runtime/v1/external_agent";
-
-export type {
-  ExternalAgentActionScope,
-  ExternalAgentGatewayStatusRequest,
-  ExternalAgentGatewayStatusResponse,
-  ExternalAgentIssueTokenRequest,
-  ExternalAgentIssueTokenResponse,
-  ExternalAgentListTokensRequest,
-  ExternalAgentListTokensResponse,
-  ExternalAgentRevokeTokenRequest,
-  ExternalAgentTokenRecord,
 };

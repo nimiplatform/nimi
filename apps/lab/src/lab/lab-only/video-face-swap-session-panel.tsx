@@ -79,7 +79,7 @@ export function LabVideoFaceSwapSessionLauncher(props: {
         open={open}
         kind="drawer"
         closeLabel={t('Common.close')}
-        size="L"
+        size="lg"
         title={t('CapabilityTests.videoSession.title')}
         description={t('CapabilityTests.videoSession.description')}
         panelClassName="flex flex-col"

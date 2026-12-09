@@ -138,7 +138,7 @@ func TestScenarioJobInputBodyLedger64Admitted65RejectedAndTerminalCleanup(t *tes
 			}
 
 			// Durable document must use split fields and never legacy body_artifact_ids.
-			rawDoc, err := readScenarioJobDocument(store.durablePath)
+			rawDoc, err := inspectScenarioJobRowsForTest(store.durablePath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -560,7 +560,7 @@ func TestLegacySingleBodyArtifactIDsRestartFailsAndCleansUpWithoutBlindRedispatc
 		if err := os.MkdirAll(filepath.Dir(durablePath), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(durablePath, append(raw, '\n'), 0o600); err != nil {
+		if err := seedScenarioJobRowsForTest(durablePath, raw); err != nil {
 			t.Fatal(err)
 		}
 

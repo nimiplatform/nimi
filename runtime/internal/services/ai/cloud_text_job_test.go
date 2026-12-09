@@ -39,7 +39,7 @@ func TestCloudImageJobPersistsExactEffectiveInputsBeforeDispatch(t *testing.T) {
 		waitScenarioJobTerminal(t, fixture.service, submitted.GetJob().GetJobId(), 3*time.Second)
 		waitCompletedScenarioJobCleanup(t, fixture.service, submitted.GetJob().GetJobId())
 	})
-	raw, err := readScenarioJobDocument(store.durablePath)
+	raw, err := inspectScenarioJobRowsForTest(store.durablePath)
 	if err != nil {
 		t.Fatalf("read durable ScenarioJob snapshot: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestCloudImageJobCapturesCurrentAccountConnector(t *testing.T) {
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store
-	audit := auditlog.New(64, 64)
+	audit := auditlog.New(64)
 	fixture.service.audit = audit
 	host := newControlledRemoteMediaHost(false)
 	fixture.service.SetRemoteMediaExecutionHost(host)

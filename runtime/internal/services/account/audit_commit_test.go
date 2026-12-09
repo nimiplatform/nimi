@@ -44,7 +44,7 @@ func TestAccountAuditFailurePreservesExactMutationOutcome(t *testing.T) {
 				}
 			}()
 			failing := &failingAccountAuditBackend{Backend: backend}
-			store, err := auditlog.Open(failing, nil, 100, 10)
+			store, err := auditlog.Open(failing, nil, 100)
 			if err != nil {
 				t.Fatal(err)
 			}

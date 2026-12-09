@@ -454,7 +454,7 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 		t.Fatal(err)
 	}
 	installClient := publicappregistry.NewCanonicalClient()
-	installCoordinator, err := nimiappinstall.NewCoordinator(installClient, installKernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64, 16))
+	installCoordinator, err := nimiappinstall.NewCoordinator(installClient, installKernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		_ = installKernel.Close()
 		t.Fatal(err)
@@ -536,7 +536,7 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 		Custody:          custody,
 		HTTPClient:       realmHTTPClient,
 		AppRegistry:      registry,
-		AuditStore:       auditlog.New(64, 16),
+		AuditStore:       auditlog.New(64),
 	})
 
 	boot := localAppSessionTestIdentifier(0x61)
@@ -591,7 +591,7 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 	t.Cleanup(func() { _ = kernel.Close() })
 
 	registryClient := publicappregistry.NewCanonicalClient()
-	coordinator, err := nimiappinstall.NewCoordinator(registryClient, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64, 16))
+	coordinator, err := nimiappinstall.NewCoordinator(registryClient, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatal(err)
 	}

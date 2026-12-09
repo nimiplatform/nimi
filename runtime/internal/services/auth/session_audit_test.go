@@ -31,7 +31,7 @@ func newSessionAuditHarness(t *testing.T) sessionAuditHarness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = backend.Close() })
-	store, err := auditlog.Open(backend, nil, 100, 10)
+	store, err := auditlog.Open(backend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -144,7 +144,7 @@ func (c *Core) ListMemories(ctx context.Context, bankRef string, includeHistory 
 	} else {
 		query += ` AND lifecycle = 'current'`
 	}
-	query += ` ORDER BY updated_at DESC, memory_ref`
+	query += ` ORDER BY ` + sortableTimeSQL("updated_at") + ` DESC, memory_ref`
 	rows, err := c.db.QueryContext(ctx, query, bankRef)
 	if err != nil {
 		return nil, fmt.Errorf("list memories: query: %w", err)
@@ -191,11 +191,13 @@ func (c *Core) ListMemoriesPage(ctx context.Context, request MemoryPageRequest) 
 		(request.AfterUpdatedAt == "") != (request.AfterMemoryRef == "") {
 		return MemoryPage{}, contractError(OutcomeInvalid, "memory_page")
 	}
+	var cursorTime string
 	if request.AfterUpdatedAt != "" {
 		parsed, err := time.Parse(time.RFC3339Nano, request.AfterUpdatedAt)
 		if err != nil || formatTime(parsed) != request.AfterUpdatedAt || !validOpaqueRef(request.AfterMemoryRef) {
 			return MemoryPage{}, contractError(OutcomeInvalid, "memory_page_cursor")
 		}
+		cursorTime = parsed.UTC().Format(sortableTimeLayout)
 	}
 	var bankState string
 	if err := c.db.QueryRowContext(ctx, `SELECT state FROM memory_banks WHERE bank_ref = ?`, request.BankRef).Scan(&bankState); err != nil {
@@ -210,10 +212,11 @@ func (c *Core) ListMemoriesPage(ctx context.Context, request MemoryPageRequest) 
 	query := `SELECT memory_ref, bank_ref, content, epistemic_status, lifecycle, occurred_at, updated_at, source_explanation, event_ref, scope_tag, slot_key FROM visible_session_memories WHERE bank_ref = ? AND lifecycle <> 'forgotten'`
 	args := []any{request.BankRef}
 	if request.AfterUpdatedAt != "" {
-		query += ` AND (updated_at < ? OR (updated_at = ? AND memory_ref > ?))`
-		args = append(args, request.AfterUpdatedAt, request.AfterUpdatedAt, request.AfterMemoryRef)
+		order := sortableTimeSQL("updated_at")
+		query += " AND (" + order + " < ? OR (" + order + " = ? AND memory_ref > ?))"
+		args = append(args, cursorTime, cursorTime, request.AfterMemoryRef)
 	}
-	query += ` ORDER BY updated_at DESC, memory_ref LIMIT ?`
+	query += ` ORDER BY ` + sortableTimeSQL("updated_at") + ` DESC, memory_ref LIMIT ?`
 	args = append(args, request.Limit+1)
 	rows, err := c.db.QueryContext(ctx, query, args...)
 	if err != nil {

@@ -22,7 +22,7 @@ func TestJobWorkAuthoritySurvivesSessionLossAndFencesRealWithdrawal(t *testing.T
 					capability = "agent.local"
 				}
 				f := newLocalAppSessionFixture(t, []string{capability})
-				account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+				account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 				WithRuntimeAccountProjectionProvider(account)(f.service)
 				if _, err := f.service.OpenLocalAppSessionProjection(f.context); err != nil {
 					t.Fatal(err)
@@ -94,7 +94,7 @@ func TestJobWorkAuthoritySurvivesSessionLossAndFencesRealWithdrawal(t *testing.T
 
 func TestLocalAgentMediaJobRetainsOriginalAdmissionAndRejectsOtherWork(t *testing.T) {
 	f := newLocalAppSessionFixture(t, []string{"agent.local"})
-	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 	WithRuntimeAccountProjectionProvider(account)(f.service)
 	if _, err := f.service.OpenLocalAppSessionProjection(f.context); err != nil {
 		t.Fatal(err)

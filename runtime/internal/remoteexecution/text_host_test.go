@@ -73,7 +73,7 @@ func TestProviderTextHostOpensCredentialOnlyForDispatchAndAuditsSafely(t *testin
 	secrets.mu.Unlock()
 
 	target, req := remoteHostTextInput()
-	audit := auditlog.New(16, 16)
+	audit := auditlog.New(16)
 	transport := nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true})
 	host := NewProviderTextHost(store, transport, audit, true)
 	response, err := host.ExecuteText(context.Background(), record, target, req, nil, TextDispatchAudit{
@@ -144,7 +144,7 @@ func TestProviderTextCredentialRejectionUpdatesHistoricalCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, req := remoteHostTextInput()
-	host := NewProviderTextHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), auditlog.New(16, 16), true)
+	host := NewProviderTextHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), auditlog.New(16), true)
 	_, err = host.ExecuteText(context.Background(), record, target, req, nil, TextDispatchAudit{AccountID: "account-a", ConnectorID: record.ConnectorID})
 	if err == nil {
 		t.Fatal("authentication failure was lost")

@@ -29,27 +29,6 @@ export {
   openDesktopIntent,
 } from './core/renderer-bridge.js';
 export {
-  extractModelPickerCapabilityOptions,
-  extractModelPickerSourceOptions,
-  filterModelPickerCandidates,
-  groupModelPickerCandidates,
-  modelConfigCapabilityFallbackLabel,
-  modelConfigCapabilityPosture,
-  modelConfigHasExactCloudTarget,
-  modelConfigHasExactExternalTarget,
-  modelConfigJsonHasExactCloudTarget,
-  modelConfigMissingRequiredFeatures,
-} from './core/model-helpers.js';
-export type {
-  ModelConfigCapabilityPosture,
-  ModelConfigEffectiveSelectionProjection,
-  ModelPickerBadge,
-  ModelPickerBadgeTone,
-  ModelPickerCandidateAdapter,
-  ModelPickerDetailRow,
-  ModelPickerGroup,
-} from './core/model-helpers.js';
-export {
   DEFAULT_NIMI_SHELL_ACCENT,
   DEFAULT_NIMI_SHELL_RADIUS,
   DEFAULT_NIMI_SHELL_Z_INDEX,
@@ -64,7 +43,6 @@ export {
 } from './core/theme.js';
 export type { NimiShellThemePalette, RgbColor } from './core/theme.js';
 export {
-  FORBIDDEN_PRIMARY_UI_JARGON,
   NIMI_SHELL_COPY,
   detectShellLocale,
   getShellCopy,

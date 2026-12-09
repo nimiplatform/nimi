@@ -223,14 +223,13 @@ func (s *managerVideoInvocationSubstrate) resolveEngineConfig(address string) (E
 	}
 	config, err := s.manager.resolveInstalledImageExecutionEngineConfig(address, ImageExecutionHostConfig{
 		PackageSource:   s.config.PackageSource,
-		Environment:     s.config.Environment,
 		StartupTimeout:  s.config.StartupTimeout,
 		ShutdownTimeout: s.config.ShutdownTimeout,
 	})
 	if err != nil {
 		return EngineConfig{}, err
 	}
-	if isDirectGOSDExecutable(config.BinaryPath) || len(config.CommandArgs) < 2 || config.CommandArgs[0] != "managed-image-backend" || config.CommandArgs[1] != "serve" {
+	if len(config.CommandArgs) < 2 || config.CommandArgs[0] != "managed-image-backend" || config.CommandArgs[1] != "serve" {
 		return EngineConfig{}, fmt.Errorf("installed package does not expose the managed video wrapper")
 	}
 	config.Kind = engineVideoExecutionHost

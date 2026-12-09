@@ -16,13 +16,10 @@ import (
 
 func TestDaemonRunTransitionsStartupAndShutdownStates(t *testing.T) {
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -39,7 +36,7 @@ func TestDaemonRunTransitionsStartupAndShutdownStates(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- daemon.Run(ctx)
+		done <- runDaemonOwners(ctx, daemon)
 	}()
 	readyCtx, cancelReady := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancelReady()
@@ -102,16 +99,13 @@ func TestDaemonRunTransitionsStartupAndShutdownStates(t *testing.T) {
 
 func TestDaemonRunTransitionsReadyBeforeStartupDegraded(t *testing.T) {
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
-		EngineLlamaEnabled:   true,
-		EngineLlamaPort:      18321,
-		EngineLlamaVersion:   "test",
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
+		EngineLlamaEnabled:  true,
+		EngineLlamaPort:     18321,
+		EngineLlamaVersion:  "test",
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -132,7 +126,7 @@ func TestDaemonRunTransitionsReadyBeforeStartupDegraded(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- daemon.Run(ctx)
+		done <- runDaemonOwners(ctx, daemon)
 	}()
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -170,15 +164,12 @@ func TestDaemonRunTransitionsReadyBeforeStartupDegraded(t *testing.T) {
 
 func TestDaemonRunNeverBootstrapsPrivateLlamaWorker(t *testing.T) {
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
-		EngineLlamaEnabled:   true,
-		EngineLlamaPort:      18321,
-		EngineLlamaVersion:   "test",
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
+		EngineLlamaEnabled:  true,
+		EngineLlamaPort:     18321,
+		EngineLlamaVersion:  "test",
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -194,7 +185,7 @@ func TestDaemonRunNeverBootstrapsPrivateLlamaWorker(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- daemon.Run(ctx)
+		done <- runDaemonOwners(ctx, daemon)
 	}()
 
 	waitForDaemonStatus(t, daemon, health.StatusReady, 2*time.Second)
@@ -207,13 +198,10 @@ func TestDaemonRunNeverBootstrapsPrivateLlamaWorker(t *testing.T) {
 func TestDaemonShutdownFreezesBudgetBeforeWaitingForBackgroundOwner(t *testing.T) {
 	const budget = time.Second
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      budget,
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     budget,
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -244,7 +232,7 @@ func TestDaemonShutdownFreezesBudgetBeforeWaitingForBackgroundOwner(t *testing.T
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	exit := make(chan error, 1)
-	go func() { exit <- daemon.Run(ctx) }()
+	go func() { exit <- runDaemonOwners(ctx, daemon) }()
 	select {
 	case <-entered:
 	case <-time.After(3 * time.Second):
@@ -279,13 +267,10 @@ func TestDaemonShutdownFreezesBudgetBeforeWaitingForBackgroundOwner(t *testing.T
 func TestDaemonRunStartsAndStopsLifeFrameMaintenance(t *testing.T) {
 	localStatePath := filepath.Join(t.TempDir(), "local-state.json")
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       localStatePath,
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      localStatePath,
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	daemon, err := newDaemonForTest(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
@@ -299,7 +284,7 @@ func TestDaemonRunStartsAndStopsLifeFrameMaintenance(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- daemon.Run(ctx)
+		done <- runDaemonOwners(ctx, daemon)
 	}()
 
 	waitForDaemonStatus(t, daemon, health.StatusReady, 2*time.Second)

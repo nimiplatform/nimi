@@ -2342,6 +2342,7 @@ function standardCode(reasonCode: string) {
     case 'ai-voice-job-not-cancellable': return 'invalid-payload' as const;
     case 'invalid-path': return 'invalid-path' as const;
     case 'not-found':
+    case 'external-executor-not-found':
     case 'ai-config-not-found':
     case 'ai-connector-not-found':
     case 'ai-voice-asset-not-found':

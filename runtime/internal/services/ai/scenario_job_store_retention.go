@@ -42,8 +42,8 @@ func (s *Service) RunScenarioJobRetentionLoop(ctx context.Context) {
 	}
 }
 
-// maintainDurableState prunes expired Jobs, rewrites the store when removed
-// captured inputs are still on disk, and deletes expired isolation copies. A
+// maintainDurableState prunes expired Jobs, persists their deletion and removes
+// expired isolation evidence. A
 // failed step stays pending for the next sweep.
 func (s *scenarioJobStore) maintainDurableState(now time.Time) error {
 	if s == nil || strings.TrimSpace(s.durablePath) == "" {
@@ -59,6 +59,9 @@ func (s *scenarioJobStore) maintainDurableState(now time.Time) error {
 		if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistMaintenance}); err != nil {
 			errs = append(errs, fmt.Errorf("persist ScenarioJob retention: %w", err))
 		}
+	}
+	if err := s.reclaimScenarioWAL(); err != nil {
+		errs = append(errs, err)
 	}
 	if err := s.sweepExpiredDurableCopiesLocked(now); err != nil {
 		errs = append(errs, err)
@@ -86,7 +89,7 @@ func (s *scenarioJobStore) sweepExpiredDurableCopiesLocked(now time.Time) error 
 		return nil
 	}
 	root := filepath.Dir(s.durablePath)
-	quarantine := filepath.Join(root, scenarioJobIsolationQuarantineDirName)
+	quarantine := s.quarantineDir()
 	var errs []error
 	for _, directory := range []string{root, quarantine} {
 		temporary, err := filepath.Glob(filepath.Join(directory, ".scenario-jobs-*.tmp"))
@@ -106,8 +109,15 @@ func (s *scenarioJobStore) sweepExpiredDurableCopiesLocked(now time.Time) error 
 	}
 	for _, entry := range entries {
 		isolatedAt, ok := scenarioJobQuarantineIsolatedAt(entry.Name())
-		if !ok || entry.IsDir() || now.Before(isolatedAt.Add(scenarioJobIsolationRetention)) {
+		if !ok || now.Before(isolatedAt.Add(scenarioJobIsolationRetention)) {
 			continue
+		}
+		if entry.IsDir() && strings.HasSuffix(entry.Name(), ".database") {
+			for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+				if err := os.Remove(filepath.Join(quarantine, entry.Name(), scenarioJobDiskStoreFileName+suffix)); err != nil && !os.IsNotExist(err) {
+					errs = append(errs, err)
+				}
+			}
 		}
 		if err := os.Remove(filepath.Join(quarantine, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("remove expired ScenarioJob quarantine copy: %w", err))
@@ -125,7 +135,7 @@ func scenarioJobQuarantineIsolatedAt(name string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	nanos, level, ok := strings.Cut(rest, ".")
-	if !ok || (level != scenarioJobQuarantineRecordsLevel+".json" && level != scenarioJobIsolationLevelDocument+".json") {
+	if !ok || (level != scenarioJobQuarantineRecordsLevel+".json" && level != "database") {
 		return time.Time{}, false
 	}
 	value, err := strconv.ParseInt(nanos, 10, 64)

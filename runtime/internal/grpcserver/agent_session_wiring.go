@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/services/agentsession"
@@ -118,7 +117,6 @@ func openProductionAgentSessionService(
 		agentHandleResolver agentsession.AgentHandleResolver
 		bodyStepExecutor    agentsession.BodyStepExecutor
 		brainTurnExecutor   agentsession.BrainTurnExecutor
-		alarmLLMRunner      agentsession.AlarmLLMRunner
 	)
 	if agentSvc != nil {
 		agentRef := agentSvc
@@ -214,37 +212,7 @@ func openProductionAgentSessionService(
 				emit,
 			)
 		}
-		alarmLLMRunner = func(ctx context.Context, accountID string, alarm *runtimev1.SessionAlarmRecord, reserve func(int64) error) (string, string, int64, error) {
-			return agentRef.RunAlarmLLM(
-				ctx,
-				accountID,
-				alarm.GetAgentBinding(),
-				alarm.GetTemplateTitle(),
-				alarm.GetTemplateBody(),
-				alarm.GetTargetWorkSessionRef(), reserve,
-			)
-		}
-	}
 
-	isDesktopDeliveryChannel := func(channel string) bool {
-		switch strings.ToLower(strings.TrimSpace(channel)) {
-		case "desktop_notification", "desktop", "home", "local":
-			return true
-		default:
-			return false
-		}
-	}
-
-	alarmDeliverySender := func(ctx context.Context, accountID string, alarm *runtimev1.SessionAlarmRecord, channel, renderedTitle, renderedBody string, _ time.Duration) agentsession.AlarmDeliveryOutcome {
-		norm := strings.ToLower(strings.TrimSpace(channel))
-		if isDesktopDeliveryChannel(norm) {
-			return svcRef.NotifyDesktopAlarm(alarm, renderedTitle, renderedBody)
-		}
-		// Never fabricate pseudo-success for external/IM channels when no connected provider exists.
-		return agentsession.AlarmDeliveryOutcome{
-			ReceiptState: runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_REJECTED,
-			Detail:       "no connected delivery provider for channel " + norm,
-		}
 	}
 
 	var agentTerminatedChecker func(accountID, agentBinding string) bool
@@ -340,10 +308,7 @@ func openProductionAgentSessionService(
 			}
 			return false, nil
 		},
-		AlarmDeliverySender:      alarmDeliverySender,
-		SupportedDeliveryChannel: isDesktopDeliveryChannel,
-		AlarmLLMRunner:           alarmLLMRunner,
-		AgentTerminatedChecker:   agentTerminatedChecker,
+		AgentTerminatedChecker: agentTerminatedChecker,
 	})
 	if err != nil {
 		return nil, err
@@ -397,8 +362,7 @@ func startProductionAgentSessionBackgroundWork(svc *agentsession.Service) {
 	if svc == nil {
 		return
 	}
-	// StartAlarmTicker runs the immediate startup reconciliation/recovery sweep
+	// StartRecoveryLoop runs the immediate startup reconciliation/recovery sweep
 	// (deleting sessions, pending/terminated agent purges, queued milestones,
-	// and due alarms) before entering zero-polling event-driven wait.
-	svc.StartAlarmTicker(context.Background(), 15*time.Second)
+	svc.StartRecoveryLoop(context.Background(), 15*time.Second)
 }

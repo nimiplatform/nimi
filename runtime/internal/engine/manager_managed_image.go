@@ -144,8 +144,6 @@ func managedImageBackendInstallSource(spec managedImageBackendPackageSpec) strin
 	switch spec.PackageFormat {
 	case managedImageBackendPackageFormatDirectArchive:
 		return strings.TrimSpace(spec.ArchiveURL)
-	case managedImageBackendPackageFormatOCIPayload:
-		return strings.TrimSpace(spec.ImageRef)
 	default:
 		return ""
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"hash"
 	"io"
 	"os"
@@ -31,7 +32,7 @@ type DiskStore struct {
 	payloadsDir        string
 	bodyReads          map[string]*diskArtifactReads
 	activeJobBodies    map[string]bool
-	jobBodyImports     map[string]int64
+	usage              diskUsageIndex
 	jobStagingRoots    []string
 	publishedJobBodies map[string]bool
 }
@@ -87,6 +88,9 @@ func NewDiskStore(root string) (*DiskStore, error) {
 	if err := store.ensureDirs(); err != nil {
 		return nil, err
 	}
+	if err := store.indexExistingBodies(); err != nil {
+		return nil, err
+	}
 	return store, nil
 }
 
@@ -116,11 +120,6 @@ func (s *DiskStore) Put(artifactID string, record ArtifactRecord) error {
 		CanonicalAudio:         normalized.CanonicalAudio,
 		Owner:                  diskArtifactOwnerFromRecord(normalized.Owner),
 	}
-	metadata, err := json.MarshalIndent(diskRecord, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal artifact metadata: %w", err)
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ensureDirs(); err != nil {
@@ -153,14 +152,7 @@ func (s *DiskStore) Put(artifactID string, record ArtifactRecord) error {
 			CanonicalAudio:         merged.CanonicalAudio,
 			Owner:                  diskArtifactOwnerFromRecord(merged.Owner),
 		}
-		mergedMetadata, err := json.MarshalIndent(mergedDisk, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshal enriched artifact metadata: %w", err)
-		}
-		if err := writeFileAtomic(filepath.Join(s.recordsDir, key+".json"), mergedMetadata, 0o600); err != nil {
-			return fmt.Errorf("write enriched artifact metadata: %w", err)
-		}
-		return nil
+		return s.writeRecordLocked(mergedDisk)
 	}
 	if s.bodyInUseLocked(artifactID) {
 		return ErrJobBodyInUse
@@ -168,7 +160,7 @@ func (s *DiskStore) Put(artifactID string, record ArtifactRecord) error {
 	if err := writeFileAtomic(filepath.Join(s.payloadsDir, payloadFile), normalized.Bytes, 0o600); err != nil {
 		return fmt.Errorf("write artifact payload: %w", err)
 	}
-	if err := writeFileAtomic(filepath.Join(s.recordsDir, key+".json"), metadata, 0o600); err != nil {
+	if err := s.writeRecordLocked(diskRecord); err != nil {
 		_ = os.Remove(filepath.Join(s.payloadsDir, payloadFile))
 		return fmt.Errorf("write artifact metadata: %w", err)
 	}
@@ -229,11 +221,6 @@ func (s *DiskStore) PutStream(ctx context.Context, artifactID string, record Art
 		CanonicalAudio:         normalized.CanonicalAudio,
 		Owner:                  diskArtifactOwnerFromRecord(normalized.Owner),
 	}
-	metadata, err := json.MarshalIndent(diskRecord, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal artifact metadata: %w", err)
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -262,11 +249,7 @@ func (s *DiskStore) PutStream(ctx context.Context, artifactID string, record Art
 			CanonicalAudio:         merged.CanonicalAudio,
 			Owner:                  diskArtifactOwnerFromRecord(merged.Owner),
 		}
-		mergedMetadata, marshalErr := json.MarshalIndent(mergedDisk, "", "  ")
-		if marshalErr != nil {
-			return fmt.Errorf("marshal enriched artifact metadata: %w", marshalErr)
-		}
-		return writeFileAtomic(filepath.Join(s.recordsDir, key+".json"), mergedMetadata, 0o600)
+		return s.writeRecordLocked(mergedDisk)
 	}
 	if s.bodyInUseLocked(artifactID) {
 		return ErrJobBodyInUse
@@ -275,7 +258,7 @@ func (s *DiskStore) PutStream(ctx context.Context, artifactID string, record Art
 	if err := os.Rename(candidatePath, finalPayloadPath); err != nil {
 		return fmt.Errorf("commit artifact payload: %w", err)
 	}
-	if err := writeFileAtomic(filepath.Join(s.recordsDir, key+".json"), metadata, 0o600); err != nil {
+	if err := s.writeRecordLocked(diskRecord); err != nil {
 		_ = os.Remove(finalPayloadPath)
 		return fmt.Errorf("commit artifact metadata: %w", err)
 	}
@@ -360,7 +343,7 @@ func (s *DiskStore) openBody(ctx context.Context, artifactID, jobID string, chec
 	}
 	file, err := os.Open(filepath.Join(s.payloadsDir, diskRecord.PayloadFile))
 	if err != nil {
-		return nil, errArtifactUnavailable
+		return nil, fmt.Errorf("%w: %w", ErrArtifactRead, err)
 	}
 	defer func() {
 		if !handedOff {
@@ -372,12 +355,15 @@ func (s *DiskStore) openBody(ctx context.Context, artifactID, jobID string, chec
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	if err != nil || observedSize != metadata.SizeBytes ||
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrArtifactRead, err)
+	}
+	if observedSize != metadata.SizeBytes ||
 		!strings.EqualFold(metadata.ContentSHA256, "sha256:"+hex.EncodeToString(hasher.Sum(nil))) {
-		return nil, errArtifactUnavailable
+		return nil, ErrInvalidArtifactRecord
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return nil, errArtifactUnavailable
+		return nil, fmt.Errorf("%w: %w", ErrArtifactRead, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -543,7 +529,7 @@ func (s *DiskStore) readDiskRecordLocked(artifactID string) (diskArtifactRecord,
 }
 
 func (s *DiskStore) readDiskRecordFileLocked(path string) (diskArtifactRecord, bool) {
-	data, err := os.ReadFile(path)
+	data, err := fileio.ReadFile(path)
 	if err != nil {
 		return diskArtifactRecord{}, false
 	}
@@ -551,7 +537,8 @@ func (s *DiskStore) readDiskRecordFileLocked(path string) (diskArtifactRecord, b
 	if err := json.Unmarshal(data, &diskRecord); err != nil {
 		return diskArtifactRecord{}, false
 	}
-	if strings.TrimSpace(diskRecord.ArtifactID) == "" || strings.TrimSpace(diskRecord.PayloadFile) == "" {
+	key := diskArtifactKey(diskRecord.ArtifactID)
+	if strings.TrimSpace(diskRecord.ArtifactID) == "" || filepath.Base(path) != key+".json" || diskRecord.PayloadFile != key+".bin" {
 		return diskArtifactRecord{}, false
 	}
 	if diskRecord.GeneratedVoice != nil {
@@ -609,6 +596,8 @@ func (s *DiskStore) deleteDiskRecordByRecordLocked(diskRecord diskArtifactRecord
 	if err := removeFileIfPresent(recordPath); err != nil {
 		return err
 	}
+	s.usage.remove(diskArtifactKey(diskRecord.ArtifactID))
+	delete(s.usage.music, diskRecord.ArtifactID)
 	return nil
 }
 

@@ -1,8 +1,6 @@
 export {
-  OpenAICompatError,
   OpenAICompatibleGatewayError,
   errorResponse,
-  invalidRequestError,
   jsonResponse,
   mapRuntimeErrorToOpenAIError,
   modelNotFound,
@@ -57,11 +55,9 @@ export {
 
 export {
   AUDIO_SYNTHESIZE_CAPABILITY,
-  AUDIO_TRANSCRIBE_CAPABILITY,
   IMAGE_GENERATE_CAPABILITY,
   TEXT_EMBED_CAPABILITY,
   TEXT_GENERATE_CAPABILITY,
-  TEXT_RERANK_CAPABILITY,
   extractAudioSynthesizeDefaultVoice,
   listSupportedImageGenerationModels,
   listSupportedOpenAIModels,

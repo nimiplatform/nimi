@@ -479,7 +479,7 @@ func reopenLaunchPolicyKernel(t *testing.T, dataRoot string, clock *controllable
 
 func reopenLaunchPolicyCoordinator(t *testing.T, client *publicappregistry.Client, kernel *localappkernel.Kernel, clock *controllableTestClock) *Coordinator {
 	t.Helper()
-	coordinator, err := NewCoordinator(client, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64, 16))
+	coordinator, err := NewCoordinator(client, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatal(err)
 	}

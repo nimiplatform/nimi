@@ -1,7 +1,7 @@
+import { FORBIDDEN_PRIMARY_UI_JARGON } from '../src/core/i18n.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import {
-  FORBIDDEN_PRIMARY_UI_JARGON,
   NimiShellCustomElement,
   NimiStatusPillCustomElement,
   registerNimiShellElements,

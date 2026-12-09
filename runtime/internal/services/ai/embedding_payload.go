@@ -202,10 +202,9 @@ func (s *Service) disposeEmbeddingPayloads(ctx context.Context, scope embeddingD
 		store.markDurableJobChangedLocked(record.job.GetJobId())
 	}
 	if len(previousRecords) == 0 {
-		return nil
+		return store.reclaimScenarioWAL()
 	}
-	// The dispose write rewrites the store, so no superseded row keeps the
-	// disposed content on disk.
+	// Commit the scrubbed rows before reporting disposal to the Memory owner.
 	if err := store.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistPayloadDispose}); err != nil {
 		for _, old := range previousRecords {
 			if old.restore != nil {
@@ -221,7 +220,7 @@ func (s *Service) disposeEmbeddingPayloads(ctx context.Context, scope embeddingD
 			stripEmbeddingFailureContent(event.GetJob())
 		}
 	}
-	return nil
+	return store.reclaimScenarioWAL()
 }
 
 func (s *Service) disposeEmbeddingJob(ctx context.Context, id, accountID string, owner EmbeddingOwner) error {

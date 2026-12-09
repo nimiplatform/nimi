@@ -3,21 +3,14 @@ package config
 import (
 	"fmt"
 	"log/slog"
-	"net"
 	"strings"
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 )
 
-// Validate ensures addresses and timeout are usable before boot.
+// Validate validates Runtime settings before boot.
 func (c Config) Validate() error {
-	if err := validateAddr(c.GRPCAddr, "grpc"); err != nil {
-		return err
-	}
-	if err := validateAddr(c.HTTPAddr, "http"); err != nil {
-		return err
-	}
 	if err := validateDurationRange(c.ShutdownTimeout, "shutdown timeout", time.Second, 10*time.Minute); err != nil {
 		return err
 	}
@@ -54,9 +47,6 @@ func (c Config) Validate() error {
 	if err := validateIntRange(c.AuditRingBufferSize, "audit ring buffer size", 1, 1_000_000); err != nil {
 		return err
 	}
-	if err := validateIntRange(c.UsageStatsBufferSize, "usage stats buffer size", 1, 1_000_000); err != nil {
-		return err
-	}
 	if err := validateIntRange(c.LocalAuditCapacity, "local audit capacity", 1, 1_000_000); err != nil {
 		return err
 	}
@@ -86,16 +76,6 @@ func ParseLogLevel(raw string) (slog.Level, error) {
 	default:
 		return slog.LevelInfo, fmt.Errorf("invalid log level %q: must be debug, info, warn, or error", raw)
 	}
-}
-
-func validateAddr(value string, name string) error {
-	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("%s address must not be empty", name)
-	}
-	if _, _, err := net.SplitHostPort(value); err != nil {
-		return fmt.Errorf("invalid %s address %q: %w", name, value, err)
-	}
-	return nil
 }
 
 func validateIntRange(value int, name string, min int, max int) error {

@@ -167,10 +167,6 @@ const (
 	protectedAgentBodySideEffectAuthorizeMethod   = "/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect"
 	protectedAgentBodyStepStreamMethod            = "/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep"
 	protectedAgentBodyProjectionReportMethod      = "/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection"
-	protectedAgentTriggerAlarmCreateMethod        = "/nimi.runtime.v1.AgentSessionService/CreateAlarm"
-	protectedAgentTriggerAlarmListMethod          = "/nimi.runtime.v1.AgentSessionService/ListAlarms"
-	protectedAgentTriggerAlarmUpdateMethod        = "/nimi.runtime.v1.AgentSessionService/UpdateAlarm"
-	protectedAgentTriggerAlarmDeleteMethod        = "/nimi.runtime.v1.AgentSessionService/DeleteAlarm"
 )
 
 type protectedLocalAppAdmission interface {
@@ -297,25 +293,21 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedPutAppActivityMethod:                 localAppSessionMethodPolicy(),
 	protectedListAppActivitiesMethod:              localAppSessionMethodPolicy(),
 	protectedMarkAppActivityReadMethod:            localAppSessionMethodPolicy(),
-	protectedCompleteAppActivityOpenRequest:     localAppSessionMethodPolicy(),
-	protectedResolveAppActivityOpenLaunch:       localAppSessionMethodPolicy(),
-	protectedAgentSessionRouteSubmitMethod:      localAppSessionMethodPolicy(),
-	protectedAgentSessionSplitRedirectMethod:    localAppSessionMethodPolicy(),
-	protectedAgentSessionGetMethod:              localAppSessionMethodPolicy(),
-	protectedAgentSessionListMethod:             localAppSessionMethodPolicy(),
-	protectedAgentSessionUpdateMethod:           localAppSessionMethodPolicy(),
-	protectedAgentSessionDeleteMethod:           localAppSessionMethodPolicy(),
-	protectedAgentSessionBrainTurnStopMethod:    localAppSessionMethodPolicy(),
-	protectedAgentBodyRegisterMethod:            localAppSessionMethodPolicy(),
-	protectedAgentBodyHeartbeatMethod:           localAppSessionMethodPolicy(),
-	protectedAgentBodyUnregisterMethod:          localAppSessionMethodPolicy(),
-	protectedAgentBodyOutboxAckMethod:           localAppSessionMethodPolicy(),
-	protectedAgentBodySideEffectAuthorizeMethod: localAppSessionMethodPolicy(),
-	protectedAgentBodyProjectionReportMethod:    localAppSessionMethodPolicy(),
-	protectedAgentTriggerAlarmCreateMethod:      localAppSessionMethodPolicy(),
-	protectedAgentTriggerAlarmListMethod:        localAppSessionMethodPolicy(),
-	protectedAgentTriggerAlarmUpdateMethod:      localAppSessionMethodPolicy(),
-	protectedAgentTriggerAlarmDeleteMethod:      localAppSessionMethodPolicy(),
+	protectedCompleteAppActivityOpenRequest:       localAppSessionMethodPolicy(),
+	protectedResolveAppActivityOpenLaunch:         localAppSessionMethodPolicy(),
+	protectedAgentSessionRouteSubmitMethod:        localAppSessionMethodPolicy(),
+	protectedAgentSessionSplitRedirectMethod:      localAppSessionMethodPolicy(),
+	protectedAgentSessionGetMethod:                localAppSessionMethodPolicy(),
+	protectedAgentSessionListMethod:               localAppSessionMethodPolicy(),
+	protectedAgentSessionUpdateMethod:             localAppSessionMethodPolicy(),
+	protectedAgentSessionDeleteMethod:             localAppSessionMethodPolicy(),
+	protectedAgentSessionBrainTurnStopMethod:      localAppSessionMethodPolicy(),
+	protectedAgentBodyRegisterMethod:              localAppSessionMethodPolicy(),
+	protectedAgentBodyHeartbeatMethod:             localAppSessionMethodPolicy(),
+	protectedAgentBodyUnregisterMethod:            localAppSessionMethodPolicy(),
+	protectedAgentBodyOutboxAckMethod:             localAppSessionMethodPolicy(),
+	protectedAgentBodySideEffectAuthorizeMethod:   localAppSessionMethodPolicy(),
+	protectedAgentBodyProjectionReportMethod:      localAppSessionMethodPolicy(),
 }
 
 var protectedLocalAppStreamMethodPolicies = map[string]protectedLocalAppMethodPolicy{
@@ -662,14 +654,6 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 			return localappop.IngressAgentBodyAppProjectionReport
 		}
 		return localappop.IngressAgentBodyPCProjectionReport
-	case protectedAgentTriggerAlarmCreateMethod:
-		return localappop.IngressAgentTriggerAlarmCreate
-	case protectedAgentTriggerAlarmListMethod:
-		return localappop.IngressAgentTriggerAlarmList
-	case protectedAgentTriggerAlarmUpdateMethod:
-		return localappop.IngressAgentTriggerAlarmUpdate
-	case protectedAgentTriggerAlarmDeleteMethod:
-		return localappop.IngressAgentTriggerAlarmDelete
 	case protectedIntegrationCatalogListMethod:
 		return localappop.IngressIntegrationCatalogList
 	case protectedIntegrationConnectionListMethod:
@@ -962,9 +946,7 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedAgentSessionUpdateMethod, protectedAgentSessionDeleteMethod,
 		protectedAgentSessionBrainTurnStopMethod,
 		protectedAgentBodyRegisterMethod, protectedAgentBodyHeartbeatMethod, protectedAgentBodyUnregisterMethod,
-		protectedAgentBodyOutboxAckMethod, protectedAgentBodySideEffectAuthorizeMethod, protectedAgentBodyProjectionReportMethod,
-		protectedAgentTriggerAlarmCreateMethod, protectedAgentTriggerAlarmListMethod,
-		protectedAgentTriggerAlarmUpdateMethod, protectedAgentTriggerAlarmDeleteMethod:
+		protectedAgentBodyOutboxAckMethod, protectedAgentBodySideEffectAuthorizeMethod, protectedAgentBodyProjectionReportMethod:
 		return true
 	case protectedListRealmChatsMethod, protectedOpenRealmRealtimeChannelMethod, protectedAckRealmRealtimeEventsMethod,
 		protectedCloseRealmRealtimeSubscriptionMethod, protectedCloseRealmRealtimeChannelMethod:

@@ -89,7 +89,7 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 	if err := os.MkdirAll(recoveredDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := readScenarioJobDocument(store.durablePath)
+	snapshot, err := os.ReadFile(store.durablePath)
 	if err != nil {
 		t.Fatal(err)
 	}

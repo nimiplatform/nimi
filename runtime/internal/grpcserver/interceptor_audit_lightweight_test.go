@@ -54,7 +54,7 @@ func openCountingDurableAuditStore(t *testing.T, maxEvents int, maxUsage int) (*
 	t.Cleanup(func() { _ = rawBackend.Close() })
 
 	backend := &countingAuditBackend{inner: rawBackend}
-	store, err := auditlog.Open(backend, nil, maxEvents, maxUsage)
+	store, err := auditlog.Open(backend, nil, maxEvents)
 	if err != nil {
 		t.Fatalf("open durable audit store: %v", err)
 	}
@@ -76,13 +76,10 @@ func countDurableAuditRows(t *testing.T, db *sql.DB) int {
 func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testing.T) {
 	productControlRoot := filepath.Join(t.TempDir(), ".nimi")
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(productControlRoot, "runtime", "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(productControlRoot, "runtime", "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	server, err := newServer(cfg, health.NewState(), slog.New(slog.NewTextHandler(io.Discard, nil)), "test", nil, productControlRoot, localservice.ProductControlDataRootSecurityBinding{})
 	if err != nil {
@@ -137,45 +134,44 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeAccountService/SwitchAccount":               true,
 
 		// RuntimeAgentService
-		"/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource":                   true,
-		"/nimi.runtime.v1.RuntimeAgentService/TerminateAgent":                           true,
-		"/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource":           true,
-		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings":        true,
-		"/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget":       true,
-		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":                 true,
-		"/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn":             true,
-		"/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork":                   true,
-		"/nimi.runtime.v1.RuntimeAgentService/SubmitLocalAppAgentWorkToolResult":        true,
-		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppAgentWork":                  true,
-		"/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment":     true,
-		"/nimi.runtime.v1.RuntimeAgentService/TranscribeLocalAppConversationVoice":      true,
-		"/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice":          true,
-		"/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppConversationTurn":        true,
-		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppConversationFollowUp":       true,
-		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppAgentRealtime":                true,
-		"/nimi.runtime.v1.RuntimeAgentService/AppendLocalAppAgentRealtimeInput":         true,
-		"/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppAgentRealtimeOutput":     true,
-		"/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime":               true,
-		"/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor":                   true,
-		"/nimi.runtime.v1.RuntimeAgentService/UpdateAgentState":                         true,
-		"/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile":              true,
-		"/nimi.runtime.v1.RuntimeAgentService/EnableAutonomy":                           true,
-		"/nimi.runtime.v1.RuntimeAgentService/DisableAutonomy":                          true,
-		"/nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig":                        true,
-		"/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision":          true,
-		"/nimi.runtime.v1.RuntimeAgentService/TranscribeAgentVoiceInput":                true,
-		"/nimi.runtime.v1.RuntimeAgentService/OverwriteSharedLocalAgentAIConfig":        true,
-		"/nimi.runtime.v1.RuntimeAgentService/ApplySharedLocalAgentAIProfile":           true,
-		"/nimi.runtime.v1.RuntimeAgentService/ImportPortableAIProfile":                  true,
-		"/nimi.runtime.v1.RuntimeAgentService/DeletePortableAIProfile":                  true,
-		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext":   true,
+		"/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource":                    true,
+		"/nimi.runtime.v1.RuntimeAgentService/TerminateAgent":                            true,
+		"/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource":            true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings":         true,
+		"/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget":        true,
+		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":                  true,
+		"/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn":              true,
+		"/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork":                    true,
+		"/nimi.runtime.v1.RuntimeAgentService/SubmitLocalAppAgentWorkToolResult":         true,
+		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppAgentWork":                   true,
+		"/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment":      true,
+		"/nimi.runtime.v1.RuntimeAgentService/TranscribeLocalAppConversationVoice":       true,
+		"/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice":           true,
+		"/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppConversationTurn":         true,
+		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppConversationFollowUp":        true,
+		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppAgentRealtime":                 true,
+		"/nimi.runtime.v1.RuntimeAgentService/AppendLocalAppAgentRealtimeInput":          true,
+		"/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppAgentRealtimeOutput":      true,
+		"/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime":                true,
+		"/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor":                    true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateAgentState":                          true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile":               true,
+		"/nimi.runtime.v1.RuntimeAgentService/EnableAutonomy":                            true,
+		"/nimi.runtime.v1.RuntimeAgentService/DisableAutonomy":                           true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig":                         true,
+		"/nimi.runtime.v1.RuntimeAgentService/TranscribeAgentVoiceInput":                 true,
+		"/nimi.runtime.v1.RuntimeAgentService/OverwriteSharedLocalAgentAIConfig":         true,
+		"/nimi.runtime.v1.RuntimeAgentService/ApplySharedLocalAgentAIProfile":            true,
+		"/nimi.runtime.v1.RuntimeAgentService/ImportPortableAIProfile":                   true,
+		"/nimi.runtime.v1.RuntimeAgentService/DeletePortableAIProfile":                   true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext":    true,
 		"/nimi.runtime.v1.RuntimeAgentService/OverwriteLocalAppSharedLocalAgentAIConfig": true,
-		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy":              true,
-		"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":          true,
-		"/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":               true,
-		"/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory":                true,
-		"/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled":            true,
-		"/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory":             true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy":               true,
+		"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":           true,
+		"/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":                true,
+		"/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory":                 true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled":             true,
+		"/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory":              true,
 
 		// AgentSessionService (mutations NOT in isWriteMethod!)
 		"/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput":         true,
@@ -188,35 +184,32 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.AgentSessionService/AckBodyOutbox":               true,
 		"/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect":     true,
 		"/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection": true,
-		"/nimi.runtime.v1.AgentSessionService/CreateAlarm":                 true,
-		"/nimi.runtime.v1.AgentSessionService/UpdateAlarm":                 true,
-		"/nimi.runtime.v1.AgentSessionService/DeleteAlarm":                 true,
 		"/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep":    true,
 
 		// RuntimeAiService / Realtime / VideoSession
-		"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":               true,
-		"/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":  true,
-		"/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":              true,
-		"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":            true,
-		"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":     true,
-		"/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob":     true,
-		"/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":        true,
-		"/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":      true,
-		"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario":               true,
-		"/nimi.runtime.v1.RuntimeAiService/SubmitScenarioJob":             true,
-		"/nimi.runtime.v1.RuntimeAiService/CancelScenarioJob":             true,
-		"/nimi.runtime.v1.RuntimeAiService/DeleteVoiceAsset":              true,
-		"/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":        true,
-		"/nimi.runtime.v1.RuntimeAiService/StreamScenario":                true,
-		"/nimi.runtime.v1.RuntimeAiService/UploadArtifact":                true,
-		"/nimi.runtime.v1.RuntimeAiRealtimeService/OpenRealtimeSession":   true,
-		"/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput":   true,
-		"/nimi.runtime.v1.RuntimeAiRealtimeService/SubmitRealtimeOwnerControl": true,
-		"/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput":    true,
-		"/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":       true,
-		"/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":       true,
+		"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":                true,
+		"/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":   true,
+		"/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":               true,
+		"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":             true,
+		"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":           true,
+		"/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob":           true,
+		"/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":              true,
+		"/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":            true,
+		"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario":                     true,
+		"/nimi.runtime.v1.RuntimeAiService/SubmitScenarioJob":                   true,
+		"/nimi.runtime.v1.RuntimeAiService/CancelScenarioJob":                   true,
+		"/nimi.runtime.v1.RuntimeAiService/DeleteVoiceAsset":                    true,
+		"/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":              true,
+		"/nimi.runtime.v1.RuntimeAiService/StreamScenario":                      true,
+		"/nimi.runtime.v1.RuntimeAiService/UploadArtifact":                      true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/OpenRealtimeSession":         true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput":         true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/SubmitRealtimeOwnerControl":  true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput":     true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":        true,
+		"/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":        true,
 		"/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame": true,
-		"/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession":      true,
+		"/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession":       true,
 
 		// RuntimeAppActivityService (mutations NOT in isWriteMethod!)
 		"/nimi.runtime.v1.RuntimeAppActivityService/PutAppActivity":                 true,
@@ -266,22 +259,18 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd": true,
 
 		// RuntimeConnectorService
-		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector":           true,
-		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector":           true,
-		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector":           true,
-		"/nimi.runtime.v1.RuntimeConnectorService/TestConnector":             true,
+		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector": true,
+		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector": true,
+		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector": true,
+		"/nimi.runtime.v1.RuntimeConnectorService/TestConnector":   true,
 
 		// RuntimeDevelopmentService
-		"/nimi.runtime.v1.RuntimeDevelopmentService/SetDeveloperMode":                 true,
-		"/nimi.runtime.v1.RuntimeDevelopmentService/RegisterLocalDevelopmentProject":  true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/SetDeveloperMode":                   true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/RegisterLocalDevelopmentProject":    true,
 		"/nimi.runtime.v1.RuntimeDevelopmentService/RemoveLocalDevelopmentRegistration": true,
-		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun":           true,
-		"/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer":   true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun":             true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer":     true,
 		"/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers": true,
-
-		// RuntimeExternalAgentService
-		"/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken":  true,
-		"/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken": true,
 
 		// RuntimeExternalExecutorService
 		"/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor":  true,
@@ -307,32 +296,32 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup": true,
 
 		// RuntimeLocalService
-		"/nimi.runtime.v1.RuntimeLocalService/PrepareLoadout":                        true,
-		"/nimi.runtime.v1.RuntimeLocalService/CommitLoadout":                         true,
-		"/nimi.runtime.v1.RuntimeLocalService/UpdateLoadout":                         true,
-		"/nimi.runtime.v1.RuntimeLocalService/SelectLoadout":                         true,
-		"/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout":                         true,
-		"/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset":                      true,
-		"/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset":                      true,
-		"/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan":                  true,
-		"/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer":                    true,
-		"/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer":                   true,
-		"/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer":                   true,
-		"/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan":             true,
-		"/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentActivationGate": true,
-		"/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob":    true,
-		"/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob":   true,
-		"/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob":    true,
-		"/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency":      true,
-		"/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated":     true,
-		"/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot":          true,
+		"/nimi.runtime.v1.RuntimeLocalService/PrepareLoadout":                         true,
+		"/nimi.runtime.v1.RuntimeLocalService/CommitLoadout":                          true,
+		"/nimi.runtime.v1.RuntimeLocalService/UpdateLoadout":                          true,
+		"/nimi.runtime.v1.RuntimeLocalService/SelectLoadout":                          true,
+		"/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout":                          true,
+		"/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset":                       true,
+		"/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset":                       true,
+		"/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan":                   true,
+		"/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer":                     true,
+		"/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer":                    true,
+		"/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer":                    true,
+		"/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan":              true,
+		"/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentActivationGate":  true,
+		"/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob":     true,
+		"/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob":    true,
+		"/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob":     true,
+		"/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency":       true,
+		"/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated":      true,
+		"/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot":           true,
 		"/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation": true,
-		"/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot":         true,
-		"/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync":          true,
-		"/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse":        true,
-		"/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit":                  true,
-		"/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit":                    true,
-		"/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile":               true,
+		"/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot":          true,
+		"/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync":           true,
+		"/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse":         true,
+		"/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit":                   true,
+		"/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit":                     true,
+		"/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile":                true,
 
 		// RuntimeRealmRealtimeService (mutations NOT in isWriteMethod!)
 		"/nimi.runtime.v1.RuntimeRealmRealtimeService/OpenRealmRealtimeChannel":       true,
@@ -341,15 +330,15 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel":      true,
 
 		// RuntimeRemoteAccessService
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection":     true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled":         true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource":            true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource":             true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused":          true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel":            true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection":      true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled":          true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource":             true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource":              true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused":           true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel":             true,
 		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy": true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult":      true,
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake":           true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult":       true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake":            true,
 
 		// RuntimeServiceControlService
 		"/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeRestart": true,
@@ -622,12 +611,6 @@ func TestUnaryAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *tes
 	}
 
 	// RecordUsage in-memory stats must remain preserved for lightweight reads.
-	healthUsage := mustListUsageStats(t, store, &runtimev1.ListUsageStatsRequest{
-		Capability: "runtime.audit.get_runtime_health",
-	})
-	if len(healthUsage.GetRecords()) != 1 || healthUsage.GetRecords()[0].GetRequestCount() != 4 || healthUsage.GetRecords()[0].GetSuccessCount() != 4 {
-		t.Fatalf("RecordUsage not preserved for GetRuntimeHealth: %+v", healthUsage.GetRecords())
-	}
 
 	// A failure on the EXACT same ordinary read method MUST durably record fault attribution.
 	failCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -702,12 +685,6 @@ func TestStreamAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *te
 	}
 	if got := countDurableAuditRows(t, backend.DB()); got != 0 {
 		t.Fatalf("durable SQLite audit rows = %d, want 0", got)
-	}
-	usage := mustListUsageStats(t, store, &runtimev1.ListUsageStatsRequest{
-		Capability: "runtime.audit.subscribe_runtime_health_events",
-	})
-	if len(usage.GetRecords()) != 1 || usage.GetRecords()[0].GetSuccessCount() != 1 {
-		t.Fatalf("RecordUsage not preserved for SubscribeRuntimeHealthEvents: %+v", usage.GetRecords())
 	}
 
 	// Failure on the same lightweight read stream MUST persist a durable audit row.
@@ -882,13 +859,10 @@ func TestAuditInterceptorPreservesDurableTrailForSensitiveReadsAndMutations(t *t
 func TestAuditInterceptorRealPublicGRPCChainLightweightReadVsSensitiveRead(t *testing.T) {
 	productControlRoot := filepath.Join(t.TempDir(), ".nimi")
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(productControlRoot, "runtime", "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(productControlRoot, "runtime", "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	state := health.NewState()
 	state.SetStatus(health.StatusReady, "ready")
@@ -986,7 +960,6 @@ func TestAuditInterceptorConcurrentLightweightReadsAndDurableWrites(t *testing.T
 					return
 				default:
 					_, _ = store.ListEvents(&runtimev1.ListAuditEventsRequest{PageSize: 20})
-					_, _ = store.ListUsage(&runtimev1.ListUsageStatsRequest{PageSize: 20})
 				}
 			}
 		}()

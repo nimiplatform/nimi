@@ -153,7 +153,6 @@ const CANONICAL_APP_ACCESS_DOMAINS = [
   'agent.work',
   'agent.body.pc',
   'agent.body.app',
-  'agent.trigger.delegate',
   'integration.consume',
   'integration.provide',
   'integration.manage',

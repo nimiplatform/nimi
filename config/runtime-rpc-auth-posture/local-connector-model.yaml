@@ -81,7 +81,7 @@ methods:
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations
     posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan
-    posture: anonymous_read
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ListLocalTransfers
@@ -133,8 +133,8 @@ methods:
   - method_id: /nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ListLocalAudits
-    posture: anonymous_read
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit
-    posture: anonymous_read
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit
-    posture: anonymous_read
+    posture: protected_origin_required

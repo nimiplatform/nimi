@@ -9,13 +9,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
-
-const managedImageBackendRunScript = "run.sh"
 
 var officialManagedImageBackendAllowlist = map[string]struct{}{
 	"llama-cpp":            {},
@@ -23,30 +20,9 @@ var officialManagedImageBackendAllowlist = map[string]struct{}{
 	"stablediffusion-ggml": {},
 }
 
-const ociManifestMediaTypeV2 = "application/vnd.docker.distribution.manifest.v2+json"
-
-type ociDistributionManifest struct {
-	SchemaVersion int                    `json:"schemaVersion"`
-	MediaType     string                 `json:"mediaType,omitempty"`
-	Layers        []ociDistributionLayer `json:"layers,omitempty"`
-}
-
-type ociDistributionLayer struct {
-	MediaType string `json:"mediaType,omitempty"`
-	Size      int64  `json:"size,omitempty"`
-	Digest    string `json:"digest,omitempty"`
-}
-
-type ociImageReference struct {
-	Registry   string
-	Repository string
-	Reference  string
-}
-
 type managedImageBackendMetadata struct {
 	Name                   string            `json:"name,omitempty"`
 	Alias                  string            `json:"alias,omitempty"`
-	MetaBackendFor         string            `json:"meta_backend_for,omitempty"`
 	SupportedModelFamilies []string          `json:"supported_model_families,omitempty"`
 	ArchiveSHA256          string            `json:"archive_sha256,omitempty"`
 	PayloadHashes          map[string]string `json:"payload_hashes,omitempty"`
@@ -306,8 +282,6 @@ func installManagedImageBackendPackage(ctx context.Context, backendsPath string,
 		return err
 	}
 	switch spec.PackageFormat {
-	case managedImageBackendPackageFormatOCIPayload:
-		return installManagedImageBackendFromOCI(ctx, backendsPath, validatedBackendName, spec)
 	case managedImageBackendPackageFormatDirectArchive:
 		return installManagedImageBackendFromDirectArchive(ctx, backendsPath, validatedBackendName, spec, progress)
 	case managedImageBackendPackageFormatNone:
@@ -329,62 +303,6 @@ func validateOfficialManagedImageBackendName(backendName string) (string, error)
 		return "", fmt.Errorf("unsupported official managed image backend %q", trimmedBackendName)
 	}
 	return trimmedBackendName, nil
-}
-
-func installManagedImageBackendFromOCI(ctx context.Context, backendsPath string, backendName string, spec managedImageBackendPackageSpec) error {
-	parsedRef, err := parseOCIImageReference(spec.ImageRef)
-	if err != nil {
-		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
-	}
-	manifest, err := fetchOCIManifest(ctx, parsedRef)
-	if err != nil {
-		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
-	}
-	if len(manifest.Layers) != 1 {
-		return fmt.Errorf("install managed image backend %s: unsupported OCI layer count %d for %s", backendName, len(manifest.Layers), spec.ImageRef)
-	}
-	layerDigest := strings.TrimSpace(manifest.Layers[0].Digest)
-	if layerDigest == "" {
-		return fmt.Errorf("install managed image backend %s: OCI layer digest is required", backendName)
-	}
-	expectedLayerDigest := normalizeOCIContentDigest(spec.OCILayerDigest)
-	if expectedLayerDigest == "" {
-		return fmt.Errorf("install managed image backend %s: admitted OCI layer digest is required for %s", backendName, spec.ImageRef)
-	}
-	if !strings.EqualFold(expectedLayerDigest, normalizeOCIContentDigest(layerDigest)) {
-		return fmt.Errorf("%w: OCI layer digest mismatch for %s: expected=%s actual=%s", ErrEngineBinaryHashMismatch, spec.ImageRef, expectedLayerDigest, normalizeOCIContentDigest(layerDigest))
-	}
-
-	tmpDir, err := os.MkdirTemp(filepath.Dir(backendsPath), ".managed-image-backend-*")
-	if err != nil {
-		return fmt.Errorf("install managed image backend %s: create temp dir: %w", backendName, err)
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	layerPath := filepath.Join(tmpDir, "layer.tar.gz")
-	if _, err := downloadOCIImageBlobToFile(ctx, parsedRef, expectedLayerDigest, layerPath); err != nil {
-		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
-	}
-
-	stagedDir := filepath.Join(tmpDir, "payload")
-	if err := os.MkdirAll(stagedDir, 0o755); err != nil {
-		return fmt.Errorf("install managed image backend %s: create staged dir: %w", backendName, err)
-	}
-	if err := extractManagedPayload(layerPath, stagedDir); err != nil {
-		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
-	}
-	if err := writeManagedImageBackendMetadata(filepath.Join(stagedDir, "metadata.json"), managedImageBackendMetadata{
-		Name:                   spec.InstallDirName,
-		Alias:                  backendName,
-		SupportedModelFamilies: append([]string(nil), spec.SupportedModelFamilies...),
-	}); err != nil {
-		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
-	}
-	targetDir := filepath.Join(backendsPath, spec.InstallDirName)
-	if err := installManagedBinaryPayload(targetDir, stagedDir); err != nil {
-		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
-	}
-	return nil
 }
 
 func installManagedImageBackendFromDirectArchive(ctx context.Context, backendsPath string, backendName string, spec managedImageBackendPackageSpec, progress func(bytesReceived, bytesTotal int64)) error {
@@ -486,81 +404,8 @@ func writeManagedImageBackendMetadata(path string, metadata managedImageBackendM
 	return nil
 }
 
-func discoverInstalledManagedImageBackendRunPath(backendsPath string, backendName string) (string, error) {
-	entries, err := os.ReadDir(backendsPath)
-	if err != nil {
-		return "", fmt.Errorf("read managed image backends path: %w", err)
-	}
-	type candidate struct {
-		dir     string
-		runPath string
-		score   int
-	}
-	candidates := make([]candidate, 0, len(entries))
-	trimmedBackend := strings.TrimSpace(backendName)
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		dir := entry.Name()
-		runPath := filepath.Join(backendsPath, dir, managedImageBackendRunScript)
-		metadata, metadataErr := readManagedImageBackendMetadata(filepath.Join(backendsPath, dir, "metadata.json"))
-		if metadataErr != nil {
-			return "", metadataErr
-		}
-		var score int
-		switch {
-		case dir == trimmedBackend:
-			score = 0
-		case metadata != nil && strings.EqualFold(strings.TrimSpace(metadata.Alias), trimmedBackend):
-			score = 1
-		case metadata != nil && strings.EqualFold(strings.TrimSpace(metadata.Name), trimmedBackend):
-			score = 2
-		case metadata != nil && strings.EqualFold(strings.TrimSpace(metadata.MetaBackendFor), trimmedBackend):
-			score = 3
-		default:
-			continue
-		}
-		targetRunPath := runPath
-		if metadata != nil && strings.TrimSpace(metadata.MetaBackendFor) != "" {
-			resolvedRunPath, ok := resolveMetaBackendRunPath(backendsPath, metadata.MetaBackendFor)
-			if !ok {
-				continue
-			}
-			targetRunPath = resolvedRunPath
-		}
-		if _, statErr := os.Stat(targetRunPath); statErr != nil {
-			continue
-		}
-		candidates = append(candidates, candidate{
-			dir:     dir,
-			runPath: targetRunPath,
-			score:   score,
-		})
-	}
-	if len(candidates) == 0 {
-		return "", fmt.Errorf("managed image backend %q not installed in %s", backendName, backendsPath)
-	}
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].score != candidates[j].score {
-			return candidates[i].score < candidates[j].score
-		}
-		return candidates[i].dir < candidates[j].dir
-	})
-	return candidates[0].runPath, nil
-}
-
 func discoverInstalledManagedImageBackendLaunchConfig(backendsPath string, sharedDependenciesPath string, backendName string, spec managedImageBackendPackageSpec, address string) (managedImageBackendLaunchConfig, error) {
 	switch spec.LaunchMode {
-	case managedImageBackendLaunchModePackageEntrypoint:
-		runPath, err := discoverInstalledManagedImageBackendRunPath(backendsPath, backendName)
-		if err != nil {
-			return managedImageBackendLaunchConfig{}, err
-		}
-		return managedImageBackendLaunchConfig{
-			Command: runPath,
-			Args:    []string{"--addr", strings.TrimSpace(address)},
-		}, nil
 	case managedImageBackendLaunchModeRuntimeWrapper:
 		currentExecutable, err := managedImageBackendCurrentExecutable()
 		if err != nil {
@@ -680,23 +525,6 @@ func discoverManagedImageBackendExecutablePathInDir(root string, candidates []st
 		return "", "", fmt.Errorf("managed image backend executable not found in %s", root)
 	}
 	return resolved, filepath.Base(resolved), nil
-}
-
-func resolveMetaBackendRunPath(backendsPath string, metaBackendFor string) (string, bool) {
-	trimmed := strings.TrimSpace(metaBackendFor)
-	if trimmed == "" {
-		return "", false
-	}
-	cleaned := filepath.Clean(trimmed)
-	if cleaned == "." || cleaned == ".." || filepath.IsAbs(cleaned) || cleaned != filepath.Base(cleaned) {
-		return "", false
-	}
-	targetDir := filepath.Join(backendsPath, cleaned)
-	rel, err := filepath.Rel(backendsPath, targetDir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", false
-	}
-	return filepath.Join(targetDir, managedImageBackendRunScript), true
 }
 
 func readManagedImageBackendMetadata(path string) (*managedImageBackendMetadata, error) {

@@ -20,16 +20,12 @@ import { RuntimePageHeader } from './runtime-config-page-shell';
 import { EnvironmentDataTab } from './runtime-config-environment-data-tab';
 import { RuntimeHealthSection } from './runtime-config-runtime-health-section.js';
 import { GlobalAuditSection } from './runtime-config-global-audit-section.js';
-import { UsageStatsSection } from './runtime-config-usage-stats-section.js';
 import { LocalDebugSection } from './runtime-config-local-debug-section.js';
 import { useGlobalAuditData } from './runtime-config-use-global-audit-data.js';
-import { ExternalAgentAccessPanel } from './runtime-config-external-agent-access';
-import { DelegatedCapabilityControlPanel } from './runtime-config-delegated-capability-panel';
 import { RuntimeOverviewTab } from './runtime-config-runtime-overview-tab';
 import { RuntimeDaemonServiceCard } from './runtime-config-daemon-service-card';
 import {
   SystemResourcesSection,
-  UsageEstimateSection,
 } from './runtime-config-diagnostics-load-usage';
 import { RuntimeSharedComponentsPanel } from './runtime-shared-components-panel.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
@@ -114,7 +110,6 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
 
       {pane === 'activity' ? (
         <div data-testid={E2E_IDS.runtimeAdvancedPane('activity')} className="grid min-w-0 gap-4 [&>*]:min-w-0">
-          <UsageEstimateSection />
           <GlobalAuditSection
             events={auditData.auditEvents}
             loading={auditData.auditLoading}
@@ -125,24 +120,11 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
             onRefresh={() => void auditData.loadAuditEvents()}
             onLoadMore={() => void auditData.loadNextAuditPage()}
           />
-          <UsageStatsSection
-            records={auditData.usageRecords}
-            loading={auditData.usageLoading}
-            error={auditData.usageError}
-            hasNextPage={!!auditData.usageNextPageToken}
-            filters={auditData.usageFilters}
-            summary={auditData.usageSummary}
-            onUpdateFilters={auditData.updateUsageFilters}
-            onRefresh={() => void auditData.loadUsageStats()}
-            onLoadMore={() => void auditData.loadNextUsagePage()}
-          />
         </div>
       ) : null}
 
       {pane === 'access' ? (
         <div data-testid={E2E_IDS.runtimeAdvancedPane('access')} className="grid min-w-0 gap-4 [&>*]:min-w-0">
-          <ExternalAgentAccessPanel />
-          <DelegatedCapabilityControlPanel />
           <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'flex items-center justify-between gap-3 px-4 py-3')}>
             <p className={cn('text-xs', TOKEN_TEXT_MUTED)}>
               {t('runtimeConfig.overview.vaultEntries', { defaultValue: 'Vault Entries' })}

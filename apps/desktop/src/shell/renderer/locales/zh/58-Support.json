@@ -50,7 +50,7 @@
   "diagnosticsRuntimeTitle": "Runtime 守护进程",
   "diagnosticsRuntimeRunning": "运行中",
   "diagnosticsRuntimeLaunchMode": "启动模式",
-  "diagnosticsRuntimeGrpcAddr": "gRPC 地址",
+  "diagnosticsRuntimeTransport": "Runtime 连接方式",
   "diagnosticsRuntimeVersion": "版本",
   "diagnosticsResourcesTitle": "系统资源",
   "diagnosticsResourcesCpu": "CPU",

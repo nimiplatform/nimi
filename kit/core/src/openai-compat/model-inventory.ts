@@ -10,8 +10,6 @@ export const IMAGE_GENERATE_CAPABILITY = 'image.generate';
 export const TEXT_GENERATE_CAPABILITY = 'text.generate';
 export const TEXT_EMBED_CAPABILITY = 'text.embed';
 export const AUDIO_SYNTHESIZE_CAPABILITY = 'audio.synthesize';
-export const AUDIO_TRANSCRIBE_CAPABILITY = 'audio.transcribe';
-export const TEXT_RERANK_CAPABILITY = 'text.rerank';
 
 const OPENAI_GATEWAY_MODEL_CAPABILITIES = new Set([
   IMAGE_GENERATE_CAPABILITY,

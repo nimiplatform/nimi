@@ -15,7 +15,6 @@ surfaces:
   - RuntimeLocalService
   - RuntimeAuthService
   - RuntimeServiceControlService
-  - RuntimeExternalAgentService
   - RuntimeAccountService
   - RuntimeRemoteAccessService
   - RuntimeAuditService
@@ -417,17 +416,6 @@ services:
       - name: GetRuntimeServiceState
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeServiceControlService/GetRuntimeServiceState
-  - name: RuntimeExternalAgentService
-    source_rule: K-RPC-026
-    methods:
-      - name: GetExternalAgentGatewayStatus
-        type: unary
-      - name: IssueExternalAgentToken
-        type: unary
-      - name: RevokeExternalAgentToken
-        type: unary
-      - name: ListExternalAgentTokens
-        type: unary
   - name: RuntimeAccountService
     source_rule: K-ACCSVC-002
     methods:
@@ -474,8 +462,6 @@ services:
         protected_transport_ref: /nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents
       - name: ExportAuditEvents
         type: server_stream
-      - name: ListUsageStats
-        type: unary
       - name: GetDesktopAIActivitySnapshot
         type: unary
         authority_status: admitted_exact_home_ai_observation
@@ -750,18 +736,6 @@ services:
       - name: GetPublicChatSessionSnapshot
         type: unary
       - name: ReadConversationArtifact
-        type: unary
-      - name: ListDelegatedProviderProfiles
-        type: unary
-      - name: ListDelegatedApprovalRequests
-        type: unary
-      - name: SubmitDelegatedApprovalDecision
-        type: unary
-      - name: ListDelegatedDiagnostics
-        type: unary
-      - name: GetDelegatedReplayTrace
-        type: unary
-      - name: GetDelegatedControlSurfaceSnapshot
         type: unary
       - name: GetAgentState
         type: unary
@@ -1108,23 +1082,3 @@ services:
         authority_status: admitted_local_app
         transport_disposition: protected_local_app_host_only
         protected_transport_ref: /nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection
-      - name: CreateAlarm
-        type: unary
-        authority_status: admitted_local_app
-        transport_disposition: protected_local_app_host_only
-        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/CreateAlarm
-      - name: ListAlarms
-        type: unary
-        authority_status: admitted_local_app
-        transport_disposition: protected_local_app_host_only
-        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/ListAlarms
-      - name: UpdateAlarm
-        type: unary
-        authority_status: admitted_local_app
-        transport_disposition: protected_local_app_host_only
-        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/UpdateAlarm
-      - name: DeleteAlarm
-        type: unary
-        authority_status: admitted_local_app
-        transport_disposition: protected_local_app_host_only
-        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/DeleteAlarm

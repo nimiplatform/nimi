@@ -1,3 +1,4 @@
+import { FORBIDDEN_PRIMARY_UI_JARGON } from '../src/core/i18n.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createNimiLocalAppAIConfigClient,
@@ -5,6 +6,8 @@ import {
 } from '@nimiplatform/sdk/app';
 import {
   createNimiCloudAIConfigCapabilityIntent,
+  modelConfigCapabilityPosture,
+  modelConfigMissingRequiredFeatures,
   type NimiAIConfigOptionsQuery,
   type NimiAIConfigOptionsResult,
   type NimiAIConfigOverwriteInput,
@@ -14,13 +17,8 @@ import {
 } from '@nimiplatform/sdk/ai';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import {
-  FORBIDDEN_PRIMARY_UI_JARGON,
   NimiModelPillCustomElement,
   NimiShellCustomElement,
-  filterModelPickerCandidates,
-  groupModelPickerCandidates,
-  modelConfigCapabilityPosture,
-  modelConfigMissingRequiredFeatures,
   registerNimiShellElements,
   type NimiAppSession,
   type NimiAppSessionSnapshot,
@@ -776,30 +774,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.shadowRoot!.querySelector<HTMLSelectElement>('select.select-input')!.value).toBe('voice-aria');
   });
 
-  it('pure zero-React model-picker & model-config projection helpers work cleanly', () => {
-    const items = [
-      { id: 'local-1', title: 'Qwen3', source: 'local', caps: ['text.generate'] },
-      { id: 'cloud-1', title: 'GPT-4.1', source: 'cloud', caps: ['text.generate', 'vision'] },
-    ];
-    const adapter = {
-      getId: (x: (typeof items)[number]) => x.id,
-      getTitle: (x: (typeof items)[number]) => x.title,
-      getSource: (x: (typeof items)[number]) => x.source,
-      getCapabilities: (x: (typeof items)[number]) => x.caps,
-      getGroupKey: (x: (typeof items)[number]) => x.source,
-    };
-
-    const filtered = filterModelPickerCandidates({
-      candidates: items,
-      adapter,
-      searchQuery: 'qwen',
-      sourceFilter: 'local',
-    });
-    expect(filtered.map((x) => x.id)).toEqual(['local-1']);
-
-    const grouped = groupModelPickerCandidates(items, adapter);
-    expect(grouped.map((g) => g.key)).toEqual(['local', 'cloud']);
-
+  it('reads feature mismatches from the shared AIConfig projection', () => {
     const localIntent = {
       capabilityContract: 'text.generate',
       requiredFeatures: ['tools', 'vision'],

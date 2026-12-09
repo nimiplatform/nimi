@@ -164,7 +164,7 @@ func TestManagedWebLocalImportAndCarrierCohortUpgradeSurvival(t *testing.T) {
 		t.Fatal(err)
 	}
 	coordinator.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
-	coordinator.audit = auditlog.New(64, 16)
+	coordinator.audit = auditlog.New(64)
 	defer func() { _ = coordinator.Close() }()
 
 	archivePath := buildManagedWebTestArchive(t, "0.1.12")
@@ -280,7 +280,7 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	source.audit = auditlog.New(64, 16)
+	source.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = source.Close() })
 	path := buildManagedWebTestArchive(t, "0.1.12")
 	preview, err := source.PrepareLocalPackage(ctx, path)
@@ -356,7 +356,7 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	installed.audit = auditlog.New(64, 16)
+	installed.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = installed.Close() })
 	result, err := installed.Install(ctx, selector)
 	if err != nil {
@@ -486,7 +486,7 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 			t.Error(err)
 		}
 	}()
-	source.audit = auditlog.New(64, 16)
+	source.audit = auditlog.New(64)
 	last, err := source.StartUninstall(ctx, original.RegistrationHandle)
 	if err != nil {
 		t.Fatal(err)

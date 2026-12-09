@@ -43,7 +43,7 @@ func TestConnectorAuditFailureDoesNotInventOrHideCommittedEffects(t *testing.T) 
 		}
 	}()
 	failing := &failingConnectorAuditBackend{Backend: backend}
-	svc.audit, err = auditlog.Open(failing, nil, 100, 10)
+	svc.audit, err = auditlog.Open(failing, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

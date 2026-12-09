@@ -23,7 +23,7 @@ func TestUploadArtifactStoresArtifact(t *testing.T) {
 		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{
 			AppId: "nimi.desktop", SubjectUserId: "user-001", MimeType: "audio/wav", DisplayName: "prompt.wav",
 		}}},
-		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: []byte("wave-bytes")}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: mediaBudgetTestWAV()}}},
 	}}
 	if err := svc.UploadArtifact(stream); err != nil {
 		t.Fatalf("upload artifact: %v", err)
@@ -32,15 +32,11 @@ func TestUploadArtifactStoresArtifact(t *testing.T) {
 		t.Fatal("expected upload response artifact")
 	}
 	artifact := stream.resp.GetArtifact()
-	if artifact.GetArtifactId() == "" || len(artifact.GetBytes()) != 0 || artifact.GetSizeBytes() != int64(len("wave-bytes")) {
+	if artifact.GetArtifactId() == "" || len(artifact.GetBytes()) != 0 || artifact.GetSizeBytes() != int64(len(mediaBudgetTestWAV())) {
 		t.Fatalf("unexpected artifact projection: %+v", artifact)
 	}
-	stored, _, ok := svc.scenarioJobs.findArtifact("nimi.desktop", "user-001", artifact.GetArtifactId())
-	if !ok || stored == nil || string(stored.GetBytes()) != "wave-bytes" {
-		t.Fatalf("stored artifact = %+v found=%v", stored, ok)
-	}
 	record, ok := artifactStore.Get(artifact.GetArtifactId())
-	if !ok || string(record.Bytes) != "wave-bytes" || record.MimeType != "audio/wav" || record.Owner == nil ||
+	if !ok || string(record.Bytes) != string(mediaBudgetTestWAV()) || record.MimeType != "audio/wav" || record.Owner == nil ||
 		record.Owner.SubjectUserID != "user-001" || record.Owner.AppID != "nimi.desktop" {
 		t.Fatalf("unexpected runtime artifact record: %+v found=%v", record, ok)
 	}
@@ -61,7 +57,7 @@ func TestUploadArtifactStoresNormalizedMimeType(t *testing.T) {
 	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	stream := &mockUploadArtifactStream{ctx: context.Background(), reqs: []*runtimev1.UploadArtifactRequest{
 		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{AppId: "nimi.desktop", SubjectUserId: "user-001", MimeType: "Audio/WAV"}}},
-		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: []byte("wave-bytes")}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: mediaBudgetTestWAV()}}},
 	}}
 	if err := svc.UploadArtifact(stream); err != nil {
 		t.Fatalf("upload artifact: %v", err)
@@ -94,7 +90,7 @@ func TestUploadArtifactEnforcesBoundIdentitySubject(t *testing.T) {
 	boundCtx := authn.WithIdentity(context.Background(), &authn.Identity{SubjectUserID: "user-owner"})
 	spoofed := &mockUploadArtifactStream{ctx: boundCtx, reqs: []*runtimev1.UploadArtifactRequest{
 		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{AppId: "nimi.desktop", SubjectUserId: "user-other", MimeType: "audio/wav"}}},
-		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: []byte("wave-bytes")}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: mediaBudgetTestWAV()}}},
 	}}
 	err := svc.UploadArtifact(spoofed)
 	if status.Code(err) != codes.PermissionDenied {
@@ -106,7 +102,7 @@ func TestUploadArtifactEnforcesBoundIdentitySubject(t *testing.T) {
 
 	matching := &mockUploadArtifactStream{ctx: boundCtx, reqs: []*runtimev1.UploadArtifactRequest{
 		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{AppId: "nimi.desktop", SubjectUserId: "user-owner", MimeType: "audio/wav"}}},
-		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: []byte("wave-bytes")}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: mediaBudgetTestWAV()}}},
 	}}
 	if err := svc.UploadArtifact(matching); err != nil {
 		t.Fatalf("matching UploadArtifact failed: %v", err)

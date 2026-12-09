@@ -89,7 +89,11 @@ func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnecto
 		reason, hint := s.testChatGPTPlanConnector(probeCtx, rec)
 		return finish(reason, hint)
 	}
-	resolvedCredential := ResolveCredential(rec, secretPayload)
+	resolvedCredential, err := ResolveCredential(rec, secretPayload)
+	if err != nil {
+		reason, _ := grpcerr.ExtractReasonCode(err)
+		return finish(reason, "")
+	}
 	if resolvedCredential.APIKey == "" {
 		return finish(runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING, "")
 	}
@@ -98,7 +102,7 @@ func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnecto
 	if cloud == nil {
 		return finish(runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, "")
 	}
-	probeErr := cloud.ProbeConnector(probeCtx, rec.Provider, rec.Endpoint, resolvedCredential.APIKey, resolvedCredential.Headers)
+	probeErr := cloud.ProbeConnector(probeCtx, rec.Provider, rec.Endpoint, resolvedCredential.APIKey, nil)
 	if probeErr != nil {
 		s.logger.Warn("connector test probe failed", "connector_id", connectorID, "error", probeErr)
 		reasonCode := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
@@ -245,7 +249,10 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 		if captured.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 		}
-		resolvedCredential := ResolveCredential(captured, secretPayload)
+		resolvedCredential, err := ResolveCredential(captured, secretPayload)
+		if err != nil {
+			return nil, err
+		}
 		if resolvedCredential.APIKey == "" {
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 		}
@@ -255,7 +262,7 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 		}
 		probeCtx, cancel := context.WithTimeout(ctx, connectorProbeTimeout)
 		defer cancel()
-		discovered, err := cloud.DiscoverConnectorModels(probeCtx, captured.Provider, EffectiveDiscoveryEndpoint(captured), resolvedCredential.APIKey, resolvedCredential.Headers, nimillm.DiscoverySpec{
+		discovered, err := cloud.DiscoverConnectorModels(probeCtx, captured.Provider, EffectiveDiscoveryEndpoint(captured), resolvedCredential.APIKey, nil, nimillm.DiscoverySpec{
 			Transport: policy.Discovery.Transport,
 			Path:      policy.Discovery.Path,
 		})

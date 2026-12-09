@@ -25,8 +25,8 @@ export function RuntimeOverviewTab({ model }: RuntimeOverviewTabProps) {
   const toneStyle = TONE_STYLES[daemonRunning ? 'success' : 'danger'];
   const entries = [
     {
-      key: 'grpc',
-      label: t('runtimeConfig.runtime.grpcBind', { defaultValue: 'gRPC Bind' }),
+      key: 'transport',
+      label: t('runtimeConfig.runtime.desktopTransport', { defaultValue: 'Runtime transport' }),
       value: model.runtimeDaemonStatus?.grpcAddr || '-',
     },
     {

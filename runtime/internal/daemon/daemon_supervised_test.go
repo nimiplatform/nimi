@@ -122,15 +122,12 @@ func TestOnEngineStateChangeHealthyWaitsForEveryUnhealthyEngine(t *testing.T) {
 func TestStartSupervisedEnginesManagerInitFailureDegradesAndAudits(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
-		EngineLlamaEnabled:   true,
-		EngineLlamaPort:      1234,
-		EngineLlamaVersion:   "b8575",
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
+		EngineLlamaEnabled:  true,
+		EngineLlamaPort:     1234,
+		EngineLlamaVersion:  "b8575",
 	}
 	daemon, err := newDaemonForTest(t, cfg, logger, "test")
 	if err != nil {
@@ -140,7 +137,7 @@ func TestStartSupervisedEnginesManagerInitFailureDegradesAndAudits(t *testing.T)
 	if svc := daemon.grpc.LocalService(); svc != nil {
 		t.Cleanup(func() { svc.Close() })
 	}
-	store := auditlog.New(32, 32)
+	store := auditlog.New(32)
 	daemon.auditStore = store
 
 	daemon.newEngineManager = func(_ *slog.Logger, _ engine.ManagedRoots, _ engine.StateChangeFunc) (*engine.Manager, error) {
@@ -187,12 +184,9 @@ func TestStartSupervisedEnginesResolvesEngineRootsFromDataPlaneConfig(t *testing
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	baseCfg := func() config.Config {
 		return config.Config{
-			GRPCAddr:             "127.0.0.1:0",
-			HTTPAddr:             "127.0.0.1:0",
-			LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-			AuditRingBufferSize:  64,
-			UsageStatsBufferSize: 64,
-			IdempotencyCapacity:  32,
+			LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+			AuditRingBufferSize: 64,
+			IdempotencyCapacity: 32,
 		}
 	}
 
@@ -268,15 +262,12 @@ func TestStartSupervisedEnginesResolvesEngineRootsFromDataPlaneConfig(t *testing
 func TestStartSupervisedEnginesRegistersSpeechWithoutBootstrapping(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
-		EngineSpeechEnabled:  true,
-		EngineSpeechPort:     8330,
-		EngineSpeechVersion:  "0.1.0-qwen3-tts",
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
+		EngineSpeechEnabled: true,
+		EngineSpeechPort:    8330,
+		EngineSpeechVersion: "0.1.0-qwen3-tts",
 	}
 	daemon, err := newDaemonForTest(t, cfg, logger, "test")
 	if err != nil {

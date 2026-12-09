@@ -28,7 +28,7 @@ import { SlidersHorizontal } from 'lucide-react';
 
 export function ToggleDemo() {
   const [on, setOn] = useState(true);
-  return <Toggle checked={on} onChange={setOn} />;
+  return <Toggle checked={on} onValueChange={setOn} />;
 }
 export function CheckboxDemo() {
   const [on, setOn] = useState(true);
@@ -110,7 +110,7 @@ export function OverlayShellDemo() {
       <OverlayShell
         open={open}
         kind="drawer"
-        size="M"
+        size="md"
         title="SDK projection detail"
         footer={<Button tone="primary" size="sm" onClick={() => setOpen(false)}>Done</Button>}
         onClose={() => setOpen(false)}

@@ -14,7 +14,7 @@ export function RuntimeMaintenanceRecoveryScreen({ reasonCode }: { readonly reas
   const bindings = useDesktopRendererBindings();
   const firstRun = bindings.app.commands.firstRun;
   const [currentRoot, setCurrentRoot] = useState<string | null>(null);
-  const [sourceRuntime, setSourceRuntime] = useState(false);
+  const [daemonStatus, setDaemonStatus] = useState<Awaited<ReturnType<typeof bindings.app.commands.runtimeDaemon.status>> | null>(null);
   const [phase, setPhase] = useState<RuntimeMaintenanceRecoveryPhase>('idle');
   const [pendingTarget, setPendingTarget] = useState<string | null>(null);
   const [technicalDetail, setTechnicalDetail] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function RuntimeMaintenanceRecoveryScreen({ reasonCode }: { readonly reas
       .then((projection) => { if (active) setCurrentRoot(projection.dataRoot?.path ?? null); })
       .catch(() => undefined);
     void bindings.app.commands.runtimeDaemon.status()
-      .then((status) => { if (active) setSourceRuntime(status.launchMode === 'SOURCE'); })
+      .then((status) => { if (active) setDaemonStatus(status); })
       .catch(() => undefined);
     return () => { active = false; };
   }, [bindings, firstRun]);
@@ -79,7 +79,8 @@ export function RuntimeMaintenanceRecoveryScreen({ reasonCode }: { readonly reas
         pendingTarget={pendingTarget}
         technicalDetail={technicalDetail}
         auditUnrecorded={auditUnrecorded}
-        sourceRuntime={sourceRuntime}
+        sourceRuntime={daemonStatus?.launchMode === 'SOURCE'}
+        maintenanceCause={daemonStatus?.maintenanceCause}
         onChooseFolder={() => { void chooseFolder(); }}
         onConfirm={() => { void confirm(); }}
         onCancel={() => setPendingTarget(null)}

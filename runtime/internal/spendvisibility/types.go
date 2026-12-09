@@ -12,25 +12,28 @@ import "errors"
 // SpendCategory enumerates the canonical spend categories that the
 // pre-execution projection may surface. The closed enum tracks
 // canonical capability categories (cloud-text, cloud-image,
-// cloud-video, cloud-audio, cloud-music, cloud-world,
+// cloud-video, cloud-audio, cloud-music, cloud-world, cloud-document, cloud-vision,
 // local-zero-cost — local execution carries no spend per existing
 // usagemetrics semantics).
 type SpendCategory string
 
 const (
-	SpendCategoryCloudText  SpendCategory = "cloud-text"
-	SpendCategoryCloudImage SpendCategory = "cloud-image"
-	SpendCategoryCloudVideo SpendCategory = "cloud-video"
-	SpendCategoryCloudAudio SpendCategory = "cloud-audio"
-	SpendCategoryCloudMusic SpendCategory = "cloud-music"
-	SpendCategoryCloudWorld SpendCategory = "cloud-world"
-	SpendCategoryLocalZero  SpendCategory = "local-zero-cost"
+	SpendCategoryCloudText     SpendCategory = "cloud-text"
+	SpendCategoryCloudImage    SpendCategory = "cloud-image"
+	SpendCategoryCloudDocument SpendCategory = "cloud-document"
+	SpendCategoryCloudVision   SpendCategory = "cloud-vision"
+	SpendCategoryCloudVideo    SpendCategory = "cloud-video"
+	SpendCategoryCloudAudio    SpendCategory = "cloud-audio"
+	SpendCategoryCloudMusic    SpendCategory = "cloud-music"
+	SpendCategoryCloudWorld    SpendCategory = "cloud-world"
+	SpendCategoryLocalZero     SpendCategory = "local-zero-cost"
 )
 
 func (c SpendCategory) Valid() bool {
 	switch c {
 	case SpendCategoryCloudText, SpendCategoryCloudImage, SpendCategoryCloudVideo,
 		SpendCategoryCloudAudio, SpendCategoryCloudMusic, SpendCategoryCloudWorld,
+		SpendCategoryCloudDocument, SpendCategoryCloudVision,
 		SpendCategoryLocalZero:
 		return true
 	}

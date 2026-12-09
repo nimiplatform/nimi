@@ -63,7 +63,7 @@ func TestSetDeveloperModeRecordsOneResultAroundTheModeWrite(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = persistence.Close() })
 	backend := &commitFailingBackend{Backend: persistence}
-	audit, err := auditlog.Open(backend, nil, 100, 10)
+	audit, err := auditlog.Open(backend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

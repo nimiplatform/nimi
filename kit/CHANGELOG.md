@@ -2,6 +2,12 @@
 
 # Changelog
 
+## Unreleased — UI properties and optional engines
+
+Use `onValueChange` on DatePicker, Toggle, and SidebarSearch. Use `data-testid` on DialogContent and OverlayShell, lowercase OverlayShell sizes (`sm`, `md`, `lg`, `xl`), `sm` or `md` on DatePicker, `loading` on ConfirmDialog, and the `primary` timeline tone. DatePicker's default labels follow the document language. Supply `labels` for custom copy.
+
+Import material types from `@nimiplatform/kit/ui` and compose Surface for glass. The separate `ui/glass` entry is retired. Model configuration defaults use the canonical field names for each capability. Apps that use VRM rendering, lip sync, or HLS playback supply the corresponding optional peer (`three`, `wlipsync`, or `hls.js`). The UI and Auth entries can be installed on their own.
+
 ## Unreleased — Electron local AI bridge
 
 Pass the slot IDs declared in `nimi.app.yaml` under `ai_slots` to `localAiBridge.slotIds`. An omitted or empty list admits no slots. Chat, embedding and rerank responses use the same `slot:<id>` model identifiers as `GET /v1/models`. Send a declared ID in `X-Nimi-Slot-Id` or send its bare or prefixed form in `model`. When both selectors are present, they must identify the same slot. Omitting both selects `main` if declared. Unknown slots return HTTP 400 with `NIMI_AI_SLOT_NOT_DECLARED`. Conflicting selectors return HTTP 400 with `NIMI_AI_SLOT_SELECTOR_CONFLICT`.

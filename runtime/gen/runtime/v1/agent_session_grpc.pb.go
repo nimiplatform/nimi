@@ -36,10 +36,6 @@ const (
 	AgentSessionService_AuthorizeBodySideEffect_FullMethodName     = "/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect"
 	AgentSessionService_StreamLocalAgentBodyStep_FullMethodName    = "/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep"
 	AgentSessionService_ReportBodySessionProjection_FullMethodName = "/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection"
-	AgentSessionService_CreateAlarm_FullMethodName                 = "/nimi.runtime.v1.AgentSessionService/CreateAlarm"
-	AgentSessionService_ListAlarms_FullMethodName                  = "/nimi.runtime.v1.AgentSessionService/ListAlarms"
-	AgentSessionService_UpdateAlarm_FullMethodName                 = "/nimi.runtime.v1.AgentSessionService/UpdateAlarm"
-	AgentSessionService_DeleteAlarm_FullMethodName                 = "/nimi.runtime.v1.AgentSessionService/DeleteAlarm"
 )
 
 // AgentSessionServiceClient is the client API for AgentSessionService service.
@@ -67,11 +63,6 @@ type AgentSessionServiceClient interface {
 	AuthorizeBodySideEffect(ctx context.Context, in *AuthorizeBodySideEffectRequest, opts ...grpc.CallOption) (*AuthorizeBodySideEffectResponse, error)
 	StreamLocalAgentBodyStep(ctx context.Context, in *StreamLocalAgentBodyStepRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BodyStepStreamEvent], error)
 	ReportBodySessionProjection(ctx context.Context, in *ReportBodySessionProjectionRequest, opts ...grpc.CallOption) (*ReportBodySessionProjectionResponse, error)
-	// 5. Deterministic alarms and authorized App trigger delegations (agent.trigger.delegate)
-	CreateAlarm(ctx context.Context, in *CreateAlarmRequest, opts ...grpc.CallOption) (*CreateAlarmResponse, error)
-	ListAlarms(ctx context.Context, in *ListAlarmsRequest, opts ...grpc.CallOption) (*ListAlarmsResponse, error)
-	UpdateAlarm(ctx context.Context, in *UpdateAlarmRequest, opts ...grpc.CallOption) (*UpdateAlarmResponse, error)
-	DeleteAlarm(ctx context.Context, in *DeleteAlarmRequest, opts ...grpc.CallOption) (*DeleteAlarmResponse, error)
 }
 
 type agentSessionServiceClient struct {
@@ -288,46 +279,6 @@ func (c *agentSessionServiceClient) ReportBodySessionProjection(ctx context.Cont
 	return out, nil
 }
 
-func (c *agentSessionServiceClient) CreateAlarm(ctx context.Context, in *CreateAlarmRequest, opts ...grpc.CallOption) (*CreateAlarmResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateAlarmResponse)
-	err := c.cc.Invoke(ctx, AgentSessionService_CreateAlarm_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *agentSessionServiceClient) ListAlarms(ctx context.Context, in *ListAlarmsRequest, opts ...grpc.CallOption) (*ListAlarmsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListAlarmsResponse)
-	err := c.cc.Invoke(ctx, AgentSessionService_ListAlarms_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *agentSessionServiceClient) UpdateAlarm(ctx context.Context, in *UpdateAlarmRequest, opts ...grpc.CallOption) (*UpdateAlarmResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateAlarmResponse)
-	err := c.cc.Invoke(ctx, AgentSessionService_UpdateAlarm_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *agentSessionServiceClient) DeleteAlarm(ctx context.Context, in *DeleteAlarmRequest, opts ...grpc.CallOption) (*DeleteAlarmResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteAlarmResponse)
-	err := c.cc.Invoke(ctx, AgentSessionService_DeleteAlarm_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // AgentSessionServiceServer is the server API for AgentSessionService service.
 // All implementations should embed UnimplementedAgentSessionServiceServer
 // for forward compatibility.
@@ -353,11 +304,6 @@ type AgentSessionServiceServer interface {
 	AuthorizeBodySideEffect(context.Context, *AuthorizeBodySideEffectRequest) (*AuthorizeBodySideEffectResponse, error)
 	StreamLocalAgentBodyStep(*StreamLocalAgentBodyStepRequest, grpc.ServerStreamingServer[BodyStepStreamEvent]) error
 	ReportBodySessionProjection(context.Context, *ReportBodySessionProjectionRequest) (*ReportBodySessionProjectionResponse, error)
-	// 5. Deterministic alarms and authorized App trigger delegations (agent.trigger.delegate)
-	CreateAlarm(context.Context, *CreateAlarmRequest) (*CreateAlarmResponse, error)
-	ListAlarms(context.Context, *ListAlarmsRequest) (*ListAlarmsResponse, error)
-	UpdateAlarm(context.Context, *UpdateAlarmRequest) (*UpdateAlarmResponse, error)
-	DeleteAlarm(context.Context, *DeleteAlarmRequest) (*DeleteAlarmResponse, error)
 }
 
 // UnimplementedAgentSessionServiceServer should be embedded to have
@@ -417,18 +363,6 @@ func (UnimplementedAgentSessionServiceServer) StreamLocalAgentBodyStep(*StreamLo
 }
 func (UnimplementedAgentSessionServiceServer) ReportBodySessionProjection(context.Context, *ReportBodySessionProjectionRequest) (*ReportBodySessionProjectionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportBodySessionProjection not implemented")
-}
-func (UnimplementedAgentSessionServiceServer) CreateAlarm(context.Context, *CreateAlarmRequest) (*CreateAlarmResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method CreateAlarm not implemented")
-}
-func (UnimplementedAgentSessionServiceServer) ListAlarms(context.Context, *ListAlarmsRequest) (*ListAlarmsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListAlarms not implemented")
-}
-func (UnimplementedAgentSessionServiceServer) UpdateAlarm(context.Context, *UpdateAlarmRequest) (*UpdateAlarmResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateAlarm not implemented")
-}
-func (UnimplementedAgentSessionServiceServer) DeleteAlarm(context.Context, *DeleteAlarmRequest) (*DeleteAlarmResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeleteAlarm not implemented")
 }
 func (UnimplementedAgentSessionServiceServer) testEmbeddedByValue() {}
 
@@ -728,78 +662,6 @@ func _AgentSessionService_ReportBodySessionProjection_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AgentSessionService_CreateAlarm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateAlarmRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentSessionServiceServer).CreateAlarm(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentSessionService_CreateAlarm_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentSessionServiceServer).CreateAlarm(ctx, req.(*CreateAlarmRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AgentSessionService_ListAlarms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListAlarmsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentSessionServiceServer).ListAlarms(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentSessionService_ListAlarms_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentSessionServiceServer).ListAlarms(ctx, req.(*ListAlarmsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AgentSessionService_UpdateAlarm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateAlarmRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentSessionServiceServer).UpdateAlarm(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentSessionService_UpdateAlarm_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentSessionServiceServer).UpdateAlarm(ctx, req.(*UpdateAlarmRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AgentSessionService_DeleteAlarm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeleteAlarmRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentSessionServiceServer).DeleteAlarm(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentSessionService_DeleteAlarm_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentSessionServiceServer).DeleteAlarm(ctx, req.(*DeleteAlarmRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // AgentSessionService_ServiceDesc is the grpc.ServiceDesc for AgentSessionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -858,22 +720,6 @@ var AgentSessionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportBodySessionProjection",
 			Handler:    _AgentSessionService_ReportBodySessionProjection_Handler,
-		},
-		{
-			MethodName: "CreateAlarm",
-			Handler:    _AgentSessionService_CreateAlarm_Handler,
-		},
-		{
-			MethodName: "ListAlarms",
-			Handler:    _AgentSessionService_ListAlarms_Handler,
-		},
-		{
-			MethodName: "UpdateAlarm",
-			Handler:    _AgentSessionService_UpdateAlarm_Handler,
-		},
-		{
-			MethodName: "DeleteAlarm",
-			Handler:    _AgentSessionService_DeleteAlarm_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

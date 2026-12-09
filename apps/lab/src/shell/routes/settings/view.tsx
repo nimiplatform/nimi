@@ -69,7 +69,7 @@ export function SettingsRouteView(props: SettingsRouteViewProps) {
               ariaLabel={t('Settings.localDrafts')}
               checked={props.draftPersistence}
               disabled={props.savingDraftPreference}
-              onChange={(enabled) => void props.onDraftPersistenceChange(enabled)}
+              onValueChange={(enabled) => void props.onDraftPersistenceChange(enabled)}
             />
           </div>
           {props.draftPreferenceError ? <InlineAlert tone="warning">{props.draftPreferenceError}</InlineAlert> : null}

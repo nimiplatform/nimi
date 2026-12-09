@@ -371,7 +371,7 @@ func TestDocumentLayoutCompletedJobSurvivesRestartReload(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(storePath), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(storePath, append(snapshotBytes, '\n'), 0o600); err != nil {
+	if err := seedScenarioJobRowsForTest(storePath, snapshotBytes); err != nil {
 		t.Fatal(err)
 	}
 

@@ -64,10 +64,8 @@ export function SidebarHeader(props: { title: ReactNode; className?: string }) {
 
 type SidebarSearchProps = {
   value: string;
-  /** Called with the next query string. Preferred over `onChange`. */
+  /** Called with the next query string. */
   onValueChange?: (value: string) => void;
-  /** @deprecated Use `onValueChange` instead. When both are passed, `onValueChange` wins. */
-  onChange?: (value: string) => void;
   placeholder: string;
   ariaLabel?: string;
   onClear?: () => void;
@@ -80,7 +78,6 @@ type SidebarSearchProps = {
 export function SidebarSearch({
   value,
   onValueChange,
-  onChange,
   placeholder,
   ariaLabel,
   onClear,
@@ -148,13 +145,7 @@ export function SidebarSearch({
               ref={inputRef}
               className="nimi-sidebar-search__field ml-1.5 min-w-0 flex-1 bg-transparent text-[length:var(--nimi-type-body-size)] outline-none focus:outline-none focus-visible:outline-none placeholder:text-[var(--nimi-field-placeholder)]"
               value={value}
-              onChange={(event) => {
-                if (onValueChange) {
-                  onValueChange(event.target.value);
-                } else {
-                  onChange?.(event.target.value);
-                }
-              }}
+              onChange={(event) => onValueChange?.(event.target.value)}
               onBlur={handleBlur}
               onKeyDown={handleKeyDown}
               placeholder={placeholder}

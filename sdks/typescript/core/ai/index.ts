@@ -320,6 +320,8 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
 export * from './capability-profile.js';
 export * from './capability-configuration.js';
 export * from './config-profile.js';
+export * from './config-selection.js';
+export { nimiRuntimeJsonToProtoStruct } from './struct-json.js';
 export * from './profile-authoring.js';
 export * from './text-generation-params.js';
 export { projectStructuredOutputCapabilities, type NimiStructuredOutputCapabilities } from './capability-configuration.js';

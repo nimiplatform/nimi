@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func TestAuditHardeningCapabilityIdempotencyCronDSTLedgerAndLeaseRestart(t *testing.T) {
+func TestAuditHardeningCapabilityIdempotencyLedgerAndLeaseRestart(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "sessions#test.db")
 	clock := time.Date(2026, 3, 8, 6, 30, 0, 0, time.UTC) // 01:30 EST in America/New_York (spring-forward DST!)
 	svc := newStage2Service(t, Options{
@@ -108,62 +108,6 @@ func TestAuditHardeningCapabilityIdempotencyCronDSTLedgerAndLeaseRestart(t *test
 	})
 	if err != nil || splitResp.GetTargetWorkSessionRef() == "" {
 		t.Fatalf("SplitOrRedirectInput with SplitRedirect op failed: resp=%+v err=%v", splitResp, err)
-	}
-
-	// 5. Cron DST spring-forward (America/New_York 2026-03-08 02:00 does not exist!) MUST terminate fast & not loop!
-	dstCron, err := parseFiveFieldCron("30 2 * * *", "America/New_York")
-	if err != nil {
-		t.Fatalf("parse DST cron: %v", err)
-	}
-	doneCh := make(chan time.Time, 1)
-	go func() {
-		nf, err := dstCron.nextAfter(clock)
-		if err == nil {
-			doneCh <- nf
-		}
-	}()
-	select {
-	case nf := <-doneCh:
-		if !nf.After(clock) {
-			t.Fatalf("expected DST nextAfter strictly after %v, got %v", clock, nf)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("Cron DST spring-forward entered infinite loop!")
-	}
-
-	// Feb 29 leap-year cron MUST find 2028-02-29 from 2026!
-	leapCron, err := parseFiveFieldCron("0 9 29 2 *", "UTC")
-	if err != nil {
-		t.Fatalf("parse leap cron: %v", err)
-	}
-	leapNext, err := leapCron.nextAfter(clock)
-	if err != nil || leapNext.Year() != 2028 || leapNext.Month() != time.February || leapNext.Day() != 29 {
-		t.Fatalf("expected 2028-02-29 for leap-year cron, got %v err=%v", leapNext, err)
-	}
-
-	// 6. Alarm TickAlarms with nil AlarmDeliverySender MUST record REJECTED (zero pseudo-success) and NOT increment unack_streak!
-	alarmCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-	createdAlarm, err := svc.CreateAlarm(alarmCtx, &runtimev1.CreateAlarmRequest{
-		AgentHandle:   "agent-1",
-		AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_DELAY,
-		DelaySeconds:  1,
-		TimeZone:      "UTC",
-		TemplateTitle: "Honest receipt check",
-		TemplateBody:  "No sender wired",
-	})
-	if err != nil {
-		t.Fatalf("CreateAlarm: %v", err)
-	}
-	fires, err := svc.TickAlarms(context.Background(), clock.Add(5*time.Second))
-	if err != nil || len(fires) != 1 || len(fires[0].Deliveries) != 1 {
-		t.Fatalf("expected 1 alarm fire, got %+v err=%v", fires, err)
-	}
-	if fires[0].Deliveries[0].ReceiptState != runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_REJECTED {
-		t.Fatalf("nil sender MUST NOT fabricate PROVIDER_ACCEPTED, got %v", fires[0].Deliveries[0].ReceiptState)
-	}
-	afterAlarm, err := svc.Store().GetAlarm(context.Background(), "acct-1", createdAlarm.GetAlarm().GetAlarmId())
-	if err != nil || afterAlarm.GetUnackStreak() != 0 {
-		t.Fatalf("failed delivery must not increment unack_streak, got %d err=%v", afterAlarm.GetUnackStreak(), err)
 	}
 
 	// 7. Harness registration + BodyStep last_step_mac verification + AuthorizeBodySideEffect fail-closed + monotonic (lease_epoch, projection_seq) across restart!

@@ -19,7 +19,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"github.com/nimiplatform/nimi/runtime/internal/services/delegation"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
@@ -135,12 +134,6 @@ type Service struct {
 	sharedPresetVoices                       sharedLocalAgentPresetVoiceResolver
 	auditStore                               *auditlog.Store
 	unknownContextWindowBudget               atomic.Uint64
-	delegatedMu                              sync.RWMutex
-	delegatedGateway                         delegatedCapabilityGateway
-	delegatedFirewall                        delegatedOutputFirewall
-	delegatedProviderProfiles                map[string]*runtimev1.DelegatedProviderProfile
-	delegatedApprovalRequests                map[string]*runtimev1.DelegatedApprovalRequest
-	delegatedPausedRequests                  map[string]*runtimeAgentPausedDelegatedCapabilityRequest
 	// voiceLipsync is the K-AGCORE-051/K-VOICE-018 synthesizer path. Default
 	// synthetic output is frame-only and cannot become a playable voice event.
 	voiceLipsync voiceLipsyncSynthesizer
@@ -206,10 +199,6 @@ func newWithBackend(logger *slog.Logger, localStatePath string, backend *runtime
 	if logger == nil {
 		logger = slog.Default()
 	}
-	delegatedFirewall, err := delegation.NewFirewall(delegation.FirewallPolicy{})
-	if err != nil {
-		return nil, err
-	}
 	stateRepo := newRuntimeAgentStateRepository(backend)
 	realmSourceMaterializationRepoV3 := newRealmSourceMaterializationRepositoryV3(backend)
 	if err := realmSourceMaterializationRepoV3.recoverStartup(context.Background(), time.Now().UTC()); err != nil {
@@ -244,7 +233,6 @@ func newWithBackend(logger *slog.Logger, localStatePath string, backend *runtime
 		voiceAssetResolver:                       rejectingVoiceAssetResolver{},
 		aiBridge:                                 newRuntimePrivateAIBridge(),
 		capabilityDrivers:                        capabilitydriver.NewProductionRegistry(),
-		delegatedFirewall:                        delegatedFirewall,
 		agents:                                   make(map[string]*agentEntry),
 		turnSourceViews:                          make(map[string]localAgentTurnSourceViewV1),
 		events:                                   make([]*agentEvent, 0, maxEventLogSize),
@@ -271,9 +259,6 @@ func newWithBackend(logger *slog.Logger, localStatePath string, backend *runtime
 		voiceLipsync:                             unavailableVoiceLipsyncSynthesizer{},
 		runtimeArtifacts:                         runtimeartifact.NewMemoryStore(),
 		accountTerminationFencedAccounts:         make(map[string]bool),
-		delegatedProviderProfiles:                make(map[string]*runtimev1.DelegatedProviderProfile),
-		delegatedApprovalRequests:                make(map[string]*runtimev1.DelegatedApprovalRequest),
-		delegatedPausedRequests:                  make(map[string]*runtimeAgentPausedDelegatedCapabilityRequest),
 	}
 	if err := svc.loadState(); err != nil {
 		return nil, err
@@ -289,9 +274,6 @@ func newWithBackend(logger *slog.Logger, localStatePath string, backend *runtime
 	}
 	if err := svc.recoverSharedLife(context.Background(), time.Now().UTC()); err != nil {
 		return nil, fmt.Errorf("recover shared LocalAgent life: %w", err)
-	}
-	if err := svc.loadDelegatedControlStateFromDB(); err != nil {
-		return nil, err
 	}
 	return svc, nil
 }

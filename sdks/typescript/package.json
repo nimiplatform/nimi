@@ -103,11 +103,6 @@
       "types": "./dist/features/evaluation/index.d.ts",
       "import": "./dist/features/evaluation/index.js",
       "default": "./dist/features/evaluation/index.js"
-    },
-    "./features/toolkits": {
-      "types": "./dist/features/toolkits/index.d.ts",
-      "import": "./dist/features/toolkits/index.js",
-      "default": "./dist/features/toolkits/index.js"
     }
   },
   "files": [

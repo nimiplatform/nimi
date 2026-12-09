@@ -38,7 +38,6 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeConnectorService/ListConnectors
       - method_id: /nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth
       - method_id: /nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents
-      - method_id: /nimi.runtime.v1.RuntimeAuditService/ListUsageStats
       - method_id: /nimi.runtime.v1.RuntimeAiService/PeekScheduling
       - method_id: /nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset
       - method_id: /nimi.runtime.v1.RuntimeLocalService/ListVerifiedAssets
@@ -57,10 +56,6 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog
       - method_id: /nimi.runtime.v1.RuntimeLocalService/ListLocalAudits
       - method_id: /nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents
-      - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus
-      - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken
-      - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken
-      - method_id: /nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage
@@ -151,9 +146,6 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget
       - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget
       - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets
-      - method_id: /nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot
-      - method_id: /nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace
-      - method_id: /nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision
       # Desktop App Product Plane consumes the same canonical agent.configure
       # operation family as every equally covered protected App.
       # The complete formal App carrier is identical to ordinary protected
@@ -282,10 +274,6 @@ profiles:
       - method_id: /nimi.runtime.v1.AgentSessionService/WatchSessionOverview
       - method_id: /nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents
       - method_id: /nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn
-      - method_id: /nimi.runtime.v1.AgentSessionService/CreateAlarm
-      - method_id: /nimi.runtime.v1.AgentSessionService/ListAlarms
-      - method_id: /nimi.runtime.v1.AgentSessionService/UpdateAlarm
-      - method_id: /nimi.runtime.v1.AgentSessionService/DeleteAlarm
   - profile_id: bundled_avatar_v1
     identity_class: avatar
     app_id: nimi.avatar

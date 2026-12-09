@@ -142,6 +142,11 @@ func LoadFileConfig(path string) (FileConfig, error) {
 	}
 	var root map[string]json.RawMessage
 	if err := json.Unmarshal(content, &root); err == nil {
+		for _, field := range []string{"grpcAddr", "httpAddr", "usageStatsBufferSize"} {
+			if _, present := root[field]; present {
+				return FileConfig{}, fmt.Errorf("runtime configuration field %q is retired", field)
+			}
+		}
 		if _, nestedRuntime := root["runtime"]; nestedRuntime {
 			return FileConfig{}, fmt.Errorf("parse runtime config file %q: nested runtime object is removed; use top-level runtime config fields", path)
 		}
@@ -237,9 +242,6 @@ func ValidateFileConfig(fileCfg FileConfig) error {
 		return err
 	}
 	if err := validateOptionalFileConfigInt(fileCfg.AuditRingBufferSize, "auditRingBufferSize", 1, 1_000_000); err != nil {
-		return err
-	}
-	if err := validateOptionalFileConfigInt(fileCfg.UsageStatsBufferSize, "usageStatsBufferSize", 1, 1_000_000); err != nil {
 		return err
 	}
 	if err := validateOptionalFileConfigInt(fileCfg.LocalAuditCapacity, "localAuditCapacity", 1, 1_000_000); err != nil {

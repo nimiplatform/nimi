@@ -3,11 +3,7 @@ package main
 import (
 	"fmt"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/entrypoint"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
-	"os"
 	"strings"
 	"time"
 )
@@ -43,82 +39,6 @@ func (f *multiStringFlag) Values() []string {
 		out = append(out, trimmed)
 	}
 	return out
-}
-
-func parseReasonCode(raw string) (runtimev1.ReasonCode, error) {
-	normalized := strings.TrimSpace(raw)
-	if normalized == "" {
-		return runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, nil
-	}
-	upper := strings.ToUpper(strings.ReplaceAll(normalized, "-", "_"))
-	upper = strings.TrimSpace(upper)
-	if value, ok := runtimev1.ReasonCode_value[upper]; ok {
-		return runtimev1.ReasonCode(value), nil
-	}
-	if !strings.HasPrefix(upper, "REASON_CODE_") {
-		if value, ok := runtimev1.ReasonCode_value["REASON_CODE_"+upper]; ok {
-			return runtimev1.ReasonCode(value), nil
-		}
-	}
-	return runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, fmt.Errorf("invalid reason-code %q", raw)
-}
-
-func parseCallerKindFilter(raw string) (runtimev1.CallerKind, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "":
-		return runtimev1.CallerKind_CALLER_KIND_UNSPECIFIED, nil
-	case "desktop-core", "desktop_core":
-		return runtimev1.CallerKind_CALLER_KIND_DESKTOP_CORE, nil
-	case "third-party-app", "third_party_app":
-		return runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_APP, nil
-	case "third-party-service", "third_party_service":
-		return runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_SERVICE, nil
-	default:
-		upper := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(raw), "-", "_"))
-		if value, ok := runtimev1.CallerKind_value[upper]; ok {
-			return runtimev1.CallerKind(value), nil
-		}
-		if !strings.HasPrefix(upper, "CALLER_KIND_") {
-			if value, ok := runtimev1.CallerKind_value["CALLER_KIND_"+upper]; ok {
-				return runtimev1.CallerKind(value), nil
-			}
-		}
-		return runtimev1.CallerKind_CALLER_KIND_UNSPECIFIED, fmt.Errorf("invalid filter-caller-kind %q", raw)
-	}
-}
-
-func parseUsageWindow(raw string) (runtimev1.UsageWindow, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "minute":
-		return runtimev1.UsageWindow_USAGE_WINDOW_MINUTE, nil
-	case "hour":
-		return runtimev1.UsageWindow_USAGE_WINDOW_HOUR, nil
-	case "day":
-		return runtimev1.UsageWindow_USAGE_WINDOW_DAY, nil
-	default:
-		return runtimev1.UsageWindow_USAGE_WINDOW_UNSPECIFIED, fmt.Errorf("invalid window %q (expected minute|hour|day)", raw)
-	}
-}
-
-func parseOptionalTimestamp(raw string) (*timestamppb.Timestamp, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, nil
-	}
-	value, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return nil, fmt.Errorf("parse time %q: %w", raw, err)
-	}
-	return timestamppb.New(value.UTC()), nil
-}
-
-func runtimeAICallerMetadataFromFlags(callerKind string, callerID string, surfaceID string, traceID string) *entrypoint.ClientMetadata {
-	return &entrypoint.ClientMetadata{
-		CallerKind: strings.TrimSpace(callerKind),
-		CallerID:   strings.TrimSpace(callerID),
-		SurfaceID:  strings.TrimSpace(surfaceID),
-		TraceID:    strings.TrimSpace(traceID),
-	}
 }
 
 func streamEventJSON(event *runtimev1.StreamScenarioEvent) map[string]any {
@@ -194,61 +114,6 @@ func extractScenarioStreamTextDelta(delta *runtimev1.ScenarioStreamDelta) string
 		return item.GetText().GetText()
 	}
 	return ""
-}
-
-func appMessageEventJSON(event *runtimev1.AppMessageEvent) map[string]any {
-	payload := map[string]any{
-		"event_type":   event.GetEventType().String(),
-		"sequence":     event.GetSequence(),
-		"message_id":   event.GetMessageId(),
-		"from_app_id":  event.GetFromAppId(),
-		"to_app_id":    event.GetToAppId(),
-		"subject_user": event.GetSubjectUserId(),
-		"message_type": event.GetMessageType(),
-		"reason_code":  event.GetReasonCode().String(),
-		"trace_id":     event.GetTraceId(),
-		"timestamp":    "",
-		"payload":      structAsMap(event.GetPayload()),
-	}
-	if ts := event.GetTimestamp(); ts != nil {
-		payload["timestamp"] = ts.AsTime().UTC().Format(time.RFC3339Nano)
-	}
-	return payload
-}
-
-func appMessageEventLine(event *runtimev1.AppMessageEvent) string {
-	timestamp := ""
-	if ts := event.GetTimestamp(); ts != nil {
-		timestamp = ts.AsTime().UTC().Format(time.RFC3339Nano)
-	}
-	return fmt.Sprintf(
-		"ts=%s seq=%d type=%s message=%s from=%s to=%s subject=%s message_type=%s reason=%s",
-		timestamp,
-		event.GetSequence(),
-		event.GetEventType().String(),
-		event.GetMessageId(),
-		event.GetFromAppId(),
-		event.GetToAppId(),
-		event.GetSubjectUserId(),
-		event.GetMessageType(),
-		event.GetReasonCode().String(),
-	)
-}
-
-func loadStructFile(path string, label string) (*structpb.Struct, error) {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return nil, nil
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s file %s: %w", label, path, err)
-	}
-	value := &structpb.Struct{}
-	if err := protojson.Unmarshal(raw, value); err != nil {
-		return nil, fmt.Errorf("parse %s file %s: %w", label, path, err)
-	}
-	return value, nil
 }
 
 func structAsMap(value *structpb.Struct) map[string]any {

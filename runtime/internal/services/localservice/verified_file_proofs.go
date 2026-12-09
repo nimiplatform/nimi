@@ -3,7 +3,7 @@ package localservice
 import (
 	"encoding/hex"
 	"encoding/json"
-	"os"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"path/filepath"
 	"strings"
 
@@ -12,7 +12,7 @@ import (
 
 const (
 	verifiedFileProofStoreFileName      = "verified-file-proofs.json"
-	verifiedFileProofStoreSchemaVersion = 1
+	verifiedFileProofStoreSchemaVersion = 2
 )
 
 // persistedVerifiedFileProof records the exact physical file identity observed
@@ -20,6 +20,7 @@ const (
 // file. Startup restoration trusts a cached proof only when the current on-disk
 // (volume, index, size, modTimeUnixNano) matches this persisted fact.
 type persistedVerifiedFileProof struct {
+	FileStamp       string `json:"fileStamp"`
 	Volume          uint64 `json:"volume"`
 	Index           uint64 `json:"index"`
 	Size            int64  `json:"size"`
@@ -27,14 +28,12 @@ type persistedVerifiedFileProof struct {
 	SHA256          string `json:"sha256"`
 	Generation      string `json:"generation"`
 	ModelAssetID    string `json:"modelAssetId,omitempty"`
-	displayOnly     bool
+	Purpose         string `json:"purpose"`
 }
 
 type verifiedFileProofStoreDocument struct {
 	SchemaVersion int                                   `json:"schemaVersion"`
 	Files         map[string]persistedVerifiedFileProof `json:"files"`
-	// Older readers only hydrate Files for execution. Display reads never enter that map.
-	DisplayFiles map[string]persistedVerifiedFileProof `json:"displayFiles,omitempty"`
 }
 
 type verifiedFileProofEngineStore interface {
@@ -71,6 +70,9 @@ func isValidPersistedVerifiedFileProof(path string, proof persistedVerifiedFileP
 	if _, err := hex.DecodeString(digest); err != nil {
 		return false
 	}
+	if proof.Purpose != "display" && proof.Purpose != "admission" {
+		return false
+	}
 	generation := strings.TrimSpace(proof.Generation)
 	return generation != "" && strings.HasSuffix(generation, "/"+digest)
 }
@@ -80,7 +82,7 @@ func loadVerifiedFileProofStore(path string) map[string]persistedVerifiedFilePro
 	if strings.TrimSpace(path) == "" {
 		return result
 	}
-	payload, err := os.ReadFile(path)
+	payload, err := fileio.ReadFile(path)
 	if err != nil || len(payload) == 0 {
 		return result
 	}
@@ -88,21 +90,16 @@ func loadVerifiedFileProofStore(path string) map[string]persistedVerifiedFilePro
 	if err := json.Unmarshal(payload, &doc); err != nil || doc.SchemaVersion != verifiedFileProofStoreSchemaVersion {
 		return result
 	}
-	read := func(records map[string]persistedVerifiedFileProof, displayOnly bool) {
-		for rawPath, proof := range records {
-			cleanPath := filepath.Clean(strings.TrimSpace(rawPath))
-			proof.SHA256 = strings.ToLower(strings.TrimSpace(proof.SHA256))
-			proof.Generation = strings.TrimSpace(proof.Generation)
-			proof.ModelAssetID = strings.TrimSpace(proof.ModelAssetID)
-			if !isValidPersistedVerifiedFileProof(cleanPath, proof) {
-				continue
-			}
-			proof.displayOnly = displayOnly
-			result[cleanPath] = proof
+	for rawPath, proof := range doc.Files {
+		cleanPath := filepath.Clean(strings.TrimSpace(rawPath))
+		proof.SHA256 = strings.ToLower(strings.TrimSpace(proof.SHA256))
+		proof.Generation = strings.TrimSpace(proof.Generation)
+		proof.ModelAssetID = strings.TrimSpace(proof.ModelAssetID)
+		if !isValidPersistedVerifiedFileProof(cleanPath, proof) {
+			continue
 		}
+		result[cleanPath] = proof
 	}
-	read(doc.DisplayFiles, true)
-	read(doc.Files, false)
 	return result
 }
 
@@ -115,19 +112,13 @@ func (s *Service) flushPersistedFileProofs() {
 	defer s.verifiedFileProofWriteMu.Unlock()
 	s.mu.RLock()
 	files := make(map[string]persistedVerifiedFileProof, len(s.persistedFileProofs))
-	displayFiles := make(map[string]persistedVerifiedFileProof)
 	for key, value := range s.persistedFileProofs {
-		if value.displayOnly {
-			displayFiles[key] = value
-		} else {
-			files[key] = value
-		}
+		files[key] = value
 	}
 	s.mu.RUnlock()
 	doc := verifiedFileProofStoreDocument{
 		SchemaVersion: verifiedFileProofStoreSchemaVersion,
 		Files:         files,
-		DisplayFiles:  displayFiles,
 	}
 	payload, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -154,8 +145,8 @@ func (s *Service) recordPersistedFileProofs(entries map[string]persistedVerified
 			continue
 		}
 		if existing, ok := s.persistedFileProofs[cleanPath]; ok {
-			if proof.displayOnly {
-				existing.displayOnly = true
+			if proof.Purpose == "display" {
+				existing.Purpose = "display"
 			}
 			if existing == proof {
 				continue
@@ -185,6 +176,7 @@ func (s *Service) evictPersistedFileProofsForAsset(modelAssetID string, director
 		matchID := trimmedID != "" && proof.ModelAssetID == trimmedID
 		matchDir := cleanDir != "" && pathWithinBase(cleanDir, path, false)
 		if matchID || matchDir {
+			s.proofPins.Drop(path)
 			delete(s.persistedFileProofs, path)
 			changed = true
 		}
@@ -207,6 +199,7 @@ func (s *Service) evictPersistedFileProofsForDigest(digest string) {
 	s.mu.Lock()
 	for path, proof := range s.persistedFileProofs {
 		if strings.EqualFold(proof.SHA256, normalized) {
+			s.proofPins.Drop(path)
 			delete(s.persistedFileProofs, path)
 			changed = true
 		}
@@ -268,6 +261,7 @@ func (s *Service) syncAllAdmissionProofsToEngine() {
 			Path:            path,
 			Volume:          proof.identity.Volume,
 			Index:           proof.identity.Index,
+			FileStamp:       proof.identity.stamp,
 			Size:            proof.size,
 			ModTimeUnixNano: proof.modTimeUnixNano,
 			SHA256:          proof.sha256,

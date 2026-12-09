@@ -71,12 +71,6 @@ const (
 	RuntimeAgentService_EnableAutonomy_FullMethodName                              = "/nimi.runtime.v1.RuntimeAgentService/EnableAutonomy"
 	RuntimeAgentService_DisableAutonomy_FullMethodName                             = "/nimi.runtime.v1.RuntimeAgentService/DisableAutonomy"
 	RuntimeAgentService_SetAutonomyConfig_FullMethodName                           = "/nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig"
-	RuntimeAgentService_ListDelegatedProviderProfiles_FullMethodName               = "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedProviderProfiles"
-	RuntimeAgentService_ListDelegatedApprovalRequests_FullMethodName               = "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedApprovalRequests"
-	RuntimeAgentService_SubmitDelegatedApprovalDecision_FullMethodName             = "/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision"
-	RuntimeAgentService_ListDelegatedDiagnostics_FullMethodName                    = "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedDiagnostics"
-	RuntimeAgentService_GetDelegatedReplayTrace_FullMethodName                     = "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace"
-	RuntimeAgentService_GetDelegatedControlSurfaceSnapshot_FullMethodName          = "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot"
 	RuntimeAgentService_TranscribeAgentVoiceInput_FullMethodName                   = "/nimi.runtime.v1.RuntimeAgentService/TranscribeAgentVoiceInput"
 	RuntimeAgentService_GetSharedLocalAgentAIConfig_FullMethodName                 = "/nimi.runtime.v1.RuntimeAgentService/GetSharedLocalAgentAIConfig"
 	RuntimeAgentService_OverwriteSharedLocalAgentAIConfig_FullMethodName           = "/nimi.runtime.v1.RuntimeAgentService/OverwriteSharedLocalAgentAIConfig"
@@ -161,12 +155,6 @@ type RuntimeAgentServiceClient interface {
 	EnableAutonomy(ctx context.Context, in *EnableAutonomyRequest, opts ...grpc.CallOption) (*EnableAutonomyResponse, error)
 	DisableAutonomy(ctx context.Context, in *DisableAutonomyRequest, opts ...grpc.CallOption) (*DisableAutonomyResponse, error)
 	SetAutonomyConfig(ctx context.Context, in *SetAutonomyConfigRequest, opts ...grpc.CallOption) (*SetAutonomyConfigResponse, error)
-	ListDelegatedProviderProfiles(ctx context.Context, in *ListDelegatedProviderProfilesRequest, opts ...grpc.CallOption) (*ListDelegatedProviderProfilesResponse, error)
-	ListDelegatedApprovalRequests(ctx context.Context, in *ListDelegatedApprovalRequestsRequest, opts ...grpc.CallOption) (*ListDelegatedApprovalRequestsResponse, error)
-	SubmitDelegatedApprovalDecision(ctx context.Context, in *SubmitDelegatedApprovalDecisionRequest, opts ...grpc.CallOption) (*SubmitDelegatedApprovalDecisionResponse, error)
-	ListDelegatedDiagnostics(ctx context.Context, in *ListDelegatedDiagnosticsRequest, opts ...grpc.CallOption) (*ListDelegatedDiagnosticsResponse, error)
-	GetDelegatedReplayTrace(ctx context.Context, in *GetDelegatedReplayTraceRequest, opts ...grpc.CallOption) (*GetDelegatedReplayTraceResponse, error)
-	GetDelegatedControlSurfaceSnapshot(ctx context.Context, in *GetDelegatedControlSurfaceSnapshotRequest, opts ...grpc.CallOption) (*GetDelegatedControlSurfaceSnapshotResponse, error)
 	TranscribeAgentVoiceInput(ctx context.Context, in *TranscribeAgentVoiceInputRequest, opts ...grpc.CallOption) (*TranscribeAgentVoiceInputResponse, error)
 	// Shared Runtime LocalAgent subsystem AIConfig surface.
 	GetSharedLocalAgentAIConfig(ctx context.Context, in *GetSharedLocalAgentAIConfigRequest, opts ...grpc.CallOption) (*GetSharedLocalAgentAIConfigResponse, error)
@@ -760,66 +748,6 @@ func (c *runtimeAgentServiceClient) SetAutonomyConfig(ctx context.Context, in *S
 	return out, nil
 }
 
-func (c *runtimeAgentServiceClient) ListDelegatedProviderProfiles(ctx context.Context, in *ListDelegatedProviderProfilesRequest, opts ...grpc.CallOption) (*ListDelegatedProviderProfilesResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListDelegatedProviderProfilesResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_ListDelegatedProviderProfiles_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) ListDelegatedApprovalRequests(ctx context.Context, in *ListDelegatedApprovalRequestsRequest, opts ...grpc.CallOption) (*ListDelegatedApprovalRequestsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListDelegatedApprovalRequestsResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_ListDelegatedApprovalRequests_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) SubmitDelegatedApprovalDecision(ctx context.Context, in *SubmitDelegatedApprovalDecisionRequest, opts ...grpc.CallOption) (*SubmitDelegatedApprovalDecisionResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SubmitDelegatedApprovalDecisionResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_SubmitDelegatedApprovalDecision_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) ListDelegatedDiagnostics(ctx context.Context, in *ListDelegatedDiagnosticsRequest, opts ...grpc.CallOption) (*ListDelegatedDiagnosticsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListDelegatedDiagnosticsResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_ListDelegatedDiagnostics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) GetDelegatedReplayTrace(ctx context.Context, in *GetDelegatedReplayTraceRequest, opts ...grpc.CallOption) (*GetDelegatedReplayTraceResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetDelegatedReplayTraceResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_GetDelegatedReplayTrace_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) GetDelegatedControlSurfaceSnapshot(ctx context.Context, in *GetDelegatedControlSurfaceSnapshotRequest, opts ...grpc.CallOption) (*GetDelegatedControlSurfaceSnapshotResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetDelegatedControlSurfaceSnapshotResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_GetDelegatedControlSurfaceSnapshot_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeAgentServiceClient) TranscribeAgentVoiceInput(ctx context.Context, in *TranscribeAgentVoiceInputRequest, opts ...grpc.CallOption) (*TranscribeAgentVoiceInputResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TranscribeAgentVoiceInputResponse)
@@ -1109,12 +1037,6 @@ type RuntimeAgentServiceServer interface {
 	EnableAutonomy(context.Context, *EnableAutonomyRequest) (*EnableAutonomyResponse, error)
 	DisableAutonomy(context.Context, *DisableAutonomyRequest) (*DisableAutonomyResponse, error)
 	SetAutonomyConfig(context.Context, *SetAutonomyConfigRequest) (*SetAutonomyConfigResponse, error)
-	ListDelegatedProviderProfiles(context.Context, *ListDelegatedProviderProfilesRequest) (*ListDelegatedProviderProfilesResponse, error)
-	ListDelegatedApprovalRequests(context.Context, *ListDelegatedApprovalRequestsRequest) (*ListDelegatedApprovalRequestsResponse, error)
-	SubmitDelegatedApprovalDecision(context.Context, *SubmitDelegatedApprovalDecisionRequest) (*SubmitDelegatedApprovalDecisionResponse, error)
-	ListDelegatedDiagnostics(context.Context, *ListDelegatedDiagnosticsRequest) (*ListDelegatedDiagnosticsResponse, error)
-	GetDelegatedReplayTrace(context.Context, *GetDelegatedReplayTraceRequest) (*GetDelegatedReplayTraceResponse, error)
-	GetDelegatedControlSurfaceSnapshot(context.Context, *GetDelegatedControlSurfaceSnapshotRequest) (*GetDelegatedControlSurfaceSnapshotResponse, error)
 	TranscribeAgentVoiceInput(context.Context, *TranscribeAgentVoiceInputRequest) (*TranscribeAgentVoiceInputResponse, error)
 	// Shared Runtime LocalAgent subsystem AIConfig surface.
 	GetSharedLocalAgentAIConfig(context.Context, *GetSharedLocalAgentAIConfigRequest) (*GetSharedLocalAgentAIConfigResponse, error)
@@ -1306,24 +1228,6 @@ func (UnimplementedRuntimeAgentServiceServer) DisableAutonomy(context.Context, *
 }
 func (UnimplementedRuntimeAgentServiceServer) SetAutonomyConfig(context.Context, *SetAutonomyConfigRequest) (*SetAutonomyConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetAutonomyConfig not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) ListDelegatedProviderProfiles(context.Context, *ListDelegatedProviderProfilesRequest) (*ListDelegatedProviderProfilesResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListDelegatedProviderProfiles not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) ListDelegatedApprovalRequests(context.Context, *ListDelegatedApprovalRequestsRequest) (*ListDelegatedApprovalRequestsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListDelegatedApprovalRequests not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) SubmitDelegatedApprovalDecision(context.Context, *SubmitDelegatedApprovalDecisionRequest) (*SubmitDelegatedApprovalDecisionResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SubmitDelegatedApprovalDecision not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) ListDelegatedDiagnostics(context.Context, *ListDelegatedDiagnosticsRequest) (*ListDelegatedDiagnosticsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListDelegatedDiagnostics not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) GetDelegatedReplayTrace(context.Context, *GetDelegatedReplayTraceRequest) (*GetDelegatedReplayTraceResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetDelegatedReplayTrace not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) GetDelegatedControlSurfaceSnapshot(context.Context, *GetDelegatedControlSurfaceSnapshotRequest) (*GetDelegatedControlSurfaceSnapshotResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetDelegatedControlSurfaceSnapshot not implemented")
 }
 func (UnimplementedRuntimeAgentServiceServer) TranscribeAgentVoiceInput(context.Context, *TranscribeAgentVoiceInputRequest) (*TranscribeAgentVoiceInputResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TranscribeAgentVoiceInput not implemented")
@@ -2322,114 +2226,6 @@ func _RuntimeAgentService_SetAutonomyConfig_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAgentService_ListDelegatedProviderProfiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListDelegatedProviderProfilesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).ListDelegatedProviderProfiles(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_ListDelegatedProviderProfiles_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).ListDelegatedProviderProfiles(ctx, req.(*ListDelegatedProviderProfilesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_ListDelegatedApprovalRequests_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListDelegatedApprovalRequestsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).ListDelegatedApprovalRequests(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_ListDelegatedApprovalRequests_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).ListDelegatedApprovalRequests(ctx, req.(*ListDelegatedApprovalRequestsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_SubmitDelegatedApprovalDecision_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SubmitDelegatedApprovalDecisionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).SubmitDelegatedApprovalDecision(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_SubmitDelegatedApprovalDecision_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).SubmitDelegatedApprovalDecision(ctx, req.(*SubmitDelegatedApprovalDecisionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_ListDelegatedDiagnostics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListDelegatedDiagnosticsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).ListDelegatedDiagnostics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_ListDelegatedDiagnostics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).ListDelegatedDiagnostics(ctx, req.(*ListDelegatedDiagnosticsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_GetDelegatedReplayTrace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetDelegatedReplayTraceRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).GetDelegatedReplayTrace(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_GetDelegatedReplayTrace_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).GetDelegatedReplayTrace(ctx, req.(*GetDelegatedReplayTraceRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_GetDelegatedControlSurfaceSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetDelegatedControlSurfaceSnapshotRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).GetDelegatedControlSurfaceSnapshot(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_GetDelegatedControlSurfaceSnapshot_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).GetDelegatedControlSurfaceSnapshot(ctx, req.(*GetDelegatedControlSurfaceSnapshotRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeAgentService_TranscribeAgentVoiceInput_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TranscribeAgentVoiceInputRequest)
 	if err := dec(in); err != nil {
@@ -3042,30 +2838,6 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetAutonomyConfig",
 			Handler:    _RuntimeAgentService_SetAutonomyConfig_Handler,
-		},
-		{
-			MethodName: "ListDelegatedProviderProfiles",
-			Handler:    _RuntimeAgentService_ListDelegatedProviderProfiles_Handler,
-		},
-		{
-			MethodName: "ListDelegatedApprovalRequests",
-			Handler:    _RuntimeAgentService_ListDelegatedApprovalRequests_Handler,
-		},
-		{
-			MethodName: "SubmitDelegatedApprovalDecision",
-			Handler:    _RuntimeAgentService_SubmitDelegatedApprovalDecision_Handler,
-		},
-		{
-			MethodName: "ListDelegatedDiagnostics",
-			Handler:    _RuntimeAgentService_ListDelegatedDiagnostics_Handler,
-		},
-		{
-			MethodName: "GetDelegatedReplayTrace",
-			Handler:    _RuntimeAgentService_GetDelegatedReplayTrace_Handler,
-		},
-		{
-			MethodName: "GetDelegatedControlSurfaceSnapshot",
-			Handler:    _RuntimeAgentService_GetDelegatedControlSurfaceSnapshot_Handler,
 		},
 		{
 			MethodName: "TranscribeAgentVoiceInput",

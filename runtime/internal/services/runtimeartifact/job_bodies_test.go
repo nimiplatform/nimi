@@ -523,3 +523,37 @@ func TestBorrowJobBodyFileReadOnlyNoHardlinksAndIndependentOfSourceDeletion(t *t
 		t.Fatalf("DeleteJobBody after release: %v", err)
 	}
 }
+
+func TestDamagedArtifactDoesNotBlockIndependentBodyImportOrMusicRecovery(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewDiskStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &ArtifactOwner{AppID: "app", SubjectUserID: "user"}
+	if err := store.Put("broken", ArtifactRecord{Owner: owner, Bytes: []byte("damage"), MimeType: "audio/wav"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.recordsDir, diskArtifactKey("broken")+".json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewDiskStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := store.Get("broken"); ok {
+		t.Fatal("malformed artifact became readable")
+	}
+	if err := store.PrepareJobBodies("job", owner, []JobBodySlot{{ArtifactID: "new", MaxBytes: 64}}); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(time.Hour)
+	record := ArtifactRecord{Owner: owner, ProducerJobID: "job", MimeType: "audio/wav", MusicRecoveryUntil: until}
+	if err := store.StageJobBody(t.Context(), "new", record, io.NopCloser(bytes.NewReader([]byte("new body")))); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := store.MusicRecoverySnapshot(time.Now())
+	if err != nil || len(items) != 1 || items["new"].SizeBytes != 8 {
+		t.Fatalf("independent recovery = %v, err=%v", items, err)
+	}
+}

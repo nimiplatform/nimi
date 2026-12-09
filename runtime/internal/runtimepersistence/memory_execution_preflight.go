@@ -3,6 +3,7 @@ package runtimepersistence
 import (
 	"database/sql"
 	"errors"
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 
 	"github.com/nimiplatform/nimi/runtime/internal/storedformat"
 )
@@ -27,6 +28,6 @@ func validateMemoryExecutionStorage(db *sql.DB) error {
 	if columns == 0 || dispositionColumns != 0 {
 		return nil
 	}
-	return storedformat.Refuse("runtimepersistence.memory-execution", storedformat.OfflineRepair,
+	return storedformat.Refuse("runtimepersistence.memory-execution", storedformat.OfflineRepair, runtimev1.RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR,
 		errors.New("Memory execution payload storage lacks disposition evidence and requires explicit offline repair while Runtime is stopped"))
 }

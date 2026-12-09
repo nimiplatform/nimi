@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 // OfflineHandling names the developer-side offline step an owner requires.
@@ -23,18 +25,19 @@ const (
 // only the owner, the offline handling label, and the owner's bounded message;
 // no stored content crosses this boundary.
 type Refusal struct {
-	owner    string
-	handling OfflineHandling
-	err      error
+	owner       string
+	handling    OfflineHandling
+	PublicCause runtimev1.RuntimeMaintenanceCause
+	err         error
 }
 
 // Refuse builds an owner refusal. An empty owner or cause is a programming
 // error and still yields a refusal so a classification is never lost.
-func Refuse(owner string, handling OfflineHandling, cause error) *Refusal {
+func Refuse(owner string, handling OfflineHandling, publicCause runtimev1.RuntimeMaintenanceCause, cause error) *Refusal {
 	if cause == nil {
 		cause = errors.New("stored data refused")
 	}
-	return &Refusal{owner: strings.TrimSpace(owner), handling: handling, err: cause}
+	return &Refusal{owner: strings.TrimSpace(owner), handling: handling, PublicCause: publicCause, err: cause}
 }
 
 func (r *Refusal) Error() string {

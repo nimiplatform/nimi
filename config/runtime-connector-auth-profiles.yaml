@@ -6,21 +6,13 @@ owner: runtime
 catalog_id: runtime_connector_auth_profiles
 entries:
   - openai_chatgpt_plan
-  - anthropic
   - qwen_oauth
 profiles:
   - id: openai_chatgpt_plan
     auth_kind: oauth_managed
     allowed_providers:
       - openai_chatgpt_plan
-    header_behavior: none
-  - id: anthropic
-    auth_kind: oauth_managed
-    allowed_providers:
-      - anthropic
-    header_behavior: anthropic
   - id: qwen_oauth
     auth_kind: oauth_managed
     allowed_providers:
       - openai_compatible
-    header_behavior: none

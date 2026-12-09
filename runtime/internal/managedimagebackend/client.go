@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +33,6 @@ type ImageRequest struct {
 	ControlType     string
 	ControlStrength float32
 	BackendAddress  string
-	Protocol        Protocol
 	Mode            ImageRequestMode
 	ModelsRoot      string
 	ModelPath       string
@@ -47,7 +45,6 @@ type ImageRequest struct {
 	Seed            int32
 	PositivePrompt  string
 	NegativePrompt  string
-	Dst             string
 	Src             string
 	Mask            string
 	InitImage       []byte
@@ -61,11 +58,8 @@ type ImageRequest struct {
 type LoadModelRequest struct {
 	Checkpoint         bool
 	BackendAddress     string
-	Protocol           Protocol
 	ModelsRoot         string
 	ModelPath          string
-	DirectOptions      []string
-	DirectCFGScale     float32
 	Components         []ComponentBinding
 	Threads            int32
 	DiffusionFA        bool
@@ -73,13 +67,6 @@ type LoadModelRequest struct {
 	FlowShift          float32
 	QwenImageZeroCondT bool
 }
-
-type Protocol string
-
-const (
-	ProtocolDirectGOSD     Protocol = "direct-gosd"
-	ProtocolManagedWrapper Protocol = "managed-wrapper"
-)
 
 type ImageRequestMode string
 
@@ -264,28 +251,11 @@ func resolveManagedImageInputs(
 }
 
 func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult, error) {
-	if req.Protocol == ProtocolDirectGOSD && strings.TrimSpace(req.Dst) == "" {
-		return nil, fmt.Errorf("direct backend destination is required")
-	}
-	if req.Protocol == ProtocolManagedWrapper && strings.TrimSpace(req.Dst) != "" {
-		return nil, fmt.Errorf("managed image results use Runtime-owned byte custody")
-	}
-	if req.Protocol != ProtocolDirectGOSD && req.Protocol != ProtocolManagedWrapper {
-		return nil, fmt.Errorf("managed image protocol is required")
-	}
+
 	if req.Mode != ImageRequestModeTextToImage && req.Mode != ImageRequestModeImageToImage && req.Mode != ImageRequestModeInstructionEdit && req.Mode != ImageRequestModeControl {
 		return nil, fmt.Errorf("managed image request mode is required")
 	}
-	if req.Protocol == ProtocolDirectGOSD {
-		if req.Mode == ImageRequestModeInstructionEdit || req.Mode == ImageRequestModeControl {
-			return nil, fmt.Errorf("direct gosd does not expose the stable-diffusion.cpp %s route", req.Mode)
-		}
-		if len(req.InitImage) > 0 || len(req.MaskImage) > 0 ||
-			len(req.ReferenceImages) > 0 || len(req.ControlImages) > 0 ||
-			strings.TrimSpace(req.ControlType) != "" || req.Strength != nil {
-			return nil, fmt.Errorf("direct gosd does not support managed byte-carried image inputs or strength")
-		}
-	}
+
 	resolved, err := resolveManagedImageInputs(
 		req.Mode,
 		req.Src,
@@ -337,32 +307,26 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 	setInt32Field(generateReq, "seed", req.Seed)
 	setStringField(generateReq, "positive_prompt", req.PositivePrompt)
 	setStringField(generateReq, "negative_prompt", req.NegativePrompt)
-	setStringField(generateReq, "dst", req.Dst)
 	setStringField(generateReq, "src", resolved.srcPath)
-	if req.Protocol == ProtocolDirectGOSD {
-		if resolved.maskPath != "" {
-			setStringField(generateReq, "EnableParameters", "mask:"+resolved.maskPath)
-		}
-	} else {
-		setUint32Field(generateReq, "protocol_version", ImageProtocolVersion)
-		setStringField(generateReq, "mode", string(req.Mode))
-		setStringField(generateReq, "mask", resolved.maskPath)
-		setBytesField(generateReq, "init_image", resolved.initImage)
-		setBytesField(generateReq, "mask_image", resolved.maskImage)
-		setRepeatedBytesField(generateReq, "reference_images", resolved.referenceImages)
-		setRepeatedBytesField(generateReq, "control_images", resolved.controlImages)
-		if len(resolved.controlImages) > 0 {
-			setStringField(generateReq, "control_type", resolved.controlType)
-			setFloatField(generateReq, "control_strength", resolved.controlStrength)
-		}
-		if resolved.strength != nil {
-			setBoolField(generateReq, "has_strength", true)
-			setFloatField(generateReq, "strength", *resolved.strength)
-		}
-		setFloatField(generateReq, "cfg_scale", req.CFGScale)
-		setStringField(generateReq, "sampler", req.Sampler)
-		setStringField(generateReq, "scheduler", req.Scheduler)
+
+	setUint32Field(generateReq, "protocol_version", ImageProtocolVersion)
+	setStringField(generateReq, "mode", string(req.Mode))
+	setStringField(generateReq, "mask", resolved.maskPath)
+	setBytesField(generateReq, "init_image", resolved.initImage)
+	setBytesField(generateReq, "mask_image", resolved.maskImage)
+	setRepeatedBytesField(generateReq, "reference_images", resolved.referenceImages)
+	setRepeatedBytesField(generateReq, "control_images", resolved.controlImages)
+	if len(resolved.controlImages) > 0 {
+		setStringField(generateReq, "control_type", resolved.controlType)
+		setFloatField(generateReq, "control_strength", resolved.controlStrength)
 	}
+	if resolved.strength != nil {
+		setBoolField(generateReq, "has_strength", true)
+		setFloatField(generateReq, "strength", *resolved.strength)
+	}
+	setFloatField(generateReq, "cfg_scale", req.CFGScale)
+	setStringField(generateReq, "sampler", req.Sampler)
+	setStringField(generateReq, "scheduler", req.Scheduler)
 
 	invokeStartedAt := time.Now()
 	slog.Info("managed image backend invoke start",
@@ -383,7 +347,6 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 	if err := stream.CloseSend(); err != nil {
 		return nil, fmt.Errorf("close managed media generate request stream: %w", err)
 	}
-	sawDirectResultTerminal := false
 	for {
 		event := dynamicpb.NewMessage(generateImageEventDescriptor)
 		if err := stream.RecvMsg(event); err != nil {
@@ -399,19 +362,12 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 			)
 			return nil, fmt.Errorf("generate managed media image: %w", err)
 		}
-		if req.Protocol == ProtocolManagedWrapper {
-			if err := requireManagedImageProtocolVersion(event); err != nil {
-				return nil, fmt.Errorf("generate managed media image: %w", err)
-			}
+		if err := requireManagedImageProtocolVersion(event); err != nil {
+			return nil, fmt.Errorf("generate managed media image: %w", err)
 		}
+
 		progress, hasProgress, done, success, message, diag := readGenerateImageEvent(event)
-		if req.Protocol == ProtocolDirectGOSD && isDirectGOSDResultTerminal(progress, done, success, message, diag) {
-			if sawDirectResultTerminal {
-				return nil, fmt.Errorf("generate managed media image: duplicate direct gosd terminal")
-			}
-			sawDirectResultTerminal = true
-			continue
-		}
+
 		if hasProgress {
 			if done {
 				return nil, fmt.Errorf("generate managed media image: terminal event also carried progress")
@@ -440,34 +396,12 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 		if !success {
 			return nil, fmt.Errorf("generate managed media image failed: %s", defaultMessage(message, "backend returned unsuccessful image result"))
 		}
-		if req.Protocol == ProtocolManagedWrapper && (len(diag.Payload) == 0 || int64(len(diag.Payload)) > localexecution.MaxImageArtifactBytes) {
+		if len(diag.Payload) == 0 || int64(len(diag.Payload)) > localexecution.MaxImageArtifactBytes {
 			return nil, fmt.Errorf("managed image result body is missing or exceeds its resource bound")
 		}
 		return diag, nil
 	}
-	if sawDirectResultTerminal {
-		if err := requireGeneratedImageArtifact(req.Dst); err != nil {
-			slog.Warn("managed image backend result terminal rejected",
-				"operation", "generate",
-				"backend_address", strings.TrimSpace(req.BackendAddress),
-				"model_path", strings.TrimSpace(req.ModelPath),
-				"duration_ms", time.Since(invokeStartedAt).Milliseconds(),
-				"error", err,
-			)
-			return nil, fmt.Errorf("generate managed media image: direct gosd terminal did not produce artifact: %w", err)
-		}
-		diag := &ImageGenerateResult{
-			GenerateDurationMs: time.Since(invokeStartedAt).Milliseconds(),
-		}
-		slog.Info("managed image backend invoke completed",
-			"operation", "generate",
-			"backend_address", strings.TrimSpace(req.BackendAddress),
-			"model_path", strings.TrimSpace(req.ModelPath),
-			"duration_ms", diag.GenerateDurationMs,
-			"terminal_shape", "direct-gosd-result",
-		)
-		return diag, nil
-	}
+
 	// Stream closed (io.EOF) before a terminal event arrived.
 	slog.Warn("managed image backend invoke failed",
 		"operation", "generate",
@@ -488,9 +422,6 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 	}
 	if strings.TrimSpace(req.ModelPath) == "" {
 		return nil, fmt.Errorf("managed media model path is required")
-	}
-	if err := validateLoadModelRequestCarrier(req); err != nil {
-		return nil, err
 	}
 	if err := ensureDescriptors(); err != nil {
 		return nil, err
@@ -521,17 +452,13 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 	setStringField(loadReq, "ModelPath", req.ModelsRoot)
 	setStringField(loadReq, "ModelFile", req.ModelPath)
 	setInt32Field(loadReq, "Threads", req.Threads)
-	setFloatField(loadReq, "CFGScale", req.DirectCFGScale)
-	setRepeatedStringField(loadReq, "Options", req.DirectOptions)
 	setRepeatedComponentBindingField(loadReq, req.Components)
 	setBoolField(loadReq, "diffusion_fa", req.DiffusionFA)
 	setBoolField(loadReq, "offload_to_cpu", req.OffloadToCPU)
 	setFloatField(loadReq, "flow_shift", req.FlowShift)
 	setBoolField(loadReq, "qwen_image_zero_cond_t", req.QwenImageZeroCondT)
 	setBoolField(loadReq, "checkpoint", req.Checkpoint)
-	if req.Protocol == ProtocolManagedWrapper {
-		setUint32Field(loadReq, "protocol_version", ImageProtocolVersion)
-	}
+	setUint32Field(loadReq, "protocol_version", ImageProtocolVersion)
 
 	loadResp := dynamicpb.NewMessage(resultMessageDescriptor)
 	invokeStartedAt := time.Now()
@@ -539,7 +466,6 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 		"operation", "load",
 		"backend_address", strings.TrimSpace(req.BackendAddress),
 		"model_path", strings.TrimSpace(req.ModelPath),
-		"options_count", len(req.DirectOptions),
 		"threads", req.Threads,
 	)
 	if err := conn.Invoke(ctx, backendLoadModelMethod, loadReq, loadResp); err != nil {
@@ -558,11 +484,10 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 		"model_path", strings.TrimSpace(req.ModelPath),
 		"duration_ms", time.Since(invokeStartedAt).Milliseconds(),
 	)
-	if req.Protocol == ProtocolManagedWrapper {
-		if err := requireManagedImageProtocolVersion(loadResp); err != nil {
-			return nil, fmt.Errorf("load managed media model: %w", err)
-		}
+	if err := requireManagedImageProtocolVersion(loadResp); err != nil {
+		return nil, fmt.Errorf("load managed media model: %w", err)
 	}
+
 	success, message, diag := readResult(loadResp)
 	if !success {
 		return nil, fmt.Errorf("load managed media model failed: %s", defaultMessage(message, "backend returned unsuccessful load result"))
@@ -573,9 +498,6 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 func FreeModel(ctx context.Context, req LoadModelRequest) error {
 	if strings.TrimSpace(req.BackendAddress) == "" {
 		return fmt.Errorf("local backend address is required")
-	}
-	if err := validateLoadModelRequestCarrier(req); err != nil {
-		return err
 	}
 	if err := ensureDescriptors(); err != nil {
 		return err
@@ -596,45 +518,24 @@ func FreeModel(ctx context.Context, req LoadModelRequest) error {
 	setStringField(freeReq, "ModelPath", req.ModelsRoot)
 	setStringField(freeReq, "ModelFile", req.ModelPath)
 	setInt32Field(freeReq, "Threads", req.Threads)
-	setFloatField(freeReq, "CFGScale", req.DirectCFGScale)
-	setRepeatedStringField(freeReq, "Options", req.DirectOptions)
 	setRepeatedComponentBindingField(freeReq, req.Components)
 	setBoolField(freeReq, "diffusion_fa", req.DiffusionFA)
 	setBoolField(freeReq, "offload_to_cpu", req.OffloadToCPU)
 	setFloatField(freeReq, "flow_shift", req.FlowShift)
 	setBoolField(freeReq, "qwen_image_zero_cond_t", req.QwenImageZeroCondT)
 	setBoolField(freeReq, "checkpoint", req.Checkpoint)
-	if req.Protocol == ProtocolManagedWrapper {
-		setUint32Field(freeReq, "protocol_version", ImageProtocolVersion)
-	}
+	setUint32Field(freeReq, "protocol_version", ImageProtocolVersion)
 
 	freeResp := dynamicpb.NewMessage(resultMessageDescriptor)
 	if err := conn.Invoke(ctx, backendFreeModelMethod, freeReq, freeResp); err != nil {
 		return fmt.Errorf("free managed media model: %w", err)
 	}
-	if req.Protocol == ProtocolManagedWrapper {
-		if err := requireManagedImageProtocolVersion(freeResp); err != nil {
-			return fmt.Errorf("free managed media model: %w", err)
-		}
+	if err := requireManagedImageProtocolVersion(freeResp); err != nil {
+		return fmt.Errorf("free managed media model: %w", err)
 	}
+
 	if success, message, _ := readResult(freeResp); !success {
 		return fmt.Errorf("free managed media model failed: %s", defaultMessage(message, "backend returned unsuccessful free result"))
-	}
-	return nil
-}
-
-func validateLoadModelRequestCarrier(req LoadModelRequest) error {
-	if req.Protocol != ProtocolDirectGOSD && req.Protocol != ProtocolManagedWrapper {
-		return fmt.Errorf("managed image protocol is required")
-	}
-	if req.Protocol == ProtocolDirectGOSD {
-		if req.Checkpoint || len(req.Components) != 0 || req.DiffusionFA || req.OffloadToCPU || req.FlowShift != 0 || req.QwenImageZeroCondT {
-			return fmt.Errorf("direct gosd load cannot carry managed wrapper fields")
-		}
-		return nil
-	}
-	if len(req.DirectOptions) != 0 || req.DirectCFGScale != 0 {
-		return fmt.Errorf("managed wrapper load cannot carry direct gosd fields")
 	}
 	return nil
 }
@@ -1066,37 +967,6 @@ func readGenerateImageEvent(message *dynamicpb.Message) (ImageGenerateProgress, 
 		QueueSerialized:    readOptionalBoolField(message, "queue_serialized"),
 		ResidentReused:     readOptionalBoolField(message, "resident_reused"),
 	}
-}
-
-func isDirectGOSDResultTerminal(progress ImageGenerateProgress, done bool, success bool, message string, diag *ImageGenerateResult) bool {
-	if done || success || strings.TrimSpace(message) != "" || diag == nil {
-		return false
-	}
-	if progress.CurrentStep != 0 || progress.ProgressPercent != 0 || progress.TotalSteps != 1 {
-		return false
-	}
-	return diag.QueueWaitMs == 0 &&
-		diag.GenerateDurationMs == 0 &&
-		!diag.QueueSerialized &&
-		!diag.ResidentReused
-}
-
-func requireGeneratedImageArtifact(path string) error {
-	trimmed := strings.TrimSpace(path)
-	if trimmed == "" {
-		return fmt.Errorf("destination path is empty")
-	}
-	info, err := os.Stat(trimmed)
-	if err != nil {
-		return err
-	}
-	if info.IsDir() {
-		return fmt.Errorf("destination is a directory")
-	}
-	if info.Size() <= 0 {
-		return fmt.Errorf("destination file is empty")
-	}
-	return nil
 }
 
 func defaultMessage(value string, fallback string) string {

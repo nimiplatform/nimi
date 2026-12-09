@@ -87,8 +87,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents":
 			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAuditService/ListUsageStats":
-			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/PeekScheduling":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset":
@@ -125,14 +123,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents":
 			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens":
-			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall":
@@ -301,12 +291,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson":
 			return FirstPartyMethodUnary, true
@@ -533,14 +517,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents":
 			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.AgentSessionService/CreateAlarm":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.AgentSessionService/ListAlarms":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.AgentSessionService/UpdateAlarm":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.AgentSessionService/DeleteAlarm":
 			return FirstPartyMethodUnary, true
 		}
 	case "bundled_avatar_v1":
@@ -875,7 +851,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/ListUsageStats", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/PeekScheduling", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ListVerifiedAssets", Kind: FirstPartyMethodUnary},
@@ -894,10 +869,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage", Kind: FirstPartyMethodUnary},
@@ -984,9 +955,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson", Kind: FirstPartyMethodUnary},
@@ -1100,10 +1068,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/WatchSessionOverview", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.AgentSessionService/CreateAlarm", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.AgentSessionService/ListAlarms", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.AgentSessionService/UpdateAlarm", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.AgentSessionService/DeleteAlarm", Kind: FirstPartyMethodUnary},
 		}
 	case "bundled_avatar_v1":
 		return []FirstPartyProfileMethodEntry{

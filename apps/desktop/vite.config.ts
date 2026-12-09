@@ -209,7 +209,6 @@ export default defineConfig(({ mode }) => {
         { find: /^@nimiplatform\/sdk\/features\/memory-context$/, replacement: path.join(sdkVNextDist, 'features/memory-context/index.js') },
         { find: /^@nimiplatform\/sdk\/features\/generation$/, replacement: path.join(sdkVNextDist, 'features/generation/index.js') },
         { find: /^@nimiplatform\/sdk\/features\/evaluation$/, replacement: path.join(sdkVNextDist, 'features/evaluation/index.js') },
-        { find: /^@nimiplatform\/sdk\/features\/toolkits$/, replacement: path.join(sdkVNextDist, 'features/toolkits/index.js') },
         { find: /^@nimiplatform\/sdk$/, replacement: path.join(sdkVNextDist, 'index.js') },
         { find: '@nimiplatform/kit/ui', replacement: path.resolve(import.meta.dirname, '../../kit/ui/src') },
         { find: '@nimiplatform/kit/auth', replacement: path.resolve(import.meta.dirname, '../../kit/auth/src') },

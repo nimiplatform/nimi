@@ -53,7 +53,7 @@ func newProductionHarnessService(t *testing.T, custody *memoryCustody, opts ...O
 		custody = &memoryCustody{}
 	}
 	allOpts := []Option{
-		WithAuditStore(auditlog.New(128, 128)),
+		WithAuditStore(auditlog.New(128)),
 		WithProductionActivation(),
 		WithCustody(custody),
 		WithLoginExchanger(staticExchanger{material: testMaterial("acct-1", "access-1", "refresh-1")}),
@@ -151,7 +151,7 @@ func newHarnessService(t *testing.T, custody *memoryCustody, opts ...Option) *Se
 		custody = &memoryCustody{}
 	}
 	allOpts := []Option{
-		WithAuditStore(auditlog.New(128, 128)),
+		WithAuditStore(auditlog.New(128)),
 		WithNonProductionHarnessMode(),
 		WithCustody(custody),
 		WithLoginExchanger(staticExchanger{material: testMaterial("acct-1", "access-1", "refresh-1")}),

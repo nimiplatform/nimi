@@ -18,7 +18,7 @@ import (
 )
 
 func TestAppendEngineCrashAuditIncludesStructuredFields(t *testing.T) {
-	store := auditlog.New(32, 32)
+	store := auditlog.New(32)
 	appendEngineCrashAudit(store, "llama", "crash=exit status 7 attempt=2/5 restarting", nil, "execution_failure")
 
 	events := mustListAuditEvents(t, store, &runtimev1.ListAuditEventsRequest{
@@ -85,15 +85,12 @@ func TestStartSupervisedEnginesNeverBootstrapsLlama(t *testing.T) {
 	homeDir := t.TempDir()
 	setDaemonTestHome(t, homeDir)
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		LocalStatePath:       filepath.Join(homeDir, ".nimi", "runtime", "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
-		EngineLlamaEnabled:   true,
-		EngineLlamaPort:      1234,
-		EngineLlamaVersion:   "b8575",
+		LocalStatePath:      filepath.Join(homeDir, ".nimi", "runtime", "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
+		EngineLlamaEnabled:  true,
+		EngineLlamaPort:     1234,
+		EngineLlamaVersion:  "b8575",
 	}
 	daemon, err := newDaemonForTest(t, cfg, logger, "test")
 	if err != nil {
@@ -103,7 +100,7 @@ func TestStartSupervisedEnginesNeverBootstrapsLlama(t *testing.T) {
 	if svc := daemon.grpc.LocalService(); svc != nil {
 		t.Cleanup(func() { svc.Close() })
 	}
-	store := auditlog.New(64, 64)
+	store := auditlog.New(64)
 	daemon.auditStore = store
 	daemon.newEngineManager = func(_ *slog.Logger, _ engine.ManagedRoots, _ engine.StateChangeFunc) (*engine.Manager, error) {
 		return &engine.Manager{}, nil
@@ -121,8 +118,6 @@ func TestStartSupervisedEnginesInjectsManagerWithoutBootstrappingWhenNoManagedEn
 	t.Setenv("NIMI_RUNTIME_LOCAL_LLAMA_BASE_URL", "http://127.0.0.1:2234/v1")
 
 	cfg := config.Config{
-		GRPCAddr:            "127.0.0.1:0",
-		HTTPAddr:            "127.0.0.1:0",
 		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
 		IdempotencyCapacity: 32,
 	}

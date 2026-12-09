@@ -118,7 +118,6 @@ export const APP_ACCESS_COPY_KEYS = Object.freeze({
   'agent.work': 'agentWork',
   'agent.body.pc': 'agentBodyPc',
   'agent.body.app': 'agentBodyApp',
-  'agent.trigger.delegate': 'agentTriggerDelegate',
   'integration.consume': 'integrationConsume',
   'integration.provide': 'integrationProvide',
   'integration.manage': 'integrationManage',
@@ -144,7 +143,6 @@ export const APP_ACCESS_FEATURE_ICON = Object.freeze({
   'agent.work': Briefcase,
   'agent.body.pc': Monitor,
   'agent.body.app': AppWindow,
-  'agent.trigger.delegate': Clock,
   'integration.consume': Plug,
   'integration.provide': Share2,
   'integration.manage': Wrench,
@@ -617,7 +615,7 @@ function LocalDevelopmentAppsDetailView({
         confirmLabel={t('Apps.confirm.removeDevelopment.confirm')}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"
-        pending={activeAction === 'remove'}
+        loading={activeAction === 'remove'}
         onConfirm={() => {
           setConfirmingRemove(false);
           onAction('remove');
@@ -1159,7 +1157,7 @@ function InstalledAppsDetailView({
         confirmLabel={t('Apps.action.uninstall')}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"
-        pending={confirmUninstall && activeAction === 'uninstall'}
+        loading={confirmUninstall && activeAction === 'uninstall'}
         onConfirm={() => {
           onAction('uninstall');
           setConfirmUninstall(false);
@@ -1293,7 +1291,7 @@ export function AppSourcesBanner({ entries, onOpenEntry, onRemoveSource, actions
         confirmLabel={t('Apps.confirm.removeDevelopment.confirm')}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"
-        pending={actionsDisabled}
+        loading={actionsDisabled}
         onConfirm={() => {
           if (removingEntry && !actionsDisabled) onRemoveSource?.(removingEntry.identity.entryKey);
           setRemovingEntryKey(null);

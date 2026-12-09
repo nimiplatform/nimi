@@ -47,13 +47,10 @@ func TestNewConfiguresRuntimeAgentDefaultExecutors(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(t.TempDir(), "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	productControlRoot := filepath.Join(t.TempDir(), ".nimi")
 	cfg.LocalStatePath = filepath.Join(productControlRoot, "runtime", "local-state.json")
@@ -133,7 +130,7 @@ func TestServerCompositionOpensCanonicalOwnersUnderActiveDataRoot(t *testing.T) 
 		}
 	}
 	cfg := config.Config{
-		GRPCAddr: "127.0.0.1:0", HTTPAddr: "127.0.0.1:0", ShutdownTimeout: 2 * time.Second,
+		ShutdownTimeout: 2 * time.Second,
 		LocalStatePath: filepath.Join(t.TempDir(), "service-state", "runtime", "local-state.json"),
 		DataRootRef:    dataRoot, LocalModelsPath: filepath.Join(dataRoot, "models"),
 		ManagedRoots: config.ManagedRootsConfig{
@@ -141,7 +138,7 @@ func TestServerCompositionOpensCanonicalOwnersUnderActiveDataRoot(t *testing.T) 
 			Environments: filepath.Join(dataRoot, "environments"), Apps: filepath.Join(dataRoot, "apps"),
 			Accounts: filepath.Join(dataRoot, "accounts"), Logs: filepath.Join(dataRoot, "logs"), Audit: filepath.Join(dataRoot, "audit"),
 		},
-		AuditRingBufferSize: 64, UsageStatsBufferSize: 64, IdempotencyCapacity: 32,
+		AuditRingBufferSize: 64, IdempotencyCapacity: 32,
 	}
 	bindRuntimeOwnerStateToProductControlRoot(&cfg)
 	productControlRoot := filepath.Join(t.TempDir(), ".nimi")
@@ -173,13 +170,10 @@ func TestNewKeepsRuntimeCoreAvailableWhenCognitionInitializationFails(t *testing
 	}
 
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       filepath.Join(runtimeStateRoot, "local-state.json"),
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      filepath.Join(runtimeStateRoot, "local-state.json"),
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	state := health.NewState()
 	state.SetStatus(health.StatusReady, "runtime core ready")
@@ -278,8 +272,6 @@ func TestProtectedServiceUsesOnlyVerifiedSecurityBindings(t *testing.T) {
 		t.Fatalf("write untrusted connector registry: %v", err)
 	}
 	cfg := config.Config{
-		GRPCAddr:                "127.0.0.1:0",
-		HTTPAddr:                "127.0.0.1:0",
 		ShutdownTimeout:         2 * time.Second,
 		LocalStatePath:          filepath.Join(userStateRoot, "local-state.json"),
 		AccountRealmBaseURL:     "https://user-config.invalid",
@@ -287,7 +279,6 @@ func TestProtectedServiceUsesOnlyVerifiedSecurityBindings(t *testing.T) {
 		AccountTokenURL:         "https://user-config.invalid/oauth/token",
 		AppBundledArtifactsRoot: filepath.Join(userStateRoot, "untrusted-bundled-apps"),
 		AuditRingBufferSize:     64,
-		UsageStatsBufferSize:    64,
 		IdempotencyCapacity:     32,
 	}
 	authorities := newProtectedAuthoritiesForServerTest(t)
@@ -392,11 +383,8 @@ func TestProtectedServiceRejectsMissingDesktopSessionAuthority(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server, err := NewProtectedService(
 				&config.Config{
-					GRPCAddr:                "127.0.0.1:0",
-					HTTPAddr:                "127.0.0.1:0",
 					ShutdownTimeout:         2 * time.Second,
 					AuditRingBufferSize:     64,
-					UsageStatsBufferSize:    64,
 					IdempotencyCapacity:     32,
 					AccountRealmBaseURL:     "https://portable.invalid",
 					AccountAuthorizationURL: "https://portable.invalid/oauth/authorize",

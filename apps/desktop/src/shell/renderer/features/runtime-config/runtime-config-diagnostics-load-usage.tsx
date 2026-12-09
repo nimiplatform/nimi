@@ -13,7 +13,6 @@ import {
   type RuntimeTone,
 } from './runtime-config-runtime-page-ui';
 import { useSystemResources } from './runtime-config-system-resources';
-import { formatEstimatedCost, useUsageEstimate } from './runtime-config-cost-estimator';
 import {
   ActivityIcon,
   ArrowDownUpIcon,
@@ -251,71 +250,3 @@ export function SystemResourcesSection() {
 }
 
 /** Usage estimate and cost projection (unknown pricing stays explicit). */
-export function UsageEstimateSection() {
-  const i18n = useDesktopI18nResource();
-  const { t } = useTranslation();
-  const usageEstimate = useUsageEstimate();
-
-  const inputTokensLabel = t('runtimeConfig.overview.inputTokens', { defaultValue: 'Input Tokens' });
-  const outputTokensLabel = t('runtimeConfig.overview.outputTokens', { defaultValue: 'Output Tokens' });
-
-  return (
-    <section>
-      <SectionTitle>
-        {t('runtimeConfig.overview.usageEstimate', { defaultValue: 'Usage Estimate' })}
-      </SectionTitle>
-      <div className="mt-2">
-        <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'flex flex-col p-4')}>
-          <div className="grid flex-1 grid-cols-2 content-start gap-2">
-            <UsageMetric
-              icon={<ActivityIcon />}
-              label={t('runtimeConfig.overview.requests', { defaultValue: 'Requests' })}
-              numericValue={usageEstimate.totalRequests}
-              format={(n) => formatCount(n, i18n)}
-              emphasize
-            />
-            <UsageMetric
-              icon={<TimerIcon />}
-              label={t('runtimeConfig.overview.compute', { defaultValue: 'Compute' })}
-              numericValue={usageEstimate.totalComputeMs}
-              format={(n) => t('runtimeConfig.overview.computeValue', {
-                value: formatCount(n, i18n),
-                defaultValue: '{{value}} ms',
-              })}
-              emphasize
-            />
-            <UsageMetric
-              icon={<ArrowDownUpIcon />}
-              label={inputTokensLabel}
-              numericValue={usageEstimate.totalInputTokens}
-              format={(n) => formatCount(n, i18n)}
-            />
-            <UsageMetric
-              icon={<ArrowDownUpIcon />}
-              label={outputTokensLabel}
-              numericValue={usageEstimate.totalOutputTokens}
-              format={(n) => formatCount(n, i18n)}
-            />
-            <TokenSplitBar
-              inputTokens={usageEstimate.totalInputTokens}
-              outputTokens={usageEstimate.totalOutputTokens}
-              inputLabel={inputTokensLabel}
-              outputLabel={outputTokensLabel}
-            />
-            <UsageMetric
-              icon={<CoinsIcon />}
-              label={t('runtimeConfig.overview.estimatedCost', { defaultValue: 'Estimated Cost' })}
-              displayValue={usageEstimate.pricingLoading ? '...' : formatEstimatedCost(usageEstimate.totalEstimatedCost, usageEstimate.costCurrency)}
-              emphasize
-              className="col-span-2"
-              title={usageEstimate.totalEstimatedCost === null || usageEstimate.hasUnpricedUsage ? t('runtimeConfig.overview.costTooltipUnknown', { defaultValue: 'Some models have unknown pricing' }) : ''}
-            />
-          </div>
-          {usageEstimate.error ? (
-            <p role="alert" className="mt-3 text-xs text-[var(--nimi-status-danger)]">{usageEstimate.error}</p>
-          ) : null}
-        </Surface>
-      </div>
-    </section>
-  );
-}

@@ -239,7 +239,7 @@ func TestRetiredHunyuanProviderFailsTypedWithoutDispatch(t *testing.T) {
 			t.Errorf("close test storage: %v", err)
 		}
 	}()
-	audit, err := auditlog.Open(auditBackend, nil, 100, 10)
+	audit, err := auditlog.Open(auditBackend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func TestRetiredOpenAICodexProviderFailsTypedWithoutDispatch(t *testing.T) {
 			t.Errorf("close test storage: %v", err)
 		}
 	}()
-	audit, err := auditlog.Open(auditBackend, nil, 100, 10)
+	audit, err := auditlog.Open(auditBackend, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

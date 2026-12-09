@@ -6,8 +6,7 @@ option go_package = "github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtime
 
 import "runtime/v1/common.proto";
 
-// AgentSessionService defines the protected Multi-Session, Brain-Body symbiosis,
-// and deterministic alarm / directed trigger delegation wire contract.
+// AgentSessionService defines protected multi-session and Brain-Body operations.
 // All RPCs are strictly Unary or ServerStream (zero bidi_stream).
 // Account and App principals are derived exclusively from the verified protected
 // connection; requests never carry reserved account_id, app_id, session_id, or
@@ -32,22 +31,6 @@ enum BodyOutboxCommandKind {
   BODY_OUTBOX_COMMAND_KIND_INVALIDATE_MEMORY = 2;
   BODY_OUTBOX_COMMAND_KIND_PURGE_SESSION = 3;
   BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT = 4;
-}
-
-enum AlarmKind {
-  ALARM_KIND_UNSPECIFIED = 0;
-  ALARM_KIND_AT = 1;
-  ALARM_KIND_DELAY = 2;
-  ALARM_KIND_CRON = 3;
-  ALARM_KIND_APP_DELEGATION = 4;
-}
-
-enum AlarmDeliveryReceiptState {
-  ALARM_DELIVERY_RECEIPT_STATE_UNSPECIFIED = 0;
-  ALARM_DELIVERY_RECEIPT_STATE_PENDING = 1;
-  ALARM_DELIVERY_RECEIPT_STATE_REJECTED = 2;
-  ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED = 3;
-  ALARM_DELIVERY_RECEIPT_STATE_EFFECT_UNKNOWN = 4;
 }
 
 message WorkSessionRecord {
@@ -438,92 +421,6 @@ message ReportBodySessionProjectionResponse {
   bool stale_ignored = 3;
 }
 
-message SessionAlarmRecord {
-  string alarm_id = 1;
-  string agent_binding = 2;
-  string target_work_session_ref = 3;
-  AlarmKind alarm_kind = 4;
-  string cron_expr = 5;
-  string time_zone = 6;
-  string source_publisher = 7;
-  string source_object_id = 8;
-  string source_object_version = 9;
-  string template_title = 10;
-  string template_body = 11;
-  string template_payload_json = 12;
-  bool requires_llm = 13;
-  repeated string delivery_channels = 14;
-  string status = 15;
-  int32 unack_streak = 16;
-  string next_fire_at = 17;
-  int64 version = 18;
-  string expires_at = 19;
-  AlarmDeliveryReceiptState last_receipt_state = 20;
-  string last_delivery_at = 21;
-}
-
-message CreateAlarmRequest {
-  string agent_handle = 1;
-  string target_work_session_ref = 2;
-  AlarmKind alarm_kind = 3;
-  string fire_at = 4;
-  int64 delay_seconds = 5;
-  string cron_expr = 6;
-  string time_zone = 7;
-  string source_object_id = 8;
-  string source_object_version = 9;
-  string template_title = 10;
-  string template_body = 11;
-  string template_payload_json = 12;
-  bool requires_llm = 13;
-  repeated string delivery_channels = 14;
-  string expires_at = 15;
-}
-
-message CreateAlarmResponse {
-  SessionAlarmRecord alarm = 1;
-}
-
-message ListAlarmsRequest {
-  string agent_handle = 1;
-  string target_work_session_ref = 2;
-  bool include_inactive = 3;
-}
-
-message ListAlarmsResponse {
-  repeated SessionAlarmRecord alarms = 1;
-}
-
-message UpdateAlarmRequest {
-  string alarm_id = 1;
-  int64 expected_version = 2;
-  optional string status = 3;
-  optional string fire_at = 4;
-  optional string cron_expr = 5;
-  optional string time_zone = 6;
-  optional string source_object_version = 7;
-  optional string template_title = 8;
-  optional string template_body = 9;
-  optional string template_payload_json = 10;
-  optional bool requires_llm = 11;
-  repeated string delivery_channels = 12;
-  bool reset_unack_streak = 13;
-}
-
-message UpdateAlarmResponse {
-  SessionAlarmRecord alarm = 1;
-}
-
-message DeleteAlarmRequest {
-  string alarm_id = 1;
-  int64 expected_version = 2;
-}
-
-message DeleteAlarmResponse {
-  string alarm_id = 1;
-  bool deleted = 2;
-}
-
 service AgentSessionService {
   // 1. Unified routing and pre-session atomic idempotent submission
   rpc RouteAndSubmitInput(RouteAndSubmitInputRequest) returns (RouteAndSubmitInputResponse);
@@ -550,9 +447,4 @@ service AgentSessionService {
   rpc StreamLocalAgentBodyStep(StreamLocalAgentBodyStepRequest) returns (stream BodyStepStreamEvent);
   rpc ReportBodySessionProjection(ReportBodySessionProjectionRequest) returns (ReportBodySessionProjectionResponse);
 
-  // 5. Deterministic alarms and authorized App trigger delegations (agent.trigger.delegate)
-  rpc CreateAlarm(CreateAlarmRequest) returns (CreateAlarmResponse);
-  rpc ListAlarms(ListAlarmsRequest) returns (ListAlarmsResponse);
-  rpc UpdateAlarm(UpdateAlarmRequest) returns (UpdateAlarmResponse);
-  rpc DeleteAlarm(DeleteAlarmRequest) returns (DeleteAlarmResponse);
 }

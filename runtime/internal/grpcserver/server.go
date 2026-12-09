@@ -43,7 +43,6 @@ import (
 	cognitionservice "github.com/nimiplatform/nimi/runtime/internal/services/cognition"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	connectorservice "github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	externalagentservice "github.com/nimiplatform/nimi/runtime/internal/services/externalagent"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/services/integration"
 	localservice "github.com/nimiplatform/nimi/runtime/internal/services/localservice"
@@ -61,7 +60,6 @@ import (
 
 // Server wraps the gRPC serving stack for the runtime daemon.
 type Server struct {
-	addr                  string
 	state                 *health.State
 	logger                *slog.Logger
 	grpcServer            *grpc.Server
@@ -208,14 +206,6 @@ type ProtectedServiceBindings struct {
 // PeerRejectionSource is implemented by the verified platform security states.
 type PeerRejectionSource interface {
 	SetPeerRejectionObserver(protectedlocal.PeerRejectionObserver)
-}
-
-func NewNonProduction(cfg config.Config, state *health.State, logger *slog.Logger, version string) (*Server, error) {
-	productControlRoot, err := ResolveCurrentProcessProductControlRoot()
-	if err != nil {
-		return nil, fmt.Errorf("resolve fixed non-production Product Control root: %w", err)
-	}
-	return NewNonProductionAtProductControlRoot(cfg, state, logger, version, productControlRoot)
 }
 
 // NewNonProductionAtProductControlRoot keeps direct Runtime owner tests
@@ -554,7 +544,6 @@ func composeCognitionV1Owner(logger *slog.Logger, cfg config.Config) *cognitions
 }
 
 func newServer(cfg config.Config, state *health.State, logger *slog.Logger, version string, protected *ProtectedServiceBindings, productControlRoot string, productControlSecurity localservice.ProductControlDataRootSecurityBinding) (*Server, error) {
-	addr := cfg.GRPCAddr
 	idempotencyStore, err := idempotency.New(24*time.Hour, cfg.IdempotencyCapacity)
 	if err != nil {
 		return nil, fmt.Errorf("configure idempotency store: %w", err)
@@ -565,7 +554,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err != nil {
 		return nil, fmt.Errorf("init Runtime persistence: %w", err)
 	}
-	s := &Server{addr: addr, state: state, logger: logger, persistenceBackend: backend}
+	s := &Server{state: state, logger: logger, persistenceBackend: backend}
 	constructed := false
 	defer func() {
 		if !constructed {
@@ -573,7 +562,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			_ = backend.Close()
 		}
 	}()
-	auditStore, err := auditlog.Open(backend, logger, cfg.AuditRingBufferSize, cfg.UsageStatsBufferSize)
+	auditStore, err := auditlog.Open(backend, logger, cfg.AuditRingBufferSize)
 	if err != nil {
 		return nil, fmt.Errorf("init Runtime audit store: %w", err)
 	}
@@ -1023,9 +1012,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	// a terminal fact to a partially configured observer.
 	accountSvc.SetRealmAccountDeletedObserver(agentSvc)
 
-	externalAgentSvc := externalagentservice.New(logger)
 	if g != nil {
-		runtimev1.RegisterRuntimeExternalAgentServiceServer(g, externalAgentSvc)
 		runtimev1.RegisterRuntimeAuthServiceServer(g, authSvc)
 		runtimev1.RegisterRuntimeServiceControlServiceServer(g, runtimeControlSvc)
 		runtimev1.RegisterRuntimeAccountServiceServer(g, accountSvc)
@@ -1151,7 +1138,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		}
 	}
 	if protected != nil {
-		protectedGRPCServer = newProtectedDesktopRPCServer(runtimeControlSvc, authSvc, accountSvc, realmRealtimeSvc, auditSvc, localSvc, aiSvc, agentSvc, connSvc, externalAgentSvc, appSvc, appSvc, artifactSvc, protected.DesktopSessions, accountSvc, appOwnerAdmission, appSvc, rpcRegistry, desktopRefusals)
+		protectedGRPCServer = newProtectedDesktopRPCServer(runtimeControlSvc, authSvc, accountSvc, realmRealtimeSvc, auditSvc, localSvc, aiSvc, agentSvc, connSvc, appSvc, appSvc, artifactSvc, protected.DesktopSessions, accountSvc, appOwnerAdmission, appSvc, rpcRegistry, desktopRefusals)
 		runtimev1.RegisterRuntimeAppPackageServiceServer(protectedGRPCServer, appSvc)
 		// @nimi-authority: rule.nimi.runtime.security-core.external-executor-app-isolation
 		// ExternalExecutor management is exposed ONLY on the verified Desktop

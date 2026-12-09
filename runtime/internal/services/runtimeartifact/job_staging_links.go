@@ -83,7 +83,7 @@ func (s *DiskStore) LinkJobBodyFile(ctx context.Context, jobID, id, path string)
 	}
 	r.JobCandidate = cloneJobBodyCandidate(r.JobCandidate)
 	r.JobCandidate.StagingLinks = append(r.JobCandidate.StagingLinks, path)
-	if err := s.writeJobBodyRecordLocked(r); err != nil {
+	if err := s.writeRecordLocked(r); err != nil {
 		return err
 	}
 	// On failure the private metadata retains the exact cleanup obligation.

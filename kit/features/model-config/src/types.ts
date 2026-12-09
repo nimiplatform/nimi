@@ -29,21 +29,7 @@ export type ModelConfigAIConfigOwnerContext = Exclude<
 
 export type ModelConfigEffectiveSelectionProjection = NimiAIConfigEffectiveSelection;
 
-export type ModelConfigCapabilityPosture =
-  | 'not-configured'
-  | 'local-selection-missing'
-  | 'local-configuration-blocked'
-  | 'local-configuration-unavailable'
-  | 'local-feature-mismatch'
-  | 'local-configured'
-  | 'cloud-selection-missing'
-  | 'cloud-configuration-blocked'
-  | 'cloud-configuration-unavailable'
-  | 'cloud-configured'
-  | 'external-selection-missing'
-  | 'external-configuration-blocked'
-  | 'external-configuration-unavailable'
-  | 'external-configured';
+export type { ModelConfigCapabilityPosture } from '@nimiplatform/kit/core/sdk-contract';
 
 export type ModelConfigFormattedError = {
   readonly message: string;

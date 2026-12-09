@@ -9,12 +9,6 @@ import (
 // restartRequiredFieldsChanged compares fields classified as restart-only in
 // K-DAEMON-009. Changes to these fields require daemon restart to take effect.
 func restartRequiredFieldsChanged(before, after config.FileConfig) bool {
-	if strings.TrimSpace(before.GRPCAddr) != strings.TrimSpace(after.GRPCAddr) {
-		return true
-	}
-	if strings.TrimSpace(before.HTTPAddr) != strings.TrimSpace(after.HTTPAddr) {
-		return true
-	}
 	if strings.TrimSpace(before.LocalStatePath) != strings.TrimSpace(after.LocalStatePath) {
 		return true
 	}

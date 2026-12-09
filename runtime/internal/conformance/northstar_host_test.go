@@ -212,7 +212,7 @@ func TestNorthStarAcceptanceHost(t *testing.T) {
 	defer func() { _ = backend.Close() }()
 
 	healthState := health.NewState()
-	auditStore := auditlog.New(4096, 4096)
+	auditStore := auditlog.New(4096)
 	aiObservation := aitelemetry.Open(backend, logger)
 	defer func() { _ = aiObservation.Close() }()
 
@@ -246,8 +246,6 @@ func TestNorthStarAcceptanceHost(t *testing.T) {
 	}
 
 	cfg := config.Config{
-		GRPCAddr:                      "127.0.0.1:0",
-		HTTPAddr:                      "127.0.0.1:0",
 		ShutdownTimeout:               5 * time.Second,
 		LocalStatePath:                localStatePath,
 		AllowLoopbackProviderEndpoint: true,
@@ -256,7 +254,6 @@ func TestNorthStarAcceptanceHost(t *testing.T) {
 		PerAppConcurrencyLimit:        4,
 		IdempotencyCapacity:           1024,
 		AuditRingBufferSize:           4096,
-		UsageStatsBufferSize:          4096,
 		SessionTTLMinSeconds:          60,
 		SessionTTLMaxSeconds:          3600,
 	}

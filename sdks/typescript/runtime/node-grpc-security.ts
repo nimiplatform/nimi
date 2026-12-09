@@ -8,7 +8,7 @@ export interface RuntimeNodeGrpcSensitiveTransportOptions {
 }
 
 export function normalizeRuntimeNodeGrpcEndpoint(endpoint: string | undefined): string {
-  const value = String(endpoint || '127.0.0.1:46371').trim();
+  const value = String(endpoint ?? '').trim();
   if (!value) {
     return '';
   }

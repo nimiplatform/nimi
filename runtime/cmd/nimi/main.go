@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"github.com/nimiplatform/nimi/runtime/internal/entrypoint"
 	"os"
@@ -37,10 +36,6 @@ func main() {
 		exitIfCommandError("stop", runRuntimeStop(args[2:]))
 	case "logs":
 		exitIfCommandError("logs", runRuntimeLogs(args[2:]))
-	case "app":
-		exitIfCommandError("app", runRuntimeApp(args[2:]))
-	case "audit":
-		exitIfCommandError("audit", runRuntimeAudit(args[2:]))
 	case "health":
 		exitIfCommandError("health", runRuntimeHealth(args[2:]))
 	case "config":
@@ -96,40 +91,4 @@ func normalizeRootArgs(args []string) []string {
 		return normalized
 	}
 	return args
-}
-
-func runRuntimeApp(args []string) error {
-	if len(args) == 0 {
-		printRuntimeAppUsage()
-		return flag.ErrHelp
-	}
-
-	switch args[0] {
-	case "send":
-		return runRuntimeAppSend(args[1:])
-	case "watch":
-		return runRuntimeAppWatch(args[1:])
-	default:
-		printRuntimeAppUsage()
-		return flag.ErrHelp
-	}
-}
-
-func runRuntimeAudit(args []string) error {
-	if len(args) == 0 {
-		printRuntimeAuditUsage()
-		return flag.ErrHelp
-	}
-
-	switch args[0] {
-	case "events":
-		return runRuntimeAuditEvents(args[1:])
-	case "usage":
-		return runRuntimeAuditUsage(args[1:])
-	case "export":
-		return runRuntimeAuditExport(args[1:])
-	default:
-		printRuntimeAuditUsage()
-		return flag.ErrHelp
-	}
 }

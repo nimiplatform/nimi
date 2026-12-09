@@ -25,7 +25,7 @@ func TestNewDoesNotProbeCatalogDeviceProfileDuringStartup(t *testing.T) {
 	localRuntimeCommand = nil
 
 	statePath := filepath.Join(t.TempDir(), "local-state.json")
-	svc, err := New(nil, auditlog.New(16, 16), statePath, 16)
+	svc, err := New(nil, auditlog.New(16), statePath, 16)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestNewRejectsRetiredMachineConfigurationUntilExplicitRecovery(t *testing.T
 		t.Fatalf("write retired machine configuration: %v", err)
 	}
 
-	if _, err := New(nil, auditlog.New(16, 16), statePath, 16); err == nil || !strings.Contains(err.Error(), "explicit local-model-recovery tool") {
+	if _, err := New(nil, auditlog.New(16), statePath, 16); err == nil || !strings.Contains(err.Error(), "explicit local-model-recovery tool") {
 		t.Fatalf("retired machine configuration was not rejected: %v", err)
 	}
 }

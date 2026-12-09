@@ -6894,6 +6894,676 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 Realm chat typing removal"
       }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedApprovalDecision\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedApprovalMode\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedApprovalRequestState\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedProviderKind\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedProviderState\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedProviderTrustTier\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedReplayOutcome\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedTraceStageKind\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"DelegatedTransportKind\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"EffectClass\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present enum \"SensitivityClass\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedApprovalRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedControlSurfaceSnapshot\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedDiagnostic\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedProviderProfile\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedReplayTrace\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedReplayTraceStage\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"DelegatedToolAllowlistEntry\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentActionScope\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentGatewayStatusRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentGatewayStatusResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentIssueTokenRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentIssueTokenResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentListTokensRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentListTokensResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentRevokeTokenRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present message \"ExternalAgentTokenRecord\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"GetDelegatedControlSurfaceSnapshotRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"GetDelegatedControlSurfaceSnapshotResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"GetDelegatedReplayTraceRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"GetDelegatedReplayTraceResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"ListDelegatedApprovalRequestsRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"ListDelegatedApprovalRequestsResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"ListDelegatedDiagnosticsRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"ListDelegatedDiagnosticsResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"ListDelegatedProviderProfilesRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"ListDelegatedProviderProfilesResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"SubmitDelegatedApprovalDecisionRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/delegated_control.proto",
+      "message": "Previously present message \"SubmitDelegatedApprovalDecisionResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_SERVICE_NO_DELETE",
+      "path": "runtime/v1/external_agent.proto",
+      "message": "Previously present service \"RuntimeExternalAgentService\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The unsupported ExternalAgent gateway and token surface is retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"GetDelegatedControlSurfaceSnapshot\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"GetDelegatedReplayTrace\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"ListDelegatedApprovalRequests\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"ListDelegatedDiagnostics\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"ListDelegatedProviderProfiles\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"SubmitDelegatedApprovalDecision\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Delegated provider execution and its approval and diagnostics projections are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present enum \"AlarmDeliveryReceiptState\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present enum \"AlarmKind\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"CreateAlarmRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"CreateAlarmResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"DeleteAlarmRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"DeleteAlarmResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"ListAlarmsRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"ListAlarmsResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"SessionAlarmRecord\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"UpdateAlarmRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present message \"UpdateAlarmResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present RPC \"CreateAlarm\" on service \"AgentSessionService\" was deleted.",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present RPC \"DeleteAlarm\" on service \"AgentSessionService\" was deleted.",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present RPC \"ListAlarms\" on service \"AgentSessionService\" was deleted.",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_session.proto",
+      "message": "Previously present RPC \"UpdateAlarm\" on service \"AgentSessionService\" was deleted.",
+      "reason": "Deterministic session alarms are retired.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/audit.proto",
+      "message": "Previously present enum \"UsageWindow\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Runtime AI usage is projected from the telemetry database.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/audit.proto",
+      "message": "Previously present message \"ListUsageStatsRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Runtime AI usage is projected from the telemetry database.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/audit.proto",
+      "message": "Previously present message \"ListUsageStatsResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Runtime AI usage is projected from the telemetry database.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/audit.proto",
+      "message": "Previously present message \"UsageStatRecord\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Runtime AI usage is projected from the telemetry database.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/audit.proto",
+      "message": "Previously present RPC \"ListUsageStats\" on service \"RuntimeAuditService\" was deleted.",
+      "reason": "Runtime AI usage is projected from the telemetry database.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
+    },
+    {
+      "rule": "ENUM_VALUE_NO_DELETE",
+      "path": "runtime/v1/common.proto",
+      "message": "Previously present enum value \"783\" on enum \"ReasonCode\" was deleted.",
+      "reason": "The retired session alarm no longer requests an LLM budget.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+      }
     }
   ]
 }

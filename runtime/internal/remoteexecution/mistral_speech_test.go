@@ -55,7 +55,7 @@ func TestMistralNativeSpeechStreamUsesFrozenAdapterThroughExecutionHost(t *testi
 		AudioFormat: "mp3",
 		VoiceRef:    "voice_3142",
 	}
-	host := NewProviderMediaHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{AllowLoopbackEndpoint: true}), auditlog.New(16, 16), true)
+	host := NewProviderMediaHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{AllowLoopbackEndpoint: true}), auditlog.New(16), true)
 	var received []byte
 	result, err := host.StreamSpeech(context.Background(), record, target, req, nil, func(chunk MediaStreamChunk) error {
 		if chunk.MIMEType != "audio/mpeg" || chunk.SampleRateHz != 24000 {

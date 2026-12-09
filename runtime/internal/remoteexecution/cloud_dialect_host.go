@@ -57,8 +57,7 @@ func buildDialectTarget(
 	bindingID := strings.TrimSpace(target.BindingID)
 	authKind := nimillm.AuthKindUnspecified
 	quirks := target.Quirks.Clone()
-	if connectorRecord.AuthKind == runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED ||
-		(strings.EqualFold(target.Provider(), "anthropic") && connector.IsAnthropicOAuthToken(remoteTarget.APIKey)) {
+	if connectorRecord.AuthKind == runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED {
 		authKind = nimillm.AuthKindOAuthBearer
 	} else if quirks != nil && strings.TrimSpace(quirks.APIKeyHeader) != "" {
 		authKind = nimillm.AuthKindAPIKeyHeader

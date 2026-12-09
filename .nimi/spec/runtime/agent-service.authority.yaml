@@ -212,7 +212,7 @@ units:
     kind: rule
     title: LocalAgent termination removes the complete local projection
     modality: must
-    statement: Terminating a LocalAgent establishes a durable terminating fence before destructive work, rejects new sessions, turns, event delivery, Body steps, side-effect authorizations, Memory Commit and Recall, enqueues durable PURGE_AGENT tombstones into runtime_body_outbox for offline or disconnected Body carriers so they must drain and acknowledge disk deletion before reconciliation, and reports success only after Cognition has committed deletion or already-absence for the exact Agent-private Memory bank and required source scope and Runtime has removed the LocalAgent identity, immutable snapshot and lorebook, Agent-scoped configuration, Conversation, Multi-Session records and alarms in sessions.db, summary, committed event delivery state, Runtime-origin App activity records with their read state and retained change payloads, structured Agent associations on App-published activity, scheduled work, and local execution material without mutating the originating Realm Character or World source or another LocalAgent; rematerializing the same source creates a new empty Memory bank.
+    statement: Terminating a LocalAgent establishes a durable terminating fence before destructive work, rejects new sessions, turns, event delivery, Body steps, side-effect authorizations, Memory Commit and Recall, enqueues durable PURGE_AGENT tombstones into runtime_body_outbox for offline or disconnected Body carriers so they must drain and acknowledge disk deletion before reconciliation, and reports success only after Cognition has committed deletion or already-absence for the exact Agent-private Memory bank and required source scope and Runtime has removed the LocalAgent identity, immutable snapshot and lorebook, Agent-scoped configuration, Conversation, Multi-Session records in sessions.db, summary, committed event delivery state, Runtime-origin App activity records with their read state and retained change payloads, structured Agent associations on App-published activity, scheduled work, and local execution material without mutating the originating Realm Character or World source or another LocalAgent; rematerializing the same source creates a new empty Memory bank.
     condition: Whenever an authorized LocalAgent termination commits.
     failure: Fail the termination if Runtime cannot remove the complete owned local projection atomically.
     relations:
@@ -230,9 +230,9 @@ units:
         target: definition.nimi.runtime.agent-service.local-agent-materialization-plane
   - id: rule.nimi.runtime.agent-service.r057
     kind: rule
-    title: Proactive projection and deterministic alarms remain separated and non-blocking
+    title: Proactive projection remains optional and non-blocking
     modality: must
-    statement: Runtime projects optional proactive behavior as explicit, interruptible, default-off and typed. Accepted life frames and new qualified material may motivate contact only under the Agent’s free-contact control. Confirmed reminders, cron checks and user-bound App delegations use the separate deterministic Runtime alarm owner. When proactive behavior is absent, ordinary Conversation, Memory, Knowledge and voice remain available under their own admission and readiness rules.
+    statement: Runtime projects optional proactive behavior as explicit, interruptible, default-off and typed. Accepted life frames and new qualified material may motivate contact only under the Agent’s free-contact control. When proactive behavior is absent, ordinary Conversation, Memory, Knowledge and voice remain available under their own admission and readiness rules.
     condition: Whenever proactive behavior is configured or unavailable.
     failure: Reject hidden scheduling, App-owned proactive execution, and readiness dependency on the optional path.
     relations:

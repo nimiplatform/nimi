@@ -15,6 +15,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
 	"github.com/nimiplatform/nimi/runtime/internal/ggufmeta"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/modelassetintegrity"
 	"google.golang.org/grpc/codes"
 )
 
@@ -77,7 +78,7 @@ func (s *Service) recordVerifiedFileSHA256WithAsset(path string, info os.FileInf
 		return persistedVerifiedFileProof{}, false
 	}
 	cleanPath := filepath.Clean(path)
-	identity, statInfo, err := modelFileIdentityOf(cleanPath)
+	identity, statInfo, err := s.proofFileIdentityOf(cleanPath)
 	if err != nil || !statInfo.Mode().IsRegular() || statInfo.Mode()&os.ModeSymlink != 0 ||
 		statInfo.Size() != info.Size() || !statInfo.ModTime().Equal(info.ModTime()) {
 		return persistedVerifiedFileProof{}, false
@@ -121,14 +122,17 @@ func (s *Service) recordVerifiedFileSHA256WithAsset(path string, info os.FileInf
 		Path:            cleanPath,
 		Volume:          identity.Volume,
 		Index:           identity.Index,
+		FileStamp:       identity.stamp,
 		Size:            statInfo.Size(),
 		ModTimeUnixNano: statInfo.ModTime().UnixNano(),
 		SHA256:          normalizedDigest,
 		ModelAssetID:    trimmedAssetID,
 	})
 	persisted := persistedVerifiedFileProof{
+		Purpose:         "admission",
 		Volume:          identity.Volume,
 		Index:           identity.Index,
+		FileStamp:       modelassetintegrity.PersistentStamp(identity.stamp),
 		Size:            statInfo.Size(),
 		ModTimeUnixNano: statInfo.ModTime().UnixNano(),
 		SHA256:          normalizedDigest,
@@ -170,7 +174,7 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 		}
 		path := filepath.Clean(filepath.Join(directory, filepath.FromSlash(file.GetRelativePath())))
 		persisted, ok := persistedMap[path]
-		if !ok {
+		if !ok || persisted.FileStamp == "" {
 			return
 		}
 		expectedGeneration := modelAssetFileVerificationGeneration(asset, file)
@@ -181,20 +185,20 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 			persisted.Size != file.GetSizeBytes() {
 			return
 		}
-		identity, info, err := modelFileIdentityOf(path)
+		identity, info, err := s.proofFileIdentityOf(path)
 		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 			return
 		}
 		if !identity.valid() ||
 			identity.Volume != persisted.Volume ||
-			identity.Index != persisted.Index ||
+			identity.Index != persisted.Index || modelassetintegrity.PersistentStamp(identity.stamp) == "" || identity.stamp != persisted.FileStamp ||
 			info.Size() != persisted.Size ||
 			info.ModTime().UnixNano() != persisted.ModTimeUnixNano {
 			return
 		}
 		verified = append(verified, verifiedFile{
 			path:        path,
-			displayOnly: persisted.displayOnly,
+			displayOnly: persisted.Purpose == "display",
 			state: entryHashCacheState{
 				identity:         identity,
 				size:             info.Size(),
@@ -229,6 +233,7 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 			Path:            file.path,
 			Volume:          file.state.identity.Volume,
 			Index:           file.state.identity.Index,
+			FileStamp:       file.state.identity.stamp,
 			Size:            file.state.size,
 			ModTimeUnixNano: file.state.modTimeUnixNano,
 			SHA256:          file.state.sha256,
@@ -244,7 +249,7 @@ func (s *Service) cachedFileSHA256(ctx context.Context, path, generationDigest, 
 		return "", err
 	}
 	cacheKey := filepath.Clean(strings.TrimSpace(path))
-	identity, statInfo, err := modelFileIdentityOf(cacheKey)
+	identity, statInfo, err := s.proofFileIdentityOf(cacheKey)
 	if err != nil {
 		return "", err
 	}
@@ -267,9 +272,9 @@ func (s *Service) cachedFileSHA256(ctx context.Context, path, generationDigest, 
 	}
 	if pass != nil && strings.HasSuffix(generation, "/"+state.sha256) {
 		pass.displayDigests[cacheKey] = persistedVerifiedFileProof{
-			Volume: state.identity.Volume, Index: state.identity.Index, Size: state.size,
+			Volume: state.identity.Volume, Index: state.identity.Index, FileStamp: modelassetintegrity.PersistentStamp(state.identity.stamp), Size: state.size,
 			ModTimeUnixNano: state.modTimeUnixNano, SHA256: state.sha256, Generation: generation,
-			ModelAssetID: assetID, displayOnly: true,
+			ModelAssetID: assetID, Purpose: "display",
 		}
 	}
 	return state.sha256, nil
@@ -279,7 +284,7 @@ func (s *Service) cachedFileSHA256(ctx context.Context, path, generationDigest, 
 // file only after checking that its identity and metadata stayed stable.
 func (s *Service) hashFileGeneration(ctx context.Context, path string, info os.FileInfo, generationDigest string) (entryHashCacheState, error) {
 	cacheKey := filepath.Clean(strings.TrimSpace(path))
-	identity, statInfo, err := modelFileIdentityOf(cacheKey)
+	identity, statInfo, err := s.proofFileIdentityOf(cacheKey)
 	if err != nil {
 		return entryHashCacheState{}, err
 	}
@@ -301,7 +306,7 @@ func (s *Service) hashFileGeneration(ctx context.Context, path string, info os.F
 	if err != nil {
 		return entryHashCacheState{}, err
 	}
-	verifiedIdentity, verifiedInfo, err := modelFileIdentityOf(cacheKey)
+	verifiedIdentity, verifiedInfo, err := s.proofFileIdentityOf(cacheKey)
 	if err != nil {
 		return entryHashCacheState{}, err
 	}

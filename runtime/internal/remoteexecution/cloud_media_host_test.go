@@ -83,7 +83,7 @@ func TestStreamSpeechDialectSimulatedInvokesSynthesizeAndChunksCleanly(t *testin
 		t.Fatal(err)
 	}
 
-	host := NewProviderMediaHost(store, nil, auditlog.New(16, 16), true)
+	host := NewProviderMediaHost(store, nil, auditlog.New(16), true)
 	var chunks [][]byte
 	var mimes []string
 	var rates []int32
@@ -142,20 +142,12 @@ func TestStreamSpeechDialectSimulatedInvokesSynthesizeAndChunksCleanly(t *testin
 
 func TestRealtimeAllowlistedHostAuthHeaders(t *testing.T) {
 	// 1. OpenAI Realtime: Bearer auth + allowlisted protocol headers; strips injected/secret headers.
-	cred := connector.ResolvedCredential{
-		APIKey: "sk-live-secret",
-		Headers: map[string]string{
-			"OpenAI-Organization": "org-123",
-			"Authorization":       "Bearer ATTACKER_OVERRIDE",
-			"Cookie":              "session=evil",
-			"X-Evil-Header":       "smuggled",
-			"Host":                "attacker.invalid",
-		},
-	}
+	cred := connector.ResolvedCredential{APIKey: "sk-live-secret"}
 	planHdr := http.Header{
-		"OpenAI-Beta":   []string{"realtime=v1"},
-		"Authorization": []string{"Bearer PLAN_OVERRIDE"},
-		"X-Plan-Smug":   []string{"nope"},
+		"OpenAI-Organization": []string{"org-123"},
+		"OpenAI-Beta":         []string{"realtime=v1"},
+		"Authorization":       []string{"Bearer PLAN_OVERRIDE"},
+		"X-Plan-Smug":         []string{"nope"},
 	}
 	hdr, err := buildAllowlistedRealtimeHeaders(nimillm.DialectOpenAIRealtimeWS, "", cred, planHdr)
 	if err != nil {
@@ -258,7 +250,7 @@ func TestProviderMediaHostStreamSpeechSimulatedUsesCanonicalSpeechDialect(t *tes
 	}
 
 	// Transport is intentionally nil: streaming must invoke SpeechDialect directly.
-	host := NewProviderMediaHost(store, nil, auditlog.New(16, 16), true)
+	host := NewProviderMediaHost(store, nil, auditlog.New(16), true)
 	var chunks [][]byte
 	resp, err := host.StreamSpeech(
 		context.Background(),

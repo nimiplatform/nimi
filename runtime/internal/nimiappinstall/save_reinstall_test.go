@@ -35,7 +35,7 @@ func TestImportedAppReinstallReopensAccountSaveWithoutRevivingRegistration(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.audit = auditlog.New(64, 16)
+	c.audit = auditlog.New(64)
 	t.Cleanup(func() { _ = c.Close() })
 	install := func(archive string, prior *localappkernel.CommittedRelease) localappkernel.Registration {
 		t.Helper()

@@ -103,7 +103,7 @@ export function useAppEntryMenu(input: {
       confirmLabel={t('Apps.confirm.removeDevelopment.confirm')}
       cancelLabel={t('Common.cancel')}
       confirmTone="danger"
-      pending={removePending}
+      loading={removePending}
       onConfirm={() => {
         setConfirmingRemove(false);
         onAction('remove');

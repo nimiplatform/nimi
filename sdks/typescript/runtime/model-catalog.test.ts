@@ -1,3 +1,4 @@
+import { nimiRuntimeJsonToProtoStruct, nimiRuntimeProtoStructToJson } from '../core/ai/struct-json.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -5,8 +6,6 @@ import {
   catalogModelSourceToNimiSource,
   createNimiRuntimeModelCatalogClient,
   modelCatalogProviderSourceToNimiSource,
-  nimiRuntimeJsonToProtoStruct,
-  nimiRuntimeProtoStructToJson,
   normalizeNimiRuntimeCatalogModelDetail,
   normalizeNimiRuntimeCatalogModelSummary,
   normalizeNimiRuntimeModelCatalogProvider,

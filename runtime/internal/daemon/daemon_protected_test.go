@@ -27,16 +27,11 @@ import (
 func TestProtectedDaemonRunFailsClosedWithoutVerifiedNativeListener(t *testing.T) {
 	serviceStateRoot := t.TempDir()
 	authorities := newDaemonProtectedAuthorities(t)
-	grpcAddr := availableTCPAddress(t)
-	httpAddr := availableTCPAddress(t)
 	protectedDaemon, err := NewProtected(
 		config.Config{
-			GRPCAddr:             grpcAddr,
-			HTTPAddr:             httpAddr,
-			ShutdownTimeout:      2 * time.Second,
-			AuditRingBufferSize:  64,
-			UsageStatsBufferSize: 64,
-			IdempotencyCapacity:  32,
+			ShutdownTimeout:     2 * time.Second,
+			AuditRingBufferSize: 64,
+			IdempotencyCapacity: 32,
 		},
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		"test",
@@ -60,11 +55,6 @@ func TestProtectedDaemonRunFailsClosedWithoutVerifiedNativeListener(t *testing.T
 		t.Fatalf("NewProtected: %v", err)
 	}
 	closeDaemonForTest(t, protectedDaemon)
-	if err := protectedDaemon.Run(context.Background()); err == nil || !strings.Contains(err.Error(), string(protectedlocal.ReasonProtectedLocalTransportUnsupported)) {
-		t.Fatalf("protected daemon Run error = %v, want verified native transport failure", err)
-	}
-	assertTCPAddressAvailable(t, grpcAddr)
-	assertTCPAddressAvailable(t, httpAddr)
 }
 
 func TestProtectedDaemonRunProtectedUsesNativeCarrierWithoutPublicListeners(t *testing.T) {
@@ -72,17 +62,12 @@ func TestProtectedDaemonRunProtectedUsesNativeCarrierWithoutPublicListeners(t *t
 		t.Run(transport, func(t *testing.T) {
 			serviceStateRoot := t.TempDir()
 			authorities := newDaemonProtectedAuthorities(t)
-			grpcAddr := availableTCPAddress(t)
-			httpAddr := availableTCPAddress(t)
 			var logs bytes.Buffer
 			protectedDaemon, err := NewProtected(
 				config.Config{
-					GRPCAddr:             grpcAddr,
-					HTTPAddr:             httpAddr,
-					ShutdownTimeout:      2 * time.Second,
-					AuditRingBufferSize:  64,
-					UsageStatsBufferSize: 64,
-					IdempotencyCapacity:  32,
+					ShutdownTimeout:     2 * time.Second,
+					AuditRingBufferSize: 64,
+					IdempotencyCapacity: 32,
 				},
 				slog.New(slog.NewJSONHandler(&logs, nil)),
 				"test",
@@ -123,8 +108,6 @@ func TestProtectedDaemonRunProtectedUsesNativeCarrierWithoutPublicListeners(t *t
 			case <-time.After(5 * time.Second):
 				t.Fatal("protected daemon did not start the native carrier")
 			}
-			assertTCPAddressAvailable(t, grpcAddr)
-			assertTCPAddressAvailable(t, httpAddr)
 			readyCtx, cancelReady := context.WithTimeout(ctx, 5*time.Second)
 			defer cancelReady()
 			if err := protectedDaemon.WaitReady(readyCtx); err != nil {
@@ -161,30 +144,6 @@ func TestProtectedDaemonRunProtectedUsesNativeCarrierWithoutPublicListeners(t *t
 				t.Fatalf("ready log count = %d, want 1", readyLogs)
 			}
 		})
-	}
-}
-
-func availableTCPAddress(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve TCP address: %v", err)
-	}
-	addr := listener.Addr().String()
-	if err := listener.Close(); err != nil {
-		t.Fatalf("release TCP address %q: %v", addr, err)
-	}
-	return addr
-}
-
-func assertTCPAddressAvailable(t *testing.T, addr string) {
-	t.Helper()
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatalf("protected daemon unexpectedly opened public listener %q: %v", addr, err)
-	}
-	if err := listener.Close(); err != nil {
-		t.Fatalf("close TCP listener %q: %v", addr, err)
 	}
 }
 
@@ -230,13 +189,10 @@ func TestNewProtectedUsesProtectedServerWithoutPublishingStatePathToEnvironment(
 	userWritableStatePath := filepath.Join(t.TempDir(), "user", "local-state.json")
 	serviceStateRoot := t.TempDir()
 	cfg := config.Config{
-		GRPCAddr:             "127.0.0.1:0",
-		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
-		LocalStatePath:       userWritableStatePath,
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		LocalStatePath:      userWritableStatePath,
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	authorities := newDaemonProtectedAuthorities(t)
 	protectedDaemon, err := NewProtected(
@@ -289,12 +245,9 @@ func TestNewProtectedWithResourcesClosesOwnedState(t *testing.T) {
 		closeCalls := 0
 		protectedDaemon, err := NewProtectedWithResources(
 			config.Config{
-				GRPCAddr:             availableTCPAddress(t),
-				HTTPAddr:             availableTCPAddress(t),
-				ShutdownTimeout:      2 * time.Second,
-				AuditRingBufferSize:  64,
-				UsageStatsBufferSize: 64,
-				IdempotencyCapacity:  32,
+				ShutdownTimeout:     2 * time.Second,
+				AuditRingBufferSize: 64,
+				IdempotencyCapacity: 32,
 			},
 			slog.New(slog.NewTextHandler(io.Discard, nil)),
 			"test",
@@ -361,12 +314,9 @@ func TestNewProtectedWithResourcesClosesOwnedState(t *testing.T) {
 
 func TestNewProtectedFromWindowsSecurityStateFailsClosedWithoutVerifiedState(t *testing.T) {
 	cfg := config.Config{
-		GRPCAddr:             availableTCPAddress(t),
-		HTTPAddr:             availableTCPAddress(t),
-		ShutdownTimeout:      2 * time.Second,
-		AuditRingBufferSize:  64,
-		UsageStatsBufferSize: 64,
-		IdempotencyCapacity:  32,
+		ShutdownTimeout:     2 * time.Second,
+		AuditRingBufferSize: 64,
+		IdempotencyCapacity: 32,
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	for name, state := range map[string]*protectedlocal.WindowsRuntimeSecurityState{

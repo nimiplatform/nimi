@@ -112,7 +112,7 @@ func newIntegrationTestService(t *testing.T, transport http.RoundTripper) *Servi
 	if err != nil {
 		t.Fatal(err)
 	}
-	audit, err := auditlog.Open(backend, nil, 1000, 10)
+	audit, err := auditlog.Open(backend, nil, 1000)
 	if err != nil {
 		_ = backend.Close()
 		t.Fatal(err)

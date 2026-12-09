@@ -2,7 +2,15 @@
 
 # SDK migration notes
 
-## Unreleased — 0.25 Realm account and chat changes
+## Unreleased — Connector authentication and tool helpers
+
+Use an Anthropic developer API key for the Anthropic connector. Remove saved manual Anthropic OAuth connections or explicitly replace their credentials with an API key. Runtime rejects the retired profile before dispatch. The SDK no longer exports `@nimiplatform/sdk/features/toolkits`. Apps that run tools own their execution and approval handlers. The public tool contracts and evaluation helpers remain available.
+
+## Unreleased — 0.25 Runtime diagnostics and session controls
+
+Remove ExternalAgent token and gateway calls, delegated provider and approval diagnostics, and session alarm CRUD from consumers. For AI usage, read the Desktop AI usage summary, model detail and operation projections backed by Runtime telemetry. Audit events, Realm messaging, session deletion recovery, session milestones and offline recall remain available. Upgrade Runtime, the native carrier and SDK together.
+
+## Unreleased — 0.25 Realm chat typing removal
 
 Direct-human chat no longer publishes a typing indicator. Remove handlers for the `typing` Realm Realtime event and imports of `RealmChatTypingEvent`. Message delivery, replay, read acknowledgements, inbox activity, and presence continue to use their existing typed subscriptions. Upgrade the Realm service, Runtime, native carrier and SDK together.
 

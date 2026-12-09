@@ -3,10 +3,7 @@ import { lstatSync, realpathSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { resolveNimiElectronProtectedLocalBindingPackage } from './local-app-host.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
-import {
-  createNimiElectronDeveloperModeStatusProbe,
-  type NimiElectronDeveloperModeStatusProbe,
-} from './developer-mode-host.js';
+import { readRuntimeMaintenanceCause, type RuntimeMaintenanceCause } from '@nimiplatform/kit/shell/capabilities';
 import { NimiElectronShellHostError } from './types.js';
 import type {
   ElectronRuntimeBridgeCommandNames,
@@ -65,6 +62,20 @@ export type NimiElectronFixedRuntimeLifecycleHost = {
 
 export type NimiElectronRuntimeLifecycleHost = NimiElectronFixedRuntimeLifecycleHost;
 
+type VerifiedServiceStatus = {
+  running: boolean;
+  managed: boolean;
+  launchMode: 'RUNTIME' | 'RELEASE';
+  grpcAddr: string;
+  lastError?: string;
+  version?: string;
+  maintenanceCause?: RuntimeMaintenanceCause;
+};
+
+type SourceStatusProbe = {
+  probe(command: string, names: ElectronRuntimeBridgeCommandNames): Promise<Pick<VerifiedServiceStatus, 'running' | 'lastError' | 'maintenanceCause'>>;
+};
+
 class ElectronFixedRuntimeLifecycleHost implements NimiElectronFixedRuntimeLifecycleHost {
   constructor(
     private readonly binding: NimiElectronFixedRuntimeBinding,
@@ -84,7 +95,7 @@ class ElectronFixedRuntimeLifecycleHost implements NimiElectronFixedRuntimeLifec
     }
   }
 
-  async invoke(command: string, commandNames: ElectronRuntimeBridgeCommandNames): Promise<unknown> {
+  async invoke(command: string, commandNames: ElectronRuntimeBridgeCommandNames): Promise<VerifiedServiceStatus> {
     const method = command === commandNames.status
       ? this.binding.fixedRuntimeServiceStatus
       : command === commandNames.start
@@ -120,9 +131,14 @@ class ElectronFixedRuntimeLifecycleHost implements NimiElectronFixedRuntimeLifec
     if (releasePosture === 'release' && !releaseVersion) {
       throw lifecycleError('runtime-service-untrusted', false, command);
     }
+    const maintenanceCause = readRuntimeMaintenanceCause(outcome.value.maintenanceCause);
+    if (maintenanceCause && (running || outcome.value.reasonCode !== NIMI_RUNTIME_STORED_DATA_UNSUPPORTED)) {
+      throw lifecycleError('runtime-service-untrusted', false, command);
+    }
     return {
       running,
       managed: true,
+      ...(maintenanceCause && { maintenanceCause }),
       // Non-release fixed-service builds use the Runtime lifecycle posture
       // without claiming packaged exact-semver negotiation.
       launchMode: releasePosture === 'release' ? 'RELEASE' : 'RUNTIME',
@@ -138,7 +154,7 @@ class ElectronFixedRuntimeLifecycleHost implements NimiElectronFixedRuntimeLifec
 }
 
 class LazyElectronFixedRuntimeLifecycleHost implements NimiElectronFixedRuntimeLifecycleHost {
-  private host: NimiElectronFixedRuntimeLifecycleHost | undefined;
+  private host: ElectronFixedRuntimeLifecycleHost | undefined;
 
   constructor(private readonly runtimeEndpoint: string) {}
 
@@ -147,7 +163,7 @@ class LazyElectronFixedRuntimeLifecycleHost implements NimiElectronFixedRuntimeL
     return this.host.stop();
   }
 
-  invoke(command: string, commandNames: ElectronRuntimeBridgeCommandNames): Promise<unknown> {
+  invoke(command: string, commandNames: ElectronRuntimeBridgeCommandNames): Promise<VerifiedServiceStatus> {
     this.host ??= new ElectronFixedRuntimeLifecycleHost(loadPlatformBinding(), this.runtimeEndpoint);
     return this.host.invoke(command, commandNames);
   }
@@ -164,7 +180,7 @@ export const NIMI_RUNTIME_STORED_DATA_UNSUPPORTED = 'runtime-stored-data-unsuppo
 
 class ElectronSourceRuntimeLifecycleHost implements NimiElectronRuntimeLifecycleHost {
   constructor(
-    private readonly statusProbe: NimiElectronDeveloperModeStatusProbe,
+    private readonly statusProbe: SourceStatusProbe,
     private readonly runtimeEndpoint: string,
     private readonly resolveVersion?: NimiElectronSourceRuntimeVersionResolver,
   ) {}
@@ -178,22 +194,13 @@ class ElectronSourceRuntimeLifecycleHost implements NimiElectronRuntimeLifecycle
     if (command !== commandNames.status) {
       throw lifecycleError('runtime-service-untrusted', false, command);
     }
-    try {
-      await this.statusProbe.probe();
-    } catch (error) {
-      // A maintenance Runtime is reachable but refused its stored data: it is
-      // not running and reports its exact reason instead of failing status.
-      if (error instanceof NimiElectronShellHostError
-        && error.reasonCode === NIMI_RUNTIME_STORED_DATA_UNSUPPORTED) {
-        return {
-          running: false,
-          managed: false,
-          launchMode: 'SOURCE',
-          grpcAddr: this.runtimeEndpoint,
-          lastError: NIMI_RUNTIME_STORED_DATA_UNSUPPORTED,
-        };
-      }
-      throw error;
+    const status = await this.statusProbe.probe(command, commandNames);
+    if (!status.running) {
+      return {
+        running: false, managed: false, launchMode: 'SOURCE', grpcAddr: this.runtimeEndpoint,
+        ...(status.lastError && { lastError: status.lastError }),
+        ...(status.maintenanceCause && { maintenanceCause: status.maintenanceCause }),
+      };
     }
     const version = await readSourceRuntimeVersion(this.resolveVersion);
     return {
@@ -210,13 +217,13 @@ export function createNimiElectronRuntimeLifecycleHost(
   runtimeEndpoint: string,
   runtimeLifecycleProfile: NimiElectronRuntimeLifecycleProfile = 'fixed',
 ): NimiElectronRuntimeLifecycleHost {
-  return runtimeLifecycleProfile === 'source'
-    ? new ElectronSourceRuntimeLifecycleHost(
-        createNimiElectronDeveloperModeStatusProbe(),
-        runtimeEndpoint,
-        createSourceRuntimeVersionResolver(),
-      )
-    : createNimiElectronFixedRuntimeLifecycleHost(runtimeEndpoint);
+  const verified = new LazyElectronFixedRuntimeLifecycleHost(runtimeEndpoint);
+  if (runtimeLifecycleProfile !== 'source') return verified;
+  return new ElectronSourceRuntimeLifecycleHost(
+    { probe: (command, names) => verified.invoke(command, names) },
+    runtimeEndpoint,
+    createSourceRuntimeVersionResolver(),
+  );
 }
 
 /** @internal Focused contract-test seam; not re-exported from the public main entrypoint. */
@@ -229,7 +236,7 @@ export function createNimiElectronFixedRuntimeLifecycleHostForBinding(
 
 /** @internal Focused contract-test seam; not re-exported from the public main entrypoint. */
 export function createNimiElectronSourceRuntimeLifecycleHostForProbe(
-  statusProbe: NimiElectronDeveloperModeStatusProbe,
+  statusProbe: SourceStatusProbe,
   runtimeEndpoint: string,
   options?: { readonly resolveVersion?: NimiElectronSourceRuntimeVersionResolver },
 ): NimiElectronRuntimeLifecycleHost {

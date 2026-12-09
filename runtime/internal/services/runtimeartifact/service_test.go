@@ -3,8 +3,12 @@ package runtimeartifact
 import (
 	"context"
 	"errors"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -349,5 +353,30 @@ func TestCleanupGeneratedVoiceArtifactsPreservesStoreCause(t *testing.T) {
 	reason, ok := grpcerr.ExtractReasonCode(err)
 	if !ok || reason != runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT {
 		t.Fatalf("reason mismatch: got=%v ok=%v want=%v", reason, ok, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+	}
+}
+
+func TestAuthorizedArtifactReadDistinguishesIntegrityAndCancellation(t *testing.T) {
+	store, err := NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &ArtifactOwner{AppID: "app", SubjectUserID: "owner"}
+	if err := store.Put("test", ArtifactRecord{MimeType: "audio/wav", Bytes: []byte("test"), Owner: owner}); err != nil {
+		t.Fatal(err)
+	}
+	service := New(store, nil)
+	ctx := putArtifactProtectedCtx("owner", "app")
+	request := &runtimev1.ReadArtifactBytesRequest{ArtifactId: "test"}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := service.ReadArtifactBytes(cancelled, request); status.Code(err) != codes.Canceled {
+		t.Fatalf("canceled read: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(store.payloadsDir, diskArtifactKey("test")+".bin"), []byte("lost"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ReadArtifactBytes(ctx, request); artifactReason(err) != runtimev1.ReasonCode_ARTIFACT_CONTENT_INVALID || status.Code(err) != codes.DataLoss {
+		t.Fatalf("corrupt read: %v", err)
 	}
 }

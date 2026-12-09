@@ -1,6 +1,5 @@
 import {
   CallerKind,
-  UsageWindow,
 } from '../core-generated/runtime-typed-client';
 
 export type NimiRuntimeAuditCallerKindName =
@@ -8,7 +7,6 @@ export type NimiRuntimeAuditCallerKindName =
   | 'THIRD_PARTY_APP'
   | 'THIRD_PARTY_SERVICE';
 
-export type NimiRuntimeUsageWindowName = 'MINUTE' | 'HOUR' | 'DAY';
 
 export function projectNimiRuntimeAuditCallerKindName(
   kind: unknown,
@@ -21,19 +19,6 @@ export function projectNimiRuntimeAuditCallerKindName(
   }
   if (kind === CallerKind.THIRD_PARTY_SERVICE) {
     return 'THIRD_PARTY_SERVICE';
-  }
-  return undefined;
-}
-
-export function projectNimiRuntimeUsageWindowName(window: unknown): NimiRuntimeUsageWindowName | undefined {
-  if (window === UsageWindow.MINUTE) {
-    return 'MINUTE';
-  }
-  if (window === UsageWindow.HOUR) {
-    return 'HOUR';
-  }
-  if (window === UsageWindow.DAY) {
-    return 'DAY';
   }
   return undefined;
 }

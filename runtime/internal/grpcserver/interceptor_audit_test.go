@@ -9,7 +9,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -38,15 +37,6 @@ func mustListAuditEvents(t *testing.T, store *auditlog.Store, req *runtimev1.Lis
 	resp, err := store.ListEvents(req)
 	if err != nil {
 		t.Fatalf("ListEvents: %v", err)
-	}
-	return resp
-}
-
-func mustListUsageStats(t *testing.T, store *auditlog.Store, req *runtimev1.ListUsageStatsRequest) *runtimev1.ListUsageStatsResponse {
-	t.Helper()
-	resp, err := store.ListUsage(req)
-	if err != nil {
-		t.Fatalf("ListUsage: %v", err)
 	}
 	return resp
 }
@@ -88,7 +78,7 @@ func TestAuditInterceptorFailsClosedWithoutStore(t *testing.T) {
 }
 
 func TestUnaryAuditInterceptorCapturesCallerMetadataForAI(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newUnaryAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -139,24 +129,10 @@ func TestUnaryAuditInterceptorCapturesCallerMetadataForAI(t *testing.T) {
 		t.Fatalf("trace id mismatch: %s", event.GetTraceId())
 	}
 
-	usage := mustListUsageStats(t, store, &runtimev1.ListUsageStatsRequest{Capability: "runtime.ai.execute_scenario"})
-	if len(usage.GetRecords()) != 1 {
-		t.Fatalf("expected 1 usage record, got=%d", len(usage.GetRecords()))
-	}
-	record := usage.GetRecords()[0]
-	if record.GetCallerKind() != runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_APP {
-		t.Fatalf("usage caller kind mismatch: %v", record.GetCallerKind())
-	}
-	if record.GetCallerId() != "app:novelizer" {
-		t.Fatalf("usage caller id mismatch: %s", record.GetCallerId())
-	}
-	if record.GetInputTokens() != 12 || record.GetOutputTokens() != 6 || record.GetComputeMs() != 21 {
-		t.Fatalf("usage token mismatch: in=%d out=%d ms=%d", record.GetInputTokens(), record.GetOutputTokens(), record.GetComputeMs())
-	}
 }
 
 func TestUnaryAIAuditIncludesRequestAndExecutionLineage(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newUnaryAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -206,7 +182,7 @@ func TestUnaryAIAuditIncludesRequestAndExecutionLineage(t *testing.T) {
 }
 
 func TestStreamAuditInterceptorCapturesCallerMetadataForAI(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newStreamAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -289,24 +265,10 @@ func TestStreamAuditInterceptorCapturesCallerMetadataForAI(t *testing.T) {
 		t.Fatalf("trace id mismatch: %s", event.GetTraceId())
 	}
 
-	usage := mustListUsageStats(t, store, &runtimev1.ListUsageStatsRequest{Capability: "runtime.ai.stream_scenario"})
-	if len(usage.GetRecords()) != 1 {
-		t.Fatalf("expected 1 usage record, got=%d", len(usage.GetRecords()))
-	}
-	record := usage.GetRecords()[0]
-	if record.GetCallerKind() != runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_SERVICE {
-		t.Fatalf("usage caller kind mismatch: %v", record.GetCallerKind())
-	}
-	if record.GetCallerId() != "svc:orchestrator" {
-		t.Fatalf("usage caller id mismatch: %s", record.GetCallerId())
-	}
-	if record.GetInputTokens() != 8 || record.GetOutputTokens() != 5 || record.GetComputeMs() != 19 {
-		t.Fatalf("usage token mismatch: in=%d out=%d ms=%d", record.GetInputTokens(), record.GetOutputTokens(), record.GetComputeMs())
-	}
 }
 
 func TestUnaryAuditInterceptorRejectsMetadataAppIDConflict(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newUnaryAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -346,7 +308,7 @@ func TestUnaryAuditInterceptorRejectsMetadataAppIDConflict(t *testing.T) {
 }
 
 func TestUnaryAuditInterceptorAllowsRuntimeAppLifecycleTargetAppID(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newUnaryAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -388,7 +350,7 @@ func TestUnaryAuditInterceptorAllowsRuntimeAppLifecycleTargetAppID(t *testing.T)
 }
 
 func TestStreamAuditInterceptorDoesNotDuplicateMetadataAppIDConflictValidation(t *testing.T) {
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newStreamAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -422,73 +384,6 @@ func TestStreamAuditInterceptorDoesNotDuplicateMetadataAppIDConflictValidation(t
 	}
 	if !strings.Contains(event.GetOperation(), "stream_scenario") {
 		t.Fatalf("unexpected operation: %s", event.GetOperation())
-	}
-}
-
-func TestUnaryAuditInterceptorUsesRecordedQueueWaitMs(t *testing.T) {
-	store := auditlog.New(128, 128)
-	interceptor := newUnaryAuditInterceptor(store)
-
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
-		"x-nimi-caller-kind", "third-party-app",
-		"x-nimi-caller-id", "app:novelizer",
-	))
-	req := scenarioExecuteTextRequest("nimi.desktop", "user-001", "local/qwen2.5")
-	info := &grpc.UnaryServerInfo{FullMethod: "/nimi.runtime.v1.RuntimeAiService/ExecuteScenario"}
-	_, err := interceptor(ctx, req, info, func(handlerCtx context.Context, _ any) (any, error) {
-		usagemetrics.SetQueueWaitMS(handlerCtx, 37)
-		return &runtimev1.ExecuteScenarioResponse{}, nil
-	})
-	if err != nil {
-		t.Fatalf("unary interceptor returned error: %v", err)
-	}
-
-	usage := mustListUsageStats(t, store, &runtimev1.ListUsageStatsRequest{Capability: "runtime.ai.execute_scenario"})
-	if len(usage.GetRecords()) != 1 {
-		t.Fatalf("expected 1 usage record, got=%d", len(usage.GetRecords()))
-	}
-	if usage.GetRecords()[0].GetQueueWaitMs() != 37 {
-		t.Fatalf("queue wait mismatch: got=%d want=37", usage.GetRecords()[0].GetQueueWaitMs())
-	}
-}
-
-func TestStreamAuditInterceptorUsesRecordedQueueWaitMs(t *testing.T) {
-	store := auditlog.New(128, 128)
-	interceptor := newStreamAuditInterceptor(store)
-
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
-		"x-nimi-caller-kind", "third-party-service",
-		"x-nimi-caller-id", "svc:orchestrator",
-	))
-	req := scenarioStreamTextRequest("nimi.desktop", "user-001", "local/qwen2.5")
-	stream := &auditInterceptorTestStream{
-		ctx:      ctx,
-		requests: []*runtimev1.StreamScenarioRequest{req},
-	}
-	info := &grpc.StreamServerInfo{
-		FullMethod:     "/nimi.runtime.v1.RuntimeAiService/StreamScenario",
-		IsServerStream: true,
-	}
-	err := interceptor(nil, stream, info, func(_ any, ss grpc.ServerStream) error {
-		var got runtimev1.StreamScenarioRequest
-		if recvErr := ss.RecvMsg(&got); recvErr != nil {
-			return recvErr
-		}
-		usagemetrics.SetQueueWaitMS(ss.Context(), 91)
-		return ss.SendMsg(&runtimev1.StreamScenarioEvent{
-			EventType: runtimev1.StreamEventType_STREAM_EVENT_COMPLETED,
-		})
-	})
-	if err != nil {
-		t.Fatalf("stream interceptor returned error: %v", err)
-	}
-
-	usage := mustListUsageStats(t, store, &runtimev1.ListUsageStatsRequest{Capability: "runtime.ai.stream_scenario"})
-	if len(usage.GetRecords()) != 1 {
-		t.Fatalf("expected 1 usage record, got=%d", len(usage.GetRecords()))
-	}
-	if usage.GetRecords()[0].GetQueueWaitMs() != 91 {
-		t.Fatalf("queue wait mismatch: got=%d want=91", usage.GetRecords()[0].GetQueueWaitMs())
 	}
 }
 
@@ -528,7 +423,7 @@ func (s *auditInterceptorTestStream) RecvMsg(m any) error {
 func TestAuditEventMandatoryFieldsCompleteness(t *testing.T) {
 	// K-AUDIT-001: every audit event MUST have 6 mandatory fields:
 	// trace_id, app_id, domain, operation, reason_code, timestamp.
-	store := auditlog.New(128, 128)
+	store := auditlog.New(128)
 	interceptor := newUnaryAuditInterceptor(store)
 
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
@@ -573,7 +468,7 @@ func TestAuditEventMandatoryFieldsCompleteness(t *testing.T) {
 }
 
 func TestAppendAuditEventFallsBackWhenPayloadCannotBeEncoded(t *testing.T) {
-	store := auditlog.New(16, 16)
+	store := auditlog.New(16)
 
 	appendAuditEvent(store, auditEventInput{
 		AppID:      "nimi.desktop",

@@ -203,18 +203,6 @@ func protectedCapabilityForUnary(fullMethod string, req any) (string, bool) {
 		return "runtime.agent.read", true
 	case "/nimi.runtime.v1.RuntimeAgentService/TranscribeAgentVoiceInput":
 		return "runtime.agent.turn.write", true
-	case "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedProviderProfiles":
-		return "runtime.agent.delegation.read", true
-	case "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedApprovalRequests":
-		return "runtime.agent.delegation.read", true
-	case "/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision":
-		return "runtime.agent.delegation.write", true
-	case "/nimi.runtime.v1.RuntimeAgentService/ListDelegatedDiagnostics":
-		return "runtime.agent.delegation.read", true
-	case "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace":
-		return "runtime.agent.delegation.read", true
-	case "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot":
-		return "runtime.agent.delegation.read", true
 	case "/nimi.runtime.v1.RuntimeAgentService/GetAgentState":
 		return "runtime.agent.read", true
 	case "/nimi.runtime.v1.RuntimeAgentService/UpdateAgentState":

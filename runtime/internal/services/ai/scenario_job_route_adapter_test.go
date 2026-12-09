@@ -234,7 +234,7 @@ func TestScenarioJobRouteAdapterCrossRouteContaminationRejectedOnLoadAndCreate(t
 	}
 
 	// Verify disk JSON keeps exact backward-compatible field names.
-	rawDoc, err := readScenarioJobDocument(scenarioJobStorePathForLocalStatePath(localStatePath))
+	rawDoc, err := inspectScenarioJobRowsForTest(scenarioJobStorePathForLocalStatePath(localStatePath))
 	if err != nil {
 		t.Fatal(err)
 	}

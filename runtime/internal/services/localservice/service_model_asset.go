@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"io"
 	"os"
 	"path/filepath"
@@ -2346,7 +2347,7 @@ func (s *Service) adoptResolvedModelAssetDirectoryWithOptions(ctx context.Contex
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, false, errors.New("adoption directory is not a safe distribution directory")
 	}
-	manifestPayload, err := os.ReadFile(filepath.Join(absolute, localAssetManifestFileName))
+	manifestPayload, err := fileio.ReadFile(filepath.Join(absolute, localAssetManifestFileName))
 	if err != nil {
 		return nil, false, &modelAssetReconciliationError{Reason: "adoption requires a canonical manifest; unmanaged content must be imported", Cause: err}
 	}

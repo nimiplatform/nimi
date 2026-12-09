@@ -4,8 +4,6 @@ import "time"
 
 const (
 	DefaultSchemaVersion        = 1
-	defaultGRPCAddr             = "127.0.0.1:46371"
-	defaultHTTPAddr             = "127.0.0.1:46372"
 	defaultLocalStateRelPath    = ".nimi/runtime/local-state.json"
 	defaultRuntimeConfigRelPath = ".nimi/runtime/config.json"
 	defaultCloudGeminiBaseURL   = "https://generativelanguage.googleapis.com/v1beta/openai"
@@ -17,8 +15,6 @@ const (
 
 // Config defines daemon boot configuration. (K-DAEMON-009)
 type Config struct {
-	GRPCAddr        string
-	HTTPAddr        string
 	ShutdownTimeout time.Duration
 	LocalStatePath  string
 	LocalModelsPath string
@@ -69,10 +65,6 @@ type Config struct {
 	// AuditRingBufferSize is the capacity of the in-memory audit event ring
 	// buffer. Default: 20000. (K-DAEMON-009)
 	AuditRingBufferSize int
-
-	// UsageStatsBufferSize is the capacity of the in-memory usage stats ring
-	// buffer. Default: 50000. (K-DAEMON-009)
-	UsageStatsBufferSize int
 
 	// LocalAuditCapacity is the capacity of the local runtime audit event
 	// buffer. Default: 5000. (K-DAEMON-009)
@@ -185,8 +177,6 @@ type Config struct {
 type FileConfig struct {
 	SchemaVersion          int                     `json:"schemaVersion"`
 	RuntimeID              string                  `json:"runtimeId,omitempty"`
-	GRPCAddr               string                  `json:"grpcAddr,omitempty"`
-	HTTPAddr               string                  `json:"httpAddr,omitempty"`
 	ShutdownTimeoutSeconds *int                    `json:"shutdownTimeoutSeconds,omitempty"`
 	LocalStatePath         string                  `json:"localStatePath,omitempty"`
 	DataRootRef            string                  `json:"dataRootRef,omitempty"`
@@ -199,7 +189,6 @@ type FileConfig struct {
 	IdempotencyCapacity     *int                         `json:"idempotencyCapacity,omitempty"`
 	MaxDelegationDepth      *int                         `json:"maxDelegationDepth,omitempty"`
 	AuditRingBufferSize     *int                         `json:"auditRingBufferSize,omitempty"`
-	UsageStatsBufferSize    *int                         `json:"usageStatsBufferSize,omitempty"`
 	LocalAuditCapacity      *int                         `json:"localAuditCapacity,omitempty"`
 	SessionTTLMinSeconds    *int                         `json:"sessionTtlMinSeconds,omitempty"`
 	SessionTTLMaxSeconds    *int                         `json:"sessionTtlMaxSeconds,omitempty"`

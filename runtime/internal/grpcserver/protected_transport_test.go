@@ -350,7 +350,7 @@ func TestProtectedDesktopRPCTransportBindsVerifiedConnectionAndGatesAdmittedServ
 	manager, connection := newProtectedRPCFixture(t)
 	authService := authservice.NewWithDependencies(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		auditlog.New(64, 64),
+		auditlog.New(64),
 		60,
 		86400,
 		authservice.WithDesktopSessionManager(manager),
@@ -375,7 +375,6 @@ func TestProtectedDesktopRPCTransportBindsVerifiedConnectionAndGatesAdmittedServ
 		&protectedDesktopVideoAITestService{},
 		&runtimev1.UnimplementedRuntimeAgentServiceServer{},
 		&runtimev1.UnimplementedRuntimeConnectorServiceServer{},
-		&runtimev1.UnimplementedRuntimeExternalAgentServiceServer{},
 		appService,
 		&runtimev1.UnimplementedRuntimeDevelopmentServiceServer{},
 		&runtimev1.UnimplementedRuntimeArtifactServiceServer{},
@@ -1374,11 +1373,8 @@ func TestWithAuthorizedAppOwnerDecisionAccountDefaultManagerOnly(t *testing.T) {
 	}
 }
 
-func TestProtectedServerNilPublicGRPCGuardsServeCleanly(t *testing.T) {
+func TestProtectedServerWithoutHealthOwnerSyncsCleanly(t *testing.T) {
 	srv := &Server{}
-	if err := srv.Serve(); err == nil {
-		t.Fatal("Serve() on server without public grpcServer returned nil error")
-	}
 	// SyncServingState on nil healthServer must not panic.
 	srv.SyncServingState()
 }

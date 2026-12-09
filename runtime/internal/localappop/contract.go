@@ -259,10 +259,6 @@ const (
 	IngressAgentBodyAppSideEffectAuthorize
 	IngressAgentBodyAppStepStream
 	IngressAgentBodyAppProjectionReport
-	IngressAgentTriggerAlarmCreate
-	IngressAgentTriggerAlarmList
-	IngressAgentTriggerAlarmUpdate
-	IngressAgentTriggerAlarmDelete
 	IngressRemoteAppTunnelServe
 	IngressRemoteAppTunnelStatusGet
 	IngressRemoteAppWakeRequest
@@ -430,10 +426,6 @@ const (
 	OperationAgentBodyAppSideEffectAuthorize
 	OperationAgentBodyAppStepStream
 	OperationAgentBodyAppProjectionReport
-	OperationAgentTriggerAlarmCreate
-	OperationAgentTriggerAlarmList
-	OperationAgentTriggerAlarmUpdate
-	OperationAgentTriggerAlarmDelete
 	OperationRemoteAppTunnelServe
 	OperationRemoteAppTunnelStatusGet
 	OperationRemoteAppWakeRequest
@@ -492,10 +484,6 @@ const (
 	AppOperationIDAgentBodyAppSideEffectAuthorize  = "runtime.agent.body.app.side-effect.authorize"
 	AppOperationIDAgentBodyAppStepStream           = "runtime.agent.body.app.step.stream"
 	AppOperationIDAgentBodyAppProjectionReport     = "runtime.agent.body.app.projection.report"
-	AppOperationIDAgentTriggerAlarmCreate          = "runtime.agent.trigger.alarm.create"
-	AppOperationIDAgentTriggerAlarmList            = "runtime.agent.trigger.alarm.list"
-	AppOperationIDAgentTriggerAlarmUpdate          = "runtime.agent.trigger.alarm.update"
-	AppOperationIDAgentTriggerAlarmDelete          = "runtime.agent.trigger.alarm.delete"
 	AppOperationIDRemoteAppTunnelServe             = "runtime.remote-access.tunnel.serve"
 	AppOperationIDRemoteAppTunnelStatusGet         = "runtime.remote-access.tunnel.status.get"
 	AppOperationIDRemoteAppWakeRequest             = "runtime.remote-access.tunnel.wake.request"
@@ -676,10 +664,6 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAgentBodyAppSideEffectAuthorize, OperationAgentBodyAppSideEffectAuthorize, AppOperationIDAgentBodyAppSideEffectAuthorize, AuthorityClassAppAccess, "agent.body.app"},
 	{IngressAgentBodyAppStepStream, OperationAgentBodyAppStepStream, AppOperationIDAgentBodyAppStepStream, AuthorityClassAppAccess, "agent.body.app"},
 	{IngressAgentBodyAppProjectionReport, OperationAgentBodyAppProjectionReport, AppOperationIDAgentBodyAppProjectionReport, AuthorityClassAppAccess, "agent.body.app"},
-	{IngressAgentTriggerAlarmCreate, OperationAgentTriggerAlarmCreate, AppOperationIDAgentTriggerAlarmCreate, AuthorityClassAppAccess, "agent.trigger.delegate"},
-	{IngressAgentTriggerAlarmList, OperationAgentTriggerAlarmList, AppOperationIDAgentTriggerAlarmList, AuthorityClassAppAccess, "agent.trigger.delegate"},
-	{IngressAgentTriggerAlarmUpdate, OperationAgentTriggerAlarmUpdate, AppOperationIDAgentTriggerAlarmUpdate, AuthorityClassAppAccess, "agent.trigger.delegate"},
-	{IngressAgentTriggerAlarmDelete, OperationAgentTriggerAlarmDelete, AppOperationIDAgentTriggerAlarmDelete, AuthorityClassAppAccess, "agent.trigger.delegate"},
 	{IngressRemoteAppTunnelServe, OperationRemoteAppTunnelServe, AppOperationIDRemoteAppTunnelServe, AuthorityClassAppAccess, "remote.tunnel"},
 	{IngressRemoteAppTunnelStatusGet, OperationRemoteAppTunnelStatusGet, AppOperationIDRemoteAppTunnelStatusGet, AuthorityClassAppAccess, "remote.tunnel"},
 	{IngressRemoteAppWakeRequest, OperationRemoteAppWakeRequest, AppOperationIDRemoteAppWakeRequest, AuthorityClassAppAccess, "remote.tunnel"},

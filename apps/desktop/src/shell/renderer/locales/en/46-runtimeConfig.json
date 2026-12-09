@@ -1530,7 +1530,7 @@
     "tabOverview": "Overview",
     "daemonIsRunning": "Daemon is running",
     "daemonIsStopped": "Daemon is stopped",
-    "grpcBind": "gRPC Bind",
+    "desktopTransport": "Runtime transport",
     "localEndpointShort": "Local Endpoint",
     "copy": "Copy",
     "copied": "Copied",

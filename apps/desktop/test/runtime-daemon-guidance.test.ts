@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TFunction } from 'i18next';
 
-import { NIMI_RUNTIME_BRIDGE_CONFIG_DEFAULTS } from '@nimiplatform/sdk/runtime';
 import type { RuntimeBridgeDaemonStatus } from '../src/shell/renderer/bridge/runtime-bridge/types';
 import { describeRuntimeDaemonIssue } from '../src/shell/renderer/features/runtime-config/runtime-daemon-guidance';
 
@@ -15,7 +14,7 @@ function createDaemonStatus(input: Partial<RuntimeBridgeDaemonStatus>): RuntimeB
     running: false,
     managed: false,
     launchMode: 'INVALID',
-    grpcAddr: NIMI_RUNTIME_BRIDGE_CONFIG_DEFAULTS.grpcAddr,
+    grpcAddr: 'protected-desktop-control',
     ...input,
   };
 }

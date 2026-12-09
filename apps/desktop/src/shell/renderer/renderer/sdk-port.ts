@@ -2,7 +2,6 @@ import type {
   NimiDesktopAccountProductRuntimeClient,
   NimiDesktopMachineProductRuntimeClient,
   NimiDesktopRuntimeAgentPurposeClient,
-  NimiHostRuntimeAgentDelegatedControlClient,
   NimiRuntimeAgentAuthClient,
   NimiRuntimeAgentLifecycleSurface,
   NimiRuntimeAccountCaller,
@@ -53,14 +52,12 @@ export interface DesktopRendererSdkPort {
   localAudit(): NimiDesktopMachineProductRuntimeClient['local'];
   auditAdmin(): NimiDesktopMachineProductRuntimeClient['audit'];
   appProduct(): NimiLocalAppClient;
-  externalAgent(): NimiDesktopMachineProductRuntimeClient['externalAgents'];
   runtimeAgentDiscovery(
     getSubjectUserId: () => string | Promise<string | undefined> | undefined,
   ): DesktopRuntimeAgentDiscoverySurface;
   conversation(): NimiLocalAppConversationClient;
   hostRuntimeAgent():
-    DesktopHostRuntimeAgentClient
-    & NimiHostRuntimeAgentDelegatedControlClient;
+    DesktopHostRuntimeAgentClient;
   accountRuntime(): DesktopAccountRuntime;
   runtimeHealthCoordinator(): NimiRuntimeHealthCoordinator;
   realm(): Realm;

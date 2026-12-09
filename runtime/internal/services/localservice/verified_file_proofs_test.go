@@ -9,6 +9,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
+	"github.com/nimiplatform/nimi/runtime/internal/modelassetintegrity"
 )
 
 func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *testing.T) {
@@ -55,14 +56,22 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 			svc.mu.RLock()
 			entryPath := filepath.Join(svc.modelAssetDirectories[asset.GetModelAssetId()], filepath.FromSlash(asset.GetEntry()))
 			svc.mu.RUnlock()
+			info, err := os.Lstat(entryPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			coldHashes := 0
+			if modelassetintegrity.FileStamp(entryPath, info) == "" {
+				coldHashes = len(asset.GetFiles())
+			}
+			wantRestored := len(asset.GetFiles()) - coldHashes
 			sidecarPath := svc.verifiedFileProofStorePath()
 			if _, err := os.Stat(sidecarPath); err != nil {
 				t.Fatalf("expected persisted verified file proof sidecar at %s: %v", sidecarPath, err)
 			}
 			svc.Close()
 
-			// (a) Cold-start restart: persisted identity matches on-disk (volume, index, size, mtime) ->
-			// hydrates BOTH localservice AND newly wired engine.Manager -> 0 SHA-256 hashes!
+			// Only filesystem-proven generations can restore a cold admission proof.
 			restarted := openSvc()
 			restarted.OpenModelAssetReclamation()
 			hashCalls := 0
@@ -86,8 +95,8 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 			// and lockModelAssetMutation invalidates them.
 			spy := &spyEngineProofManager{EngineManager: engine.NewServiceAdapter(mgr)}
 			restarted.SetEngineManager(spy)
-			if len(spy.seeded) != len(asset.GetFiles()) {
-				t.Fatalf("SetEngineManager seeded %d proofs into engine store, want %d", len(spy.seeded), len(asset.GetFiles()))
+			if len(spy.seeded) != wantRestored {
+				t.Fatalf("SetEngineManager seeded %d proofs into engine store, want %d", len(spy.seeded), wantRestored)
 			}
 
 			captured, err := restarted.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
@@ -95,8 +104,8 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 				t.Fatalf("cold-start CaptureLocalExecution: captured=%+v err=%v", captured, err)
 			}
 			captured.ModelAssetUse.Release()
-			if hashCalls != 0 {
-				t.Fatalf("cold-start CaptureLocalExecution after persisted proof restore hashed %d times, want 0", hashCalls)
+			if hashCalls != coldHashes {
+				t.Fatalf("cold-start CaptureLocalExecution hashed %d times, want %d", hashCalls, coldHashes)
 			}
 
 			// Managed mutation invalidates BOTH localservice AND the wired engine.Manager cache.
@@ -112,12 +121,12 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 
 			// (b) Legacy record without persisted file identity yet: delete sidecar, restart ->
 			// startup hydrates 0 proofs, first use runs ONE strong SHA-256 pass to backfill
-			// and persist the sidecar, and a subsequent restart hashes 0 times!
+			// and persist the sidecar for filesystems with durable generation evidence.
 			if err := os.Remove(sidecarPath); err != nil {
 				t.Fatalf("remove sidecar for legacy test: %v", err)
 			}
 			// Browsing a model published before this environment had a digest
-			// should read its weights once, even across process restarts.
+			// can reuse the digest across restarts when filesystem identity supports it.
 			viewer := openSvc()
 			viewHashes := 0
 			viewer.entryFileSHA256 = func(path string) (string, error) {
@@ -145,16 +154,16 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 			if _, err := legacyRestarted.GetMachineLoadouts(t.Context(), &runtimev1.GetMachineLoadoutsRequest{}); err != nil {
 				t.Fatal(err)
 			}
-			if legacyHashes != 0 {
-				t.Fatalf("second overview hashed %d unchanged files, want 0", legacyHashes)
+			if legacyHashes != coldHashes {
+				t.Fatalf("second overview hashed %d unchanged files, want %d", legacyHashes, coldHashes)
 			}
 			captured, err = legacyRestarted.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
 			if err != nil || captured == nil {
 				t.Fatalf("legacy first CaptureLocalExecution: err=%v", err)
 			}
 			captured.ModelAssetUse.Release()
-			if legacyHashes != len(asset.GetFiles()) {
-				t.Fatalf("legacy first CaptureLocalExecution hashed %d times, want %d", legacyHashes, len(asset.GetFiles()))
+			if legacyHashes != coldHashes+len(asset.GetFiles()) {
+				t.Fatalf("legacy first CaptureLocalExecution hashed %d times, want %d", legacyHashes, coldHashes+len(asset.GetFiles()))
 			}
 			if _, err := os.Stat(sidecarPath); err != nil {
 				t.Fatalf("legacy first strong verification did not backfill sidecar %s: %v", sidecarPath, err)
@@ -174,8 +183,8 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 				t.Fatalf("post-backfill restart CaptureLocalExecution: err=%v", err)
 			}
 			captured.ModelAssetUse.Release()
-			if backfilledHashes != 0 {
-				t.Fatalf("post-backfill restart hashed %d times, want 0", backfilledHashes)
+			if backfilledHashes != coldHashes {
+				t.Fatalf("post-backfill restart hashed %d times, want %d", backfilledHashes, coldHashes)
 			}
 			backfilledRestart.Close()
 

@@ -196,7 +196,10 @@ func newLiveSmokePersistedConnectorHarness(t *testing.T, providerID string, conn
 	if err != nil {
 		t.Skipf("connector-bound proof blocked: cannot load persisted connector credential for %s: %v", normalizedConnectorID, err)
 	}
-	resolvedCredential := connector.ResolveCredential(record, secretPayload)
+	resolvedCredential, err := connector.ResolveCredential(record, secretPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.TrimSpace(resolvedCredential.APIKey) == "" {
 		t.Skipf("connector-bound proof blocked: persisted connector %s has no usable credential", normalizedConnectorID)
 	}
@@ -208,7 +211,6 @@ func newLiveSmokePersistedConnectorHarness(t *testing.T, providerID string, conn
 			normalizedProviderID: {
 				BaseURL: strings.TrimSpace(record.Endpoint),
 				APIKey:  resolvedCredential.APIKey,
-				Headers: resolvedCredential.Headers,
 			},
 		},
 	}, 8, 2)

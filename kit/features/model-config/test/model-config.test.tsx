@@ -19,7 +19,7 @@ import type {
 import {
   modelConfigCapabilityPosture,
   modelConfigMissingRequiredFeatures,
-} from '../src/projection.js';
+} from '../src/headless.js';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -730,9 +730,9 @@ describe('public Model Config contract', () => {
     const intent = createNimiLocalAIConfigCapabilityIntent({
       capabilityContract: 'video.generate',
       defaults: {
-        negativePrompt: 'blur',
+        negative_prompt: 'blur',
         unknown: 'drop-me',
-        options: { seed: 0, generate_audio: false, unknown: true },
+        options: { seed: 0, generateAudio: false, unknown: true },
       },
     });
     const node = await renderSurface(onOverwrite, vi.fn(), {

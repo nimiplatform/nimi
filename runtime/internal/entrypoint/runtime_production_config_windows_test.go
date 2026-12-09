@@ -28,7 +28,7 @@ func TestWindowsProductionRuntimeConfigUsesOnlyServiceOwnedRootAndFixedAuthority
 	if first.RuntimeID == "" || second.RuntimeID != first.RuntimeID {
 		t.Fatalf("service-owned RuntimeID is not stable: first=%q second=%q", first.RuntimeID, second.RuntimeID)
 	}
-	if first.GRPCAddr != "127.0.0.1:46371" || first.AccountRealmBaseURL != windowsProductionRealmBaseURL || first.AuthJWTIssuer != windowsProductionRealmBaseURL {
+	if first.AccountRealmBaseURL != windowsProductionRealmBaseURL || first.AuthJWTIssuer != windowsProductionRealmBaseURL {
 		t.Fatalf("caller environment altered production config: %+v", first)
 	}
 	wantState := filepath.Join(root, "runtime", windowsProductionInstallStateFile)

@@ -126,53 +126,19 @@ test('Steps marks the current step with aria-current="step"', () => {
   expect(html).toMatch(/<li[^>]*aria-current="step"[^>]*>(?:(?!<li).)*Doing/s);
 });
 
-test('Toggle prefers onValueChange and keeps onChange as a legacy alias', async () => {
-  const valueChanges: boolean[] = [];
-  const legacyChanges: boolean[] = [];
+test('Toggle reports the next value on activation', async () => {
+  const changes: boolean[] = [];
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-
   await act(async () => {
-    root?.render(
-      <div>
-        <Toggle checked={false} onValueChange={(next) => valueChanges.push(next)} ariaLabel="new" />
-        <Toggle checked={false} onChange={(next) => legacyChanges.push(next)} ariaLabel="legacy" />
-        <Toggle
-          checked={false}
-          onValueChange={(next) => valueChanges.push(next)}
-          onChange={(next) => legacyChanges.push(next)}
-          ariaLabel="both"
-        />
-      </div>,
-    );
-    await flush();
+    root?.render(<Toggle checked={false} onValueChange={checked => changes.push(checked)} ariaLabel="Alerts" />);
   });
-
-  const byLabel = (name: string) => container!.querySelector(`[aria-label="${name}"]`) as HTMLButtonElement;
-
-  await act(async () => {
-    byLabel('new').click();
-    await flush();
-  });
-  expect(valueChanges).toEqual([true]);
-  expect(legacyChanges).toEqual([]);
-
-  await act(async () => {
-    byLabel('legacy').click();
-    await flush();
-  });
-  expect(legacyChanges).toEqual([true]);
-
-  await act(async () => {
-    byLabel('both').click();
-    await flush();
-  });
-  expect(valueChanges).toEqual([true, true]);
-  expect(legacyChanges).toEqual([true]);
+  await act(async () => container!.querySelector('button')!.click());
+  expect(changes).toEqual([true]);
 });
 
-test('OverlayShell accepts lowercase sizes and keeps legacy uppercase aliases', async () => {
+test('OverlayShell applies the requested size', async () => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -181,7 +147,7 @@ test('OverlayShell accepts lowercase sizes and keeps legacy uppercase aliases', 
     root?.render(
       <div>
         <OverlayShell open title="Small" size="sm" data-testid="shell-sm">content</OverlayShell>
-        <OverlayShell open title="Legacy" size="M" data-testid="shell-legacy">content</OverlayShell>
+        <OverlayShell open title="Medium" size="md" data-testid="shell-medium">content</OverlayShell>
       </div>,
     );
     await flush();
@@ -191,18 +157,16 @@ test('OverlayShell accepts lowercase sizes and keeps legacy uppercase aliases', 
   expect(sm.className).toContain('nimi-overlay-panel--size-s');
   expect(sm.style.width).toBe('480px');
 
-  const legacy = document.querySelector('[data-testid="shell-legacy"]') as HTMLElement;
-  expect(legacy.className).toContain('nimi-overlay-panel--size-m');
-  expect(legacy.style.width).toBe('720px');
+  const medium = document.querySelector('[data-testid="shell-medium"]') as HTMLElement;
+  expect(medium.className).toContain('nimi-overlay-panel--size-m');
+  expect(medium.style.width).toBe('720px');
 
   expect(OVERLAY_SHELL_SIZE_WIDTH.sm).toBe('480px');
-  expect(OVERLAY_SHELL_SIZE_WIDTH.S).toBe('480px');
   expect(OVERLAY_SHELL_SIZE_WIDTH.xl).toBe('1120px');
-  expect(OVERLAY_SHELL_SIZE_WIDTH.XL).toBe('1120px');
   expect(OVERLAY_SHELL_SIZE_WIDTH.full).toBe('calc(100vw - 32px)');
 });
 
-test('DialogContent and OverlayShell accept data-testid, preferring it over dataTestId', async () => {
+test('DialogContent and OverlayShell expose data-testid', async () => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -213,10 +177,7 @@ test('DialogContent and OverlayShell accept data-testid, preferring it over data
         <Dialog open>
           <DialogContent data-testid="content-kebab">plain</DialogContent>
         </Dialog>
-        <Dialog open>
-          <DialogContent dataTestId="content-camel">camel</DialogContent>
-        </Dialog>
-        <OverlayShell open title="Both" dataTestId="shell-camel" data-testid="shell-kebab">
+        <OverlayShell open title="Both" data-testid="shell-kebab">
           content
         </OverlayShell>
       </div>,
@@ -225,9 +186,7 @@ test('DialogContent and OverlayShell accept data-testid, preferring it over data
   });
 
   expect(document.querySelector('[data-testid="content-kebab"]')).toBeTruthy();
-  expect(document.querySelector('[data-testid="content-camel"]')).toBeTruthy();
   expect(document.querySelector('[data-testid="shell-kebab"]')).toBeTruthy();
-  expect(document.querySelector('[data-testid="shell-camel"]')).toBeNull();
 });
 
 test('DialogContent moves initial focus inside and returns it to the trigger', async () => {
@@ -313,13 +272,13 @@ test('Statistic maps the primary tone to the accent class', () => {
   expect(primaryHtml).toContain('text-[var(--nimi-action-primary-bg)]');
 });
 
-test('TimelineGroup defaults to primary tone and keeps the brand alias', () => {
+test('TimelineGroup uses the primary tone by default', () => {
   const html = renderToStaticMarkup(
     <Timeline>
       <TimelineGroup date="Today">
         <div>entry</div>
       </TimelineGroup>
-      <TimelineGroup date="Earlier" tone="brand">
+      <TimelineGroup date="Earlier" tone="primary">
         <div>entry</div>
       </TimelineGroup>
     </Timeline>,
@@ -327,29 +286,14 @@ test('TimelineGroup defaults to primary tone and keeps the brand alias', () => {
   expect(html.match(/border-\[var\(--nimi-action-primary-bg\)\]/g)?.length).toBeGreaterThanOrEqual(2);
 });
 
-test('SidebarSearch prefers onValueChange and keeps onChange as a legacy alias', async () => {
-  const valueChanges: string[] = [];
-  const legacyChanges: string[] = [];
+test('SidebarSearch reports edited input', async () => {
+  const values: string[] = [];
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-
   await act(async () => {
-    root?.render(
-      <div>
-        <SidebarSearch value="" onValueChange={(next) => valueChanges.push(next)} placeholder="New" />
-        <SidebarSearch value="" onChange={(next) => legacyChanges.push(next)} placeholder="Legacy" />
-        <SidebarSearch
-          value=""
-          onValueChange={(next) => valueChanges.push(next)}
-          onChange={(next) => legacyChanges.push(next)}
-          placeholder="Both"
-        />
-      </div>,
-    );
-    await flush();
+    root?.render(<SidebarSearch value="" onValueChange={value => values.push(value)} placeholder="Search" />);
   });
-
   const type = async (placeholder: string, nextValue: string) => {
     const input = container!.querySelector(`input[placeholder="${placeholder}"]`) as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
@@ -358,14 +302,6 @@ test('SidebarSearch prefers onValueChange and keeps onChange as a legacy alias',
     await flush();
   };
 
-  await act(async () => type('New', 'a'));
-  expect(valueChanges).toEqual(['a']);
-  expect(legacyChanges).toEqual([]);
-
-  await act(async () => type('Legacy', 'b'));
-  expect(legacyChanges).toEqual(['b']);
-
-  await act(async () => type('Both', 'c'));
-  expect(valueChanges).toEqual(['a', 'c']);
-  expect(legacyChanges).toEqual(['b']);
+  await act(async () => type('Search', 'a'));
+  expect(values).toEqual(['a']);
 });

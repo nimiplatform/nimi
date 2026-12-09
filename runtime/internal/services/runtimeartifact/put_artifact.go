@@ -3,10 +3,14 @@ package runtimeartifact
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"errors"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"strings"
 
 	"github.com/oklog/ulid/v2"
@@ -51,20 +55,25 @@ func (s *Service) PutArtifact(
 		}
 		return nil, grpcerr.WithReasonCode(code, reason)
 	}
-	artifactID := "artifact_" + ulid.Make().String()
-	if err := s.store.Put(artifactID, ArtifactRecord{
-		Bytes:    data,
-		MimeType: mimeType,
-		Owner:    owner,
-	}); err != nil {
-		return nil, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED,
-			err,
-			grpcerr.ReasonOptions{Message: "uploaded attachment artifact could not be stored"},
-		)
+	artifact, err := CommitUpload(ctx, s.store, owner, mimeType, data)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, err, grpcerr.ReasonOptions{Message: "uploaded attachment artifact could not be stored"})
 	}
-	return &runtimev1.PutArtifactResponse{ArtifactId: artifactID}, nil
+	return &runtimev1.PutArtifactResponse{ArtifactId: artifact.ArtifactId}, nil
+}
+
+// CommitUpload publishes accepted bytes once under their authorized owner. The
+// public projection is built from the owner's committed integrity metadata.
+func CommitUpload(ctx context.Context, store Store, owner *ArtifactOwner, mimeType string, payload []byte) (*runtimev1.ScenarioArtifact, error) {
+	id := "artifact_" + ulid.Make().String()
+	if err := store.PutStream(ctx, id, ArtifactRecord{MimeType: mimeType, SizeBytes: int64(len(payload)), Owner: owner}, io.NopCloser(bytes.NewReader(payload))); err != nil {
+		return nil, err
+	}
+	record, ok := store.Stat(id)
+	if !ok {
+		return nil, errors.Join(ErrInvalidArtifactRecord, store.Delete(id))
+	}
+	return &runtimev1.ScenarioArtifact{ArtifactId: id, MimeType: record.MimeType, SizeBytes: record.SizeBytes, Sha256: strings.TrimPrefix(record.ContentSHA256, "sha256:")}, nil
 }
 
 // ValidateImageUpload applies the single Runtime image-upload byte, MIME, and
@@ -79,7 +88,7 @@ func ValidateImageUpload(declaredMime string, data []byte) (string, runtimev1.Re
 	default:
 		return "", runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED
 	}
-	if !putArtifactSignatureMatches(mimeType, data) {
+	if !UploadContentMatches(mimeType, data) {
 		return "", runtimev1.ReasonCode_ARTIFACT_UPLOAD_CONTENT_MISMATCH
 	}
 	return mimeType, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED
@@ -98,12 +107,10 @@ func (s *Service) putArtifactCallerOwner(ctx context.Context) (*ArtifactOwner, e
 	}, nil
 }
 
-// putArtifactSignatureMatches verifies the payload file signature against the
-// declared image mime. Corrupt or structurally unparsable payloads count as
-// mismatch. PNG/JPEG/GIF additionally validate the decoded image header via
-// the standard library; WebP is validated on its RIFF/WEBP signature because
-// the standard library does not decode WebP.
-func putArtifactSignatureMatches(declaredMime string, data []byte) bool {
+// UploadContentMatches verifies the container of the declared type after each
+// carrier's MIME allowlist and size checks. Unrecognized owner-stream subtypes
+// retain their existing driver-specific validation at actual media consumption.
+func UploadContentMatches(declaredMime string, data []byte) bool {
 	switch declaredMime {
 	case "image/png":
 		return bytes.HasPrefix(data, []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}) && decodesImageHeaderAs(data, "png")
@@ -113,12 +120,61 @@ func putArtifactSignatureMatches(declaredMime string, data []byte) bool {
 		return (bytes.HasPrefix(data, []byte("GIF87a")) || bytes.HasPrefix(data, []byte("GIF89a"))) && decodesImageHeaderAs(data, "gif")
 	case "image/webp":
 		return len(data) >= 12 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP"))
+	case "application/pdf":
+		return bytes.HasPrefix(data, []byte("%PDF-")) && bytes.HasSuffix(bytes.TrimSpace(data), []byte("%%EOF"))
+	case "video/mp4":
+		return validUploadedMP4(data)
+	case "audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/webm", "audio/mp4", "audio/midi":
+		_, err := mediacustody.SniffAudioBytes(data, declaredMime)
+		return err == nil
 	default:
-		return false
+		return true
 	}
 }
 
 func decodesImageHeaderAs(data []byte, expectedFormat string) bool {
 	_, format, err := image.DecodeConfig(bytes.NewReader(data))
 	return err == nil && format == expectedFormat
+}
+
+// Container admission is independent of a model configuration. The selected
+// video Driver subsequently validates codecs and decodes the entire timeline.
+func validUploadedMP4(data []byte) bool {
+	ftyp, moov, mdat := false, false, false
+	for offset := 0; offset < len(data); {
+		if len(data)-offset < 8 {
+			return false
+		}
+		size, header := uint64(binary.BigEndian.Uint32(data[offset:])), 8
+		kind := string(data[offset+4 : offset+8])
+		if size == 1 {
+			if len(data)-offset < 16 {
+				return false
+			}
+			size, header = binary.BigEndian.Uint64(data[offset+8:]), 16
+		} else if size == 0 {
+			size = uint64(len(data) - offset)
+		}
+		if size < uint64(header) || size > uint64(len(data)-offset) {
+			return false
+		}
+		switch kind {
+		case "ftyp":
+			if size < uint64(header+8) {
+				return false
+			}
+			for index := offset + header; index+4 <= offset+int(size); index += 4 {
+				switch string(data[index : index+4]) {
+				case "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ":
+					ftyp = true
+				}
+			}
+		case "moov":
+			moov = size > uint64(header)
+		case "mdat":
+			mdat = size > uint64(header)
+		}
+		offset += int(size)
+	}
+	return ftyp && moov && mdat
 }

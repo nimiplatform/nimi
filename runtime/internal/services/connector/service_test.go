@@ -84,12 +84,27 @@ func TestCreateConnectorRejectsIncompatibleOAuthProfile(t *testing.T) {
 		t.Fatalf("expected InvalidArgument, got %v", st.Code())
 	}
 }
+func TestRetiredAnthropicOAuthRejectedAtCreationAndUse(t *testing.T) {
+	svc := newTestService(t)
+	req := &runtimev1.CreateConnectorRequest{
+		Provider: "anthropic", AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED,
+		ProviderAuthProfile: "anthropic", CredentialJson: `{"access_token":"fixture"}`,
+	}
+	if _, err := svc.CreateConnector(userContext("owner"), req); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("retired profile creation: %v", err)
+	}
+	stored := ConnectorRecord{Provider: req.Provider, AuthKind: req.AuthKind, ProviderAuthProfile: req.ProviderAuthProfile}
+	if resolved, err := ResolveCredential(stored, req.CredentialJson); status.Code(err) != codes.FailedPrecondition || resolved.APIKey != "" {
+		t.Fatalf("retired stored profile yielded a usable credential: %v", err)
+	}
+}
+
 func TestCreateConnectorAnonymousOAuthManagedRequiresAuth(t *testing.T) {
 	svc := newTestService(t)
 	_, err := svc.CreateConnector(context.Background(), &runtimev1.CreateConnectorRequest{
-		Provider:            "anthropic",
+		Provider:            "openai_compatible",
 		AuthKind:            runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED,
-		ProviderAuthProfile: "anthropic",
+		ProviderAuthProfile: "qwen_oauth",
 		CredentialJson:      `{"access_token":"token-1"}`,
 	})
 	if err == nil {
@@ -385,8 +400,8 @@ func TestNonUserOwnedOAuthManagedConnectorsFailClosed(t *testing.T) {
 		Kind:                runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
 		OwnerType:           runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
 		OwnerID:             "machine",
-		Provider:            "anthropic",
-		ProviderAuthProfile: "anthropic",
+		Provider:            "openai_compatible",
+		ProviderAuthProfile: "qwen_oauth",
 		Endpoint:            "https://api.anthropic.com",
 		Status:              runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 		AuthKind:            runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED,
@@ -446,7 +461,7 @@ func TestUpdateConnectorRejectsOAuthManagedTransitionForMachineOwner(t *testing.
 		Kind:        runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
 		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
 		OwnerID:     "machine",
-		Provider:    "anthropic",
+		Provider:    "openai_compatible",
 		Endpoint:    "https://api.anthropic.com",
 		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 		AuthKind:    runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY,
@@ -457,7 +472,7 @@ func TestUpdateConnectorRejectsOAuthManagedTransitionForMachineOwner(t *testing.
 	_, err := svc.UpdateConnector(context.Background(), &runtimev1.UpdateConnectorRequest{
 		ConnectorId:         "machine-apikey",
 		AuthKind:            runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED.Enum(),
-		ProviderAuthProfile: proto.String("anthropic"),
+		ProviderAuthProfile: proto.String("qwen_oauth"),
 		CredentialJson:      proto.String(`{"access_token":"token-1"}`),
 	})
 	if err == nil {

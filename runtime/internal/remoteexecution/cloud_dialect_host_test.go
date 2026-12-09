@@ -13,9 +13,12 @@ import (
 )
 
 func TestBuildDialectTargetAuthPrecedenceAndDefaultHeaderFallback(t *testing.T) {
-	t.Run("anthropic oauth managed beats quirks api key header", func(t *testing.T) {
+	t.Run("anthropic developer keys are opaque and use the API key header", func(t *testing.T) {
 		var gotAuth, gotAPIKey string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("anthropic-version") == "" || r.Header.Get("x-app") != "" || r.Header.Get("anthropic-beta") != "" {
+				t.Error("unexpected Anthropic protocol headers")
+			}
 			gotAuth = r.Header.Get("Authorization")
 			gotAPIKey = r.Header.Get("x-api-key")
 			w.Header().Set("Content-Type", "application/json")
@@ -23,39 +26,6 @@ func TestBuildDialectTargetAuthPrecedenceAndDefaultHeaderFallback(t *testing.T) 
 		}))
 		defer srv.Close()
 
-		dt := buildDialectTarget(
-			connector.ConnectorRecord{
-				Provider: "anthropic",
-				AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED,
-			},
-			CloudDialectTarget{
-				ProviderID: "anthropic",
-				ModelID:    "claude-sonnet-5-5",
-				Dialect:    nimillm.DialectAnthropicMessages,
-				Capability: aicapabilities.TextGenerate,
-				Quirks:     connector.DialectQuirksForTarget("anthropic", nimillm.DialectAnthropicMessages, "claude-sonnet-5-5"),
-			},
-			&nimillm.RemoteTarget{
-				Endpoint:      srv.URL,
-				APIKey:        "oauth-access-token",
-				AllowLoopback: true,
-			},
-		)
-		if dt.AuthKind != nimillm.AuthKindOAuthBearer {
-			t.Fatalf("AuthKind = %q, want %q", dt.AuthKind, nimillm.AuthKindOAuthBearer)
-		}
-		d := nimillm.NewAnthropicMessagesDialect()
-		if _, err := d.GenerateSync(context.Background(), dt, &nimillm.TextRequest{
-			Messages: []nimillm.TextMessage{{Role: "user", Parts: []nimillm.TextContentPart{{Kind: nimillm.TextContentPartKindText, Text: "hi"}}}},
-		}, nil); err != nil {
-			t.Fatalf("GenerateSync: %v", err)
-		}
-		if gotAuth != "Bearer oauth-access-token" || gotAPIKey != "" {
-			t.Fatalf("headers auth=%q x-api-key=%q, want Bearer and empty x-api-key", gotAuth, gotAPIKey)
-		}
-	})
-
-	t.Run("anthropic oauth token prefix beats quirks api key header even with api key auth kind", func(t *testing.T) {
 		dt := buildDialectTarget(
 			connector.ConnectorRecord{
 				Provider: "anthropic",
@@ -69,12 +39,22 @@ func TestBuildDialectTargetAuthPrecedenceAndDefaultHeaderFallback(t *testing.T) 
 				Quirks:     connector.DialectQuirksForTarget("anthropic", nimillm.DialectAnthropicMessages, "claude-sonnet-5-5"),
 			},
 			&nimillm.RemoteTarget{
-				Endpoint: "https://api.anthropic.com",
-				APIKey:   "sk-ant-oat01-secret",
+				Endpoint:      srv.URL,
+				APIKey:        "eyJ.fixture.for-key-auth",
+				AllowLoopback: true,
 			},
 		)
-		if dt.AuthKind != nimillm.AuthKindOAuthBearer {
-			t.Fatalf("AuthKind = %q, want %q", dt.AuthKind, nimillm.AuthKindOAuthBearer)
+		if dt.AuthKind != nimillm.AuthKindAPIKeyHeader {
+			t.Fatalf("AuthKind = %q, want %q", dt.AuthKind, nimillm.AuthKindAPIKeyHeader)
+		}
+		d := nimillm.NewAnthropicMessagesDialect()
+		if _, err := d.GenerateSync(context.Background(), dt, &nimillm.TextRequest{
+			Messages: []nimillm.TextMessage{{Role: "user", Parts: []nimillm.TextContentPart{{Kind: nimillm.TextContentPartKindText, Text: "hi"}}}},
+		}, nil); err != nil {
+			t.Fatalf("GenerateSync: %v", err)
+		}
+		if gotAuth != "" || gotAPIKey != "eyJ.fixture.for-key-auth" {
+			t.Fatalf("headers auth=%q x-api-key=%q, want developer API key only", gotAuth, gotAPIKey)
 		}
 	})
 

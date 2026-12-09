@@ -3,7 +3,6 @@ package agentsession
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -47,7 +46,7 @@ func TestBackgroundLoopZeroPollingWhenIdle(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	svc.StartAlarmTicker(ctx, 15*time.Millisecond)
+	svc.StartRecoveryLoop(ctx, 15*time.Millisecond)
 
 	waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
 		return svc.bgSweeps.Load() >= 1
@@ -61,16 +60,16 @@ func TestBackgroundLoopZeroPollingWhenIdle(t *testing.T) {
 		t.Fatalf("agentTerminatedChecker calls = %d, want 1 (startup only)", got)
 	}
 
-	hasPending, nextDue, hasAlarm, err := svc.Store().NextBackgroundSchedule(context.Background(), true)
+	hasPending, err := svc.Store().HasPendingRecovery(context.Background(), true)
 	if err != nil {
 		t.Fatalf("NextBackgroundSchedule: %v", err)
 	}
-	if hasPending || hasAlarm || !nextDue.IsZero() {
-		t.Fatalf("idle schedule = (pending=%v, due=%v, hasAlarm=%v), want empty", hasPending, nextDue, hasAlarm)
+	if hasPending {
+		t.Fatal("idle recovery queue reported pending work")
 	}
 }
 
-func TestBackgroundLoopEventDrivenWakesAllFourQueues(t *testing.T) {
+func TestBackgroundLoopEventDrivenWakesRecoveryQueues(t *testing.T) {
 	t.Run("deleting_session_recovery_wakes_on_failure_and_hook_update", func(t *testing.T) {
 		var cleanupCalls atomic.Int32
 		var failCleanup atomic.Bool
@@ -88,7 +87,7 @@ func TestBackgroundLoopEventDrivenWakesAllFourQueues(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		// Large interval proves recovery happens via event wakeup, not polling.
-		svc.StartAlarmTicker(ctx, 10*time.Second)
+		svc.StartRecoveryLoop(ctx, 10*time.Second)
 		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
 			return svc.bgSweeps.Load() >= 1
 		})
@@ -162,7 +161,7 @@ func TestBackgroundLoopEventDrivenWakesAllFourQueues(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		svc.StartAlarmTicker(ctx, 10*time.Second)
+		svc.StartRecoveryLoop(ctx, 10*time.Second)
 		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
 			return svc.bgSweeps.Load() >= 1
 		})
@@ -192,7 +191,7 @@ func TestBackgroundLoopEventDrivenWakesAllFourQueues(t *testing.T) {
 		svc := newStage2Service(t, Options{})
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		svc.StartAlarmTicker(ctx, 20*time.Millisecond)
+		svc.StartRecoveryLoop(ctx, 20*time.Millisecond)
 		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
 			return svc.bgSweeps.Load() >= 1
 		})
@@ -298,203 +297,14 @@ func TestBackgroundLoopEventDrivenWakesAllFourQueues(t *testing.T) {
 		}
 	})
 
-	t.Run("alarm_queue_wakes_fires_on_due_time_and_stops_polling_after_completion_or_delete", func(t *testing.T) {
-		var mu sync.Mutex
-		var firedIDs []string
-		svc := newStage2Service(t, Options{
-			AlarmDeliverySender: func(_ context.Context, _ string, alarm *runtimev1.SessionAlarmRecord, _, _, _ string, _ time.Duration) AlarmDeliveryOutcome {
-				mu.Lock()
-				firedIDs = append(firedIDs, alarm.GetAlarmId())
-				mu.Unlock()
-				return AlarmDeliveryOutcome{
-					ReceiptState:       runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED,
-					ProviderMessageRef: "ref-" + alarm.GetAlarmId(),
-				}
-			},
-		})
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		// Interval 15ms; alarm due in 45ms proves timer fires on due time, then stops polling.
-		svc.StartAlarmTicker(ctx, 15*time.Millisecond)
-		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
-			return svc.bgSweeps.Load() >= 1
-		})
-
-		createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-		deleteCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmDelete)
-		updateCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmUpdate)
-
-		// 1. One-shot alarm due in 45ms -> fires on due time and drops back to zero polling.
-		fireAt := time.Now().UTC().Add(45 * time.Millisecond).Format(time.RFC3339Nano)
-		created, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-alarm",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        fireAt,
-			TimeZone:      "UTC",
-			TemplateTitle: "Reminder",
-			TemplateBody:  "Check status",
-		})
-		if err != nil {
-			t.Fatalf("CreateAlarm: %v", err)
-		}
-		waitForCondition(t, 2*time.Second, "one-shot alarm fired and completed", func() bool {
-			mu.Lock()
-			fired := len(firedIDs) == 1 && firedIDs[0] == created.GetAlarm().GetAlarmId()
-			mu.Unlock()
-			if !fired {
-				return false
-			}
-			_, _, has, schedErr := svc.Store().NextBackgroundSchedule(context.Background(), true)
-			return schedErr == nil && !has
-		})
-		// Wait briefly for the sweep defer to commit, then confirm zero further polling.
-		time.Sleep(20 * time.Millisecond)
-		afterFireSweeps := svc.bgSweeps.Load()
-		time.Sleep(150 * time.Millisecond)
-		if got := svc.bgSweeps.Load(); got != afterFireSweeps {
-			t.Fatalf("loop kept polling after one-shot alarm completed: got=%d want=%d", got, afterFireSweeps)
-		}
-
-		// 2. Future alarm created far out, then updated to fire soon -> wakes immediately via UpdateAlarm.
-		farAt := time.Now().UTC().Add(1 * time.Hour).Format(time.RFC3339Nano)
-		farAlarm, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-alarm",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        farAt,
-			TimeZone:      "UTC",
-			TemplateTitle: "Far Reminder",
-		})
-		if err != nil {
-			t.Fatalf("CreateAlarm far: %v", err)
-		}
-		soonAt := time.Now().UTC().Add(20 * time.Millisecond).Format(time.RFC3339Nano)
-		if _, err := svc.UpdateAlarm(updateCtx, &runtimev1.UpdateAlarmRequest{
-			AlarmId: farAlarm.GetAlarm().GetAlarmId(),
-			FireAt:  &soonAt,
-		}); err != nil {
-			t.Fatalf("UpdateAlarm: %v", err)
-		}
-		waitForCondition(t, 2*time.Second, "updated alarm fired", func() bool {
-			mu.Lock()
-			defer mu.Unlock()
-			return len(firedIDs) == 2 && firedIDs[1] == farAlarm.GetAlarm().GetAlarmId()
-		})
-
-		// 3. Future alarm created and deleted -> cancels active timer and stops polling completely.
-		delAlarm, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-alarm",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        farAt,
-			TimeZone:      "UTC",
-			TemplateTitle: "Delete Me",
-		})
-		if err != nil {
-			t.Fatalf("CreateAlarm to delete: %v", err)
-		}
-		waitForCondition(t, 2*time.Second, "active alarm scheduled", func() bool {
-			_, _, has, err := svc.Store().NextBackgroundSchedule(context.Background(), true)
-			return err == nil && has
-		})
-		if _, err := svc.DeleteAlarm(deleteCtx, &runtimev1.DeleteAlarmRequest{
-			AlarmId: delAlarm.GetAlarm().GetAlarmId(),
-		}); err != nil {
-			t.Fatalf("DeleteAlarm: %v", err)
-		}
-		waitForCondition(t, 2*time.Second, "deleted alarm cleared from schedule", func() bool {
-			_, _, has, schedErr := svc.Store().NextBackgroundSchedule(context.Background(), true)
-			return schedErr == nil && !has
-		})
-		time.Sleep(25 * time.Millisecond)
-		afterDeleteSweeps := svc.bgSweeps.Load()
-		time.Sleep(150 * time.Millisecond)
-		if got := svc.bgSweeps.Load(); got != afterDeleteSweeps {
-			t.Fatalf("loop kept polling after DeleteAlarm: got=%d want=%d", got, afterDeleteSweeps)
-		}
-	})
-}
-
-func TestNextBackgroundScheduleHandlesClaimedAlarmAndOverflow(t *testing.T) {
-	now := time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC)
-	svc := newStage2Service(t, Options{
-		Now: func() time.Time { return now },
-		AlarmDeliverySender: func(_ context.Context, _ string, alarm *runtimev1.SessionAlarmRecord, _, _, _ string, _ time.Duration) AlarmDeliveryOutcome {
-			return AlarmDeliveryOutcome{
-				ReceiptState:       runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED,
-				ProviderMessageRef: "ok-" + alarm.GetAlarmId(),
-			}
-		},
-	})
-	createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-	dueAt := now.Add(-1 * time.Minute)
-	created, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-		AgentHandle:   "agent-claim",
-		AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-		FireAt:        dueAt.Format(time.RFC3339),
-		TimeZone:      "UTC",
-		TemplateTitle: "Claimed Alarm",
-	})
-	if err != nil {
-		t.Fatalf("CreateAlarm: %v", err)
-	}
-	alarm := created.GetAlarm()
-	// Simulate an active claim (e.g. crashed worker holding lease until now+alarmClaimLeaseWindow).
-	if _, claimed, err := svc.Store().claimAlarmOccurrence(context.Background(), "acct-1", alarm.GetAlarmId(), alarm.GetNextFireAt(), alarm.GetVersion(), now); err != nil || !claimed {
-		t.Fatalf("claimAlarmOccurrence: claimed=%v err=%v", claimed, err)
-	}
-	hasPending, nextDue, hasAlarm, err := svc.Store().NextBackgroundSchedule(context.Background(), true)
-	if err != nil {
-		t.Fatalf("NextBackgroundSchedule: %v", err)
-	}
-	wantDue := now.Add(alarmClaimLeaseWindow)
-	if hasPending || !hasAlarm || !nextDue.Equal(wantDue) {
-		t.Fatalf("claimed alarm schedule = (pending=%v, due=%v, hasAlarm=%v), want (false, %v, true)", hasPending, nextDue, hasAlarm, wantDue)
-	}
-
-	// Also verify >100 due alarms (LIMIT 100 overflow) drain completely without waiting on interval.
-	svc2 := newStage2Service(t, Options{
-		AlarmDeliverySender: func(_ context.Context, _ string, alarm *runtimev1.SessionAlarmRecord, _, _, _ string, _ time.Duration) AlarmDeliveryOutcome {
-			return AlarmDeliveryOutcome{
-				ReceiptState:       runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED,
-				ProviderMessageRef: "ok-" + alarm.GetAlarmId(),
-			}
-		},
-	})
-	past := time.Now().UTC().Add(-2 * time.Minute).Format(time.RFC3339)
-	for i := 0; i < 105; i++ {
-		if _, err := svc2.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-bulk",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        past,
-			TimeZone:      "UTC",
-			TemplateTitle: fmt.Sprintf("Bulk %d", i),
-		}); err != nil {
-			t.Fatalf("CreateAlarm %d: %v", i, err)
-		}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	// Large interval proves LIMIT 100 overflow continues immediately without sleeping 10s.
-	svc2.StartAlarmTicker(ctx, 10*time.Second)
-	waitForCondition(t, 3*time.Second, "all 105 due alarms drained", func() bool {
-		_, _, has, schedErr := svc2.Store().NextBackgroundSchedule(context.Background(), true)
-		return schedErr == nil && !has
-	})
 }
 
 func TestBackgroundLoopQuiesceAndResumeDataRootAfterAbort(t *testing.T) {
-	var firedCount atomic.Int32
 	var terminatedChecks atomic.Int32
 	svc := newStage2Service(t, Options{
 		AgentTerminatedChecker: func(accountID, agentBinding string) bool {
 			terminatedChecks.Add(1)
 			return false
-		},
-		AlarmDeliverySender: func(_ context.Context, _ string, alarm *runtimev1.SessionAlarmRecord, _, _, _ string, _ time.Duration) AlarmDeliveryOutcome {
-			firedCount.Add(1)
-			return AlarmDeliveryOutcome{
-				ReceiptState:       runtimev1.AlarmDeliveryReceiptState_ALARM_DELIVERY_RECEIPT_STATE_PROVIDER_ACCEPTED,
-				ProviderMessageRef: "ok-" + alarm.GetAlarmId(),
-			}
 		},
 	})
 	routeCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit)
@@ -509,7 +319,7 @@ func TestBackgroundLoopQuiesceAndResumeDataRootAfterAbort(t *testing.T) {
 
 	parentCtx, parentCancel := context.WithCancel(context.Background())
 	defer parentCancel()
-	svc.StartAlarmTicker(parentCtx, 20*time.Millisecond)
+	svc.StartRecoveryLoop(parentCtx, 20*time.Millisecond)
 	waitForCondition(t, 2*time.Second, "initial startup sweep", func() bool {
 		return svc.bgSweeps.Load() >= 1
 	})
@@ -529,30 +339,14 @@ func TestBackgroundLoopQuiesceAndResumeDataRootAfterAbort(t *testing.T) {
 		return svc.bgSweeps.Load() > sweepsAfterQuiesce && terminatedChecks.Load() > checksBeforeResume
 	})
 
-	// Event wakeups work cleanly after resume, then return to zero-polling idle.
-	createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-	fireAt := time.Now().UTC().Add(30 * time.Millisecond).Format(time.RFC3339Nano)
-	if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-		AgentHandle:   "agent-qr",
-		AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-		FireAt:        fireAt,
-		TimeZone:      "UTC",
-		TemplateTitle: "Post-Resume Reminder",
-	}); err != nil {
-		t.Fatalf("CreateAlarm after resume: %v", err)
-	}
-	waitForCondition(t, 2*time.Second, "post-resume alarm fired", func() bool {
-		return firedCount.Load() == 1
-	})
-	time.Sleep(30 * time.Millisecond)
 	stableSweeps := svc.bgSweeps.Load()
 	time.Sleep(150 * time.Millisecond)
 	if got := svc.bgSweeps.Load(); got != stableSweeps {
-		t.Fatalf("loop kept polling after resume+fire: got=%d want=%d", got, stableSweeps)
+		t.Fatalf("loop kept polling after resume: got=%d want=%d", got, stableSweeps)
 	}
 }
 
-func TestBackgroundLoopEnqueueFailureTriggersTerminatedReconcileAndFarAlarmDoesNotPoll(t *testing.T) {
+func TestBackgroundLoopEnqueueFailureTriggersTerminatedReconcile(t *testing.T) {
 	t.Run("enqueue_failure_on_canceled_ctx_triggers_reconcile_and_returns_to_idle", func(t *testing.T) {
 		var terminated atomic.Bool
 		svc := newStage2Service(t, Options{
@@ -572,7 +366,7 @@ func TestBackgroundLoopEnqueueFailureTriggersTerminatedReconcileAndFarAlarmDoesN
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		svc.StartAlarmTicker(ctx, 10*time.Second)
+		svc.StartRecoveryLoop(ctx, 10*time.Second)
 		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
 			return svc.bgSweeps.Load() >= 1
 		})
@@ -599,76 +393,4 @@ func TestBackgroundLoopEnqueueFailureTriggersTerminatedReconcileAndFarAlarmDoesN
 		}
 	})
 
-	t.Run("far_future_alarm_waits_for_true_due_time_without_15s_polling", func(t *testing.T) {
-		svc := newStage2Service(t, Options{})
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		svc.StartAlarmTicker(ctx, 15*time.Millisecond)
-		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
-			return svc.bgSweeps.Load() >= 1
-		})
-
-		createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-		tomorrow := time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339Nano)
-		if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-far",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        tomorrow,
-			TimeZone:      "UTC",
-			TemplateTitle: "Tomorrow",
-		}); err != nil {
-			t.Fatalf("CreateAlarm tomorrow: %v", err)
-		}
-		waitForCondition(t, 2*time.Second, "create alarm wakeup sweep", func() bool {
-			return svc.bgSweeps.Load() >= 2
-		})
-		time.Sleep(20 * time.Millisecond)
-		afterCreateSweeps := svc.bgSweeps.Load()
-		// Wait 10x the 15ms retry interval; far-future alarm must NOT wake every interval.
-		time.Sleep(150 * time.Millisecond)
-		if got := svc.bgSweeps.Load(); got != afterCreateSweeps {
-			t.Fatalf("far-future alarm polled every interval: sweeps=%d want=%d", got, afterCreateSweeps)
-		}
-	})
-
-	t.Run("future_alarm_wait_is_capped_for_os_sleep_drift_while_idle_stays_zero_polling", func(t *testing.T) {
-		fixedNow := time.Now().UTC().Truncate(time.Second)
-		svc := newStage2Service(t, Options{Now: func() time.Time { return fixedNow }})
-
-		// Zero active alarms / zero pending recovery -> zero polling.
-		if waitDur, useTimer := svc.computeBackgroundWait(context.Background(), 15*time.Second, 0, nil); useTimer || waitDur != 0 {
-			t.Fatalf("idle computeBackgroundWait = (%v, %v), want (0, false)", waitDur, useTimer)
-		}
-
-		// Active alarm 6 hours in the future -> capped at maxAlarmSleepWait (15m).
-		createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
-		if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-sleep-drift",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        fixedNow.Add(6 * time.Hour).Format(time.RFC3339Nano),
-			TimeZone:      "UTC",
-			TemplateTitle: "Six Hours Later",
-		}); err != nil {
-			t.Fatalf("CreateAlarm 6h: %v", err)
-		}
-		waitDur, useTimer := svc.computeBackgroundWait(context.Background(), 15*time.Second, 0, nil)
-		if !useTimer || waitDur != maxAlarmSleepWait {
-			t.Fatalf("6h alarm computeBackgroundWait = (%v, %v), want (%v, true)", waitDur, useTimer, maxAlarmSleepWait)
-		}
-
-		// Nearer alarm (5m away) -> exact uncapped duration.
-		if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
-			AgentHandle:   "agent-sleep-drift",
-			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
-			FireAt:        fixedNow.Add(5 * time.Minute).Format(time.RFC3339Nano),
-			TimeZone:      "UTC",
-			TemplateTitle: "Five Minutes Later",
-		}); err != nil {
-			t.Fatalf("CreateAlarm 5m: %v", err)
-		}
-		waitDur, useTimer = svc.computeBackgroundWait(context.Background(), 15*time.Second, 0, nil)
-		if !useTimer || waitDur != 5*time.Minute {
-			t.Fatalf("5m alarm computeBackgroundWait = (%v, %v), want (5m, true)", waitDur, useTimer)
-		}
-	})
 }

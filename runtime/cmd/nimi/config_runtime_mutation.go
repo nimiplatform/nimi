@@ -47,12 +47,6 @@ func applyConfigSetOperation(cfg *config.FileConfig, key string, value string) e
 	case "localService.mode":
 		ensureLocalServiceConfig(cfg).Mode = strings.TrimSpace(value)
 		return nil
-	case "grpcAddr":
-		cfg.GRPCAddr = value
-		return nil
-	case "httpAddr":
-		cfg.HTTPAddr = value
-		return nil
 	case "shutdownTimeoutSeconds":
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {
@@ -122,13 +116,6 @@ func applyConfigSetOperation(cfg *config.FileConfig, key string, value string) e
 			return fmt.Errorf("auditRingBufferSize must be integer: %w", err)
 		}
 		cfg.AuditRingBufferSize = &parsed
-		return nil
-	case "usageStatsBufferSize":
-		parsed, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("usageStatsBufferSize must be integer: %w", err)
-		}
-		cfg.UsageStatsBufferSize = &parsed
 		return nil
 	case "localAuditCapacity":
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
@@ -211,12 +198,6 @@ func applyConfigUnsetOperation(cfg *config.FileConfig, key string) error {
 	case "localService.mode":
 		ensureLocalServiceConfig(cfg).Mode = defaultCfg.LocalService.Mode
 		return nil
-	case "grpcAddr":
-		cfg.GRPCAddr = defaultCfg.GRPCAddr
-		return nil
-	case "httpAddr":
-		cfg.HTTPAddr = defaultCfg.HTTPAddr
-		return nil
 	case "shutdownTimeoutSeconds":
 		cfg.ShutdownTimeoutSeconds = defaultCfg.ShutdownTimeoutSeconds
 		return nil
@@ -258,9 +239,6 @@ func applyConfigUnsetOperation(cfg *config.FileConfig, key string) error {
 		return nil
 	case "auditRingBufferSize":
 		cfg.AuditRingBufferSize = defaultCfg.AuditRingBufferSize
-		return nil
-	case "usageStatsBufferSize":
-		cfg.UsageStatsBufferSize = defaultCfg.UsageStatsBufferSize
 		return nil
 	case "localAuditCapacity":
 		cfg.LocalAuditCapacity = defaultCfg.LocalAuditCapacity

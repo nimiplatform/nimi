@@ -93,7 +93,6 @@ const runtimeWireTypeShardDefinitions = [
       '/auth',
       '/common',
       '/connector',
-      '/external_agent',
       '/grant',
       '/knowledge',
     ].some((segment) => importPath.includes(segment)),
@@ -254,12 +253,6 @@ const runtimeWireEnumShardDefinitions = [
     path: 'sdks/typescript/runtime/wire-types/agent-conversation-enums.ts',
     exportPath: './agent-conversation-enums',
     matches: (name) => name.startsWith('Conversation'),
-  },
-  {
-    id: 'agent-delegation',
-    path: 'sdks/typescript/runtime/wire-types/agent-delegation-enums.ts',
-    exportPath: './agent-delegation-enums',
-    matches: (name) => name.startsWith('Delegated'),
   },
   {
     id: 'agent-participation-policy',

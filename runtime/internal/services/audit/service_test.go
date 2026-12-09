@@ -199,7 +199,7 @@ func TestListAuditEventsEmptyStoreReturnsEmptyPage(t *testing.T) {
 	state := health.NewState()
 	state.SetStatus(health.StatusReady, "ready")
 	state.SetActivity(2, 1)
-	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(10, 10))
+	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(10))
 
 	resp, err := svc.ListAuditEvents(context.Background(), &runtimev1.ListAuditEventsRequest{})
 	if err != nil {
@@ -230,7 +230,7 @@ func TestListAuditEventsFilterByAppId(t *testing.T) {
 
 func TestListAuditEventsFilterByDomain(t *testing.T) {
 	state := health.NewState()
-	store := auditlog.New(10, 10)
+	store := auditlog.New(10)
 	store.AppendEvent(&runtimev1.AuditEventRecord{
 		AppId:      "runtime",
 		Domain:     "runtime.health",
@@ -272,97 +272,6 @@ func TestListAuditEventsPagination(t *testing.T) {
 	}
 	if len(resp.GetEvents()) > 1 {
 		t.Fatalf("page size 1 should return at most 1 event, got=%d", len(resp.GetEvents()))
-	}
-}
-
-func TestListUsageStatsEmptyStoreReturnsZeroStats(t *testing.T) {
-	state := health.NewState()
-	state.SetStatus(health.StatusReady, "ready")
-	state.SetActivity(2, 3)
-	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(10, 10))
-
-	resp, err := svc.ListUsageStats(context.Background(), &runtimev1.ListUsageStatsRequest{})
-	if err != nil {
-		t.Fatalf("ListUsageStats: %v", err)
-	}
-	if len(resp.GetRecords()) != 0 {
-		t.Fatalf("expected zero usage records from an empty store, got=%d", len(resp.GetRecords()))
-	}
-	if resp.GetNextPageToken() != "" {
-		t.Fatalf("expected no next page token, got=%q", resp.GetNextPageToken())
-	}
-}
-
-func TestListUsageStatsReturnsStoredRecords(t *testing.T) {
-	state := health.NewState()
-	store := auditlog.New(10, 10)
-	store.RecordUsage(auditlog.UsageInput{
-		AppID:      "runtime",
-		CallerKind: runtimev1.CallerKind_CALLER_KIND_DESKTOP_CORE,
-		CallerID:   "runtime-daemon",
-		Capability: "runtime.health",
-		Success:    true,
-	})
-	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)), store)
-
-	resp, err := svc.ListUsageStats(context.Background(), &runtimev1.ListUsageStatsRequest{})
-	if err != nil {
-		t.Fatalf("ListUsageStats: %v", err)
-	}
-	if len(resp.GetRecords()) != 1 {
-		t.Fatalf("expected 1 aggregated usage record, got=%d", len(resp.GetRecords()))
-	}
-	record := resp.GetRecords()[0]
-	if record.GetCapability() != "runtime.health" {
-		t.Fatalf("capability: got=%q", record.GetCapability())
-	}
-	if record.GetRequestCount() != 1 || record.GetSuccessCount() != 1 {
-		t.Fatalf("counts: requests=%d success=%d", record.GetRequestCount(), record.GetSuccessCount())
-	}
-}
-
-func TestListUsageStatsFilterByCapability(t *testing.T) {
-	state := health.NewState()
-	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	resp, err := svc.ListUsageStats(context.Background(), &runtimev1.ListUsageStatsRequest{
-		Capability: "nonexistent",
-	})
-	if err != nil {
-		t.Fatalf("ListUsageStats: %v", err)
-	}
-	if len(resp.GetRecords()) != 0 {
-		t.Fatalf("expected no records for nonexistent capability, got=%d", len(resp.GetRecords()))
-	}
-}
-
-func TestListUsageStatsFilterByCallerKind(t *testing.T) {
-	state := health.NewState()
-	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	resp, err := svc.ListUsageStats(context.Background(), &runtimev1.ListUsageStatsRequest{
-		CallerKind: runtimev1.CallerKind_CALLER_KIND_THIRD_PARTY_APP,
-	})
-	if err != nil {
-		t.Fatalf("ListUsageStats: %v", err)
-	}
-	if len(resp.GetRecords()) != 0 {
-		t.Fatalf("expected no records for wrong caller kind, got=%d", len(resp.GetRecords()))
-	}
-}
-
-func TestListUsageStatsFilterByCallerId(t *testing.T) {
-	state := health.NewState()
-	svc := New(state, slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	resp, err := svc.ListUsageStats(context.Background(), &runtimev1.ListUsageStatsRequest{
-		CallerId: "wrong-caller",
-	})
-	if err != nil {
-		t.Fatalf("ListUsageStats: %v", err)
-	}
-	if len(resp.GetRecords()) != 0 {
-		t.Fatalf("expected no records for wrong caller_id, got=%d", len(resp.GetRecords()))
 	}
 }
 
@@ -476,7 +385,7 @@ func TestExportAuditEventsUsesZeroLengthChunkForEmptyPayload(t *testing.T) {
 
 func TestExportAuditEventsIncludesStoredEvents(t *testing.T) {
 	state := health.NewState()
-	store := auditlog.New(10, 10)
+	store := auditlog.New(10)
 	store.AppendEvent(&runtimev1.AuditEventRecord{
 		AuditId:    "audit-stored-1",
 		AppId:      "runtime",

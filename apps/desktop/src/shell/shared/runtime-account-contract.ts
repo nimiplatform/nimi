@@ -9,8 +9,6 @@ export const DESKTOP_RUNTIME_PROTECTED_SCOPES = [
   'runtime.agent.ai_config.read',
   'runtime.agent.ai_config.write',
   'runtime.agent.autonomy.write',
-  'runtime.agent.delegation.read',
-  'runtime.agent.delegation.write',
   'runtime.agent.read',
   'runtime.agent.turn.read',
   'runtime.agent.turn.write',

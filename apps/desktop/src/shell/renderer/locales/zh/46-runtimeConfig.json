@@ -1530,7 +1530,7 @@
     "tabOverview": "概览",
     "daemonIsRunning": "守护进程运行中",
     "daemonIsStopped": "守护进程已停止",
-    "grpcBind": "gRPC 绑定",
+    "desktopTransport": "Runtime 连接方式",
     "localEndpointShort": "本地端点",
     "copy": "复制",
     "copied": "已复制",

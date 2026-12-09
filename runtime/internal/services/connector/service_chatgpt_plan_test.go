@@ -22,7 +22,7 @@ func newChatGPTPlanTestService(t *testing.T, renewer ChatGPTPlanTokenRenewer) (*
 	t.Helper()
 	clock := &chatGPTPlanTestClock{now: time.Now().UTC().Truncate(time.Second)}
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir(), WithChatGPTPlanRenewer(renewer), WithClock(clock.Now))
-	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, auditlog.New(128, 128))
+	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, auditlog.New(128))
 	svc.SetCloudProvider(nimillm.NewCloudProvider(nimillm.CloudConfig{AllowLoopbackEndpoint: true}))
 	return svc, clock
 }
@@ -32,7 +32,7 @@ func TestCreateChatGPTPlanConnectorAdmitsOnlyExactAuthorization(t *testing.T) {
 	ctx := userContext("user-1")
 	for name, request := range map[string]*runtimev1.CreateConnectorRequest{
 		"api key":          {Provider: ChatGPTPlanProvider, ApiKey: "sk-standard-api-key"},
-		"foreign profile":  {Provider: ChatGPTPlanProvider, AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED, ProviderAuthProfile: "anthropic", CredentialJson: testChatGPTPlanAuthorization(t, clock.Now(), nil)},
+		"foreign profile":  {Provider: ChatGPTPlanProvider, AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED, ProviderAuthProfile: "qwen_oauth", CredentialJson: testChatGPTPlanAuthorization(t, clock.Now(), nil)},
 		"private endpoint": {Provider: ChatGPTPlanProvider, Endpoint: "https://chatgpt.com/backend-api/codex", AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED, ProviderAuthProfile: ChatGPTPlanAuthProfile, CredentialJson: testChatGPTPlanAuthorization(t, clock.Now(), nil)},
 		"codex token":      {Provider: ChatGPTPlanProvider, AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED, ProviderAuthProfile: ChatGPTPlanAuthProfile, CredentialJson: `{"access_token":"legacy","refresh_token":"legacy"}`},
 	} {

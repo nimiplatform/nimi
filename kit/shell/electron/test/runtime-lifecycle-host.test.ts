@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createElectronRuntimeBridgeCommandNames } from '../src/main/runtime.js';
-import { createNimiElectronDeveloperModeStatusProbeForBinding } from '../src/main/developer-mode-host.js';
 import {
   createNimiElectronSourceRuntimeLifecycleHostForProbe,
   createNimiElectronSourceRuntimeVersionResolverForTest,
@@ -11,13 +10,7 @@ import {
 } from '../src/main/runtime-lifecycle-host.js';
 
 function createRunningProbe() {
-  return vi.fn(async () => ({
-    state: 'disabled' as const,
-    enabled: false,
-    revision: 1,
-    reasonCode: 'action-executed',
-    retryable: false,
-  }));
+  return vi.fn(async () => ({ running: true }));
 }
 
 describe('ElectronSourceRuntimeLifecycleHost version projection', () => {
@@ -75,14 +68,8 @@ describe('ElectronSourceRuntimeLifecycleHost version projection', () => {
     const resolveVersion = vi.fn(async () => '0.0.0-dev');
 
     const maintenanceHost = createNimiElectronSourceRuntimeLifecycleHostForProbe(
-      createNimiElectronDeveloperModeStatusProbeForBinding({
-        desktopDeveloperModeStatus: async () => ({
-          status: 'error' as const,
-          reasonCode: NIMI_RUNTIME_STORED_DATA_UNSUPPORTED,
-          retryable: false,
-        }),
-        desktopDeveloperModeSet: async () => ({ status: 'ok' as const, value: {} }),
-      }),
+      { probe: async () => ({ running: false, lastError: NIMI_RUNTIME_STORED_DATA_UNSUPPORTED,
+        maintenanceCause: 'RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR' }) },
       'protected-desktop-control',
       { resolveVersion },
     );
@@ -93,18 +80,12 @@ describe('ElectronSourceRuntimeLifecycleHost version projection', () => {
       launchMode: 'SOURCE',
       grpcAddr: 'protected-desktop-control',
       lastError: NIMI_RUNTIME_STORED_DATA_UNSUPPORTED,
+      maintenanceCause: 'RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR',
     });
     expect(resolveVersion).not.toHaveBeenCalled();
 
     const unreachableHost = createNimiElectronSourceRuntimeLifecycleHostForProbe(
-      createNimiElectronDeveloperModeStatusProbeForBinding({
-        desktopDeveloperModeStatus: async () => ({
-          status: 'error' as const,
-          reasonCode: 'runtime-service-unavailable',
-          retryable: true,
-        }),
-        desktopDeveloperModeSet: async () => ({ status: 'ok' as const, value: {} }),
-      }),
+      { probe: async () => { throw Object.assign(new Error('unavailable'), { reasonCode: 'runtime-service-unavailable' }); } },
       'protected-desktop-control',
       { resolveVersion },
     );

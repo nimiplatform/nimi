@@ -327,14 +327,15 @@ func (s *ConnectorStore) updateRecord(connectorID string, mutations ConnectorMut
 		if err != nil {
 			return ConnectorRecord{}, fmt.Errorf("read media credential custody: %w", err)
 		}
-		storage, err := decodeMediaCredential(*rec, existing)
+		stored, err := decodeMediaCredential(*rec, existing)
 		if err != nil {
 			return ConnectorRecord{}, err
 		}
+		storage := stored.MediaStorage
 		if mutations.ReplaceMediaStorage {
 			storage = mutations.MediaStorage
 		}
-		apiKey := extractAPIKeyFromSecretPayload(existing)
+		apiKey := stored.APIKey
 		if mutations.SecretPayload != nil {
 			apiKey = *mutations.SecretPayload
 		}
@@ -450,17 +451,6 @@ func (s *ConnectorStore) Delete(connectorID string) error {
 		return fmt.Errorf("remove registry entry: %w", err)
 	}
 	return nil
-}
-
-// LoadCredential reads the API key for a connector.
-func (s *ConnectorStore) LoadCredential(connectorID string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	payload, err := s.readSecretPayloadLocked(connectorID)
-	if err != nil {
-		return "", err
-	}
-	return extractAPIKeyFromSecretPayload(payload), nil
 }
 
 // LoadSecretPayload reads the raw credential payload for a connector.

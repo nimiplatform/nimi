@@ -344,51 +344,6 @@ func verifyAndInitStore(db *sql.DB) error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_runtime_brain_event_session_seq ON runtime_brain_event(work_session_ref, seq ASC);`,
 
-		`CREATE TABLE IF NOT EXISTS runtime_session_alarm (
-			alarm_id TEXT PRIMARY KEY,
-			account_id TEXT NOT NULL,
-			agent_binding TEXT NOT NULL,
-			target_work_session_ref TEXT NOT NULL DEFAULT '',
-			alarm_kind INTEGER NOT NULL,
-			cron_expr TEXT NOT NULL DEFAULT '',
-			time_zone TEXT NOT NULL DEFAULT 'UTC',
-			source_publisher TEXT NOT NULL DEFAULT '',
-			source_object_id TEXT NOT NULL DEFAULT '',
-			source_object_version TEXT NOT NULL DEFAULT '',
-			template_title TEXT NOT NULL DEFAULT '',
-			template_body TEXT NOT NULL DEFAULT '',
-			template_payload_json TEXT NOT NULL DEFAULT '{}',
-			requires_llm INTEGER NOT NULL DEFAULT 0,
-			delivery_channels_json TEXT NOT NULL DEFAULT '[]',
-			status TEXT NOT NULL DEFAULT 'active',
-			unack_streak INTEGER NOT NULL DEFAULT 0,
-			next_fire_at TEXT NOT NULL DEFAULT '',
-			version INTEGER NOT NULL DEFAULT 1,
-			expires_at TEXT NOT NULL DEFAULT '',
-			last_receipt_state INTEGER NOT NULL DEFAULT 0,
-			last_delivery_at TEXT NOT NULL DEFAULT '',
-			last_claimed_occurrence TEXT NOT NULL DEFAULT '',
-			claim_expires_at TEXT NOT NULL DEFAULT '',
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		);`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runtime_session_alarm_delegation ON runtime_session_alarm(account_id, source_publisher, source_object_id) WHERE source_object_id != '';`,
-		`CREATE INDEX IF NOT EXISTS idx_runtime_session_alarm_due ON runtime_session_alarm(status, next_fire_at ASC);`,
-
-		`CREATE TABLE IF NOT EXISTS runtime_alarm_delivery (
-			delivery_id TEXT PRIMARY KEY,
-			alarm_id TEXT NOT NULL,
-			account_id TEXT NOT NULL,
-			channel TEXT NOT NULL,
-			receipt_state INTEGER NOT NULL,
-			provider_message_ref TEXT NOT NULL DEFAULT '',
-			detail TEXT NOT NULL DEFAULT '',
-			fired_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_runtime_alarm_delivery_alarm ON runtime_alarm_delivery(alarm_id, fired_at DESC);`,
-		`CREATE INDEX IF NOT EXISTS idx_runtime_alarm_delivery_ref ON runtime_alarm_delivery(account_id, provider_message_ref) WHERE provider_message_ref != '';`,
-
 		`CREATE TABLE IF NOT EXISTS runtime_session_pending_attention (
 			attention_id TEXT PRIMARY KEY,
 			account_id TEXT NOT NULL,
@@ -838,11 +793,7 @@ func (st *Store) ListPendingAgentPurges(ctx context.Context) ([]pendingAgentPurg
 
 func (st *Store) ListDistinctActiveAgentBindings(ctx context.Context) ([]pendingAgentPurgeItem, error) {
 	rows, err := st.readDB.QueryContext(ctx, `
-		SELECT DISTINCT account_id, agent_binding FROM (
-			SELECT account_id, agent_binding FROM runtime_session WHERE deleted_at = '' AND status != 'deleted'
-			UNION
-			SELECT account_id, agent_binding FROM runtime_session_alarm WHERE status IN ('active', 'sleeping', 'paused')
-		) ORDER BY account_id, agent_binding`)
+		SELECT DISTINCT account_id, agent_binding FROM runtime_session WHERE deleted_at='' AND status!='deleted' ORDER BY account_id, agent_binding`)
 	if err != nil {
 		return nil, err
 	}
@@ -858,50 +809,13 @@ func (st *Store) ListDistinctActiveAgentBindings(ctx context.Context) ([]pending
 	return out, rows.Err()
 }
 
-// NextBackgroundSchedule reports whether any durable background recovery queue
-// has pending work (deleting sessions, pending agent purges, or queued
-// milestones when a milestone hook is configured) and returns the earliest due
-// timestamp among active alarms (respecting crash-recovery claim leases).
-func (st *Store) NextBackgroundSchedule(ctx context.Context, includeMilestones bool) (hasPendingRecovery bool, nextAlarmDue time.Time, hasAlarm bool, err error) {
-	if st == nil || st.readDB == nil {
-		return false, time.Time{}, false, nil
-	}
-	checkMilestones := 0
-	if includeMilestones {
-		checkMilestones = 1
-	}
-	var (
-		pendingFlag  int
-		nextAlarmRaw string
-	)
-	err = st.readDB.QueryRowContext(ctx, `
-		SELECT
-			(
-				EXISTS(SELECT 1 FROM runtime_session WHERE status = 'deleting' OR (deleted_at <> '' AND forgotten_memory_count IS NULL))
-				OR EXISTS(SELECT 1 FROM runtime_pending_agent_purge)
-				OR (? != 0 AND EXISTS(SELECT 1 FROM runtime_session_milestone))
-			),
-			COALESCE((
-				SELECT MIN(CASE WHEN last_claimed_occurrence = next_fire_at AND claim_expires_at != '' THEN claim_expires_at ELSE next_fire_at END)
-				FROM runtime_session_alarm
-				WHERE status = 'active' AND next_fire_at != ''
-				  AND (last_claimed_occurrence != next_fire_at OR claim_expires_at != '')
-			), '')`,
-		checkMilestones,
-	).Scan(&pendingFlag, &nextAlarmRaw)
-	if err != nil {
-		return false, time.Time{}, false, err
-	}
-	hasPendingRecovery = pendingFlag != 0
-	if trimmed := strings.TrimSpace(nextAlarmRaw); trimmed != "" {
-		parsed, parseErr := time.Parse(time.RFC3339Nano, trimmed)
-		if parseErr != nil {
-			return hasPendingRecovery, time.Time{}, false, fmt.Errorf("parse next alarm due %q: %w", trimmed, parseErr)
-		}
-		nextAlarmDue = parsed.UTC()
-		hasAlarm = true
-	}
-	return hasPendingRecovery, nextAlarmDue, hasAlarm, nil
+func (st *Store) HasPendingRecovery(ctx context.Context, includeMilestones bool) (bool, error) {
+	var pending bool
+	err := st.readDB.QueryRowContext(ctx, `
+		SELECT EXISTS(SELECT 1 FROM runtime_session WHERE status='deleting' OR (deleted_at<>'' AND forgotten_memory_count IS NULL))
+		OR EXISTS(SELECT 1 FROM runtime_pending_agent_purge)
+		OR (? AND EXISTS(SELECT 1 FROM runtime_session_milestone))`, includeMilestones).Scan(&pending)
+	return pending, err
 }
 
 // ListRecentBrainEvents returns the LATEST `limit` brain events in ascending
@@ -1790,7 +1704,7 @@ func (st *Store) UpdateSessionFields(ctx context.Context, accountID string, req 
 
 // MarkSessionDeleting establishes the irreversible sessions.db deletion fence
 // BEFORE Cognition memory neutralization/forgetting runs, preventing concurrent
-// projections, milestones, alarms, or Body NEW_INTENTs from resurrecting it.
+// projections, milestones, or Body NEW_INTENTs from resurrecting it.
 func (st *Store) MarkSessionDeleting(ctx context.Context, accountID, workSessionRef string, now time.Time) (*sessionRow, error) {
 	tx, err := st.writeDB.BeginTx(ctx, nil)
 	if err != nil {
@@ -1826,14 +1740,6 @@ func (st *Store) MarkSessionDeleting(ctx context.Context, accountID, workSession
 		SET state = 'cancelled', result_state = 'session_deleted', acked_at = ?
 		WHERE account_id = ? AND work_session_ref = ? AND state = 'pending' AND command_kind = ?`,
 		nowStr, accountID, workSessionRef, int32(runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT),
-	); err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE runtime_session_alarm
-		SET status = 'cancelled', version = version + 1, updated_at = ?
-		WHERE account_id = ? AND target_work_session_ref = ? AND status IN ('active', 'sleeping', 'paused')`,
-		nowStr, accountID, workSessionRef,
 	); err != nil {
 		return nil, err
 	}
@@ -1906,14 +1812,6 @@ func (st *Store) MarkSessionDeletedAndEnqueuePurge(ctx context.Context, accountI
 	); err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE runtime_session_alarm
-		SET status = 'cancelled', version = version + 1, updated_at = ?
-		WHERE account_id = ? AND target_work_session_ref = ? AND status IN ('active', 'sleeping', 'paused')`,
-		nowStr, accountID, workSessionRef,
-	); err != nil {
-		return nil, nil, err
-	}
 
 	var purgeEnv *runtimev1.BodyOutboxEnvelope
 	if needsBodyPurge {
@@ -1959,10 +1857,10 @@ type purgedSessionMeta struct {
 	PublisherScopeKey string
 }
 
-// PurgeAgentSessionsAndAlarms cascades TerminateAgent into sessions.db:
-// marks all sessions for the agent deleted, cancels all its alarms, neutralizes
+// PurgeAgentSessions cascades TerminateAgent into sessions.db:
+// marks all sessions for the agent deleted, neutralizes
 // pending NEW_INTENTs, and enqueues PURGE_AGENT tombstones for affected Body carriers.
-func (st *Store) PurgeAgentSessionsAndAlarms(ctx context.Context, accountID, agentBinding string, now time.Time) ([]purgedSessionMeta, []*runtimev1.BodyOutboxEnvelope, error) {
+func (st *Store) PurgeAgentSessions(ctx context.Context, accountID, agentBinding string, now time.Time) ([]purgedSessionMeta, []*runtimev1.BodyOutboxEnvelope, error) {
 	tx, err := st.writeDB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
@@ -2033,14 +1931,6 @@ func (st *Store) PurgeAgentSessionsAndAlarms(ctx context.Context, accountID, age
 		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_body_step_journal WHERE account_id = ? AND work_session_ref IN (SELECT work_session_ref FROM runtime_session WHERE account_id = ? AND agent_binding = ?)`, accountID, accountID, agentBinding); err != nil {
-		return nil, nil, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE runtime_session_alarm
-		SET status = 'cancelled', claim_expires_at = '', version = version + 1, updated_at = ?
-		WHERE account_id = ? AND agent_binding = ? AND status IN ('active', 'sleeping', 'paused')`,
-		nowStr, accountID, agentBinding,
-	); err != nil {
 		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -3393,18 +3283,14 @@ func (st *Store) ApplyBodyProjection(ctx context.Context, accountID, verifiedNS,
 	}
 
 	if req.GetClearPendingAttention() {
-		// Only clear Body-owned approval/interaction attentions; NEVER wipe delivered desktop alarm reminders!
-		if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_session_pending_attention WHERE account_id = ? AND work_session_ref = ? AND attention_kind != 'alarm_reminder'`, accountID, existing.Record.WorkSessionRef); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_session_pending_attention WHERE account_id = ? AND work_session_ref = ?`, accountID, existing.Record.WorkSessionRef); err != nil {
 			return nil, nil, err
 		}
 	}
 	if att := req.GetPendingAttention(); att != nil && strings.TrimSpace(att.GetAttentionId()) != "" {
-		if strings.EqualFold(strings.TrimSpace(att.GetAttentionKind()), "alarm_reminder") || strings.HasPrefix(att.GetAttentionId(), "alarm_") {
-			return nil, nil, errAttentionScopeConflict
-		}
-		var existingAcct, existingRef, existingKind string
-		attErr := tx.QueryRowContext(ctx, `SELECT account_id, work_session_ref, attention_kind FROM runtime_session_pending_attention WHERE attention_id = ?`, att.GetAttentionId()).Scan(&existingAcct, &existingRef, &existingKind)
-		if attErr == nil && (existingKind == "alarm_reminder" || existingAcct != accountID || existingRef != existing.Record.WorkSessionRef) {
+		var existingAcct, existingRef string
+		attErr := tx.QueryRowContext(ctx, `SELECT account_id, work_session_ref FROM runtime_session_pending_attention WHERE attention_id = ?`, att.GetAttentionId()).Scan(&existingAcct, &existingRef)
+		if attErr == nil && (existingAcct != accountID || existingRef != existing.Record.WorkSessionRef) {
 			return nil, nil, errAttentionScopeConflict
 		}
 		if attErr != nil && !errors.Is(attErr, sql.ErrNoRows) {

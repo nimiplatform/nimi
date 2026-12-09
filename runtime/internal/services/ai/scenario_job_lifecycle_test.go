@@ -65,7 +65,7 @@ func waitCompletedScenarioJobCleanup(t *testing.T, svc *Service, id string) {
 func cloneScenarioJobStoreForReopenTest(t *testing.T, store *scenarioJobStore) *scenarioJobStore {
 	t.Helper()
 	store.mu.RLock()
-	raw, err := readScenarioJobDocument(store.durablePath)
+	raw, err := os.ReadFile(store.durablePath)
 	store.mu.RUnlock()
 	if err != nil {
 		t.Fatal(err)

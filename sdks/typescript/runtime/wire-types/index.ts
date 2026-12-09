@@ -9,7 +9,6 @@ export type * from "./ai-scenario-types";
 export * from "./identity-app-enums";
 export * from "./agent-participation-enums";
 export * from "./agent-conversation-enums";
-export * from "./agent-delegation-enums";
 export * from "./local-memory-enums";
 export * from "./reason-code-enums";
 export * from "./ai-scenario-enums";

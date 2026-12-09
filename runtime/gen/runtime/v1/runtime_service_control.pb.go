@@ -76,6 +76,66 @@ func (RuntimeServiceMode) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_runtime_service_control_proto_rawDescGZIP(), []int{0}
 }
 
+// GetRuntimeServiceStateRequest is intentionally empty; the verified
+// desktop_control connection or verified remote owner-manager session supplies
+// the authority input. No caller-selected account or role is accepted.
+// Owner-classified causes for refusing stored data. The verified Desktop
+// carrier may present these without disclosing paths or underlying errors.
+type RuntimeMaintenanceCause int32
+
+const (
+	RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED                      RuntimeMaintenanceCause = 0
+	RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION        RuntimeMaintenanceCause = 1
+	RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION RuntimeMaintenanceCause = 2
+	RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR          RuntimeMaintenanceCause = 3
+	RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR              RuntimeMaintenanceCause = 4
+)
+
+// Enum value maps for RuntimeMaintenanceCause.
+var (
+	RuntimeMaintenanceCause_name = map[int32]string{
+		0: "RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED",
+		1: "RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION",
+		2: "RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION",
+		3: "RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR",
+		4: "RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR",
+	}
+	RuntimeMaintenanceCause_value = map[string]int32{
+		"RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED":                      0,
+		"RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION":        1,
+		"RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION": 2,
+		"RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR":          3,
+		"RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR":              4,
+	}
+)
+
+func (x RuntimeMaintenanceCause) Enum() *RuntimeMaintenanceCause {
+	p := new(RuntimeMaintenanceCause)
+	*p = x
+	return p
+}
+
+func (x RuntimeMaintenanceCause) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RuntimeMaintenanceCause) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_runtime_service_control_proto_enumTypes[1].Descriptor()
+}
+
+func (RuntimeMaintenanceCause) Type() protoreflect.EnumType {
+	return &file_runtime_v1_runtime_service_control_proto_enumTypes[1]
+}
+
+func (x RuntimeMaintenanceCause) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RuntimeMaintenanceCause.Descriptor instead.
+func (RuntimeMaintenanceCause) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_runtime_service_control_proto_rawDescGZIP(), []int{1}
+}
+
 // RequestRuntimeRestartRequest is intentionally empty. The mutually verified
 // desktop_control connection and its live boot-scoped Desktop session are the
 // complete authority input; service name, path, endpoint, timeout, recovery
@@ -258,9 +318,6 @@ func (x *RequestRuntimeStopResponse) GetReasonCode() ReasonCode {
 	return ReasonCode_REASON_CODE_UNSPECIFIED
 }
 
-// GetRuntimeServiceStateRequest is intentionally empty; the verified
-// desktop_control connection or verified remote owner-manager session supplies
-// the authority input. No caller-selected account or role is accepted.
 type GetRuntimeServiceStateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -301,9 +358,11 @@ type GetRuntimeServiceStateResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Mode  RuntimeServiceMode     `protobuf:"varint,1,opt,name=mode,proto3,enum=nimi.runtime.v1.RuntimeServiceMode" json:"mode,omitempty"`
 	// Set only in maintenance mode: the owner-classified refusal reason.
-	ReasonCode    ReasonCode `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ReasonCode ReasonCode `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	// Set only when maintenance identifies a known stored-data cause.
+	MaintenanceCause RuntimeMaintenanceCause `protobuf:"varint,3,opt,name=maintenance_cause,json=maintenanceCause,proto3,enum=nimi.runtime.v1.RuntimeMaintenanceCause" json:"maintenance_cause,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetRuntimeServiceStateResponse) Reset() {
@@ -350,6 +409,13 @@ func (x *GetRuntimeServiceStateResponse) GetReasonCode() ReasonCode {
 	return ReasonCode_REASON_CODE_UNSPECIFIED
 }
 
+func (x *GetRuntimeServiceStateResponse) GetMaintenanceCause() RuntimeMaintenanceCause {
+	if x != nil {
+		return x.MaintenanceCause
+	}
+	return RuntimeMaintenanceCause_RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED
+}
+
 var File_runtime_v1_runtime_service_control_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_runtime_service_control_proto_rawDesc = "" +
@@ -365,15 +431,22 @@ const file_runtime_v1_runtime_service_control_proto_rawDesc = "" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\"\x1f\n" +
-	"\x1dGetRuntimeServiceStateRequest\"\x97\x01\n" +
+	"\x1dGetRuntimeServiceStateRequest\"\xee\x01\n" +
 	"\x1eGetRuntimeServiceStateResponse\x127\n" +
 	"\x04mode\x18\x01 \x01(\x0e2#.nimi.runtime.v1.RuntimeServiceModeR\x04mode\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode*\x83\x01\n" +
+	"reasonCode\x12U\n" +
+	"\x11maintenance_cause\x18\x03 \x01(\x0e2(.nimi.runtime.v1.RuntimeMaintenanceCauseR\x10maintenanceCause*\x83\x01\n" +
 	"\x12RuntimeServiceMode\x12$\n" +
 	" RUNTIME_SERVICE_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dRUNTIME_SERVICE_MODE_ORDINARY\x10\x01\x12$\n" +
-	" RUNTIME_SERVICE_MODE_MAINTENANCE\x10\x022\x80\x03\n" +
+	" RUNTIME_SERVICE_MODE_MAINTENANCE\x10\x02*\xa7\x02\n" +
+	"\x17RuntimeMaintenanceCause\x12)\n" +
+	"%RUNTIME_MAINTENANCE_CAUSE_UNSPECIFIED\x10\x00\x127\n" +
+	"3RUNTIME_MAINTENANCE_CAUSE_AI_CONFIG_SLOT_CONVERSION\x10\x01\x12>\n" +
+	":RUNTIME_MAINTENANCE_CAUSE_AGENT_SOURCE_SNAPSHOT_CONVERSION\x10\x02\x125\n" +
+	"1RUNTIME_MAINTENANCE_CAUSE_MEMORY_EXECUTION_REPAIR\x10\x03\x121\n" +
+	"-RUNTIME_MAINTENANCE_CAUSE_CONVERSATION_REPAIR\x10\x042\x80\x03\n" +
 	"\x1cRuntimeServiceControlService\x12v\n" +
 	"\x15RequestRuntimeRestart\x12-.nimi.runtime.v1.RequestRuntimeRestartRequest\x1a..nimi.runtime.v1.RequestRuntimeRestartResponse\x12m\n" +
 	"\x12RequestRuntimeStop\x12*.nimi.runtime.v1.RequestRuntimeStopRequest\x1a+.nimi.runtime.v1.RequestRuntimeStopResponse\x12y\n" +
@@ -391,34 +464,36 @@ func file_runtime_v1_runtime_service_control_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_runtime_service_control_proto_rawDescData
 }
 
-var file_runtime_v1_runtime_service_control_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_runtime_v1_runtime_service_control_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_runtime_v1_runtime_service_control_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_runtime_v1_runtime_service_control_proto_goTypes = []any{
 	(RuntimeServiceMode)(0),                // 0: nimi.runtime.v1.RuntimeServiceMode
-	(*RequestRuntimeRestartRequest)(nil),   // 1: nimi.runtime.v1.RequestRuntimeRestartRequest
-	(*RequestRuntimeRestartResponse)(nil),  // 2: nimi.runtime.v1.RequestRuntimeRestartResponse
-	(*RequestRuntimeStopRequest)(nil),      // 3: nimi.runtime.v1.RequestRuntimeStopRequest
-	(*RequestRuntimeStopResponse)(nil),     // 4: nimi.runtime.v1.RequestRuntimeStopResponse
-	(*GetRuntimeServiceStateRequest)(nil),  // 5: nimi.runtime.v1.GetRuntimeServiceStateRequest
-	(*GetRuntimeServiceStateResponse)(nil), // 6: nimi.runtime.v1.GetRuntimeServiceStateResponse
-	(ReasonCode)(0),                        // 7: nimi.runtime.v1.ReasonCode
+	(RuntimeMaintenanceCause)(0),           // 1: nimi.runtime.v1.RuntimeMaintenanceCause
+	(*RequestRuntimeRestartRequest)(nil),   // 2: nimi.runtime.v1.RequestRuntimeRestartRequest
+	(*RequestRuntimeRestartResponse)(nil),  // 3: nimi.runtime.v1.RequestRuntimeRestartResponse
+	(*RequestRuntimeStopRequest)(nil),      // 4: nimi.runtime.v1.RequestRuntimeStopRequest
+	(*RequestRuntimeStopResponse)(nil),     // 5: nimi.runtime.v1.RequestRuntimeStopResponse
+	(*GetRuntimeServiceStateRequest)(nil),  // 6: nimi.runtime.v1.GetRuntimeServiceStateRequest
+	(*GetRuntimeServiceStateResponse)(nil), // 7: nimi.runtime.v1.GetRuntimeServiceStateResponse
+	(ReasonCode)(0),                        // 8: nimi.runtime.v1.ReasonCode
 }
 var file_runtime_v1_runtime_service_control_proto_depIdxs = []int32{
-	7, // 0: nimi.runtime.v1.RequestRuntimeRestartResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	7, // 1: nimi.runtime.v1.RequestRuntimeStopResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	8, // 0: nimi.runtime.v1.RequestRuntimeRestartResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	8, // 1: nimi.runtime.v1.RequestRuntimeStopResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	0, // 2: nimi.runtime.v1.GetRuntimeServiceStateResponse.mode:type_name -> nimi.runtime.v1.RuntimeServiceMode
-	7, // 3: nimi.runtime.v1.GetRuntimeServiceStateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	1, // 4: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeRestart:input_type -> nimi.runtime.v1.RequestRuntimeRestartRequest
-	3, // 5: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeStop:input_type -> nimi.runtime.v1.RequestRuntimeStopRequest
-	5, // 6: nimi.runtime.v1.RuntimeServiceControlService.GetRuntimeServiceState:input_type -> nimi.runtime.v1.GetRuntimeServiceStateRequest
-	2, // 7: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeRestart:output_type -> nimi.runtime.v1.RequestRuntimeRestartResponse
-	4, // 8: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeStop:output_type -> nimi.runtime.v1.RequestRuntimeStopResponse
-	6, // 9: nimi.runtime.v1.RuntimeServiceControlService.GetRuntimeServiceState:output_type -> nimi.runtime.v1.GetRuntimeServiceStateResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	8, // 3: nimi.runtime.v1.GetRuntimeServiceStateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	1, // 4: nimi.runtime.v1.GetRuntimeServiceStateResponse.maintenance_cause:type_name -> nimi.runtime.v1.RuntimeMaintenanceCause
+	2, // 5: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeRestart:input_type -> nimi.runtime.v1.RequestRuntimeRestartRequest
+	4, // 6: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeStop:input_type -> nimi.runtime.v1.RequestRuntimeStopRequest
+	6, // 7: nimi.runtime.v1.RuntimeServiceControlService.GetRuntimeServiceState:input_type -> nimi.runtime.v1.GetRuntimeServiceStateRequest
+	3, // 8: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeRestart:output_type -> nimi.runtime.v1.RequestRuntimeRestartResponse
+	5, // 9: nimi.runtime.v1.RuntimeServiceControlService.RequestRuntimeStop:output_type -> nimi.runtime.v1.RequestRuntimeStopResponse
+	7, // 10: nimi.runtime.v1.RuntimeServiceControlService.GetRuntimeServiceState:output_type -> nimi.runtime.v1.GetRuntimeServiceStateResponse
+	8, // [8:11] is the sub-list for method output_type
+	5, // [5:8] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_runtime_service_control_proto_init() }
@@ -432,7 +507,7 @@ func file_runtime_v1_runtime_service_control_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_runtime_service_control_proto_rawDesc), len(file_runtime_v1_runtime_service_control_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
