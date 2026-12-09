@@ -3972,7 +3972,7 @@
   "accountDefaults": {
     "navLabel": "账号默认模型",
     "title": "账号默认模型",
-    "description": "为账号下的每项 AI 能力设置默认使用的本地、云端或外部执行器模型。新应用初始化时会继承这些默认值，同时保持本机每项能力的全局单一激活本地模型不变。",
+    "description": "为账号下的各项 AI 能力选择默认模型。在 App 的 Nimi 菜单中应用默认模型，即可填入尚未配置的模型槽位。",
     "configuredSection": "已设置的默认模型（{{count}}）",
     "restSection": "全部能力（{{count}}）",
     "configuredSummary": "已设置账号默认模型",

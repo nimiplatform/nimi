@@ -764,7 +764,7 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
   const allowedRoutes = props.allowedRoutes || DEFAULT_ALLOWED_ROUTES;
   const currentMachineOwnerKey = props.context.owner === 'app-ai-config'
     ? `app-ai-config:${props.context.appId}`
-    : 'shared-local-agent-ai-config';
+    : props.context.owner;
   const sections = props.capabilitySections && props.capabilitySections.length > 0
     ? props.capabilitySections
     : null;

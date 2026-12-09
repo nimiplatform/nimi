@@ -671,6 +671,7 @@ test('generated tsconfig.json compiles starter TypeScript options with DOM and s
       '}>;',
       'export interface NimiShellElement extends HTMLElement {',
       '  readonly scope: NimiAppScope | null;',
+      '  getSlotState(slotId: string): { source: "local" | "cloud" | "local-service" | "unset"; modelName: string } | null;',
       '  addEventListener(type: "nimi:scope-change", listener: (ev: CustomEvent<{ scope: NimiAppScope | null }>) => void): void;',
       '  addEventListener(type: "nimi:slot-change", listener: (ev: CustomEvent<{ slotId: string; slot: { modelName: string } }>) => void): void;',
       '}',

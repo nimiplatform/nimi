@@ -42,7 +42,7 @@ test('an observed empty AIConfig still shows declared capabilities before the co
     const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: queryClient },
       React.createElement(AppStoreProvider, { store }, React.createElement(DesktopRendererBindingProvider, { bindings },
         React.createElement(AppsAIConfigSection, {
-          appId, appDisplayName: 'Unconfigured App', allowedRoutes: ['local', 'cloud', 'external'],
+          appId, allowedRoutes: ['local', 'cloud', 'external'],
           declaredCapabilityRefs: ['text.generate'], onAIConfigChanged: () => undefined,
         })))));
     assert.match(html, /data-nimi-model-config-section="declared"/u);

@@ -16,6 +16,9 @@ export type ModelConfigOwnerContext =
       readonly owner: 'shared-local-agent-ai-config';
     }
   | {
+      readonly owner: 'account-default-ai-config';
+    }
+  | {
       readonly owner: 'machine-loadouts';
     };
 

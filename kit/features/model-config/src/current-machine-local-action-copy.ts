@@ -57,6 +57,9 @@ export function resolveModelConfigCurrentMachineLocalActionCopy(
   const copy = chinese
     ? CHINESE_CURRENT_MACHINE_LOCAL_ACTION_COPY
     : ENGLISH_CURRENT_MACHINE_LOCAL_ACTION_COPY;
+  if (ownerKey === 'account-default-ai-config') {
+    return { ...copy, hint: chinese ? '将本机已选的模型设为账号默认模型。' : 'Set this device’s selected models as your account defaults.' };
+  }
   return ownerKey === 'shared-local-agent-ai-config'
     ? { ...copy, hint: chinese ? '将本机已选模型应用到当前账号的共享伙伴配置，这会影响所有使用该配置的伙伴和 App。' : 'Apply this device’s selected models to this account’s shared partner configuration, affecting all partners and Apps that use it.' }
     : copy;

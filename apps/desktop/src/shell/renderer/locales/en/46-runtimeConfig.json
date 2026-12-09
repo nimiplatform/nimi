@@ -3972,7 +3972,7 @@
   "accountDefaults": {
     "navLabel": "Account default models",
     "title": "Account default models",
-    "description": "Choose the default Local, Cloud, or External model for each capability across your account. New apps inherit these defaults when initialized without changing your per-capability Machine Local active model.",
+    "description": "Choose a default model for each capability. In an App’s Nimi menu, select Use defaults to apply these models to unconfigured slots.",
     "configuredSection": "Configured defaults ({{count}})",
     "restSection": "All capabilities ({{count}})",
     "configuredSummary": "Account default configured",

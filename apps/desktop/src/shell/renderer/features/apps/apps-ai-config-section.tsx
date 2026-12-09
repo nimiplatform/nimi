@@ -182,7 +182,6 @@ export function partitionAppsAIConfigCapabilities(input: {
 }
 
 export function useAppsModelConfigCopy(
-  appDisplayName: string,
   overrides?: Partial<ModelConfigCopy>,
 ): ModelConfigCopy {
   const { t } = useTranslation();
@@ -357,7 +356,7 @@ export function useAppsModelConfigCopy(
       return key ? t(key, { defaultValue: fallback }) : fallback;
     },
     ...overrides,
-  }), [appDisplayName, overrides, t]);
+  }), [overrides, t]);
 }
 
 const DEFAULT_AI_CONFIG_SLOT_ID = 'main';
@@ -582,7 +581,6 @@ export function AppAIConfigSlotControls({
 
 export interface AppsAIConfigSectionProps {
   readonly appId: string;
-  readonly appDisplayName: string;
   readonly allowedRoutes: readonly ('local' | 'cloud' | 'external')[];
   /** App-declared capability_contract_refs; empty means the App declares none. */
   readonly declaredCapabilityRefs?: readonly string[];
@@ -592,7 +590,6 @@ export interface AppsAIConfigSectionProps {
 // @nimi-authority: rule.nimi.desktop.shell-ui.r102
 export function AppsAIConfigSection({
   appId,
-  appDisplayName,
   allowedRoutes,
   declaredCapabilityRefs = [],
   onAIConfigChanged,
@@ -630,7 +627,7 @@ export function AppsAIConfigSection({
   const overwriteAppAIConfig = useOverwriteDesktopNimiAppAIConfig(appId);
   const deleteAppAIConfigSlot = useDeleteDesktopNimiAppAIConfigSlot(appId);
   const { t, i18n } = useTranslation();
-  const copy = useAppsModelConfigCopy(appDisplayName);
+  const copy = useAppsModelConfigCopy();
   const capabilities = appAIConfig.data?.config?.capabilities ?? (appAIConfig.isPending ? undefined : null);
   const capabilitySections = useMemo<readonly ModelConfigCapabilitySection[] | undefined>(() => {
     if (capabilities === undefined) return undefined;

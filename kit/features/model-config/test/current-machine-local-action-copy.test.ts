@@ -11,7 +11,9 @@ describe('Model Config current-machine Local action copy', () => {
     expect(Object.values(MODEL_CONFIG_CURRENT_MACHINE_LOCAL_ACTION_COPY.zh).every(Boolean)).toBe(true);
   });
 
-  it('names the shared LocalAgent scope only for its existing owner', () => {
+  it('names the scope affected by the action for each owner', () => {
+    expect(resolveModelConfigCurrentMachineLocalActionCopy('en', 'account-default-ai-config').hint).toContain('account defaults');
+    expect(resolveModelConfigCurrentMachineLocalActionCopy('zh', 'account-default-ai-config').hint).toContain('账号默认');
     expect(resolveModelConfigCurrentMachineLocalActionCopy('en', 'shared-local-agent-ai-config').hint).toContain('all partners and Apps');
     expect(resolveModelConfigCurrentMachineLocalActionCopy('zh', 'shared-local-agent-ai-config').hint).toContain('共享伙伴');
     expect(resolveModelConfigCurrentMachineLocalActionCopy('en', 'app-ai-config:app-a').hint).toContain('this app');

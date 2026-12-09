@@ -20,7 +20,6 @@ import {
   refreshLiveCloudTargetOptions,
 } from './runtime-config-error-diagnostic.js';
 
-export const ACCOUNT_DEFAULT_AI_CONFIG_OWNER_KEY = 'nimi.account-default';
 export const ACCOUNT_DEFAULT_AI_CONFIG_QUERY_KEY = ['account-default-ai-config'] as const;
 
 export function useDesktopAccountDefaultAIConfig() {
@@ -83,7 +82,7 @@ export function RuntimeAccountDefaultModelsSection({
   const copyOverrides = useMemo<Partial<ModelConfigCopy>>(() => ({
     title: t('runtimeConfig.accountDefaults.title', { defaultValue: 'Account default models' }),
     description: t('runtimeConfig.accountDefaults.description', {
-      defaultValue: 'Choose the default Local, Cloud, or External model for each capability across your account. New apps inherit these defaults when initialized without changing your per-capability Machine Local active model.',
+      defaultValue: 'Choose a default model for each capability. In an App’s Nimi menu, select Use defaults to apply these models to unconfigured slots.',
     }),
     configuredSummary: t('runtimeConfig.accountDefaults.configuredSummary', {
       defaultValue: 'Account default configured',
@@ -99,7 +98,7 @@ export function RuntimeAccountDefaultModelsSection({
     }),
   }), [t]);
 
-  const copy = useAppsModelConfigCopy(ACCOUNT_DEFAULT_AI_CONFIG_OWNER_KEY, copyOverrides);
+  const copy = useAppsModelConfigCopy(copyOverrides);
 
   const capabilities = accountDefaults.data?.config?.capabilities ?? (accountDefaults.isPending ? undefined : null);
   const capabilitySections = useMemo<readonly ModelConfigCapabilitySection[] | undefined>(() => {
@@ -145,7 +144,7 @@ export function RuntimeAccountDefaultModelsSection({
         </p>
       </header>
       <ModelConfigAIConfigSurface
-        context={{ owner: 'app-ai-config', appId: ACCOUNT_DEFAULT_AI_CONFIG_OWNER_KEY }}
+        context={{ owner: 'account-default-ai-config' }}
         capabilityContracts={CANONICAL_CAPABILITY_IDS}
         capabilitySections={capabilitySections}
         allowedRoutes={['local', 'cloud', 'external']}
