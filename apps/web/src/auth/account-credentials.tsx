@@ -12,7 +12,7 @@ import {
   type NimiRealmTwoFactorPrepareOutput,
 } from '@nimiplatform/sdk/realm';
 import { requestGoogleIdToken } from '@nimiplatform/kit/auth';
-import { createWebBrowserRealm } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { beginTikTokAccountLink, getWebGoogleClientId } from './web-provider-link.js';
 import { AccountFeedback, AccountHeading } from './account-center-layout.js';
@@ -54,7 +54,6 @@ export function AccountCredentials({
     setError(null);
     setMessage(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== user.id) throw new Error(c('changed'));
       if (!active.current) return;
       await work();
       if (!active.current) return;
@@ -62,7 +61,9 @@ export function AccountCredentials({
       if (!refreshAccount) return;
       try {
         const next = await loadWebCurrentAccount();
-        if (active.current && next) onSaved(next);
+        if (!active.current) return;
+        if (!next || next.id !== user.id) throw new Error(c('changed'));
+        onSaved(next);
       } catch {
         if (active.current) setError(c('refreshedFailed'));
       }
@@ -97,7 +98,7 @@ export function AccountCredentials({
               void action(async () => {
                 if (password !== repeat) throw new Error(c('passwordMismatch'));
                 if (password.length < 12) throw new Error(t('Account.passwordTooShort'));
-                await updateNimiRealmPassword(createWebBrowserRealm(), { newPassword: password, ...(user.hasPassword ? { oldPassword } : {}) });
+                await updateNimiRealmPassword(createWebAccountRealm(String(user.id)), { newPassword: password, ...(user.hasPassword ? { oldPassword } : {}) });
                 if (active.current) {
                   setPasswordChanged(true);
                   setOldPassword('');
@@ -178,7 +179,7 @@ export function AccountCredentials({
                   onClick={() =>
                     void action(async () => {
                       const prepared = await prepareNimiRealmTwoFactor(
-                        createWebBrowserRealm(),
+                        createWebAccountRealm(String(user.id)),
                         twoFactor ? { code: currentCode } : {},
                       );
                       if (active.current) {
@@ -197,7 +198,7 @@ export function AccountCredentials({
                     disabled={busy || currentCode.length !== 6}
                     onClick={() =>
                       void action(async () => {
-                        await disableNimiRealmTwoFactor(createWebBrowserRealm(), {
+                        await disableNimiRealmTwoFactor(createWebAccountRealm(String(user.id)), {
                           code: currentCode,
                         });
                         if (active.current) {
@@ -250,7 +251,7 @@ export function AccountCredentials({
                     disabled={busy || newCode.length !== 6}
                     onClick={() =>
                       void action(async () => {
-                        await enableNimiRealmTwoFactor(createWebBrowserRealm(), {
+                        await enableNimiRealmTwoFactor(createWebAccountRealm(String(user.id)), {
                           challengeId: setup.challengeId,
                           code: newCode,
                         });
@@ -304,7 +305,7 @@ export function AccountCredentials({
                     void action(
                       async () => {
                         if (providers.has(provider)) {
-                          await unlinkNimiRealmOAuth(createWebBrowserRealm(), provider);
+                          await unlinkNimiRealmOAuth(createWebAccountRealm(String(user.id)), provider);
                           return;
                         }
                         if (provider === 'TIKTOK') {

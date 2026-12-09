@@ -13,7 +13,7 @@ import { ReasonCode, createNimiError } from '@nimiplatform/sdk/types';
 import type { WebAccountAuthAdapter } from '@nimiplatform/kit/auth';
 import { continueOauthNext } from './oauth-continuation.js';
 import { beginTikTokAccountLogin, getWebGoogleClientId } from './web-provider-link.js';
-import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm, readWebBrowserAccount } from './browser-realm.js';
+import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm, createWebAccountRealm, readWebBrowserAccount } from './browser-realm.js';
 
 function rejectBearerResponse(result: NimiRealmOAuthLoginResult): NimiRealmOAuthLoginResult {
   if (result.tokens != null) {
@@ -60,6 +60,7 @@ export function createWebAccountAuthAdapter(
   onAuthenticationError?: (error: unknown) => void,
   beforeAuthentication?: () => void | Promise<void>,
 ): WebAccountAuthAdapter {
+  let onboardingAccountId: string | undefined;
   const observe = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       await beforeAuthentication?.();
@@ -77,9 +78,15 @@ export function createWebAccountAuthAdapter(
       await loginNimiRealmAuthPassword(realm, identifier, password, BROWSER_SESSION_RESPONSE),
     ))),
     requestEmailOtp: (email) => observe(() => requestNimiRealmEmailOtp(createWebBrowserRealm(), email)),
-    verifyEmailOtp: async (email, code) => observe(() => runWebBrowserSessionLogin(async realm => rejectBearerResponse(
-      await verifyNimiRealmEmailOtp(realm, email, code, BROWSER_SESSION_RESPONSE),
-    ))),
+    verifyEmailOtp: async (email, code) => observe(async () => {
+      onboardingAccountId = undefined;
+      return runWebBrowserSessionLogin(async realm => rejectBearerResponse(
+        await verifyNimiRealmEmailOtp(realm, email, code, BROWSER_SESSION_RESPONSE),
+      ), window.location.search, account => {
+        if (account.email?.toLowerCase() !== email.trim().toLowerCase()) throw new Error('The signed-in account changed.');
+        onboardingAccountId = account.id;
+      });
+    }),
     verifyTwoFactor: async (tempToken, code) => observe(() => runWebBrowserSessionLogin(async realm => {
       const response = await realm.auth.verify2Fa({ path: {}, body: { tempToken, code } }, BROWSER_SESSION_RESPONSE);
       if (response && typeof response === 'object' && ('accessToken' in response || 'refreshToken' in response)) {
@@ -94,7 +101,9 @@ export function createWebAccountAuthAdapter(
       return null;
     }),
     updatePassword: async (newPassword) => {
-      await updateNimiRealmPassword(createWebBrowserRealm(), { newPassword });
+      if (!onboardingAccountId) throw new Error('Verify the account before setting its password.');
+      await updateNimiRealmPassword(createWebAccountRealm(onboardingAccountId), { newPassword });
+      onboardingAccountId = undefined;
     },
     loadCurrentUser: loadWebCurrentAccount,
     completeBrowserSessionLogin: async () => {

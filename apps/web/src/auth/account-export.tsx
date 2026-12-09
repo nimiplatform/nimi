@@ -66,8 +66,6 @@ export function AccountExport({ expectedAccountId }: { expectedAccountId: string
     setError(null);
     setResult(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== expectedAccountId)
-        throw new Error(labels.changed);
       if (attempt !== request.current) return;
       const data = await createWebBrowserRealm().generated.exportMyAccount({
         path: {},

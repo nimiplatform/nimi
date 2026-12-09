@@ -6,7 +6,7 @@ import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { LoaderCircle } from 'lucide-react';
 import { WebAccountAuthPage } from '@nimiplatform/kit/auth';
 import { fetchNimiRealmPendingFriendRequests, isNimiRealmExpectedAnonymousSessionError } from '@nimiplatform/sdk/realm';
-import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { createWebAccountAuthAdapter, loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountSecurityControls } from './account-security-controls.js';
 import { AccountExport } from './account-export.js';
@@ -254,7 +254,7 @@ export function AccountManagementPage() {
       return;
     }
     let active = true;
-    void fetchNimiRealmPendingFriendRequests(createWebBrowserRealm(), () => {}, {
+    void fetchNimiRealmPendingFriendRequests(createWebAccountRealm(currentOwnerId), () => {}, {
       direction: 'received',
       limit: 1,
     })

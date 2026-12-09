@@ -124,7 +124,7 @@ describe('raw Runtime bridge formal App boundary', () => {
   it('keeps the nonformal broker operation even when its JSON mentions a formal method', async () => {
     const f = fixture(true);
     const bytes = InvokeRealmUnaryRequest.toBinary(InvokeRealmUnaryRequest.create({
-      methodId: 'WorldCoreController_discoverPersonaCharacters', requestJson: '{"query":{"text":"WorldCoreController_createWorldCore"}}',
+      methodId: 'WorldPublicController_listPersonaCharacterCatalog', requestJson: '{"query":{"text":"WorldCoreController_createWorldCore"}}',
     }));
     await expect(f.unary('/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary', bytes)).resolves.toEqual({ responseBytesBase64: '' });
     expect(f.nativeUnary).toHaveBeenCalledOnce();

@@ -1,7 +1,6 @@
 import { useSettingsSaveGuard } from './use-settings-save-guard.js';
 import { ExecutionNotificationSetting } from '../home/execution-notices.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
+import { useEffect, useRef, useState } from 'react';
 import { updateNimiRealmUserNotificationSettings } from '@nimiplatform/sdk/realm';
 import { useTranslation } from 'react-i18next';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -15,76 +14,11 @@ import {
   StatusBadge,
   ToggleRow,
 } from './settings-layout-components.js';
-import { InfoIcon, MailIcon, MonitorIcon } from './settings-assets.js';
+import { MailIcon } from './settings-assets.js';
 import { HomeMessagesSettingsSection } from './settings-home-messages-section.js';
 import {
   BellIcon,
-  UserPlusIcon,
 } from './settings-preferences-panel-parts.js';
-
-type UpdateUserNotificationSettingsDto = RealmModel<'UpdateUserNotificationSettingsDto'>;
-type UserNotificationSettingsDto = RealmModel<'UserNotificationSettingsDto'>;
-
-export type NotificationForm = {
-  directMessages: boolean;
-  friendRequests: boolean;
-  inApp: boolean;
-  push: boolean;
-  email: boolean;
-};
-
-export const DEFAULT_NOTIFICATION_FORM: NotificationForm = {
-  directMessages: true,
-  friendRequests: true,
-  inApp: true,
-  push: false,
-  email: true,
-};
-
-function isEnabled(input: Array<boolean | null | undefined>, fallback = true): boolean {
-  const definedValues = input.filter((value): value is boolean => typeof value === 'boolean');
-  if (definedValues.length === 0) {
-    return fallback;
-  }
-  return definedValues.every((value) => value === true);
-}
-
-export function toNotificationForm(input: UserNotificationSettingsDto | null | undefined): NotificationForm {
-  const activity = input?.activity;
-  const channels = input?.channels;
-  return {
-    directMessages: isEnabled([activity?.directMessages], DEFAULT_NOTIFICATION_FORM.directMessages),
-    friendRequests: isEnabled([activity?.friendRequests], DEFAULT_NOTIFICATION_FORM.friendRequests),
-    inApp: isEnabled([channels?.inApp], DEFAULT_NOTIFICATION_FORM.inApp),
-    push: isEnabled([channels?.push], DEFAULT_NOTIFICATION_FORM.push),
-    email: isEnabled([channels?.email], DEFAULT_NOTIFICATION_FORM.email),
-  };
-}
-
-// @nimi-authority: rule.nimi.desktop.product-surfaces.r018
-export function toNotificationPayload(form: NotificationForm): UpdateUserNotificationSettingsDto {
-  return {
-    activity: {
-      directMessages: form.directMessages,
-      friendRequests: form.friendRequests,
-    },
-    channels: {
-      inApp: form.inApp,
-      push: form.push,
-      email: form.email,
-    },
-  };
-}
-
-export function notificationsEqual(left: NotificationForm, right: NotificationForm): boolean {
-  return (
-    left.directMessages === right.directMessages
-    && left.friendRequests === right.friendRequests
-    && left.inApp === right.inApp
-    && left.push === right.push
-    && left.email === right.email
-  );
-}
 
 function toErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) {
@@ -101,8 +35,8 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 export function NotificationsPage() {
   const { t } = useTranslation();
   const bindings = useDesktopRendererBindings();
-  const [form, setForm] = useState<NotificationForm>({ ...DEFAULT_NOTIFICATION_FORM });
-  const [baseline, setBaseline] = useState<NotificationForm>({ ...DEFAULT_NOTIFICATION_FORM });
+  const [directMessages, setDirectMessages] = useState(true);
+  const [baseline, setBaseline] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [feedback, setFeedback] = useState<{
@@ -131,8 +65,8 @@ export function NotificationsPage() {
       }
       saveSnapshotRef.current = null;
     }
-    const next = toNotificationForm(settingsQuery.data);
-    setForm(next);
+    const next = settingsQuery.data.activity.directMessages;
+    setDirectMessages(next);
     setBaseline(next);
   }, [settingsQuery.data]);
 
@@ -141,30 +75,25 @@ export function NotificationsPage() {
     autosaveTimerRef.current = null;
   }, []);
 
-  const hasChanges = useMemo(() => !notificationsEqual(form, baseline), [form, baseline]);
+  const hasChanges = directMessages !== baseline;
 
-  const applyUserEdit = (patch: Partial<NotificationForm>) => {
+  const applyUserEdit = (directMessages: boolean) => {
     editVersionRef.current += 1;
     setSaveStatus('idle');
-    setForm((previous) => ({ ...previous, ...patch }));
+    setDirectMessages(directMessages);
   };
 
   const performSave = async (isCurrent: () => boolean, { silentSuccess = true }: { silentSuccess?: boolean } = {}) => {
     if (!hasChanges) {
-      if (!hasChanges) {
-        setFeedback({
-          kind: 'info',
-          message: t('Notifications.noChanges'),
-        });
-      }
+      setFeedback({ kind: 'info', message: t('Notifications.noChanges') });
       return true;
     }
     setSaving(true);
     setSaveStatus('saving');
     const saveSnapshot = editVersionRef.current;
-    const savedForm = form;
+    const savedForm = directMessages;
     try {
-      await updateNimiRealmUserNotificationSettings(bindings.sdk.realm(), toNotificationPayload(savedForm));
+      await updateNimiRealmUserNotificationSettings(bindings.sdk.realm(), { activity: { directMessages: savedForm } });
       if (!isCurrent()) return false;
       saveSnapshotRef.current = saveSnapshot;
       await settingsQuery.refetch();
@@ -227,7 +156,7 @@ export function NotificationsPage() {
       autosaveTimerRef.current?.();
       autosaveTimerRef.current = null;
     };
-  }, [bindings.clock, form, hasChanges, saving, saveStatus, settingsQuery.isError, settingsQuery.isPending]);
+  }, [bindings.clock, directMessages, hasChanges, saving, saveStatus, settingsQuery.isError, settingsQuery.isPending]);
 
   const statusNode = saveStatus === 'saving'
     ? <StatusBadge status="info" text={t('Settings.statusSaving')} />
@@ -285,63 +214,11 @@ export function NotificationsPage() {
             icon={<MailIcon className="h-5 w-5" />}
             title={t('Notifications.directMessages')}
             description={t('Notifications.directMessagesDescription')}
-            checked={form.directMessages}
-            onChange={(value) => applyUserEdit({ directMessages: value })}
-          />
-          <ToggleRow
-            icon={<UserPlusIcon className="h-5 w-5" />}
-            title={t('Notifications.friendRequests')}
-            description={t('Notifications.friendRequestsDescription')}
-            checked={form.friendRequests}
-            onChange={(value) => applyUserEdit({ friendRequests: value })}
+            checked={directMessages}
+            onChange={applyUserEdit}
           />
         </Card>
       </Section>
-
-      {/* Channel Notifications */}
-      <Section
-        title={t('Notifications.sectionChannels')}
-        description={t('Notifications.sectionChannelsDescription')}
-      >
-        <Card className="divide-y divide-[var(--nimi-border-subtle)]">
-          <ToggleRow
-            icon={<BellIcon className="h-5 w-5" />}
-            title={t('Notifications.inApp')}
-            description={t('Notifications.inAppDescription')}
-            checked={form.inApp}
-            onChange={(value) => applyUserEdit({ inApp: value })}
-          />
-          <ToggleRow
-            icon={<MonitorIcon className="h-5 w-5" />}
-            title={t('Notifications.push')}
-            description={t('Notifications.pushDescription')}
-            checked={form.push}
-            onChange={(value) => applyUserEdit({ push: value })}
-          />
-          <ToggleRow
-            icon={<MailIcon className="h-5 w-5" />}
-            title={t('Notifications.emailChannel')}
-            description={t('Notifications.emailChannelDescription')}
-            checked={form.email}
-            onChange={(value) => applyUserEdit({ email: value })}
-          />
-        </Card>
-      </Section>
-
-      {/* SSOT Note */}
-      <Card>
-        <div className="flex gap-3">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] text-[var(--nimi-action-primary-bg)]">
-            <InfoIcon className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <NimiText role="card-title">{t('Notifications.ssotNoteTitle')}</NimiText>
-            <NimiText role="helper" className="mt-0.5">
-              {t('Notifications.ssotNoteDescription')}
-            </NimiText>
-          </div>
-        </div>
-      </Card>
     </PageShell>
   );
 }

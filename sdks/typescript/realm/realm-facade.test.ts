@@ -19,7 +19,7 @@ class FakeRealmTransport implements CoreTransport {
     if (request.methodId === 'getUnreadCount') {
       return { total: 0, byType: {} } as Response;
     }
-    if (request.methodId === 'WorldCoreController_getOasisWorld') {
+    if (request.methodId === 'WorldCoreController_getWorldCore') {
       return { id: 'world-oasis', title: 'OASIS' } as Response;
     }
     if (request.methodId === 'WorldPublicController_listWorldCatalog') {
@@ -49,15 +49,13 @@ test('Realm facade exposes generated operation modules over CoreClient', async (
   assert.equal('bindWallet' in realm.auth, false);
   assert.equal('transit' in realm, false);
   assert.equal(typeof realm.account.getMe, 'function');
-  assert.equal(typeof realm.account.getMyCreatorEligibility, 'function');
   assert.equal(typeof realm.notifications.getUnreadCount, 'function');
-  assert.equal(typeof realm.worldCore.worldCoreControllerGetOasisWorld, 'function');
+  assert.equal(typeof realm.worldCore.worldCoreControllerGetWorldCore, 'function');
   assert.equal(typeof realm.worldCore.worldCoreControllerListWorldEntities, 'function');
   assert.equal(typeof realm.worldCore.worldCoreControllerGetWorldEntity, 'function');
   assert.equal(typeof realm.worldCore.worldCoreControllerListWorldRelationships, 'function');
   assert.equal(typeof realm.worldCore.worldCoreControllerGetWorldRelationship, 'function');
   assert.equal(typeof realm.worldCore.worldCoreControllerGetPersonaCharacter, 'function');
-  assert.equal(typeof realm.worldCore.worldCoreControllerDiscoverPersonaCharacters, 'function');
   assert.equal(typeof realm.worldCore.worldCoreControllerDeleteWorldCharacter, 'function');
   assert.equal(typeof realm.worldPublic.worldPublicControllerListWorldCatalog, 'function');
   assert.equal(typeof realm.worldPublic.worldPublicControllerListWorldTopics, 'function');
@@ -66,7 +64,7 @@ test('Realm facade exposes generated operation modules over CoreClient', async (
   assert.equal(typeof realm.worldPublic.worldPublicControllerListCharacterCatalog, 'function');
   assert.equal(typeof realm.worldPublic.worldPublicControllerGetCharacterSource, 'function');
   assert.equal(typeof realm.worldPublic.worldPublicControllerGetWorldDetailWithCharacters, 'function');
-  assert.equal(typeof realm.generated.worldCoreControllerGetOasisWorld, 'function');
+  assert.equal(typeof realm.generated.worldCoreControllerGetWorldCore, 'function');
 
   await assert.rejects(
     realm.auth.checkEmail({ path: {}, body: { email: 'test@example.com' } }),
@@ -86,10 +84,10 @@ test('Realm facade exposes generated operation modules over CoreClient', async (
   assert.deepEqual(transport.unaryCalls[2]?.body, { path: {} });
 
   await assert.rejects(
-    realm.worldCore.worldCoreControllerGetOasisWorld({ path: {} }),
+    realm.worldCore.worldCoreControllerGetWorldCore({ path: { worldId: 'OASIS' } }),
     (error: unknown) => (error as { code?: string }).code === 'SDK_REALM_RESPONSE_DECODE_FAILED',
   );
-  assert.equal(transport.unaryCalls[3]?.methodId, 'WorldCoreController_getOasisWorld');
+  assert.equal(transport.unaryCalls[3]?.methodId, 'WorldCoreController_getWorldCore');
 
   await assert.rejects(
     realm.worldCore.worldCoreControllerListWorldRelationships({

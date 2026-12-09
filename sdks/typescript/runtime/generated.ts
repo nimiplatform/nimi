@@ -33,7 +33,6 @@ export type {
   RealmChatDurableEvent,
   RealmChatMessage,
   RealmChatSnapshot,
-  RealmChatTypingEvent,
   RealmPresenceEvent,
   RealtimeControlStatus,
   SubscribeRealmRealtimeEventsResponse,

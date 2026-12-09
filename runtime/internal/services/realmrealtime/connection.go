@@ -271,29 +271,6 @@ func (s *Service) handleRemoteEvent(remote *realmConnection, event socketEvent) 
 		binding.subscription.lastCursor = converted.GetCursor()
 		binding.subscription.mu.Unlock()
 		return nil
-	case "chat:typing":
-		var raw wireChatTyping
-		if err := decodeStrictJSON(event.payload, &raw); err != nil {
-			return errSocketProtocol
-		}
-		binding := s.findChatSubscription(remote, raw.SubscriptionID, raw.ChatID)
-		if binding == nil {
-			return nil
-		}
-		expiresAt, err := parseWireTime(raw.ExpiresAt)
-		if err != nil || strings.TrimSpace(raw.UserID) == "" {
-			return errSocketProtocol
-		}
-		projected := subscriptionEvent(binding.channel, binding.subscription)
-		projected.Event = &runtimev1.SubscribeRealmRealtimeEventsResponse_Typing{Typing: &runtimev1.RealmChatTypingEvent{
-			ChatId: raw.ChatID, UserId: raw.UserID, IsTyping: raw.IsTyping, ExpiresAt: expiresAt,
-		}}
-		_, err = binding.subscription.stream.Publish(binding.channel.generation, projected)
-		if errors.Is(err, realtimecore.ErrSlowConsumer) {
-			s.terminalizeSubscription(binding.channel, binding.subscription, realtimecore.TerminalSlowConsumer)
-			return nil
-		}
-		return err
 	case "chat:session.sync_required":
 		var syncRequired wireChatSyncRequired
 		if err := decodeStrictJSON(event.payload, &syncRequired); err != nil {

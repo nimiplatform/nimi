@@ -5,7 +5,6 @@ import {
   disableNimiRealmTwoFactor,
   enableNimiRealmTwoFactor,
   linkNimiRealmOAuth,
-  loadNimiRealmCreatorEligibility,
   loadNimiRealmUserNotificationSettings,
   loadNimiRealmUserSettings,
   NIMI_REALM_OAUTH_PROVIDER,
@@ -31,20 +30,11 @@ test('Realm account/settings helpers map to generated Realm modules', async () =
       },
       async getMyNotificationSettings(request) {
         calls.push({ method: 'getMyNotificationSettings', request });
-        return { channels: { email: true } };
+        return { activity: { directMessages: true } };
       },
       async updateMyNotificationSettings(request) {
         calls.push({ method: 'updateMyNotificationSettings', request });
-        return { channels: { email: false } };
-      },
-      async getMyCreatorEligibility(request) {
-        calls.push({ method: 'getMyCreatorEligibility', request });
-        return {
-          isEligible: true,
-          canCreateWorld: false,
-          canCreatePersonaCharacter: true,
-          message: 'Persona creation is available without a subscription.',
-        };
+        return { activity: { directMessages: false } };
       },
     },
     auth: {
@@ -77,14 +67,8 @@ test('Realm account/settings helpers map to generated Realm modules', async () =
 
   assert.equal((await loadNimiRealmUserSettings(realm)).profileVisibility, 'PUBLIC');
   assert.equal((await updateNimiRealmUserSettings(realm, { profileVisibility: 'FRIENDS' })).profileVisibility, 'FRIENDS');
-  assert.equal((await loadNimiRealmUserNotificationSettings(realm)).channels?.email, true);
-  assert.equal((await updateNimiRealmUserNotificationSettings(realm, { channels: { email: false } })).channels?.email, false);
-  const eligibility = await loadNimiRealmCreatorEligibility(realm);
-  assert.equal(eligibility.isEligible, true);
-  assert.equal(eligibility.canCreateWorld, false);
-  assert.equal(eligibility.canCreatePersonaCharacter, true);
-  assert.equal('tier' in eligibility, false);
-  assert.equal('status' in eligibility, false);
+  assert.equal((await loadNimiRealmUserNotificationSettings(realm)).activity.directMessages, true);
+  assert.equal((await updateNimiRealmUserNotificationSettings(realm, { activity: { directMessages: false } })).activity.directMessages, false);
   assert.deepEqual(await updateNimiRealmPassword(realm, { newPassword: 'next' }), { ok: true });
   assert.equal((await prepareNimiRealmTwoFactor(realm, { code: '654321' })).secret, 'secret');
   assert.deepEqual(await enableNimiRealmTwoFactor(realm, { challengeId: 'a'.repeat(64), code: '123456' }), { enabled: true, success: true });
@@ -101,7 +85,6 @@ test('Realm account/settings helpers map to generated Realm modules', async () =
     'updateMySettings',
     'getMyNotificationSettings',
     'updateMyNotificationSettings',
-    'getMyCreatorEligibility',
     'updatePassword',
     'prepare2Fa',
     'enable2Fa',
@@ -113,9 +96,9 @@ test('Realm account/settings helpers map to generated Realm modules', async () =
     path: {},
     body: { profileVisibility: 'FRIENDS' },
   });
-  assert.deepEqual(calls[6]?.request, { path: {}, body: { code: '654321' } });
-  assert.deepEqual(calls[7]?.request, { path: {}, body: { challengeId: 'a'.repeat(64), code: '123456' } });
-  assert.deepEqual(calls[9]?.request, {
+  assert.deepEqual(calls[5]?.request, { path: {}, body: { code: '654321' } });
+  assert.deepEqual(calls[6]?.request, { path: {}, body: { challengeId: 'a'.repeat(64), code: '123456' } });
+  assert.deepEqual(calls[8]?.request, {
     path: {},
     body: {
       provider: NIMI_REALM_OAUTH_PROVIDER.GOOGLE,
@@ -123,7 +106,7 @@ test('Realm account/settings helpers map to generated Realm modules', async () =
       idToken: 'id-token',
     },
   });
-  assert.deepEqual(calls[10]?.request, {
+  assert.deepEqual(calls[9]?.request, {
     path: { provider: NIMI_REALM_OAUTH_PROVIDER.GOOGLE },
   });
 });
@@ -135,7 +118,6 @@ test('Realm account/settings helpers fail closed on rejected two-factor operatio
       async updateMySettings() { return {}; },
       async getMyNotificationSettings() { return {}; },
       async updateMyNotificationSettings() { return {}; },
-      async getMyCreatorEligibility() { return { isEligible: false }; },
     },
     auth: {
       async updatePassword() { return {}; },

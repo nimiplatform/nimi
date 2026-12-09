@@ -1,5 +1,4 @@
 import type {
-  CreatorEligibilityResponseDto,
   Me2faOperationResultDto,
   Me2faPrepareDto,
   Me2faPrepareResponseDto,
@@ -10,7 +9,6 @@ import type {
   RealmTypedCallOptions,
   RealmTypedClient,
   UpdatePasswordRequestDto,
-  UpdateUserNotificationSettingsDto,
   UpdateUserSettingsDto,
   UserNotificationSettingsDto,
   UserSettingsDto,
@@ -20,8 +18,7 @@ import { createNimiError } from '../types';
 export type NimiRealmUserSettings = UserSettingsDto;
 export type NimiRealmUpdateUserSettingsInput = UpdateUserSettingsDto;
 export type NimiRealmUserNotificationSettings = UserNotificationSettingsDto;
-export type NimiRealmUpdateUserNotificationSettingsInput = UpdateUserNotificationSettingsDto;
-export type NimiRealmCreatorEligibility = CreatorEligibilityResponseDto;
+export type NimiRealmUpdateUserNotificationSettingsInput = UserNotificationSettingsDto;
 export type NimiRealmUpdatePasswordInput = UpdatePasswordRequestDto;
 export type NimiRealmTwoFactorPrepareInput = Me2faPrepareDto;
 export type NimiRealmTwoFactorPrepareOutput = Me2faPrepareResponseDto;
@@ -45,7 +42,6 @@ export interface NimiRealmOAuthLinkView {
 export interface NimiRealmAccountSettingsApi {
   readonly account: Pick<
     RealmTypedClient,
-    | 'getMyCreatorEligibility'
     | 'getMyNotificationSettings'
     | 'getMySettings'
     | 'updateMyNotificationSettings'
@@ -90,13 +86,6 @@ export async function updateNimiRealmUserNotificationSettings(
   options?: RealmTypedCallOptions,
 ): Promise<NimiRealmUserNotificationSettings> {
   return realm.account.updateMyNotificationSettings({ path: {}, body: input }, options);
-}
-
-export async function loadNimiRealmCreatorEligibility(
-  realm: NimiRealmAccountSettingsApi,
-  options?: RealmTypedCallOptions,
-): Promise<NimiRealmCreatorEligibility> {
-  return realm.account.getMyCreatorEligibility({ path: {} }, options);
 }
 
 export async function updateNimiRealmPassword(

@@ -492,27 +492,6 @@ export interface RealmChatDurableEvent {
     };
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.RealmChatTypingEvent
- */
-export interface RealmChatTypingEvent {
-    /**
-     * @generated from protobuf field: string chat_id = 1
-     */
-    chatId: string;
-    /**
-     * @generated from protobuf field: string user_id = 2
-     */
-    userId: string;
-    /**
-     * @generated from protobuf field: bool is_typing = 3
-     */
-    isTyping: boolean;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 4
-     */
-    expiresAt?: Timestamp;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.RealmPresenceEvent
  */
 export interface RealmPresenceEvent {
@@ -812,12 +791,6 @@ export interface SubscribeRealmRealtimeEventsResponse {
          * @generated from protobuf field: nimi.runtime.v1.RealmChatDurableEvent chat = 11
          */
         chat: RealmChatDurableEvent;
-    } | {
-        oneofKind: "typing";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.RealmChatTypingEvent typing = 12
-         */
-        typing: RealmChatTypingEvent;
     } | {
         oneofKind: "presence";
         /**
@@ -2431,76 +2404,6 @@ class RealmChatDurableEvent$Type extends MessageType<RealmChatDurableEvent> {
  */
 export const RealmChatDurableEvent = new RealmChatDurableEvent$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class RealmChatTypingEvent$Type extends MessageType<RealmChatTypingEvent> {
-    constructor() {
-        super("nimi.runtime.v1.RealmChatTypingEvent", [
-            { no: 1, name: "chat_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "is_typing", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 4, name: "expires_at", kind: "message", T: () => Timestamp }
-        ]);
-    }
-    create(value?: PartialMessage<RealmChatTypingEvent>): RealmChatTypingEvent {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.chatId = "";
-        message.userId = "";
-        message.isTyping = false;
-        if (value !== undefined)
-            reflectionMergePartial<RealmChatTypingEvent>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RealmChatTypingEvent): RealmChatTypingEvent {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string chat_id */ 1:
-                    message.chatId = reader.string();
-                    break;
-                case /* string user_id */ 2:
-                    message.userId = reader.string();
-                    break;
-                case /* bool is_typing */ 3:
-                    message.isTyping = reader.bool();
-                    break;
-                case /* google.protobuf.Timestamp expires_at */ 4:
-                    message.expiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.expiresAt);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: RealmChatTypingEvent, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string chat_id = 1; */
-        if (message.chatId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.chatId);
-        /* string user_id = 2; */
-        if (message.userId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.userId);
-        /* bool is_typing = 3; */
-        if (message.isTyping !== false)
-            writer.tag(3, WireType.Varint).bool(message.isTyping);
-        /* google.protobuf.Timestamp expires_at = 4; */
-        if (message.expiresAt)
-            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.RealmChatTypingEvent
- */
-export const RealmChatTypingEvent = new RealmChatTypingEvent$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class RealmPresenceEvent$Type extends MessageType<RealmPresenceEvent> {
     constructor() {
         super("nimi.runtime.v1.RealmPresenceEvent", [
@@ -3364,7 +3267,6 @@ class SubscribeRealmRealtimeEventsResponse$Type extends MessageType<SubscribeRea
             { no: 7, name: "occurred_at", kind: "message", T: () => Timestamp },
             { no: 10, name: "control", kind: "message", oneof: "event", T: () => RealtimeControlStatus },
             { no: 11, name: "chat", kind: "message", oneof: "event", T: () => RealmChatDurableEvent },
-            { no: 12, name: "typing", kind: "message", oneof: "event", T: () => RealmChatTypingEvent },
             { no: 13, name: "presence", kind: "message", oneof: "event", T: () => RealmPresenceEvent },
             { no: 14, name: "snapshot", kind: "message", oneof: "event", T: () => RealmChatSnapshot },
             { no: 15, name: "inbox", kind: "message", oneof: "event", T: () => RealmChatInboxEvent }
@@ -3419,12 +3321,6 @@ class SubscribeRealmRealtimeEventsResponse$Type extends MessageType<SubscribeRea
                     message.event = {
                         oneofKind: "chat",
                         chat: RealmChatDurableEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).chat)
-                    };
-                    break;
-                case /* nimi.runtime.v1.RealmChatTypingEvent typing */ 12:
-                    message.event = {
-                        oneofKind: "typing",
-                        typing: RealmChatTypingEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).typing)
                     };
                     break;
                 case /* nimi.runtime.v1.RealmPresenceEvent presence */ 13:
@@ -3484,9 +3380,6 @@ class SubscribeRealmRealtimeEventsResponse$Type extends MessageType<SubscribeRea
         /* nimi.runtime.v1.RealmChatDurableEvent chat = 11; */
         if (message.event.oneofKind === "chat")
             RealmChatDurableEvent.internalBinaryWrite(message.event.chat, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.RealmChatTypingEvent typing = 12; */
-        if (message.event.oneofKind === "typing")
-            RealmChatTypingEvent.internalBinaryWrite(message.event.typing, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
         /* nimi.runtime.v1.RealmPresenceEvent presence = 13; */
         if (message.event.oneofKind === "presence")
             RealmPresenceEvent.internalBinaryWrite(message.event.presence, writer.tag(13, WireType.LengthDelimited).fork(), options).join();

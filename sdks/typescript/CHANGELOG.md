@@ -2,6 +2,16 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 Realm account and chat changes
+
+Direct-human chat no longer publishes a typing indicator. Remove handlers for the `typing` Realm Realtime event and imports of `RealmChatTypingEvent`. Message delivery, replay, read acknowledgements, inbox activity, and presence continue to use their existing typed subscriptions. Upgrade the Realm service, Runtime, native carrier and SDK together.
+
+Browser account forms send the account ID displayed when the form was opened in the `x-nimi-expected-account-id` header on the operations marked in the Realm OpenAPI. A changed account receives a conflict and can reload the form. Use the primary Runtime prepare and confirm operations for binding.
+
+Write direct-message notification preferences through `updateMyNotificationSettings` with `activity.directMessages`. Use individual block and unblock operations for relationship changes. Remove personal-page slot configuration, public viewer filters, the global online-account list, and combined capability or tier queries. World creation uses the world-specific eligibility operation. Read OASIS through the ordinary WorldCore lookup with ID `OASIS` and use the public catalog for discovery.
+
+Email onboarding verifies an OTP before the signed-in owner sets a password. The Realm OAuth provider catalog accepts Google and TikTok. The separate WeChat social platform and Desktop iLink integration remain available.
+
 ## Unreleased — Unified model access proto hard-cut (breaking)
 
 Freezes the Pre-v1 unified model access Runtime v1 protobuf contract. Moves shared leaf types (`ImageControlType`, `AudioFrameRange`, `MusicScoreFormat`, `WorldImageProjection`) to `common.proto` and adds unified `MediaInputItem`, 2-state `VerificationState`, 6-layer `ExecutionDiagnostic`, and `InputCleanupDisposition`. Replaces untyped `provider_model_target` and `remote_model_catalog_id` with typed `CloudModelTarget` and single-source `CapabilityProfile` across `AIConfigCloudIntent`, `AIConfigEffectiveSelection`, resource projections, `ConnectorModelDescriptor`, `ConnectorSVGAuthor`, `ProviderCatalogEntry`, and `CatalogModelDetail`. Retires the four YAML overlay RPCs (`UpsertModelCatalogProvider`, `DeleteModelCatalogProvider`, `UpsertCatalogModelOverlay`, `DeleteCatalogModelOverlay`), their request/response messages, and `CatalogModelInput`/`CatalogVideoGeneration*`/`CatalogOverlayWarning`. Removes the nine duplicate `LocalApp*` scenario spec/options messages so protected requests reuse canonical `*ScenarioSpec` (with `SpeechTranscribeScenarioSpec.local_only`), unifies media spec carriers onto `repeated MediaInputItem inputs`, cleans internal `ChatContentPart` fields (`local_artifact_id`, `pdf_document`), replaces `ScenarioJob.reason_metadata` with typed `diagnostic` and `input_cleanup`, and groups Get-only terminal results (`vision_locate`, `document_layout`, `document_ocr`, paired `voice_create`) into `oneof result` while keeping `observation_issue` independent. All retired field numbers and names remain reserved. Update matching Runtime, native carrier, SDK, and Kit builds together.

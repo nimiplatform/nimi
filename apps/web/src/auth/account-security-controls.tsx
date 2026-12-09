@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountFeedback } from './account-center-layout.js';
 import {
   clearAccountTerminationIntent,
@@ -54,8 +53,6 @@ export function AccountSecurityControls({
     setLoading(true);
     setError(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== accountId)
-        throw new Error(t('AccountSecurity.accountChanged'));
       if (!alive.current || sequence !== loadSequence.current) return;
       const next = await createWebBrowserRealm().generated.listMyAccountSessions({
         path: {},
@@ -83,8 +80,6 @@ export function AccountSecurityControls({
     setError(null);
     setFeedback(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== accountId)
-        throw new Error(t('AccountSecurity.accountChanged'));
       if (!alive.current) return;
       const realm = createWebBrowserRealm();
       const result =

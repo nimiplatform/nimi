@@ -71,7 +71,6 @@ func TestRealmBrokerOperationSetContainsExactDesktopProductVocabulary(t *testing
 		"WorldCoreController_getWorldCharacter":              {method: http.MethodGet, path: "/api/realm/core/world-characters/by-id/{characterId}"},
 		"WorldCoreController_getWorldEntity":                 {method: http.MethodGet, path: "/api/realm/core/world-entities/{entityId}"},
 		"WorldCoreController_listPersonaCharacters":          {method: http.MethodGet, path: "/api/realm/core/persona-characters"},
-		"WorldCoreController_discoverPersonaCharacters":      {method: http.MethodGet, path: "/api/realm/core/persona-characters/discovery"},
 		"WorldCoreController_listWorldRelationships":         {method: http.MethodGet, path: "/api/realm/core/worlds/{worldId}/relationships"},
 		"WorldCoreController_getRelationshipTargets":         {method: http.MethodPost, path: "/api/realm/core/worlds/{worldId}/relationship-targets"},
 		"WorldPublicController_getCharacterSource":           {method: http.MethodPost, path: "/api/world/character-sources/public-projection"},
@@ -84,11 +83,10 @@ func TestRealmBrokerOperationSetContainsExactDesktopProductVocabulary(t *testing
 		"WorldPublicController_listPersonaCharacterCatalog":  {method: http.MethodGet, path: "/api/world/persona-characters/catalog"},
 		"WorldPublicController_listCharacterCatalog":         {method: http.MethodGet, path: "/api/world/character-sources/catalog"},
 	}
-	if len(realmBrokerOperations) != 76 {
-		t.Fatalf("Realm broker operation count = %d, want 76", len(realmBrokerOperations))
-	}
-	if _, ok := realmBrokerOperations["EconomyController_getBalances"]; ok {
-		t.Fatal("retired EconomyController operation must not remain admitted")
+	for _, id := range []string{"EconomyController_getBalances", "getMyCreatorEligibility", "WorldCoreController_discoverPersonaCharacters"} {
+		if _, ok := realmBrokerOperations[id]; ok {
+			t.Fatalf("retired Realm broker operation is still admitted: %s", id)
+		}
 	}
 	for _, id := range []string{"applyFriendshipAction", "getMyRelationshipWithUser", "getMyHandleChangeEligibility", "updateMyHandle", "listMyAccountSessions", "revokeMyAccountSession", "revokeMyOtherAccountSessions"} {
 		op, ok := realmBrokerOperations[id]
@@ -329,7 +327,6 @@ func TestInvokeRealmUnaryAdmitsExactDesktopSourceReadinessOperationIDs(t *testin
 		{name: "character detail", methodID: "WorldCoreController_getWorldCharacter", requestJSON: `{"path":{"characterId":"character-1"}}`, method: http.MethodGet, path: "/api/realm/core/world-characters/by-id/character-1", responseJSON: worldCreatorTestJSON(t, worldCreatorTestCharacter(t))},
 		{name: "entity detail", methodID: "WorldCoreController_getWorldEntity", requestJSON: `{"path":{"entityId":"entity-1"}}`, method: http.MethodGet, path: "/api/realm/core/world-entities/entity-1", responseJSON: worldCreatorTestJSON(t, worldCreatorTestEntity())},
 		{name: "persona list", methodID: "WorldCoreController_listPersonaCharacters", requestJSON: `{}`, method: http.MethodGet, path: "/api/realm/core/persona-characters"},
-		{name: "persona discovery", methodID: "WorldCoreController_discoverPersonaCharacters", requestJSON: `{}`, method: http.MethodGet, path: "/api/realm/core/persona-characters/discovery"},
 		{name: "relationship list", methodID: "WorldCoreController_listWorldRelationships", requestJSON: `{"path":{"worldId":"world-1"}}`, method: http.MethodGet, path: "/api/realm/core/worlds/world-1/relationships", responseJSON: worldCreatorTestJSON(t, []any{worldCreatorTestRelationship()})},
 		{name: "public character source", methodID: "WorldPublicController_getCharacterSource", requestJSON: `{"body":{"sourceRef":{"kind":"worldCharacter","id":"character-1","worldId":"world-1","worldEntityRef":{"kind":"worldEntity","worldId":"world-1","entityId":"entity-1"},"sourceHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}`, method: http.MethodPost, path: "/api/world/character-sources/public-projection"},
 		{name: "world detail", methodID: "WorldPublicController_getWorld", requestJSON: `{"path":{"worldId":"world-1"}}`, method: http.MethodGet, path: "/api/world/by-id/world-1"},

@@ -102,7 +102,13 @@ function readOpenAPIOperations(document, admittedOperationIDs) {
       const parameters = admittedOperationIDs.has(operationID)
         ? [...(pathItem?.parameters ?? []), ...(operation?.parameters ?? [])]
         : [];
-      const normalizedParameters = parameters.map((parameter) => {
+      // The broker authenticates with its captured bearer. Cookie-bound forms
+      // carry this comparison header, which is never a broker caller input.
+      const brokerParameters = parameters.filter((parameter) => !(
+        parameter.in === 'header' && parameter.name?.toLowerCase() === 'x-nimi-expected-account-id'
+        && !parameter.required && parameter.schema?.type === 'string'
+      ));
+      const normalizedParameters = brokerParameters.map((parameter) => {
         if (parameter?.$ref) fail(`${operationID} uses unresolved parameter ref ${parameter.$ref}`);
         const name = String(parameter?.name ?? '').trim();
         const location = String(parameter?.in ?? '').trim();

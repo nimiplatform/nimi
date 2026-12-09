@@ -1679,74 +1679,6 @@ func (*RealmChatDurableEvent_MessageRecalled) isRealmChatDurableEvent_Event() {}
 
 func (*RealmChatDurableEvent_ChatRead) isRealmChatDurableEvent_Event() {}
 
-type RealmChatTypingEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChatId        string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	IsTyping      bool                   `protobuf:"varint,3,opt,name=is_typing,json=isTyping,proto3" json:"is_typing,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RealmChatTypingEvent) Reset() {
-	*x = RealmChatTypingEvent{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RealmChatTypingEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RealmChatTypingEvent) ProtoMessage() {}
-
-func (x *RealmChatTypingEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RealmChatTypingEvent.ProtoReflect.Descriptor instead.
-func (*RealmChatTypingEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *RealmChatTypingEvent) GetChatId() string {
-	if x != nil {
-		return x.ChatId
-	}
-	return ""
-}
-
-func (x *RealmChatTypingEvent) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *RealmChatTypingEvent) GetIsTyping() bool {
-	if x != nil {
-		return x.IsTyping
-	}
-	return false
-}
-
-func (x *RealmChatTypingEvent) GetExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return nil
-}
-
 type RealmPresenceEvent struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	UserId           string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -1759,7 +1691,7 @@ type RealmPresenceEvent struct {
 
 func (x *RealmPresenceEvent) Reset() {
 	*x = RealmPresenceEvent{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[20]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1703,7 @@ func (x *RealmPresenceEvent) String() string {
 func (*RealmPresenceEvent) ProtoMessage() {}
 
 func (x *RealmPresenceEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[20]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1716,7 @@ func (x *RealmPresenceEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmPresenceEvent.ProtoReflect.Descriptor instead.
 func (*RealmPresenceEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RealmPresenceEvent) GetUserId() string {
@@ -1834,7 +1766,7 @@ type RealmChatUserSummary struct {
 
 func (x *RealmChatUserSummary) Reset() {
 	*x = RealmChatUserSummary{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[21]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1846,7 +1778,7 @@ func (x *RealmChatUserSummary) String() string {
 func (*RealmChatUserSummary) ProtoMessage() {}
 
 func (x *RealmChatUserSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[21]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1859,7 +1791,7 @@ func (x *RealmChatUserSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmChatUserSummary.ProtoReflect.Descriptor instead.
 func (*RealmChatUserSummary) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RealmChatUserSummary) GetId() string {
@@ -1953,7 +1885,7 @@ type RealmChatSnapshot struct {
 
 func (x *RealmChatSnapshot) Reset() {
 	*x = RealmChatSnapshot{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[22]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1965,7 +1897,7 @@ func (x *RealmChatSnapshot) String() string {
 func (*RealmChatSnapshot) ProtoMessage() {}
 
 func (x *RealmChatSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[22]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1978,7 +1910,7 @@ func (x *RealmChatSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmChatSnapshot.ProtoReflect.Descriptor instead.
 func (*RealmChatSnapshot) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RealmChatSnapshot) GetChatId() string {
@@ -2033,7 +1965,7 @@ type ListRealmChatsRequest struct {
 
 func (x *ListRealmChatsRequest) Reset() {
 	*x = ListRealmChatsRequest{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[23]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2045,7 +1977,7 @@ func (x *ListRealmChatsRequest) String() string {
 func (*ListRealmChatsRequest) ProtoMessage() {}
 
 func (x *ListRealmChatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[23]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2058,7 +1990,7 @@ func (x *ListRealmChatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRealmChatsRequest.ProtoReflect.Descriptor instead.
 func (*ListRealmChatsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListRealmChatsRequest) GetCursor() string {
@@ -2090,7 +2022,7 @@ type RealmChatListItem struct {
 
 func (x *RealmChatListItem) Reset() {
 	*x = RealmChatListItem{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[24]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2034,7 @@ func (x *RealmChatListItem) String() string {
 func (*RealmChatListItem) ProtoMessage() {}
 
 func (x *RealmChatListItem) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[24]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2047,7 @@ func (x *RealmChatListItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmChatListItem.ProtoReflect.Descriptor instead.
 func (*RealmChatListItem) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RealmChatListItem) GetChatId() string {
@@ -2177,7 +2109,7 @@ type ListRealmChatsResponse struct {
 
 func (x *ListRealmChatsResponse) Reset() {
 	*x = ListRealmChatsResponse{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[25]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2189,7 +2121,7 @@ func (x *ListRealmChatsResponse) String() string {
 func (*ListRealmChatsResponse) ProtoMessage() {}
 
 func (x *ListRealmChatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[25]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2202,7 +2134,7 @@ func (x *ListRealmChatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRealmChatsResponse.ProtoReflect.Descriptor instead.
 func (*ListRealmChatsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListRealmChatsResponse) GetItems() []*RealmChatListItem {
@@ -2227,7 +2159,7 @@ type OpenRealmRealtimeChannelRequest struct {
 
 func (x *OpenRealmRealtimeChannelRequest) Reset() {
 	*x = OpenRealmRealtimeChannelRequest{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[26]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2239,7 +2171,7 @@ func (x *OpenRealmRealtimeChannelRequest) String() string {
 func (*OpenRealmRealtimeChannelRequest) ProtoMessage() {}
 
 func (x *OpenRealmRealtimeChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[26]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2252,7 +2184,7 @@ func (x *OpenRealmRealtimeChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenRealmRealtimeChannelRequest.ProtoReflect.Descriptor instead.
 func (*OpenRealmRealtimeChannelRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{25}
 }
 
 type OpenRealmRealtimeChannelResponse struct {
@@ -2267,7 +2199,7 @@ type OpenRealmRealtimeChannelResponse struct {
 
 func (x *OpenRealmRealtimeChannelResponse) Reset() {
 	*x = OpenRealmRealtimeChannelResponse{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[27]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2279,7 +2211,7 @@ func (x *OpenRealmRealtimeChannelResponse) String() string {
 func (*OpenRealmRealtimeChannelResponse) ProtoMessage() {}
 
 func (x *OpenRealmRealtimeChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[27]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2292,7 +2224,7 @@ func (x *OpenRealmRealtimeChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenRealmRealtimeChannelResponse.ProtoReflect.Descriptor instead.
 func (*OpenRealmRealtimeChannelResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *OpenRealmRealtimeChannelResponse) GetRealtimeSessionId() string {
@@ -2332,7 +2264,7 @@ type RealmChatSubscriptionTarget struct {
 
 func (x *RealmChatSubscriptionTarget) Reset() {
 	*x = RealmChatSubscriptionTarget{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[28]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2276,7 @@ func (x *RealmChatSubscriptionTarget) String() string {
 func (*RealmChatSubscriptionTarget) ProtoMessage() {}
 
 func (x *RealmChatSubscriptionTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[28]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2357,7 +2289,7 @@ func (x *RealmChatSubscriptionTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmChatSubscriptionTarget.ProtoReflect.Descriptor instead.
 func (*RealmChatSubscriptionTarget) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RealmChatSubscriptionTarget) GetChatId() string {
@@ -2375,7 +2307,7 @@ type RealmPresenceSubscriptionTarget struct {
 
 func (x *RealmPresenceSubscriptionTarget) Reset() {
 	*x = RealmPresenceSubscriptionTarget{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[29]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2387,7 +2319,7 @@ func (x *RealmPresenceSubscriptionTarget) String() string {
 func (*RealmPresenceSubscriptionTarget) ProtoMessage() {}
 
 func (x *RealmPresenceSubscriptionTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[29]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2400,7 +2332,7 @@ func (x *RealmPresenceSubscriptionTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmPresenceSubscriptionTarget.ProtoReflect.Descriptor instead.
 func (*RealmPresenceSubscriptionTarget) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{28}
 }
 
 type RealmChatInboxSubscriptionTarget struct {
@@ -2411,7 +2343,7 @@ type RealmChatInboxSubscriptionTarget struct {
 
 func (x *RealmChatInboxSubscriptionTarget) Reset() {
 	*x = RealmChatInboxSubscriptionTarget{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[30]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2423,7 +2355,7 @@ func (x *RealmChatInboxSubscriptionTarget) String() string {
 func (*RealmChatInboxSubscriptionTarget) ProtoMessage() {}
 
 func (x *RealmChatInboxSubscriptionTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[30]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2436,7 +2368,7 @@ func (x *RealmChatInboxSubscriptionTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmChatInboxSubscriptionTarget.ProtoReflect.Descriptor instead.
 func (*RealmChatInboxSubscriptionTarget) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{29}
 }
 
 type RealmChatInboxEvent struct {
@@ -2450,7 +2382,7 @@ type RealmChatInboxEvent struct {
 
 func (x *RealmChatInboxEvent) Reset() {
 	*x = RealmChatInboxEvent{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[31]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2462,7 +2394,7 @@ func (x *RealmChatInboxEvent) String() string {
 func (*RealmChatInboxEvent) ProtoMessage() {}
 
 func (x *RealmChatInboxEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[31]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2475,7 +2407,7 @@ func (x *RealmChatInboxEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealmChatInboxEvent.ProtoReflect.Descriptor instead.
 func (*RealmChatInboxEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *RealmChatInboxEvent) GetChatId() string {
@@ -2514,7 +2446,7 @@ type SubscribeRealmRealtimeEventsRequest struct {
 
 func (x *SubscribeRealmRealtimeEventsRequest) Reset() {
 	*x = SubscribeRealmRealtimeEventsRequest{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[32]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2526,7 +2458,7 @@ func (x *SubscribeRealmRealtimeEventsRequest) String() string {
 func (*SubscribeRealmRealtimeEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeRealmRealtimeEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[32]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2539,7 +2471,7 @@ func (x *SubscribeRealmRealtimeEventsRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SubscribeRealmRealtimeEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeRealmRealtimeEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SubscribeRealmRealtimeEventsRequest) GetChannelId() string {
@@ -2618,7 +2550,6 @@ type SubscribeRealmRealtimeEventsResponse struct {
 	//
 	//	*SubscribeRealmRealtimeEventsResponse_Control
 	//	*SubscribeRealmRealtimeEventsResponse_Chat
-	//	*SubscribeRealmRealtimeEventsResponse_Typing
 	//	*SubscribeRealmRealtimeEventsResponse_Presence
 	//	*SubscribeRealmRealtimeEventsResponse_Snapshot
 	//	*SubscribeRealmRealtimeEventsResponse_Inbox
@@ -2629,7 +2560,7 @@ type SubscribeRealmRealtimeEventsResponse struct {
 
 func (x *SubscribeRealmRealtimeEventsResponse) Reset() {
 	*x = SubscribeRealmRealtimeEventsResponse{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[33]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2641,7 +2572,7 @@ func (x *SubscribeRealmRealtimeEventsResponse) String() string {
 func (*SubscribeRealmRealtimeEventsResponse) ProtoMessage() {}
 
 func (x *SubscribeRealmRealtimeEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[33]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2654,7 +2585,7 @@ func (x *SubscribeRealmRealtimeEventsResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SubscribeRealmRealtimeEventsResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeRealmRealtimeEventsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SubscribeRealmRealtimeEventsResponse) GetRealtimeSessionId() string {
@@ -2731,15 +2662,6 @@ func (x *SubscribeRealmRealtimeEventsResponse) GetChat() *RealmChatDurableEvent 
 	return nil
 }
 
-func (x *SubscribeRealmRealtimeEventsResponse) GetTyping() *RealmChatTypingEvent {
-	if x != nil {
-		if x, ok := x.Event.(*SubscribeRealmRealtimeEventsResponse_Typing); ok {
-			return x.Typing
-		}
-	}
-	return nil
-}
-
 func (x *SubscribeRealmRealtimeEventsResponse) GetPresence() *RealmPresenceEvent {
 	if x != nil {
 		if x, ok := x.Event.(*SubscribeRealmRealtimeEventsResponse_Presence); ok {
@@ -2779,10 +2701,6 @@ type SubscribeRealmRealtimeEventsResponse_Chat struct {
 	Chat *RealmChatDurableEvent `protobuf:"bytes,11,opt,name=chat,proto3,oneof"`
 }
 
-type SubscribeRealmRealtimeEventsResponse_Typing struct {
-	Typing *RealmChatTypingEvent `protobuf:"bytes,12,opt,name=typing,proto3,oneof"`
-}
-
 type SubscribeRealmRealtimeEventsResponse_Presence struct {
 	Presence *RealmPresenceEvent `protobuf:"bytes,13,opt,name=presence,proto3,oneof"`
 }
@@ -2798,8 +2716,6 @@ type SubscribeRealmRealtimeEventsResponse_Inbox struct {
 func (*SubscribeRealmRealtimeEventsResponse_Control) isSubscribeRealmRealtimeEventsResponse_Event() {}
 
 func (*SubscribeRealmRealtimeEventsResponse_Chat) isSubscribeRealmRealtimeEventsResponse_Event() {}
-
-func (*SubscribeRealmRealtimeEventsResponse_Typing) isSubscribeRealmRealtimeEventsResponse_Event() {}
 
 func (*SubscribeRealmRealtimeEventsResponse_Presence) isSubscribeRealmRealtimeEventsResponse_Event() {
 }
@@ -2820,7 +2736,7 @@ type AckRealmRealtimeEventsRequest struct {
 
 func (x *AckRealmRealtimeEventsRequest) Reset() {
 	*x = AckRealmRealtimeEventsRequest{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[34]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2832,7 +2748,7 @@ func (x *AckRealmRealtimeEventsRequest) String() string {
 func (*AckRealmRealtimeEventsRequest) ProtoMessage() {}
 
 func (x *AckRealmRealtimeEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[34]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2845,7 +2761,7 @@ func (x *AckRealmRealtimeEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckRealmRealtimeEventsRequest.ProtoReflect.Descriptor instead.
 func (*AckRealmRealtimeEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AckRealmRealtimeEventsRequest) GetChannelId() string {
@@ -2879,7 +2795,7 @@ type CloseRealmRealtimeSubscriptionRequest struct {
 
 func (x *CloseRealmRealtimeSubscriptionRequest) Reset() {
 	*x = CloseRealmRealtimeSubscriptionRequest{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[35]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2891,7 +2807,7 @@ func (x *CloseRealmRealtimeSubscriptionRequest) String() string {
 func (*CloseRealmRealtimeSubscriptionRequest) ProtoMessage() {}
 
 func (x *CloseRealmRealtimeSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[35]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2904,7 +2820,7 @@ func (x *CloseRealmRealtimeSubscriptionRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CloseRealmRealtimeSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*CloseRealmRealtimeSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CloseRealmRealtimeSubscriptionRequest) GetChannelId() string {
@@ -2930,7 +2846,7 @@ type CloseRealmRealtimeChannelRequest struct {
 
 func (x *CloseRealmRealtimeChannelRequest) Reset() {
 	*x = CloseRealmRealtimeChannelRequest{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[36]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2942,7 +2858,7 @@ func (x *CloseRealmRealtimeChannelRequest) String() string {
 func (*CloseRealmRealtimeChannelRequest) ProtoMessage() {}
 
 func (x *CloseRealmRealtimeChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[36]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2955,7 +2871,7 @@ func (x *CloseRealmRealtimeChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseRealmRealtimeChannelRequest.ProtoReflect.Descriptor instead.
 func (*CloseRealmRealtimeChannelRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CloseRealmRealtimeChannelRequest) GetChannelId() string {
@@ -2974,7 +2890,7 @@ type AckRealmRealtimeEventsResponse struct {
 
 func (x *AckRealmRealtimeEventsResponse) Reset() {
 	*x = AckRealmRealtimeEventsResponse{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[37]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2986,7 +2902,7 @@ func (x *AckRealmRealtimeEventsResponse) String() string {
 func (*AckRealmRealtimeEventsResponse) ProtoMessage() {}
 
 func (x *AckRealmRealtimeEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[37]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2999,7 +2915,7 @@ func (x *AckRealmRealtimeEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckRealmRealtimeEventsResponse.ProtoReflect.Descriptor instead.
 func (*AckRealmRealtimeEventsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AckRealmRealtimeEventsResponse) GetAck() *Ack {
@@ -3018,7 +2934,7 @@ type CloseRealmRealtimeSubscriptionResponse struct {
 
 func (x *CloseRealmRealtimeSubscriptionResponse) Reset() {
 	*x = CloseRealmRealtimeSubscriptionResponse{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[38]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3030,7 +2946,7 @@ func (x *CloseRealmRealtimeSubscriptionResponse) String() string {
 func (*CloseRealmRealtimeSubscriptionResponse) ProtoMessage() {}
 
 func (x *CloseRealmRealtimeSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[38]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3043,7 +2959,7 @@ func (x *CloseRealmRealtimeSubscriptionResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CloseRealmRealtimeSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*CloseRealmRealtimeSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CloseRealmRealtimeSubscriptionResponse) GetAck() *Ack {
@@ -3062,7 +2978,7 @@ type CloseRealmRealtimeChannelResponse struct {
 
 func (x *CloseRealmRealtimeChannelResponse) Reset() {
 	*x = CloseRealmRealtimeChannelResponse{}
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[39]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3074,7 +2990,7 @@ func (x *CloseRealmRealtimeChannelResponse) String() string {
 func (*CloseRealmRealtimeChannelResponse) ProtoMessage() {}
 
 func (x *CloseRealmRealtimeChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[39]
+	mi := &file_runtime_v1_realm_realtime_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3087,7 +3003,7 @@ func (x *CloseRealmRealtimeChannelResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CloseRealmRealtimeChannelResponse.ProtoReflect.Descriptor instead.
 func (*CloseRealmRealtimeChannelResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_realm_realtime_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CloseRealmRealtimeChannelResponse) GetAck() *Ack {
@@ -3227,13 +3143,7 @@ const file_runtime_v1_realm_realtime_proto_rawDesc = "" +
 	"\x0emessage_edited\x18\v \x01(\v2).nimi.runtime.v1.RealmChatMessageMutationH\x00R\rmessageEdited\x12V\n" +
 	"\x10message_recalled\x18\f \x01(\v2).nimi.runtime.v1.RealmChatMessageRecalledH\x00R\x0fmessageRecalled\x12=\n" +
 	"\tchat_read\x18\r \x01(\v2\x1e.nimi.runtime.v1.RealmChatReadH\x00R\bchatReadB\a\n" +
-	"\x05event\"\xa0\x01\n" +
-	"\x14RealmChatTypingEvent\x12\x17\n" +
-	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tis_typing\x18\x03 \x01(\bR\bisTyping\x129\n" +
-	"\n" +
-	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xb4\x01\n" +
+	"\x05event\"\xb4\x01\n" +
 	"\x12RealmPresenceEvent\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
 	"\tis_online\x18\x02 \x01(\bR\bisOnline\x12+\n" +
@@ -3306,7 +3216,7 @@ const file_runtime_v1_realm_realtime_proto_rawDesc = "" +
 	" \x01(\v2,.nimi.runtime.v1.RealmChatSubscriptionTargetH\x00R\x04chat\x12N\n" +
 	"\bpresence\x18\v \x01(\v20.nimi.runtime.v1.RealmPresenceSubscriptionTargetH\x00R\bpresence\x12I\n" +
 	"\x05inbox\x18\f \x01(\v21.nimi.runtime.v1.RealmChatInboxSubscriptionTargetH\x00R\x05inboxB\b\n" +
-	"\x06target\"\xcd\x05\n" +
+	"\x06target\"\x9a\x05\n" +
 	"$SubscribeRealmRealtimeEventsResponse\x12.\n" +
 	"\x13realtime_session_id\x18\x01 \x01(\tR\x11realtimeSessionId\x12\x1d\n" +
 	"\n" +
@@ -3321,12 +3231,11 @@ const file_runtime_v1_realm_realtime_proto_rawDesc = "" +
 	"occurredAt\x12B\n" +
 	"\acontrol\x18\n" +
 	" \x01(\v2&.nimi.runtime.v1.RealtimeControlStatusH\x00R\acontrol\x12<\n" +
-	"\x04chat\x18\v \x01(\v2&.nimi.runtime.v1.RealmChatDurableEventH\x00R\x04chat\x12?\n" +
-	"\x06typing\x18\f \x01(\v2%.nimi.runtime.v1.RealmChatTypingEventH\x00R\x06typing\x12A\n" +
+	"\x04chat\x18\v \x01(\v2&.nimi.runtime.v1.RealmChatDurableEventH\x00R\x04chat\x12A\n" +
 	"\bpresence\x18\r \x01(\v2#.nimi.runtime.v1.RealmPresenceEventH\x00R\bpresence\x12@\n" +
 	"\bsnapshot\x18\x0e \x01(\v2\".nimi.runtime.v1.RealmChatSnapshotH\x00R\bsnapshot\x12<\n" +
 	"\x05inbox\x18\x0f \x01(\v2$.nimi.runtime.v1.RealmChatInboxEventH\x00R\x05inboxB\a\n" +
-	"\x05event\"\x7f\n" +
+	"\x05eventJ\x04\b\f\x10\rR\x06typing\"\x7f\n" +
 	"\x1dAckRealmRealtimeEventsRequest\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x01 \x01(\tR\tchannelId\x12'\n" +
@@ -3385,7 +3294,7 @@ func file_runtime_v1_realm_realtime_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_realm_realtime_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_runtime_v1_realm_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_runtime_v1_realm_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_runtime_v1_realm_realtime_proto_goTypes = []any{
 	(RealmChatMessageType)(0),                      // 0: nimi.runtime.v1.RealmChatMessageType
 	(RealmAttachmentTargetType)(0),                 // 1: nimi.runtime.v1.RealmAttachmentTargetType
@@ -3409,30 +3318,29 @@ var file_runtime_v1_realm_realtime_proto_goTypes = []any{
 	(*RealmChatMessageRecalled)(nil),               // 19: nimi.runtime.v1.RealmChatMessageRecalled
 	(*RealmChatRead)(nil),                          // 20: nimi.runtime.v1.RealmChatRead
 	(*RealmChatDurableEvent)(nil),                  // 21: nimi.runtime.v1.RealmChatDurableEvent
-	(*RealmChatTypingEvent)(nil),                   // 22: nimi.runtime.v1.RealmChatTypingEvent
-	(*RealmPresenceEvent)(nil),                     // 23: nimi.runtime.v1.RealmPresenceEvent
-	(*RealmChatUserSummary)(nil),                   // 24: nimi.runtime.v1.RealmChatUserSummary
-	(*RealmChatSnapshot)(nil),                      // 25: nimi.runtime.v1.RealmChatSnapshot
-	(*ListRealmChatsRequest)(nil),                  // 26: nimi.runtime.v1.ListRealmChatsRequest
-	(*RealmChatListItem)(nil),                      // 27: nimi.runtime.v1.RealmChatListItem
-	(*ListRealmChatsResponse)(nil),                 // 28: nimi.runtime.v1.ListRealmChatsResponse
-	(*OpenRealmRealtimeChannelRequest)(nil),        // 29: nimi.runtime.v1.OpenRealmRealtimeChannelRequest
-	(*OpenRealmRealtimeChannelResponse)(nil),       // 30: nimi.runtime.v1.OpenRealmRealtimeChannelResponse
-	(*RealmChatSubscriptionTarget)(nil),            // 31: nimi.runtime.v1.RealmChatSubscriptionTarget
-	(*RealmPresenceSubscriptionTarget)(nil),        // 32: nimi.runtime.v1.RealmPresenceSubscriptionTarget
-	(*RealmChatInboxSubscriptionTarget)(nil),       // 33: nimi.runtime.v1.RealmChatInboxSubscriptionTarget
-	(*RealmChatInboxEvent)(nil),                    // 34: nimi.runtime.v1.RealmChatInboxEvent
-	(*SubscribeRealmRealtimeEventsRequest)(nil),    // 35: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest
-	(*SubscribeRealmRealtimeEventsResponse)(nil),   // 36: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse
-	(*AckRealmRealtimeEventsRequest)(nil),          // 37: nimi.runtime.v1.AckRealmRealtimeEventsRequest
-	(*CloseRealmRealtimeSubscriptionRequest)(nil),  // 38: nimi.runtime.v1.CloseRealmRealtimeSubscriptionRequest
-	(*CloseRealmRealtimeChannelRequest)(nil),       // 39: nimi.runtime.v1.CloseRealmRealtimeChannelRequest
-	(*AckRealmRealtimeEventsResponse)(nil),         // 40: nimi.runtime.v1.AckRealmRealtimeEventsResponse
-	(*CloseRealmRealtimeSubscriptionResponse)(nil), // 41: nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse
-	(*CloseRealmRealtimeChannelResponse)(nil),      // 42: nimi.runtime.v1.CloseRealmRealtimeChannelResponse
-	(*timestamppb.Timestamp)(nil),                  // 43: google.protobuf.Timestamp
-	(*RealtimeControlStatus)(nil),                  // 44: nimi.runtime.v1.RealtimeControlStatus
-	(*Ack)(nil),                                    // 45: nimi.runtime.v1.Ack
+	(*RealmPresenceEvent)(nil),                     // 22: nimi.runtime.v1.RealmPresenceEvent
+	(*RealmChatUserSummary)(nil),                   // 23: nimi.runtime.v1.RealmChatUserSummary
+	(*RealmChatSnapshot)(nil),                      // 24: nimi.runtime.v1.RealmChatSnapshot
+	(*ListRealmChatsRequest)(nil),                  // 25: nimi.runtime.v1.ListRealmChatsRequest
+	(*RealmChatListItem)(nil),                      // 26: nimi.runtime.v1.RealmChatListItem
+	(*ListRealmChatsResponse)(nil),                 // 27: nimi.runtime.v1.ListRealmChatsResponse
+	(*OpenRealmRealtimeChannelRequest)(nil),        // 28: nimi.runtime.v1.OpenRealmRealtimeChannelRequest
+	(*OpenRealmRealtimeChannelResponse)(nil),       // 29: nimi.runtime.v1.OpenRealmRealtimeChannelResponse
+	(*RealmChatSubscriptionTarget)(nil),            // 30: nimi.runtime.v1.RealmChatSubscriptionTarget
+	(*RealmPresenceSubscriptionTarget)(nil),        // 31: nimi.runtime.v1.RealmPresenceSubscriptionTarget
+	(*RealmChatInboxSubscriptionTarget)(nil),       // 32: nimi.runtime.v1.RealmChatInboxSubscriptionTarget
+	(*RealmChatInboxEvent)(nil),                    // 33: nimi.runtime.v1.RealmChatInboxEvent
+	(*SubscribeRealmRealtimeEventsRequest)(nil),    // 34: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest
+	(*SubscribeRealmRealtimeEventsResponse)(nil),   // 35: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse
+	(*AckRealmRealtimeEventsRequest)(nil),          // 36: nimi.runtime.v1.AckRealmRealtimeEventsRequest
+	(*CloseRealmRealtimeSubscriptionRequest)(nil),  // 37: nimi.runtime.v1.CloseRealmRealtimeSubscriptionRequest
+	(*CloseRealmRealtimeChannelRequest)(nil),       // 38: nimi.runtime.v1.CloseRealmRealtimeChannelRequest
+	(*AckRealmRealtimeEventsResponse)(nil),         // 39: nimi.runtime.v1.AckRealmRealtimeEventsResponse
+	(*CloseRealmRealtimeSubscriptionResponse)(nil), // 40: nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse
+	(*CloseRealmRealtimeChannelResponse)(nil),      // 41: nimi.runtime.v1.CloseRealmRealtimeChannelResponse
+	(*timestamppb.Timestamp)(nil),                  // 42: google.protobuf.Timestamp
+	(*RealtimeControlStatus)(nil),                  // 43: nimi.runtime.v1.RealtimeControlStatus
+	(*Ack)(nil),                                    // 44: nimi.runtime.v1.Ack
 }
 var file_runtime_v1_realm_realtime_proto_depIdxs = []int32{
 	4,  // 0: nimi.runtime.v1.RealmMediaImageFamily.sources:type_name -> nimi.runtime.v1.RealmMediaImageSource
@@ -3455,61 +3363,59 @@ var file_runtime_v1_realm_realtime_proto_depIdxs = []int32{
 	0,  // 17: nimi.runtime.v1.RealmChatMessage.type:type_name -> nimi.runtime.v1.RealmChatMessageType
 	15, // 18: nimi.runtime.v1.RealmChatMessage.payload:type_name -> nimi.runtime.v1.RealmChatMessagePayload
 	16, // 19: nimi.runtime.v1.RealmChatMessage.reply_to:type_name -> nimi.runtime.v1.RealmChatMessageReply
-	43, // 20: nimi.runtime.v1.RealmChatMessage.created_at:type_name -> google.protobuf.Timestamp
-	43, // 21: nimi.runtime.v1.RealmChatMessage.edited_at:type_name -> google.protobuf.Timestamp
+	42, // 20: nimi.runtime.v1.RealmChatMessage.created_at:type_name -> google.protobuf.Timestamp
+	42, // 21: nimi.runtime.v1.RealmChatMessage.edited_at:type_name -> google.protobuf.Timestamp
 	17, // 22: nimi.runtime.v1.RealmChatMessageMutation.message:type_name -> nimi.runtime.v1.RealmChatMessage
-	43, // 23: nimi.runtime.v1.RealmChatMessageRecalled.recalled_at:type_name -> google.protobuf.Timestamp
-	43, // 24: nimi.runtime.v1.RealmChatRead.read_at:type_name -> google.protobuf.Timestamp
-	43, // 25: nimi.runtime.v1.RealmChatDurableEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	42, // 23: nimi.runtime.v1.RealmChatMessageRecalled.recalled_at:type_name -> google.protobuf.Timestamp
+	42, // 24: nimi.runtime.v1.RealmChatRead.read_at:type_name -> google.protobuf.Timestamp
+	42, // 25: nimi.runtime.v1.RealmChatDurableEvent.occurred_at:type_name -> google.protobuf.Timestamp
 	18, // 26: nimi.runtime.v1.RealmChatDurableEvent.message_created:type_name -> nimi.runtime.v1.RealmChatMessageMutation
 	18, // 27: nimi.runtime.v1.RealmChatDurableEvent.message_edited:type_name -> nimi.runtime.v1.RealmChatMessageMutation
 	19, // 28: nimi.runtime.v1.RealmChatDurableEvent.message_recalled:type_name -> nimi.runtime.v1.RealmChatMessageRecalled
 	20, // 29: nimi.runtime.v1.RealmChatDurableEvent.chat_read:type_name -> nimi.runtime.v1.RealmChatRead
-	43, // 30: nimi.runtime.v1.RealmChatTypingEvent.expires_at:type_name -> google.protobuf.Timestamp
-	43, // 31: nimi.runtime.v1.RealmPresenceEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	43, // 32: nimi.runtime.v1.RealmChatUserSummary.created_at:type_name -> google.protobuf.Timestamp
-	8,  // 33: nimi.runtime.v1.RealmChatUserSummary.avatar_media:type_name -> nimi.runtime.v1.RealmMediaDelivery
-	24, // 34: nimi.runtime.v1.RealmChatSnapshot.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
-	17, // 35: nimi.runtime.v1.RealmChatSnapshot.messages:type_name -> nimi.runtime.v1.RealmChatMessage
-	43, // 36: nimi.runtime.v1.RealmChatSnapshot.applied_at:type_name -> google.protobuf.Timestamp
-	24, // 37: nimi.runtime.v1.RealmChatListItem.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
-	17, // 38: nimi.runtime.v1.RealmChatListItem.last_message:type_name -> nimi.runtime.v1.RealmChatMessage
-	43, // 39: nimi.runtime.v1.RealmChatListItem.created_at:type_name -> google.protobuf.Timestamp
-	43, // 40: nimi.runtime.v1.RealmChatListItem.updated_at:type_name -> google.protobuf.Timestamp
-	43, // 41: nimi.runtime.v1.RealmChatListItem.last_message_at:type_name -> google.protobuf.Timestamp
-	27, // 42: nimi.runtime.v1.ListRealmChatsResponse.items:type_name -> nimi.runtime.v1.RealmChatListItem
-	44, // 43: nimi.runtime.v1.OpenRealmRealtimeChannelResponse.status:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	43, // 44: nimi.runtime.v1.RealmChatInboxEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	31, // 45: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.chat:type_name -> nimi.runtime.v1.RealmChatSubscriptionTarget
-	32, // 46: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.presence:type_name -> nimi.runtime.v1.RealmPresenceSubscriptionTarget
-	33, // 47: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.inbox:type_name -> nimi.runtime.v1.RealmChatInboxSubscriptionTarget
-	43, // 48: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.occurred_at:type_name -> google.protobuf.Timestamp
-	44, // 49: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	21, // 50: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.chat:type_name -> nimi.runtime.v1.RealmChatDurableEvent
-	22, // 51: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.typing:type_name -> nimi.runtime.v1.RealmChatTypingEvent
-	23, // 52: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.presence:type_name -> nimi.runtime.v1.RealmPresenceEvent
-	25, // 53: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.snapshot:type_name -> nimi.runtime.v1.RealmChatSnapshot
-	34, // 54: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.inbox:type_name -> nimi.runtime.v1.RealmChatInboxEvent
-	45, // 55: nimi.runtime.v1.AckRealmRealtimeEventsResponse.ack:type_name -> nimi.runtime.v1.Ack
-	45, // 56: nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse.ack:type_name -> nimi.runtime.v1.Ack
-	45, // 57: nimi.runtime.v1.CloseRealmRealtimeChannelResponse.ack:type_name -> nimi.runtime.v1.Ack
-	26, // 58: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:input_type -> nimi.runtime.v1.ListRealmChatsRequest
-	29, // 59: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:input_type -> nimi.runtime.v1.OpenRealmRealtimeChannelRequest
-	35, // 60: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:input_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest
-	37, // 61: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:input_type -> nimi.runtime.v1.AckRealmRealtimeEventsRequest
-	38, // 62: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:input_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionRequest
-	39, // 63: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:input_type -> nimi.runtime.v1.CloseRealmRealtimeChannelRequest
-	28, // 64: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:output_type -> nimi.runtime.v1.ListRealmChatsResponse
-	30, // 65: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:output_type -> nimi.runtime.v1.OpenRealmRealtimeChannelResponse
-	36, // 66: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:output_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse
-	40, // 67: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:output_type -> nimi.runtime.v1.AckRealmRealtimeEventsResponse
-	41, // 68: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:output_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse
-	42, // 69: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:output_type -> nimi.runtime.v1.CloseRealmRealtimeChannelResponse
-	64, // [64:70] is the sub-list for method output_type
-	58, // [58:64] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	42, // 30: nimi.runtime.v1.RealmPresenceEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	42, // 31: nimi.runtime.v1.RealmChatUserSummary.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 32: nimi.runtime.v1.RealmChatUserSummary.avatar_media:type_name -> nimi.runtime.v1.RealmMediaDelivery
+	23, // 33: nimi.runtime.v1.RealmChatSnapshot.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
+	17, // 34: nimi.runtime.v1.RealmChatSnapshot.messages:type_name -> nimi.runtime.v1.RealmChatMessage
+	42, // 35: nimi.runtime.v1.RealmChatSnapshot.applied_at:type_name -> google.protobuf.Timestamp
+	23, // 36: nimi.runtime.v1.RealmChatListItem.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
+	17, // 37: nimi.runtime.v1.RealmChatListItem.last_message:type_name -> nimi.runtime.v1.RealmChatMessage
+	42, // 38: nimi.runtime.v1.RealmChatListItem.created_at:type_name -> google.protobuf.Timestamp
+	42, // 39: nimi.runtime.v1.RealmChatListItem.updated_at:type_name -> google.protobuf.Timestamp
+	42, // 40: nimi.runtime.v1.RealmChatListItem.last_message_at:type_name -> google.protobuf.Timestamp
+	26, // 41: nimi.runtime.v1.ListRealmChatsResponse.items:type_name -> nimi.runtime.v1.RealmChatListItem
+	43, // 42: nimi.runtime.v1.OpenRealmRealtimeChannelResponse.status:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	42, // 43: nimi.runtime.v1.RealmChatInboxEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	30, // 44: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.chat:type_name -> nimi.runtime.v1.RealmChatSubscriptionTarget
+	31, // 45: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.presence:type_name -> nimi.runtime.v1.RealmPresenceSubscriptionTarget
+	32, // 46: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.inbox:type_name -> nimi.runtime.v1.RealmChatInboxSubscriptionTarget
+	42, // 47: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.occurred_at:type_name -> google.protobuf.Timestamp
+	43, // 48: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	21, // 49: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.chat:type_name -> nimi.runtime.v1.RealmChatDurableEvent
+	22, // 50: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.presence:type_name -> nimi.runtime.v1.RealmPresenceEvent
+	24, // 51: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.snapshot:type_name -> nimi.runtime.v1.RealmChatSnapshot
+	33, // 52: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.inbox:type_name -> nimi.runtime.v1.RealmChatInboxEvent
+	44, // 53: nimi.runtime.v1.AckRealmRealtimeEventsResponse.ack:type_name -> nimi.runtime.v1.Ack
+	44, // 54: nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse.ack:type_name -> nimi.runtime.v1.Ack
+	44, // 55: nimi.runtime.v1.CloseRealmRealtimeChannelResponse.ack:type_name -> nimi.runtime.v1.Ack
+	25, // 56: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:input_type -> nimi.runtime.v1.ListRealmChatsRequest
+	28, // 57: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:input_type -> nimi.runtime.v1.OpenRealmRealtimeChannelRequest
+	34, // 58: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:input_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest
+	36, // 59: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:input_type -> nimi.runtime.v1.AckRealmRealtimeEventsRequest
+	37, // 60: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:input_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionRequest
+	38, // 61: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:input_type -> nimi.runtime.v1.CloseRealmRealtimeChannelRequest
+	27, // 62: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:output_type -> nimi.runtime.v1.ListRealmChatsResponse
+	29, // 63: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:output_type -> nimi.runtime.v1.OpenRealmRealtimeChannelResponse
+	35, // 64: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:output_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse
+	39, // 65: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:output_type -> nimi.runtime.v1.AckRealmRealtimeEventsResponse
+	40, // 66: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:output_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse
+	41, // 67: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:output_type -> nimi.runtime.v1.CloseRealmRealtimeChannelResponse
+	62, // [62:68] is the sub-list for method output_type
+	56, // [56:62] is the sub-list for method input_type
+	56, // [56:56] is the sub-list for extension type_name
+	56, // [56:56] is the sub-list for extension extendee
+	0,  // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_realm_realtime_proto_init() }
@@ -3534,15 +3440,14 @@ func file_runtime_v1_realm_realtime_proto_init() {
 		(*RealmChatDurableEvent_MessageRecalled)(nil),
 		(*RealmChatDurableEvent_ChatRead)(nil),
 	}
-	file_runtime_v1_realm_realtime_proto_msgTypes[32].OneofWrappers = []any{
+	file_runtime_v1_realm_realtime_proto_msgTypes[31].OneofWrappers = []any{
 		(*SubscribeRealmRealtimeEventsRequest_Chat)(nil),
 		(*SubscribeRealmRealtimeEventsRequest_Presence)(nil),
 		(*SubscribeRealmRealtimeEventsRequest_Inbox)(nil),
 	}
-	file_runtime_v1_realm_realtime_proto_msgTypes[33].OneofWrappers = []any{
+	file_runtime_v1_realm_realtime_proto_msgTypes[32].OneofWrappers = []any{
 		(*SubscribeRealmRealtimeEventsResponse_Control)(nil),
 		(*SubscribeRealmRealtimeEventsResponse_Chat)(nil),
-		(*SubscribeRealmRealtimeEventsResponse_Typing)(nil),
 		(*SubscribeRealmRealtimeEventsResponse_Presence)(nil),
 		(*SubscribeRealmRealtimeEventsResponse_Snapshot)(nil),
 		(*SubscribeRealmRealtimeEventsResponse_Inbox)(nil),
@@ -3553,7 +3458,7 @@ func file_runtime_v1_realm_realtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_realm_realtime_proto_rawDesc), len(file_runtime_v1_realm_realtime_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   40,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

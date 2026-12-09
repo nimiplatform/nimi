@@ -2035,22 +2035,6 @@ components:
         - origin
         - core
       type: object
-    CreatorEligibilityResponseDto:
-      properties:
-        canCreatePersonaCharacter:
-          type: boolean
-        canCreateWorld:
-          type: boolean
-        isEligible:
-          type: boolean
-        message:
-          type: string
-      required:
-        - isEligible
-        - canCreateWorld
-        - canCreatePersonaCharacter
-        - message
-      type: object
     CursorPageMetaDto:
       properties:
         hasNext:
@@ -3247,17 +3231,9 @@ components:
     NotificationActivityDto:
       properties:
         directMessages:
-          default: true
           type: boolean
-        friendRequests:
-          default: true
-          type: boolean
-        likes:
-          default: true
-          type: boolean
-        mentions:
-          default: true
-          type: boolean
+      required:
+        - directMessages
       type: object
     NotificationActorDto:
       properties:
@@ -3307,18 +3283,6 @@ components:
         - influenceTier
         - interactionTier
         - vitalityScore
-      type: object
-    NotificationChannelsDto:
-      properties:
-        email:
-          default: true
-          type: boolean
-        inApp:
-          default: true
-          type: boolean
-        push:
-          default: false
-          type: boolean
       type: object
     NotificationDto:
       properties:
@@ -3496,7 +3460,6 @@ components:
         provider:
           enum:
             - GOOGLE
-            - WECHAT
             - TIKTOK
           type: string
         redirectUri:
@@ -3510,7 +3473,6 @@ components:
         provider:
           enum:
             - google
-            - wechat
             - tiktok
           type: string
         status:
@@ -3532,7 +3494,6 @@ components:
         provider:
           enum:
             - GOOGLE
-            - WECHAT
             - TIKTOK
           type: string
         redirectUri:
@@ -3566,7 +3527,6 @@ components:
     OAuthProvider:
       enum:
         - GOOGLE
-        - WECHAT
         - TIKTOK
       type: string
     OAuthTokenRequestDto:
@@ -3631,34 +3591,6 @@ components:
         - display_name
         - realm_environment_id
       type: object
-    PPSlotConfigDto:
-      properties:
-        slot1:
-          $ref: '#/components/schemas/PPSlotItemDto'
-        slot2:
-          $ref: '#/components/schemas/PPSlotItemDto'
-        slot3:
-          $ref: '#/components/schemas/PPSlotItemDto'
-        slot4:
-          $ref: '#/components/schemas/PPSlotItemDto'
-      type: object
-    PPSlotConfigResponseDto:
-      properties:
-        ppSlotConfig:
-          $ref: '#/components/schemas/PPSlotConfigDto'
-      required:
-        - ppSlotConfig
-      type: object
-    PPSlotItemDto:
-      properties:
-        id:
-          type: string
-        type:
-          type: string
-      required:
-        - type
-        - id
-      type: object
     PasswordLoginDto:
       properties:
         identifier:
@@ -3668,20 +3600,6 @@ components:
       required:
         - identifier
         - password
-      type: object
-    PasswordRegisterDto:
-      properties:
-        email:
-          type: string
-        emailOtpCode:
-          description: 6-digit OTP proving ownership of the registration email
-          type: string
-        password:
-          type: string
-      required:
-        - email
-        - password
-        - emailOtpCode
       type: object
     PendingFriendRequestDto:
       properties:
@@ -3883,37 +3801,6 @@ components:
         - online
         - invisible
       type: string
-    PrimaryRuntimeBindDto:
-      properties:
-        displayName:
-          maxLength: 80
-          type: string
-        expectedAccountId:
-          type: string
-        expectedBindingId:
-          description: Empty for first bind; exact current generation for reinitialization.
-          type: string
-        publicKey:
-          description: Ed25519 raw public key, canonical unpadded base64url.
-          type: string
-        runtimeId:
-          format: uuid
-          type: string
-        signature:
-          description: Ed25519 proof over the canonical binding tuple.
-          type: string
-        signedAt:
-          description: Unix milliseconds; signed as a JSON number.
-          type: number
-      required:
-        - expectedAccountId
-        - expectedBindingId
-        - runtimeId
-        - displayName
-        - publicKey
-        - signedAt
-        - signature
-      type: object
     PrimaryRuntimeBindingDto:
       properties:
         bindingId:
@@ -4065,6 +3952,7 @@ components:
           description: Unix milliseconds; signed as a JSON number.
           type: number
       required:
+        - operation
         - expectedAccountId
         - expectedBindingId
         - runtimeId
@@ -4072,7 +3960,6 @@ components:
         - publicKey
         - signedAt
         - signature
-        - operation
       type: object
     PrimaryRuntimeSnapshotDto:
       properties:
@@ -4236,28 +4123,6 @@ components:
         - SYSTEM_BOT
         - ADMIN
       type: string
-    PublicFilterDto:
-      properties:
-        minViewerAssetTier:
-          type: number
-        minViewerInfluenceTier:
-          type: number
-        minViewerInteractionTier:
-          type: number
-        minViewerVitalityScore:
-          type: number
-        viewerAgeRange:
-          description: Age range e.g. 18-24
-          type: string
-        viewerCity:
-          type: string
-        viewerCountryCode:
-          type: string
-        viewerGenders:
-          items:
-            type: string
-          type: array
-      type: object
     ReadinessBlockerDto:
       additionalProperties: false
       properties:
@@ -4312,19 +4177,6 @@ components:
           type: string
       required:
         - kind
-      type: object
-    RealmSourceCapabilitiesDto:
-      properties:
-        canCreatePersonaCharacter:
-          type: boolean
-        canCreateSourceMaterializationPacket:
-          type: boolean
-        canUseWorldCharacterSources:
-          type: boolean
-      required:
-        - canCreatePersonaCharacter
-        - canCreateSourceMaterializationPacket
-        - canUseWorldCharacterSources
       type: object
     RecoverPasswordDto:
       properties:
@@ -5732,34 +5584,6 @@ components:
         - operation_id
         - deleted_at
       type: object
-    TierDetailDto:
-      properties:
-        assetTier:
-          description: Asset tier level (0-4)
-          type: number
-        influenceTier:
-          description: Influence tier level (0-4)
-          type: number
-        interactionTier:
-          description: Interaction tier level (0-4)
-          type: number
-        lastUpdatedAt:
-          format: date-time
-          nullable: true
-          type: string
-        userId:
-          type: string
-        vitalityScore:
-          description: Vitality score (default 1000)
-          type: number
-      required:
-        - userId
-        - assetTier
-        - influenceTier
-        - interactionTier
-        - vitalityScore
-        - lastUpdatedAt
-      type: object
     UnreadNotificationCountDto:
       properties:
         byType:
@@ -5781,13 +5605,6 @@ components:
           type: string
       required:
         - handle
-      type: object
-    UpdatePPSlotConfigDto:
-      properties:
-        ppSlotConfig:
-          $ref: '#/components/schemas/PPSlotConfigDto'
-      required:
-        - ppSlotConfig
       type: object
     UpdatePasswordRequestDto:
       properties:
@@ -5893,22 +5710,11 @@ components:
             type: string
           type: array
       type: object
-    UpdateUserNotificationSettingsDto:
-      properties:
-        activity:
-          $ref: '#/components/schemas/NotificationActivityDto'
-        channels:
-          $ref: '#/components/schemas/NotificationChannelsDto'
-      type: object
     UpdateUserSettingsDto:
       properties:
         accountVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
-        blockedAccountIds:
-          items:
-            type: string
-          type: array
         dmVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
@@ -5921,8 +5727,6 @@ components:
         mentionVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
-        notificationSettings:
-          $ref: '#/components/schemas/UpdateUserNotificationSettingsDto'
         nsfwChatEnabled:
           description: Allow NSFW interactions with admitted runtime sources
           type: boolean
@@ -5939,40 +5743,12 @@ components:
         profileVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
-        publicFilter:
-          $ref: '#/components/schemas/PublicFilterDto'
         showSensitiveContent:
           description: Allow viewing of R18/Sensitive content
           type: boolean
         socialVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
-      type: object
-    UserCapabilitiesDto:
-      properties:
-        features:
-          $ref: '#/components/schemas/UserFeatureCapabilitiesDto'
-        realmSource:
-          $ref: '#/components/schemas/RealmSourceCapabilitiesDto'
-      required:
-        - realmSource
-        - features
-      type: object
-    UserFeatureCapabilitiesDto:
-      properties:
-        canChat:
-          type: boolean
-        canEnterWorld:
-          type: boolean
-        canInviteToAdventure:
-          type: boolean
-        canPost:
-          type: boolean
-      required:
-        - canChat
-        - canPost
-        - canEnterWorld
-        - canInviteToAdventure
       type: object
     UserLiteDto:
       properties:
@@ -6037,8 +5813,8 @@ components:
       properties:
         activity:
           $ref: '#/components/schemas/NotificationActivityDto'
-        channels:
-          $ref: '#/components/schemas/NotificationChannelsDto'
+      required:
+        - activity
       type: object
     UserPrivateDto:
       properties:
@@ -6294,12 +6070,6 @@ components:
         profileVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
-        publicFilter:
-          allOf:
-            - $ref: '#/components/schemas/PublicFilterDto'
-          description: >-
-            Visibility filter settings - who can see this account in
-            search/recommendations
         showSensitiveContent:
           description: Allow viewing of R18/Sensitive content
           type: boolean
@@ -9109,7 +8879,15 @@ paths:
   /api/auth/me/2fa/disable:
     post:
       operationId: disable2Fa
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9167,7 +8945,15 @@ paths:
   /api/auth/me/2fa/enable:
     post:
       operationId: enable2Fa
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9225,7 +9011,15 @@ paths:
   /api/auth/me/2fa/prepare:
     post:
       operationId: prepare2Fa
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9283,7 +9077,15 @@ paths:
   /api/auth/me/email:
     patch:
       operationId: changeEmail
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9336,7 +9138,15 @@ paths:
         - Auth
     post:
       operationId: bindEmail
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9390,7 +9200,15 @@ paths:
   /api/auth/me/password:
     put:
       operationId: updatePassword
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9753,6 +9571,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '204':
           description: OAuth unlinked
@@ -9882,44 +9708,6 @@ paths:
       summary: Recover an existing account password
       tags:
         - Auth
-  /api/auth/password/register:
-    post:
-      operationId: passwordRegister
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PasswordRegisterDto'
-        required: true
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthLoginResultDto'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication request rejected
-        '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication state conflict
-        '429':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication rate limit exceeded
-      summary: Password register
-      tags:
-        - Auth
   /api/auth/primary-runtime:
     get:
       operationId: getMyPrimaryRuntime
@@ -9934,28 +9722,6 @@ paths:
       security:
         - bearer: []
       summary: Read my primary Runtime binding
-      tags:
-        - Runtime access
-  /api/auth/primary-runtime/bind:
-    post:
-      operationId: bindMyPrimaryRuntime
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PrimaryRuntimeBindDto'
-        required: true
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PrimaryRuntimeMutationDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: Bind my first primary Runtime
       tags:
         - Runtime access
   /api/auth/primary-runtime/confirm:
@@ -10129,28 +9895,6 @@ paths:
       security:
         - bearer: []
       summary: Prepare a primary Runtime confirmation on the official website
-      tags:
-        - Runtime access
-  /api/auth/primary-runtime/reinitialize:
-    post:
-      operationId: reinitializeMyPrimaryRuntime
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PrimaryRuntimeBindDto'
-        required: true
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PrimaryRuntimeMutationDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: Explicitly replace my primary Runtime without migrating data
       tags:
         - Runtime access
   /api/auth/refresh:
@@ -10409,6 +10153,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10434,6 +10186,14 @@ paths:
         - in: path
           name: id
           required: true
+          schema:
+            type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       requestBody:
@@ -10843,6 +10603,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10885,7 +10653,15 @@ paths:
         - Me
     patch:
       operationId: updateMe
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10946,6 +10722,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '204':
           description: User unblocked
@@ -10964,6 +10748,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10976,45 +10768,6 @@ paths:
       security:
         - bearer: []
       summary: Block a user
-      tags:
-        - Me
-  /api/human/me/capabilities:
-    get:
-      description: >-
-        Returns aggregated user capabilities for Realm sources and feature
-        access.
-      operationId: getMyCapabilities
-      parameters: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserCapabilitiesDto'
-          description: User capabilities
-      security:
-        - bearer: []
-      summary: Get user capabilities
-      tags:
-        - Me
-  /api/human/me/creator-eligibility:
-    get:
-      description: >-
-        Returns separate current-account capabilities: explicit administrator
-        authorization for world creation and Persona creation without a
-        subscription requirement.
-      operationId: getMyCreatorEligibility
-      parameters: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreatorEligibilityResponseDto'
-          description: Creator eligibility information
-      security:
-        - bearer: []
-      summary: Get creator eligibility
       tags:
         - Me
   /api/human/me/export:
@@ -11047,6 +10800,12 @@ paths:
       parameters: []
       responses:
         '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
           description: ''
       security:
         - bearer: []
@@ -11129,7 +10888,15 @@ paths:
   /api/human/me/handle:
     patch:
       operationId: updateMyHandle
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11186,12 +10953,20 @@ paths:
         Updates notification settings with partial merge (only provided fields
         are updated)
       operationId: updateMyNotificationSettings
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateUserNotificationSettingsDto'
+              $ref: '#/components/schemas/UserNotificationSettingsDto'
         required: true
       responses:
         '200':
@@ -11203,43 +10978,6 @@ paths:
       security:
         - bearer: []
       summary: Update user notification settings
-      tags:
-        - Me
-  /api/human/me/pp-config:
-    get:
-      operationId: getMyPPConfig
-      parameters: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PPSlotConfigResponseDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: Get PP slot configuration
-      tags:
-        - Me
-    put:
-      operationId: updateMyPPConfig
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdatePPSlotConfigDto'
-        required: true
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PPSlotConfigResponseDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: Update PP slot configuration
       tags:
         - Me
   /api/human/me/settings:
@@ -11260,7 +10998,15 @@ paths:
         - Me
     patch:
       operationId: updateMySettings
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11277,22 +11023,6 @@ paths:
       security:
         - bearer: []
       summary: Update user settings
-      tags:
-        - Me
-  /api/human/me/tiers:
-    get:
-      operationId: getMyTiers
-      parameters: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TierDetailDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: Get my tier details
       tags:
         - Me
   /api/human/notifications:
@@ -11387,40 +11117,6 @@ paths:
       summary: Mark notification read
       tags:
         - Notifications
-  /api/human/online:
-    get:
-      operationId: listOnlineUsers
-      parameters: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                items:
-                  type: string
-                type: array
-          description: ''
-      security:
-        - bearer: []
-      summary: List online user ids
-      tags:
-        - User
-  /api/realm/core/oasis:
-    get:
-      operationId: WorldCoreController_getOasisWorld
-      parameters: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorldCoreDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: Get the explicitly system-scoped OASIS WorldCore
-      tags:
-        - Realm Core
   /api/realm/core/persona-characters:
     get:
       operationId: WorldCoreController_listPersonaCharacters
@@ -11562,39 +11258,6 @@ paths:
       summary: Replace a PersonaCharacterCore with baseContentHash protection
       tags:
         - Realm Core
-  /api/realm/core/persona-characters/discovery:
-    get:
-      operationId: WorldCoreController_discoverPersonaCharacters
-      parameters:
-        - in: query
-          name: take
-          required: false
-          schema:
-            type: number
-        - in: query
-          name: afterId
-          required: false
-          schema:
-            type: string
-        - in: query
-          name: worldId
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/PersonaCharacterCoreDto'
-                type: array
-          description: ''
-      security:
-        - bearer: []
-      summary: Discover public PersonaCharacterCore records in public worlds
-      tags:
-        - Realm Core
   /api/realm/core/source-materialization-packets:
     post:
       operationId: WorldCoreController_createSourceMaterializationPacket
@@ -11692,39 +11355,6 @@ paths:
       security:
         - bearer: []
       summary: Replace a WorldCharacterCore with baseContentHash protection
-      tags:
-        - Realm Core
-  /api/realm/core/world-characters/discovery:
-    get:
-      operationId: WorldCoreController_discoverWorldCharacters
-      parameters:
-        - in: query
-          name: take
-          required: false
-          schema:
-            type: number
-        - in: query
-          name: afterId
-          required: false
-          schema:
-            type: string
-        - in: query
-          name: worldId
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/WorldCharacterCoreDto'
-                type: array
-          description: ''
-      security:
-        - bearer: []
-      summary: Discover public WorldCharacterCore records in public worlds
       tags:
         - Realm Core
   /api/realm/core/world-creation-eligibility:
@@ -12272,7 +11902,15 @@ paths:
   /api/resources/audio/direct-upload:
     post:
       operationId: createAudioDirectUpload
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12294,7 +11932,15 @@ paths:
   /api/resources/images/direct-upload:
     post:
       operationId: createImageDirectUpload
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12316,7 +11962,15 @@ paths:
   /api/resources/texts:
     post:
       operationId: createTextResource
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12342,7 +11996,15 @@ paths:
   /api/resources/videos/direct-upload:
     post:
       operationId: createVideoDirectUpload
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12368,6 +12030,14 @@ paths:
         - in: path
           name: resourceId
           required: true
+          schema:
+            type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       responses:
@@ -12410,6 +12080,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12437,6 +12115,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12462,6 +12148,14 @@ paths:
         - in: path
           name: resourceId
           required: true
+          schema:
+            type: string
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       requestBody:

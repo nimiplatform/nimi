@@ -307,7 +307,7 @@ test('AccountConnectView displays target PC status, passes expectedBindingId onl
       onCancel: () => {},
     })),
   );
-  assert.match(managerHtml, /data-connect-tier="manager"/);
+  assert.ok(!managerHtml.includes('<form'));
   assert.ok(!managerHtml.includes('expectedBindingId'));
 
   const silentTier1Html = renderToStaticMarkup(

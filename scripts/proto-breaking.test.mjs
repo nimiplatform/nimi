@@ -66,14 +66,13 @@ function withEditedProto(edits, callback) {
   });
 }
 
-test('the committed baseline record validates with zero declaredBreaking and a matching image digest', () => {
+test('the committed baseline validates with a matching image digest and resolvable migration notes', () => {
   const record = readBaselineRecord(repoRoot);
   assert.equal(record.source.kind, PRE_V1_FREEZE_SOURCE_KIND);
   assert.match(baselineSourceTag(record), PRE_V1_FREEZE_TAG);
   assert.deepEqual(baselineSourceTags(record), [record.source.tag, record.source.previousTag]);
   assert.match(record.source.previousTag, WIRE_SOURCE_TAG);
   assert.ok(record.refresh.breakingFromPrevious.length > 0, 'pre-v1 freeze must record real breakingFromPrevious findings');
-  assert.deepEqual(record.declaredBreaking, []);
   assert.equal(record.image.sha256, sha256(fs.readFileSync(baselineImage)));
   verifyMigrationReferences(repoRoot, record.declaredBreaking.map((entry) => entry.migration));
 });

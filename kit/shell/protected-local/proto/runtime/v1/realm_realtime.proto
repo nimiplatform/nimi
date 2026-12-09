@@ -186,13 +186,6 @@ message RealmChatDurableEvent {
   }
 }
 
-message RealmChatTypingEvent {
-  string chat_id = 1;
-  string user_id = 2;
-  bool is_typing = 3;
-  google.protobuf.Timestamp expires_at = 4;
-}
-
 message RealmPresenceEvent {
   string user_id = 1;
   bool is_online = 2;
@@ -276,6 +269,8 @@ message SubscribeRealmRealtimeEventsRequest {
 }
 
 message SubscribeRealmRealtimeEventsResponse {
+  reserved 12;
+  reserved "typing";
   string realtime_session_id = 1;
   string channel_id = 2;
   string subscription_id = 3;
@@ -286,7 +281,6 @@ message SubscribeRealmRealtimeEventsResponse {
   oneof event {
     RealtimeControlStatus control = 10;
     RealmChatDurableEvent chat = 11;
-    RealmChatTypingEvent typing = 12;
     RealmPresenceEvent presence = 13;
     RealmChatSnapshot snapshot = 14;
     RealmChatInboxEvent inbox = 15;

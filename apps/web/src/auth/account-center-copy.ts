@@ -15,7 +15,6 @@ export const accountCenterCopy = {
   connectIntro: ['Review what this app is requesting before connecting with your Nimi account.', '在连接前确认此应用的身份与权限说明。'],
   connectIdentity: ['Continue as', '继续使用账号'],
   connectConsumer: ['This app will receive your Nimi identity and can connect to your primary PC. First access still needs confirmation in Nimi Home on your computer.', '此应用将获得你的 Nimi 身份并请求连接你的主电脑。首次接入需在电脑上的 Nimi Home 确认。'],
-  connectManager: ['This is an official Nimi management page. Managing your primary PC requires your account session and first-time confirmation in Nimi Home on your computer.', '这是官方 Nimi 管理端。管理你的主电脑需要验证当前账号会话，并在首次接入时于电脑上的 Nimi Home 确认。'],
   connectTargetPc: ['Target PC', '连接的电脑'],
   connectPcOnline: ['Online', '在线'],
   connectPcOffline: ['Offline', '离线'],

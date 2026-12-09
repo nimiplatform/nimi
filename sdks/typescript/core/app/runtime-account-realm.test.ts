@@ -168,7 +168,6 @@ test('Desktop source-readiness Realm transport exposes the exact generated opera
     'WorldCoreController_getWorldCharacter',
     'WorldCoreController_getWorldEntity',
     'WorldCoreController_listPersonaCharacters',
-    'WorldCoreController_discoverPersonaCharacters',
     'WorldCoreController_listWorldRelationships',
     'WorldCoreController_getRelationshipTargets',
     'WorldPublicController_getWorld',

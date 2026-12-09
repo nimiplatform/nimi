@@ -87,8 +87,6 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
               await invalidateChat(value.chatId);
               if (isCurrent()) await input.onInboxRefreshed?.({ kind: 'chat', chatId: value.chatId });
               break;
-            case 'typing':
-              break;
           }
           if (!isCurrent()) return;
         }

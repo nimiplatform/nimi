@@ -94,7 +94,6 @@ export type NimiRealmRealtimeChatEvent =
 export type NimiRealmRealtimeDataEvent =
   | { readonly type: 'control'; readonly control: NimiRealtimeControlStatus }
   | NimiRealmRealtimeChatEvent
-  | { readonly type: 'typing'; readonly chatId: string; readonly userId: string; readonly isTyping: boolean; readonly expiresAt: { readonly seconds: string; readonly nanos: number } }
   | { readonly type: 'presence'; readonly userId: string; readonly isOnline: boolean; readonly presenceRevision: string; readonly occurredAt: { readonly seconds: string; readonly nanos: number } }
   | { readonly type: 'snapshot'; readonly chatId: string; readonly otherUser: NimiRealmChatUserSummary | null; readonly messages: readonly NimiRealmRealtimeMessage[]; readonly throughCursor: string; readonly unreadCount: number; readonly appliedAt: { readonly seconds: string; readonly nanos: number } }
   | { readonly type: 'inbox'; readonly chatId: string; readonly highWatermarkSeq: string; readonly occurredAt: { readonly seconds: string; readonly nanos: number } };
@@ -198,7 +197,6 @@ function projectDataEvent(value: unknown): NimiRealmRealtimeDataEvent {
   const record = requiredRecord(value, 'Realm Realtime event'); const type = text(record.type, 'event type', false, 64);
   if (type === 'control') { assertExactProjectionKeys(record,['type','control'],type); return Object.freeze({type,control:projectControl(record.control)}); }
   if (type === 'chat') return projectChatEvent(record);
-  if (type === 'typing') { assertExactProjectionKeys(record,['type','chatId','userId','isTyping','expiresAt'],type); if(typeof record.isTyping!=='boolean')fail(type); return Object.freeze({type,chatId:selector(record.chatId),userId:selector(record.userId),isTyping:record.isTyping,expiresAt:requiredTimestamp(record.expiresAt)}); }
   if (type === 'presence') { assertExactProjectionKeys(record,['type','userId','isOnline','presenceRevision','occurredAt'],type); if(typeof record.isOnline!=='boolean')fail(type); return Object.freeze({type,userId:selector(record.userId),isOnline:record.isOnline,presenceRevision:decimal(record.presenceRevision),occurredAt:requiredTimestamp(record.occurredAt)}); }
   if (type === 'inbox') { assertExactProjectionKeys(record,['type','chatId','highWatermarkSeq','occurredAt'],type); return Object.freeze({type,chatId:selector(record.chatId),highWatermarkSeq:decimal(record.highWatermarkSeq),occurredAt:requiredTimestamp(record.occurredAt)}); }
   if (type === 'snapshot') { assertExactProjectionKeys(record,['type','chatId','otherUser','messages','throughCursor','unreadCount','appliedAt'],type); if(!Array.isArray(record.messages)||!Number.isSafeInteger(record.unreadCount)||(record.unreadCount as number)<0)fail(type); return Object.freeze({type,chatId:selector(record.chatId),otherUser:record.otherUser===null?null:projectRealmChatUserSummary(record.otherUser),messages:Object.freeze(record.messages.map(projectRealmChatMessage)),throughCursor:decimal(record.throughCursor),unreadCount:record.unreadCount as number,appliedAt:requiredTimestamp(record.appliedAt)}); }

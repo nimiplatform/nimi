@@ -25,13 +25,18 @@ export function webRealmOrigin(): string {
 }
 
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r046
-export function createWebBrowserRealm(search = window.location.search): Realm {
+export function createWebBrowserRealm(search = window.location.search, expectedAccountId?: string): Realm {
   return new Realm({
     transport: createRealmFetchTransport({
       baseUrl: realmOrigin(search),
       credentials: 'include',
+      ...(expectedAccountId !== undefined && { headers: { 'x-nimi-expected-account-id': expectedAccountId } }),
     }),
   });
+}
+
+export function createWebAccountRealm(expectedAccountId: string): Realm {
+  return createWebBrowserRealm(window.location.search, expectedAccountId);
 }
 
 type BrowserAccount = Awaited<ReturnType<Realm['me']>>;
@@ -59,13 +64,15 @@ function browserSessionRenewal(origin: string, realm: Realm) {
 export async function runWebBrowserSessionLogin<T extends NimiRealmOAuthLoginResult | void>(
   authenticate: (realm: Realm) => Promise<T>,
   search = window.location.search,
+  onConfirmed?: (account: BrowserAccount) => void,
 ): Promise<T> {
   const realm = createWebBrowserRealm(search);
   const origin = realmOrigin(search);
   const login = async () => {
     const result = await authenticate(realm);
     if (!result || result.loginState === 'ok' || result.loginState === 'needs_onboarding') {
-      await browserSessionRenewal(origin, realm).confirmLogin(() => realm.account.getMe({ path: {} }));
+      const account = await browserSessionRenewal(origin, realm).confirmLogin(() => realm.account.getMe({ path: {} }));
+      onConfirmed?.(account);
     }
     return result;
   };

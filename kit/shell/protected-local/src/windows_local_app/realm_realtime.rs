@@ -223,10 +223,6 @@ fn project_event(
             json!({"type":"control","control":project_control(Some(control))?})
         }
         Event::Chat(chat) => project_chat_event(chat)?,
-        Event::Typing(typing) => json!({
-            "type":"typing","chatId":typing.chat_id,"userId":typing.user_id,
-            "isTyping":typing.is_typing,"expiresAt":project_timestamp(typing.expires_at),
-        }),
         Event::Presence(presence) => json!({
             "type":"presence","userId":presence.user_id,"isOnline":presence.is_online,
             "presenceRevision":presence.presence_revision.to_string(),"occurredAt":project_timestamp(presence.occurred_at),

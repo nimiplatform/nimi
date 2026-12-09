@@ -25,7 +25,6 @@ export type RealmModel<Name extends RealmModelName> = RealmTypedModel<Name>;
 
 export type {
   RealmGetMeOperationResponse,
-  RealmWorldCoreControllerGetOasisWorldOperationResponse,
   RealmWorldCoreControllerGetPersonaCharacterOperationResponse,
   RealmWorldCoreControllerGetWorldCharacterOperationResponse,
   RealmWorldCoreControllerGetWorldCoreOperationResponse,

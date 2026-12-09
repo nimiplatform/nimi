@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type RealmModel } from '@nimiplatform/sdk/realm';
-import { createWebBrowserRealm } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { createWebAccountRealm } from './browser-realm.js';
 import { AccountFeedback, AccountHeading } from './account-center-layout.js';
 import { accountReadProblem, useAccountCopy } from './account-center-copy.js';
 
@@ -34,11 +33,7 @@ export function AccountPrivacy({
   }, [changed.length, onDirty]);
   const load = () => {
     setError(null);
-    return loadWebCurrentAccount()
-      .then((current) => {
-        if (current?.id !== accountId) throw new Error(c('changed'));
-        return createWebBrowserRealm().account.getMySettings({ path: {} });
-      })
+    return createWebAccountRealm(accountId).account.getMySettings({ path: {} })
       .then((result) => {
         if (active.current) {
           setSaved(result);
@@ -81,9 +76,8 @@ export function AccountPrivacy({
             setError(null);
             setMessage(null);
             try {
-              if ((await loadWebCurrentAccount())?.id !== accountId) throw new Error(c('changed'));
               if (!active.current) return;
-              const result = await createWebBrowserRealm().account.updateMySettings({
+              const result = await createWebAccountRealm(accountId).account.updateMySettings({
                 path: {},
                 body: Object.fromEntries(changed.map((key) => [key, draft[key]])),
               });

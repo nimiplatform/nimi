@@ -46,7 +46,6 @@ export const REALM_AUTH_METHODS = [
 
 export const REALM_ACCOUNT_METHODS = [
   'getMe',
-  'getMyCreatorEligibility',
   'getMyHandleChangeEligibility',
   'getMyNotificationSettings',
   'getMySettings',
@@ -76,7 +75,6 @@ export const REALM_SOCIAL_METHODS = [
   'getUserFriends',
   'listMyFriendIds',
   'listMyFriendsWithDetails',
-  'listOnlineUsers',
 ] as const satisfies readonly RealmTypedMethodName[];
 
 export const REALM_HUMAN_CHAT_METHODS = [
@@ -117,9 +115,6 @@ export const REALM_WORLD_CORE_METHODS = [
   'worldCoreControllerCreateWorldRelationship',
   'worldCoreControllerDeletePersonaCharacter',
   'worldCoreControllerDeleteWorldCharacter',
-  'worldCoreControllerDiscoverPersonaCharacters',
-  'worldCoreControllerDiscoverWorldCharacters',
-  'worldCoreControllerGetOasisWorld',
   'worldCoreControllerGetPersonaCharacter',
   'worldCoreControllerGetWorldCharacter',
   'worldCoreControllerGetWorldCore',

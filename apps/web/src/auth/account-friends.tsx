@@ -9,8 +9,7 @@ import {
   loadNimiRealmFriendListPage,
   type Realm,
 } from '@nimiplatform/sdk/realm';
-import { createWebBrowserRealm } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { createWebAccountRealm } from './browser-realm.js';
 import { AccountAvatar, AccountFeedback, AccountHeading } from './account-center-layout.js';
 import { accountReadProblem, useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { accountHandle } from './account-center-model.js';
@@ -195,10 +194,9 @@ function AddFriend({
         setError(null);
         let submitted = false;
         try {
-          if ((await loadWebCurrentAccount())?.id !== accountId) throw new Error(c('changed'));
           if (!active.current) return;
           submitted = true;
-          const result = await createWebBrowserRealm().social.addFriendByHandle({
+          const result = await createWebAccountRealm(accountId).social.addFriendByHandle({
             path: { handle: handle.trim().replace(/^@/, '') },
             body: note.trim() ? { requestMessage: note.trim() } : {},
           });
@@ -355,9 +353,8 @@ function PeopleList({
       setLoading(true);
       setError(null);
       try {
-        if ((await loadWebCurrentAccount())?.id !== accountId) throw new Error(c('changed'));
         if (!active.current || request !== sequence.current) return;
-        const next = await loadAccountPeople(createWebBrowserRealm(), view, cursor, search);
+        const next = await loadAccountPeople(createWebAccountRealm(accountId), view, cursor, search);
         if (!active.current || request !== sequence.current) return;
         setPage((old) => ({
           ...next,
@@ -394,9 +391,8 @@ function PeopleList({
     setError(null);
     setMessage(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== accountId) throw new Error(c('changed'));
       if (!active.current) return;
-      const realm = createWebBrowserRealm();
+      const realm = createWebAccountRealm(accountId);
       if (kind === 'block') await realm.social.blockUser({ path: { id: person.id }, body: {} });
       else if (kind === 'unblock') await realm.social.unblockUser({ path: { id: person.id } });
       else {

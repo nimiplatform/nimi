@@ -146,7 +146,7 @@ export function AccountConnectView({
       : undefined;
 
   const formFields =
-    source && request && source.clientId === request.clientId && source.redirectUri === request.redirectUri
+    source?.role === 'app' && request && source.clientId === request.clientId && source.redirectUri === request.redirectUri
       ? {
           clientId: request.clientId,
           redirectUri: request.redirectUri,
@@ -190,13 +190,9 @@ export function AccountConnectView({
   const presenceBadge = primaryBinding ? primaryPresenceBadge(primaryBinding.presence, c) : null;
   const accessSummary = !source
     ? ''
-    : source.role === 'official_manager'
-      ? c('connectManager')
-      : tier1
-        ? primaryBinding
-          ? c('connectTier1Summary')
-          : c('connectTier1UnboundSummary')
-        : c('connectTier2Summary');
+    : tier1
+      ? primaryBinding ? c('connectTier1Summary') : c('connectTier1UnboundSummary')
+      : c('connectTier2Summary');
 
   return (
     <div className="space-y-5" data-connect-mode="interactive">
@@ -211,14 +207,14 @@ export function AccountConnectView({
       {source && request && formFields ? (
         <HomeRecessedWell
           className="space-y-4 p-5"
-          data-connect-tier={source.role === 'official_manager' ? 'manager' : tier1 ? 'tier1' : 'tier2'}
+          data-connect-tier={tier1 ? 'tier1' : 'tier2'}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
               <h2 className="text-lg font-semibold text-[var(--nimi-text-primary)]">{source.displayName}</h2>
               <p className="font-mono text-xs text-[var(--nimi-text-muted)]">{source.origin}</p>
             </div>
-            <StatusBadge tone={source.role === 'official_manager' ? 'info' : 'neutral'}>
+            <StatusBadge tone="neutral">
               {source.kind === 'web'
                 ? 'Web'
                 : `Android · ${source.androidPackageName}${source.kind === 'android-dev-scheme' ? ` · ${c('localDevelopment')}` : ''}`}
@@ -318,18 +314,17 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
     }
     const api = createWebBrowserRealm().generated;
     const sourceRead = api.getRuntimeClientSource({ path: { clientId: request.clientId } });
-    const primaryRead = api.getMyPrimaryRuntime({ path: {} }).catch(() => null);
+    const primaryRead = api.getMyPrimaryRuntime({ path: {} });
     void Promise.all([sourceRead, primaryRead])
       .then(([resolvedSource, resolvedPrimary]) => {
         if (current !== generation.current) return;
-        if (resolvedSource.clientId !== request.clientId || resolvedSource.redirectUri !== request.redirectUri) {
+        if (resolvedSource.role !== 'app' || resolvedSource.clientId !== request.clientId
+          || resolvedSource.redirectUri !== request.redirectUri || resolvedPrimary.accountId !== accountId) {
           setError(c('connectInvalid'));
           return;
         }
         setSource(resolvedSource);
-        setPrimaryRuntime(
-          resolvedPrimary && resolvedPrimary.accountId === accountId ? resolvedPrimary : null,
-        );
+        setPrimaryRuntime(resolvedPrimary);
       })
       .catch(() => {
         if (current === generation.current) setError(c('connectUnavailable'));

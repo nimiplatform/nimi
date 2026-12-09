@@ -208,7 +208,6 @@ type OAuthProvider string
 
 const (
 	OAuthProviderGOOGLE OAuthProvider = "GOOGLE"
-	OAuthProviderWECHAT OAuthProvider = "WECHAT"
 	OAuthProviderTIKTOK OAuthProvider = "TIKTOK"
 )
 

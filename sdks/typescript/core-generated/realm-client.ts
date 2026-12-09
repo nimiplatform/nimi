@@ -55,12 +55,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/auth/me/email"
   },
   {
-    "operationId": "bindMyPrimaryRuntime",
-    "service": "Runtime access",
-    "method": "POST",
-    "path": "/api/auth/primary-runtime/bind"
-  },
-  {
     "operationId": "blockUser",
     "service": "Me",
     "method": "POST",
@@ -211,18 +205,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/human/me/blocks"
   },
   {
-    "operationId": "getMyCapabilities",
-    "service": "Me",
-    "method": "GET",
-    "path": "/api/human/me/capabilities"
-  },
-  {
-    "operationId": "getMyCreatorEligibility",
-    "service": "Me",
-    "method": "GET",
-    "path": "/api/human/me/creator-eligibility"
-  },
-  {
     "operationId": "getMyHandleChangeEligibility",
     "service": "Me",
     "method": "GET",
@@ -239,12 +221,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Me",
     "method": "GET",
     "path": "/api/human/me/friends/pending"
-  },
-  {
-    "operationId": "getMyPPConfig",
-    "service": "Me",
-    "method": "GET",
-    "path": "/api/human/me/pp-config"
   },
   {
     "operationId": "getMyPrimaryRuntime",
@@ -269,12 +245,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Me",
     "method": "GET",
     "path": "/api/human/me/settings"
-  },
-  {
-    "operationId": "getMyTiers",
-    "service": "Me",
-    "method": "GET",
-    "path": "/api/human/me/tiers"
   },
   {
     "operationId": "getResource",
@@ -397,12 +367,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/human/notifications"
   },
   {
-    "operationId": "listOnlineUsers",
-    "service": "User",
-    "method": "GET",
-    "path": "/api/human/online"
-  },
-  {
     "operationId": "listResources",
     "service": "Resources",
     "method": "GET",
@@ -457,12 +421,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/auth/password/login"
   },
   {
-    "operationId": "passwordRegister",
-    "service": "Auth",
-    "method": "POST",
-    "path": "/api/auth/password/register"
-  },
-  {
     "operationId": "prepare2Fa",
     "service": "Me2fa",
     "method": "POST",
@@ -503,12 +461,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Runtime access",
     "method": "POST",
     "path": "/api/auth/primary-runtime/connections/register"
-  },
-  {
-    "operationId": "reinitializeMyPrimaryRuntime",
-    "service": "Runtime access",
-    "method": "POST",
-    "path": "/api/auth/primary-runtime/reinitialize"
   },
   {
     "operationId": "ReportController_createReport",
@@ -601,12 +553,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/human/me/notification-settings"
   },
   {
-    "operationId": "updateMyPPConfig",
-    "service": "Me",
-    "method": "PUT",
-    "path": "/api/human/me/pp-config"
-  },
-  {
     "operationId": "updateMySettings",
     "service": "Me",
     "method": "PATCH",
@@ -683,24 +629,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Realm Core",
     "method": "DELETE",
     "path": "/api/realm/core/world-characters/by-id/{characterId}"
-  },
-  {
-    "operationId": "WorldCoreController_discoverPersonaCharacters",
-    "service": "Realm Core",
-    "method": "GET",
-    "path": "/api/realm/core/persona-characters/discovery"
-  },
-  {
-    "operationId": "WorldCoreController_discoverWorldCharacters",
-    "service": "Realm Core",
-    "method": "GET",
-    "path": "/api/realm/core/world-characters/discovery"
-  },
-  {
-    "operationId": "WorldCoreController_getOasisWorld",
-    "service": "Realm Core",
-    "method": "GET",
-    "path": "/api/realm/core/oasis"
   },
   {
     "operationId": "WorldCoreController_getPersonaCharacter",

@@ -132,10 +132,6 @@ function projectDataEvent(value: SubscribeRealmRealtimeEventsResponse) {
   switch (value.event.oneofKind) {
     case 'control': return { type: 'control', control: projectRuntimeRealtimeControl(value.event.control) };
     case 'chat': return projectChatEvent(value.event.chat);
-    case 'typing': return {
-      type: 'typing', chatId: value.event.typing.chatId, userId: value.event.typing.userId,
-      isTyping: value.event.typing.isTyping, expiresAt: projectRuntimeTimestamp(value.event.typing.expiresAt),
-    };
     case 'presence': return {
       type: 'presence', userId: value.event.presence.userId, isOnline: value.event.presence.isOnline,
       presenceRevision: value.event.presence.presenceRevision,

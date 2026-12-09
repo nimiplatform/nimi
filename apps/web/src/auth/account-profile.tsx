@@ -8,8 +8,7 @@ import {
   type AvatarMeshPaletteId,
 } from '@nimiplatform/kit/ui';
 import { uploadNimiRealmResourceFile, type RealmModel } from '@nimiplatform/sdk/realm';
-import { createWebBrowserRealm } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { createWebAccountRealm } from './browser-realm.js';
 import {
   accountHandle,
   evaluateHandleDraft,
@@ -84,9 +83,8 @@ export function AccountProfile({
     setError(null);
     setMessage(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== user.id) throw new Error(c('changed'));
       if (!active.current) return false;
-      const result = await uploadNimiRealmResourceFile(createWebBrowserRealm(), {
+      const result = await uploadNimiRealmResourceFile(createWebAccountRealm(String(user.id)), {
         kind: 'image',
         file,
         fileName: file.name,
@@ -134,9 +132,8 @@ export function AccountProfile({
           setError(null);
           setMessage(null);
           try {
-            if ((await loadWebCurrentAccount())?.id !== user.id) throw new Error(c('changed'));
             if (!active.current) return;
-            const updated = await createWebBrowserRealm().account.updateMe({
+            const updated = await createWebAccountRealm(String(user.id)).account.updateMe({
               path: {},
               body: { ...patch, ...(photo ? { avatarResourceId: photo.resourceId } : {}) },
             });
@@ -345,11 +342,7 @@ function UsernameEditor({
   }, [editing, candidate, currentHandle, onDirty]);
 
   const load = () =>
-    loadWebCurrentAccount()
-      .then((current) => {
-        if (current?.id !== user.id) throw new Error(c('changed'));
-        return createWebBrowserRealm().account.getMyHandleChangeEligibility({ path: {} });
-      })
+    createWebAccountRealm(String(user.id)).account.getMyHandleChangeEligibility({ path: {} })
       .then((value) => {
         if (active.current) {
           setRule(value);
@@ -376,7 +369,7 @@ function UsernameEditor({
     const controller = new AbortController();
     setAvailability({ status: 'checking', handle: candidate });
     const timer = window.setTimeout(() => {
-      void createWebBrowserRealm()
+      void createWebAccountRealm(String(user.id))
         .generated.checkHandle({ path: {}, query: { handle: candidate } }, { signal: controller.signal })
         .then((result) => {
           if (!active.current || controller.signal.aborted) return;
@@ -461,9 +454,8 @@ function UsernameEditor({
     setError(null);
     setMessage(null);
     try {
-      if ((await loadWebCurrentAccount())?.id !== user.id) throw new Error(c('changed'));
       if (!active.current) return;
-      const updated = await createWebBrowserRealm().account.updateMyHandle({
+      const updated = await createWebAccountRealm(String(user.id)).account.updateMyHandle({
         path: {},
         body: { handle: candidate },
       });

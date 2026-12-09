@@ -41,14 +41,6 @@ type wireChatEvent struct {
 	Payload        json.RawMessage `json:"payload"`
 }
 
-type wireChatTyping struct {
-	ChatID         string `json:"chatId"`
-	SubscriptionID string `json:"subscriptionId"`
-	UserID         string `json:"userId"`
-	IsTyping       bool   `json:"isTyping"`
-	ExpiresAt      string `json:"expiresAt"`
-}
-
 type wirePresence struct {
 	UserID           string `json:"userId"`
 	IsOnline         bool   `json:"isOnline"`
