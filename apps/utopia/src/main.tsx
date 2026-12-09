@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NimiShellBootstrap, NimiShellElement } from '@nimiplatform/app-shell';
+import type { NimiAppScope, NimiShellBootstrap, NimiShellElement } from '@nimiplatform/app-shell';
 import {
   createDesktopNimiAppSession,
   ensureNimiShellMounted,
@@ -8,7 +8,6 @@ import {
 } from '@nimiplatform/app-shell/runtime';
 import { openNimiAppAssetMediaUrl } from '@nimiplatform/kit/core/app-asset-media';
 import {
-  createNimiLocalAppStandardShellSurface,
   installNimiShellRuntimeBridge,
 } from '@nimiplatform/kit/shell/renderer/bridge';
 import {
@@ -25,7 +24,7 @@ import {
   useNimiReducedMotion,
 } from '@nimiplatform/kit/ui';
 import { NimiAppChrome } from '@nimiplatform/kit/ui/app-chrome';
-import { createNimiClient } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import type {
   NimiUtopiaResident,
   NimiUtopiaSnapshot,
@@ -52,7 +51,6 @@ import {
   loadPersistedChibiWardrobe,
   patchPersistedChibiWardrobeEntry,
   resolveChibiAppearance,
-  resolveWardrobeStorageKey,
   type ChibiAppearance,
   type ChibiWardrobeMap,
 } from './domain/chibi-wardrobe.js';
@@ -118,14 +116,6 @@ export function ensureUtopiaShellMounted(doc: Document = document): NimiShellEle
   return shell;
 }
 
-if (typeof document !== 'undefined' && document.body) {
-  ensureUtopiaShellMounted(document);
-}
-
-const client = createNimiClient({
-  localApp: { standardShell: createNimiLocalAppStandardShellSurface() },
-});
-
 function isSessionUnboundStorageError(failure: unknown): boolean {
   const code = failure && typeof failure === 'object' && 'reasonCode' in failure
     ? String((failure as { reasonCode?: unknown }).reasonCode ?? '').toLowerCase().replaceAll('_', '-')
@@ -136,7 +126,9 @@ function isSessionUnboundStorageError(failure: unknown): boolean {
   );
 }
 
-function UtopiaApp() {
+type UtopiaClient = NimiAppRuntimeClient & Pick<NimiLocalAppClient, 'utopia'>;
+
+function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
   const reducedMotion = useNimiReducedMotion();
 
   const [snapshot, setSnapshot] = useState<NimiUtopiaSnapshot | null>(null);
@@ -218,13 +210,11 @@ function UtopiaApp() {
   const storagePort = useMemo<UtopiaStoragePort>(() => ({
     json: client.storage,
     assets: client.storage.assets,
-  }), []);
+  }), [client]);
 
   const hasBoundSession = snapshot !== null;
   const hasBoundSessionRef = useRef(hasBoundSession);
   hasBoundSessionRef.current = hasBoundSession;
-  const bindingsByHandleRef = useRef(bindingsByHandle);
-  bindingsByHandleRef.current = bindingsByHandle;
   const chibiWardrobeRef = useRef(chibiWardrobe);
   chibiWardrobeRef.current = chibiWardrobe;
   const wardrobeReadyRef = useRef(wardrobeReady);
@@ -237,8 +227,10 @@ function UtopiaApp() {
     let imported: readonly InstalledUtopiaPack[] = [];
     try {
       imported = await readImportedPacksIndex(storagePort);
+      if (signal.aborted) return;
       setPackIndexError(null);
     } catch (err) {
+      if (signal.aborted) return;
       if (!hasBoundSessionRef.current && isSessionUnboundStorageError(err)) {
         setPackIndexError(null);
       } else {
@@ -246,7 +238,7 @@ function UtopiaApp() {
       }
     }
     setPacks([...builtins, ...imported]);
-  }, [storagePort]);
+  }, [signal, storagePort]);
 
   useEffect(() => {
     void cleanupOrphanedBundleAssets(storagePort).catch(() => undefined);
@@ -293,14 +285,14 @@ function UtopiaApp() {
       controller.abort();
       void Promise.allSettled(revokers.map((fn) => fn()));
     };
-  }, [packs]);
+  }, [client, packs]);
 
   const snapshotSeq = useRef(0);
   const refreshSnapshot = useCallback(async () => {
     const seq = ++snapshotSeq.current;
     try {
       const next = await client.utopia.snapshot();
-      if (seq !== snapshotSeq.current) return;
+      if (signal.aborted || seq !== snapshotSeq.current) return;
       setSnapshot(next);
       setFrozen(false);
       setAuthError(null);
@@ -309,7 +301,7 @@ function UtopiaApp() {
         lastActivationId: next.habitatActivationId,
       });
     } catch (failure) {
-      if (seq !== snapshotSeq.current) return;
+      if (signal.aborted || seq !== snapshotSeq.current) return;
       const code = failure && typeof failure === 'object' && 'reasonCode' in failure
         ? String((failure as { reasonCode?: unknown }).reasonCode ?? '').toLowerCase().replaceAll('_', '-')
         : '';
@@ -327,7 +319,7 @@ function UtopiaApp() {
         setAuthError('暂时无法连接 Runtime 住地服务，请确认 Nimi 正在运行。');
       }
     }
-  }, []);
+  }, [client, signal]);
 
   useEffect(() => {
     void refreshSnapshot();
@@ -346,9 +338,7 @@ function UtopiaApp() {
     };
   }, [refreshSnapshot]);
 
-  // Read-only avatar + stable agentBinding lookup via admitted agent.local listReferences,
-  // followed by account-scoped wardrobe hydration so pending recovery and handle->binding
-  // migration use the verified current-account binding set without cross-account leakage.
+  // Use the current account’s verified agent bindings for wardrobe entries.
   const residentHandlesKey = useMemo(
     () => (snapshot ? snapshot.residents.map((r) => r.agentHandle).join('|') : ''),
     [snapshot],
@@ -360,24 +350,23 @@ function UtopiaApp() {
       return;
     }
     let alive = true;
+    setWardrobeReady(false);
     void (async () => {
       const handles = residentHandlesKey ? residentHandlesKey.split('|').filter(Boolean) : [];
       const dir = handles.length > 0
         ? await loadAgentReferenceDirectory(client)
         : { avatarsByHandle: {}, bindingsByHandle: {} };
-      if (!alive) return;
+      if (!alive || signal.aborted) return;
       setAvatarsByHandle(dir.avatarsByHandle);
       setBindingsByHandle(dir.bindingsByHandle);
 
       try {
-        const loaded = await loadPersistedChibiWardrobe(client.storage, {
-          bindingsByHandle: dir.bindingsByHandle,
-        });
-        if (!alive) return;
+        const loaded = await loadPersistedChibiWardrobe(client.storage, signal);
+        if (!alive || signal.aborted) return;
         setChibiWardrobe(loaded);
         setWardrobeReady(true);
       } catch {
-        if (!alive) return;
+        if (!alive || signal.aborted) return;
         setWardrobeReady(false);
         setActionAlert({
           tone: 'warning',
@@ -388,54 +377,42 @@ function UtopiaApp() {
     return () => {
       alive = false;
     };
-  }, [hasBoundSession, residentHandlesKey]);
+  }, [client, hasBoundSession, residentHandlesKey, signal]);
 
   const handleUpdateChibiAppearance = useCallback((agentHandle: string, updater: ChibiAppearanceUpdater) => {
-    if (!wardrobeReadyRef.current) return;
+    const binding = bindingsByHandle[agentHandle];
+    if (!wardrobeReadyRef.current || !binding || signal.aborted) return;
     const prevSnapshot = chibiWardrobeRef.current;
-    const bindings = bindingsByHandleRef.current;
-    const storageKey = resolveWardrobeStorageKey(agentHandle, bindings);
-    const deleteKeys = storageKey !== agentHandle ? [agentHandle] : [];
-    const nextAppearance: ChibiAppearance | null = updater === null
-      ? null
-      : typeof updater === 'function'
-        ? Object.freeze(updater(resolveChibiAppearance(agentHandle, prevSnapshot, bindings)))
-        : updater;
+    const nextAppearance = typeof updater === 'function'
+      ? Object.freeze(updater(resolveChibiAppearance(agentHandle, prevSnapshot, bindingsByHandle)))
+      : updater;
 
-    setChibiWardrobe((prev) => {
-      const copy: Record<string, ChibiAppearance> = { ...prev };
-      for (const delKey of deleteKeys) delete copy[delKey];
-      if (nextAppearance === null) {
-        delete copy[storageKey];
-      } else {
-        copy[storageKey] = nextAppearance;
-      }
-      return Object.freeze(copy);
-    });
+    const next = { ...prevSnapshot };
+    if (nextAppearance === null) {
+      delete next[binding];
+    } else {
+      next[binding] = nextAppearance;
+    }
+    chibiWardrobeRef.current = Object.freeze(next);
+    setChibiWardrobe(chibiWardrobeRef.current);
 
-    void patchPersistedChibiWardrobeEntry(
-      { key: storageKey, appearance: nextAppearance, deleteKeys },
-      client.storage,
-    ).then(
-      (merged) => {
-        setChibiWardrobe(merged);
-      },
-      async () => {
+    void patchPersistedChibiWardrobeEntry({ key: binding, appearance: nextAppearance }, client.storage, signal)
+      .catch(async () => {
+        if (signal.aborted) return;
         try {
-          const authoritative = await loadPersistedChibiWardrobe(client.storage, {
-            bindingsByHandle: bindingsByHandleRef.current,
-          });
-          setChibiWardrobe(authoritative);
+          const authoritative = await loadPersistedChibiWardrobe(client.storage, signal);
+          if (!signal.aborted) setChibiWardrobe(authoritative);
         } catch {
-          setChibiWardrobe(prevSnapshot);
+          if (!signal.aborted) setChibiWardrobe(prevSnapshot);
         }
-        setActionAlert({
-          tone: 'warning',
-          text: '保存小人装扮未成功，已恢复受管衣柜记录，请稍后重试。',
-        });
-      },
-    );
-  }, []);
+        if (!signal.aborted) {
+          setActionAlert({
+            tone: 'warning',
+            text: '保存小人装扮未成功，已恢复受管衣柜记录，请稍后重试。',
+          });
+        }
+      });
+  }, [bindingsByHandle, client, signal]);
 
   // Resolve active visual stage pack matching snapshot.contentDigest
   useEffect(() => {
@@ -471,7 +448,7 @@ function UtopiaApp() {
         void mountedMedia.revokeAll();
       }
     };
-  }, [snapshot?.contentDigest, packs]);
+  }, [client, snapshot?.contentDigest, packs]);
 
   const daypart = useMemo(
     () => evalDaypartInTimezone(nowMs, snapshot?.timezone ?? 'UTC'),
@@ -515,10 +492,10 @@ function UtopiaApp() {
   );
 
   const applyIntent = useCallback(async (intent: NimiUtopiaUpdateIntent, expectedRevision?: string): Promise<boolean> => {
-    if (!snapshot || busy) return false;
+    if (!snapshot || busy || signal.aborted) return false;
     setBusy(true);
     setActionAlert(null);
-    const isRelocation = intent.kind === 'activate-habitat' || intent.kind === 'restore-default';
+    const isRelocation = intent.kind === 'activate-habitat';
     if (isRelocation && !reducedMotion) {
       setTransitioning(true);
     }
@@ -527,12 +504,14 @@ function UtopiaApp() {
         expectedRevision: expectedRevision ?? snapshot.revision,
         intent,
       });
+      if (signal.aborted) return false;
       await refreshSnapshot();
       if (isRelocation) {
         setSelectedPlaceId(null);
       }
       return true;
     } catch (failure) {
+      if (signal.aborted) return false;
       const code = failure && typeof failure === 'object' && 'reasonCode' in failure
         ? String((failure as { reasonCode?: unknown }).reasonCode ?? '').toLowerCase().replaceAll('_', '-')
         : '';
@@ -553,7 +532,7 @@ function UtopiaApp() {
         window.setTimeout(() => setTransitioning(false), reducedMotion ? 0 : 280);
       }
     }
-  }, [snapshot, busy, reducedMotion, refreshSnapshot]);
+  }, [snapshot, busy, client, reducedMotion, refreshSnapshot, signal]);
 
   const handleToggleAudioMute = () => {
     const controller = audioControllerRef.current;
@@ -615,7 +594,7 @@ function UtopiaApp() {
       return false;
     }
     return true;
-  }, []);
+  }, [client]);
 
   const drawerVisible = activeDrawerTab !== null && !hudHidden;
   const packFallbackReason: 'pack-index-error' | 'version-mismatch' | 'no-pack' = packIndexError
@@ -807,7 +786,7 @@ function UtopiaApp() {
                         avatarsByHandle={avatarsByHandle}
                         bindingsByHandle={bindingsByHandle}
                         chibiWardrobe={chibiWardrobe}
-                        wardrobeReady={wardrobeReady}
+                        wardrobeReady={wardrobeReady && Boolean(draftState && bindingsByHandle[draftState.agentHandle])}
                         onUpdateChibiAppearance={handleUpdateChibiAppearance}
                         onDraftStateChange={setDraftState}
                         onApplyIntent={async (intent) => { await applyIntent(intent); }}
@@ -860,15 +839,36 @@ function UtopiaApp() {
   );
 }
 
+function ScopedUtopia({ shell }: { readonly shell: NimiShellElement }) {
+  const subscribe = useCallback((listener: () => void) => {
+    shell.addEventListener('nimi:scope-change', listener);
+    return () => shell.removeEventListener('nimi:scope-change', listener);
+  }, [shell]);
+  const scope = useSyncExternalStore(subscribe, () => shell.scope);
+  if (scope && !scope.signal.aborted && 'utopia' in scope.client) {
+    // This native entry attaches the desktop session which owns the Utopia capability.
+    return <UtopiaApp key={scope.viewKey} {...scope} client={scope.client as UtopiaClient} />;
+  }
+  return (
+    <div className="utopia-app-frame">
+      <NimiAppChrome metadata={{ name: 'NimiUtopia', version: appPackage.version }} locale="zh" />
+      <main className="utopia-loading-canvas">
+        <EmptyState title="尚未连接洞天住地" description="请在 Nimi Home 登录，并确认已授予 NimiUtopia 住地权限。" />
+      </main>
+    </div>
+  );
+}
+
+const shell = ensureUtopiaShellMounted();
 const rootElement = document.getElementById('root');
 export const mountedUtopiaRoot = rootElement ? createRoot(rootElement) : null;
-if (mountedUtopiaRoot) {
+if (mountedUtopiaRoot && shell) {
   mountedUtopiaRoot.render(
     <React.StrictMode>
       <NimiThemeProvider>
         <NimiMotionProvider>
           <TooltipProvider>
-            <UtopiaApp />
+            <ScopedUtopia shell={shell} />
           </TooltipProvider>
         </NimiMotionProvider>
       </NimiThemeProvider>

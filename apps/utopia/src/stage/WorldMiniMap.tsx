@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NimiUtopiaResident, NimiUtopiaSnapshot } from '@nimiplatform/sdk/app';
 import { CompassRoseIcon, LockClosedIcon } from '../components/UtopiaIcons.js';
 import type { UtopiaDeclarativeStageV1 } from '../domain/bundle-validator.js';
@@ -21,6 +21,7 @@ export function WorldMiniMap(props: {
   readonly viewportBox: MiniMapViewportBox;
   readonly selectedPlaceId: string | null;
   readonly selectedLandmarkId: string | null;
+  readonly animateResidents: boolean;
   readonly residentCoords: ReadonlyMap<string, { x: number; y: number }>;
   readonly onJumpToPercent: (xPercent: number, yPercent: number, instant?: boolean) => void;
   readonly onSelectPlace: (placeId: string) => void;
@@ -34,11 +35,22 @@ export function WorldMiniMap(props: {
     selectedPlaceId,
     selectedLandmarkId,
     residentCoords,
+    animateResidents,
     onJumpToPercent,
     onSelectPlace,
   } = props;
 
   const [collapsed, setCollapsed] = useState(false);
+  const [, updateResidentPositions] = useState(0);
+  useEffect(() => {
+    if (collapsed || !animateResidents) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && radarRef.current?.getClientRects().length) {
+        updateResidentPositions((previous) => previous + 1);
+      }
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [animateResidents, collapsed]);
   const radarRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef<{
     pointerId: number;

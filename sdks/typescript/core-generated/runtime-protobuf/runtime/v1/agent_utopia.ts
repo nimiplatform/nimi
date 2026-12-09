@@ -164,6 +164,8 @@ export interface LocalAppUtopiaEventPresetSpec {
      */
     id: string;
     /**
+     * Opaque app-authored scenery key (lowercase slug).
+     *
      * @generated from protobuf field: string scenery_kind = 2
      */
     sceneryKind: string;
@@ -201,6 +203,8 @@ export interface LocalAppUtopiaHabitatSpec {
      */
     title: string;
     /**
+     * Opaque app-authored tag (lowercase slug), with no Runtime theme catalog.
+     *
      * @generated from protobuf field: string theme_tag = 4
      */
     themeTag: string;
@@ -255,6 +259,8 @@ export interface LocalAppUtopiaActiveEvent {
      */
     slot: string;
     /**
+     * Opaque app-authored scenery key (lowercase slug).
+     *
      * @generated from protobuf field: string scenery_kind = 3
      */
     sceneryKind: string;
@@ -531,15 +537,6 @@ export interface LocalAppUtopiaActivateHabitatChange {
     timezone?: string;
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange
- */
-export interface LocalAppUtopiaRestoreDefaultChange {
-    /**
-     * @generated from protobuf field: optional string timezone = 1
-     */
-    timezone?: string;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.LocalAppUtopiaPresetEventTrigger
  */
 export interface LocalAppUtopiaPresetEventTrigger {
@@ -557,6 +554,8 @@ export interface LocalAppUtopiaPresetEventTrigger {
  */
 export interface LocalAppUtopiaCustomEventTrigger {
     /**
+     * Opaque app-authored scenery key (lowercase slug).
+     *
      * @generated from protobuf field: string scenery_kind = 1
      */
     sceneryKind: string;
@@ -649,12 +648,6 @@ export interface UpdateLocalAppAgentUtopiaSettingsRequest {
          * @generated from protobuf field: nimi.runtime.v1.LocalAppUtopiaActivateHabitatChange activate_habitat = 2
          */
         activateHabitat: LocalAppUtopiaActivateHabitatChange;
-    } | {
-        oneofKind: "restoreDefault";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange restore_default = 3
-         */
-        restoreDefault: LocalAppUtopiaRestoreDefaultChange;
     } | {
         oneofKind: "applyTuning";
         /**
@@ -2267,52 +2260,6 @@ class LocalAppUtopiaActivateHabitatChange$Type extends MessageType<LocalAppUtopi
  */
 export const LocalAppUtopiaActivateHabitatChange = new LocalAppUtopiaActivateHabitatChange$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class LocalAppUtopiaRestoreDefaultChange$Type extends MessageType<LocalAppUtopiaRestoreDefaultChange> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange", [
-            { no: 1, name: "timezone", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppUtopiaRestoreDefaultChange>): LocalAppUtopiaRestoreDefaultChange {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppUtopiaRestoreDefaultChange>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppUtopiaRestoreDefaultChange): LocalAppUtopiaRestoreDefaultChange {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* optional string timezone */ 1:
-                    message.timezone = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppUtopiaRestoreDefaultChange, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* optional string timezone = 1; */
-        if (message.timezone !== undefined)
-            writer.tag(1, WireType.LengthDelimited).string(message.timezone);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange
- */
-export const LocalAppUtopiaRestoreDefaultChange = new LocalAppUtopiaRestoreDefaultChange$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class LocalAppUtopiaPresetEventTrigger$Type extends MessageType<LocalAppUtopiaPresetEventTrigger> {
     constructor() {
         super("nimi.runtime.v1.LocalAppUtopiaPresetEventTrigger", [
@@ -2629,7 +2576,6 @@ class UpdateLocalAppAgentUtopiaSettingsRequest$Type extends MessageType<UpdateLo
         super("nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest", [
             { no: 1, name: "expected_revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
             { no: 2, name: "activate_habitat", kind: "message", oneof: "change", T: () => LocalAppUtopiaActivateHabitatChange },
-            { no: 3, name: "restore_default", kind: "message", oneof: "change", T: () => LocalAppUtopiaRestoreDefaultChange },
             { no: 4, name: "apply_tuning", kind: "message", oneof: "change", T: () => LocalAppUtopiaApplyTuningChange },
             { no: 5, name: "public_participation", kind: "scalar", oneof: "change", T: 8 /*ScalarType.BOOL*/ },
             { no: 6, name: "solitude", kind: "message", oneof: "change", T: () => LocalAppUtopiaSolitudeChange },
@@ -2656,12 +2602,6 @@ class UpdateLocalAppAgentUtopiaSettingsRequest$Type extends MessageType<UpdateLo
                     message.change = {
                         oneofKind: "activateHabitat",
                         activateHabitat: LocalAppUtopiaActivateHabitatChange.internalBinaryRead(reader, reader.uint32(), options, (message.change as any).activateHabitat)
-                    };
-                    break;
-                case /* nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange restore_default */ 3:
-                    message.change = {
-                        oneofKind: "restoreDefault",
-                        restoreDefault: LocalAppUtopiaRestoreDefaultChange.internalBinaryRead(reader, reader.uint32(), options, (message.change as any).restoreDefault)
                     };
                     break;
                 case /* nimi.runtime.v1.LocalAppUtopiaApplyTuningChange apply_tuning */ 4:
@@ -2706,9 +2646,6 @@ class UpdateLocalAppAgentUtopiaSettingsRequest$Type extends MessageType<UpdateLo
         /* nimi.runtime.v1.LocalAppUtopiaActivateHabitatChange activate_habitat = 2; */
         if (message.change.oneofKind === "activateHabitat")
             LocalAppUtopiaActivateHabitatChange.internalBinaryWrite(message.change.activateHabitat, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange restore_default = 3; */
-        if (message.change.oneofKind === "restoreDefault")
-            LocalAppUtopiaRestoreDefaultChange.internalBinaryWrite(message.change.restoreDefault, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         /* nimi.runtime.v1.LocalAppUtopiaApplyTuningChange apply_tuning = 4; */
         if (message.change.oneofKind === "applyTuning")
             LocalAppUtopiaApplyTuningChange.internalBinaryWrite(message.change.applyTuning, writer.tag(4, WireType.LengthDelimited).fork(), options).join();

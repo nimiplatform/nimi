@@ -1,5 +1,5 @@
 import type { SVGProps } from 'react';
-import type { HabitatDaypart, HabitatPlaceArchetype, HabitatSceneryKind } from '@nimiplatform/sdk/app';
+import type { HabitatDaypart, HabitatPlaceArchetype } from '@nimiplatform/sdk/app';
 
 type IconProps = SVGProps<SVGSVGElement> & {
   readonly size?: number;
@@ -263,7 +263,7 @@ export function ArchetypeIcon(props: {
   }
 }
 
-export function SceneryGlyph({ kind, size = 13 }: { readonly kind: HabitatSceneryKind; readonly size?: number }) {
+export function SceneryGlyph({ kind, size = 13 }: { readonly kind: string; readonly size?: number }) {
   switch (kind) {
     case 'meteor-shower':
     case 'aurora':

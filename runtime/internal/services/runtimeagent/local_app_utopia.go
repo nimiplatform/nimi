@@ -331,15 +331,6 @@ func (s *Service) UpdateLocalAppAgentUtopiaSettings(ctx context.Context, req *ru
 			tz := intent.ActivateHabitat.GetTimezone()
 			change.Timezone = &tz
 		}
-	case *runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest_RestoreDefault:
-		if intent.RestoreDefault == nil || len(intent.RestoreDefault.ProtoReflect().GetUnknown()) != 0 {
-			return nil, invalid()
-		}
-		change.Restore = true
-		if intent.RestoreDefault.Timezone != nil {
-			tz := intent.RestoreDefault.GetTimezone()
-			change.Timezone = &tz
-		}
 	case *runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning:
 		if intent.ApplyTuning == nil || len(intent.ApplyTuning.ProtoReflect().GetUnknown()) != 0 {
 			return nil, invalid()

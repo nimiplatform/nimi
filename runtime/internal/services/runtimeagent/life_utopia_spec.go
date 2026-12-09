@@ -17,10 +17,6 @@ const (
 	habitatPersonalQuarterID = "personal-quarter"
 	habitatSpecMaxJSONBytes  = 16384
 
-	builtinHabitatSeasideIsland    = "nimi.builtin.seaside-island"
-	builtinHabitatPolarStation     = "nimi.builtin.polar-station"
-	builtinHabitatCloudBambooAbode = "nimi.builtin.cloud-bamboo-abode"
-
 	legacyUtopiaLabelFallback = "旧版住地记录"
 )
 
@@ -30,18 +26,6 @@ var (
 )
 
 var (
-	validHabitatThemeTags = map[string]bool{
-		"seaside":     true,
-		"polar":       true,
-		"xianxia":     true,
-		"farming":     true,
-		"woodland":    true,
-		"mountain":    true,
-		"harbor":      true,
-		"observatory": true,
-		"courtyard":   true,
-		"shelter":     true,
-	}
 	validHabitatPlaceArchetypes = map[string]bool{
 		"lookout":   true,
 		"workshop":  true,
@@ -64,21 +48,6 @@ var (
 		"night":   true,
 	}
 	allHabitatDayparts = []string{"morning", "day", "dusk", "night"}
-
-	validHabitatSceneryKinds = map[string]bool{
-		"clear-sky":      true,
-		"rain":           true,
-		"snowfall":       true,
-		"mist":           true,
-		"aurora":         true,
-		"meteor-shower":  true,
-		"blossom":        true,
-		"wildlife-visit": true,
-		"tide-pooling":   true,
-		"harvest":        true,
-		"hearth-lit":     true,
-		"radio-signal":   true,
-	}
 )
 
 type lifeHabitatCondition struct {
@@ -252,7 +221,7 @@ func normalizeSlicesInHabitatSpec(spec lifeHabitatSpec) lifeHabitatSpec {
 	if out.Parameters == nil {
 		out.Parameters = []lifeHabitatParameter{}
 	} else {
-		out.Parameters = append([]lifeHabitatParameter(nil), out.Parameters...)
+		out.Parameters = slices.Clone(out.Parameters)
 	}
 	for i := range out.Parameters {
 		out.Parameters[i].Options = append([]lifeHabitatParameterOption(nil), out.Parameters[i].Options...)
@@ -292,7 +261,7 @@ func validateAndDigestHabitatSpec(spec lifeHabitatSpec) (lifeHabitatSpec, string
 	if !validShortNounLabel(normalized.Title) {
 		return lifeHabitatSpec{}, "", fmt.Errorf("invalid habitat title")
 	}
-	if !validHabitatThemeTags[normalized.ThemeTag] {
+	if !validLocalSlug(normalized.ThemeTag) {
 		return lifeHabitatSpec{}, "", fmt.Errorf("invalid habitat themeTag %q", normalized.ThemeTag)
 	}
 	if !validBackdropProse(normalized.BackdropSummary) {
@@ -410,7 +379,7 @@ func validateAndDigestHabitatSpec(spec lifeHabitatSpec) (lifeHabitatSpec, string
 	seenPresets := make(map[string]bool, len(normalized.EventPresets))
 	for _, preset := range normalized.EventPresets {
 		if !validLocalSlug(preset.ID) || seenPresets[preset.ID] ||
-			!validHabitatSceneryKinds[preset.SceneryKind] || !validShortNounLabel(preset.Label) ||
+			!validLocalSlug(preset.SceneryKind) || !validShortNounLabel(preset.Label) ||
 			!validDisplaySummary(preset.Description) ||
 			preset.DefaultDurationMinutes < 30 || preset.DefaultDurationMinutes > 720 {
 			return lifeHabitatSpec{}, "", fmt.Errorf("invalid habitat eventPreset %q", preset.ID)
@@ -740,611 +709,25 @@ func (spec lifeHabitatSpec) toProto() *runtimev1.LocalAppUtopiaHabitatSpec {
 
 func strPtr(v string) *string { return &v }
 
-func builtinSeasideIslandSpec() lifeHabitatSpec {
+// The Runtime can plan private and public activity before an app supplies a space.
+func defaultLifeSpaceSpec() lifeHabitatSpec {
 	return lifeHabitatSpec{
 		SchemaVersion:   habitatSchemaVersionV1,
-		HabitatID:       builtinHabitatSeasideIsland,
-		Title:           "海风渔岛",
-		ThemeTag:        "seaside",
-		BackdropSummary: "安静的临海小岛，木栈道连着遮蔽观鸟棚、礁石滩涂与木船工坊，海风与潮汐决定每日去处。",
-		PersonalQuarter: lifeHabitatPersonalQuarter{
-			ID:            habitatPersonalQuarterID,
-			Name:          "海边木屋",
-			SensoryTraits: "松木地板带着淡淡海盐味，窗外能听见远处规律的潮声。",
-		},
+		HabitatID:       "nimi.life.home",
+		Title:           "住地",
+		ThemeTag:        "shelter",
+		BackdropSummary: "一处可独处或与伙伴相聚的住地。",
+		PersonalQuarter: lifeHabitatPersonalQuarter{ID: habitatPersonalQuarterID, Name: "私人休息室"},
 		Places: []lifeHabitatPlace{
-			{
-				ID:            "bird-hide",
-				Name:          "遮蔽观鸟棚",
-				Archetype:     "lookout",
-				Indoor:        true,
-				SensoryTraits: "半敞木窗朝向湿地芦苇与浅湾，适合安静驻足。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "tidal-reef",
-				Name:          "礁石滩涂",
-				Archetype:     "waterside",
-				Indoor:        false,
-				SensoryTraits: "退潮后露出平滑岩池与细沙浅滩。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "tide", AllowedValues: []string{"low-tide"}},
-					{ParameterKey: "weather", AllowedValues: []string{"sunny-breeze", "sea-mist"}},
-				},
-			},
-			{
-				ID:            "island-deck",
-				Name:          "海岸木平台",
-				Archetype:     "courtyard",
-				Indoor:        false,
-				SensoryTraits: "临海开阔甲板，摆放着木桌与防风提灯。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "weather", AllowedValues: []string{"sunny-breeze", "sea-mist"}},
-				},
-			},
-			{
-				ID:            "boat-workshop",
-				Name:          "木船工坊",
-				Archetype:     "workshop",
-				Indoor:        true,
-				SensoryTraits: "干燥温暖的木梁棚屋，墙边整齐挂着刨刀、画板与渔网。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
+			{ID: "commons", Name: "公共起居室", Archetype: "shelter", Indoor: true},
 		},
 		Activities: []lifeHabitatActivity{
-			{
-				ID:                 "cabin-quiet-rest",
-				Name:               "木屋读书小憩",
-				PlaceIDs:           []string{habitatPersonalQuarterID},
-				SocialMode:         "solo",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 120,
-				SceneHint:          "在海边木屋翻书或整理随身小物件，听窗外风声。",
-			},
-			{
-				ID:                 "watch-birds",
-				Name:               "棚内观鸟",
-				PlaceIDs:           []string{"bird-hide"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 75,
-				SceneHint:          "在观鸟棚木窗旁辨认掠过浅湾的海鸟与夜鹭。",
-			},
-			{
-				ID:                 "reef-combing",
-				Name:               "赶海拾贝",
-				PlaceIDs:           []string{"tidal-reef"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"day", "dusk"},
-				When:               []lifeHabitatCondition{{ParameterKey: "tide", AllowedValues: []string{"low-tide"}}},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "趁大退潮沿着岩池寻找贝壳与海玻璃。",
-			},
-			{
-				ID:                 "watch-waves",
-				Name:               "木台听涛写生",
-				PlaceIDs:           []string{"island-deck"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"morning", "day", "dusk"},
-				When:               []lifeHabitatCondition{{ParameterKey: "weather", AllowedValues: []string{"sunny-breeze", "sea-mist"}}},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "在海岸木平台凭栏看浪或速写海平面。",
-			},
-			{
-				ID:                 "mend-gear",
-				Name:               "合力修整渔具",
-				PlaceIDs:           []string{"boat-workshop"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "在木船工坊灯下打磨木浆、修补浮标或整理画稿。",
-			},
-		},
-		Parameters: []lifeHabitatParameter{
-			{
-				Key:          "weather",
-				Label:        "海岛天气",
-				DefaultValue: "sunny-breeze",
-				Options: []lifeHabitatParameterOption{
-					{Value: "sunny-breeze", Label: "晴风", Summary: "海面清朗，微风拂过栈道与木台。"},
-					{Value: "sea-mist", Label: "海雾", Summary: "薄雾拢着远礁，光线柔和安静。"},
-					{Value: "rain", Label: "阵雨", Summary: "海雨敲打屋檐，露天滩涂与木台暂时收起。"},
-				},
-			},
-			{
-				Key:          "tide",
-				Label:        "潮汐水位",
-				DefaultValue: "low-tide",
-				Options: []lifeHabitatParameterOption{
-					{Value: "high-tide", Label: "涨潮", Summary: "海水漫过低处礁盘，拍岸声清晰。"},
-					{Value: "low-tide", Label: "大退潮", Summary: "礁石滩涂完整显露，可以缓步赶海。"},
-				},
-			},
-		},
-		EventPresets: []lifeHabitatEventPreset{
-			{
-				ID:                     "sea-glass",
-				SceneryKind:            "tide-pooling",
-				Label:                  "礁石留着海玻璃",
-				Description:            "退潮后的岩池边缘散落着被海浪磨圆的透亮海玻璃。",
-				PlaceID:                strPtr("tidal-reef"),
-				DefaultDurationMinutes: 180,
-			},
-			{
-				ID:                     "dolphin-pod",
-				SceneryKind:            "wildlife-visit",
-				Label:                  "远海有海豚跃过",
-				Description:            "几道银灰背鳍顺着暖流掠过外湾水面。",
-				PlaceID:                strPtr("island-deck"),
-				DefaultDurationMinutes: 120,
-			},
-		},
-	}
-}
-
-func builtinPolarStationSpec() lifeHabitatSpec {
-	return lifeHabitatSpec{
-		SchemaVersion:   habitatSchemaVersionV1,
-		HabitatID:       builtinHabitatPolarStation,
-		Title:           "极地科考站",
-		ThemeTag:        "polar",
-		BackdropSummary: "冰脊雪原上的多舱段暖光科考聚落，防风木栈桥串联室外气象台、雪橇补给坪、冰芯样本库、双层玻璃穹顶、地热暖炉厅与极夜电台室。",
-		PersonalQuarter: lifeHabitatPersonalQuarter{
-			ID:            habitatPersonalQuarterID,
-			Name:          "保温个人舱",
-			SensoryTraits: "高脚恒温圆顶舱室，舷窗凝着细霜，床畔亮着柔和琥珀阅读灯。",
-		},
-		Places: []lifeHabitatPlace{
-			{
-				ID:            "weather-deck",
-				Name:          "室外气象台",
-				Archetype:     "lookout",
-				Indoor:        false,
-				SensoryTraits: "架在西侧冰脊上的防滑钢栈桥、风向袋与风速仪。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "weather", AllowedValues: []string{"crisp-clear"}},
-				},
-			},
-			{
-				ID:            "rover-apron",
-				Name:          "雪橇补给坪",
-				Archetype:     "workshop",
-				Indoor:        false,
-				SensoryTraits: "停靠橙色履带雪地车与木制物资箱的开阔雪坪。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "weather", AllowedValues: []string{"crisp-clear"}},
-				},
-			},
-			{
-				ID:            "ice-core-vault",
-				Name:          "冰芯样本库",
-				Archetype:     "library",
-				Indoor:        true,
-				SensoryTraits: "半嵌冰岩的恒低温拱廊，透出清澈冰蓝色观测冷光。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "observation-window",
-				Name:          "全景观测窗",
-				Archetype:     "lookout",
-				Indoor:        true,
-				SensoryTraits: "山脊高处的暖光几何玻璃穹顶，配有望远镜与软垫躺椅。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "hydro-garden",
-				Name:          "水培温室",
-				Archetype:     "garden",
-				Indoor:        true,
-				SensoryTraits: "湿润温暖的球形植物温室，藤蔓翠绿、蔬果清香。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "geothermal-hearth",
-				Name:          "地热暖炉厅",
-				Archetype:     "hearth",
-				Indoor:        true,
-				SensoryTraits: "紧邻露天温泉眼的松木尖顶木屋，壁炉松柴噼啪作响。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "radio-comms-room",
-				Name:          "极夜电台室",
-				Archetype:     "workshop",
-				Indoor:        true,
-				SensoryTraits: "红白通信塔下的安静木舱，电子管电台闪烁着温暖绿光。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "common-lab",
-				Name:          "公共工作间",
-				Archetype:     "workshop",
-				Indoor:        true,
-				SensoryTraits: "挂满极地海图与地质剖面图的宽敞长桌研究室。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-		},
-		Activities: []lifeHabitatActivity{
-			{
-				ID:                 "bunk-quiet-rest",
-				Name:               "舱内整理休息",
-				PlaceIDs:           []string{habitatPersonalQuarterID},
-				SocialMode:         "solo",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 120,
-				SceneHint:          "在保温个人舱阅读笔记或静静小憩。",
-			},
-			{
-				ID:                 "wind-reading",
-				Name:               "室外测风记录",
-				PlaceIDs:           []string{"weather-deck"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day", "dusk"},
-				When:               []lifeHabitatCondition{{ParameterKey: "weather", AllowedValues: []string{"crisp-clear"}}},
-				MinDurationMinutes: 15,
-				MaxDurationMinutes: 60,
-				SceneHint:          "趁晴冷无暴雪登上室外气象台校准风速读数。",
-			},
-			{
-				ID:                 "rover-gear-check",
-				Name:               "清点雪车补给",
-				PlaceIDs:           []string{"rover-apron"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day"},
-				When:               []lifeHabitatCondition{{ParameterKey: "weather", AllowedValues: []string{"crisp-clear"}}},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 70,
-				SceneHint:          "在雪橇补给坪检查履带雪地车与防寒装备箱。",
-			},
-			{
-				ID:                 "ice-core-catalog",
-				Name:               "描摹冰芯年轮",
-				PlaceIDs:           []string{"ice-core-vault"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day", "dusk"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 75,
-				SceneHint:          "在冰芯样本库记录远古气泡层序。",
-			},
-			{
-				ID:                 "observe-snow",
-				Name:               "并肩看雪观极光",
-				PlaceIDs:           []string{"observation-window"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "在全景观测窗穹顶下捧着热茶仰望雪峰与极光。",
-			},
-			{
-				ID:                 "tend-seedlings",
-				Name:               "照料温室幼苗",
-				PlaceIDs:           []string{"hydro-garden"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"morning", "day", "dusk"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 75,
-				SceneHint:          "在水培温室修剪番茄藤叶、记录营养液温度。",
-			},
-			{
-				ID:                 "hearth-cocoa-chat",
-				Name:               "暖炉热可可夜话",
-				PlaceIDs:           []string{"geothermal-hearth"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 25,
-				MaxDurationMinutes: 95,
-				SceneHint:          "在地热暖炉厅围坐壁炉旁分享热可可与旅途见闻。",
-			},
-			{
-				ID:                 "night-radio-watch",
-				Name:               "守听极夜短波",
-				PlaceIDs:           []string{"radio-comms-room"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 80,
-				SceneHint:          "在极夜电台室调谐短波频率，抄收远洋船队问候。",
-			},
-			{
-				ID:                 "log-review",
-				Name:               "核对科考海图",
-				PlaceIDs:           []string{"common-lab"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "在公共工作间长桌旁整理地形卡片与观测图表。",
-			},
-		},
-		Parameters: []lifeHabitatParameter{
-			{
-				Key:          "weather",
-				Label:        "站外气象",
-				DefaultValue: "crisp-clear",
-				Options: []lifeHabitatParameterOption{
-					{Value: "crisp-clear", Label: "晴冷", Summary: "冰原视野通透，室外气象台与雪橇补给坪安全开放。"},
-					{Value: "blizzard", Label: "暴风雪", Summary: "风雪呼啸封锁外坪，全员留在温暖室内舱段活动。"},
-				},
-			},
-			{
-				Key:          "sky-phenomenon",
-				Label:        "极夜天象",
-				DefaultValue: "quiet-sky",
-				Options: []lifeHabitatParameterOption{
-					{Value: "quiet-sky", Label: "静谧夜空", Summary: "清澈深蓝星幕映着冰脊微光。"},
-					{Value: "aurora-band", Label: "极光带", Summary: "翠绿与淡紫光幕在雪峰上空缓缓流动。"},
-				},
-			},
-		},
-		EventPresets: []lifeHabitatEventPreset{
-			{
-				ID:                     "first-tomato",
-				SceneryKind:            "harvest",
-				Label:                  "温室番茄结果了",
-				Description:            "水培温室第一串红透的小番茄挂上藤蔓。",
-				PlaceID:                strPtr("hydro-garden"),
-				DefaultDurationMinutes: 240,
-			},
-			{
-				ID:                     "shortwave-music",
-				SceneryKind:            "radio-signal",
-				Label:                  "电台飘来古典乐",
-				Description:            "极夜电台室清晰收到一段温暖的大提琴广播。",
-				PlaceID:                strPtr("radio-comms-room"),
-				DefaultDurationMinutes: 120,
-			},
-			{
-				ID:                     "hearth-soup-pot",
-				SceneryKind:            "hearth-lit",
-				Label:                  "暖炉炖上奶油浓汤",
-				Description:            "地热暖炉厅铜锅咕嘟冒泡，满屋弥漫烤面包与浓汤香。",
-				PlaceID:                strPtr("geothermal-hearth"),
-				DefaultDurationMinutes: 150,
-			},
-		},
-	}
-}
-
-func builtinCloudBambooAbodeSpec() lifeHabitatSpec {
-	return lifeHabitatSpec{
-		SchemaVersion:   habitatSchemaVersionV1,
-		HabitatID:       builtinHabitatCloudBambooAbode,
-		Title:           "云水山居",
-		ThemeTag:        "xianxia",
-		BackdropSummary: "云海竹林环抱的青绿水墨洞天，青石阶与曲水拱桥串联观云剑坪、松风晨钟台、飞瀑听泉亭、灵草药圃、暖火丹房与藏经茶阁。",
-		PersonalQuarter: lifeHabitatPersonalQuarter{
-			ID:            habitatPersonalQuarterID,
-			Name:          "青竹静室",
-			SensoryTraits: "翠竹掩映素纸窗棂，室内清幽安宁，案头温着一盏清茶。",
-		},
-		Places: []lifeHabitatPlace{
-			{
-				ID:            "cloud-terrace",
-				Name:          "观云剑坪",
-				Archetype:     "lookout",
-				Indoor:        false,
-				SensoryTraits: "古松临崖的圆石平台，四周云涛翻涌，山风清冽。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "weather", AllowedValues: []string{"clear-mist", "auspicious-snow"}},
-					{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}},
-				},
-			},
-			{
-				ID:            "pine-bell-platform",
-				Name:          "松风晨钟台",
-				Archetype:     "lookout",
-				Indoor:        false,
-				SensoryTraits: "山门牌坊旁的青铜古钟亭，钟声悠远涤荡山岚。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}},
-				},
-			},
-			{
-				ID:            "waterfall-pavilion",
-				Name:          "飞瀑听泉亭",
-				Archetype:     "waterside",
-				Indoor:        false,
-				SensoryTraits: "临近银练飞瀑的六角木亭，水雾清凉沁人。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}},
-				},
-			},
-			{
-				ID:            "herb-terrace",
-				Name:          "灵草药圃",
-				Archetype:     "garden",
-				Indoor:        false,
-				SensoryTraits: "竹笕引泉灌溉的层叠药畦，弥漫清润草木香。",
-				OpenWhen: []lifeHabitatCondition{
-					{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}},
-				},
-			},
-			{
-				ID:            "elixir-hearth",
-				Name:          "暖火丹房",
-				Archetype:     "hearth",
-				Indoor:        true,
-				SensoryTraits: "中庭铜鼎松炭恒温不熄，药香混着焙茶暖意。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "bamboo-cloister",
-				Name:          "曲水竹廊院",
-				Archetype:     "waterside",
-				Indoor:        true,
-				SensoryTraits: "折廊凌波映着荷叶粉莲，凭栏可听雨打青瓦。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "craft-scroll-hall",
-				Name:          "鲁班木艺坊",
-				Archetype:     "workshop",
-				Indoor:        true,
-				SensoryTraits: "敞轩内陈列彩绘油纸伞、墨竹画卷与木作案几。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-			{
-				ID:            "tea-pavilion",
-				Name:          "藏经茶阁",
-				Archetype:     "library",
-				Indoor:        true,
-				SensoryTraits: "双层木楼珍藏古卷棋枰，檐下悬着避风宫灯。",
-				OpenWhen:      []lifeHabitatCondition{},
-			},
-		},
-		Activities: []lifeHabitatActivity{
-			{
-				ID:                 "quiet-reading",
-				Name:               "静室读书调息",
-				PlaceIDs:           []string{habitatPersonalQuarterID},
-				SocialMode:         "solo",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 120,
-				SceneHint:          "在青竹静室静坐翻卷，听窗外竹叶轻响。",
-			},
-			{
-				ID:                 "terrace-cloud-watch",
-				Name:               "临崖晨练观云",
-				PlaceIDs:           []string{"cloud-terrace", "pine-bell-platform"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day", "dusk"},
-				When:               []lifeHabitatCondition{{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}}},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 75,
-				SceneHint:          "在观云剑坪或晨钟台远眺峰间云海。",
-			},
-			{
-				ID:                 "waterfall-tea-listen",
-				Name:               "飞瀑亭畔听泉",
-				PlaceIDs:           []string{"waterfall-pavilion"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"morning", "day", "dusk"},
-				When:               []lifeHabitatCondition{{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}}},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 75,
-				SceneHint:          "在飞瀑听泉亭凭栏赏潭，闲谈山中风物。",
-			},
-			{
-				ID:                 "water-herbs",
-				Name:               "药圃引泉浇灌",
-				PlaceIDs:           []string{"herb-terrace"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day"},
-				When:               []lifeHabitatCondition{{ParameterKey: "mountain-array", AllowedValues: []string{"normal"}}},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 75,
-				SceneHint:          "引清泉竹笕润泽灵草新芽。",
-			},
-			{
-				ID:                 "tend-hearth-tea",
-				Name:               "丹房看火煮茶",
-				PlaceIDs:           []string{"elixir-hearth"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "在暖火丹房围炉焙茶，看松炭微红。",
-			},
-			{
-				ID:                 "cloister-lotus-stroll",
-				Name:               "竹廊凭栏赏荷",
-				PlaceIDs:           []string{"bamboo-cloister"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"morning", "day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 80,
-				SceneHint:          "在曲水竹廊院慢步赏莲，听溪水穿桥。",
-			},
-			{
-				ID:                 "umbrella-scroll-craft",
-				Name:               "彩绘纸伞题卷",
-				PlaceIDs:           []string{"craft-scroll-hall"},
-				SocialMode:         "co_present",
-				AllowedDayparts:    []string{"day", "dusk"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 25,
-				MaxDurationMinutes: 85,
-				SceneHint:          "在鲁班木艺坊描绘油纸伞面或装裱山水小品。",
-			},
-			{
-				ID:                 "pavilion-board-talk",
-				Name:               "茶阁对弈夜话",
-				PlaceIDs:           []string{"tea-pavilion"},
-				SocialMode:         "shared_invite",
-				AllowedDayparts:    []string{"day", "dusk", "night"},
-				When:               []lifeHabitatCondition{},
-				MinDurationMinutes: 20,
-				MaxDurationMinutes: 90,
-				SceneHint:          "在藏经茶阁灯下摆棋翻卷，闲话日常。",
-			},
-		},
-		Parameters: []lifeHabitatParameter{
-			{
-				Key:          "weather",
-				Label:        "山间天象",
-				DefaultValue: "clear-mist",
-				Options: []lifeHabitatParameterOption{
-					{Value: "clear-mist", Label: "晴岚", Summary: "山间清朗微岚，云海平铺于剑坪之下。"},
-					{Value: "mountain-rain", Label: "山雨", Summary: "细雨穿过竹林石阶，宜在竹廊与阁内听雨。"},
-					{Value: "auspicious-snow", Label: "瑞雪", Summary: "轻雪落满松枝青瓦，丹房炭火更显温暖。"},
-				},
-			},
-			{
-				Key:          "mountain-array",
-				Label:        "山门云阵",
-				DefaultValue: "normal",
-				Options: []lifeHabitatParameterOption{
-					{Value: "normal", Label: "云开常态", Summary: "云径畅通，外坪飞瀑与药圃皆可自由往来。"},
-					{Value: "secluded", Label: "护山静息", Summary: "云雾合拢护院，众人皆在室内廊阁静修叙话。"},
-				},
-			},
-		},
-		EventPresets: []lifeHabitatEventPreset{
-			{
-				ID:                     "white-blossom",
-				SceneryKind:            "blossom",
-				Label:                  "后山古树落白花",
-				Description:            "山风拂过古木，细白花瓣顺着云阶飘落药圃庭前。",
-				PlaceID:                strPtr("herb-terrace"),
-				DefaultDurationMinutes: 240,
-			},
-			{
-				ID:                     "terrace-meteors",
-				SceneryKind:            "meteor-shower",
-				Label:                  "观云坪流萤星雨",
-				Description:            "清夜云海之上掠过成串澄澈星痕。",
-				PlaceID:                strPtr("cloud-terrace"),
-				DefaultDurationMinutes: 180,
-			},
-			{
-				ID:                     "cloister-lotus-lantern",
-				SceneryKind:            "hearth-lit",
-				Label:                  "竹廊荷池放河灯",
-				Description:            "曲水竹廊下的碧荷间漂起盏盏暖黄纸莲灯。",
-				PlaceID:                strPtr("bamboo-cloister"),
-				DefaultDurationMinutes: 150,
-			},
+			{ID: "rest", Name: "休息", PlaceIDs: []string{habitatPersonalQuarterID}, SocialMode: "solo",
+				AllowedDayparts: allHabitatDayparts, MinDurationMinutes: 20, MaxDurationMinutes: 120},
+			{ID: "spend-time", Name: "消磨时间", PlaceIDs: []string{"commons"}, SocialMode: "co_present",
+				AllowedDayparts: allHabitatDayparts, MinDurationMinutes: 15, MaxDurationMinutes: 120},
+			{ID: "meet", Name: "相聚", PlaceIDs: []string{"commons"}, SocialMode: "shared_invite",
+				AllowedDayparts: allHabitatDayparts, MinDurationMinutes: 15, MaxDurationMinutes: 120},
 		},
 	}
 }

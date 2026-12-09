@@ -1,7 +1,6 @@
 import {
   validateHabitatSpecV1,
   type HabitatDaypart,
-  type HabitatSceneryKind,
   type HabitatSpecV1,
 } from '@nimiplatform/sdk/app';
 
@@ -30,7 +29,7 @@ export type UtopiaBundleManifestV1 = Readonly<{
 export type StageVisibilityCondition = Readonly<{
   readonly dayparts?: readonly HabitatDaypart[];
   readonly parameters?: Readonly<Record<string, readonly string[]>>;
-  readonly sceneryKinds?: readonly HabitatSceneryKind[];
+  readonly sceneryKinds?: readonly string[];
 }>;
 
 export type UtopiaStageAmbientEffectKind =
@@ -116,7 +115,7 @@ const SHORT_NOUN_FORBIDDEN_RE = /[\u0000-\u001f\u007f.!?。！？;；:：\r\n\t<
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/u;
 
 const VALID_DAYPARTS = new Set<HabitatDaypart>(['morning', 'day', 'dusk', 'night']);
-const VALID_SCENERY_KINDS = new Set<HabitatSceneryKind>([
+const VALID_SCENERY_KINDS = new Set<string>([
   'clear-sky', 'rain', 'snowfall', 'mist', 'aurora', 'meteor-shower',
   'blossom', 'wildlife-visit', 'tide-pooling', 'harvest', 'hearth-lit', 'radio-signal',
 ]);
@@ -481,16 +480,16 @@ function validateStageVisibilityCondition(
     parameters = Object.freeze(out);
   }
 
-  let sceneryKinds: readonly HabitatSceneryKind[] | undefined;
+  let sceneryKinds: readonly string[] | undefined;
   if (obj.sceneryKinds !== undefined) {
     if (!Array.isArray(obj.sceneryKinds) || obj.sceneryKinds.length === 0 || obj.sceneryKinds.length > 12) {
       fail('INVALID_STAGE', `导入未通过：${label}.sceneryKinds 必须是非空风物类别数组。`);
     }
     sceneryKinds = Object.freeze(obj.sceneryKinds.map((s) => {
-      if (typeof s !== 'string' || !VALID_SCENERY_KINDS.has(s as HabitatSceneryKind)) {
+      if (typeof s !== 'string' || !VALID_SCENERY_KINDS.has(s)) {
         fail('INVALID_STAGE', `导入未通过：${label}.sceneryKinds 含无效风物类别「${String(s)}」。`);
       }
-      return s as HabitatSceneryKind;
+      return s;
     }));
   }
 

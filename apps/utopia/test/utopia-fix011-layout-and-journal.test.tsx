@@ -373,6 +373,7 @@ test('OBS-028(a, b-seam) & OBS-025 CSS contracts: parchment chrome unification, 
   const snapshot = createZeroPartnerSeasideSnapshot(seaside);
   const miniMapHtml = renderToStaticMarkup(
     <WorldMiniMap
+      animateResidents={false}
       snapshot={snapshot}
       previewUrl="./builtin-packs/seaside-island/assets/preview.png"
       anchors={seaside.stage.anchors}

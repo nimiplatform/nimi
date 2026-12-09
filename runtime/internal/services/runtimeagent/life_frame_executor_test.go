@@ -394,6 +394,14 @@ func TestLifeBudgetPruningDoesNotSealPastWithOmittedConversation(t *testing.T) {
 	}
 }
 
+// Production loads life state before spawning workers. Tests that reload an
+// already-running service must serialize with background state readers.
+func reloadLifeStateForTest(svc *Service) error {
+	svc.mu.Lock()
+	defer svc.mu.Unlock()
+	return svc.stateRepo.loadAgentLifeState(svc)
+}
+
 func TestLifeFrameLoopPlansWithoutConversationAndPersistsAcceptedCoverage(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
@@ -427,7 +435,7 @@ func TestLifeFrameLoopPlansWithoutConversationAndPersistsAcceptedCoverage(t *tes
 		t.Fatalf("sixty planned minutes take %v", got)
 	}
 	input := ai.requests[0].GetSpec().GetTextGenerate().GetInput()[0].GetContent()
-	if !strings.Contains(input, "untrusted_habitat_data") || !strings.Contains(input, "海风渔岛") || !strings.Contains(input, "openPlaces") || strings.Contains(input, "安静的临海小岛") {
+	if !strings.Contains(input, "untrusted_habitat_data") || !strings.Contains(input, defaultLifeSpaceSpec().Title) || !strings.Contains(input, "openPlaces") || strings.Contains(input, "安静的临海小岛") {
 		t.Fatal("the Runtime did not supply its zero-prose default Utopia to personal planning")
 	}
 	svc.chatSurfaceMu.Lock()
@@ -436,7 +444,7 @@ func TestLifeFrameLoopPlansWithoutConversationAndPersistsAcceptedCoverage(t *tes
 	if anchors != 0 {
 		t.Fatal("private planning invented a conversation")
 	}
-	if err := svc.stateRepo.loadAgentLifeState(svc); err != nil {
+	if err := reloadLifeStateForTest(svc); err != nil {
 		t.Fatal(err)
 	}
 	restored, _ := svc.agentByID(ref)

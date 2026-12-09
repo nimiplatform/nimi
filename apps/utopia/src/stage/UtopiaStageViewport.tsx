@@ -201,7 +201,6 @@ export function UtopiaStageViewport(props: {
   const [isDragging, setIsDragging] = useState(false);
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<string | null>(null);
   const [ripples, setRipples] = useState<readonly ClickRipple[]>([]);
-  const [, setMiniMapPulse] = useState(0);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const presenceDockRef = useRef<HTMLDivElement | null>(null);
@@ -463,15 +462,6 @@ export function UtopiaStageViewport(props: {
       hostTarget.style.removeProperty(UTOPIA_PRESENCE_DOCK_HEIGHT_VAR);
     };
   }, [matchingMedia]);
-
-  // Keep mini-map companion dots gently updated without coupling to 30fps sprite loop
-  useEffect(() => {
-    if (frozen || reducedMotion) return;
-    const id = window.setInterval(() => {
-      setMiniMapPulse((n) => (n + 1) & 0xfff);
-    }, 900);
-    return () => window.clearInterval(id);
-  }, [frozen, reducedMotion]);
 
   // Measure viewport dimensions & apply initial top-clearance framing / re-clamp camera on resize
   useEffect(() => {
@@ -1359,6 +1349,7 @@ export function UtopiaStageViewport(props: {
               selectedPlaceId={selectedPlaceId}
               selectedLandmarkId={selectedLandmarkId}
               residentCoords={liveResidentCoordsRef.current}
+              animateResidents={!frozen && !reducedMotion}
               onJumpToPercent={handleMiniMapJump}
               onSelectPlace={(pid) => {
                 setSelectedLandmarkId(null);

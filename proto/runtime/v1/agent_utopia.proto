@@ -55,6 +55,7 @@ message LocalAppUtopiaActivitySpec {
 
 message LocalAppUtopiaEventPresetSpec {
   string id = 1;
+  // Opaque app-authored scenery key (lowercase slug).
   string scenery_kind = 2;
   string label = 3;
   string description = 4;
@@ -66,6 +67,7 @@ message LocalAppUtopiaHabitatSpec {
   string schema_version = 1;
   string habitat_id = 2;
   string title = 3;
+  // Opaque app-authored tag (lowercase slug), with no Runtime theme catalog.
   string theme_tag = 4;
   string backdrop_summary = 5;
   LocalAppUtopiaPersonalQuarterSpec personal_quarter = 6;
@@ -83,6 +85,7 @@ message LocalAppUtopiaParameterEntry {
 message LocalAppUtopiaActiveEvent {
   string event_id = 1;
   string slot = 2;
+  // Opaque app-authored scenery key (lowercase slug).
   string scenery_kind = 3;
   string label = 4;
   string description = 5;
@@ -166,16 +169,13 @@ message LocalAppUtopiaActivateHabitatChange {
   optional string timezone = 3;
 }
 
-message LocalAppUtopiaRestoreDefaultChange {
-  optional string timezone = 1;
-}
-
 message LocalAppUtopiaPresetEventTrigger {
   string preset_id = 1;
   optional int32 duration_minutes = 2;
 }
 
 message LocalAppUtopiaCustomEventTrigger {
+  // Opaque app-authored scenery key (lowercase slug).
   string scenery_kind = 1;
   string label = 2;
   string description = 3;
@@ -202,10 +202,12 @@ message LocalAppUtopiaSolitudeChange {
 }
 
 message UpdateLocalAppAgentUtopiaSettingsRequest {
+  reserved 3;
+  reserved "restore_default";
+
   uint64 expected_revision = 1;
   oneof change {
     LocalAppUtopiaActivateHabitatChange activate_habitat = 2;
-    LocalAppUtopiaRestoreDefaultChange restore_default = 3;
     LocalAppUtopiaApplyTuningChange apply_tuning = 4;
     bool public_participation = 5;
     LocalAppUtopiaSolitudeChange solitude = 6;

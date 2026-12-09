@@ -1,5 +1,5 @@
 import { Button, StatusBadge } from '@nimiplatform/kit/ui';
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import type { NimiUtopiaSnapshot, NimiUtopiaUpdateIntent } from '@nimiplatform/sdk/app';
 import { SceneryGlyph } from '../components/UtopiaIcons.js';
 import {
@@ -12,7 +12,7 @@ import {
 import { NaturalLanguageTunerSection } from './NaturalLanguageTunerSection.js';
 
 export function DeterministicTunerPanel(props: {
-  readonly client: NimiLocalAppClient;
+  readonly client: Pick<NimiAppRuntimeClient, 'aiConfig' | 'ai'>;
   readonly snapshot: NimiUtopiaSnapshot;
   readonly nowMs: number;
   readonly busy: boolean;

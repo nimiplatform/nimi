@@ -12,18 +12,6 @@ import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 
 export type HabitatDaypart = 'morning' | 'day' | 'dusk' | 'night';
 
-export type HabitatThemeTag =
-  | 'seaside'
-  | 'polar'
-  | 'xianxia'
-  | 'farming'
-  | 'woodland'
-  | 'mountain'
-  | 'harbor'
-  | 'observatory'
-  | 'courtyard'
-  | 'shelter';
-
 export type HabitatPlaceArchetype =
   | 'lookout'
   | 'workshop'
@@ -35,20 +23,6 @@ export type HabitatPlaceArchetype =
   | 'shelter';
 
 export type HabitatSocialMode = 'solo' | 'co_present' | 'shared_invite';
-
-export type HabitatSceneryKind =
-  | 'clear-sky'
-  | 'rain'
-  | 'snowfall'
-  | 'mist'
-  | 'aurora'
-  | 'meteor-shower'
-  | 'blossom'
-  | 'wildlife-visit'
-  | 'tide-pooling'
-  | 'harvest'
-  | 'hearth-lit'
-  | 'radio-signal';
 
 export type HabitatParameterCondition = Readonly<{
   readonly parameterKey: string;
@@ -97,7 +71,7 @@ export type HabitatActivitySpec = Readonly<{
 
 export type HabitatEventPresetSpec = Readonly<{
   readonly id: string;
-  readonly sceneryKind: HabitatSceneryKind;
+  readonly sceneryKind: string;
   readonly label: string;
   readonly description: string;
   readonly placeId: string | null;
@@ -108,7 +82,7 @@ export type HabitatSpecV1 = Readonly<{
   readonly schemaVersion: '1.0';
   readonly habitatId: string;
   readonly title: string;
-  readonly themeTag: HabitatThemeTag;
+  readonly themeTag: string;
   readonly backdropSummary: string;
   readonly personalQuarter: HabitatPersonalQuarterSpec;
   readonly places: readonly HabitatPlaceSpec[];
@@ -122,7 +96,7 @@ export type NimiUtopiaTime = Readonly<{ seconds: string; nanos: number }>;
 export type NimiUtopiaActiveEvent = Readonly<{
   readonly eventId: string;
   readonly slot: 'preset' | 'custom';
-  readonly sceneryKind: HabitatSceneryKind;
+  readonly sceneryKind: string;
   readonly label: string;
   readonly description: string;
   readonly placeId: string | null;
@@ -218,7 +192,7 @@ export type NimiUtopiaEventMutation =
   | { readonly kind: 'trigger-preset'; readonly presetId: string; readonly durationMinutes?: number }
   | {
       readonly kind: 'put-custom';
-      readonly sceneryKind: HabitatSceneryKind;
+      readonly sceneryKind: string;
       readonly label: string;
       readonly description: string;
       readonly placeId?: string | null;
@@ -233,7 +207,6 @@ export type NimiUtopiaUpdateIntent =
       readonly initialParameters?: Readonly<Record<string, string>>;
       readonly timezone?: string;
     }
-  | { readonly kind: 'restore-default'; readonly timezone?: string }
   | {
       readonly kind: 'apply-tuning';
       readonly parameters?: Readonly<Record<string, string>>;
@@ -274,20 +247,11 @@ export type NimiLocalAppUtopiaClient = Readonly<{
 const utf8Encoder = new TextEncoder();
 
 const HABITAT_DAYPARTS = new Set<HabitatDaypart>(['morning', 'day', 'dusk', 'night']);
-const HABITAT_THEME_TAGS = new Set<HabitatThemeTag>([
-  'seaside', 'polar', 'xianxia', 'farming', 'woodland',
-  'mountain', 'harbor', 'observatory', 'courtyard', 'shelter',
-]);
 const HABITAT_ARCHETYPES = new Set<HabitatPlaceArchetype>([
   'lookout', 'workshop', 'garden', 'waterside',
   'hearth', 'library', 'courtyard', 'shelter',
 ]);
 const HABITAT_SOCIAL_MODES = new Set<HabitatSocialMode>(['solo', 'co_present', 'shared_invite']);
-const HABITAT_SCENERY_KINDS = new Set<HabitatSceneryKind>([
-  'clear-sky', 'rain', 'snowfall', 'mist',
-  'aurora', 'meteor-shower', 'blossom', 'wildlife-visit',
-  'tide-pooling', 'harvest', 'hearth-lit', 'radio-signal',
-]);
 const UTOPIA_SHARED_STATES = new Set<NimiUtopiaSharedState>([
   'invited', 'accepted', 'active', 'completed',
   'declined', 'expired', 'invalidated',
@@ -464,7 +428,7 @@ export function validateHabitatSpecV1(value: unknown, isInput = true): HabitatSp
   }
   const habitatId = checkNamespacedId(root.habitatId, 'HabitatSpecV1.habitatId', isInput);
   const title = checkShortNounLabel(root.title, 'HabitatSpecV1.title', isInput);
-  const themeTag = checkEnum(root.themeTag, HABITAT_THEME_TAGS, 'HabitatSpecV1.themeTag', isInput);
+  const themeTag = checkLocalSlug(root.themeTag, 'HabitatSpecV1.themeTag', isInput);
   const backdropSummary = checkBackdropProse(root.backdropSummary, 'HabitatSpecV1.backdropSummary', isInput);
 
   const pqRec = checkExactObject(root.personalQuarter, ['id', 'name', 'sensoryTraits'], 'HabitatSpecV1.personalQuarter', isInput);
@@ -593,7 +557,7 @@ export function validateHabitatSpecV1(value: unknown, isInput = true): HabitatSp
     }
     return Object.freeze({
       id,
-      sceneryKind: checkEnum(rec.sceneryKind, HABITAT_SCENERY_KINDS, 'HabitatEventPresetSpec.sceneryKind', isInput),
+      sceneryKind: checkLocalSlug(rec.sceneryKind, 'HabitatEventPresetSpec.sceneryKind', isInput),
       label: checkShortNounLabel(rec.label, 'HabitatEventPresetSpec.label', isInput),
       description: checkDisplaySummary(rec.description, 'HabitatEventPresetSpec.description', isInput),
       placeId,
@@ -656,7 +620,7 @@ function projectActiveEvent(value: unknown): NimiUtopiaActiveEvent {
   return Object.freeze({
     eventId: projectBoundedText(value.eventId, 'Utopia eventId', false, 64),
     slot: value.slot,
-    sceneryKind: checkEnum(value.sceneryKind, HABITAT_SCENERY_KINDS, 'Utopia sceneryKind', false),
+    sceneryKind: checkLocalSlug(value.sceneryKind, 'Utopia sceneryKind', false),
     label: checkShortNounLabel(value.label, 'Utopia event label', false),
     description: checkDisplaySummary(value.description, 'Utopia event description', false),
     placeId: value.placeId === null ? null : checkLocalSlug(value.placeId, 'Utopia event placeId', false),
@@ -861,7 +825,7 @@ function normalizeEventMutationInput(value: unknown): NimiUtopiaEventMutation {
     }
     case 'put-custom': {
       assertExactKeys(rec, ['kind', 'sceneryKind', 'label', 'description', 'placeId', 'durationMinutes'], 'Utopia put-custom event');
-      const sceneryKind = checkEnum(rec.sceneryKind, HABITAT_SCENERY_KINDS, 'Utopia event.sceneryKind', true);
+      const sceneryKind = checkLocalSlug(rec.sceneryKind, 'Utopia event.sceneryKind', true);
       const label = checkShortNounLabel(rec.label, 'Utopia event.label', true);
       const description = checkDisplaySummary(rec.description, 'Utopia event.description', true);
       const durationMinutes = checkIntRange(rec.durationMinutes, 30, 720, 'Utopia event.durationMinutes', true);
@@ -905,13 +869,6 @@ function normalizeUpdateIntentInput(value: unknown): NimiUtopiaUpdateIntent {
         out.timezone = checkTimezone(rec.timezone, 'Utopia timezone', true);
       }
       return out;
-    }
-    case 'restore-default': {
-      assertExactKeys(rec, ['kind', 'timezone'], 'Utopia restore-default');
-      if (rec.timezone === undefined) {
-        return { kind: 'restore-default' };
-      }
-      return { kind: 'restore-default', timezone: checkTimezone(rec.timezone, 'Utopia timezone', true) };
     }
     case 'apply-tuning': {
       assertExactKeys(rec, ['kind', 'parameters', 'event'], 'Utopia apply-tuning');

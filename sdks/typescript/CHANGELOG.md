@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 App-owned habitat activation
+
+Replace Utopia `restore-default` with `activate-habitat` and supply your App's selected habitat document. Theme and scenery values use App-authored lowercase slugs (up to 32 characters). Remove imports of `HabitatThemeTag`, `HabitatSceneryKind`, and `LocalAppUtopiaRestoreDefaultChange`. Upgrade Runtime, the native carrier, and SDK together. Runtime retains already activated habitat documents and the offline life timeline.
+
 ## Unreleased — Connector authentication and tool helpers
 
 Use an Anthropic developer API key for the Anthropic connector. Remove saved manual Anthropic OAuth connections or explicitly replace their credentials with an API key. Runtime rejects the retired profile before dispatch. The SDK no longer exports `@nimiplatform/sdk/features/toolkits`. Apps that run tools own their execution and approval handlers. The public tool contracts and evaluation helpers remain available.

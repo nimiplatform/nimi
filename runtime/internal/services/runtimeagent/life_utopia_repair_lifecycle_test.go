@@ -334,7 +334,7 @@ func TestUtopiaRepairConversationIntentionPreservesCustomSource(t *testing.T) {
 			if err != nil || result == nil || !result.Accepted {
 				t.Fatalf("intention was not accepted: %+v %v", result, err)
 			}
-			if err := svc.stateRepo.loadAgentLifeState(svc); err != nil {
+			if err := reloadLifeStateForTest(svc); err != nil {
 				t.Fatal(err)
 			}
 			after, _ := svc.agentByID(ref)

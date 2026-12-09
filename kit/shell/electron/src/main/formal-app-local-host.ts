@@ -1178,15 +1178,6 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
                 ...(intent.timezone !== undefined ? { timezone: intent.timezone } : {}),
               },
             };
-          case 'restore-default':
-            checkAllowedKeys(intent, ['kind', 'timezone']);
-            if (intent.timezone !== undefined && typeof intent.timezone !== 'string') throw invalidPayload();
-            return {
-              oneofKind: 'restoreDefault' as const,
-              restoreDefault: {
-                ...(intent.timezone !== undefined ? { timezone: intent.timezone } : {}),
-              },
-            };
           case 'apply-tuning':
             checkAllowedKeys(intent, ['kind', 'parameters', 'event']);
             return {

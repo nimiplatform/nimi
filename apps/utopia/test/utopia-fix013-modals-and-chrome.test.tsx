@@ -518,6 +518,15 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     configurable: true,
     value: {
       invoke: async (command: string, payload?: Record<string, unknown>) => {
+        if (command === 'nimi.shell.localApp.sessionStatus') {
+          return {
+            state: 'ready', reasonCode: 'action-executed', retryable: false,
+            currentUser: {
+              state: 'ready', reasonCode: 'action-executed', retryable: false,
+              value: { handle: 'reader', displayName: 'Reader', avatarUrl: null },
+            },
+          };
+        }
         if (command === 'nimi.shell.localApp.agentUtopiaSnapshot') {
           return snapshot;
         }

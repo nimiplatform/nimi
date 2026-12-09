@@ -11,7 +11,7 @@ use crate::generated::{
     LocalAppUtopiaHabitatSpec, LocalAppUtopiaParameterCondition, LocalAppUtopiaParameterEntry,
     LocalAppUtopiaParameterOption, LocalAppUtopiaParameterSpec, LocalAppUtopiaPersonalQuarterSpec,
     LocalAppUtopiaPlaceSpec, LocalAppUtopiaPresetEventTrigger, LocalAppUtopiaRelocationSummary,
-    LocalAppUtopiaRestoreDefaultChange, LocalAppUtopiaSolitudeChange,
+    LocalAppUtopiaSolitudeChange,
     UpdateLocalAppAgentUtopiaSettingsRequest, UpdateLocalAppAgentUtopiaSettingsResponse,
 };
 use crate::grpc_status::local_app_error_from_status;
@@ -151,11 +151,6 @@ enum ChangeInput {
         habitat: HabitatSpecInput,
         #[serde(default)]
         initial_parameters: Option<BTreeMap<String, String>>,
-        #[serde(default)]
-        timezone: Option<String>,
-    },
-    #[serde(rename_all = "camelCase")]
-    RestoreDefault {
         #[serde(default)]
         timezone: Option<String>,
     },
@@ -300,9 +295,6 @@ pub(crate) fn parse_update_request(
             initial_parameters: to_proto_parameter_entries(initial_parameters),
             timezone,
         }),
-        ChangeInput::RestoreDefault { timezone } => {
-            ProtoChange::RestoreDefault(LocalAppUtopiaRestoreDefaultChange { timezone })
-        }
         ChangeInput::ApplyTuning { parameters, event } => {
             let params_vec = to_proto_parameter_entries(parameters);
             if params_vec.is_empty() && event.is_none() {
@@ -622,7 +614,7 @@ mod tests {
             "schemaVersion": "1.0",
             "habitatId": "nimi.builtin.seaside-island",
             "title": "海风渔岛",
-            "themeTag": "seaside",
+            "themeTag": "workshop",
             "backdropSummary": "潮声轻拍木栈。",
             "personalQuarter": {
                 "id": "personal-quarter",
@@ -672,7 +664,7 @@ mod tests {
             }],
             "eventPresets": [{
                 "id": "sea-glass",
-                "sceneryKind": "tide-pooling",
+                "sceneryKind": "lantern-display",
                 "label": "海玻璃",
                 "description": "礁石海玻璃",
                 "placeId": "bird-hide",
@@ -682,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_all_six_v2_utopia_intents() {
+    fn parses_all_utopia_intents() {
         let valid_payloads = [
             json!({
                 "expectedRevision": "1",
@@ -692,10 +684,6 @@ mod tests {
                     "initialParameters": { "weather": "clear" },
                     "timezone": "Asia/Shanghai"
                 }
-            }),
-            json!({
-                "expectedRevision": "2",
-                "intent": { "kind": "restore-default", "timezone": "UTC" }
             }),
             json!({
                 "expectedRevision": "3",
@@ -730,10 +718,10 @@ mod tests {
             json!({ "expectedRevision": "1", "intent": { "kind": "outdoor", "open": false } }),
             json!({ "expectedRevision": "1", "intent": { "kind": "public", "enabled": true } }),
             json!({ "expectedRevision": "1", "intent": { "kind": "solitude", "agentHandle": "a", "solitary": true } }),
-            json!({ "expectedRevision": "01", "intent": { "kind": "restore-default" } }),
-            json!({ "expectedRevision": "0", "intent": { "kind": "restore-default" } }),
+            json!({ "expectedRevision": "01", "intent": { "kind": "set-timezone", "timezone": "UTC" } }),
+            json!({ "expectedRevision": "0", "intent": { "kind": "set-timezone", "timezone": "UTC" } }),
             json!({ "expectedRevision": "1", "intent": { "kind": "apply-tuning" } }),
-            json!({ "expectedRevision": "1", "intent": { "kind": "restore-default", "extra": true } }),
+            json!({ "expectedRevision": "1", "intent": { "kind": "restore-default" } }),
         ];
         for payload in invalid_payloads {
             let err = parse_update_request(payload).expect_err("retired/malformed payload must fail");

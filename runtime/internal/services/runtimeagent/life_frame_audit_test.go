@@ -43,7 +43,7 @@ func TestLifePlanningFillsGapBeforeReservedFuture(t *testing.T) {
 	if e.Life.canPlanAt(now) {
 		t.Fatal("accepted coverage caused another inference")
 	}
-	if err := svc.stateRepo.loadAgentLifeState(svc); err != nil {
+	if err := reloadLifeStateForTest(svc); err != nil {
 		t.Fatal(err)
 	}
 	restored, _ := svc.agentByID(ref)
@@ -219,7 +219,7 @@ func TestLifeDisableSettlesDueFramesCommitmentsAndMemory(t *testing.T) {
 	if err != nil || len(projection.Items) != 2 {
 		t.Fatalf("completion Memory handoff: %+v %v", projection, err)
 	}
-	if err := svc.stateRepo.loadAgentLifeState(svc); err != nil {
+	if err := reloadLifeStateForTest(svc); err != nil {
 		t.Fatal(err)
 	}
 	recovered, _ := svc.agentByID(ref)

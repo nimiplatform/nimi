@@ -18,12 +18,7 @@ import (
 )
 
 const (
-	lifeIslandPreset = "island"
-	lifePolarPreset  = "polar-station"
-
-	defaultHabitatActivationID = "habact_default_seaside_island"
-	legacyIslandActivationID   = "habact_legacy_island"
-	legacyPolarActivationID    = "habact_legacy_polar"
+	defaultHabitatActivationID = "habact_default_home"
 
 	utopiaRelocationAwarenessWindow = 6 * time.Hour
 	utopiaPlanningMaxUTF8Bytes      = 2048
@@ -61,11 +56,6 @@ type lifeUtopiaPlanningConditions struct {
 	HabitatTitle        string `json:"habitatTitle,omitempty"`
 	ContentDigest       string `json:"contentDigest,omitempty"`
 	ConditionsRevision  uint64 `json:"conditionsRevision,omitempty"`
-	// Retained with omitempty so DisallowUnknownFields on existing SQLite
-	// runtime_local_agent_life rows upgrades cleanly without breaking boot.
-	Preset        string `json:"preset,omitempty"`
-	PresetVersion uint64 `json:"preset_version,omitempty"`
-	OutdoorOpen   bool   `json:"outdoor_open,omitempty"`
 }
 
 type lifeUtopiaSettings struct {
@@ -90,15 +80,6 @@ type lifeUtopiaSettings struct {
 	validatedParams   map[string]string
 }
 
-type lifeUtopiaLegacySettingsV1 struct {
-	Revision           uint64          `json:"revision"`
-	Preset             string          `json:"preset,omitempty"`
-	OutdoorOpen        *bool           `json:"outdoorOpen,omitempty"`
-	Public             bool            `json:"public,omitempty"`
-	Solitary           map[string]bool `json:"solitary,omitempty"`
-	ConditionsRevision uint64          `json:"conditionsRevision,omitempty"`
-}
-
 type lifeUtopia struct {
 	Revision            uint64
 	ConditionsRevision  uint64
@@ -116,7 +97,7 @@ type lifeUtopia struct {
 }
 
 func defaultLifeUtopiaSettings() (lifeUtopiaSettings, error) {
-	spec, digest, err := validateAndDigestHabitatSpec(builtinSeasideIslandSpec())
+	spec, digest, err := validateAndDigestHabitatSpec(defaultLifeSpaceSpec())
 	if err != nil {
 		return lifeUtopiaSettings{}, err
 	}
@@ -133,47 +114,8 @@ func defaultLifeUtopiaSettings() (lifeUtopiaSettings, error) {
 	return settings, nil
 }
 
-func upgradeLegacyUtopiaSettings(legacy lifeUtopiaLegacySettingsV1) (lifeUtopiaSettings, error) {
-	if legacy.Revision == 0 || legacy.ConditionsRevision > legacy.Revision {
-		return lifeUtopiaSettings{}, fmt.Errorf("invalid legacy Utopia revision")
-	}
-	var rawSpec lifeHabitatSpec
-	activationID := legacyIslandActivationID
-	closedWeather := "rain"
-	switch legacy.Preset {
-	case "", lifeIslandPreset:
-		rawSpec = builtinSeasideIslandSpec()
-	case lifePolarPreset:
-		rawSpec = builtinPolarStationSpec()
-		activationID = legacyPolarActivationID
-		closedWeather = "blizzard"
-	default:
-		return lifeUtopiaSettings{}, fmt.Errorf("unknown legacy Utopia preset %q", legacy.Preset)
-	}
-	spec, digest, err := validateAndDigestHabitatSpec(rawSpec)
-	if err != nil {
-		return lifeUtopiaSettings{}, err
-	}
-	params := spec.defaultParameterValues()
-	if legacy.OutdoorOpen != nil && !*legacy.OutdoorOpen {
-		params["weather"] = closedWeather
-	}
-	return lifeUtopiaSettings{
-		SchemaVersion:       2,
-		Revision:            legacy.Revision,
-		ConditionsRevision:  max(1, legacy.ConditionsRevision),
-		HabitatActivationID: activationID,
-		Habitat:             spec,
-		ContentDigest:       digest,
-		Timezone:            "UTC",
-		ParameterValues:     params,
-		Public:              legacy.Public,
-		Solitary:            maps.Clone(legacy.Solitary),
-	}, nil
-}
-
 func (settings *lifeUtopiaSettings) validateCore() error {
-	if settings.SchemaVersion != 0 && settings.SchemaVersion != 2 {
+	if settings.SchemaVersion != 2 {
 		return fmt.Errorf("unsupported Utopia settings schemaVersion %d", settings.SchemaVersion)
 	}
 	if settings.Revision == 0 || settings.ConditionsRevision > settings.Revision || settings.HabitatActivationID == "" {
@@ -203,7 +145,7 @@ func (settings *lifeUtopiaSettings) validateCore() error {
 			return fmt.Errorf("invalid stored Utopia active event")
 		}
 		seenSlots[ev.Slot] = true
-		if !validHabitatSceneryKinds[ev.SceneryKind] || !validShortNounLabel(ev.Label) || !validDisplaySummary(ev.Description) {
+		if !validLocalSlug(ev.SceneryKind) || !validShortNounLabel(ev.Label) || !validDisplaySummary(ev.Description) {
 			return fmt.Errorf("invalid stored Utopia active event text")
 		}
 		if ev.PlaceID != nil && (*ev.PlaceID == habitatPersonalQuarterID || spec.placeLabel(*ev.PlaceID) == "") {
@@ -403,15 +345,6 @@ func (l *agentLifeState) relocatedFromForUtopia(u lifeUtopia, now time.Time) str
 		if l.LastPlannedUtopia.HabitatActivationID != "" && l.LastPlannedUtopia.HabitatActivationID != u.HabitatActivationID {
 			if l.LastPlannedUtopia.HabitatTitle != "" && l.LastPlannedUtopia.HabitatTitle != u.Spec.Title {
 				return l.LastPlannedUtopia.HabitatTitle
-			}
-		}
-		if l.LastPlannedUtopia.Preset != "" {
-			legacyTitle := "海风渔岛"
-			if l.LastPlannedUtopia.Preset == lifePolarPreset {
-				legacyTitle = "极地科考站"
-			}
-			if legacyTitle != u.Spec.Title {
-				return legacyTitle
 			}
 		}
 	}
@@ -698,40 +631,19 @@ func (s *Service) readLifeUtopiaSettings(ctx context.Context, accountID string) 
 	if err != nil {
 		return lifeUtopiaSettings{}, fmt.Errorf("read Utopia settings: %w", err)
 	}
-	var probe map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &probe); err != nil {
-		return lifeUtopiaSettings{}, fmt.Errorf("decode Utopia settings envelope: %w", err)
-	}
-	_, hasSchema := probe["schemaVersion"]
-	_, hasHabitat := probe["habitat"]
-	if hasSchema || hasHabitat {
-		var settings lifeUtopiaSettings
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&settings); err != nil {
-			return lifeUtopiaSettings{}, fmt.Errorf("decode Utopia v2 settings: %w", err)
-		}
-		if decoder.Decode(new(any)) != io.EOF {
-			return lifeUtopiaSettings{}, fmt.Errorf("unexpected trailing Utopia settings")
-		}
-		if settings.SchemaVersion != 2 {
-			return lifeUtopiaSettings{}, fmt.Errorf("unsupported Utopia settings schemaVersion %d", settings.SchemaVersion)
-		}
-		if err := settings.validateCore(); err != nil {
-			return lifeUtopiaSettings{}, err
-		}
-		return settings, nil
-	}
-	var legacy lifeUtopiaLegacySettingsV1
+	var settings lifeUtopiaSettings
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&legacy); err != nil {
-		return lifeUtopiaSettings{}, fmt.Errorf("decode legacy Utopia settings: %w", err)
+	if err := decoder.Decode(&settings); err != nil {
+		return lifeUtopiaSettings{}, fmt.Errorf("decode Utopia settings: %w", err)
 	}
 	if decoder.Decode(new(any)) != io.EOF {
-		return lifeUtopiaSettings{}, fmt.Errorf("unexpected trailing legacy Utopia settings")
+		return lifeUtopiaSettings{}, fmt.Errorf("unexpected trailing Utopia settings")
 	}
-	return upgradeLegacyUtopiaSettings(legacy)
+	if err := settings.validateCore(); err != nil {
+		return lifeUtopiaSettings{}, err
+	}
+	return settings, nil
 }
 
 type lifeUtopiaEventMutation struct {
@@ -748,7 +660,6 @@ type lifeUtopiaEventMutation struct {
 type lifeUtopiaChange struct {
 	ActivateHabitat   *lifeHabitatSpec
 	InitialParameters map[string]string
-	Restore           bool
 	ApplyParameters   map[string]string
 	EventMutation     *lifeUtopiaEventMutation
 	Public            *bool
@@ -819,31 +730,7 @@ func (s *Service) updateLifeUtopia(ctx context.Context, accountID string, expect
 	}
 
 	relocated := false
-	if change.Restore {
-		defaultSpec, digest, err := validateAndDigestHabitatSpec(builtinSeasideIslandSpec())
-		if err != nil {
-			return lifeUtopiaSettings{}, err
-		}
-		prevID, prevTitle := previousUtopia.Spec.HabitatID, previousUtopia.Spec.Title
-		settings.Habitat = defaultSpec
-		settings.ContentDigest = digest
-		settings.ParameterValues = defaultSpec.defaultParameterValues()
-		settings.ActiveEvents = nil
-		if prevID != defaultSpec.HabitatID || previousUtopia.ContentDigest != digest {
-			settings.HabitatActivationID = "habact_" + ulid.Make().String()
-			settings.ActivatedAt = now
-			if prevID != defaultSpec.HabitatID {
-				relocated = true
-				settings.LastRelocation = &lifeUtopiaRelocationSummary{
-					FromHabitatID:    prevID,
-					FromHabitatTitle: prevTitle,
-					ToHabitatID:      defaultSpec.HabitatID,
-					ToHabitatTitle:   defaultSpec.Title,
-					RelocatedAt:      now,
-				}
-			}
-		}
-	} else if change.ActivateHabitat != nil {
+	if change.ActivateHabitat != nil {
 		spec, digest, err := validateAndDigestHabitatSpec(*change.ActivateHabitat)
 		if err != nil {
 			return lifeUtopiaSettings{}, fmt.Errorf("%w: %v", errLifeUtopiaInvalidChange, err)
@@ -856,10 +743,10 @@ func (s *Service) updateLifeUtopia(ctx context.Context, accountID string, expect
 		settings.Habitat = spec
 		settings.ContentDigest = digest
 		settings.ParameterValues = params
+		settings.ActiveEvents = nil
 		if prevID != spec.HabitatID || previousUtopia.ContentDigest != digest {
 			settings.HabitatActivationID = "habact_" + ulid.Make().String()
 			settings.ActivatedAt = now
-			settings.ActiveEvents = nil
 			if prevID != spec.HabitatID {
 				relocated = true
 				settings.LastRelocation = &lifeUtopiaRelocationSummary{
@@ -925,7 +812,7 @@ func (s *Service) updateLifeUtopia(ctx context.Context, accountID string, expect
 			if mut.DurationMinutes != nil {
 				dur = *mut.DurationMinutes
 			}
-			if !validHabitatSceneryKinds[mut.SceneryKind] || !validShortNounLabel(mut.Label) || !validDisplaySummary(mut.Description) || dur < 30 || dur > 720 {
+			if !validLocalSlug(mut.SceneryKind) || !validShortNounLabel(mut.Label) || !validDisplaySummary(mut.Description) || dur < 30 || dur > 720 {
 				return lifeUtopiaSettings{}, fmt.Errorf("%w: invalid custom scenery event", errLifeUtopiaInvalidChange)
 			}
 			var placeID *string

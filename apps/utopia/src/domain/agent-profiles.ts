@@ -28,7 +28,7 @@ export type AgentReferenceDirectory = Readonly<{
 }>;
 
 export async function loadAgentReferenceDirectory(
-  client: NimiLocalAppClient,
+  client: Pick<NimiLocalAppClient, 'agents'>,
 ): Promise<AgentReferenceDirectory> {
   if (!client || typeof client.agents?.listReferences !== 'function') {
     return Object.freeze({ avatarsByHandle: {}, bindingsByHandle: {} });
@@ -53,14 +53,14 @@ export async function loadAgentReferenceDirectory(
 }
 
 export async function loadAgentAvatarMap(
-  client: NimiLocalAppClient,
+  client: Pick<NimiLocalAppClient, 'agents'>,
 ): Promise<Readonly<Record<string, string | null>>> {
   const dir = await loadAgentReferenceDirectory(client);
   return dir.avatarsByHandle;
 }
 
 export async function loadCompanionIntroduction(
-  client: NimiLocalAppClient,
+  client: Pick<NimiLocalAppClient, 'agents'>,
   agentHandle: NimiUtopiaResident['agentHandle'],
 ): Promise<CompanionIntroSummary | null> {
   if (!client || typeof client.agents?.getIntroduction !== 'function') {

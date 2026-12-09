@@ -2346,6 +2346,28 @@ body,
   }
 }
 
+@media (max-width: 540px), (max-height: 560px) {
+  .utopia-floating-drawer {
+    bottom: 10px;
+  }
+
+  .utopia-world-shell:has(.utopia-floating-drawer) .utopia-floating-bottom-left,
+  .utopia-world-shell:has(.utopia-floating-drawer) .utopia-floating-bottom-right-stack {
+    visibility: hidden;
+  }
+
+  .utopia-place-floating-sheet {
+    bottom: 62px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .utopia-place-caption-card {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+}
+
 /* ── Fallback Journal Badges & Pills (Universal Sketchbook View) ── */
 .utopia-badge-cluster {
   display: flex;

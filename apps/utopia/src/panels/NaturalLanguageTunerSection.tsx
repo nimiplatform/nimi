@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
 import { Button, InlineAlert, StatusBadge, TextareaField } from '@nimiplatform/kit/ui';
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import type { NimiUtopiaSnapshot, NimiUtopiaUpdateIntent } from '@nimiplatform/sdk/app';
 import { SparkleStarIcon } from '../components/UtopiaIcons.js';
@@ -69,7 +69,7 @@ function buildTuningInspirationPrompts(snapshot: NimiUtopiaSnapshot): readonly {
 }
 
 export function NaturalLanguageTunerSection(props: {
-  readonly client: NimiLocalAppClient;
+  readonly client: Pick<NimiAppRuntimeClient, 'aiConfig' | 'ai'>;
   readonly snapshot: NimiUtopiaSnapshot;
   readonly busy: boolean;
   readonly onCommitTuning: (intent: Extract<NimiUtopiaUpdateIntent, { readonly kind: 'apply-tuning' }>, expectedRevision: string) => Promise<boolean>;
@@ -109,12 +109,9 @@ export function NaturalLanguageTunerSection(props: {
     const onRefresh = () => {
       void refreshAiConfig();
     };
-    const shell = getNimiShell();
-    shell?.addEventListener('nimi:slot-change', onRefresh);
     document.addEventListener('nimi:slot-change', onRefresh);
     window.addEventListener('focus', onRefresh);
     return () => {
-      shell?.removeEventListener('nimi:slot-change', onRefresh);
       document.removeEventListener('nimi:slot-change', onRefresh);
       window.removeEventListener('focus', onRefresh);
     };

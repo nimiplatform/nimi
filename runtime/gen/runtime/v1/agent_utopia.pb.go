@@ -491,13 +491,14 @@ func (x *LocalAppUtopiaActivitySpec) GetSceneHint() string {
 }
 
 type LocalAppUtopiaEventPresetSpec struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	Id                     string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SceneryKind            string                 `protobuf:"bytes,2,opt,name=scenery_kind,json=sceneryKind,proto3" json:"scenery_kind,omitempty"`
-	Label                  string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
-	Description            string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	PlaceId                *string                `protobuf:"bytes,5,opt,name=place_id,json=placeId,proto3,oneof" json:"place_id,omitempty"`
-	DefaultDurationMinutes int32                  `protobuf:"varint,6,opt,name=default_duration_minutes,json=defaultDurationMinutes,proto3" json:"default_duration_minutes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Opaque app-authored scenery key (lowercase slug).
+	SceneryKind            string  `protobuf:"bytes,2,opt,name=scenery_kind,json=sceneryKind,proto3" json:"scenery_kind,omitempty"`
+	Label                  string  `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	Description            string  `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	PlaceId                *string `protobuf:"bytes,5,opt,name=place_id,json=placeId,proto3,oneof" json:"place_id,omitempty"`
+	DefaultDurationMinutes int32   `protobuf:"varint,6,opt,name=default_duration_minutes,json=defaultDurationMinutes,proto3" json:"default_duration_minutes,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -575,10 +576,11 @@ func (x *LocalAppUtopiaEventPresetSpec) GetDefaultDurationMinutes() int32 {
 }
 
 type LocalAppUtopiaHabitatSpec struct {
-	state           protoimpl.MessageState             `protogen:"open.v1"`
-	SchemaVersion   string                             `protobuf:"bytes,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
-	HabitatId       string                             `protobuf:"bytes,2,opt,name=habitat_id,json=habitatId,proto3" json:"habitat_id,omitempty"`
-	Title           string                             `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion string                 `protobuf:"bytes,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	HabitatId     string                 `protobuf:"bytes,2,opt,name=habitat_id,json=habitatId,proto3" json:"habitat_id,omitempty"`
+	Title         string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	// Opaque app-authored tag (lowercase slug), with no Runtime theme catalog.
 	ThemeTag        string                             `protobuf:"bytes,4,opt,name=theme_tag,json=themeTag,proto3" json:"theme_tag,omitempty"`
 	BackdropSummary string                             `protobuf:"bytes,5,opt,name=backdrop_summary,json=backdropSummary,proto3" json:"backdrop_summary,omitempty"`
 	PersonalQuarter *LocalAppUtopiaPersonalQuarterSpec `protobuf:"bytes,6,opt,name=personal_quarter,json=personalQuarter,proto3" json:"personal_quarter,omitempty"`
@@ -743,9 +745,10 @@ func (x *LocalAppUtopiaParameterEntry) GetValue() string {
 }
 
 type LocalAppUtopiaActiveEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
-	Slot          string                 `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	EventId string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Slot    string                 `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"`
+	// Opaque app-authored scenery key (lowercase slug).
 	SceneryKind   string                 `protobuf:"bytes,3,opt,name=scenery_kind,json=sceneryKind,proto3" json:"scenery_kind,omitempty"`
 	Label         string                 `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
 	Description   string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
@@ -1526,50 +1529,6 @@ func (x *LocalAppUtopiaActivateHabitatChange) GetTimezone() string {
 	return ""
 }
 
-type LocalAppUtopiaRestoreDefaultChange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Timezone      *string                `protobuf:"bytes,1,opt,name=timezone,proto3,oneof" json:"timezone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LocalAppUtopiaRestoreDefaultChange) Reset() {
-	*x = LocalAppUtopiaRestoreDefaultChange{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppUtopiaRestoreDefaultChange) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppUtopiaRestoreDefaultChange) ProtoMessage() {}
-
-func (x *LocalAppUtopiaRestoreDefaultChange) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppUtopiaRestoreDefaultChange.ProtoReflect.Descriptor instead.
-func (*LocalAppUtopiaRestoreDefaultChange) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *LocalAppUtopiaRestoreDefaultChange) GetTimezone() string {
-	if x != nil && x.Timezone != nil {
-		return *x.Timezone
-	}
-	return ""
-}
-
 type LocalAppUtopiaPresetEventTrigger struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	PresetId        string                 `protobuf:"bytes,1,opt,name=preset_id,json=presetId,proto3" json:"preset_id,omitempty"`
@@ -1580,7 +1539,7 @@ type LocalAppUtopiaPresetEventTrigger struct {
 
 func (x *LocalAppUtopiaPresetEventTrigger) Reset() {
 	*x = LocalAppUtopiaPresetEventTrigger{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[19]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1551,7 @@ func (x *LocalAppUtopiaPresetEventTrigger) String() string {
 func (*LocalAppUtopiaPresetEventTrigger) ProtoMessage() {}
 
 func (x *LocalAppUtopiaPresetEventTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[19]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1564,7 @@ func (x *LocalAppUtopiaPresetEventTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppUtopiaPresetEventTrigger.ProtoReflect.Descriptor instead.
 func (*LocalAppUtopiaPresetEventTrigger) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *LocalAppUtopiaPresetEventTrigger) GetPresetId() string {
@@ -1623,19 +1582,20 @@ func (x *LocalAppUtopiaPresetEventTrigger) GetDurationMinutes() int32 {
 }
 
 type LocalAppUtopiaCustomEventTrigger struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	SceneryKind     string                 `protobuf:"bytes,1,opt,name=scenery_kind,json=sceneryKind,proto3" json:"scenery_kind,omitempty"`
-	Label           string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
-	Description     string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	PlaceId         *string                `protobuf:"bytes,4,opt,name=place_id,json=placeId,proto3,oneof" json:"place_id,omitempty"`
-	DurationMinutes int32                  `protobuf:"varint,5,opt,name=duration_minutes,json=durationMinutes,proto3" json:"duration_minutes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Opaque app-authored scenery key (lowercase slug).
+	SceneryKind     string  `protobuf:"bytes,1,opt,name=scenery_kind,json=sceneryKind,proto3" json:"scenery_kind,omitempty"`
+	Label           string  `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Description     string  `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	PlaceId         *string `protobuf:"bytes,4,opt,name=place_id,json=placeId,proto3,oneof" json:"place_id,omitempty"`
+	DurationMinutes int32   `protobuf:"varint,5,opt,name=duration_minutes,json=durationMinutes,proto3" json:"duration_minutes,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *LocalAppUtopiaCustomEventTrigger) Reset() {
 	*x = LocalAppUtopiaCustomEventTrigger{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[20]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1647,7 +1607,7 @@ func (x *LocalAppUtopiaCustomEventTrigger) String() string {
 func (*LocalAppUtopiaCustomEventTrigger) ProtoMessage() {}
 
 func (x *LocalAppUtopiaCustomEventTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[20]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1660,7 +1620,7 @@ func (x *LocalAppUtopiaCustomEventTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppUtopiaCustomEventTrigger.ProtoReflect.Descriptor instead.
 func (*LocalAppUtopiaCustomEventTrigger) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LocalAppUtopiaCustomEventTrigger) GetSceneryKind() string {
@@ -1712,7 +1672,7 @@ type LocalAppUtopiaEventMutation struct {
 
 func (x *LocalAppUtopiaEventMutation) Reset() {
 	*x = LocalAppUtopiaEventMutation{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[21]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1684,7 @@ func (x *LocalAppUtopiaEventMutation) String() string {
 func (*LocalAppUtopiaEventMutation) ProtoMessage() {}
 
 func (x *LocalAppUtopiaEventMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[21]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1697,7 @@ func (x *LocalAppUtopiaEventMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppUtopiaEventMutation.ProtoReflect.Descriptor instead.
 func (*LocalAppUtopiaEventMutation) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LocalAppUtopiaEventMutation) GetAction() isLocalAppUtopiaEventMutation_Action {
@@ -1806,7 +1766,7 @@ type LocalAppUtopiaApplyTuningChange struct {
 
 func (x *LocalAppUtopiaApplyTuningChange) Reset() {
 	*x = LocalAppUtopiaApplyTuningChange{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[22]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1818,7 +1778,7 @@ func (x *LocalAppUtopiaApplyTuningChange) String() string {
 func (*LocalAppUtopiaApplyTuningChange) ProtoMessage() {}
 
 func (x *LocalAppUtopiaApplyTuningChange) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[22]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1831,7 +1791,7 @@ func (x *LocalAppUtopiaApplyTuningChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppUtopiaApplyTuningChange.ProtoReflect.Descriptor instead.
 func (*LocalAppUtopiaApplyTuningChange) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LocalAppUtopiaApplyTuningChange) GetParameters() []*LocalAppUtopiaParameterEntry {
@@ -1858,7 +1818,7 @@ type LocalAppUtopiaSolitudeChange struct {
 
 func (x *LocalAppUtopiaSolitudeChange) Reset() {
 	*x = LocalAppUtopiaSolitudeChange{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[23]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1870,7 +1830,7 @@ func (x *LocalAppUtopiaSolitudeChange) String() string {
 func (*LocalAppUtopiaSolitudeChange) ProtoMessage() {}
 
 func (x *LocalAppUtopiaSolitudeChange) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[23]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1883,7 +1843,7 @@ func (x *LocalAppUtopiaSolitudeChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppUtopiaSolitudeChange.ProtoReflect.Descriptor instead.
 func (*LocalAppUtopiaSolitudeChange) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LocalAppUtopiaSolitudeChange) GetAgentHandle() string {
@@ -1906,7 +1866,6 @@ type UpdateLocalAppAgentUtopiaSettingsRequest struct {
 	// Types that are valid to be assigned to Change:
 	//
 	//	*UpdateLocalAppAgentUtopiaSettingsRequest_ActivateHabitat
-	//	*UpdateLocalAppAgentUtopiaSettingsRequest_RestoreDefault
 	//	*UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning
 	//	*UpdateLocalAppAgentUtopiaSettingsRequest_PublicParticipation
 	//	*UpdateLocalAppAgentUtopiaSettingsRequest_Solitude
@@ -1918,7 +1877,7 @@ type UpdateLocalAppAgentUtopiaSettingsRequest struct {
 
 func (x *UpdateLocalAppAgentUtopiaSettingsRequest) Reset() {
 	*x = UpdateLocalAppAgentUtopiaSettingsRequest{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[24]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1930,7 +1889,7 @@ func (x *UpdateLocalAppAgentUtopiaSettingsRequest) String() string {
 func (*UpdateLocalAppAgentUtopiaSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateLocalAppAgentUtopiaSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[24]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1943,7 +1902,7 @@ func (x *UpdateLocalAppAgentUtopiaSettingsRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use UpdateLocalAppAgentUtopiaSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateLocalAppAgentUtopiaSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UpdateLocalAppAgentUtopiaSettingsRequest) GetExpectedRevision() uint64 {
@@ -1964,15 +1923,6 @@ func (x *UpdateLocalAppAgentUtopiaSettingsRequest) GetActivateHabitat() *LocalAp
 	if x != nil {
 		if x, ok := x.Change.(*UpdateLocalAppAgentUtopiaSettingsRequest_ActivateHabitat); ok {
 			return x.ActivateHabitat
-		}
-	}
-	return nil
-}
-
-func (x *UpdateLocalAppAgentUtopiaSettingsRequest) GetRestoreDefault() *LocalAppUtopiaRestoreDefaultChange {
-	if x != nil {
-		if x, ok := x.Change.(*UpdateLocalAppAgentUtopiaSettingsRequest_RestoreDefault); ok {
-			return x.RestoreDefault
 		}
 	}
 	return nil
@@ -2022,10 +1972,6 @@ type UpdateLocalAppAgentUtopiaSettingsRequest_ActivateHabitat struct {
 	ActivateHabitat *LocalAppUtopiaActivateHabitatChange `protobuf:"bytes,2,opt,name=activate_habitat,json=activateHabitat,proto3,oneof"`
 }
 
-type UpdateLocalAppAgentUtopiaSettingsRequest_RestoreDefault struct {
-	RestoreDefault *LocalAppUtopiaRestoreDefaultChange `protobuf:"bytes,3,opt,name=restore_default,json=restoreDefault,proto3,oneof"`
-}
-
 type UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning struct {
 	ApplyTuning *LocalAppUtopiaApplyTuningChange `protobuf:"bytes,4,opt,name=apply_tuning,json=applyTuning,proto3,oneof"`
 }
@@ -2043,9 +1989,6 @@ type UpdateLocalAppAgentUtopiaSettingsRequest_Timezone struct {
 }
 
 func (*UpdateLocalAppAgentUtopiaSettingsRequest_ActivateHabitat) isUpdateLocalAppAgentUtopiaSettingsRequest_Change() {
-}
-
-func (*UpdateLocalAppAgentUtopiaSettingsRequest_RestoreDefault) isUpdateLocalAppAgentUtopiaSettingsRequest_Change() {
 }
 
 func (*UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning) isUpdateLocalAppAgentUtopiaSettingsRequest_Change() {
@@ -2078,7 +2021,7 @@ type UpdateLocalAppAgentUtopiaSettingsResponse struct {
 
 func (x *UpdateLocalAppAgentUtopiaSettingsResponse) Reset() {
 	*x = UpdateLocalAppAgentUtopiaSettingsResponse{}
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[25]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2090,7 +2033,7 @@ func (x *UpdateLocalAppAgentUtopiaSettingsResponse) String() string {
 func (*UpdateLocalAppAgentUtopiaSettingsResponse) ProtoMessage() {}
 
 func (x *UpdateLocalAppAgentUtopiaSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[25]
+	mi := &file_runtime_v1_agent_utopia_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2103,7 +2046,7 @@ func (x *UpdateLocalAppAgentUtopiaSettingsResponse) ProtoReflect() protoreflect.
 
 // Deprecated: Use UpdateLocalAppAgentUtopiaSettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateLocalAppAgentUtopiaSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_agent_utopia_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpdateLocalAppAgentUtopiaSettingsResponse) GetRevision() uint64 {
@@ -2328,9 +2271,6 @@ const file_runtime_v1_agent_utopia_proto_rawDesc = "" +
 	"\ahabitat\x18\x01 \x01(\v2*.nimi.runtime.v1.LocalAppUtopiaHabitatSpecR\ahabitat\x12\\\n" +
 	"\x12initial_parameters\x18\x02 \x03(\v2-.nimi.runtime.v1.LocalAppUtopiaParameterEntryR\x11initialParameters\x12\x1f\n" +
 	"\btimezone\x18\x03 \x01(\tH\x00R\btimezone\x88\x01\x01B\v\n" +
-	"\t_timezone\"R\n" +
-	"\"LocalAppUtopiaRestoreDefaultChange\x12\x1f\n" +
-	"\btimezone\x18\x01 \x01(\tH\x00R\btimezone\x88\x01\x01B\v\n" +
 	"\t_timezone\"\x84\x01\n" +
 	" LocalAppUtopiaPresetEventTrigger\x12\x1b\n" +
 	"\tpreset_id\x18\x01 \x01(\tR\bpresetId\x12.\n" +
@@ -2356,16 +2296,15 @@ const file_runtime_v1_agent_utopia_proto_rawDesc = "" +
 	"\x0eevent_mutation\x18\x02 \x01(\v2,.nimi.runtime.v1.LocalAppUtopiaEventMutationR\reventMutation\"]\n" +
 	"\x1cLocalAppUtopiaSolitudeChange\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x12\x1a\n" +
-	"\bsolitary\x18\x02 \x01(\bR\bsolitary\"\x9b\x04\n" +
+	"\bsolitary\x18\x02 \x01(\bR\bsolitary\"\xd2\x03\n" +
 	"(UpdateLocalAppAgentUtopiaSettingsRequest\x12+\n" +
 	"\x11expected_revision\x18\x01 \x01(\x04R\x10expectedRevision\x12a\n" +
-	"\x10activate_habitat\x18\x02 \x01(\v24.nimi.runtime.v1.LocalAppUtopiaActivateHabitatChangeH\x00R\x0factivateHabitat\x12^\n" +
-	"\x0frestore_default\x18\x03 \x01(\v23.nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChangeH\x00R\x0erestoreDefault\x12U\n" +
+	"\x10activate_habitat\x18\x02 \x01(\v24.nimi.runtime.v1.LocalAppUtopiaActivateHabitatChangeH\x00R\x0factivateHabitat\x12U\n" +
 	"\fapply_tuning\x18\x04 \x01(\v20.nimi.runtime.v1.LocalAppUtopiaApplyTuningChangeH\x00R\vapplyTuning\x123\n" +
 	"\x14public_participation\x18\x05 \x01(\bH\x00R\x13publicParticipation\x12K\n" +
 	"\bsolitude\x18\x06 \x01(\v2-.nimi.runtime.v1.LocalAppUtopiaSolitudeChangeH\x00R\bsolitude\x12\x1c\n" +
 	"\btimezone\x18\a \x01(\tH\x00R\btimezoneB\b\n" +
-	"\x06change\"\x86\x04\n" +
+	"\x06changeJ\x04\b\x03\x10\x04R\x0frestore_default\"\x86\x04\n" +
 	")UpdateLocalAppAgentUtopiaSettingsResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x122\n" +
 	"\x15habitat_activation_id\x18\x02 \x01(\tR\x13habitatActivationId\x12\x1d\n" +
@@ -2392,7 +2331,7 @@ func file_runtime_v1_agent_utopia_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_agent_utopia_proto_rawDescData
 }
 
-var file_runtime_v1_agent_utopia_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_runtime_v1_agent_utopia_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_runtime_v1_agent_utopia_proto_goTypes = []any{
 	(*GetLocalAppAgentUtopiaSnapshotRequest)(nil),     // 0: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
 	(*LocalAppUtopiaParameterCondition)(nil),          // 1: nimi.runtime.v1.LocalAppUtopiaParameterCondition
@@ -2412,15 +2351,14 @@ var file_runtime_v1_agent_utopia_proto_goTypes = []any{
 	(*LocalAppUtopiaRelocationSummary)(nil),           // 15: nimi.runtime.v1.LocalAppUtopiaRelocationSummary
 	(*GetLocalAppAgentUtopiaSnapshotResponse)(nil),    // 16: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
 	(*LocalAppUtopiaActivateHabitatChange)(nil),       // 17: nimi.runtime.v1.LocalAppUtopiaActivateHabitatChange
-	(*LocalAppUtopiaRestoreDefaultChange)(nil),        // 18: nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange
-	(*LocalAppUtopiaPresetEventTrigger)(nil),          // 19: nimi.runtime.v1.LocalAppUtopiaPresetEventTrigger
-	(*LocalAppUtopiaCustomEventTrigger)(nil),          // 20: nimi.runtime.v1.LocalAppUtopiaCustomEventTrigger
-	(*LocalAppUtopiaEventMutation)(nil),               // 21: nimi.runtime.v1.LocalAppUtopiaEventMutation
-	(*LocalAppUtopiaApplyTuningChange)(nil),           // 22: nimi.runtime.v1.LocalAppUtopiaApplyTuningChange
-	(*LocalAppUtopiaSolitudeChange)(nil),              // 23: nimi.runtime.v1.LocalAppUtopiaSolitudeChange
-	(*UpdateLocalAppAgentUtopiaSettingsRequest)(nil),  // 24: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
-	(*UpdateLocalAppAgentUtopiaSettingsResponse)(nil), // 25: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
-	(*timestamppb.Timestamp)(nil),                     // 26: google.protobuf.Timestamp
+	(*LocalAppUtopiaPresetEventTrigger)(nil),          // 18: nimi.runtime.v1.LocalAppUtopiaPresetEventTrigger
+	(*LocalAppUtopiaCustomEventTrigger)(nil),          // 19: nimi.runtime.v1.LocalAppUtopiaCustomEventTrigger
+	(*LocalAppUtopiaEventMutation)(nil),               // 20: nimi.runtime.v1.LocalAppUtopiaEventMutation
+	(*LocalAppUtopiaApplyTuningChange)(nil),           // 21: nimi.runtime.v1.LocalAppUtopiaApplyTuningChange
+	(*LocalAppUtopiaSolitudeChange)(nil),              // 22: nimi.runtime.v1.LocalAppUtopiaSolitudeChange
+	(*UpdateLocalAppAgentUtopiaSettingsRequest)(nil),  // 23: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
+	(*UpdateLocalAppAgentUtopiaSettingsResponse)(nil), // 24: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
+	(*timestamppb.Timestamp)(nil),                     // 25: google.protobuf.Timestamp
 }
 var file_runtime_v1_agent_utopia_proto_depIdxs = []int32{
 	2,  // 0: nimi.runtime.v1.LocalAppUtopiaParameterSpec.options:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterOption
@@ -2431,18 +2369,18 @@ var file_runtime_v1_agent_utopia_proto_depIdxs = []int32{
 	6,  // 5: nimi.runtime.v1.LocalAppUtopiaHabitatSpec.activities:type_name -> nimi.runtime.v1.LocalAppUtopiaActivitySpec
 	3,  // 6: nimi.runtime.v1.LocalAppUtopiaHabitatSpec.parameters:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterSpec
 	7,  // 7: nimi.runtime.v1.LocalAppUtopiaHabitatSpec.event_presets:type_name -> nimi.runtime.v1.LocalAppUtopiaEventPresetSpec
-	26, // 8: nimi.runtime.v1.LocalAppUtopiaActiveEvent.starts_at:type_name -> google.protobuf.Timestamp
-	26, // 9: nimi.runtime.v1.LocalAppUtopiaActiveEvent.expires_at:type_name -> google.protobuf.Timestamp
-	26, // 10: nimi.runtime.v1.LocalAppUtopiaFrame.starts_at:type_name -> google.protobuf.Timestamp
-	26, // 11: nimi.runtime.v1.LocalAppUtopiaFrame.ends_at:type_name -> google.protobuf.Timestamp
+	25, // 8: nimi.runtime.v1.LocalAppUtopiaActiveEvent.starts_at:type_name -> google.protobuf.Timestamp
+	25, // 9: nimi.runtime.v1.LocalAppUtopiaActiveEvent.expires_at:type_name -> google.protobuf.Timestamp
+	25, // 10: nimi.runtime.v1.LocalAppUtopiaFrame.starts_at:type_name -> google.protobuf.Timestamp
+	25, // 11: nimi.runtime.v1.LocalAppUtopiaFrame.ends_at:type_name -> google.protobuf.Timestamp
 	11, // 12: nimi.runtime.v1.LocalAppUtopiaResident.current:type_name -> nimi.runtime.v1.LocalAppUtopiaFrame
 	11, // 13: nimi.runtime.v1.LocalAppUtopiaResident.recent:type_name -> nimi.runtime.v1.LocalAppUtopiaFrame
 	11, // 14: nimi.runtime.v1.LocalAppUtopiaResident.next:type_name -> nimi.runtime.v1.LocalAppUtopiaFrame
-	26, // 15: nimi.runtime.v1.LocalAppUtopiaSharedActivity.starts_at:type_name -> google.protobuf.Timestamp
-	26, // 16: nimi.runtime.v1.LocalAppUtopiaSharedActivity.ends_at:type_name -> google.protobuf.Timestamp
-	26, // 17: nimi.runtime.v1.LocalAppUtopiaSharedActivity.accepted_at:type_name -> google.protobuf.Timestamp
-	26, // 18: nimi.runtime.v1.LocalAppUtopiaRelocationSummary.relocated_at:type_name -> google.protobuf.Timestamp
-	26, // 19: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse.observed_at:type_name -> google.protobuf.Timestamp
+	25, // 15: nimi.runtime.v1.LocalAppUtopiaSharedActivity.starts_at:type_name -> google.protobuf.Timestamp
+	25, // 16: nimi.runtime.v1.LocalAppUtopiaSharedActivity.ends_at:type_name -> google.protobuf.Timestamp
+	25, // 17: nimi.runtime.v1.LocalAppUtopiaSharedActivity.accepted_at:type_name -> google.protobuf.Timestamp
+	25, // 18: nimi.runtime.v1.LocalAppUtopiaRelocationSummary.relocated_at:type_name -> google.protobuf.Timestamp
+	25, // 19: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse.observed_at:type_name -> google.protobuf.Timestamp
 	8,  // 20: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse.habitat:type_name -> nimi.runtime.v1.LocalAppUtopiaHabitatSpec
 	9,  // 21: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse.parameter_values:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterEntry
 	10, // 22: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse.active_events:type_name -> nimi.runtime.v1.LocalAppUtopiaActiveEvent
@@ -2452,21 +2390,20 @@ var file_runtime_v1_agent_utopia_proto_depIdxs = []int32{
 	14, // 26: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse.shared_activities:type_name -> nimi.runtime.v1.LocalAppUtopiaSharedActivity
 	8,  // 27: nimi.runtime.v1.LocalAppUtopiaActivateHabitatChange.habitat:type_name -> nimi.runtime.v1.LocalAppUtopiaHabitatSpec
 	9,  // 28: nimi.runtime.v1.LocalAppUtopiaActivateHabitatChange.initial_parameters:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterEntry
-	19, // 29: nimi.runtime.v1.LocalAppUtopiaEventMutation.trigger_preset:type_name -> nimi.runtime.v1.LocalAppUtopiaPresetEventTrigger
-	20, // 30: nimi.runtime.v1.LocalAppUtopiaEventMutation.put_custom:type_name -> nimi.runtime.v1.LocalAppUtopiaCustomEventTrigger
+	18, // 29: nimi.runtime.v1.LocalAppUtopiaEventMutation.trigger_preset:type_name -> nimi.runtime.v1.LocalAppUtopiaPresetEventTrigger
+	19, // 30: nimi.runtime.v1.LocalAppUtopiaEventMutation.put_custom:type_name -> nimi.runtime.v1.LocalAppUtopiaCustomEventTrigger
 	9,  // 31: nimi.runtime.v1.LocalAppUtopiaApplyTuningChange.parameters:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterEntry
-	21, // 32: nimi.runtime.v1.LocalAppUtopiaApplyTuningChange.event_mutation:type_name -> nimi.runtime.v1.LocalAppUtopiaEventMutation
+	20, // 32: nimi.runtime.v1.LocalAppUtopiaApplyTuningChange.event_mutation:type_name -> nimi.runtime.v1.LocalAppUtopiaEventMutation
 	17, // 33: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest.activate_habitat:type_name -> nimi.runtime.v1.LocalAppUtopiaActivateHabitatChange
-	18, // 34: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest.restore_default:type_name -> nimi.runtime.v1.LocalAppUtopiaRestoreDefaultChange
-	22, // 35: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest.apply_tuning:type_name -> nimi.runtime.v1.LocalAppUtopiaApplyTuningChange
-	23, // 36: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest.solitude:type_name -> nimi.runtime.v1.LocalAppUtopiaSolitudeChange
-	9,  // 37: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse.parameter_values:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterEntry
-	10, // 38: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse.active_events:type_name -> nimi.runtime.v1.LocalAppUtopiaActiveEvent
-	39, // [39:39] is the sub-list for method output_type
-	39, // [39:39] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	21, // 34: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest.apply_tuning:type_name -> nimi.runtime.v1.LocalAppUtopiaApplyTuningChange
+	22, // 35: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest.solitude:type_name -> nimi.runtime.v1.LocalAppUtopiaSolitudeChange
+	9,  // 36: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse.parameter_values:type_name -> nimi.runtime.v1.LocalAppUtopiaParameterEntry
+	10, // 37: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse.active_events:type_name -> nimi.runtime.v1.LocalAppUtopiaActiveEvent
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_utopia_proto_init() }
@@ -2479,15 +2416,13 @@ func file_runtime_v1_agent_utopia_proto_init() {
 	file_runtime_v1_agent_utopia_proto_msgTypes[17].OneofWrappers = []any{}
 	file_runtime_v1_agent_utopia_proto_msgTypes[18].OneofWrappers = []any{}
 	file_runtime_v1_agent_utopia_proto_msgTypes[19].OneofWrappers = []any{}
-	file_runtime_v1_agent_utopia_proto_msgTypes[20].OneofWrappers = []any{}
-	file_runtime_v1_agent_utopia_proto_msgTypes[21].OneofWrappers = []any{
+	file_runtime_v1_agent_utopia_proto_msgTypes[20].OneofWrappers = []any{
 		(*LocalAppUtopiaEventMutation_TriggerPreset)(nil),
 		(*LocalAppUtopiaEventMutation_PutCustom)(nil),
 		(*LocalAppUtopiaEventMutation_ClearEventId)(nil),
 	}
-	file_runtime_v1_agent_utopia_proto_msgTypes[24].OneofWrappers = []any{
+	file_runtime_v1_agent_utopia_proto_msgTypes[23].OneofWrappers = []any{
 		(*UpdateLocalAppAgentUtopiaSettingsRequest_ActivateHabitat)(nil),
-		(*UpdateLocalAppAgentUtopiaSettingsRequest_RestoreDefault)(nil),
 		(*UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning)(nil),
 		(*UpdateLocalAppAgentUtopiaSettingsRequest_PublicParticipation)(nil),
 		(*UpdateLocalAppAgentUtopiaSettingsRequest_Solitude)(nil),
@@ -2499,7 +2434,7 @@ func file_runtime_v1_agent_utopia_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_utopia_proto_rawDesc), len(file_runtime_v1_agent_utopia_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

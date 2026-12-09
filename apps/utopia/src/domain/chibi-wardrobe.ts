@@ -1,8 +1,6 @@
 import type { NimiLocalAppClient } from '@nimiplatform/sdk';
 
-export const CHIBI_WARDROBE_LOCAL_KEY = 'nimi.utopia.chibi-wardrobe.v1';
 export const CHIBI_WARDROBE_STORAGE_PATH = 'chibi-wardrobe.v1.json';
-const LEGACY_CHIBI_WARDROBE_PENDING_KEY = 'nimi.utopia.chibi-wardrobe.pending.v2';
 
 export type ChibiSkinTone = 'cream' | 'peach' | 'honey' | 'butter' | 'sprout' | 'sky';
 export type ChibiHairStyle = 'bob' | 'fluffy' | 'twintails' | 'curly' | 'side-part' | 'pixie';
@@ -273,12 +271,13 @@ export function validateChibiAppearance(raw: unknown): ChibiAppearance | null {
 }
 
 export function parseChibiWardrobePayload(raw: unknown): ChibiWardrobeMap {
-  if (!raw || typeof raw !== 'object') return {};
-  const container = 'entries' in (raw as Record<string, unknown>)
-    && typeof (raw as { entries?: unknown }).entries === 'object'
-    && (raw as { entries?: unknown }).entries !== null
-    ? ((raw as { entries: Record<string, unknown> }).entries)
-    : (raw as Record<string, unknown>);
+  if (!raw || typeof raw !== 'object') throw new Error('Invalid wardrobe document');
+  const document = raw as { schemaVersion?: unknown; entries?: unknown };
+  if (document.schemaVersion !== '1.0' || !document.entries
+    || typeof document.entries !== 'object' || Array.isArray(document.entries)) {
+    throw new Error('Invalid wardrobe document');
+  }
+  const container = document.entries;
 
   const validated: Record<string, ChibiAppearance> = {};
   for (const [handle, item] of Object.entries(container)) {
@@ -291,23 +290,13 @@ export function parseChibiWardrobePayload(raw: unknown): ChibiWardrobeMap {
   return Object.freeze(validated);
 }
 
-export function resolveWardrobeStorageKey(
-  agentHandle: string,
-  bindingsByHandle?: Readonly<Record<string, string>>,
-): string {
-  const binding = bindingsByHandle?.[agentHandle];
-  return binding && binding.trim() ? binding : agentHandle;
-}
-
 export function hasCustomChibiAppearance(
   agentHandle: string,
   wardrobe?: ChibiWardrobeMap,
   bindingsByHandle?: Readonly<Record<string, string>>,
 ): boolean {
-  if (!wardrobe) return false;
   const binding = bindingsByHandle?.[agentHandle];
-  if (binding && binding in wardrobe) return true;
-  return agentHandle in wardrobe;
+  return Boolean(binding && wardrobe?.[binding]);
 }
 
 export function resolveChibiAppearance(
@@ -317,88 +306,7 @@ export function resolveChibiAppearance(
 ): ChibiAppearance {
   const binding = bindingsByHandle?.[agentHandle];
   return (binding ? wardrobe?.[binding] : undefined)
-    ?? wardrobe?.[agentHandle]
-    ?? seedDefaultChibiAppearance(binding && binding.trim() ? binding : agentHandle);
-}
-
-export function migrateWardrobeHandlesToBindings(
-  wardrobe: ChibiWardrobeMap,
-  bindingsByHandle: Readonly<Record<string, string>>,
-): { readonly next: ChibiWardrobeMap; readonly changed: boolean } {
-  let changed = false;
-  const copy: Record<string, ChibiAppearance> = { ...wardrobe };
-  for (const [handle, binding] of Object.entries(bindingsByHandle)) {
-    if (!binding || handle === binding) continue;
-    if (copy[handle] && !copy[binding]) {
-      copy[binding] = copy[handle]!;
-      delete copy[handle];
-      changed = true;
-    } else if (copy[handle] && copy[binding]) {
-      delete copy[handle];
-      changed = true;
-    }
-  }
-  return { next: changed ? Object.freeze(copy) : wardrobe, changed };
-}
-
-export type WardrobeCacheStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-export type WardrobeSyncOptions = Readonly<{
-  /** Current account's verified `agentHandle -> agentBinding` map for one-time key migration. */
-  readonly bindingsByHandle?: Readonly<Record<string, string>>;
-  /** Optional explicit browser/test cache storage (defaults to `window.localStorage` when available). */
-  readonly localCache?: WardrobeCacheStorage | null;
-}>;
-
-export type WardrobeEntryPatch = Readonly<{
-  readonly key: string;
-  readonly appearance: ChibiAppearance | null;
-  readonly deleteKeys?: readonly string[];
-}>;
-
-function resolveDefaultLocalCache(explicit?: WardrobeCacheStorage | null): WardrobeCacheStorage | null {
-  if (explicit !== undefined) return explicit;
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function readLocalChibiWardrobe(cache?: WardrobeCacheStorage | null): ChibiWardrobeMap {
-  const store = resolveDefaultLocalCache(cache);
-  if (!store) return {};
-  try {
-    const raw = store.getItem(CHIBI_WARDROBE_LOCAL_KEY);
-    if (!raw) return {};
-    return parseChibiWardrobePayload(JSON.parse(raw));
-  } catch {
-    return {};
-  }
-}
-
-export function saveLocalChibiWardrobe(map: ChibiWardrobeMap, cache?: WardrobeCacheStorage | null): void {
-  const store = resolveDefaultLocalCache(cache);
-  if (!store) return;
-  try {
-    store.setItem(
-      CHIBI_WARDROBE_LOCAL_KEY,
-      JSON.stringify({ schemaVersion: '1.0', entries: map }),
-    );
-  } catch {
-    // Ignore storage quota errors in restricted webviews
-  }
-}
-
-function clearLegacyUnscopedWardrobeCache(cache: WardrobeCacheStorage | null): void {
-  if (!cache) return;
-  try {
-    cache.removeItem(CHIBI_WARDROBE_LOCAL_KEY);
-    cache.removeItem(LEGACY_CHIBI_WARDROBE_PENDING_KEY);
-  } catch {
-    // Ignore restricted webview storage errors
-  }
+    ?? seedDefaultChibiAppearance(binding ?? agentHandle);
 }
 
 type WardrobeStorageJsonClient = Pick<NimiLocalAppClient['storage'], 'readJson' | 'writeJson'>;
@@ -419,103 +327,51 @@ function isWardrobeNotFoundError(error: unknown): boolean {
   return token.includes('not_found') || token.includes('not-found') || token.includes('not found') || token.includes('enoent');
 }
 
-function unwrapStorageJsonDocument(raw: unknown): unknown {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'value' in raw && 'sizeBytes' in raw) {
-    return (raw as { value: unknown }).value;
-  }
-  return raw;
-}
-
-async function readManagedWardrobeMapOrThrow(
+async function readManagedWardrobeMap(
   storage: Pick<NimiLocalAppClient['storage'], 'readJson'>,
 ): Promise<ChibiWardrobeMap> {
   try {
-    const remoteDoc = await storage.readJson(CHIBI_WARDROBE_STORAGE_PATH);
-    return parseChibiWardrobePayload(unwrapStorageJsonDocument(remoteDoc));
+    const document = await storage.readJson(CHIBI_WARDROBE_STORAGE_PATH);
+    return parseChibiWardrobePayload(document.value);
   } catch (err) {
-    if (isWardrobeNotFoundError(err)) {
-      return {};
-    }
+    if (isWardrobeNotFoundError(err)) return {};
     throw err;
   }
 }
 
-export async function loadPersistedChibiWardrobe(
-  storage?: WardrobeStorageJsonClient | null,
-  options?: WardrobeSyncOptions,
+export function loadPersistedChibiWardrobe(
+  storage: WardrobeStorageJsonClient,
+  signal: AbortSignal,
 ): Promise<ChibiWardrobeMap> {
-  const cache = resolveDefaultLocalCache(options?.localCache);
-  if (!storage || typeof storage.readJson !== 'function') {
-    return readLocalChibiWardrobe(cache);
-  }
-  // Account-scoped managed storage is the sole authority; purge legacy unscoped browser keys
-  // so switching to an empty account can never leak a previous account's looks.
-  clearLegacyUnscopedWardrobeCache(cache);
-
   return serializeWardrobeOp(storage, async () => {
-    const current = await readManagedWardrobeMapOrThrow(storage);
-    if (!options?.bindingsByHandle) {
-      return current;
-    }
-    const migrated = migrateWardrobeHandlesToBindings(current, options.bindingsByHandle);
-    if (migrated.changed && typeof storage.writeJson === 'function') {
-      try {
-        await storage.writeJson(CHIBI_WARDROBE_STORAGE_PATH, {
-          schemaVersion: '1.0',
-          entries: migrated.next,
-        });
-      } catch {
-        // Keep migrated view in memory; next explicit edit will persist cleanly
-      }
-    }
-    return migrated.next;
+    signal.throwIfAborted();
+    const current = await readManagedWardrobeMap(storage);
+    signal.throwIfAborted();
+    return current;
   });
 }
 
-export async function patchPersistedChibiWardrobeEntry(
-  patch: WardrobeEntryPatch,
-  storage?: WardrobeStorageJsonClient | null,
-  options?: WardrobeSyncOptions,
+export function patchPersistedChibiWardrobeEntry(
+  patch: { readonly key: string; readonly appearance: ChibiAppearance | null },
+  storage: WardrobeStorageJsonClient,
+  signal: AbortSignal,
 ): Promise<ChibiWardrobeMap> {
-  const targetKey = patch.key.trim();
-  if (!targetKey) {
-    throw new Error('wardrobe entry key is required');
-  }
-  const cache = resolveDefaultLocalCache(options?.localCache);
-  if (!storage || typeof storage.writeJson !== 'function' || typeof storage.readJson !== 'function') {
-    const base = readLocalChibiWardrobe(cache);
-    const nextEntries: Record<string, ChibiAppearance> = { ...base };
-    for (const delKey of patch.deleteKeys ?? []) {
-      if (delKey) delete nextEntries[delKey];
-    }
-    if (patch.appearance === null) {
-      delete nextEntries[targetKey];
-    } else {
-      nextEntries[targetKey] = patch.appearance;
-    }
-    const frozen = Object.freeze(nextEntries);
-    saveLocalChibiWardrobe(frozen, cache);
-    return frozen;
-  }
-  clearLegacyUnscopedWardrobeCache(cache);
-
   return serializeWardrobeOp(storage, async () => {
-    const current = await readManagedWardrobeMapOrThrow(storage);
-    const nextEntries: Record<string, ChibiAppearance> = { ...current };
-    for (const delKey of patch.deleteKeys ?? []) {
-      if (delKey) delete nextEntries[delKey];
-    }
+    signal.throwIfAborted();
+    const current = await readManagedWardrobeMap(storage);
+    signal.throwIfAborted();
+    const next = { ...current };
     if (patch.appearance === null) {
-      delete nextEntries[targetKey];
+      delete next[patch.key];
     } else {
-      nextEntries[targetKey] = patch.appearance;
+      next[patch.key] = patch.appearance;
     }
-    const frozen = Object.freeze(nextEntries);
     await storage.writeJson(CHIBI_WARDROBE_STORAGE_PATH, {
       schemaVersion: '1.0',
-      entries: frozen,
+      entries: next,
     });
-    return frozen;
+    signal.throwIfAborted();
+    return Object.freeze(next);
   });
 }
 

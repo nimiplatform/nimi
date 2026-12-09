@@ -7564,6 +7564,26 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
       }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_utopia.proto",
+      "message": "Previously present message \"LocalAppUtopiaRestoreDefaultChange\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "An App selects and supplies its habitat through activate_habitat. Runtime has no themed default to restore.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 App-owned habitat activation"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/agent_utopia.proto",
+      "message": "Previously present field \"3\" with name \"restore_default\" on message \"UpdateLocalAppAgentUtopiaSettingsRequest\" was deleted.",
+      "reason": "An App selects and supplies its habitat through activate_habitat. Runtime has no themed default to restore.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 App-owned habitat activation"
+      }
     }
   ]
 }

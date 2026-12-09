@@ -7,9 +7,7 @@ import type {
   HabitatDaypart,
   HabitatParameterCondition,
   HabitatPlaceSpec,
-  HabitatSceneryKind,
   HabitatSpecV1,
-  HabitatThemeTag,
   NimiUtopiaActiveEvent,
   NimiUtopiaFrame,
   NimiUtopiaResident,
@@ -24,7 +22,7 @@ const VISIT_CURSOR_STORAGE_KEY = 'nimi.utopia.visit-cursor.v1';
 const JOURNAL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_JOURNAL_HIGHLIGHTS = 12;
 
-export const THEME_TAG_LABELS: Readonly<Record<HabitatThemeTag, string>> = {
+export const THEME_TAG_LABELS: Readonly<Record<string, string>> = {
   seaside: '临海渔岛',
   polar: '极地驻地',
   xianxia: '东方修仙',
@@ -44,7 +42,7 @@ export const DAYPART_LABELS: Readonly<Record<HabitatDaypart, string>> = {
   night: '夜晚',
 };
 
-export const SCENERY_KIND_LABELS: Readonly<Record<HabitatSceneryKind, string>> = {
+export const SCENERY_KIND_LABELS: Readonly<Record<string, string>> = {
   'clear-sky': '晴朗天光',
   rain: '雨景',
   snowfall: '落雪',

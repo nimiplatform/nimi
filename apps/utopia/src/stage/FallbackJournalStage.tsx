@@ -1,7 +1,6 @@
 import type {
   HabitatDaypart,
   HabitatPlaceArchetype,
-  HabitatThemeTag,
   NimiUtopiaResident,
   NimiUtopiaSharedActivity,
   NimiUtopiaSnapshot,
@@ -337,7 +336,7 @@ export const ARCHETYPE_LABELS: Readonly<Record<HabitatPlaceArchetype, string>> =
   shelter: '静舍',
 };
 
-const JOURNAL_THEME_PALETTES: Readonly<Record<HabitatThemeTag, { bg: string; cardBg: string; accent: string; text: string }>> = {
+const JOURNAL_THEME_PALETTES: Readonly<Record<string, { bg: string; cardBg: string; accent: string; text: string }>> = {
   seaside: { bg: '#EBF3F5', cardBg: '#FCFBF7', accent: '#1F6E8C', text: '#1D3540' },
   polar: { bg: '#15253B', cardBg: '#1E3350', accent: '#E09F3E', text: '#EEF5FC' },
   xianxia: { bg: '#F2F0E6', cardBg: '#FAF8F1', accent: '#3A6B5C', text: '#243832' },

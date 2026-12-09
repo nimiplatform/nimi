@@ -508,10 +508,8 @@ export type { NimiAppRuntimeClient } from './portable-client.js';
 export { validateHabitatSpecV1 } from './local-app-runtime-platform-utopia.js';
 export type {
   HabitatDaypart,
-  HabitatThemeTag,
   HabitatPlaceArchetype,
   HabitatSocialMode,
-  HabitatSceneryKind,
   HabitatParameterCondition,
   HabitatParameterOption,
   HabitatParameterSpec,

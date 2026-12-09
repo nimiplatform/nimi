@@ -151,17 +151,11 @@ export function RelocationAndPackDrawer(props: {
       ? (detectedLocalTz ?? undefined)
       : undefined;
 
-    const intent: NimiUtopiaUpdateIntent = targetPack.habitat.habitatId === 'nimi.builtin.seaside-island'
-      && targetPack.source === 'builtin'
-      ? {
-          kind: 'restore-default',
-          ...(preferredTimezone ? { timezone: preferredTimezone } : {}),
-        }
-      : {
-          kind: 'activate-habitat',
-          habitat: targetPack.habitat,
-          ...(preferredTimezone ? { timezone: preferredTimezone } : {}),
-        };
+    const intent: NimiUtopiaUpdateIntent = {
+      kind: 'activate-habitat',
+      habitat: targetPack.habitat,
+      ...(preferredTimezone ? { timezone: preferredTimezone } : {}),
+    };
 
     setRelocating(true);
     setImportError(null);

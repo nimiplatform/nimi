@@ -439,13 +439,16 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
     headwear: 'sprout',
     cloakColor: 'mint',
   };
+  const binding = "binding-sprout";
+  const bindingsByHandle = { [handleActive]: binding };
   const parsedWardrobe = parseChibiWardrobePayload({
+    schemaVersion: '1.0',
     entries: {
-      [handleActive]: customSproutLook,
+      [binding]: customSproutLook,
       malformed: { skinTone: 'invalid-tone' },
     },
   });
-  assert.deepEqual(parsedWardrobe[handleActive], customSproutLook);
+  assert.deepEqual(parsedWardrobe[binding], customSproutLook);
   assert.equal('malformed' in parsedWardrobe, false);
 
   // Stage renders pure hand-drawn chibi sprites & dock medallions (never raw LocalAgent photo URLs) + causal place unlock
@@ -460,6 +463,7 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
       selectedPlaceId={tidePoolPlace.id}
       selectedResidentHandle={handleActive}
       chibiWardrobe={parsedWardrobe}
+      bindingsByHandle={bindingsByHandle}
       onSelectPlace={() => undefined}
       onSelectResident={() => undefined}
       onQuickApplyParameters={() => undefined}
@@ -484,6 +488,7 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
         [handleActive]: 'https://example.invalid/avatar-achao.png',
       }}
       chibiWardrobe={parsedWardrobe}
+      bindingsByHandle={bindingsByHandle}
       onDraftStateChange={() => undefined}
       onApplyIntent={async () => undefined}
     />,
@@ -596,7 +601,8 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
       transitioning={false}
       selectedPlaceId={null}
       selectedResidentHandle={null}
-      chibiWardrobe={{ [handleActive]: customSailorLook }}
+      chibiWardrobe={{ [binding]: customSailorLook }}
+      bindingsByHandle={bindingsByHandle}
       onSelectPlace={() => undefined}
       onSelectResident={() => undefined}
     />,

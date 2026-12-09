@@ -86,7 +86,7 @@ func TestUtopiaRepairPrivateDurationBounds(t *testing.T) {
 		t.Run(fmt.Sprint(minutes), func(t *testing.T) {
 			svc, input := repairPlanningFixture(t)
 			result := &lifeFrameResult{NextCheckMinutes: 60, Future: []lifeFrameProposal{{Title: "Read", Kind: "routine", Place: habitatPersonalQuarterID,
-				UtopiaActivity: "cabin-quiet-rest", DurationMinutes: minutes, EndProgress: 100, CompletesActivity: true}}}
+				UtopiaActivity: "rest", DurationMinutes: minutes, EndProgress: 100, CompletesActivity: true}}}
 			err := svc.commitLifeFramePlanning(input.Work, input, result, 0)
 			valid := minutes >= 20 && minutes <= 120
 			if (err == nil) != valid {
@@ -619,7 +619,7 @@ func TestUtopiaRepairLifePlannedProactiveIntentRetiresExpiredScenery(t *testing.
 						Title:             "Watch the meteor shower",
 						Kind:              "routine",
 						Place:             habitatPersonalQuarterID,
-						UtopiaActivity:    "cabin-quiet-rest",
+						UtopiaActivity:    "rest",
 						DurationMinutes:   30,
 						EndProgress:       100,
 						CompletesActivity: true,
@@ -848,7 +848,7 @@ func TestUtopiaRepairRelocationAndInvalidationSettleElapsedSharedActivitiesFirst
 	})
 }
 
-func TestUtopiaBuiltinSpecsNinePlaceParityAndPinnedDigests(t *testing.T) {
+func TestUtopiaAppAuthoredSpecsHaveStableDigests(t *testing.T) {
 	expected := []struct {
 		name           string
 		spec           lifeHabitatSpec
@@ -859,7 +859,7 @@ func TestUtopiaBuiltinSpecsNinePlaceParityAndPinnedDigests(t *testing.T) {
 			name:           "seaside-island",
 			spec:           builtinSeasideIslandSpec(),
 			expectedPlaces: 4,
-			digest:         "sha256:6f05999830028acc9ec179f51d55494da244cd114f6bee1582cf16d4bba937ff",
+			digest:         "sha256:72dfc53f9bc39b6e7688584c8d78b749fccaa665e16d7a7f724c286dd408324a",
 		},
 		{
 			name:           "polar-station",
@@ -871,7 +871,7 @@ func TestUtopiaBuiltinSpecsNinePlaceParityAndPinnedDigests(t *testing.T) {
 			name:           "cloud-bamboo-abode",
 			spec:           builtinCloudBambooAbodeSpec(),
 			expectedPlaces: 8,
-			digest:         "sha256:f0c1b81a0932c36b4a2eb06c98bc3126543be62d2751ba86890799666e1e9557",
+			digest:         "sha256:ac2bcff28a44522bea38791bb1caec002c542e5f928918db0b886a62ebf8f387",
 		},
 	}
 	for _, tc := range expected {

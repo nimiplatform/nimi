@@ -1,7 +1,6 @@
 import type { NimiJsonObject } from '@nimiplatform/sdk';
 import type {
   HabitatPlaceSpec,
-  HabitatSceneryKind,
   HabitatSpecV1,
   NimiLocalAppAIConsumptionClient,
   NimiUtopiaEventMutation,
@@ -14,7 +13,7 @@ import { previewParameterPlaceDiff, SCENERY_KIND_LABELS } from './visit-journal.
 
 export const MAX_NL_TUNER_INPUT_CHARS = 120;
 
-const ALLOWED_SCENERY_KINDS = new Set<HabitatSceneryKind>([
+const ALLOWED_SCENERY_KINDS = new Set<string>([
   'clear-sky', 'rain', 'snowfall', 'mist', 'aurora', 'meteor-shower',
   'blossom', 'wildlife-visit', 'tide-pooling', 'harvest', 'hearth-lit', 'radio-signal',
 ]);
@@ -35,7 +34,7 @@ export type CompiledEventPreview =
   | Readonly<{
       readonly kind: 'trigger-preset';
       readonly presetId: string;
-      readonly sceneryKind: HabitatSceneryKind;
+      readonly sceneryKind: string;
       readonly label: string;
       readonly description: string;
       readonly placeId: string | null;
@@ -44,7 +43,7 @@ export type CompiledEventPreview =
     }>
   | Readonly<{
       readonly kind: 'put-custom';
-      readonly sceneryKind: HabitatSceneryKind;
+      readonly sceneryKind: string;
       readonly label: string;
       readonly description: string;
       readonly placeId: string | null;
@@ -281,7 +280,7 @@ export function validateAndCompileTunerResponse(
     } else if (
       ev.mode === 'custom'
       && typeof ev.sceneryKind === 'string'
-      && ALLOWED_SCENERY_KINDS.has(ev.sceneryKind as HabitatSceneryKind)
+      && ALLOWED_SCENERY_KINDS.has(ev.sceneryKind)
     ) {
       const label = sanitizeShortNoun(ev.label);
       const description = sanitizeDisplayText(ev.description, 120)
@@ -298,7 +297,7 @@ export function validateAndCompileTunerResponse(
         const durationMinutes = clampDurationMinutes(ev.durationMinutes, 180);
         eventPreview = {
           kind: 'put-custom',
-          sceneryKind: ev.sceneryKind as HabitatSceneryKind,
+          sceneryKind: ev.sceneryKind,
           label,
           description,
           placeId: validPlace?.id ?? null,
@@ -307,7 +306,7 @@ export function validateAndCompileTunerResponse(
         };
         eventMutation = {
           kind: 'put-custom',
-          sceneryKind: ev.sceneryKind as HabitatSceneryKind,
+          sceneryKind: ev.sceneryKind,
           label,
           description,
           ...(validPlace ? { placeId: validPlace.id } : {}),

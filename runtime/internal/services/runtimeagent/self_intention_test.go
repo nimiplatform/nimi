@@ -135,7 +135,7 @@ func TestSelfIntentionOwnerCommitCancellationReplayAndStaleness(t *testing.T) {
 			if err != nil || again.ActivityRef != result.ActivityRef || again.Confirmation != result.Confirmation {
 				t.Fatal("original result replayed or changed")
 			}
-			if err := svc.stateRepo.loadAgentLifeState(svc); err != nil {
+			if err := reloadLifeStateForTest(svc); err != nil {
 				t.Fatal(err)
 			}
 			restored, _ := svc.agentByID(req.LocalAgentRef)

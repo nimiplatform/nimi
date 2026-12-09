@@ -421,7 +421,8 @@ func TestSharedLifeInvitationAndIndependentResponseDuringPersonalLife(t *testing
 				}
 			}
 			if interruption == "environment" {
-				if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{Restore: true}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
+				home := defaultLifeSpaceSpec()
+				if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{ActivateHabitat: &home}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
 					t.Fatal(err)
 				}
 				if record := onlySharedLifeTestRecord(t, svc); record.State != "relocated" || !record.OccurredFrom.IsZero() || record.HabitatTitle != "极地科考站" {

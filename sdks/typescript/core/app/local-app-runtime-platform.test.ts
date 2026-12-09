@@ -592,9 +592,13 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
   }
 
 
+  const creatorHabitat = {
+    ...habitat,
+    themeTag: 'makers-courtyard',
+    eventPresets: habitat.eventPresets.map((event) => ({ ...event, sceneryKind: 'paper-lanterns' })),
+  };
   const intents = [
-    { kind: 'activate-habitat' as const, habitat, initialParameters: { weather: 'clear' }, timezone: 'Asia/Shanghai' },
-    { kind: 'restore-default' as const, timezone: 'UTC' },
+    { kind: 'activate-habitat' as const, habitat: creatorHabitat, initialParameters: { weather: 'clear' }, timezone: 'Asia/Shanghai' },
     { kind: 'apply-tuning' as const, parameters: { weather: 'storm' }, event: { kind: 'trigger-preset' as const, presetId: 'sea-glass', durationMinutes: 90 } },
     { kind: 'set-public-participation' as const, enabled: false },
     { kind: 'set-solitude' as const, agentHandle: handleA, solitary: true },
@@ -605,10 +609,11 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
     assert.equal(ack.revision, '5');
     assert.equal(ack.parameterValues.weather, 'storm');
   }
-  assert.equal(seen.length, 6);
+  assert.equal(seen.length, intents.length);
 
   // Reject retired v1 intents, empty tuning, directive punctuation, and missing all-day fallback before IPC
   for (const badIntent of [
+    { kind: 'restore-default' },
     { kind: 'select-preset', preset: 'island' },
     { kind: 'outdoor', open: false },
     { kind: 'apply-tuning' },
@@ -623,7 +628,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
   ]) {
     await assert.rejects(() => client.utopia.update({ expectedRevision: '4', intent: badIntent as never }));
   }
-  assert.equal(seen.length, 6);
+  assert.equal(seen.length, intents.length);
 
   // Reject extra owner fields or personal-quarter occupancy / openPlaceIds in snapshot projection,
   // while allowing 0 open public places when all outdoor places are closed.
@@ -654,7 +659,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
     },
   });
   await assert.rejects(() => privateInOpenClient.utopia.snapshot());
-  await assert.rejects(() => privateInOpenClient.utopia.update({ expectedRevision: '4', intent: { kind: 'restore-default' } }));
+  await assert.rejects(() => privateInOpenClient.utopia.update({ expectedRevision: '4', intent: { kind: 'set-timezone', timezone: 'UTC' } }));
 
   const bulkHandles = Array.from({ length: 260 }, (_, idx) =>
     `agent_ref_${String(idx).padStart(43, '0')}` as NimiLocalAppAgentHandle,

@@ -131,7 +131,7 @@ func TestLifeStateSharesOwnerPersistenceRollbackAndRecovery(t *testing.T) {
 	if err != nil || !lifeStateEqual(before.Life, after.Life) {
 		t.Fatal("failed transaction leaked life mutation")
 	}
-	if err := svc.stateRepo.loadAgentLifeState(svc); err != nil {
+	if err := reloadLifeStateForTest(svc); err != nil {
 		t.Fatal(err)
 	}
 	after, err = svc.agentByID(id)

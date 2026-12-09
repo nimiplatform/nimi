@@ -48,15 +48,12 @@ import {
   previewParameterPlaceDiff,
 } from '../src/domain/visit-journal.js';
 import {
-  CHIBI_WARDROBE_LOCAL_KEY,
   CHIBI_WARDROBE_STORAGE_PATH,
   hasCustomChibiAppearance,
   loadPersistedChibiWardrobe,
-  migrateWardrobeHandlesToBindings,
   patchPersistedChibiWardrobeEntry,
   resolveChibiAppearance,
   type ChibiAppearance,
-  type WardrobeCacheStorage,
 } from '../src/domain/chibi-wardrobe.js';
 import { expandEffectsWithScenery } from '../src/stage/UtopiaWorldCanvas.js';
 import { computeResidentSpatialTargets } from '../src/stage/LivingResidentsLayer.js';
@@ -1259,20 +1256,13 @@ test('Audit Remediation Suite: cross-layer 9-place digests, honest stage occupan
   const wardrobeStore = createInMemoryStoragePort();
   await wardrobeStore.port.json.writeJson(CHIBI_WARDROBE_STORAGE_PATH, {
     schemaVersion: '1.0',
-    entries: { 'handle-session-1': customLook },
+    entries: { 'binding-immutable-alpha': customLook },
   });
-  const unwrapped = await loadPersistedChibiWardrobe(wardrobeStore.port.json);
-  assert.deepEqual(unwrapped['handle-session-1'], customLook);
-
-  const migrated = migrateWardrobeHandlesToBindings(unwrapped, {
-    'handle-session-1': 'binding-immutable-alpha',
-  });
-  assert.equal(migrated.changed, true);
-  assert.equal('handle-session-1' in migrated.next, false);
-  // New session assigns handle-session-2 for the same agentBinding -> custom look survives!
+  const unwrapped = await loadPersistedChibiWardrobe(wardrobeStore.port.json, new AbortController().signal);
+  assert.deepEqual(unwrapped['binding-immutable-alpha'], customLook);
   const bindingsSession2 = { 'handle-session-2': 'binding-immutable-alpha' };
-  assert.equal(hasCustomChibiAppearance('handle-session-2', migrated.next, bindingsSession2), true);
-  assert.deepEqual(resolveChibiAppearance('handle-session-2', migrated.next, bindingsSession2), customLook);
+  assert.equal(hasCustomChibiAppearance('handle-session-2', unwrapped, bindingsSession2), true);
+  assert.deepEqual(resolveChibiAppearance('handle-session-2', unwrapped, bindingsSession2), customLook);
 
   // 4. Unknown placeId fallback preserves unsupportedNote & place-scoped scenery never floods full world canvas
   const fallbackDraft = validateAndCompileTunerResponse(
@@ -1363,12 +1353,7 @@ test('Audit Remediation Suite: cross-layer 9-place digests, honest stage occupan
 
 test('Follow-up Audit Remediation: wardrobe single-entry merge & account isolation, concurrent pack remove/relocate mutex, and global-only stage scenery conditions', async () => {
   // 1. Wardrobe cross-account isolation + single-entry patch preserves other companions' saved looks
-  const cacheMap = new Map<string, string>();
-  const sharedLocalCache: WardrobeCacheStorage = {
-    getItem: (k) => cacheMap.get(k) ?? null,
-    setItem: (k, v) => { cacheMap.set(k, v); },
-    removeItem: (k) => { cacheMap.delete(k); },
-  };
+  const signal = new AbortController().signal;
 
   const lookOld: ChibiAppearance = {
     skinTone: 'cream',
@@ -1395,11 +1380,6 @@ test('Follow-up Audit Remediation: wardrobe single-entry merge & account isolati
     cloakColor: 'lavender',
   };
 
-  // Seed legacy unscoped cache key + Account A's two companions
-  sharedLocalCache.setItem(
-    CHIBI_WARDROBE_LOCAL_KEY,
-    JSON.stringify({ schemaVersion: '1.0', entries: { 'agent_binding_account_a': lookOld } }),
-  );
   const accountAStore = createInMemoryStoragePort();
   await accountAStore.port.json.writeJson(CHIBI_WARDROBE_STORAGE_PATH, {
     schemaVersion: '1.0',
@@ -1409,13 +1389,9 @@ test('Follow-up Audit Remediation: wardrobe single-entry merge & account isolati
     },
   });
 
-  // Switch to empty Account B sharing the same renderer localCache: purges legacy cache and never pollutes Account B!
   const accountBStore = createInMemoryStoragePort();
-  const loadedAccountB = await loadPersistedChibiWardrobe(accountBStore.port.json, {
-    localCache: sharedLocalCache,
-  });
+  const loadedAccountB = await loadPersistedChibiWardrobe(accountBStore.port.json, signal);
   assert.deepEqual(loadedAccountB, {});
-  assert.equal(cacheMap.has(CHIBI_WARDROBE_LOCAL_KEY), false, 'legacy unscoped browser cache key must be purged');
   assert.equal(accountBStore.jsonDocs.has(CHIBI_WARDROBE_STORAGE_PATH), false, 'empty Account B storage must not be polluted by Account A');
 
   // Single-entry patch on Account A (even before a caller has read full wardrobe) merges ONLY the edited key,
@@ -1423,7 +1399,7 @@ test('Follow-up Audit Remediation: wardrobe single-entry merge & account isolati
   const mergedAfterSinglePatch = await patchPersistedChibiWardrobeEntry(
     { key: 'agent_binding_account_a', appearance: lookNew },
     accountAStore.port.json,
-    { localCache: sharedLocalCache },
+    signal,
   );
   assert.deepEqual(mergedAfterSinglePatch['agent_binding_account_a'], lookNew);
   assert.deepEqual(mergedAfterSinglePatch['agent_binding_peer_b'], lookPeer, 'peer companion outfit must survive single-entry patch');
@@ -1440,10 +1416,11 @@ test('Follow-up Audit Remediation: wardrobe single-entry merge & account isolati
     patchPersistedChibiWardrobeEntry(
       { key: 'agent_binding_account_a', appearance: lookOld },
       brokenReadClient,
+      signal,
     ),
     /storage-busy/,
   );
-  const rereadAccountA = await loadPersistedChibiWardrobe(accountAStore.port.json);
+  const rereadAccountA = await loadPersistedChibiWardrobe(accountAStore.port.json, signal);
   assert.deepEqual(rereadAccountA['agent_binding_account_a'], lookNew);
   assert.deepEqual(rereadAccountA['agent_binding_peer_b'], lookPeer);
 
@@ -1458,10 +1435,34 @@ test('Follow-up Audit Remediation: wardrobe single-entry merge & account isolati
     patchPersistedChibiWardrobeEntry(
       { key: 'agent_binding_account_a', appearance: lookOld },
       brokenWriteClient,
-      { localCache: sharedLocalCache },
+      signal,
     ),
     /transient-ipc-disconnect/,
   );
+  assert.equal(accountBStore.jsonDocs.has(CHIBI_WARDROBE_STORAGE_PATH), false);
+
+  const oldScope = new AbortController();
+  let reads = 0;
+  let writes = 0;
+  const switchedPort = {
+    async readJson(path: string) {
+      reads++;
+      const result = await accountAStore.port.json.readJson(path);
+      oldScope.abort();
+      return result;
+    },
+    async writeJson(path: string, value: Parameters<typeof accountAStore.port.json.writeJson>[1]) {
+      writes++;
+      return accountBStore.port.json.writeJson(path, value);
+    },
+  };
+  const patch = { key: 'agent_binding_account_a', appearance: lookOld };
+  const inFlight = patchPersistedChibiWardrobeEntry(patch, switchedPort, oldScope.signal);
+  const waiting = patchPersistedChibiWardrobeEntry(patch, switchedPort, oldScope.signal);
+  const results = await Promise.allSettled([inFlight, waiting]);
+  assert.deepEqual(results.map((result) => result.status), ['rejected', 'rejected']);
+  assert.equal(reads, 1);
+  assert.equal(writes, 0);
   assert.equal(accountBStore.jsonDocs.has(CHIBI_WARDROBE_STORAGE_PATH), false);
 
   // 2. Pack import without snapshot (`activeContentDigest: null` / omitted) preserves old versions; removal verifies live usage

@@ -16,7 +16,7 @@ import {
   type AppConversationEntryState,
 } from '@nimiplatform/kit/features/chat/headless';
 import { Button, InlineAlert, StatusBadge, TextareaField, Toggle, useNimiReducedMotion } from '@nimiplatform/kit/ui';
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import type {
   NimiUtopiaResident,
   NimiUtopiaSnapshot,
@@ -590,7 +590,7 @@ function ChibiWardrobeEditor(props: {
 }
 
 export function ResidentDetailAndDraft(props: {
-  readonly client: NimiLocalAppClient;
+  readonly client: Pick<NimiAppRuntimeClient, 'agents' | 'conversation'>;
   readonly snapshot: NimiUtopiaSnapshot;
   readonly busy: boolean;
   readonly draftState: LocalChatDraftState | null;
@@ -621,7 +621,7 @@ export function ResidentDetailAndDraft(props: {
     avatarsByHandle,
     bindingsByHandle,
     chibiWardrobe,
-    wardrobeReady = true,
+    wardrobeReady = false,
     onUpdateChibiAppearance,
     onDraftStateChange,
     onApplyIntent,
@@ -637,33 +637,11 @@ export function ResidentDetailAndDraft(props: {
   const [introMap, setIntroMap] = useState<Readonly<Record<string, CompanionIntroSummary | null>>>({});
   const [playingVoiceHandle, setPlayingVoiceHandle] = useState<string | null>(null);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
-  const [fallbackWardrobe, setFallbackWardrobe] = useState<ChibiWardrobeMap>({});
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const introInflightRef = useRef<Set<string>>(new Set());
 
-  const effectiveWardrobe = chibiWardrobe ?? fallbackWardrobe;
-
   const applyWardrobeChange = (handle: string, updater: ChibiAppearanceUpdater) => {
-    if (!wardrobeReady) return;
-    if (onUpdateChibiAppearance) {
-      onUpdateChibiAppearance(handle, updater);
-      return;
-    }
-    setFallbackWardrobe((prev) => {
-      const copy: Record<string, ChibiAppearance> = { ...prev };
-      if (updater === null) {
-        delete copy[handle];
-        const bKey = bindingsByHandle?.[handle];
-        if (bKey) delete copy[bKey];
-      } else if (typeof updater === 'function') {
-        const key = bindingsByHandle?.[handle]?.trim() || handle;
-        copy[key] = Object.freeze(updater(resolveChibiAppearance(handle, prev, bindingsByHandle)));
-      } else {
-        const key = bindingsByHandle?.[handle]?.trim() || handle;
-        copy[key] = updater;
-      }
-      return Object.freeze(copy);
-    });
+    if (wardrobeReady) onUpdateChibiAppearance?.(handle, updater);
   };
 
   const defaultFactory = useMemo<ConversationSessionFactory>(
@@ -789,10 +767,10 @@ export function ResidentDetailAndDraft(props: {
         : describeResidentFrame(focusedResident.current, snapshot.habitatActivationId))
     : null;
   const focusedChibi = draftState
-    ? resolveChibiAppearance(draftState.agentHandle, effectiveWardrobe, bindingsByHandle)
+    ? resolveChibiAppearance(draftState.agentHandle, chibiWardrobe, bindingsByHandle)
     : null;
   const focusedChibiCustomized = draftState
-    ? hasCustomChibiAppearance(draftState.agentHandle, effectiveWardrobe, bindingsByHandle)
+    ? hasCustomChibiAppearance(draftState.agentHandle, chibiWardrobe, bindingsByHandle)
     : false;
   const focusedLocalAgentAvatarUrl = draftState
     ? (avatarsByHandle?.[draftState.agentHandle] ?? focusedIntro?.referenceImageUrl ?? null)
@@ -1136,7 +1114,7 @@ export function ResidentDetailAndDraft(props: {
                 ? `${partnerName ? `与${partnerName}一起` : ''}${activeShared.activityLabel} · ${activeShared.placeLabel}`
                 : describeResidentFrame(resident.current, snapshot.habitatActivationId);
               const isFocused = draftState?.agentHandle === resident.agentHandle;
-              const chibi = resolveChibiAppearance(resident.agentHandle, effectiveWardrobe, bindingsByHandle);
+              const chibi = resolveChibiAppearance(resident.agentHandle, chibiWardrobe, bindingsByHandle);
 
               return (
                 <article
