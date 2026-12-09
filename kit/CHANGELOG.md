@@ -2,6 +2,12 @@
 
 # Changelog
 
+## Unreleased — Electron local AI bridge
+
+Pass the slot IDs declared in `nimi.app.yaml` under `ai_slots` to `localAiBridge.slotIds`. An omitted or empty list admits no slots. Chat, embedding and rerank responses use the same `slot:<id>` model identifiers as `GET /v1/models`. Send a declared ID in `X-Nimi-Slot-Id` or send its bare or prefixed form in `model`. When both selectors are present, they must identify the same slot. Omitting both selects `main` if declared. Unknown slots return HTTP 400 with `NIMI_AI_SLOT_NOT_DECLARED`. Conflicting selectors return HTTP 400 with `NIMI_AI_SLOT_SELECTOR_CONFLICT`.
+
+Closing a media request releases its observer. A submitted Runtime job continues independently.
+
 ## Unreleased — Local Web development
 
 The Web App session supports local browser sign-in with a project-specific loopback callback. The Electron main-process development control host adds typed Web peer connect and disconnect operations. Use matching App Tools, SDK, Home and Runtime builds.

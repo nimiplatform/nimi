@@ -81,13 +81,14 @@ function createFakeServices(overrides: Partial<{
   aiConfigGet: (query?: { readonly slotId?: string; readonly includeRecords?: boolean }) => Promise<unknown>;
   streamTurn: (input: unknown) => Promise<{ [Symbol.asyncIterator]: () => AsyncIterator<unknown>; cancel: () => Promise<void> }>;
   execute: (spec: unknown, options?: unknown) => Promise<unknown>;
-  jobSubmit: (spec: unknown, options?: unknown) => Promise<unknown>;
+  jobSubmit: (spec: unknown, options?: unknown) => Promise<{ job: { jobId: string } }>;
   jobSubscribe: (jobId: string) => Promise<{ [Symbol.asyncIterator]: () => AsyncIterator<unknown>; cancel: () => Promise<void> }>;
   jobGet: (jobId: string) => Promise<unknown>;
   jobCancel: (jobId: string, reason?: string) => Promise<unknown>;
   artifactUpload: (input: unknown) => Promise<unknown>;
   artifactRead: (artifactId: string) => Promise<unknown>;
 }> = {}): NimiElectronLocalAiBridgeServices {
+  const jobs = new Map<string, { jobId: string }>();
   const services = {
     aiConfig: {
       get: overrides.aiConfigGet ?? (async () => ({
@@ -172,41 +173,17 @@ function createFakeServices(overrides: Partial<{
         }),
       },
       scenarioJobs: {
-        submit: overrides.jobSubmit ?? (async (spec: Record<string, unknown>) => ({
-          job: {
-            jobId: `job-${String(spec.type)}`,
-            scenarioType: spec.type,
-            status: 'completed',
-            progressPercent: 100,
-            progressCurrentStep: 1,
-            progressTotalSteps: 1,
-            reasonCode: '',
-            reasonDetail: '',
-            traceId: 'trace-job',
-            createdAt: null,
-            updatedAt: null,
-            artifacts: spec.type === 'speech-synthesize'
-              ? [{ artifactId: 'art-audio-1', mimeType: 'audio/mpeg', bytes: Uint8Array.from([1, 2, 3, 4]), sizeBytes: 4, sha256: '', durationMs: 100, width: 0, height: 0, sampleRateHz: 24000, channels: 1 }]
-              : spec.type === 'image-generate'
-                ? [{ artifactId: 'art-img-out', mimeType: 'image/png', bytes: Uint8Array.from([137, 80, 78, 71]), sizeBytes: 4, sha256: '', durationMs: 0, width: 64, height: 64, sampleRateHz: 0, channels: 0 }]
-                : [],
-            ...(spec.type === 'speech-transcribe'
-              ? {
-                  transcription: {
-                    status: 'transcribed',
-                    text: 'hello from nimi',
-                    language: 'en',
-                    words: [{ text: 'hello', startSeconds: 0, endSeconds: 0.5 }],
-                  },
-                }
-              : {}),
-          },
-        })),
+        submit: async (spec: Record<string, unknown>, options?: unknown) => {
+          if (!overrides.jobSubmit) throw new Error('Unexpected Scenario Job submit');
+          const result = await overrides.jobSubmit(spec, options);
+          jobs.set(result.job.jobId, result.job);
+          return result;
+        },
         subscribe: overrides.jobSubscribe ?? (async () => ({
           async *[Symbol.asyncIterator]() {},
           cancel: async () => {},
         })),
-        get: overrides.jobGet ?? (async () => { throw new Error('not needed'); }),
+        get: overrides.jobGet ?? (async (jobId: string) => ({ job: jobs.get(jobId) })),
         cancel: overrides.jobCancel ?? (async () => ({ job: {} })),
       },
       artifacts: {
@@ -315,7 +292,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     });
     const bridge = createNimiElectronLocalAiBridge({
       getServices: () => services,
-      options: { createdUnixSeconds: () => 1_700_000_000 },
+      options: { createdUnixSeconds: () => 1_700_000_000, slotIds: ['main', 'embedding'] },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
@@ -385,7 +362,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     });
     const bridge = createNimiElectronLocalAiBridge({
       getServices: () => services,
-      options: { createdUnixSeconds: () => 500 },
+      options: { createdUnixSeconds: () => 500, slotIds: ['chat_fast', 'chat_stream'] },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
@@ -401,7 +378,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         'x-nimi-slot-id': 'chat_fast',
       },
       body: JSON.stringify({
-        model: 'main',
+        model: 'chat_fast',
         extra_content: { strip: true },
         messages: [
           { role: 'system', content: '' },
@@ -493,7 +470,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         };
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services });
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['embedding'] } });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
 
@@ -598,7 +575,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     });
     const bridge = createNimiElectronLocalAiBridge({
       getServices: () => services,
-      options: { createdUnixSeconds: () => 999 },
+      options: { createdUnixSeconds: () => 999, slotIds: ['main', 'image', 'rerank'] },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
@@ -700,7 +677,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect(rerankRes.status).toBe(200);
     expect(await rerankRes.json()).toEqual({
       id: 'rerank-trace-rerank',
-      model: 'rerank',
+      model: 'slot:rerank',
       results: [{ index: 1, relevance_score: 0.95, document: { text: 'nimi is a local AI runtime' } }],
     });
   });
@@ -719,7 +696,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         webRequest: { onBeforeRequest: () => undefined },
         webContents: { fromId: () => undefined },
       },
-      localAiBridge: { enabled: true },
+      localAiBridge: { enabled: true, slotIds: ['main'] },
     });
 
     try {
@@ -792,160 +769,87 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect(bridge.getLocalAiBridgeEnv()).toBeUndefined();
   });
 
-  it('cancels the submitted scenario job once when the loopback HTTP client aborts while submit() or subscribe() is in flight', async () => {
-    let submitEntered!: () => void;
-    const submitStarted = new Promise<void>((resolve) => { submitEntered = resolve; });
-    let resolveSubmit!: (value: unknown) => void;
-    const submitGate = new Promise<unknown>((resolve) => { resolveSubmit = resolve; });
-    const cancelCalls: Array<{ jobId: string; reason?: string }> = [];
-    let subscribeCalls = 0;
-
-    const services = createFakeServices({
-      jobSubmit: async () => {
-        submitEntered();
-        return submitGate;
+  it('completes an asynchronous image job by polling while its only subscription stays open', async () => {
+    const job = { jobId: 'pending-image', scenarioType: 'image-generate', status: 'running', artifacts: [] };
+    const bytes = Uint8Array.from([137, 80, 78, 71]);
+    let closeStream!: () => void;
+    const streamClosed = new Promise<void>((resolve) => { closeStream = resolve; });
+    const subscribe = vi.fn(async () => ({
+      async *[Symbol.asyncIterator]() { await streamClosed; },
+      cancel: vi.fn(async () => closeStream()),
+    }));
+    const cancel = vi.fn();
+    const get = vi.fn(async () => ({
+      job: subscribe.mock.calls.length === 0 ? job : {
+        ...job, status: 'completed', artifacts: [{ artifactId: 'out', mimeType: 'image/png', bytes }],
       },
-      jobSubscribe: async () => {
-        subscribeCalls += 1;
-        return {
-          async *[Symbol.asyncIterator]() {},
-          cancel: async () => {},
-        };
-      },
-      jobCancel: async (jobId, reason) => {
-        cancelCalls.push({ jobId, reason });
-        return { job: { jobId, status: 'canceled' } };
-      },
-    });
-
-    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services });
+    }));
+    const services = createFakeServices({ jobSubmit: async () => ({ job }), jobGet: get, jobSubscribe: subscribe, jobCancel: cancel });
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['image'] } });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
-
-    // 1) Client aborts real loopback HTTP request while scenarioJobs.submit() is still in flight.
-    const parsed = new URL(`${env.NIMI_AI_BASE_URL}/images/generations`);
-    const clientClosed = new Promise<void>((resolve) => {
-      const req = http.request({
-        hostname: parsed.hostname,
-        port: Number(parsed.port),
-        path: parsed.pathname,
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${env.NIMI_AI_API_KEY}`,
-          'content-type': 'application/json',
-        },
-      });
-      req.on('error', () => resolve());
-      req.on('close', () => resolve());
-      req.end(JSON.stringify({ model: 'image', prompt: 'abort while submitting' }));
-
-      void submitStarted.then(() => {
-        req.destroy();
-      });
+    const response = await fetch(`${env.NIMI_AI_BASE_URL}/images/generations`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'image', prompt: 'sunset' }),
     });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual([{ b64_json: Buffer.from(bytes).toString('base64') }]);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await streamClosed;
+    expect(cancel).not.toHaveBeenCalled();
+  });
 
-    await clientClosed;
-    // Allow the server's loopback socket close/aborted event to fire before submit resolves.
-    await new Promise((resolve) => setTimeout(resolve, 40));
-
-    resolveSubmit({
-      job: {
-        jobId: 'job-in-flight-submit',
-        scenarioType: 'image-generate',
-        status: 'running',
-        progressPercent: 10,
-        progressCurrentStep: 0,
-        progressTotalSteps: 1,
-        reasonCode: '',
-        reasonDetail: '',
-        traceId: 'trace-abort-submit',
-        createdAt: null,
-        updatedAt: null,
-        artifacts: [],
+  it.each(['submit', 'subscribe'] as const)('releases observation without canceling admitted work on disconnect during %s', async (phase) => {
+    const job = { jobId: 'detached-image', scenarioType: 'image-generate', status: 'running', artifacts: [] };
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => { resume = resolve; });
+    let stopStream!: () => void;
+    const streamClosed = new Promise<void>((resolve) => { stopStream = resolve; });
+    const cancelStream = vi.fn(async () => stopStream());
+    const cancelJob = vi.fn();
+    const get = vi.fn(async () => ({ job }));
+    const subscribe = vi.fn(async () => {
+      entered();
+      await gate;
+      return { async *[Symbol.asyncIterator]() { await streamClosed; }, cancel: cancelStream };
+    });
+    const services = createFakeServices({
+      jobSubmit: async () => {
+        if (phase === 'submit') {
+          entered();
+          await gate;
+        }
+        return { job };
       },
+      jobGet: get, jobSubscribe: subscribe, jobCancel: cancelJob,
     });
-
-    await vi.waitFor(() => {
-      expect(cancelCalls).toEqual([{ jobId: 'job-in-flight-submit', reason: 'client-aborted' }]);
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['image'] } });
+    bridgesToClose.push(bridge);
+    const env = await bridge.ready;
+    const controller = new AbortController();
+    const request = fetch(`${env.NIMI_AI_BASE_URL}/images/generations`, {
+      method: 'POST', signal: controller.signal,
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'image', prompt: 'sunset' }),
     });
-    expect(subscribeCalls).toBe(0);
-
-    // 2) Client aborts real loopback HTTP request while scenarioJobs.subscribe() is in flight.
-    let subEntered!: () => void;
-    const subStarted = new Promise<void>((resolve) => { subEntered = resolve; });
-    let resolveSub!: (value: { [Symbol.asyncIterator]: () => AsyncIterator<unknown>; cancel: () => Promise<void> }) => void;
-    const subGate = new Promise<{ [Symbol.asyncIterator]: () => AsyncIterator<unknown>; cancel: () => Promise<void> }>((resolve) => {
-      resolveSub = resolve;
-    });
-    const subCancelCalls: Array<{ jobId: string; reason?: string }> = [];
-    let subStreamCanceled = false;
-
-    const services2 = createFakeServices({
-      jobSubmit: async () => ({
-        job: {
-          jobId: 'job-in-flight-subscribe',
-          scenarioType: 'image-generate',
-          status: 'running',
-          progressPercent: 10,
-          progressCurrentStep: 0,
-          progressTotalSteps: 1,
-          reasonCode: '',
-          reasonDetail: '',
-          traceId: 'trace-abort-sub',
-          createdAt: null,
-          updatedAt: null,
-          artifacts: [],
-        },
-      }),
-      jobSubscribe: async () => {
-        subEntered();
-        return subGate;
-      },
-      jobCancel: async (jobId, reason) => {
-        subCancelCalls.push({ jobId, reason });
-        return { job: { jobId, status: 'canceled' } };
-      },
-    });
-
-    const bridge2 = createNimiElectronLocalAiBridge({ getServices: () => services2 });
-    bridgesToClose.push(bridge2);
-    const env2 = await bridge2.ready;
-    const parsed2 = new URL(`${env2.NIMI_AI_BASE_URL}/images/generations`);
-
-    const clientClosed2 = new Promise<void>((resolve) => {
-      const req = http.request({
-        hostname: parsed2.hostname,
-        port: Number(parsed2.port),
-        path: parsed2.pathname,
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${env2.NIMI_AI_API_KEY}`,
-          'content-type': 'application/json',
-        },
-      });
-      req.on('error', () => resolve());
-      req.on('close', () => resolve());
-      req.end(JSON.stringify({ model: 'image', prompt: 'abort while subscribing' }));
-
-      void subStarted.then(() => {
-        req.destroy();
-      });
-    });
-
-    await clientClosed2;
-    await new Promise((resolve) => setTimeout(resolve, 40));
-
-    resolveSub({
-      async *[Symbol.asyncIterator]() {},
-      cancel: async () => {
-        subStreamCanceled = true;
-      },
-    });
-
-    await vi.waitFor(() => {
-      expect(subCancelCalls).toEqual([{ jobId: 'job-in-flight-subscribe', reason: 'client-aborted' }]);
-      expect(subStreamCanceled).toBe(true);
-    });
+    await started;
+    // Both server-side session loss and client-side disconnect dispose the observer.
+    if (phase === 'submit') bridge.invalidate();
+    else controller.abort();
+    await expect(request).rejects.toThrow();
+    resume();
+    if (phase === 'subscribe') {
+      await vi.waitFor(() => expect(cancelStream).toHaveBeenCalledTimes(1));
+    } else {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(get).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    }
+    expect(cancelJob).not.toHaveBeenCalled();
   });
 
   it('cancels streaming chat subscription immediately when client disconnects during streamTurn startup', async () => {
@@ -965,7 +869,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         return turnGate;
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services });
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['main'] } });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     const parsed = new URL(`${env.NIMI_AI_BASE_URL}/chat/completions`);
@@ -1049,7 +953,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
       },
     });
 
-    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services });
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['main'] } });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
 
@@ -1111,120 +1015,90 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect(submittedSpecs.length).toBe(countBeforeInvalid);
   });
 
-  it('routes declared/recorded slots including a legitimate "default" slot while falling back unknown OpenAI model names like gpt-4o and whisper-1 to main', async () => {
-    const executedSelections: Array<{ type: string; slotId: string | undefined }> = [];
-    const jobSelections: Array<{ type: string; slotId: string | undefined }> = [];
-    const recordsList = [
-      { slotId: 'main', revision: '1' },
-      { slotId: 'default', revision: '2' },
-    ];
-    const services = createFakeServices({
-      aiConfigGet: async () => ({
-        record: { slotId: 'main', revision: '1' },
-        records: recordsList,
-        revision: '1',
-        config: { capabilities: [{ capabilityContract: 'text.generate' }] },
-        effectiveSelections: [],
-      }),
-      execute: async (spec, options) => {
-        const s = spec as { type: string };
-        const o = options as { selection?: { slotId?: string } } | undefined;
-        executedSelections.push({ type: s.type, slotId: o?.selection?.slotId });
-        return {
-          traceId: 'trace-slot-test',
-          output: {
-            type: 'text-generate',
-            items: [{ type: 'text', text: 'ok' }],
-            finishReason: 'stop',
-            usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
-          },
-        };
-      },
-      jobSubmit: async (spec, options) => {
-        const s = spec as { type: string };
-        const o = options as { selection?: { slotId?: string } } | undefined;
-        jobSelections.push({ type: s.type, slotId: o?.selection?.slotId });
-        return {
-          job: {
-            jobId: 'job-stt-slot',
-            scenarioType: s.type,
-            status: 'completed',
-            progressPercent: 100,
-            progressCurrentStep: 1,
-            progressTotalSteps: 1,
-            reasonCode: '',
-            reasonDetail: '',
-            traceId: 'trace-stt-slot',
-            createdAt: null,
-            updatedAt: null,
-            artifacts: [],
-            transcription: { status: 'transcribed', text: 'ok', language: 'en', words: [] },
-          },
-        };
-      },
-    });
-
-    const bridge = createNimiElectronLocalAiBridge({
-      getServices: () => services,
-      options: { slotIds: ['fast_chat'] },
-    });
+  it('executes only declared slots and requires simultaneous header and body selectors to agree', async () => {
+    const services = createFakeServices();
+    const execute = vi.spyOn(services.ai.scenario, 'execute');
+    // "embedding" exists in AIConfig, but is absent from this App's declaration.
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['main', 'default'] } });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
-
-    // 1) Legitimately recorded slot named "default" MUST select { slotId: 'default' }
-    const defaultSlotRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+    const chat = (model?: unknown, header?: string) => fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'default', messages: [{ role: 'user', content: 'hi' }] }),
+      headers: {
+        authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json',
+        ...(header === undefined ? {} : { 'X-Nimi-Slot-Id': header }),
+      },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hi' }] }),
     });
-    expect(defaultSlotRes.status).toBe(200);
 
-    // 2) Explicitly declared slotId in bridge options ("fast_chat") selects { slotId: 'fast_chat' }
-    const declaredSlotRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'fast_chat', messages: [{ role: 'user', content: 'hi' }] }),
-    });
-    expect(declaredSlotRes.status).toBe(200);
+    for (const [model, header, slot] of [
+      [undefined, undefined, 'main'], ['default', undefined, 'default'], ['slot:default', undefined, 'default'],
+      [undefined, 'default', 'default'], ['default', 'default', 'default'], ['slot:default', 'default', 'default'],
+    ] as const) {
+      const response = await chat(model, header);
+      expect(response.status).toBe(200);
+      expect((await response.json()).model).toBe(`slot:${slot}`);
+      expect(execute.mock.lastCall?.[1]?.selection).toEqual({ slotId: slot });
+    }
+    execute.mockClear();
+    for (const [model, header, code] of [
+      ['embedding', undefined, 'NIMI_AI_SLOT_NOT_DECLARED'],
+      ['slot:embedding', undefined, 'NIMI_AI_SLOT_NOT_DECLARED'],
+      [undefined, 'embedding', 'NIMI_AI_SLOT_NOT_DECLARED'],
+      ['cloud/model', undefined, 'NIMI_AI_SLOT_NOT_DECLARED'],
+      [0, undefined, 'NIMI_GATEWAY_REQUEST_INVALID'],
+      ['slot:main', 'default', 'NIMI_AI_SLOT_SELECTOR_CONFLICT'],
+      ['embedding', 'default', 'NIMI_AI_SLOT_SELECTOR_CONFLICT'],
+    ] as const) {
+      const response = await chat(model, header);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toMatchObject({ code, type: 'invalid_request_error' });
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
 
-    // 3) Unknown OpenAI model name "gpt-4o" falls back to undefined (default main slot)
-    const openAiModelRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] }),
-    });
-    expect(openAiModelRes.status).toBe(200);
-    expect((await openAiModelRes.json()).model).toBe('gpt-4o');
+  it('rejects an undeclared multipart model before uploading or submitting', async () => {
+    const services = createFakeServices();
+    const upload = vi.spyOn(services.ai.artifacts, 'upload');
+    const submit = vi.spyOn(services.ai.scenarioJobs, 'submit');
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds: ['main'] } });
+    bridgesToClose.push(bridge);
+    const env = await bridge.ready;
+    for (const [path, field, mime] of [
+      ['/audio/transcriptions', 'file', 'audio/wav'],
+      ['/images/edits', 'image', 'image/png'],
+    ] as const) {
+      const form = new FormData();
+      form.append(field, new File([Uint8Array.of(1)], 'source', { type: mime }));
+      form.append('prompt', 'edit');
+      form.append('model', 'slot:other');
+      const response = await fetch(env.NIMI_AI_BASE_URL + path, {
+        method: 'POST', headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}` }, body: form,
+      });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe('NIMI_AI_SLOT_NOT_DECLARED');
+    }
+    expect(upload).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
 
-    // 4) Unknown OpenAI transcription model "whisper-1" falls back to undefined (main)
-    const sttForm = new FormData();
-    sttForm.append('file', new File([Uint8Array.from([82, 73, 70, 70])], 'clip.wav', { type: 'audio/wav' }));
-    sttForm.append('model', 'whisper-1');
-    const sttRes = await fetch(`${env.NIMI_AI_BASE_URL}/audio/transcriptions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}` },
-      body: sttForm,
-    });
-    expect(sttRes.status).toBe(200);
-
-    // 5) When "default" is NOT in records/options, model: "default" falls back to undefined (main)
-    recordsList.splice(1, 1);
-    const undeclaredDefaultRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'default', messages: [{ role: 'user', content: 'hi' }] }),
-    });
-    expect(undeclaredDefaultRes.status).toBe(200);
-
-    expect(executedSelections).toEqual([
-      { type: 'text-generate', slotId: 'default' },
-      { type: 'text-generate', slotId: 'fast_chat' },
-      { type: 'text-generate', slotId: undefined },
-      { type: 'text-generate', slotId: undefined },
-    ]);
-    expect(jobSelections).toEqual([
-      { type: 'speech-transcribe', slotId: undefined },
-    ]);
+  it.each([{ slotIds: undefined }, { slotIds: [] }, { slotIds: ['image'] }])('does not infer main from a config record when declarations are $slotIds', async ({ slotIds }) => {
+    const services = createFakeServices();
+    const execute = vi.spyOn(services.ai.scenario, 'execute');
+    const bridge = createNimiElectronLocalAiBridge({ getServices: () => services, options: { slotIds } });
+    bridgesToClose.push(bridge);
+    const env = await bridge.ready;
+    const headers = { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' };
+    const models = await fetch(`${env.NIMI_AI_BASE_URL}/models`, { headers });
+    expect((await models.json()).data.map((row: { id: string }) => row.id)).not.toContain('slot:main');
+    for (const model of [undefined, 'main']) {
+      const response = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+        method: 'POST', headers, body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hi' }] }),
+      });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe('NIMI_AI_SLOT_NOT_DECLARED');
+    }
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('publishes explicit slot:<id> model IDs in /v1/models and fails closed when a selected slot is deleted instead of falling back to main', async () => {
@@ -1295,7 +1169,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
 
     const bridge = createNimiElectronLocalAiBridge({
       getServices: () => services,
-      options: { createdUnixSeconds: () => 1_700_000_000 },
+      options: { createdUnixSeconds: () => 1_700_000_000, slotIds: ['main', 'secondary'] },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;

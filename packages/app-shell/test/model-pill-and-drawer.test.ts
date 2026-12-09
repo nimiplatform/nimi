@@ -3,13 +3,14 @@ import {
   createNimiLocalAppAIConfigClient,
   validateNimiLocalAppAIConfigCapabilities,
 } from '@nimiplatform/sdk/app';
-import type {
-  NimiAIConfigOptionsQuery,
-  NimiAIConfigOptionsResult,
-  NimiAIConfigOverwriteInput,
-  NimiAIConfigQuery,
-  NimiAIConfigSeedInput,
-  NimiAIConfigSnapshot,
+import {
+  createNimiCloudAIConfigCapabilityIntent,
+  type NimiAIConfigOptionsQuery,
+  type NimiAIConfigOptionsResult,
+  type NimiAIConfigOverwriteInput,
+  type NimiAIConfigQuery,
+  type NimiAIConfigSeedInput,
+  type NimiAIConfigSnapshot,
 } from '@nimiplatform/sdk/ai';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import {
@@ -421,6 +422,22 @@ function createConnectedSession(client: NimiAppRuntimeClient): NimiAppSession {
   });
 }
 
+function mountChatPicker(client: NimiAppRuntimeClient, listOptions: NimiAppRuntimeClient['aiConfig']['listOptions']) {
+  const script = document.createElement('script');
+  script.type = 'application/json';
+  script.id = 'nimi-shell-bootstrap';
+  script.textContent = JSON.stringify({
+    appId: 'app.demo.models',
+    aiSlots: [{ slotId: 'chat', capabilityContract: 'text.generate', allowedRoutes: ['local', 'cloud'] }],
+  });
+  document.head.appendChild(script);
+  const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+  const session = createConnectedSession({ ...client, aiConfig: { ...client.aiConfig, listOptions } });
+  shell.attachSession(session, { autoStart: false });
+  document.body.appendChild(shell);
+  return shell;
+}
+
 describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct defaults, and drawer UX', () => {
   beforeEach(() => {
     registerNimiShellElements();
@@ -741,6 +758,22 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     });
     expect(shell.getSlotState('tts')?.voiceId).toBe('voice-xiaoxiao');
     expect(shell.getSlotState('tts')?.voiceName).toBe('Xiaoxiao');
+
+    // A voice change from another client must reach the already-open picker on refresh.
+    await ai.client.aiConfig.overwrite({
+      slotId: 'tts', expectedRevision: '4',
+      capabilities: [{
+        ...ttsCap,
+        defaults: {
+          fields: {
+            ...ttsCap.defaults!.fields,
+            voiceId: { kind: { oneofKind: 'stringValue', stringValue: 'voice-aria' } },
+          },
+        },
+      }],
+    });
+    await shell.refreshSlots();
+    expect(shell.shadowRoot!.querySelector<HTMLSelectElement>('select.select-input')!.value).toBe('voice-aria');
   });
 
   it('pure zero-React model-picker & model-config projection helpers work cleanly', () => {
@@ -1329,6 +1362,128 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       window.removeEventListener('keydown', hostWindowEsc);
       document.removeEventListener('keydown', hostDocEsc);
     }
+  });
+
+  it('keeps Hub keyboard focus and the composing input through candidate arrival and resize', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const listOptions = vi.fn(async (query: NimiAIConfigOptionsQuery) => {
+      await pending;
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind !== 'local-loadouts') return result;
+      return { ...result, options: [{ ...result.options[0]!, label: '本地模型' }] };
+    });
+    const shell = mountChatPicker(ai.client, listOptions);
+    const shadow = shell.shadowRoot!;
+    const trigger = shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!;
+    trigger.focus();
+    trigger.click(); // Native button activation with detail 0 (keyboard).
+    const hub = shadow.querySelector<HTMLElement>('[data-shell-part="control-hub"]')!;
+    expect(hub.contains(shadow.activeElement)).toBe(true);
+    const row = hub.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!;
+    row.focus();
+    row.click();
+    const search = shadow.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(shadow.activeElement).toBe(search);
+    await vi.waitFor(() => expect(listOptions).toHaveBeenCalled());
+
+    search.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    search.value = '模型';
+    search.dispatchEvent(new InputEvent('input', { bubbles: true, data: '模型', isComposing: true }));
+    window.dispatchEvent(new Event('resize'));
+    release();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(shadow.querySelector('[data-shell-part="dock-trigger"]')).toBe(trigger);
+    expect(shadow.querySelector('input[type="search"]')).toBe(search);
+    expect(shadow.activeElement).toBe(search);
+    expect(search.value).toBe('模型');
+
+    const escape = (isComposing = false) => new KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true, composed: true, cancelable: true, isComposing,
+    });
+    search.dispatchEvent(escape(true));
+    expect(search.isConnected).toBe(true);
+    search.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '模型' }));
+    const results = shadow.querySelectorAll<HTMLButtonElement>('[data-candidate-id]');
+    expect(results).toHaveLength(1);
+    const result = results[0]!;
+    expect(result.textContent).toContain('本地模型');
+    expect(result.disabled).toBe(false);
+    expect(result.tabIndex).toBe(0);
+    expect(search.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    result.focus();
+    await shell.refreshSlots();
+    expect((shadow.activeElement as HTMLElement | null)?.dataset.candidateId).toBe(result.dataset.candidateId);
+    shadow.activeElement!.dispatchEvent(escape());
+    expect(shadow.activeElement).toBe(shadow.querySelector('[data-hub-slot-id="chat"]'));
+    shadow.activeElement!.dispatchEvent(escape());
+    expect(shadow.querySelector('[data-shell-part="control-hub"]')).toBeNull();
+    expect(shadow.activeElement).toBe(trigger);
+  });
+
+  it.each([
+    { loadoutRef: 'local-secondary', expected: 'Secondary' },
+    { loadoutRef: 'local-absent', expected: null },
+  ])('marks only a candidate matching the effective machine loadout $loadoutRef', async ({ loadoutRef, expected }) => {
+    const selection = makeLocalSelection('text.generate', 'Secondary');
+    selection.resource.local.loadoutRef = loadoutRef;
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '1',
+        capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+        effectiveSelections: [selection],
+      },
+    });
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind !== 'local-loadouts') return result;
+      const secondary = { ...result.options[0]!, loadoutRef: 'local-secondary', label: 'Secondary' };
+      return { ...result, options: [...result.options, secondary] };
+    });
+    const shadow = shell.shadowRoot!;
+    const pill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    pill.setAttribute('slot-id', 'chat');
+    document.body.appendChild(pill);
+    pill.shadowRoot!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(shadow.querySelector('[data-candidate-id^="local:"]')).not.toBeNull());
+    const selected = shadow.querySelectorAll('[data-candidate-id][data-selected="true"]');
+    expect(selected).toHaveLength(expected ? 1 : 0);
+    if (expected) expect(selected[0]!.textContent).toContain(expected);
+  });
+
+  it('highlights only the active connector when two cloud candidates share the same model and label', async () => {
+    const selection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1');
+    selection.resource.cloud.connector.connectorRef = 'conn-secondary';
+    selection.resource.cloud.target.connectorRef = 'conn-secondary';
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '1',
+        capabilities: [createNimiCloudAIConfigCapabilityIntent({
+          capabilityContract: 'text.generate',
+          connectorRef: 'conn-secondary',
+          target: selection.resource.cloud.target.target,
+        })],
+        effectiveSelections: [selection],
+      },
+    });
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind === 'cloud-connectors') {
+        return { ...result, options: [...result.options, { ...result.options[0]!, connectorRef: 'conn-secondary', label: 'Secondary' }] };
+      }
+      if (query.kind === 'cloud-targets' && result.kind === 'cloud-targets') {
+        return { ...result, options: [{ ...result.options[0]!, connectorRef: query.connectorRef }] };
+      }
+      return result;
+    });
+    const shadow = shell.shadowRoot!;
+    shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!.click();
+    await vi.waitFor(() => expect(shadow.querySelectorAll('[data-candidate-id^="cloud:"]')).toHaveLength(2));
+    const selected = shadow.querySelectorAll('[data-candidate-id][data-selected="true"]');
+    expect(selected).toHaveLength(1);
+    expect(selected[0]!.textContent).toContain('Secondary');
   });
 
   it('exposes all declared ai_slots directly inside the floating dock Control Hub with inline slot switching and shows slot label on unset <nimi-model-pill>', async () => {

@@ -581,7 +581,7 @@ export const SHELL_BASE_CSS = /* css */ `
   position: absolute;
   width: 332px;
   max-width: calc(100vw - 24px);
-  max-height: min(560px, calc(100vh - 96px));
+  max-height: min(560px, var(--_hub-max-height));
   border-radius: 16px;
   border: 1px solid var(--_border-subtle);
   background: var(--_surface-overlay);
@@ -1348,6 +1348,7 @@ export interface DockLayoutVars {
   readonly leftPx: number | null;
   readonly rightPx: number | null;
   readonly bottomPx: number | null;
+  readonly hubMaxHeightPx?: number;
 }
 
 export function buildDockLayoutCss(layout: DockLayoutVars): string {
@@ -1357,6 +1358,7 @@ export function buildDockLayoutCss(layout: DockLayoutVars): string {
   --_dock-left: ${fmt(layout.leftPx)};
   --_dock-right: ${fmt(layout.rightPx)};
   --_dock-bottom: ${fmt(layout.bottomPx)};
+  --_hub-max-height: ${fmt(layout.hubMaxHeightPx ?? 0)};
 }`;
 }
 

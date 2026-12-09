@@ -1018,7 +1018,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     }
   });
 
-  it('renders pure Nimi icon floating dock with border status ring, edge-snapping drag persistence, and zero inline styles', () => {
+  it('settles captured dock drags across async session updates and persists the released position', async () => {
     window.localStorage.removeItem('nimi:shell:dock-pos:v1');
     mountBootstrap({
       appId: 'app.demo.dock.drag',
@@ -1056,19 +1056,22 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(trigger.getAttribute('aria-label')).toContain('PC Connected · Studio PC');
 
     // Drag across midpoint to the left edge -> snaps to left, persists, does not open hub
-    const makePointer = (type: string, x: number, y: number) => {
-      const ev = new Event(type, { bubbles: true, cancelable: true }) as unknown as PointerEvent;
-      Object.defineProperty(ev, 'clientX', { value: x });
-      Object.defineProperty(ev, 'clientY', { value: y });
-      Object.defineProperty(ev, 'button', { value: 0 });
-      Object.defineProperty(ev, 'pointerId', { value: 1 });
-      return ev;
-    };
-    trigger.dispatchEvent(makePointer('pointerdown', 1200, 600));
-    trigger.dispatchEvent(makePointer('pointermove', 120, 220));
-    expect(dock.getAttribute('data-dragging')).toBe('true');
-    trigger.dispatchEvent(makePointer('pointerup', 120, 220));
-    expect(dock.getAttribute('data-dragging')).toBeNull();
+    const pointer = (type: string, x: number, y: number) => new PointerEvent(type, {
+      bubbles: true, composed: true, pointerId: 1, button: 0, clientX: x, clientY: y,
+    });
+    for (const endEvent of ['pointercancel', 'pointerup']) {
+      trigger.dispatchEvent(pointer('pointerdown', 1000, 600));
+      trigger.dispatchEvent(pointer('pointermove', 120, 220));
+      expect(dock.getAttribute('data-dragging')).toBe('true');
+      await Promise.resolve().then(() => mock.setSnapshot({
+        ...mock.session.getSnapshot(),
+        runtime: { status: 'connected', scope, displayName: `PC during ${endEvent}` },
+      }));
+      expect(shadow.querySelector('[data-shell-part="dock-trigger"]')).toBe(trigger);
+      trigger.dispatchEvent(pointer(endEvent, 120, 220));
+      expect(dock.hasAttribute('data-dragging')).toBe(false);
+      expect(trigger.getAttribute('aria-label')).toContain(`PC during ${endEvent}`);
+    }
     expect(dock.getAttribute('data-side')).toBe('left');
     expect(shadow.querySelector('[data-shell-part="control-hub"]')).toBeNull();
     assertNoInlineStylesOrStyleTags(shadow);
@@ -1090,5 +1093,53 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(disconnectedTrigger.querySelector('.dock-corner-badge')?.textContent).toBe('!');
     assertNoInlineStylesOrStyleTags(shadow);
     window.localStorage.removeItem('nimi:shell:dock-pos:v1');
+  });
+
+  it.each([
+    { yRatio: 0.43, direction: 'down' },
+    { yRatio: 0.57, direction: 'up' },
+  ])('bounds the $direction-opening Hub at a middle dock anchor, including after resize', ({ yRatio, direction }) => {
+    const key = 'nimi:shell:dock-pos:v1';
+    const originalHeight = window.innerHeight;
+    window.localStorage.setItem(key, JSON.stringify({ side: 'right', yRatio }));
+    try {
+      window.innerHeight = 800;
+      mountBootstrap({ appId: 'app.demo.hub.layout', displayName: 'Studio' });
+      const signal = new AbortController().signal;
+      const scope = { client: dummyClient, signal, viewKey: 'conn-1' };
+      const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+      const mock = createMockSession({
+        identity: { status: 'signed-in', user: { accountId: 'acc-1', displayName: 'Alice' }, viewKey: 'id-1', signal },
+        runtime: { status: 'connected', scope },
+        busy: 'none', issue: null, pendingRevocation: false, webView: { viewKey: 'web-1', scope },
+      });
+      shell.attachSession(mock.session, { autoStart: false });
+      document.body.appendChild(shell);
+      const shadow = shell.shadowRoot!;
+      shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
+      let previousBudget = Infinity;
+      for (const viewportHeight of [800, 500]) {
+        window.innerHeight = viewportHeight;
+        window.dispatchEvent(new Event('resize'));
+        const hub = shadow.querySelector<HTMLElement>('[data-shell-part="control-hub"]')!;
+        expect(hub.dataset.openDir).toBe(direction);
+        const layoutSheet = shadow.adoptedStyleSheets.at(-1)!;
+        const layout = (layoutSheet.cssRules[0] as CSSStyleRule).style;
+        const heightBudget = Number.parseFloat(layout.getPropertyValue('--_hub-max-height'));
+        const dockTop = Number.parseFloat(layout.getPropertyValue('--_dock-top'));
+        const triggerRule = Array.from(shadow.adoptedStyleSheets[0]!.cssRules).find(
+          (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === '.dock-icon-btn',
+        )!;
+        const dockHeight = Number.parseFloat(triggerRule.style.height);
+        const space = direction === 'up' ? dockTop : viewportHeight - dockTop - dockHeight;
+        expect(heightBudget).toBeGreaterThan(0);
+        expect(heightBudget).toBeLessThan(space);
+        expect(heightBudget).toBeLessThan(previousBudget);
+        previousBudget = heightBudget;
+      }
+    } finally {
+      window.innerHeight = originalHeight;
+      window.localStorage.removeItem(key);
+    }
   });
 });

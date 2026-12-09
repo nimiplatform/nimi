@@ -5,6 +5,7 @@ import {
   type NimiAIConfigCloudTargetOption,
   type NimiAIConfigEffectiveSelection,
   type NimiAIConfigExternalTargetOption,
+  type NimiAIConfigLocalLoadoutOption,
   type NimiAIConfigSnapshot,
   type NimiAppAIConfigPresetVoiceOption,
   type NimiPortableAppAIConfigIntent,
@@ -61,6 +62,7 @@ interface SlotCandidateOption {
   readonly title: string;
   readonly subtitle: string;
   readonly source: Exclude<NimiShellSlotSource, 'unset'>;
+  readonly localLoadouts?: readonly NimiAIConfigLocalLoadoutOption[];
   readonly verificationState?: 'verified' | 'unverified';
   readonly capabilityContract: string;
   readonly applyIntent: (
@@ -239,6 +241,14 @@ function readVoiceIdFromIntent(intent: NimiPortableAppAIConfigIntent | undefined
   if (!defaults) return undefined;
   const candidate = defaults.voiceId ?? defaults.voice ?? defaults.presetVoiceId;
   return typeof candidate === 'string' && candidate.trim() ? candidate.trim() : undefined;
+}
+
+function externalCandidateId(target: NimiAIConfigExternalTargetOption): string {
+  return `external:${target.executorRef}:${target.targetRef}`;
+}
+
+function cloudCandidateId(option: NimiAIConfigCloudTargetOption): string {
+  return `cloud:${option.connectorRef}:${option.target.modelId}`;
 }
 
 function mapSelectionToSlotState(
@@ -426,7 +436,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _dockSide: 'left' | 'right' = 'right';
   private _dockYRatio = 0.78;
   private _dockDragging = false;
-  private _dockSnapping = false;
   private _dockDragX: number | null = null;
   private _dockDragY: number | null = null;
   private _dockSnapTimer: ReturnType<typeof setTimeout> | null = null;
@@ -567,6 +576,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   disconnectedCallback(): void {
+    this.removeSignedInDock();
     this.restoreSiblingLightDom();
     this.uninstallObservers();
     unregisterShellHost(this.ownerDocument, this);
@@ -788,7 +798,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
     if (saved.host && saved.host.isConnected && saved.host !== body) {
       if (saved.host === this) {
-        const dockTrigger = this.root.querySelector<HTMLElement>('[data-shell-part="floating-dock"] button');
+        const dockTrigger = this.root.querySelector<HTMLElement>('[data-shell-part="dock-trigger"], .dock-pill');
         if (dockTrigger) {
           dockTrigger.focus();
           return;
@@ -820,15 +830,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       event.stopPropagation();
       event.stopImmediatePropagation();
       if (this._hubActiveSlotId) {
-        this._hubActiveSlotId = null;
-        this._drawerSearch = '';
-        this._drawerError = null;
-        this._drawerNotice = null;
-        this.render();
+        this.returnToHubOverview(this._hubActiveSlotId);
       } else {
         this._dockPopoverOpen = false;
         this.render();
-        const trigger = this.root.querySelector<HTMLElement>('[data-shell-part="floating-dock"] button');
+        const trigger = this.root.querySelector<HTMLElement>('[data-shell-part="dock-trigger"], .dock-pill');
         trigger?.focus();
       }
       return;
@@ -1722,12 +1728,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this.root.addEventListener('keydown', this._onKeyDown, true);
 
     if (win) {
-      this._onWindowResize = () => {
-        this.updateDockLayoutSheet();
-        if (this._dockPopoverOpen) {
-          this.render();
-        }
-      };
+      this._onWindowResize = () => this.updateDockLayoutSheet();
       win.addEventListener('resize', this._onWindowResize);
     }
 
@@ -1747,10 +1748,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   private uninstallObservers(): void {
     this.stopSiblingObserver();
-    if (this._dockSnapTimer !== null) {
-      clearTimeout(this._dockSnapTimer);
-      this._dockSnapTimer = null;
-    }
     this._htmlObserver?.disconnect();
     this._htmlObserver = null;
     if (this._mediaQuery && this._onMediaChange) {
@@ -1848,21 +1845,16 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
 
     const topPx = this.computeClampedDockTop(height);
-    if (this._dockSide === 'left') {
-      this.sheets.updateDockLayout({
-        topPx,
-        leftPx: DOCK_EDGE_MARGIN_PX,
-        rightPx: null,
-        bottomPx: null,
-      });
-    } else {
-      this.sheets.updateDockLayout({
-        topPx,
-        leftPx: null,
-        rightPx: DOCK_EDGE_MARGIN_PX,
-        bottomPx: null,
-      });
-    }
+    const below = height - topPx - DOCK_SIZE_PX;
+    const panel = this.container.querySelector('.dock-hub');
+    panel?.setAttribute('data-open-dir', topPx >= below ? 'up' : 'down');
+    this.sheets.updateDockLayout({
+      topPx,
+      leftPx: this._dockSide === 'left' ? DOCK_EDGE_MARGIN_PX : null,
+      rightPx: this._dockSide === 'right' ? DOCK_EDGE_MARGIN_PX : null,
+      bottomPx: null,
+      hubMaxHeightPx: Math.max(0, Math.max(topPx, below) - DOCK_EDGE_MARGIN_PX - 10),
+    });
   }
 
   private getDeclaredSlots(): readonly NimiDeclaredAiSlot[] {
@@ -1946,16 +1938,13 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       const localRes = await client.aiConfig
         .listOptions({ kind: 'local-loadouts', capabilityContract: slot.capabilityContract })
         .catch(() => null);
-      const activeLocal = localRes && localRes.kind === 'local-loadouts' ? localRes.options[0] : undefined;
+      const localLoadouts = localRes?.kind === 'local-loadouts' ? localRes.options : [];
       options.push({
         id: `local:${slot.capabilityContract}`,
-        title: activeLocal?.label || copy.currentMachineLocalOption,
+        localLoadouts,
+        title: copy.currentMachineLocalOption,
         subtitle: copy.currentMachineLocalHint,
         source: 'local',
-        verificationState:
-          activeLocal?.verificationState === 'verified' || activeLocal?.verificationState === 'unverified'
-            ? activeLocal.verificationState
-            : undefined,
         capabilityContract: slot.capabilityContract,
         applyIntent: (targetSlot, existingDefaults) => ({
           ...createNimiLocalAIConfigCapabilityIntent({
@@ -1990,7 +1979,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           if (extTargets && extTargets.kind === 'external-targets') {
             for (const target of extTargets.options as readonly NimiAIConfigExternalTargetOption[]) {
               options.push({
-                id: `external:${exec.executorRef}:${target.targetRef}`,
+                id: externalCandidateId(target),
                 title: target.displayName || target.modelName || target.targetRef,
                 subtitle: exec.displayName,
                 source: 'local-service',
@@ -2038,7 +2027,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           if (cloudTargets && cloudTargets.kind === 'cloud-targets') {
             for (const target of cloudTargets.options as readonly NimiAIConfigCloudTargetOption[]) {
               options.push({
-                id: `cloud:${conn.connectorRef}:${target.target.modelId}`,
+                id: cloudCandidateId(target),
                 title: target.label || target.target.modelId,
                 subtitle: conn.label || conn.provider,
                 source: 'cloud',
@@ -2085,12 +2074,18 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   private render(): void {
-    const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const blocked = this.isLightDomBlocked();
     this.applySiblingLightDomInert(blocked);
 
-    this.container.replaceChildren();
+    const showSignedInDock = !blocked && !this.hasExternalStatusPill && this._snapshot.identity.status === 'signed-in';
+    if (!showSignedInDock) this.removeSignedInDock();
+    const dock = this.container.querySelector<HTMLElement>('.floating-dock:has(.dock-icon-btn)');
+    const showDrawer = this._drawerOpen && this.getDeclaredSlots().length > 0;
+    const drawer = showDrawer ? this.container.querySelector<HTMLElement>('.drawer-backdrop') : null;
+    for (const child of Array.from(this.container.children)) {
+      if (child !== dock && child !== drawer) child.remove();
+    }
 
     const appName = this._bootstrap.displayName || copy.defaultAppName;
     const pcName =
@@ -2111,12 +2106,19 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (blocked) {
       this.container.appendChild(this.renderGateCard(appName, pcName));
     } else if (!this.hasExternalStatusPill) {
-      this.container.appendChild(this.renderFloatingDock(pcName));
+      const current = dock ?? this.renderFloatingDock();
+      if (!dock) this.container.appendChild(current);
+      if (showSignedInDock) this.updateFloatingDock(current, pcName);
+      this.updateDockLayoutSheet();
     }
 
     // 3. Model Drawer overlay (when open)
-    if (this._drawerOpen && this.getDeclaredSlots().length > 0) {
-      this.container.appendChild(this.renderModelDrawer());
+    if (showDrawer) {
+      const current = this.renderModelDrawer(drawer);
+      if (current !== drawer) {
+        drawer?.remove();
+        this.container.appendChild(current);
+      }
     }
   }
 
@@ -2537,16 +2539,25 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     return details;
   }
 
-  private renderFloatingDock(pcName: string): HTMLElement {
+  private removeSignedInDock(): void {
+    const dock = this.container.querySelector('.floating-dock:has(.dock-icon-btn)');
+    if (!dock) return;
+    dock.remove();
+    this._dockDragging = false;
+    this._dockDragX = null;
+    this._dockDragY = null;
+    if (this._dockSnapTimer !== null) {
+      clearTimeout(this._dockSnapTimer);
+      this._dockSnapTimer = null;
+    }
+  }
+
+  private renderFloatingDock(): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
-    this.updateDockLayoutSheet();
-
     const dock = createEl(doc, 'div', 'floating-dock');
     dock.setAttribute('data-shell-part', 'floating-dock');
     dock.setAttribute('data-side', this._dockSide);
-    if (this._dockDragging) dock.setAttribute('data-dragging', 'true');
-    if (this._dockSnapping) dock.setAttribute('data-snapping', 'true');
 
     if (this._snapshot.identity.status !== 'signed-in') {
       // guest-preview non-blocking sign-in pill
@@ -2561,10 +2572,125 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       return dock;
     }
 
-    if (this._dockPopoverOpen) {
-      dock.appendChild(this.renderAccountPopover(pcName));
-    }
+    const trigger = createEl(doc, 'button', 'dock-icon-btn');
+    trigger.type = 'button';
+    trigger.setAttribute('data-shell-part', 'dock-trigger');
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.appendChild(createNimiBrandSvg(doc, 'dock-nimi-svg', 'nimi-dock-icon-grad'));
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+    let originX = 0;
+    let originY = 0;
+    let didDrag = false;
+    let activePointerId: number | null = null;
+    let suppressNextClick = false;
 
+    trigger.addEventListener('pointerdown', (event) => {
+      if (activePointerId !== null || event.button !== 0) return;
+      suppressNextClick = false;
+      const { width, height } = this.getViewportMetrics();
+      const rect = trigger.getBoundingClientRect();
+      pointerStartX = event.clientX;
+      pointerStartY = event.clientY;
+      originX =
+        rect.width > 0
+          ? rect.left
+          : this._dockSide === 'left'
+            ? DOCK_EDGE_MARGIN_PX
+            : width - DOCK_EDGE_MARGIN_PX - DOCK_SIZE_PX;
+      originY = rect.height > 0 ? rect.top : this.computeClampedDockTop(height);
+      didDrag = false;
+      activePointerId = event.pointerId;
+      if (typeof trigger.setPointerCapture === 'function' && event.pointerId !== undefined) {
+        try {
+          trigger.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore synthetic PointerEvents without active pointerId.
+        }
+      }
+    });
+
+    trigger.addEventListener('pointermove', (event) => {
+      if (activePointerId !== event.pointerId) return;
+      const dx = event.clientX - pointerStartX;
+      const dy = event.clientY - pointerStartY;
+      if (!didDrag && Math.hypot(dx, dy) < DOCK_DRAG_THRESHOLD_PX) return;
+      didDrag = true;
+      if (!this._dockDragging) {
+        this._dockDragging = true;
+        dock.setAttribute('data-dragging', 'true');
+        dock.removeAttribute('data-snapping');
+        if (this._dockPopoverOpen) {
+          this._dockPopoverOpen = false;
+          this._hubActiveSlotId = null;
+          dock.querySelector('.dock-hub')?.remove();
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      }
+      this._dockDragX = originX + dx;
+      this._dockDragY = originY + dy;
+      this.updateDockLayoutSheet();
+    });
+
+    const finishDrag = (event: PointerEvent) => {
+      if (activePointerId !== event.pointerId) return;
+      activePointerId = null;
+      if (!didDrag) return;
+      suppressNextClick = event.type === 'pointerup';
+      const { width, height } = this.getViewportMetrics();
+      const finalX = this._dockDragX ?? originX;
+      const finalY = this._dockDragY ?? originY;
+      this._dockSide = finalX + DOCK_SIZE_PX / 2 < width / 2 ? 'left' : 'right';
+      const clampedTop = Math.max(DOCK_SAFE_TOP_PX, Math.min(height - DOCK_SAFE_BOTTOM_PX - DOCK_SIZE_PX, finalY));
+      this._dockYRatio = height > 0 ? clampedTop / height : 0.78;
+      this._dockDragging = false;
+      this._dockDragX = null;
+      this._dockDragY = null;
+      this.savePersistedDockPosition();
+      dock.removeAttribute('data-dragging');
+      dock.setAttribute('data-side', this._dockSide);
+      dock.setAttribute('data-snapping', 'true');
+      this.updateDockLayoutSheet();
+      if (this._dockSnapTimer !== null) clearTimeout(this._dockSnapTimer);
+      this._dockSnapTimer = setTimeout(() => {
+        this._dockSnapTimer = null;
+        this.container.querySelector('.floating-dock')?.removeAttribute('data-snapping');
+      }, 240);
+    };
+
+    trigger.addEventListener('pointerup', finishDrag);
+    trigger.addEventListener('pointercancel', finishDrag);
+    trigger.addEventListener('lostpointercapture', finishDrag);
+
+    trigger.addEventListener('click', (event) => {
+      if (suppressNextClick && event.detail !== 0) {
+        suppressNextClick = false;
+        return;
+      }
+      this._dockPopoverOpen = !this._dockPopoverOpen;
+      if (!this._dockPopoverOpen) {
+        this._hubActiveSlotId = null;
+        this._drawerSearch = '';
+        this._drawerError = null;
+        this._drawerNotice = null;
+      }
+      this.render();
+      if (this._dockPopoverOpen) {
+        dock.querySelector<HTMLElement>('.dock-hub button, .dock-hub a[href]')?.focus();
+        if (this._snapshot.runtime.status === 'connected' && this.getDeclaredSlots().length > 0) {
+          void this.refreshSlotsInternal();
+        }
+      }
+    });
+
+    dock.appendChild(trigger);
+    return dock;
+  }
+
+  private updateFloatingDock(dock: HTMLElement, pcName: string): void {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const trigger = dock.querySelector<HTMLButtonElement>('.dock-icon-btn')!;
     const status = this._snapshot.runtime.status;
     const statusLabel =
       status === 'connected'
@@ -2583,9 +2709,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const isAttentionNeeded =
       status === 'disconnected' || status === 'unavailable' || unsetSlotCount > 0;
 
-    const trigger = createEl(doc, 'button', 'dock-icon-btn');
-    trigger.type = 'button';
-    trigger.setAttribute('data-shell-part', 'dock-trigger');
     trigger.setAttribute('data-status', status);
     trigger.setAttribute('aria-expanded', String(this._dockPopoverOpen));
     const ariaParts = [copy.statusPillAriaLabel(statusLabel)];
@@ -2596,10 +2719,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     trigger.title = copy.dockTitle(statusLabel);
     if (!this._dockPopoverOpen && !isAttentionNeeded && status === 'connected') {
       trigger.setAttribute('data-idle-tuck', 'true');
+    } else {
+      trigger.removeAttribute('data-idle-tuck');
     }
 
-    trigger.appendChild(createNimiBrandSvg(doc, 'dock-nimi-svg', 'nimi-dock-icon-grad'));
-
+    trigger.querySelector('.dock-corner-badge')?.remove();
     if (status === 'disconnected' || status === 'unavailable') {
       const alertBadge = createEl(doc, 'span', 'dock-corner-badge', '!');
       alertBadge.setAttribute('data-tone', 'danger');
@@ -2612,134 +2736,22 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       trigger.appendChild(countBadge);
     }
 
-    let pointerStartX = 0;
-    let pointerStartY = 0;
-    let originX = 0;
-    let originY = 0;
-    let didDrag = false;
-    let activePointerId: number | null = null;
-    let suppressNextClick = false;
-
-    trigger.addEventListener('pointerdown', (ev) => {
-      const event = ev as PointerEvent;
-      if (event.button !== undefined && event.button !== 0) return;
-      const { width, height } = this.getViewportMetrics();
-      const rect = trigger.getBoundingClientRect();
-      pointerStartX = event.clientX;
-      pointerStartY = event.clientY;
-      originX =
-        rect.width > 0
-          ? rect.left
-          : this._dockSide === 'left'
-            ? DOCK_EDGE_MARGIN_PX
-            : width - DOCK_EDGE_MARGIN_PX - DOCK_SIZE_PX;
-      originY = rect.height > 0 ? rect.top : this.computeClampedDockTop(height);
-      didDrag = false;
-      activePointerId = event.pointerId ?? 1;
-      if (typeof trigger.setPointerCapture === 'function' && event.pointerId !== undefined) {
-        try {
-          trigger.setPointerCapture(event.pointerId);
-        } catch {
-          // Ignore synthetic PointerEvents without active pointerId.
-        }
-      }
-    });
-
-    trigger.addEventListener('pointermove', (ev) => {
-      const event = ev as PointerEvent;
-      if (activePointerId === null) return;
-      const dx = event.clientX - pointerStartX;
-      const dy = event.clientY - pointerStartY;
-      if (!didDrag && Math.hypot(dx, dy) < DOCK_DRAG_THRESHOLD_PX) return;
-      didDrag = true;
-      if (!this._dockDragging) {
-        this._dockDragging = true;
-        this._dockSnapping = false;
-        dock.setAttribute('data-dragging', 'true');
-        dock.removeAttribute('data-snapping');
-        if (this._dockPopoverOpen) {
-          this._dockPopoverOpen = false;
-          this._hubActiveSlotId = null;
-          dock.querySelector('.dock-hub')?.remove();
-          trigger.setAttribute('aria-expanded', 'false');
-        }
-      }
-      this._dockDragX = originX + dx;
-      this._dockDragY = originY + dy;
-      this.updateDockLayoutSheet();
-    });
-
-    const finishDrag = (event: PointerEvent) => {
-      if (activePointerId === null) return;
-      if (typeof trigger.releasePointerCapture === 'function' && event.pointerId !== undefined) {
-        try {
-          trigger.releasePointerCapture(event.pointerId);
-        } catch {
-          // Ignore release failures.
-        }
-      }
-      activePointerId = null;
-      if (!didDrag) return;
-      suppressNextClick = true;
-      const { width, height } = this.getViewportMetrics();
-      const finalX = this._dockDragX ?? originX;
-      const finalY = this._dockDragY ?? originY;
-      this._dockSide = finalX + DOCK_SIZE_PX / 2 < width / 2 ? 'left' : 'right';
-      const clampedTop = Math.max(DOCK_SAFE_TOP_PX, Math.min(height - DOCK_SAFE_BOTTOM_PX - DOCK_SIZE_PX, finalY));
-      this._dockYRatio = height > 0 ? clampedTop / height : 0.78;
-      this._dockDragging = false;
-      this._dockDragX = null;
-      this._dockDragY = null;
-      this._dockSnapping = true;
-      this.savePersistedDockPosition();
-      dock.removeAttribute('data-dragging');
-      dock.setAttribute('data-side', this._dockSide);
-      dock.setAttribute('data-snapping', 'true');
-      this.updateDockLayoutSheet();
-      if (this._dockSnapTimer !== null) clearTimeout(this._dockSnapTimer);
-      this._dockSnapTimer = setTimeout(() => {
-        this._dockSnapping = false;
-        this._dockSnapTimer = null;
-        dock.removeAttribute('data-snapping');
-      }, 240);
-    };
-
-    trigger.addEventListener('pointerup', (ev) => finishDrag(ev as PointerEvent));
-    trigger.addEventListener('pointercancel', (ev) => finishDrag(ev as PointerEvent));
-
-    trigger.addEventListener('click', () => {
-      if (suppressNextClick) {
-        suppressNextClick = false;
-        return;
-      }
-      this._dockPopoverOpen = !this._dockPopoverOpen;
-      if (!this._dockPopoverOpen) {
-        this._hubActiveSlotId = null;
-        this._drawerSearch = '';
-        this._drawerError = null;
-        this._drawerNotice = null;
-      } else if (this._snapshot.runtime.status === 'connected' && this.getDeclaredSlots().length > 0) {
-        void this.refreshSlotsInternal();
-      }
-      this.render();
-    });
-
-    dock.appendChild(trigger);
-    return dock;
+    const panel = dock.querySelector<HTMLElement>('.dock-hub');
+    if (this._dockPopoverOpen) {
+      this.renderAccountPopover(pcName, panel ?? dock.appendChild(createEl(doc, 'div', 'dock-hub')));
+    } else {
+      panel?.remove();
+    }
   }
 
-  private renderAccountPopover(pcName: string): HTMLElement {
+  private renderAccountPopover(pcName: string, panel: HTMLElement): void {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
-    const { height } = this.getViewportMetrics();
-    const topPx = this.computeClampedDockTop(height);
-    const openDir = topPx > height * 0.52 ? 'up' : 'down';
-
-    const panel = createEl(doc, 'div', 'dock-hub');
+    const focused = this.root.activeElement as HTMLElement | null;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('data-shell-part', 'control-hub');
     panel.setAttribute('data-side', this._dockSide);
-    panel.setAttribute('data-open-dir', openDir);
+    panel.setAttribute('aria-label', copy.statusPillAriaLabel(pcName));
 
     // 1. Nimi Kit Hub Header: brand mark + account displayName + Nimi Home entry
     const header = createEl(doc, 'div', 'hub-header');
@@ -2767,8 +2779,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         header.appendChild(homeLink);
       }
     }
-    panel.appendChild(header);
+    const oldHeader = panel.querySelector('.hub-header');
+    if (!oldHeader) panel.prepend(header);
+    else if (!oldHeader.isEqualNode(header)) oldHeader.replaceWith(header);
 
+    const oldBody = panel.querySelector<HTMLElement>('.hub-body');
     const body = createEl(doc, 'div', 'hub-body');
     const declaredSlots = this.getDeclaredSlots();
     const activeHubSlot = this._hubActiveSlotId
@@ -2777,6 +2792,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
     if (activeHubSlot) {
       // Inline Slot Model Picker inside the Hub (zero full-screen drawer needed!)
+      if (oldBody?.dataset.slotId === activeHubSlot.slotId && oldBody.lang === this._locale) {
+        this.updateSlotPicker(oldBody, activeHubSlot);
+        return;
+      }
+      body.dataset.slotId = activeHubSlot.slotId;
+      body.lang = this._locale;
       this.populateHubSlotPicker(body, activeHubSlot);
     } else {
       // Main Hub Overview: My Nimi PC status card + inline AI Slots list
@@ -2817,6 +2838,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         if (status === 'recovering') {
           const retryBtn = createEl(doc, 'button', 'btn btn-primary btn-xs', copy.retryNow);
           retryBtn.type = 'button';
+          retryBtn.dataset.shellAction = 'retry';
           retryBtn.addEventListener('click', () => this.triggerConnect());
           pcActions.appendChild(retryBtn);
         }
@@ -2827,6 +2849,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           active ? copy.disconnect : copy.connectPcCta,
         );
         connBtn.type = 'button';
+        connBtn.dataset.shellAction = 'connection';
         connBtn.addEventListener('click', () => {
           if (active) this.triggerDisconnect();
           else this.triggerConnect();
@@ -2912,8 +2935,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
             this._drawerSearch = '';
             this._drawerError = null;
             this._drawerNotice = null;
-            this.render();
             void this.loadDrawerData(slot.slotId);
+            this.root.querySelector<HTMLInputElement>('.dock-hub .search-input')?.focus();
           });
           slotList.appendChild(row);
         }
@@ -2926,7 +2949,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
 
-    panel.appendChild(body);
+    if (!oldBody) panel.appendChild(body);
+    else if (!oldBody.isEqualNode(body)) oldBody.replaceWith(body);
 
     // Compact Kit Footer
     if (!activeHubSlot && this._session?.account.kind === 'app-session') {
@@ -2935,10 +2959,30 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       signOutBtn.type = 'button';
       signOutBtn.addEventListener('click', () => this.triggerSignOut());
       footer.appendChild(signOutBtn);
-      panel.appendChild(footer);
+      const oldFooter = panel.querySelector('.hub-footer');
+      if (!oldFooter) panel.appendChild(footer);
+      else if (!oldFooter.isEqualNode(footer)) oldFooter.replaceWith(footer);
+    } else {
+      panel.querySelector('.hub-footer')?.remove();
     }
 
-    return panel;
+    if (focused && !focused.isConnected) {
+      const key = focused.dataset.hubSlotId ?? focused.dataset.shellAction ?? focused.getAttribute('href');
+      const replacement = Array.from(panel.querySelectorAll<HTMLElement>('button, a[href]')).find(
+        (item) => key && (item.dataset.hubSlotId ?? item.dataset.shellAction ?? item.getAttribute('href')) === key,
+      );
+      (replacement ?? panel.querySelector<HTMLElement>('button, a[href]'))?.focus();
+    }
+  }
+
+  private returnToHubOverview(slotId: string): void {
+    this._hubActiveSlotId = null;
+    this._drawerSearch = '';
+    this._drawerError = null;
+    this._drawerNotice = null;
+    this.render();
+    Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-hub-slot-id]'))
+      .find((row) => row.dataset.hubSlotId === slotId)?.focus();
   }
 
   private populateHubSlotPicker(body: HTMLElement, activeSlot: NimiDeclaredAiSlot): void {
@@ -2952,13 +2996,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const backBtn = createEl(doc, 'button', 'btn btn-ghost btn-xs', `‹ ${copy.back}`);
     backBtn.type = 'button';
     backBtn.setAttribute('data-shell-action', 'hub-back');
-    backBtn.addEventListener('click', () => {
-      this._hubActiveSlotId = null;
-      this._drawerSearch = '';
-      this._drawerError = null;
-      this._drawerNotice = null;
-      this.render();
-    });
+    backBtn.addEventListener('click', () => this.returnToHubOverview(activeSlot.slotId));
     subHeader.appendChild(backBtn);
     subHeader.appendChild(createEl(doc, 'span', 'hub-sub-title', slotLabel));
     if (isSlotLocalOnly(activeSlot)) {
@@ -2968,88 +3006,103 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
     body.appendChild(subHeader);
 
-    // Search input (updates ONLY candidate list subtree to preserve focus & IME composition!)
+    this.appendSlotPicker(body, activeSlot, 'hub');
+  }
+
+  private appendSlotPicker(body: HTMLElement, slot: NimiDeclaredAiSlot, surface: 'hub' | 'drawer'): void {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
     const search = createEl(doc, 'input', 'search-input');
     search.type = 'search';
     search.placeholder = copy.searchModelsPlaceholder;
+    search.setAttribute('aria-label', copy.searchModelsPlaceholder);
     search.value = this._drawerSearch;
-    body.appendChild(search);
+    const candidates = createEl(doc, 'div', 'candidate-list-container');
+    candidates.dataset.shellPart = `${surface}-candidate-list`;
+    body.append(search, candidates);
 
-    if (this._drawerError) {
-      const alert = createEl(doc, 'div', 'status-banner', this._drawerError);
-      alert.setAttribute('data-tone', 'danger');
-      alert.setAttribute('role', 'alert');
-      body.appendChild(alert);
-    } else if (this._drawerNotice) {
-      const notice = createEl(doc, 'div', 'status-banner', this._drawerNotice);
-      notice.setAttribute('data-tone', 'info');
-      notice.setAttribute('role', 'status');
-      body.appendChild(notice);
-    }
-
-    const candidateListContainer = createEl(doc, 'div', 'candidate-list-container');
-    candidateListContainer.setAttribute('data-shell-part', 'hub-candidate-list');
-    this.populateDrawerCandidateList(candidateListContainer, activeSlot, activeState);
-    body.appendChild(candidateListContainer);
-
-    let isComposing = false;
-    search.addEventListener('compositionstart', () => {
-      isComposing = true;
-    });
-    search.addEventListener('compositionend', () => {
-      isComposing = false;
+    let composing = false;
+    const applySearch = () => {
       this._drawerSearch = search.value;
-      this.populateDrawerCandidateList(
-        candidateListContainer,
-        activeSlot,
-        this._slotStates.get(activeSlot.slotId),
-      );
+      this.populateDrawerCandidateList(candidates, slot);
+    };
+    search.addEventListener('compositionstart', () => { composing = true; });
+    search.addEventListener('compositionend', () => {
+      composing = false;
+      applySearch();
     });
     search.addEventListener('input', () => {
-      this._drawerSearch = search.value;
-      if (isComposing) return;
-      this.populateDrawerCandidateList(
-        candidateListContainer,
-        activeSlot,
-        this._slotStates.get(activeSlot.slotId),
-      );
+      if (!composing) applySearch();
     });
-
-    // Voice selector for audio.synthesize slots
-    const slotVoices = this._slotPresetVoices.get(activeSlot.slotId) ?? [];
-    if (activeSlot.capabilityContract === 'audio.synthesize' && slotVoices.length > 0) {
-      const voiceSection = createEl(doc, 'div', 'voice-section');
-      const label = createEl(doc, 'label', 'voice-label', copy.voiceSectionLabel);
-      const selectId = `nimi-hub-voice-${activeSlot.slotId}`;
-      label.htmlFor = selectId;
-      voiceSection.appendChild(label);
-
-      const select = createEl(doc, 'select', 'select-input');
-      select.id = selectId;
-      select.disabled = this._drawerSaving || this._drawerSeeding;
-      const defaultOpt = createEl(doc, 'option', undefined, copy.defaultVoiceOption);
-      defaultOpt.value = '';
-      select.appendChild(defaultOpt);
-      for (const voice of slotVoices) {
-        const opt = createEl(doc, 'option', undefined, voice.name);
-        opt.value = voice.voiceId;
-        if (activeState?.voiceId === voice.voiceId) opt.selected = true;
-        select.appendChild(opt);
-      }
-      select.addEventListener('change', () => {
-        void this.selectSlotVoice(activeSlot.slotId, select.value);
-      });
-      voiceSection.appendChild(select);
-      body.appendChild(voiceSection);
-    }
+    this.updateSlotPicker(body, slot);
   }
 
-  private renderModelDrawer(): HTMLElement {
+  private updateSlotPicker(body: HTMLElement, activeSlot: NimiDeclaredAiSlot): void {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const candidates = body.querySelector<HTMLElement>('.candidate-list-container')!;
+    const message = this._drawerError || this._drawerNotice;
+    const banner = body.querySelector<HTMLElement>('.status-banner');
+    if (message) {
+      const current = banner ?? createEl(doc, 'div', 'status-banner');
+      current.textContent = message;
+      current.dataset.tone = this._drawerError ? 'danger' : 'info';
+      current.setAttribute('role', this._drawerError ? 'alert' : 'status');
+      if (!banner) candidates.before(current);
+    } else {
+      banner?.remove();
+    }
+    this.populateDrawerCandidateList(candidates, activeSlot);
+
+    const voices = this._slotPresetVoices.get(activeSlot.slotId) ?? [];
+    let section = body.querySelector<HTMLElement>('.voice-section');
+    if (!voices.length || activeSlot.capabilityContract !== 'audio.synthesize') {
+      section?.remove();
+      return;
+    }
+    if (!section) {
+      section = createEl(doc, 'div', 'voice-section');
+      const label = createEl(doc, 'label', 'voice-label', copy.voiceSectionLabel);
+      const select = createEl(doc, 'select', 'select-input');
+      select.id = `nimi-voice-${activeSlot.slotId}`;
+      label.htmlFor = select.id;
+      select.addEventListener('change', () => { void this.selectSlotVoice(activeSlot.slotId, select.value); });
+      section.append(label, select);
+      body.appendChild(section);
+    }
+    const select = section.querySelector('select')!;
+    select.disabled = this._drawerSaving || this._drawerSeeding;
+    const options = [{ voiceId: '', name: copy.defaultVoiceOption }, ...voices];
+    if (options.length !== select.options.length || options.some((voice, i) =>
+      select.options[i]!.value !== voice.voiceId || select.options[i]!.text !== voice.name)) {
+      select.replaceChildren(...options.map(({ voiceId, name }) => {
+        const option = createEl(doc, 'option', undefined, name);
+        option.value = voiceId;
+        return option;
+      }));
+    }
+    const voiceId = this._slotStates.get(activeSlot.slotId)?.voiceId;
+    select.value = voices.some((voice) => voice.voiceId === voiceId) ? voiceId! : '';
+  }
+
+  private renderModelDrawer(existing: HTMLElement | null): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const declaredSlots = this.getDeclaredSlots();
     const activeSlot =
       declaredSlots.find((s) => s.slotId === this._activeDrawerSlotId) ?? declaredSlots[0];
+
+    const canSeed = typeof this.scope?.client?.aiConfig?.seedFromAccountDefault === 'function';
+    if (existing && activeSlot && existing.dataset.slotId === activeSlot.slotId && existing.lang === this._locale
+        && Boolean(existing.querySelector('[data-shell-action="seed-account-default"]')) === canSeed) {
+      const seed = existing.querySelector<HTMLButtonElement>('[data-shell-action="seed-account-default"]');
+      if (seed) {
+        seed.disabled = this._drawerSeeding || this._drawerSaving;
+        seed.textContent = this._drawerSeeding ? copy.applyingAccountDefaults : copy.applyAccountDefaultsCta;
+      }
+      this.updateSlotPicker(existing.querySelector<HTMLElement>('.drawer-body')!, activeSlot);
+      return existing;
+    }
 
     const backdrop = createEl(doc, 'div', 'drawer-backdrop');
     backdrop.setAttribute('role', 'dialog');
@@ -3062,7 +3115,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (!activeSlot) {
       return backdrop;
     }
-    const activeState = this._slotStates.get(activeSlot.slotId);
+    backdrop.dataset.slotId = activeSlot.slotId;
+    backdrop.lang = this._locale;
 
     const drawer = createEl(doc, 'aside', 'drawer');
     const header = createEl(doc, 'div', 'drawer-header');
@@ -3108,7 +3162,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
 
     // Explicit button to seed empty slots from account default models (P-MODEL-CONFIG-001)
-    if (typeof this.scope?.client?.aiConfig?.seedFromAccountDefault === 'function') {
+    if (canSeed) {
       const seedBtn = createEl(
         doc,
         'button',
@@ -3124,103 +3178,53 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       body.appendChild(seedBtn);
     }
 
-    // Search input (updates ONLY candidate list subtree to preserve focus & IME composition!)
-    const search = createEl(doc, 'input', 'search-input');
-    search.type = 'search';
-    search.placeholder = copy.searchModelsPlaceholder;
-    search.value = this._drawerSearch;
-    body.appendChild(search);
-
-    if (this._drawerError) {
-      const alert = createEl(doc, 'div', 'status-banner', this._drawerError);
-      alert.setAttribute('data-tone', 'danger');
-      alert.setAttribute('role', 'alert');
-      body.appendChild(alert);
-    } else if (this._drawerNotice) {
-      const notice = createEl(doc, 'div', 'status-banner', this._drawerNotice);
-      notice.setAttribute('data-tone', 'info');
-      notice.setAttribute('role', 'status');
-      body.appendChild(notice);
-    }
-
-    const candidateListContainer = createEl(doc, 'div', 'candidate-list-container');
-    candidateListContainer.setAttribute('data-shell-part', 'drawer-candidate-list');
-    this.populateDrawerCandidateList(candidateListContainer, activeSlot, activeState);
-    body.appendChild(candidateListContainer);
-
-    let isComposing = false;
-    search.addEventListener('compositionstart', () => {
-      isComposing = true;
-    });
-    search.addEventListener('compositionend', () => {
-      isComposing = false;
-      this._drawerSearch = search.value;
-      this.populateDrawerCandidateList(
-        candidateListContainer,
-        activeSlot,
-        this._slotStates.get(activeSlot.slotId),
-      );
-    });
-    search.addEventListener('input', () => {
-      this._drawerSearch = search.value;
-      if (isComposing) return;
-      this.populateDrawerCandidateList(
-        candidateListContainer,
-        activeSlot,
-        this._slotStates.get(activeSlot.slotId),
-      );
-    });
-
-    // Voice selector for audio.synthesize slots
-    const slotVoices = this._slotPresetVoices.get(activeSlot.slotId) ?? [];
-    if (activeSlot.capabilityContract === 'audio.synthesize' && slotVoices.length > 0) {
-      const voiceSection = createEl(doc, 'div', 'voice-section');
-      const label = createEl(doc, 'label', 'voice-label', copy.voiceSectionLabel);
-      const selectId = `nimi-voice-${activeSlot.slotId}`;
-      label.htmlFor = selectId;
-      voiceSection.appendChild(label);
-
-      const select = createEl(doc, 'select', 'select-input');
-      select.id = selectId;
-      select.disabled = this._drawerSaving || this._drawerSeeding;
-      const defaultOpt = createEl(doc, 'option', undefined, copy.defaultVoiceOption);
-      defaultOpt.value = '';
-      select.appendChild(defaultOpt);
-      for (const voice of slotVoices) {
-        const opt = createEl(doc, 'option', undefined, voice.name);
-        opt.value = voice.voiceId;
-        if (activeState?.voiceId === voice.voiceId) opt.selected = true;
-        select.appendChild(opt);
-      }
-      select.addEventListener('change', () => {
-        void this.selectSlotVoice(activeSlot.slotId, select.value);
-      });
-      voiceSection.appendChild(select);
-      body.appendChild(voiceSection);
-    }
-
+    this.appendSlotPicker(body, activeSlot, 'drawer');
     drawer.appendChild(body);
     backdrop.appendChild(drawer);
     return backdrop;
   }
 
-  private populateDrawerCandidateList(
-    container: HTMLElement,
-    activeSlot: NimiDeclaredAiSlot,
-    activeState: NimiShellSlotState | undefined,
-  ): void {
+  private populateDrawerCandidateList(container: HTMLElement, slot: NimiDeclaredAiSlot): void {
+    const list = this.renderCandidateList(slot);
+    if (container.firstElementChild?.isEqualNode(list)) return;
+    const focused = this.root.activeElement;
+    const candidateId = focused instanceof HTMLElement && container.contains(focused) ? focused.dataset.candidateId : null;
+    container.replaceChildren(list);
+    if (candidateId) {
+      const replacement = Array.from(list.querySelectorAll<HTMLButtonElement>('button:enabled'))
+        .find((button) => button.dataset.candidateId === candidateId);
+      (replacement ?? container.parentElement?.querySelector<HTMLInputElement>('.search-input'))?.focus();
+    }
+  }
+
+  private renderCandidateList(activeSlot: NimiDeclaredAiSlot): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
-    container.replaceChildren();
+    if (this._drawerLoading) return createEl(doc, 'p', 'subtitle', copy.loadingModels);
 
-    if (this._drawerLoading) {
-      container.appendChild(createEl(doc, 'p', 'subtitle', copy.loadingModels));
-      return;
-    }
+    const resource = this._slotSnapshots.get(activeSlot.slotId)?.effectiveSelections
+      .find((entry) => entry.capabilityContract === activeSlot.capabilityContract)?.resource;
+    let selectedId: string | undefined;
+    if (resource?.oneofKind === 'local') selectedId = `local:${resource.local.loadoutRef}`;
+    if (resource?.oneofKind === 'external') selectedId = externalCandidateId(resource.external.target);
+    if (resource?.oneofKind === 'cloud') selectedId = cloudCandidateId(resource.cloud.target);
 
     const allCandidates = this._slotCandidates.get(activeSlot.slotId) ?? [];
+    const candidates = allCandidates.map((item) => {
+      if (!item.localLoadouts) return { ...item, targetId: item.id };
+      // A portable local intent follows the Machine Loadout. It cannot pin a model.
+      const local = resource?.oneofKind === 'local'
+        ? item.localLoadouts.find((option) => option.loadoutRef === resource.local.loadoutRef)
+        : item.localLoadouts.length === 1 ? item.localLoadouts[0] : undefined;
+      return {
+        ...item,
+        title: local?.label || item.title,
+        verificationState: local?.verificationState,
+        targetId: local ? `local:${local.loadoutRef}` : undefined,
+      };
+    });
     const filtered = filterModelPickerCandidates({
-      candidates: allCandidates,
+      candidates,
       adapter: {
         getId: (item) => item.id,
         getTitle: (item) => item.title,
@@ -3230,21 +3234,17 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       searchQuery: this._drawerSearch,
     });
 
-    if (filtered.length === 0) {
-      container.appendChild(createEl(doc, 'p', 'subtitle', copy.noModelsAvailable));
-      return;
-    }
+    if (filtered.length === 0) return createEl(doc, 'p', 'subtitle', copy.noModelsAvailable);
 
     const list = createEl(doc, 'div', 'option-list');
     for (const candidate of filtered) {
-      const isSelected =
-        activeState?.source === candidate.source
-        && (!activeState.modelName || activeState.modelName === candidate.title || candidate.source === 'local');
+      const isSelected = selectedId !== undefined && candidate.targetId === selectedId;
       const btn = createEl(doc, 'button', 'option-card');
       btn.type = 'button';
       btn.disabled = this._drawerSaving || this._drawerSeeding;
       btn.setAttribute('data-candidate-id', candidate.id);
       btn.setAttribute('data-selected', String(isSelected));
+      btn.setAttribute('aria-pressed', String(isSelected));
 
       const top = createEl(doc, 'div', 'option-top');
       top.appendChild(createEl(doc, 'span', 'option-title', candidate.title));
@@ -3272,6 +3272,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       });
       list.appendChild(btn);
     }
-    container.appendChild(list);
+    return list;
   }
 }
