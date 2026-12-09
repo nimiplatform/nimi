@@ -57,13 +57,13 @@ describe('renderer Agent Center Host mechanics bridge', () => {
         };
       }
       if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu']) {
-        return { status: 'ready', reasonCode: 'zhiyu-resource-pack-placement-ready' };
+        return { status: 'ready', reasonCode: 'resource-pack-placement-ready' };
       }
       throw new Error(`unexpected command ${command}`);
     }, async () => {
       const bridge = createAgentCenterShellBridge();
       expect(Object.keys(bridge).sort()).toEqual([
-        'openResourcePackInZhiyu',
+        'openResourcePackInConversation',
         'pickAvatarAssetMaterial',
         'pickBackgroundAssetMaterial',
         'pickResourcePackMaterial',
@@ -82,9 +82,9 @@ describe('renderer Agent Center Host mechanics bridge', () => {
       });
       resourcePackBytes[0] = 255;
       expect(resourcePack?.content).toEqual(Uint8Array.from([7, 8, 9]));
-      await expect(bridge.openResourcePackInZhiyu('conversation-anchor-1')).resolves.toEqual({
+      await expect(bridge.openResourcePackInConversation('conversation-anchor-1')).resolves.toEqual({
         status: 'ready',
-        reasonCode: 'zhiyu-resource-pack-placement-ready',
+        reasonCode: 'resource-pack-placement-ready',
       });
     });
 

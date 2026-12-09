@@ -86,7 +86,7 @@ test('A3 read-only attachments vs writable workspace split and partner mode auto
   // Without files, Tab toggles companion <-> harness freely.
   const toggled = toggleOmniPartnerMode(partner, EMPTY_OMNI_ATTACHMENTS);
   assert.equal(toggled.kind, 'partner');
-  assert.equal(toggled.mode, 'harness');
+  assert.equal(toggled.mode, 'work');
   const toggledBack = toggleOmniPartnerMode(toggled, EMPTY_OMNI_ATTACHMENTS);
   assert.equal(toggledBack.kind, 'partner');
   assert.equal(toggledBack.mode, 'zhiyu');
@@ -96,10 +96,10 @@ test('A3 read-only attachments vs writable workspace split and partner mode auto
   assert.equal(withReadOnly.workspaceWritable, false);
   assert.equal(withReadOnly.workspaceRoot, null);
   assert.deepEqual(withReadOnly.attachmentPaths, ['D:\\notes\\spec.pdf']);
-  assert.equal(resolveEffectivePartnerMode('zhiyu', withReadOnly), 'harness');
+  assert.equal(resolveEffectivePartnerMode('zhiyu', withReadOnly), 'work');
   const lockedToggle = toggleOmniPartnerMode(partner, withReadOnly);
   assert.equal(lockedToggle.kind, 'partner');
-  assert.equal(lockedToggle.mode, 'harness');
+  assert.equal(lockedToggle.mode, 'work');
 
   // Explicit workspace authorization sets workspaceRoot + workspaceWritable=true.
   const withWorkspace = bindWritableWorkspaceRoot(withReadOnly, 'D:\\repo\\project');
@@ -210,7 +210,6 @@ test('Attention projection hides expired approvals and projects os.pc.workspace 
   const nowMs = Date.parse('2026-11-24T12:00:00Z');
   const items = projectSessionOverviewAttention({
     nowMs,
-    carrierOnline: false,
     attentionItems: [
       {
         attentionId: 'att-active',

@@ -16,6 +16,7 @@ import {
   validateAiSlots,
   validateCarriers,
   validateRemoteAccess,
+  validatePcWorkHandoffReceiver,
 } from './app-manifest-v2.mjs';
 import { readAppResource as resource } from './app-resources.mjs';
 import { SAFETY_PROFILE_FIELD, normalizeSafetyProfile } from './app-safety-profile.mjs';
@@ -40,6 +41,7 @@ export const APP_INFO_FIELDS = Object.freeze([
   'surface_tone',
   'access_mode',
   'app_access',
+  'accepts_pc_work_handoff',
   'ai_slots',
   'capability_contract_refs',
   'remote_access',
@@ -59,6 +61,7 @@ export const APP_INFO_DECLARATION_FIELDS = Object.freeze([
   'surface_tone',
   'access_mode',
   'app_access',
+  'accepts_pc_work_handoff',
   'ai_slots',
   'capability_contract_refs',
   'remote_access',
@@ -228,6 +231,7 @@ export function validateAppInfo(info) {
   }
   refs(info.app_access, 'app_access');
   normalizeAppAccessItems(info.app_access);
+  validatePcWorkHandoffReceiver(info.accepts_pc_work_handoff, info.app_access, info.carriers);
   const slots = validateAiSlots(info.ai_slots);
   const derivedCaps = deriveCapabilityContractRefs(slots);
   const capRefs = refs(info.capability_contract_refs, 'capability_contract_refs');
@@ -307,6 +311,7 @@ export function readAppInfo(root, targetId) {
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
     app_access: [...manifest.app_access],
+    ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,
       capability_contract: slot.capability_contract,

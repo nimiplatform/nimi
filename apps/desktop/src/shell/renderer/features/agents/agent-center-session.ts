@@ -31,7 +31,7 @@ export function useDesktopAgentCenterSession(
               reasonCode: null,
               actionHint: null,
             },
-            open: () => shellBridge.openResourcePackInZhiyu(conversationAnchorId),
+            open: () => shellBridge.openResourcePackInConversation(conversationAnchorId),
           } as const satisfies AgentCenterResourcePackPlacementAdapter
         : {
             availability: {
@@ -42,7 +42,7 @@ export function useDesktopAgentCenterSession(
             open: async () => ({
               status: 'unavailable',
               reasonCode: 'operation-unavailable',
-              actionHint: 'retry_zhiyu_resource_pack_placement',
+              actionHint: 'retry_resource_pack_placement',
             }),
           } as const satisfies AgentCenterResourcePackPlacementAdapter;
       const appClient = bindings.sdk.appProduct();

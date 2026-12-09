@@ -16,6 +16,13 @@ const acceptedVectors: readonly NimiDesktopOpenIntentEnvelope[] = [
   {
     schemaVersion: 2,
     sourceApp: 'nimi.zhiyu',
+    sourceHost: 'electron-standard-shell',
+    requestId: 'desktop-open-work-session',
+    intent: { kind: 'open-work-session', workSessionRef: 'ws-pc-project-42' },
+  },
+  {
+    schemaVersion: 2,
+    sourceApp: 'nimi.zhiyu',
     sourceHost: 'desktop-electron-local-app-host',
     requestId: 'desktop-open-world',
     intent: { kind: 'open-world', worldId: 'world-selected' },
@@ -467,4 +474,9 @@ it('rejects the retired tauri-standard-shell source host', () => {
     requestId: 'desktop-open-reject-tauri',
     intent: { kind: 'open-runtime-config', page: 'models', action: 'install-model' },
   }, 'desktop-open-intent-invalid');
+});
+
+it('work session navigation accepts a correlation and refuses a caller-selected application', () => {
+  assert.throws(() => parseNimiDesktopOpenIntent({ kind: 'open-work-session', workSessionRef: 'ws-pc-project-42', appId: 'example.other' }));
+  assert.throws(() => parseNimiDesktopOpenIntent({ kind: 'open-work-session', workSessionRef: '../workspace' }));
 });

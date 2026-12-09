@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ZhiyuConversationOpenRequest, ZhiyuConversationOpenTarget } from '../../zhiyu/src/shell/app/conversation-open.js';
+import type { ZhiyuConversationOpenRequest, ZhiyuConversationOpenTarget } from '@nimiplatform/zhiyu/home';
 
 // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.conversation-open
 // One explicit navigation request. No retries, business replay or durable host state.

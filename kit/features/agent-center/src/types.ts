@@ -10,6 +10,7 @@ import type {
   NimiLocalAppConversationContextUpdateInput,
   NimiLocalAppAgentHandle,
   NimiLocalAppAgentPresentationBackendKind,
+  NimiLocalAppAgentPresentationProjection,
   NimiRuntimeAgentAutonomySnapshot,
   NimiCapabilityAIConfig,
   NimiCapabilityAIConfigIntent,
@@ -372,11 +373,8 @@ export type AgentCenterAppearanceDisabledReasonCode =
   | 'configuration-unavailable'
   | 'validation-unavailable';
 
-export type AgentCenterResourcePackSelectionProjection = Readonly<{
-  assetRef: string;
-  targetId: 'zhiyu-experience-surface';
-  targetVersion: 1;
-}>;
+export type AgentCenterResourcePackSelectionProjection =
+  NonNullable<NimiLocalAppAgentPresentationProjection['resourcePackSelection']>;
 
 export type AgentCenterResourcePackPlacementFailureReason =
   | 'target-app-unavailable'
@@ -387,11 +385,11 @@ export type AgentCenterResourcePackPlacementFailureReason =
   | 'agent-resolution-failed';
 
 export type AgentCenterResourcePackPlacementResult = Readonly<
-  | { status: 'ready'; reasonCode: 'zhiyu-resource-pack-placement-ready' }
+  | { status: 'ready'; reasonCode: 'resource-pack-placement-ready' }
   | {
       status: 'unavailable' | 'failed';
       reasonCode: AgentCenterResourcePackPlacementFailureReason;
-      actionHint: 'start_zhiyu_and_retry' | 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'open_conversation_app_and_retry' | 'retry_resource_pack_placement';
     }
 >;
 
@@ -400,7 +398,7 @@ export type AgentCenterResourcePackPlacementAvailability = Readonly<
   | {
       state: 'unavailable';
       reasonCode: 'selection-required' | 'operation-unavailable';
-      actionHint: 'open_current_conversation' | 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'open_current_conversation' | 'retry_resource_pack_placement';
     }
 >;
 
@@ -439,7 +437,7 @@ export type AgentCenterResourcePackApplyMaterial = Readonly<{
   archiveBytes: Uint8Array;
 }>;
 
-/** Specific Zhiyu target renderer seam; it is not an arbitrary AgentCenter extension slot. */
+/** Conversation appearance renderer; it is not an arbitrary AgentCenter extension slot. */
 export interface AgentCenterResourcePackTargetController {
   getSnapshot(): AgentCenterResourcePackTargetSnapshot;
   subscribe(listener: () => void): () => void;
@@ -860,7 +858,7 @@ export interface AgentCenterSession {
     selectResourcePack?: () => Promise<void>;
     cancelResourcePackPreview?: () => void;
     applyResourcePack?: () => Promise<void>;
-    openResourcePackInZhiyu?: () => Promise<void>;
+    openResourcePackInConversation?: () => Promise<void>;
     clearResourcePack: () => Promise<void>;
     retryResourcePack?: () => Promise<void>;
   }>;

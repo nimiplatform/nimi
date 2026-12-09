@@ -156,6 +156,8 @@ export type NimiDesktopAccountProductRuntimeClient = {
     | 'previewSharedLocalAgentAIProfile'
     | 'applySharedLocalAgentAIProfile'>;
   readonly sessions: Pick<DesktopAccountProductRuntimeMethods,
+    | 'getPcWorkHandoffReceiver'
+    | 'setPcWorkHandoffReceiver'
     | 'routeAndSubmitInput'
     | 'splitOrRedirectInput'
     | 'getSession'
@@ -585,6 +587,8 @@ export function createNimiDesktopFirstPartyRuntimeClients(
       profiles,
       agents: accountAgents,
       sessions: Object.freeze({
+        getPcWorkHandoffReceiver: protectedGenerated.getPcWorkHandoffReceiver.bind(protectedGenerated),
+        setPcWorkHandoffReceiver: protectedGenerated.setPcWorkHandoffReceiver.bind(protectedGenerated),
         routeAndSubmitInput: protectedGenerated.routeAndSubmitInput.bind(protectedGenerated),
         splitOrRedirectInput: protectedGenerated.splitOrRedirectInput.bind(protectedGenerated),
         getSession: protectedGenerated.getSession.bind(protectedGenerated),

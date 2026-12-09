@@ -20,7 +20,8 @@
     "build:android:release": "pnpm run typecheck && node scripts/build-android-release.mjs",
     "sync:android": "pnpm build:mobile && cap sync android",
     "dev:mobile": "nimi-app dev --platform mobile",
-    "dev:android": "pnpm sync:android && cap run android --no-sync"
+    "dev:android": "pnpm sync:android && cap run android --no-sync",
+    "check:resource-pack-support": "node scripts/project-resource-pack-support.mjs"
   },
   "dependencies": {
     "@nimiplatform/app-shell": "workspace:*",
@@ -51,5 +52,17 @@
     "typescript": "6.0.3",
     "vite": "8.3.8",
     "@capacitor/cli": "8.6.2"
+  },
+  "exports": {
+    "./home": {
+      "types": "./home-integration/index.ts",
+      "import": "./dist-electron/home.js"
+    },
+    "./home/build": "./scripts/build-home-integration.mjs",
+    "./home/preload": "./dist-electron/preload.cjs",
+    "./home/icon": {
+      "types": "./home-integration/icon.d.mts",
+      "import": "./home-integration/icon.mjs"
+    }
   }
 }

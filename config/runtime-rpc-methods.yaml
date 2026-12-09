@@ -997,6 +997,16 @@ services:
   - name: AgentSessionService
     source_rule: K-RPC-002
     methods:
+      - name: GetPcWorkHandoffReceiver
+        type: unary
+        authority_status: admitted_exact_desktop_pc_work_handoff
+        transport_disposition: protected_desktop_control_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver
+      - name: SetPcWorkHandoffReceiver
+        type: unary
+        authority_status: admitted_exact_desktop_pc_work_handoff
+        transport_disposition: protected_desktop_control_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver
       - name: RouteAndSubmitInput
         type: unary
         authority_status: admitted_local_app

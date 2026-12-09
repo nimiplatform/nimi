@@ -40,17 +40,12 @@ const (
 	DefaultHeartbeatMs    = 10_000
 	LeaseTTL              = 35 * time.Second
 
-	NamedHarnessAppID    = "nimi.harness"
 	MaxHandoffBriefRunes = 4000
 )
 
 var (
 	ErrNamedRecipientUnavailable = errors.New("named handoff recipient unavailable")
-	ErrNamedRecipientAmbiguous   = errors.New("named handoff recipient ambiguous")
 )
-
-type NamedRecipientResolver func(ctx context.Context, accountID, appID string) (string, error)
-type NamedRecipientVerifier func(ctx context.Context, accountID, subject, appID string) (bool, error)
 
 type AgentHandleResolver func(ctx context.Context, decision accountservice.LocalAppCallerDecision, agentHandle string) (string, error)
 
@@ -59,8 +54,8 @@ type MemoryQualifier func(context.Context, string, cognitionmemory.MemoryReadSet
 type Options struct {
 	QualifyMemory          MemoryQualifier
 	BodyNamespaceOwner     func(context.Context, string) (string, error)
-	NamedRecipientResolver NamedRecipientResolver
-	NamedRecipientVerifier NamedRecipientVerifier
+	PCWorkReceivers        PCWorkReceivers
+	PCWorkOwner            func(context.Context) (string, bool)
 	Logger                 *slog.Logger
 	Now                    func() time.Time
 	Store                  *Store
@@ -126,13 +121,13 @@ type brainEventNotice struct {
 }
 
 type Service struct {
-	qualifyMemory          MemoryQualifier
-	stepCancels            map[uint64]context.CancelFunc
-	stepSeq                uint64
-	stepWG                 sync.WaitGroup
-	bodyNamespaceOwner     func(context.Context, string) (string, error)
-	namedRecipientResolver NamedRecipientResolver
-	namedRecipientVerifier NamedRecipientVerifier
+	qualifyMemory      MemoryQualifier
+	stepCancels        map[uint64]context.CancelFunc
+	stepSeq            uint64
+	stepWG             sync.WaitGroup
+	bodyNamespaceOwner func(context.Context, string) (string, error)
+	pcWorkReceivers    PCWorkReceivers
+	pcWorkOwner        func(context.Context) (string, bool)
 	runtimev1.UnimplementedAgentSessionServiceServer
 
 	logger              *slog.Logger
@@ -244,8 +239,8 @@ func Open(opts Options) (*Service, error) {
 		memoryCleanupHook:      opts.MemoryCleanupHook,
 		brainTurnExecutor:      opts.BrainTurnExecutor,
 		bodyNamespaceOwner:     opts.BodyNamespaceOwner,
-		namedRecipientResolver: opts.NamedRecipientResolver,
-		namedRecipientVerifier: opts.NamedRecipientVerifier,
+		pcWorkReceivers:        opts.PCWorkReceivers,
+		pcWorkOwner:            opts.PCWorkOwner,
 		agentTerminatedChecker: opts.AgentTerminatedChecker,
 		outboxSubscribers:      make(map[string]map[*outboxSubscriber]struct{}),
 		overviewSubscribers:    make(map[*overviewSubscriber]struct{}),
@@ -363,51 +358,6 @@ func (s *Service) SetAgentHandleResolver(fn AgentHandleResolver) {
 	s.mu.Unlock()
 }
 
-func (s *Service) SetNamedRecipientResolver(fn NamedRecipientResolver) {
-	s.mu.Lock()
-	s.namedRecipientResolver = fn
-	s.mu.Unlock()
-}
-
-func (s *Service) SetNamedRecipientVerifier(fn NamedRecipientVerifier) {
-	s.mu.Lock()
-	s.namedRecipientVerifier = fn
-	s.mu.Unlock()
-}
-
-func (s *Service) resolveNamedRecipient(ctx context.Context, accountID, appID string) (string, error) {
-	s.mu.Lock()
-	resolver := s.namedRecipientResolver
-	s.mu.Unlock()
-	if resolver == nil {
-		return "", ErrNamedRecipientUnavailable
-	}
-	sub, err := resolver(ctx, strings.TrimSpace(accountID), strings.TrimSpace(appID))
-	if err != nil {
-		return "", err
-	}
-	sub = strings.TrimSpace(sub)
-	if sub == "" {
-		return "", ErrNamedRecipientUnavailable
-	}
-	return sub, nil
-}
-
-func (s *Service) verifyNamedRecipient(ctx context.Context, accountID, subject, appID string) (bool, error) {
-	trimmedSub := strings.TrimSpace(subject)
-	trimmedApp := strings.TrimSpace(appID)
-	if trimmedSub == "" || trimmedApp == "" {
-		return false, nil
-	}
-	s.mu.Lock()
-	verifier := s.namedRecipientVerifier
-	s.mu.Unlock()
-	if verifier == nil {
-		return false, nil
-	}
-	return verifier(ctx, strings.TrimSpace(accountID), trimmedSub, trimmedApp)
-}
-
 func (s *Service) readerCanAccessSessionContent(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow) bool {
 	if row == nil || row.Record == nil {
 		return false
@@ -426,7 +376,7 @@ func (s *Service) readerCanAccessSessionContent(ctx context.Context, decision ac
 		if !decision.HasActivatedDomain(DomainAgentBodyPC) {
 			return false
 		}
-		ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, recipientSub, firstNonEmpty(row.HandoffRecipientAppID, NamedHarnessAppID))
+		ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, recipientSub, row.HandoffRecipientAppID)
 		return err == nil && ok
 	}
 	return false
@@ -437,7 +387,23 @@ func (s *Service) projectSessionForReader(ctx context.Context, decision accounts
 		return nil
 	}
 	cloned := proto.Clone(row.Record).(*runtimev1.WorkSessionRecord)
-	if !s.readerCanAccessSessionContent(ctx, decision, row) {
+	contentAllowed := s.readerCanAccessSessionContent(ctx, decision, row)
+	if row.HandoffRecipientSubject != "" {
+		owner := false
+		if !contentAllowed && s.pcWorkOwner != nil {
+			ownerAccount, ok := s.pcWorkOwner(ctx)
+			owner = ok && ownerAccount == decision.AccountID
+		}
+		if contentAllowed || owner {
+			receiver, err := s.installedPCWorkReceiver(ctx, decision.AccountID, row.HandoffRecipientSubject)
+			if err == nil && receiver.Projection.GetAppId() == row.HandoffRecipientAppID {
+				cloned.HandoffReceiver = receiver.Projection
+			} else {
+				cloned.HandoffReceiver = &runtimev1.PcWorkHandoffReceiver{AppId: row.HandoffRecipientAppID}
+			}
+		}
+	}
+	if !contentAllowed {
 		cloned.Title = ""
 		cloned.LatestReceiptJson = "{}"
 		cloned.WorkspaceRoot = ""
@@ -475,7 +441,7 @@ func (s *Service) canDeliverOutboxIntent(ctx context.Context, decision accountse
 	if targetSub == "" || strings.TrimSpace(decision.RegisteredAppSubject) != targetSub {
 		return false
 	}
-	ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, firstNonEmpty(item.RecipientAppID, NamedHarnessAppID))
+	ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, item.RecipientAppID)
 	return err == nil && ok
 }
 
@@ -1306,7 +1272,7 @@ func (s *Service) AckBodyOutbox(ctx context.Context, req *runtimev1.AckBodyOutbo
 		resultState = "acked"
 	}
 	acked, err := s.store.AckOutbox(ctx, decision.AccountID, deviceID, ns, decision.RegisteredAppSubject, req.GetLeaseEpoch(), outboxID, resultState, s.now().UTC(), func(sub, appID string) bool {
-		ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, sub, firstNonEmpty(appID, NamedHarnessAppID))
+		ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, sub, appID)
 		return vErr == nil && ok
 	})
 	if errors.Is(err, errLeaseConflict) {

@@ -140,7 +140,7 @@ export function buildHomeDrawerAttention(input: {
   readonly onCloseDrawer: () => void;
   readonly onOpenDiagnostics: (pane: RuntimeAdvancedDiagnosticsPane) => void;
   readonly onOpenDataStorage: () => void;
-  readonly onOpenHarness: (workSessionRef?: string) => void;
+  readonly onOpenWorkReceiver: (workSessionRef?: string) => void;
   readonly onOpenConnections: () => void;
   readonly onOpenSetupTask: (taskId: string) => void;
   readonly onOpenTextSettings: () => void;
@@ -166,7 +166,7 @@ export function buildHomeDrawerAttention(input: {
     onCloseDrawer,
     onOpenDiagnostics,
     onOpenDataStorage,
-    onOpenHarness,
+    onOpenWorkReceiver,
     onOpenConnections,
     onOpenSetupTask,
     onOpenTextSettings,
@@ -224,7 +224,6 @@ export function buildHomeDrawerAttention(input: {
   const sessionAttention = projectSessionOverviewAttention({
     attentionItems: sessionOverview.attentionItems,
     sessions: sessionOverview.sessions,
-    carrierOnline: sessionOverview.carrierOnline,
   });
   for (const item of sessionAttention) {
     const prefix = item.kind === 'pending_approval'
@@ -239,11 +238,11 @@ export function buildHomeDrawerAttention(input: {
     const entry: HomeAttentionItem = {
       id: item.id,
       tone: item.tone,
-      message: `${prefix} · ${item.title}`,
+      message: [prefix, item.receiverName, item.title].filter(Boolean).join(' · '),
       actionLabel: item.kind === 'body_offline'
-        ? t('runtimeConfig.overview.attention.openHarnessAction')
+        ? t('runtimeConfig.overview.attention.openWorkReceiverAction')
         : t('runtimeConfig.overview.attention.reviewAction'),
-      onAction: closeAndRun(() => onOpenHarness(item.workSessionRef)),
+      onAction: closeAndRun(() => onOpenWorkReceiver(item.workSessionRef)),
     };
     if (item.kind === 'body_offline') {
       deferredOfflineAttentionItems.push(entry);

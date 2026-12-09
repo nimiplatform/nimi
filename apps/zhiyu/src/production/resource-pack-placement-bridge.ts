@@ -5,7 +5,7 @@ export type ZhiyuResourcePackPlacementRequest = Readonly<{
 export type ZhiyuResourcePackPlacementAck = Readonly<
   | {
       status: 'ready';
-      reasonCode: 'zhiyu-resource-pack-placement-ready';
+      reasonCode: 'resource-pack-placement-ready';
     }
   | {
       status: 'failed';
@@ -52,7 +52,7 @@ function parsePlacementRequest(value: unknown): ZhiyuResourcePackPlacementReques
 }
 
 function parsePlacementAck(value: ZhiyuResourcePackPlacementAck): ZhiyuResourcePackPlacementAck {
-  if (value.status === 'ready' && value.reasonCode === 'zhiyu-resource-pack-placement-ready') {
+  if (value.status === 'ready' && value.reasonCode === 'resource-pack-placement-ready') {
     return Object.freeze({ status: value.status, reasonCode: value.reasonCode });
   }
   if (value.status === 'failed'

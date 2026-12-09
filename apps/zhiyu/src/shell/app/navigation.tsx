@@ -1,4 +1,4 @@
-import type { ZhiyuHandoffDrafts } from '../agent-chat/ZhiyuHarnessHandoffDialog.js';
+import type { ZhiyuHandoffDrafts } from '../agent-chat/ZhiyuWorkHandoffDialog.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createNimiNavigation } from '@nimiplatform/kit/core/navigation';
 import { NimiNavigationProvider } from '@nimiplatform/kit/ui/app-chrome';

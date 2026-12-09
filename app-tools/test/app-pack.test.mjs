@@ -776,6 +776,26 @@ function declareSafetyProfile(root, yamlBlock = SAFETY_PROFILE_YAML) {
   writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}${yamlBlock}`);
 }
 
+test('PC work handoff receivers require PC Body access and ship the same declaration in both package documents', async t => {
+  const root = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifestPath = path.join(root, 'nimi.app.yaml');
+  const source = readFileSync(manifestPath, 'utf8');
+  assert.equal(readAppInfo(root, 'windows-x86_64').accepts_pc_work_handoff, undefined);
+  writeFileSync(manifestPath, source + '\naccepts_pc_work_handoff: true\n');
+  assert.throws(() => readAppInfo(root, 'windows-x86_64'), /agent\.body\.pc/);
+  writeFileSync(manifestPath, source.replace('app_access: []', 'app_access: [agent.body.pc]') + '\naccepts_pc_work_handoff: true\n');
+  const packed = await packAppTarget(root, { target: 'windows-x86_64' });
+  const entries = readNimiAppArchive(readFileSync(packed.artifactPath));
+  const declaration = parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8'));
+  const info = JSON.parse(entries.get('app-info.json').bytes.toString('utf8'));
+  assert.equal(declaration.accepts_pc_work_handoff, true);
+  assert.equal(info.accepts_pc_work_handoff, true);
+  assert.throws(() => validateAppInfo({ ...info, accepts_pc_work_handoff: 'true' }), /must be a boolean/);
+  assert.throws(() => validateAppInfo({ ...info, app_access: [] }), /agent\.body\.pc/);
+  assert.throws(() => validateAppInfo({ ...info, carriers: ['web'] }), /installable Desktop carrier/);
+});
+
 test('an undeclared safety_profile stays absent from info, declaration and sidecar rather than becoming an empty risk list', async () => {
   const root = fixture();
   try {

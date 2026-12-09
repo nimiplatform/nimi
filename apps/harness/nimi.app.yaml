@@ -32,6 +32,7 @@ storage_policy:
     - path_pattern: "<user-selected workspace>/"
       purpose: Project files created or edited during approved tasks.
       expected_size_band: Varies with the project.
+accepts_pc_work_handoff: true
 app_access:
   - runtime.consume
   - agent.local

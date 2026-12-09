@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Conversation appearance
+
+Agent Center exposes `openResourcePackInConversation` for opening the selected partner’s conversation. Its placement result uses `resource-pack-placement-ready` and the recovery hints `open_conversation_app_and_retry` and `retry_resource_pack_placement`. The protected host validates the pack target.
+
 ## Unreleased — UI properties and optional engines
 
 Use `onValueChange` on DatePicker, Toggle, and SidebarSearch. Use `data-testid` on DialogContent and OverlayShell, lowercase OverlayShell sizes (`sm`, `md`, `lg`, `xl`), `sm` or `md` on DatePicker, `loading` on ConfirmDialog, and the `primary` timeline tone. DatePicker's default labels follow the document language. Supply `labels` for custom copy.

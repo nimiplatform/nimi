@@ -932,6 +932,12 @@ func TestAuditToolGrantNoUnconsumeAndStepReplayAcrossStreamDrop(t *testing.T) {
 		t.Fatalf("changed replay payload: %v", err)
 	}
 
+	altered.WorkingMessages = []*runtimev1.BodyWorkingMessage{userMsg}
+	altered.BodyAdvisoryContext = &runtimev1.BodyAdvisoryContext{WorkspaceInstructions: "Use the workspace unit tests."}
+	if err := svc.StreamLocalAgentBodyStep(altered, &fakeBodyStepStream{ctx: stepCtx}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("changed workspace instructions must not replay a committed step: %v", err)
+	}
+
 	// Simulate stream drop before Body persisted -> retry with SAME step_request_id="step-req-1" and old prefix!
 	// Runtime MUST replay idempotently WITHOUT invoking bodyStepExecutor a second time!
 	streamReplay := &fakeBodyStepStream{ctx: stepCtx}
@@ -1363,7 +1369,7 @@ func TestHarnessNewSessionDoesNotCollideOnSharedWorkspaceRoot(t *testing.T) {
 		AgentHandle:       "agent-1",
 		RequestId:         "req-harness-new-1",
 		Text:              "Investigate build flake",
-		EntrySurface:      "harness_new_session",
+		EntrySurface:      "pc_work_new_session",
 		WorkspaceRoot:     "/repo/shared",
 		WorkspaceWritable: true,
 	})
@@ -1404,7 +1410,7 @@ func TestHarnessNewSessionDoesNotCollideOnSharedWorkspaceRoot(t *testing.T) {
 		AgentHandle:       "agent-1",
 		RequestId:         "req-harness-new-2",
 		Text:              "Start a fresh independent task in same workspace",
-		EntrySurface:      "harness_new_session",
+		EntrySurface:      "pc_work_new_session",
 		WorkspaceRoot:     "/repo/shared",
 		WorkspaceWritable: true,
 	})

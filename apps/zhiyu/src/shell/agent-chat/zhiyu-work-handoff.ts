@@ -27,6 +27,7 @@ export type ZhiyuHandoffOutcome =
 
 export interface ZhiyuHandoffSubmitResult {
   readonly outcome?: ZhiyuHandoffOutcome;
+  readonly receiver?: { readonly appId: string; readonly displayName: string };
   readonly resolvedWorkSessionRef: string;
   readonly sessionKind: string;
   readonly ownerBodyKind: string;
@@ -34,12 +35,10 @@ export interface ZhiyuHandoffSubmitResult {
   readonly deduplicated: boolean;
 }
 
-export interface ZhiyuHarnessHandoffBridge {
+export interface ZhiyuWorkHandoffBridge {
   submit(payload: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult>;
 }
 
-export const NAMED_HARNESS_APP_ID = 'nimi.harness';
-export const NAMED_HARNESS_DISPLAY_NAME = 'Nimi Harness';
 export const MAX_HANDOFF_BRIEF_CHARS = 4000;
 export const MAX_HANDOFF_TEXT_CHARS = 2000;
 
@@ -53,8 +52,8 @@ export function sliceUnicodeCodePoints(value: string, maxCodePoints: number): st
 
 const DEFAULT_STAYED_NOTICE = '原始陪伴聊天记录、日常闲聊与情绪上下文保留在织羽，仅发送上方你编辑并确认后的简报。';
 
-export function hasZhiyuHarnessHandoffBridge(injectedBridge?: ZhiyuHarnessHandoffBridge): boolean {
-  const bridge = injectedBridge ?? (typeof window !== 'undefined' ? window.__nimiZhiyuHarnessHandoff : undefined);
+export function hasZhiyuWorkHandoffBridge(injectedBridge?: ZhiyuWorkHandoffBridge): boolean {
+  const bridge = injectedBridge ?? (typeof window !== 'undefined' ? window.__nimiZhiyuWorkHandoff : undefined);
   return Boolean(bridge && typeof bridge.submit === 'function');
 }
 
@@ -94,7 +93,7 @@ function randomRequestId(): string {
 
 /**
  * Builds an editable, opt-in handoff brief draft for transferring a concrete work goal from
- * Zhiyu (pure companion) to Nimi Harness (PC work body) without ever dumping raw chat transcripts.
+ * Zhiyu (pure companion) to the selected PC work app without ever dumping raw chat transcripts.
  * @nimi-authority: rule.nimi.zhiyu.local-partner-surface.harness-brief-handoff
  */
 export function buildEditableHandoffBriefDraft(input: {
@@ -147,21 +146,21 @@ export function composeHandoffBriefPayload(input: {
   const notes = (input.extraNotes ?? '').trim();
 
   if (!goal && checkedPoints.length === 0 && !notes) {
-    throw new Error(`请填写要交给 ${NAMED_HARNESS_DISPLAY_NAME} 办理的目标，或至少勾选一条简报要点。`);
+    throw new Error(`请填写要交给 电脑工作应用 办理的目标，或至少勾选一条简报要点。`);
   }
 
   const handoffBriefText = formatHandoffBriefPreview({ goal, points: input.points, extraNotes: notes });
   const briefCodePoints = countUnicodeCodePoints(handoffBriefText);
   if (briefCodePoints > MAX_HANDOFF_BRIEF_CHARS) {
     throw new Error(
-      `简报内容超过 ${MAX_HANDOFF_BRIEF_CHARS} 字上限（当前 ${briefCodePoints} 字），请精简或删减草稿后再确认交给 ${NAMED_HARNESS_DISPLAY_NAME}。`,
+      `简报内容超过 ${MAX_HANDOFF_BRIEF_CHARS} 字上限（当前 ${briefCodePoints} 字），请精简或删减草稿后再确认交给 电脑工作应用。`,
     );
   }
   const text = goal || checkedPoints[0] || notes;
   const textCodePoints = countUnicodeCodePoints(text);
   if (textCodePoints > MAX_HANDOFF_TEXT_CHARS) {
     throw new Error(
-      `任务目标或首条内容超过 ${MAX_HANDOFF_TEXT_CHARS} 字上限（当前 ${textCodePoints} 字），请精简后再确认交给 ${NAMED_HARNESS_DISPLAY_NAME}。`,
+      `任务目标或首条内容超过 ${MAX_HANDOFF_TEXT_CHARS} 字上限（当前 ${textCodePoints} 字），请精简后再确认交给 电脑工作应用。`,
     );
   }
 
@@ -175,17 +174,17 @@ export function composeHandoffBriefPayload(input: {
 
 declare global {
   interface Window {
-    readonly __nimiZhiyuHarnessHandoff?: ZhiyuHarnessHandoffBridge;
+    readonly __nimiZhiyuWorkHandoff?: ZhiyuWorkHandoffBridge;
   }
 }
 
-export async function submitZhiyuHarnessHandoff(
+export async function submitZhiyuWorkHandoff(
   payload: ZhiyuHandoffSubmitPayload,
-  injectedBridge?: ZhiyuHarnessHandoffBridge,
+  injectedBridge?: ZhiyuWorkHandoffBridge,
 ): Promise<ZhiyuHandoffSubmitResult> {
-  const bridge = injectedBridge ?? (typeof window !== 'undefined' ? window.__nimiZhiyuHarnessHandoff : undefined);
+  const bridge = injectedBridge ?? (typeof window !== 'undefined' ? window.__nimiZhiyuWorkHandoff : undefined);
   if (!bridge || typeof bridge.submit !== 'function') {
-    throw new Error('当前织羽运行环境未连接本机 Harness 转交通道，请先在 Nimi Home 中启动并保持连接。');
+    throw new Error('当前织羽运行环境未连接本机任务移交服务，请先在 Nimi Home 中启动并保持连接。');
   }
   return bridge.submit(payload);
 }

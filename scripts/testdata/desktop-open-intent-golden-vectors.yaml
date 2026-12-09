@@ -21,6 +21,7 @@ entries:
   - apps-ai-models
   - settings-profile
   - contacts
+  - work-session-handoff
   - partner-conversation-handoff
   - partner-conversation-draft-handoff
   - source-app-missing
@@ -178,6 +179,15 @@ accepted:
       requestId: desktop-open-lab-contacts
       intent:
         kind: open-contacts
+  - id: work-session-handoff
+    envelope:
+      schemaVersion: 2
+      sourceApp: nimi.zhiyu
+      sourceHost: electron-standard-shell
+      requestId: desktop-open-work-session-001
+      intent:
+        kind: open-work-session
+        workSessionRef: ws-pc-project-42
   - id: partner-conversation-handoff
     envelope:
       schemaVersion: 2

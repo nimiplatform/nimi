@@ -5,21 +5,22 @@ import type {
 } from '@nimiplatform/sdk/app';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 
-export const DEFAULT_HARNESS_HANDOFF_WAIT_MS = 5_000;
+export const DEFAULT_WORK_HANDOFF_WAIT_MS = 5_000;
 const TARGETED_ACTIVITY_PAGE_SIZE = 50;
 
-export function matchesHarnessWorkSessionActivity(
+export function matchesWorkSessionActivity(
   record: NimiAppActivityRecord,
   workSessionRef: string,
-  carrierAppId: string,
+  receiver: Readonly<{ appId: string; activitySourceRef: string }>,
 ): boolean {
-  if (!record.source.available || record.source.appId !== carrierAppId) return false;
+  if (!record.source.available || record.source.appId !== receiver.appId || record.source.sourceRef !== receiver.activitySourceRef) return false;
   return record.objectRef === `work-session:${workSessionRef}` || record.objectRef === workSessionRef;
 }
 
-export type OpenHarnessWorkSessionInput = Readonly<{
+export type OpenWorkSessionInput = Readonly<{
   workSessionRef: string;
   carrierEntry: DesktopAppsEntry;
+  receiver: Readonly<{ appId: string; activitySourceRef: string }>;
   cachedRecords: readonly NimiAppActivityRecord[];
   activity: Pick<NimiLocalAppActivityClient, 'list' | 'subscribe' | 'open'>;
   launchOrFocusCarrier: (entry: DesktopAppsEntry) => Promise<void>;
@@ -28,13 +29,13 @@ export type OpenHarnessWorkSessionInput = Readonly<{
   waitTimeoutMs?: number;
 }>;
 
-export type OpenHarnessWorkSessionResult =
+export type OpenWorkSessionResult =
   | { readonly status: 'opened' }
   | { readonly status: 'not-located' }
   | { readonly status: 'open-failed' };
 
 /**
- * Opens a Harness work session via zero-privilege App Activity deep-link without
+ * Opens a work session via zero-privilege App Activity deep-link without
  * blind retry polling timers:
  *   1. Check the live in-memory Home activity projection first (0 RPCs).
  *   2. Query page 1 (filtered to `kind: 'activity'` and the carrier's `sourceRef`
@@ -47,9 +48,9 @@ export type OpenHarnessWorkSessionResult =
  *      launch the carrier if not running, and wake up immediately on the matching
  *      upsert event (with a bounded abortable timeout and clean focus fallback).
  */
-export async function openHarnessWorkSession(
-  input: OpenHarnessWorkSessionInput,
-): Promise<OpenHarnessWorkSessionResult> {
+export async function openWorkSession(
+  input: OpenWorkSessionInput,
+): Promise<OpenWorkSessionResult> {
   const {
     workSessionRef,
     carrierEntry,
@@ -58,9 +59,9 @@ export async function openHarnessWorkSession(
     launchOrFocusCarrier,
     onOpened,
     signal,
-    waitTimeoutMs = DEFAULT_HARNESS_HANDOFF_WAIT_MS,
+    waitTimeoutMs = DEFAULT_WORK_HANDOFF_WAIT_MS,
   } = input;
-  const carrierAppId = carrierEntry.identity.appId;
+  const { receiver } = input;
 
   const tryOpenRecord = async (record: NimiAppActivityRecord): Promise<'opened' | 'missing' | 'failed'> => {
     const result = await activity.open({ activityId: record.activityId });
@@ -79,7 +80,7 @@ export async function openHarnessWorkSession(
 
   // 1. Instant in-memory lookup against Home's live subscribed activity records.
   const cachedMatch = cachedRecords.find((item) =>
-    matchesHarnessWorkSessionActivity(item, workSessionRef, carrierAppId),
+    matchesWorkSessionActivity(item, workSessionRef, receiver),
   );
   if (cachedMatch) {
     const outcome = await tryOpenRecord(cachedMatch);
@@ -90,17 +91,7 @@ export async function openHarnessWorkSession(
   // 2. Targeted snapshot lookup: fetch page 1 to inspect newest records and establish
   // baselineChangeSeq, then follow nextPageToken (with cycle guard and abort check)
   // to locate existing quiescent sessions beyond the first 50 records.
-  // Only scope filter.sourceRef when cachedRecords identify exactly one available registration
-  // for this carrierAppId (avoids hiding an active local-dev/installed sourceRef behind another).
-  const availableSourceRefs = new Set(
-    cachedRecords
-      .filter((item) => item.source.available && item.source.appId === carrierAppId && Boolean(item.source.sourceRef))
-      .map((item) => item.source.sourceRef),
-  );
-  const knownSourceRef = availableSourceRefs.size === 1 ? [...availableSourceRefs][0] : undefined;
-  const listFilter = knownSourceRef
-    ? { kind: 'activity' as const, sourceRef: knownSourceRef }
-    : { kind: 'activity' as const };
+  const listFilter = { kind: 'activity' as const, sourceRef: receiver.activitySourceRef };
 
   let baselineChangeSeq = '0';
   let pageToken: string | undefined;
@@ -119,7 +110,7 @@ export async function openHarnessWorkSession(
     }
 
     const pageMatch = page.records.find((item) =>
-      matchesHarnessWorkSessionActivity(item, workSessionRef, carrierAppId),
+      matchesWorkSessionActivity(item, workSessionRef, receiver),
     );
     if (pageMatch) {
       const outcome = await tryOpenRecord(pageMatch);
@@ -179,7 +170,7 @@ export async function openHarnessWorkSession(
           if (signal.aborted || timedOut) break;
           if (
             change.kind === 'upsert'
-            && matchesHarnessWorkSessionActivity(change.record, workSessionRef, carrierAppId)
+            && matchesWorkSessionActivity(change.record, workSessionRef, receiver)
           ) {
             if (timeoutId !== undefined) {
               clearTimeout(timeoutId);

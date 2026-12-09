@@ -1148,7 +1148,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           }) ?? Promise.resolve({
             status: 'unavailable',
             reasonCode: 'operation-unavailable',
-            actionHint: 'retry_zhiyu_resource_pack_placement',
+            actionHint: 'retry_resource_pack_placement',
           })
         ),
       },

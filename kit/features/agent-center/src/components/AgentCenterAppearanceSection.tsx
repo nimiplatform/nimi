@@ -120,7 +120,7 @@ function AgentCenterResourcePackCard({
     fallback: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.fallback', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.fallback']),
     preview: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.preview', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.preview']),
     renderPending: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.renderPending', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.renderPending']),
-    replaceInZhiyu: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.replaceInZhiyu', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.replaceInZhiyu']),
+    changeInConversation: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.changeInConversation', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.changeInConversation']),
     placementNeedsConversation: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.placementNeedsConversation', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.placementNeedsConversation']),
     placementUnavailable: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.placementUnavailable', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.placementUnavailable']),
     retry: translateAgentCenter(i18n, 'AgentCenter.appearance.resourcePack.retry', agentCenterEnCatalog['AgentCenter.appearance.resourcePack.retry']),
@@ -218,16 +218,16 @@ function AgentCenterResourcePackCard({
             trailingIcon={<ArrowUpRight aria-hidden="true" className="h-4 w-4" />}
             disabled={!actionAvailable || busy
               || placementAvailability?.state !== 'available'
-              || !session.appearance.openResourcePackInZhiyu}
+              || !session.appearance.openResourcePackInConversation}
             onClick={() => {
-              if (session.appearance.openResourcePackInZhiyu) {
-                void run(() => session.appearance.openResourcePackInZhiyu!());
+              if (session.appearance.openResourcePackInConversation) {
+                void run(() => session.appearance.openResourcePackInConversation!());
               }
             }}
             size="sm"
             tone="secondary"
           >
-            {copy.replaceInZhiyu}
+            {copy.changeInConversation}
           </Button>
         )}
         {target?.phase === 'preview' && session.appearance.applyResourcePack ? (

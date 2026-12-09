@@ -109,7 +109,7 @@ export function ComposerModeTools({
   onAvatarLaunch,
   onOpenAppearance,
   onOpenBehavior,
-  onOpenHarnessHandoff,
+  onOpenWorkHandoff,
 }: {
   readonly avatarLaunchAction: ZhiyuAvatarLaunchAction;
   readonly avatarLaunchPending?: boolean;
@@ -118,7 +118,7 @@ export function ComposerModeTools({
   readonly onAvatarLaunch?: () => void;
   readonly onOpenAppearance: () => void;
   readonly onOpenBehavior: () => void;
-  readonly onOpenHarnessHandoff?: () => void;
+  readonly onOpenWorkHandoff?: () => void;
 }) {
   const avatarReady = hasCurrentPartner && avatarLaunchAction.state === 'ready' && Boolean(onAvatarLaunch);
   const noPartnerPrefix = hasLocalPartners ? '请先选择本地伙伴后' : '添加本地伙伴后';
@@ -169,7 +169,7 @@ export function ComposerModeTools({
       >
         <Lightbulb size={16} aria-hidden="true" />
       </button>
-      {onOpenHarnessHandoff ? (
+      {onOpenWorkHandoff ? (
         <>
           <span
             aria-hidden="true"
@@ -179,8 +179,8 @@ export function ComposerModeTools({
             type="button"
             aria-label="转交电脑工作台（可编辑简报）"
             title="转交电脑工作台（可编辑简报）"
-            data-zhiyu-composer-tool="harness-handoff"
-            onClick={onOpenHarnessHandoff}
+            data-zhiyu-composer-tool="work-handoff"
+            onClick={onOpenWorkHandoff}
           >
             <Briefcase size={16} aria-hidden="true" />
           </button>

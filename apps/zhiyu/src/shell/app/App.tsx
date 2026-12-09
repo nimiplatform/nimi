@@ -750,7 +750,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         if (!acknowledge || pendingResourcePackPlacement?.placementKey !== placementKey) return;
         sendResourcePackPlacementAck(acknowledge, {
           status: 'ready',
-          reasonCode: 'zhiyu-resource-pack-placement-ready',
+          reasonCode: 'resource-pack-placement-ready',
         });
         setPendingResourcePackPlacement(null);
       }}

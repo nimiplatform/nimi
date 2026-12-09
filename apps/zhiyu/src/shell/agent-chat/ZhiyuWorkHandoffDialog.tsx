@@ -1,3 +1,4 @@
+import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Briefcase, CheckCircle2, Clock, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
@@ -16,17 +17,15 @@ import {
   countUnicodeCodePoints,
   formatHandoffBriefPreview,
   MAX_HANDOFF_BRIEF_CHARS,
-  NAMED_HARNESS_APP_ID,
-  NAMED_HARNESS_DISPLAY_NAME,
-  submitZhiyuHarnessHandoff,
+  submitZhiyuWorkHandoff,
   type ZhiyuHandoffBriefPoint,
   type ZhiyuHandoffSubmitPayload,
   type ZhiyuHandoffSubmitResult,
-} from './zhiyu-harness-handoff';
+} from './zhiyu-work-handoff';
 
 const EMPTY_TOPIC_HINTS: readonly string[] = [];
 
-export type ZhiyuHarnessHandoffDialogProps = {
+export type ZhiyuWorkHandoffDialogProps = {
   readonly open: boolean;
   readonly viewKey: string;
   readonly signal: AbortSignal | null;
@@ -167,7 +166,7 @@ function shouldPreserveScopeOnOpen(state: HandoffScopeState): boolean {
 }
 
 // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.harness-brief-handoff
-export function ZhiyuHarnessHandoffDialog({
+export function ZhiyuWorkHandoffDialog({
   open,
   viewKey,
   signal,
@@ -177,7 +176,7 @@ export function ZhiyuHarnessHandoffDialog({
   currentDraft,
   recentTopicHints = EMPTY_TOPIC_HINTS,
   onClose,
-}: ZhiyuHarnessHandoffDialogProps) {
+}: ZhiyuWorkHandoffDialogProps) {
   const scopeKey = JSON.stringify([viewKey, agentHandle]);
   const [, setTick] = useState(0);
   const seedInputsRef = useRef({ partnerName, currentDraft, recentTopicHints });
@@ -339,7 +338,7 @@ export function ZhiyuHarnessHandoffDialog({
         requestId: reusedRequestId,
       });
     } catch (err) {
-      const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} 失败`;
+      const base = err instanceof Error ? err.message : `交给电脑工作应用 失败`;
       updateScopeState(handoffScopes, scopeKey, (prev) => ({
         ...prev,
         error: base,
@@ -361,7 +360,7 @@ export function ZhiyuHarnessHandoffDialog({
     });
 
     try {
-      const res = await submitZhiyuHarnessHandoff(payload);
+      const res = await submitZhiyuWorkHandoff(payload);
       // Settle strictly into the originating (account, partner) scope — even if
       // the dialog closed or the user switched partners before the receipt
       // returned — and never overwrite state belonging to a newer submission.
@@ -409,7 +408,7 @@ export function ZhiyuHarnessHandoffDialog({
             activeRequest: null,
             unconfirmedAttempt: null,
             rejectedOutcome: 'AMBIGUOUS_CANDIDATES',
-            error: `存在多个可继续的本机任务候选，草稿已保留，请补充更明确的任务目标后重新交给 ${NAMED_HARNESS_DISPLAY_NAME}。`,
+            error: `存在多个可继续的本机任务候选，草稿已保留，请补充更明确的任务目标后重新交给电脑工作应用。`,
           };
         }
         return {
@@ -417,11 +416,11 @@ export function ZhiyuHarnessHandoffDialog({
           activeRequest: null,
           unconfirmedAttempt: { payload },
           rejectedOutcome: null,
-          error: `未能确认简报已被 ${NAMED_HARNESS_DISPLAY_NAME} 受理，草稿已保留。直接重试将沿用同一请求编号避免重复投递；若需改稿请编辑后重新提交。`,
+          error: `未能确认简报已被 电脑工作应用 受理，草稿已保留。直接重试将沿用同一请求编号避免重复投递；若需改稿请编辑后重新提交。`,
         };
       });
     } catch (err) {
-      const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} 失败`;
+      const base = err instanceof Error ? err.message : `交给电脑工作应用 失败`;
       updateScopeState(handoffScopes, scopeKey, (prev) => {
         const isCurrentActive = prev.activeRequest?.seq === submitSeq;
         if (submitSeq !== prev.latestSubmittedSeq) {
@@ -448,12 +447,12 @@ export function ZhiyuHarnessHandoffDialog({
   const submitLabel = isSameAsActive
     ? '正在提交…'
     : isSameAsUnconfirmed
-      ? `重试同一版本（交给 ${NAMED_HARNESS_DISPLAY_NAME}）`
+      ? `重试同一版本（交给电脑工作应用）`
       : isSameAsInFlight
         ? `重检同一版本状态（不重复投递）`
         : requiresReconfirmForNewSend
-          ? `重新确认并新发给 ${NAMED_HARNESS_DISPLAY_NAME}`
-          : `确认交给 ${NAMED_HARNESS_DISPLAY_NAME}`;
+          ? `重新确认并新发给电脑工作应用`
+          : `确认交给电脑工作应用`;
 
   const focusRingClassName = 'focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] focus-visible:outline-offset-2';
 
@@ -465,18 +464,18 @@ export function ZhiyuHarnessHandoffDialog({
       }}
     >
       <DialogContent
-        data-testid="zhiyu-harness-handoff-dialog"
+        data-testid="zhiyu-work-handoff-dialog"
         className="max-h-[85dvh] max-w-[min(32rem,calc(100vw-2rem))] overflow-hidden text-[var(--nimi-text-primary)]"
       >
         <DialogHeader className="flex items-center justify-between gap-2 px-5 pt-5 pb-3">
           <div className="flex min-w-0 items-center gap-2">
             <Briefcase size={17} aria-hidden="true" className="shrink-0 text-[var(--nimi-action-primary-bg)]" />
             <DialogTitle className="text-base font-semibold tracking-[-0.015em] text-[var(--nimi-text-primary)]">
-              交给 {NAMED_HARNESS_DISPLAY_NAME}（可编辑简报）
+              交给电脑工作应用（可编辑简报）
             </DialogTitle>
           </div>
           <DialogDescription className="sr-only">
-            编辑并确认要交给 {NAMED_HARNESS_DISPLAY_NAME} 的简报内容，未勾选的对话内容会继续留在织羽。
+            编辑并确认要交给电脑工作应用 的简报内容，未勾选的对话内容会继续留在织羽。
           </DialogDescription>
           <button
             type="button"
@@ -493,13 +492,13 @@ export function ZhiyuHarnessHandoffDialog({
             data-testid="zhiyu-handoff-recipient"
             className="flex items-center justify-between rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-2 text-xs"
           >
-            <span className="text-[var(--nimi-text-secondary)]">确认接收应用</span>
+            <span className="text-[var(--nimi-text-secondary)]">新任务接收方</span>
             <span className="font-semibold text-[var(--nimi-text-primary)]">
-              {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID})
+              在 Nimi Home 中选择的电脑工作应用
             </span>
           </div>
 
-          {/* Zone 1: What WILL be sent to Nimi Harness (editable & opt-in) */}
+          {/* Zone 1: What WILL be sent to the selected receiver (editable & opt-in) */}
           <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <p className="font-semibold text-[var(--nimi-text-primary)]">
@@ -623,7 +622,7 @@ export function ZhiyuHarnessHandoffDialog({
               <div className="flex items-start gap-2">
                 <Clock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  已向 {NAMED_HARNESS_DISPLAY_NAME} 发出请求，投递尚未确认（同一内容重试不会重复创建任务）。
+                  已向 电脑工作应用 发出请求，投递尚未确认（同一内容重试不会重复创建任务）。
                 </span>
               </div>
               <div className="rounded-lg bg-[var(--nimi-surface-panel)] px-2.5 py-1.5 text-[11px]">
@@ -652,13 +651,13 @@ export function ZhiyuHarnessHandoffDialog({
               role="status"
               data-testid="zhiyu-handoff-receipt"
               data-outcome={inFlightSubmission.receipt.outcome}
-              data-recipient-app-id={NAMED_HARNESS_APP_ID}
+              data-recipient-app-id={inFlightSubmission.receipt.receiver?.appId}
               className="flex flex-col gap-1.5 rounded-xl bg-[var(--nimi-status-warning-soft-bg)] px-3 py-2.5 text-xs text-[var(--nimi-status-warning-soft-text)]"
             >
               <div className="flex items-start gap-2">
                 <Clock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  已排队，等待对方上线后投递。尚未送达或完成，仅会交给上方已确认的接收方；你仍可继续编辑上方草稿。
+                  已排队，等待 {inFlightSubmission.receipt.receiver?.displayName} 上线后投递。你可以继续编辑草稿。
                 </span>
               </div>
               <div className="rounded-lg bg-[var(--nimi-surface-panel)] px-2.5 py-1.5 text-[11px]">
@@ -681,18 +680,32 @@ export function ZhiyuHarnessHandoffDialog({
             </div>
           ) : null}
 
+          {activeReceipt?.receiver && activeReceipt.resolvedWorkSessionRef ? (
+            <Button
+              size="sm"
+              tone="secondary"
+              onClick={() => {
+                void openDesktopIntent({ intent: { kind: 'open-work-session', workSessionRef: activeReceipt.resolvedWorkSessionRef } })
+                  .then((result) => { if (result.status !== 'accepted') throw new Error(); })
+                  .catch(() => updateScopeState(handoffScopes, scopeKey, (prev) => ({ ...prev, error: '请打开 Nimi Home，再查看这个任务。' })));
+              }}
+            >
+              打开 {activeReceipt.receiver.displayName}
+            </Button>
+          ) : null}
+
           {acceptedSubmission ? (
             <div
               role="status"
               data-testid="zhiyu-handoff-receipt"
               data-outcome={acceptedSubmission.receipt.outcome}
-              data-recipient-app-id={NAMED_HARNESS_APP_ID}
+              data-recipient-app-id={acceptedSubmission.receipt.receiver?.appId}
               className="flex flex-col gap-1.5 rounded-xl bg-[var(--nimi-status-success-soft-bg)] px-3 py-2 text-xs text-[var(--nimi-status-success-soft-text)]"
             >
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={14} aria-hidden="true" className="shrink-0" />
                 <span>
-                  已受理，可前往 {NAMED_HARNESS_DISPLAY_NAME} 查看后续执行与结果。
+                  {acceptedSubmission.receipt.receiver?.displayName} 已受理，可查看后续执行与结果。
                 </span>
               </div>
               {!isSameAsAccepted ? (
@@ -730,7 +743,7 @@ export function ZhiyuHarnessHandoffDialog({
                 className={`mt-0.5 ${focusRingClassName}`}
               />
               <span>
-                作为新任务发送给 {NAMED_HARNESS_DISPLAY_NAME}
+                作为新任务发送给电脑工作应用
                 {inFlightSubmission
                   ? '（上一项任务已入队，可能已开始执行；发送新任务不会撤回上一项）'
                   : activeRequest

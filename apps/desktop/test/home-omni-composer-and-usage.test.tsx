@@ -137,7 +137,7 @@ test('HomeOmniComposer normalizes @ handle prefixes and renders empty-state popo
               { contactId: 'u-plain', displayName: 'Plain Friend', handle: null },
             ]}
             recentSessions={[]}
-            onOpenHarness={() => {}}
+            onOpenWorkReceiver={() => {}}
             onOpenModelSwitch={() => {}}
             onOpenHumanChatDraft={() => {}}
             onOpenPartnerZhiyu={() => {}}
@@ -389,7 +389,7 @@ test('HomeOmniComposer shows outbound privacy warnings for LAN/cloud External ta
             partnersLoaded
             cloudRouteStatus={routeStatus}
             cloudModelLabel={modelLabel}
-            onOpenHarness={() => {}}
+            onOpenWorkReceiver={() => {}}
             onOpenModelSwitch={() => { switchCalls += 1; }}
             onOpenHumanChatDraft={() => {}}
             onOpenPartnerZhiyu={() => {}}

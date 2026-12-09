@@ -34,6 +34,7 @@ export interface BodyInferenceStepInput {
   readonly workingMessages: readonly BodyStepMessage[];
   readonly tools: readonly BodyStepToolDef[];
   readonly workspaceName?: string;
+  readonly workspaceInstructions?: string;
   readonly permissionMode?: string;
   readonly toolNames?: readonly string[];
   readonly stepRequestId?: string;
@@ -621,12 +622,13 @@ export class HarnessBodySymbiosisClient {
       })),
       bodyAdvisoryContext: {
         workspaceName: input.workspaceName ?? '',
+        workspaceInstructions: input.workspaceInstructions ?? '',
         permissionMode: input.permissionMode ?? 'strict',
         toolNames: [...(input.toolNames ?? input.tools.map(t => t.name))],
       },
       keptTailMessages: [],
       stepRequestId: input.stepRequestId ?? randomUUID(),
-    } as never, signal ? ({ signal } as never) : undefined);
+    }, signal ? { signal } : undefined);
 
     for await (const raw of stream as AsyncIterable<Record<string, unknown>>) {
       signal?.throwIfAborted();

@@ -60,6 +60,7 @@
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
     "@nimiplatform/storefront-ui": "workspace:*",
+    "@nimiplatform/zhiyu": "workspace:*",
     "@tanstack/react-query": "5.107.1",
     "@tanstack/react-virtual": "3.14.26",
     "ajv": "^8.20.0",

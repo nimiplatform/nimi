@@ -265,6 +265,8 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeIntegrationService/GetIntegrationConnectionSetup
       - method_id: /nimi.runtime.v1.RuntimeIntegrationService/SubmitIntegrationConnectionSetup
       - method_id: /nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup
+      - method_id: /nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver
+      - method_id: /nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver
       - method_id: /nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput
       - method_id: /nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput
       - method_id: /nimi.runtime.v1.AgentSessionService/GetSession

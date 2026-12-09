@@ -1,3 +1,4 @@
+import { zhiyuIcon as zhiyuBundledIcon } from '@nimiplatform/zhiyu/home/icon';
 import {
   useMemo,
   type KeyboardEvent,
@@ -53,7 +54,6 @@ import {
 } from '../apps-unified-model.js';
 import type { UnifiedDirectoryState } from './apps-store-view.js';
 
-const zhiyuBundledIcon = new URL('../../../../../../../zhiyu/src/shell/assets/app-icon.png', import.meta.url).href;
 
 interface UnifiedRailRowItem {
   readonly appId: string;

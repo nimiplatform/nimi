@@ -2,7 +2,6 @@ import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { nimiToast } from '@nimiplatform/kit/ui';
 import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
 
-export const LEGACY_REUSABLE_INSTRUCTIONS_KEY = 'reusable-session-instructions.json';
 export const INSTRUCTION_PRESETS_KEY = 'instruction-presets-v1.json';
 
 export type InstructionPreset = { id: string; name: string; text: string };
@@ -22,14 +21,6 @@ async function readInstructionPresets(scope: NimiAppScope): Promise<InstructionP
     return value;
   } catch (error) {
     if (!isNotFound(error)) throw error;
-  }
-  try {
-    const { value } = await scope.client.storage.readJson(LEGACY_REUSABLE_INSTRUCTIONS_KEY);
-    return typeof value === 'string' && value.trim() && value.length <= 4000
-      ? [{ id: 'legacy-default', name: 'Saved instructions', text: value }]
-      : [];
-  } catch (error) {
-    if (!isNotFound(error)) throw error;
     return [];
   }
 }
@@ -40,12 +31,6 @@ async function writeInstructionPresets(
 ): Promise<void> {
   scope.signal.throwIfAborted();
   await scope.client.storage.writeJson(INSTRUCTION_PRESETS_KEY, [...next]);
-  // Keep legacy key mirrored with first preset for backward compatibility across versions.
-  if (next.length > 0) {
-    await scope.client.storage.writeJson(LEGACY_REUSABLE_INSTRUCTIONS_KEY, next[0].text).catch(() => {});
-  } else {
-    await scope.client.storage.removeJson(LEGACY_REUSABLE_INSTRUCTIONS_KEY).catch(() => {});
-  }
   scope.signal.throwIfAborted();
 }
 

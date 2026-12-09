@@ -1,0 +1,120 @@
+package agentsession
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"google.golang.org/grpc/codes"
+)
+
+type InstalledPCWorkReceiver struct {
+	Subject    string
+	Projection *runtimev1.PcWorkHandoffReceiver
+}
+
+// An empty subject lists candidates. An exact subject checks current
+// registration and committed package authority independently of preference.
+type PCWorkReceivers func(ctx context.Context, accountID, subject string) ([]InstalledPCWorkReceiver, error)
+
+func (s *Service) currentPCWorkReceiver(ctx context.Context, accountID string) (InstalledPCWorkReceiver, error) {
+	var subject string
+	err := s.store.readDB.QueryRowContext(ctx, "SELECT subject FROM pc_work_handoff_selection WHERE account_id=?", accountID).Scan(&subject)
+	if errors.Is(err, sql.ErrNoRows) {
+		return InstalledPCWorkReceiver{}, ErrNamedRecipientUnavailable
+	}
+	if err != nil {
+		return InstalledPCWorkReceiver{}, err
+	}
+	return s.installedPCWorkReceiver(ctx, accountID, subject)
+}
+
+func (s *Service) installedPCWorkReceiver(ctx context.Context, accountID, subject string) (InstalledPCWorkReceiver, error) {
+	if subject != "" && s.pcWorkReceivers != nil {
+		receivers, err := s.pcWorkReceivers(ctx, accountID, subject)
+		if err != nil {
+			return InstalledPCWorkReceiver{}, err
+		}
+		for _, receiver := range receivers {
+			if receiver.Subject == subject {
+				return receiver, nil
+			}
+		}
+	}
+	return InstalledPCWorkReceiver{}, ErrNamedRecipientUnavailable
+}
+
+func (s *Service) verifyNamedRecipient(ctx context.Context, accountID, subject, appID string) (bool, error) {
+	receiver, err := s.installedPCWorkReceiver(ctx, accountID, subject)
+	if errors.Is(err, ErrNamedRecipientUnavailable) {
+		return false, nil
+	}
+	return err == nil && receiver.Projection.GetAppId() == appID, err
+}
+
+func (s *Service) receiverOwner(ctx context.Context) (string, error) {
+	if s.pcWorkOwner != nil {
+		if accountID, ok := s.pcWorkOwner(ctx); ok && accountID != "" {
+			return accountID, nil
+		}
+	}
+	return "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+}
+
+func (s *Service) GetPcWorkHandoffReceiver(ctx context.Context, _ *runtimev1.GetPcWorkHandoffReceiverRequest) (*runtimev1.GetPcWorkHandoffReceiverResponse, error) {
+	accountID, err := s.receiverOwner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	receivers, err := s.pcWorkReceivers(ctx, accountID, "")
+	if err != nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	var selected string
+	err = s.store.readDB.QueryRowContext(ctx, "SELECT subject FROM pc_work_handoff_selection WHERE account_id=?", accountID).Scan(&selected)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	response := &runtimev1.GetPcWorkHandoffReceiverResponse{}
+	for _, receiver := range receivers {
+		response.Candidates = append(response.Candidates, receiver.Projection)
+		if receiver.Subject == selected {
+			response.Selected = receiver.Projection
+		}
+	}
+	return response, nil
+}
+
+func (s *Service) SetPcWorkHandoffReceiver(ctx context.Context, req *runtimev1.SetPcWorkHandoffReceiverRequest) (*runtimev1.SetPcWorkHandoffReceiverResponse, error) {
+	accountID, err := s.receiverOwner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	response := &runtimev1.SetPcWorkHandoffReceiverResponse{}
+	if len(req.GetLaunchSelector()) == 0 {
+		_, err = s.store.writeDB.ExecContext(ctx, "DELETE FROM pc_work_handoff_selection WHERE account_id=?", accountID)
+	} else {
+		receivers, readErr := s.pcWorkReceivers(ctx, accountID, "")
+		if readErr != nil {
+			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+		for _, receiver := range receivers {
+			if !bytes.Equal(receiver.Projection.GetLaunchSelector(), req.GetLaunchSelector()) {
+				continue
+			}
+			_, err = s.store.writeDB.ExecContext(ctx, "INSERT INTO pc_work_handoff_selection(account_id,subject) VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET subject=excluded.subject", accountID, receiver.Subject)
+			response.Selected = receiver.Projection
+			break
+		}
+		if response.Selected == nil {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+		}
+	}
+	if err != nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	return response, nil
+}

@@ -27,7 +27,7 @@ export async function buildSupervisedAppElectronProduction({ repoRoot, consumer 
   }
   const displayName = appDeclaration.locales?.en?.display_name || executableName;
   const requireFromApp = createRequire(path.join(appRoot, 'package.json'));
-  const { build } = await import(requireFromApp.resolve('esbuild'));
+  const { build } = await import(pathToFileURL(requireFromApp.resolve('esbuild')).href);
   const electronPackage = await readJson(requireFromApp.resolve('electron/package.json'));
   const buildParent = path.join(repoRoot, '.nimi', 'local', 'build');
   await mkdir(buildParent, { recursive: true });

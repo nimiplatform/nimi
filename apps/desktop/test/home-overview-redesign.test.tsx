@@ -85,7 +85,6 @@ test('Home human chat preserves an unsent draft and Quick Jump lists registered 
     partners: [],
     actions: {
       onOpenZhiyu: noop,
-      onOpenHarness: noop,
       onOpenApp: noop,
       onOpenPartner: noop,
       onOpenCapability: noop,

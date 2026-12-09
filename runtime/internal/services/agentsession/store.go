@@ -189,6 +189,7 @@ func verifyAndInitStore(db *sql.DB) error {
 	}
 
 	ddl := []string{
+		`CREATE TABLE IF NOT EXISTS pc_work_handoff_selection (account_id TEXT PRIMARY KEY, subject TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS runtime_session (
 			work_session_ref TEXT PRIMARY KEY,
 			account_id TEXT NOT NULL,
@@ -1354,6 +1355,16 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		WHERE account_id = ? AND work_session_ref = ?`,
 		in.AccountID, rec.WorkSessionRef,
 	).Scan(&liveStatus, &liveDeletedAt, &liveHeadSeq, &liveInboxCount, &liveProjSeq, &liveProjEpoch, &liveReceiptJSON, &liveCreatedAt, &livePermissionMode)
+	if errors.Is(existsErr, sql.ErrNoRows) && in.Session.HandoffRecipientSubject != "" {
+		var selected string
+		err := tx.QueryRowContext(ctx, "SELECT subject FROM pc_work_handoff_selection WHERE account_id=?", in.AccountID).Scan(&selected)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && selected != in.Session.HandoffRecipientSubject {
+			return nil, false, errSessionConflict
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	}
 	if existsErr == nil {
 		if liveDeletedAt != "" || liveStatus == "deleting" || liveStatus == "deleted" {
 			return nil, false, errSessionNotFound

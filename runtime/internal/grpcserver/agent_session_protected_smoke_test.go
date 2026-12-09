@@ -241,7 +241,7 @@ func TestProtectedLocalAppAgentSessionCoreHarnessAndOrdinaryAppRejection(t *test
 }
 
 func TestPurgeTerminatedAgentSessionsDetachesFromCanceledCallerContext(t *testing.T) {
-	svc, err := openProductionAgentSessionService(config.Config{LocalStatePath: filepath.Join(t.TempDir(), "state.json")}, nil, nil, nil, nil, nil)
+	svc, err := openProductionAgentSessionService(config.Config{LocalStatePath: filepath.Join(t.TempDir(), "state.json")}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

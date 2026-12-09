@@ -353,6 +353,7 @@ test('FT-19..22: HarnessBodySymbiosisClient decodes protobuf-ts payload oneof, e
     },
     async streamLocalAgentBodyStep(req) {
       if (req.purpose === 1) {
+        assert.equal(req.bodyAdvisoryContext.workspaceInstructions, 'Use the project glossary.');
         return (async function* () {
           yield { eventIndex: 0, effectiveContextBudgetTokens: 128_000, payload: { oneofKind: 'textDelta', textDelta: 'Hello ' } };
           yield { eventIndex: 1, effectiveContextBudgetTokens: 128_000, payload: { oneofKind: 'toolCallActivity', toolCallActivity: { callId: 'c1', toolName: 'read', argumentsDeltaBytes: 12, accumulatedBytes: 12 } } };
@@ -417,6 +418,7 @@ test('FT-19..22: HarnessBodySymbiosisClient decodes protobuf-ts payload oneof, e
     agentHandle: 'handle-alpha',
     agentBinding: 'agent-alpha',
     workSessionRef: 'ws-live',
+    workspaceInstructions: 'Use the project glossary.',
     workingMessages: [{ role: 'user', contentJson: '"hi"' }],
     tools: [],
   })) {

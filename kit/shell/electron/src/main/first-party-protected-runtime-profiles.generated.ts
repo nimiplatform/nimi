@@ -249,6 +249,8 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeIntegrationService/GetIntegrationConnectionSetup": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeIntegrationService/SubmitIntegrationConnectionSetup": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup": { kind: "unary" },
+      "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver": { kind: "unary" },
+      "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver": { kind: "unary" },
       "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput": { kind: "unary" },
       "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput": { kind: "unary" },
       "/nimi.runtime.v1.AgentSessionService/GetSession": { kind: "unary" },

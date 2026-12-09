@@ -139,7 +139,7 @@ func TestSplitNewSessionOnlyAndReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := svc.RouteAndSubmitInput(route, &runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent-1", RequestId: "destination", Text: "Draft", EntrySurface: "harness_new_session", WorkspaceRoot: "workspace"})
+	target, err := svc.RouteAndSubmitInput(route, &runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent-1", RequestId: "destination", Text: "Draft", EntrySurface: "pc_work_new_session", WorkspaceRoot: "workspace"})
 	if err != nil {
 		t.Fatal(err)
 	}

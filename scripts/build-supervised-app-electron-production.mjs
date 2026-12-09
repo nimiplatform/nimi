@@ -9,8 +9,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 try {
   const [flag, consumer, ...extra] = process.argv.slice(2);
-  if (flag !== '--consumer' || !['harness'].includes(consumer) || extra.length) {
-    throw new Error('usage: build-supervised-app-electron-production.mjs --consumer harness');
+  if (flag !== '--consumer' || !consumer || !/^[a-z][a-z0-9-]*$/u.test(consumer) || extra.length) {
+    throw new Error('usage: build-supervised-app-electron-production.mjs --consumer <name>');
   }
   await withWorkspaceSurfaces({ repoRoot, label: `${consumer} production package` }, () => (
     buildSupervisedAppElectronProduction({ repoRoot, consumer })

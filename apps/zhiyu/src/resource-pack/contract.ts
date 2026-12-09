@@ -1,11 +1,7 @@
-export const ZHIYU_RESOURCE_PACK_SCHEMA_VERSION = 1 as const;
-export const ZHIYU_RESOURCE_PACK_TARGET_ID = 'zhiyu-experience-surface' as const;
-export const ZHIYU_RESOURCE_PACK_TARGET_VERSION = 1 as const;
-export const ZHIYU_RESOURCE_PACK_MANIFEST_PATH = 'manifest.json' as const;
-
-export const ZHIYU_RESOURCE_PACK_ZONES = [
-  'surface',
-] as const;
+import {
+  ZHIYU_RESOURCE_PACK_SCHEMA_VERSION, ZHIYU_RESOURCE_PACK_TARGET_ID, ZHIYU_RESOURCE_PACK_TARGET_VERSION,
+  ZHIYU_RESOURCE_PACK_ZONES,
+} from './target-support.js';
 
 export type ZhiyuResourcePackZone = typeof ZHIYU_RESOURCE_PACK_ZONES[number];
 
@@ -34,15 +30,7 @@ export type ParsedZhiyuResourcePack = Readonly<{
   referencedResources: readonly string[];
 }>;
 
-export const ZHIYU_RESOURCE_PACK_LIMITS = Object.freeze({
-  archiveBytes: 2 * 1024 * 1024,
-  expandedBytes: 8 * 1024 * 1024,
-  entryCount: 32,
-  manifestBytes: 32 * 1024,
-  styleBytes: 128 * 1024,
-  resourceCount: 24,
-  resourceBytes: 4 * 1024 * 1024,
-});
+
 
 export type ZhiyuResourcePackFailureCategory =
   | 'archive'

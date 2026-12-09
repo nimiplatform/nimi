@@ -680,6 +680,7 @@ message AppPackageInfo {
   AppSafetyDeclaration safety_declaration = 19;
   // Package-owned text available offline, including for private imports.
   AppPackageLocalization localization = 21;
+  bool accepts_pc_work_handoff = 22;
 }
 
 message GetAppPackageInfoRequest {

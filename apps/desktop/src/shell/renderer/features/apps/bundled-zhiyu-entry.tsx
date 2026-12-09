@@ -1,10 +1,10 @@
+import { zhiyuIcon } from '@nimiplatform/zhiyu/home/icon';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { InlineAlert } from '@nimiplatform/kit/ui';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
-const zhiyuIcon = new URL('../../../../../../zhiyu/src/shell/assets/app-icon.png', import.meta.url).href;
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-009
 export function BundledZhiyuEntry() {

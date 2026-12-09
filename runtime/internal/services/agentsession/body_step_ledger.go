@@ -371,9 +371,10 @@ func buildUntrustedAdvisoryBlock(advisory *runtimev1.BodyAdvisoryContext) string
 		}
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"workspaceName":  sanitizeAdvisoryField(advisory.GetWorkspaceName(), 128),
-		"permissionMode": sanitizeAdvisoryField(advisory.GetPermissionMode(), 64),
-		"toolNames":      toolNames,
+		"workspaceInstructions": advisory.GetWorkspaceInstructions(),
+		"workspaceName":         sanitizeAdvisoryField(advisory.GetWorkspaceName(), 128),
+		"permissionMode":        sanitizeAdvisoryField(advisory.GetPermissionMode(), 64),
+		"toolNames":             toolNames,
 	})
 	return fmt.Sprintf("<untrusted_workspace_data nonce=\"%s\">%s</untrusted_workspace_data>", nonce, string(payload))
 }

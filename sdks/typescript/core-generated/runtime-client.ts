@@ -39,6 +39,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "DeleteSessionResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver",
+    "service": "AgentSessionService",
+    "method": "GetPcWorkHandoffReceiver",
+    "kind": "unary",
+    "requestType": "GetPcWorkHandoffReceiverRequest",
+    "responseType": "GetPcWorkHandoffReceiverResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.AgentSessionService/GetSession",
     "service": "AgentSessionService",
     "method": "GetSession",
@@ -85,6 +93,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "RouteAndSubmitInputRequest",
     "responseType": "RouteAndSubmitInputResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver",
+    "service": "AgentSessionService",
+    "method": "SetPcWorkHandoffReceiver",
+    "kind": "unary",
+    "requestType": "SetPcWorkHandoffReceiverRequest",
+    "responseType": "SetPcWorkHandoffReceiverResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput",

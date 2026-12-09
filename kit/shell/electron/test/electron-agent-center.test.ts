@@ -256,7 +256,7 @@ describe('Electron standard Agent Center host', () => {
     const ipcMain = registerAgentCenterBridge({
       agentCenterResourcePackPlacement: (payload, input) => {
         calls.push({ payload, appId: input.appId, command: input.command });
-        return { status: 'ready', reasonCode: 'zhiyu-resource-pack-placement-ready' };
+        return { status: 'ready', reasonCode: 'resource-pack-placement-ready' };
       },
     }, 'acme.widget');
     const { event } = createInvokeEvent();
@@ -265,7 +265,7 @@ describe('Electron standard Agent Center host', () => {
       payload: { conversationAnchorId: 'conversation-anchor-1' },
     })).resolves.toEqual({
       status: 'ready',
-      reasonCode: 'zhiyu-resource-pack-placement-ready',
+      reasonCode: 'resource-pack-placement-ready',
     });
     expect(calls).toEqual([{
       payload: { conversationAnchorId: 'conversation-anchor-1' },
@@ -298,14 +298,14 @@ describe('Electron standard Agent Center host', () => {
               json: async () => ({
                 bridgeId: 'desktop-open-bridge-test',
                 status: 'ready',
-                reasonCode: 'zhiyu-resource-pack-placement-ready',
+                reasonCode: 'resource-pack-placement-ready',
               }),
             };
           },
         },
       },
     });
-    expect(result).toEqual({ status: 'ready', reasonCode: 'zhiyu-resource-pack-placement-ready' });
+    expect(result).toEqual({ status: 'ready', reasonCode: 'resource-pack-placement-ready' });
     expect(calls).toEqual([{
       url: 'http://127.0.0.1:49152/v1/agent-center-resource-pack-placement/request',
       body: { schemaVersion: 1, conversationAnchorId: 'conversation-anchor-1' },

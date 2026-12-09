@@ -1,8 +1,15 @@
 package grpcserver
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
+	"image"
+	"image/color"
+	"image/png"
 	"path/filepath"
 	"testing"
 	"time"
@@ -19,6 +26,47 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func commitHandoffReceiver(t *testing.T, ctx context.Context, kernel *localappkernel.Kernel, reg localappkernel.RegisterInstalledInput) localappkernel.Registration {
+	t.Helper()
+	store := kernel.PackageLifecycle()
+	job, err := store.Begin(ctx, localappkernel.BeginPackageJobInput{AppID: reg.AppID, SourceClass: reg.SourceClass, Kind: localappkernel.PackageJobInstall, TargetRef: "file:receiver-package", ProgressBasis: localappkernel.PackageProgressIndeterminate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []localappkernel.PackageJobPhase{localappkernel.PackageJobVerifying, localappkernel.PackageJobStaging, localappkernel.PackageJobCommitting} {
+		job, err = store.Advance(ctx, job.JobID, job.Phase, phase, localappkernel.PackageJobProgress{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var icon bytes.Buffer
+	art := image.NewNRGBA(image.Rect(0, 0, 128, 128))
+	art.Set(64, 64, color.White)
+	if err := png.Encode(&icon, art); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(nimiapppackage.AppInfo{
+		Format: "nimi.app-info/v1", AppID: reg.AppID, DisplayName: reg.DisplayName, Summary: "Installed PC work receiver.", Version: "1.0.0", TargetID: "windows-x86_64",
+		Icon:           nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(icon.Bytes())},
+		ReadmeMarkdown: "Accept local work.", ReleaseNotesMarkdown: "Initial release.", License: nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT"},
+		Carriers: []string{"native"}, SurfaceTone: "dark", AccessMode: "auth-required", AppAccess: reg.RawDeclaration, AcceptsPCWorkHandoff: true,
+		AISlots: []nimiapppackage.DeclaredAISlot{}, CapabilityContractRefs: []string{}, StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nimiapppackage.ParseAppInfo(raw); err != nil {
+		t.Fatal(err)
+	}
+	result, err := store.CommitPackageRelease(ctx, localappkernel.CommitPackageReleaseInput{
+		JobID: job.JobID, Version: "1.0.0", Registration: reg, AppInfoJSON: raw, LaunchConfigJSON: []byte("{}"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Registration
+}
 
 func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t *testing.T) {
 	ctx := context.Background()
@@ -42,7 +90,7 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 
 	svc, err := buildProductionAgentSessionService(
 		config.Config{LocalStatePath: filepath.Join(t.TempDir(), "state.json")},
-		nil, nil, nil, nil, kernel,
+		nil, nil, nil, nil, kernel, func(context.Context) (string, bool) { return "acct-prod-1", true },
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -66,15 +114,15 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 		RequestId:        "prod-req-absent",
 		Text:             "整理文档",
 		HandoffBriefText: "目标：整理机密文档",
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
 	}); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("expected FailedPrecondition when nimi.harness absent, got %v", err)
 	}
 
 	// 2. Register original Harness with agent.body.pc -> handoff binds to its exact RegisteredAppSubject.
-	origHarness, err := kernel.Registrations().RegisterInstalled(ctx, localappkernel.RegisterInstalledInput{
-		AppID:                agentsession.NamedHarnessAppID,
+	origHarness := commitHandoffReceiver(t, ctx, kernel, localappkernel.RegisterInstalledInput{
+		AppID:                "nimi.harness",
 		DisplayName:          "Nimi Harness",
 		SourceRef:            "package:harness-orig",
 		SourceClass:          localappkernel.SourceClassUserImported,
@@ -87,7 +135,11 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 		HostExecutableDigest: "host:harness-1",
 		PayloadRootDigest:    "payload:harness-1",
 	})
-	if err != nil {
+	choices, err := svc.GetPcWorkHandoffReceiver(ctx, &runtimev1.GetPcWorkHandoffReceiverRequest{})
+	if err != nil || len(choices.GetCandidates()) != 1 || choices.GetSelected() != nil {
+		t.Fatalf("choices: %v, %v", choices, err)
+	}
+	if _, err := svc.SetPcWorkHandoffReceiver(ctx, &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: []byte(origHarness.RegistrationHandle)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,7 +148,7 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 		RequestId:        "prod-req-bound",
 		Text:             "整理文档",
 		HandoffBriefText: "目标：整理春季机密简报",
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
 	})
 	if err != nil {
@@ -106,9 +158,9 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 		t.Fatalf("expected DEFERRED_BODY_OFFLINE before Harness registers carrier, got %v", handoffResp.GetOutcome())
 	}
 
-	// 3. Register a SECOND active nimi.harness (ambiguity) -> new handoff MUST fail closed!
+	// A development registration with the same app ID cannot replace the selected installed release.
 	secondHarness, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
-		AppID:                agentsession.NamedHarnessAppID,
+		AppID:                "nimi.harness",
 		DisplayName:          "Nimi Harness Dev",
 		SourceRef:            "project:harness-dev",
 		ProjectRoot:          "/dev/harness-2",
@@ -125,10 +177,10 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 		RequestId:        "prod-req-ambig",
 		Text:             "第二份文档",
 		HandoffBriefText: "目标：第二份简报",
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
-	}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("expected FailedPrecondition when two active nimi.harness registrations exist, got %v", err)
+	}); err != nil {
+		t.Fatalf("second registration changed the selected installation: %v", err)
 	}
 
 	// 4. Tombstone (revoke) the original Harness!
@@ -139,7 +191,7 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 	}
 
 	secondApp := smokeLocalAppAppService{
-		appID:          agentsession.NamedHarnessAppID,
+		appID:          "nimi.harness",
 		accountID:      "acct-prod-1",
 		subject:        secondHarness.RegisteredAppSubject,
 		allowedDomains: map[localappop.Domain]bool{"agent.body.pc": true, "agent.session.manage": true, "agent.local": true},
@@ -167,7 +219,7 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 	})
 
 	origApp := smokeLocalAppAppService{
-		appID:          agentsession.NamedHarnessAppID,
+		appID:          "nimi.harness",
 		accountID:      "acct-prod-1",
 		subject:        origHarness.RegisteredAppSubject,
 		allowedDomains: map[localappop.Domain]bool{"agent.body.pc": true, "agent.session.manage": true, "agent.local": true},
@@ -233,7 +285,7 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 			recipient_subject, recipient_app_id, recipient_required
 		) VALUES (
 			'ob_upgrade_legacy_1', 'acct-up-1', 'local-default', 'os.pc.workspace', 'ws_upgrade_restricted',
-			'agent-upgrade-1', 1, '{"entrySurface":"zhiyu_handoff","handoffBriefText":"玉露机密口令"}', 'h1', 'pending', ?, '', '', 0
+			'agent-upgrade-1', 1, '{"entrySurface":"pc_work_handoff","handoffBriefText":"玉露机密口令"}', 'h1', 'pending', ?, '', '', 0
 		)`, nowStr); err != nil {
 		t.Fatalf("seed body outbox: %v", err)
 	}
@@ -323,7 +375,7 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 	//    unremembered receipts for restricted sessions BEFORE replay!).
 	svc, err := openProductionAgentSessionService(
 		config.Config{LocalStatePath: localStatePath},
-		nil, nil, nil, facade, nil,
+		nil, nil, nil, facade, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("openProductionAgentSessionService: %v", err)

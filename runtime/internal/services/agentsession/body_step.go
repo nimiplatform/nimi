@@ -248,6 +248,9 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 	}
 	canonicalWorking := canonicalOrderWorkingMessages(req.GetWorkingMessages())
 	canonicalKeptTail := canonicalOrderWorkingMessages(req.GetKeptTailMessages())
+	if len(req.GetBodyAdvisoryContext().GetWorkspaceInstructions()) > 16*1024 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
 	stepReqID := strings.TrimSpace(req.GetStepRequestId())
 
 	// 3. Synchronously qualify Cognition read set BEFORE inference.

@@ -301,7 +301,7 @@ it('reads portable information for the exact installed source and replaces it wi
       calls.push(request.installedReleaseRef);
       return {
         appId: 'example.shared', version: currentVersion, targetId: 'macos-aarch64', displayName: 'Example App', summary: `Summary ${currentVersion}`,
-        iconPngBase64: PNG.sync.write(Object.assign(new PNG({ width: 128, height: 128 }), { data: Buffer.alloc(128 * 128 * 4, 255) })).toString('base64'), readmeMarkdown: 'Use the app.', releaseNotesMarkdown: currentVersion, licenseIdentifier: 'MIT', licenseText: 'MIT',
+        acceptsPcWorkHandoff: false, iconPngBase64: PNG.sync.write(Object.assign(new PNG({ width: 128, height: 128 }), { data: Buffer.alloc(128 * 128 * 4, 255) })).toString('base64'), readmeMarkdown: 'Use the app.', releaseNotesMarkdown: currentVersion, licenseIdentifier: 'MIT', licenseText: 'MIT',
         appAccess: [], capabilityContractRefs: [], storagePolicyKind: 'nimi-mediated-default', osStorageDisclosure: [], author: '', homepageUrl: '', supportUrl: '',
       };
     },

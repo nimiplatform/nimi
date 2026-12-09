@@ -39,6 +39,7 @@ export function nimiBodySymbiosisProvider(options: {
   workSessionRef: string;
   label: string;
   workspaceName: () => string;
+  workspaceInstructions: () => string;
   permissionMode: () => string;
   contextWindow?: number;
   onBudgetUpdated?: (budgetTokens: number) => void;
@@ -81,8 +82,9 @@ export function nimiBodySymbiosisProvider(options: {
         const { workingMessages, tools } = translateContextToBodyStep(context, streamOptions?.signal, await options.readInputResolver?.());
         const workspaceName = options.workspaceName();
         const permissionMode = options.permissionMode();
+        const workspaceInstructions = options.workspaceInstructions();
         const stepRequestId = createHash('sha256').update(JSON.stringify([
-          'inference', options.workSessionRef, options.agentBinding, workingMessages, tools, workspaceName, permissionMode,
+          'inference', options.workSessionRef, options.agentBinding, workingMessages, tools, workspaceName, permissionMode, workspaceInstructions,
         ])).digest('hex');
         let finish: 'stop' | 'length' | 'toolUse' | undefined;
         let textIndex: number | undefined;
@@ -96,6 +98,7 @@ export function nimiBodySymbiosisProvider(options: {
           workingMessages,
           tools,
           workspaceName,
+          workspaceInstructions,
           permissionMode,
           toolNames: tools.map(t => t.name),
           stepRequestId,

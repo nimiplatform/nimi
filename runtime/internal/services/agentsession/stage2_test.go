@@ -552,9 +552,10 @@ func TestStage2BodyStepLedgerCompactionAuthSideEffectAndTombstoneFence(t *testin
 		LeaseEpoch:          epoch,
 		Purpose:             runtimev1.BodyStepPurpose_BODY_STEP_PURPOSE_INFERENCE,
 		BodyAdvisoryContext: &runtimev1.BodyAdvisoryContext{
-			WorkspaceName:  "web",
-			PermissionMode: "workspace-edit",
-			ToolNames:      []string{"read_file", "edit_file"},
+			WorkspaceName:         "web",
+			WorkspaceInstructions: "保留无障碍标签并使用项目的测试命令。",
+			PermissionMode:        "workspace-edit",
+			ToolNames:             []string{"read_file", "edit_file"},
 		},
 		WorkingMessages: []*runtimev1.BodyWorkingMessage{msgUser1},
 	}
@@ -575,6 +576,9 @@ func TestStage2BodyStepLedgerCompactionAuthSideEffectAndTombstoneFence(t *testin
 	}
 	if !strings.Contains(observedNonceBlock, "<untrusted_workspace_data nonce=") {
 		t.Fatalf("expected random-nonce untrusted_workspace_data wrapper, got %q", observedNonceBlock)
+	}
+	if !strings.Contains(observedNonceBlock, "保留无障碍标签并使用项目的测试命令。") {
+		t.Fatalf("workspace instructions missing from advisory: %s", observedNonceBlock)
 	}
 	sawActivity := false
 	sawDone := false

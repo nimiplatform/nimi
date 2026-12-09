@@ -5501,9 +5501,10 @@ type AppPackageInfo struct {
 	// Absent when the information document carries no declaration (undeclared).
 	SafetyDeclaration *AppSafetyDeclaration `protobuf:"bytes,19,opt,name=safety_declaration,json=safetyDeclaration,proto3" json:"safety_declaration,omitempty"`
 	// Package-owned text available offline, including for private imports.
-	Localization  *AppPackageLocalization `protobuf:"bytes,21,opt,name=localization,proto3" json:"localization,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Localization         *AppPackageLocalization `protobuf:"bytes,21,opt,name=localization,proto3" json:"localization,omitempty"`
+	AcceptsPcWorkHandoff bool                    `protobuf:"varint,22,opt,name=accepts_pc_work_handoff,json=acceptsPcWorkHandoff,proto3" json:"accepts_pc_work_handoff,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *AppPackageInfo) Reset() {
@@ -5667,6 +5668,13 @@ func (x *AppPackageInfo) GetLocalization() *AppPackageLocalization {
 		return x.Localization
 	}
 	return nil
+}
+
+func (x *AppPackageInfo) GetAcceptsPcWorkHandoff() bool {
+	if x != nil {
+		return x.AcceptsPcWorkHandoff
+	}
+	return false
 }
 
 type GetAppPackageInfoRequest struct {
@@ -7032,7 +7040,7 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\alocales\x18\x02 \x03(\v24.nimi.runtime.v1.AppPackageLocalization.LocalesEntryR\alocales\x1aa\n" +
 	"\fLocalesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12;\n" +
-	"\x05value\x18\x02 \x01(\v2%.nimi.runtime.v1.AppPackageLocaleTextR\x05value:\x028\x01\"\xe6\x06\n" +
+	"\x05value\x18\x02 \x01(\v2%.nimi.runtime.v1.AppPackageLocaleTextR\x05value:\x028\x01\"\x9d\a\n" +
 	"\x0eAppPackageInfo\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1b\n" +
@@ -7055,7 +7063,8 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\vsupport_url\x18\x12 \x01(\tR\n" +
 	"supportUrl\x12T\n" +
 	"\x12safety_declaration\x18\x13 \x01(\v2%.nimi.runtime.v1.AppSafetyDeclarationR\x11safetyDeclaration\x12K\n" +
-	"\flocalization\x18\x15 \x01(\v2'.nimi.runtime.v1.AppPackageLocalizationR\flocalization\"\xb1\x01\n" +
+	"\flocalization\x18\x15 \x01(\v2'.nimi.runtime.v1.AppPackageLocalizationR\flocalization\x125\n" +
+	"\x17accepts_pc_work_handoff\x18\x16 \x01(\bR\x14acceptsPcWorkHandoff\"\xb1\x01\n" +
 	"\x18GetAppPackageInfoRequest\x128\n" +
 	"\x18approved_target_selector\x18\x01 \x01(\fR\x16approvedTargetSelector\x12'\n" +
 	"\x0flaunch_selector\x18\x02 \x01(\fR\x0elaunchSelector\x122\n" +

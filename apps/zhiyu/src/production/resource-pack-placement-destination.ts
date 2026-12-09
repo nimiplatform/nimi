@@ -32,7 +32,7 @@ export async function resolveZhiyuResourcePackPlacementTarget(input: {
     throw Object.assign(new Error('No current Zhiyu Agent owns the requested Conversation.'), {
       code: 'ZHIYU_RESOURCE_PACK_PLACEMENT_AGENT_UNAVAILABLE',
       reasonCode: 'zhiyu-resource-pack-placement-agent-not-current',
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     });
   }
   const opened = await client.conversation.open({ agentHandle: reference.agentHandle });

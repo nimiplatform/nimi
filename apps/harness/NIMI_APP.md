@@ -12,6 +12,7 @@ Nimi Harness is a separate desktop App for work with your Nimi local partners. I
 
 - **Permission Modes & Approval Cards**: Choose **Strict** (asks before writes, edits, shell commands, and write integrations), **Auto-Edit** (auto-approves normal workspace file edits while still requiring initial approval — optionally remembered for the current session — for control-plane files such as `.git/**`, `package.json`, build/test configs, scripts, and one-time approval for any shell command), or **Plan Only** (blocks mutations and commands).
 - **Pre-Write File Recovery**: Before typed `write`, `edit`, or `delete` actions modify a workspace file, Harness saves a snapshot under Nimi's managed snapshot directory so you can restore the exact pre-edit file with one click if no external edits conflict.
+- In the inspector, open **Session** and save **Workspace instructions** for the current project. Your partner receives them with subsequent tasks in this session. If the partner uses a cloud model, its provider receives these instructions with the request. Clear the field and save to stop sharing them.
 - **Recording transcription**: Select a speech model for Recording transcription and ask your partner to transcribe a WAV, MP3, or FLAC recording up to 32 MiB. Review the file path before the recording is sent to that model.
 - **Continuity & Compaction**: Long multi-step sessions automatically compact older context through your partner's active Runtime model route without losing verified recent steps.
 

@@ -8,7 +8,7 @@ import test from 'node:test';
 import { requestRunningZhiyuResourcePackPlacement } from '../src-electron/zhiyu-resource-pack-placement';
 
 test('Desktop forwards the fixed request to a running Zhiyu presence and preserves typed ready', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-desktop-zhiyu-placement-')));
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-desktop-pack-placement-')));
   const calls: Array<{ authorization: string | undefined; body: unknown; url: string | undefined }> = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -20,9 +20,9 @@ test('Desktop forwards the fixed request to a running Zhiyu presence and preserv
         url: request.url,
       });
       const body = Buffer.from(JSON.stringify({
-        bridgeId: 'zhiyu-placement-bridge-1',
+        bridgeId: 'pack-placement-bridge-1',
         status: 'ready',
-        reasonCode: 'zhiyu-resource-pack-placement-ready',
+        reasonCode: 'resource-pack-placement-ready',
       }));
       response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': String(body.length) });
       response.end(body);
@@ -41,10 +41,10 @@ test('Desktop forwards the fixed request to a running Zhiyu presence and preserv
       schemaVersion: 1,
       appId: 'nimi.zhiyu',
       purpose: 'agent-center-resource-pack-placement',
-      bridgeId: 'zhiyu-placement-bridge-1',
+      bridgeId: 'pack-placement-bridge-1',
       pid: 42,
       endpoint: `http://127.0.0.1:${address.port}`,
-      token: 'zhiyu-placement-token',
+      token: 'pack-placement-token',
       startedAt: '2026-08-30T01:00:00.000Z',
       lastHeartbeatAt: '2026-08-30T01:00:05.000Z',
     }));
@@ -52,15 +52,15 @@ test('Desktop forwards the fixed request to a running Zhiyu presence and preserv
     const result = await requestRunningZhiyuResourcePackPlacement({
       homeDirectory: home,
       now: () => Date.parse('2026-08-30T01:00:05.000Z'),
-      request: { schemaVersion: 1, correlationRef: 'zhiyu-placement-correlation-1' },
+      request: { schemaVersion: 1, correlationRef: 'pack-placement-correlation-1' },
     });
     assert.deepEqual(result, {
       status: 'ready',
-      reasonCode: 'zhiyu-resource-pack-placement-ready',
+      reasonCode: 'resource-pack-placement-ready',
     });
     assert.deepEqual(calls, [{
-      authorization: 'Bearer zhiyu-placement-token',
-      body: { schemaVersion: 1, correlationRef: 'zhiyu-placement-correlation-1' },
+      authorization: 'Bearer pack-placement-token',
+      body: { schemaVersion: 1, correlationRef: 'pack-placement-correlation-1' },
       url: '/v1/agent-center-resource-pack-placement',
     }]);
   } finally {
@@ -70,16 +70,16 @@ test('Desktop forwards the fixed request to a running Zhiyu presence and preserv
 });
 
 test('Desktop reports absent Zhiyu as typed unavailable without one exact registered start callback', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-desktop-zhiyu-placement-absent-')));
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-desktop-pack-placement-absent-')));
   try {
     const result = await requestRunningZhiyuResourcePackPlacement({
       homeDirectory: home,
-      request: { schemaVersion: 1, correlationRef: 'zhiyu-placement-correlation-1' },
+      request: { schemaVersion: 1, correlationRef: 'pack-placement-correlation-1' },
     });
     assert.deepEqual(result, {
       status: 'unavailable',
       reasonCode: 'target-app-unavailable',
-      actionHint: 'start_zhiyu_and_retry',
+      actionHint: 'open_conversation_app_and_retry',
     });
   } finally {
     await rm(home, { recursive: true, force: true });
@@ -87,7 +87,7 @@ test('Desktop reports absent Zhiyu as typed unavailable without one exact regist
 });
 
 test('Desktop starts only an exactly resolved Zhiyu registration before dispatch', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-desktop-zhiyu-placement-launch-')));
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-desktop-pack-placement-launch-')));
   const presencePath = path.join(home, '.nimi', 'run', 'zhiyu', 'resource-pack-placement', 'presence.v1.json');
   let starts = 0;
   try {
@@ -95,7 +95,7 @@ test('Desktop starts only an exactly resolved Zhiyu registration before dispatch
       homeDirectory: home,
       now: () => Date.parse('2026-08-30T01:00:05.000Z'),
       launchWaitMs: 500,
-      request: { schemaVersion: 1, correlationRef: 'zhiyu-placement-correlation-launch' },
+      request: { schemaVersion: 1, correlationRef: 'pack-placement-correlation-launch' },
       async startExactZhiyu() {
         starts += 1;
         await mkdir(path.dirname(presencePath), { recursive: true });
@@ -103,10 +103,10 @@ test('Desktop starts only an exactly resolved Zhiyu registration before dispatch
           schemaVersion: 1,
           appId: 'nimi.zhiyu',
           purpose: 'agent-center-resource-pack-placement',
-          bridgeId: 'zhiyu-placement-bridge-launch',
+          bridgeId: 'pack-placement-bridge-launch',
           pid: 42,
           endpoint: 'http://127.0.0.1:49152',
-          token: 'zhiyu-placement-token-launch',
+          token: 'pack-placement-token-launch',
           startedAt: '2026-08-30T01:00:00.000Z',
           lastHeartbeatAt: '2026-08-30T01:00:05.000Z',
         }));
@@ -115,22 +115,22 @@ test('Desktop starts only an exactly resolved Zhiyu registration before dispatch
       async fetch(_url, init) {
         assert.deepEqual(JSON.parse(init.body), {
           schemaVersion: 1,
-          correlationRef: 'zhiyu-placement-correlation-launch',
+          correlationRef: 'pack-placement-correlation-launch',
         });
         return {
           status: 200,
           async json() {
             return {
-              bridgeId: 'zhiyu-placement-bridge-launch',
+              bridgeId: 'pack-placement-bridge-launch',
               status: 'ready',
-              reasonCode: 'zhiyu-resource-pack-placement-ready',
+              reasonCode: 'resource-pack-placement-ready',
             };
           },
         };
       },
     });
     assert.equal(starts, 1);
-    assert.deepEqual(result, { status: 'ready', reasonCode: 'zhiyu-resource-pack-placement-ready' });
+    assert.deepEqual(result, { status: 'ready', reasonCode: 'resource-pack-placement-ready' });
   } finally {
     await rm(home, { recursive: true, force: true });
   }

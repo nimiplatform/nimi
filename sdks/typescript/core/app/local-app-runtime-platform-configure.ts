@@ -1,3 +1,4 @@
+import { RESOURCE_PACK_TARGET_ID, RESOURCE_PACK_TARGET_VERSION } from './resource-pack-support.generated.js';
 import { projectLife, projectRuntimeLife, validateLifeTimezone, type NimiLocalAppAgentLife } from './local-app-runtime-platform-life.js';
 import type {
   NimiSharedLocalAgentAIConfigOptionsQuery,
@@ -151,8 +152,8 @@ export type NimiLocalAppAgentPresentationProfile = {
 // @nimi-authority: rule.nimi.sdks.feature-clients.r112
 export type NimiLocalAppAgentResourcePackSelection = {
   readonly assetRef: string;
-  readonly targetId: 'zhiyu-experience-surface';
-  readonly targetVersion: 1;
+  readonly targetId: typeof RESOURCE_PACK_TARGET_ID;
+  readonly targetVersion: typeof RESOURCE_PACK_TARGET_VERSION;
 };
 
 export type NimiLocalAppAgentPresentationProjection = {
@@ -670,8 +671,6 @@ const MAX_PRESENTATION_IMPORTED_ASSETS = 2;
 const MAX_PRESENTATION_ASSET_CONTENT_BYTES = 64 * 1024 * 1024;
 const MAX_RESOURCE_PACK_CONTENT_BYTES = 2 * 1024 * 1024;
 const RESOURCE_PACK_MEDIA_TYPE = 'application/vnd.nimi.resource-pack+zip' as const;
-const RESOURCE_PACK_TARGET_ID = 'zhiyu-experience-surface' as const;
-const RESOURCE_PACK_TARGET_VERSION = 1 as const;
 const SHARED_VOICE_ASSET_OPTIONS_LIMIT = 100;
 const SHARED_VOICE_ASSET_ID_MAX_SCALARS = 128;
 

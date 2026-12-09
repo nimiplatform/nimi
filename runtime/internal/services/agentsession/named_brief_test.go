@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 type multiDeltaOverviewStream struct {
@@ -49,33 +50,98 @@ func (s *multiDeltaOverviewStream) snapshot() []*runtimev1.SessionOverviewDelta 
 	return out
 }
 
+func TestPCWorkHandoffSelectionIsAccountScopedAndCheckedAtCommit(t *testing.T) {
+	type ownerKey struct{}
+	owner := func(id string) context.Context { return context.WithValue(context.Background(), ownerKey{}, id) }
+	operator := owner("acct-1")
+	captured, release := make(chan struct{}), make(chan struct{})
+	a := InstalledPCWorkReceiver{Subject: "installed-a", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.one", LaunchSelector: []byte("launch-a")}}
+	b := InstalledPCWorkReceiver{Subject: "installed-b", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.two", LaunchSelector: []byte("launch-b")}}
+	var block sync.Once
+	svc := newStage2Service(t, Options{
+		PCWorkOwner: func(ctx context.Context) (string, bool) { id, ok := ctx.Value(ownerKey{}).(string); return id, ok },
+		PCWorkReceivers: func(_ context.Context, _, subject string) ([]InstalledPCWorkReceiver, error) {
+			switch subject {
+			case "":
+				return []InstalledPCWorkReceiver{a, b}, nil
+			case a.Subject:
+				block.Do(func() { close(captured); <-release })
+				return []InstalledPCWorkReceiver{a}, nil
+			case b.Subject:
+				return []InstalledPCWorkReceiver{b}, nil
+			default:
+				return nil, nil
+			}
+		},
+	})
+	set := func(ctx context.Context, selector []byte) error {
+		_, err := svc.SetPcWorkHandoffReceiver(ctx, &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: selector})
+		return err
+	}
+	sender := testCallerCtx("nimi.zhiyu", "sender", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit)
+	if err := set(sender, a.Projection.LaunchSelector); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("non-owner selected receiver: %v", err)
+	}
+	if err := set(operator, a.Projection.LaunchSelector); err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.GetPcWorkHandoffReceiver(owner("other-account"), &runtimev1.GetPcWorkHandoffReceiverRequest{})
+	if err != nil || other.Selected != nil || len(other.Candidates) != 2 {
+		t.Fatalf("another account inherited the selection: %v, %v", other, err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent-a", RequestId: "while-changing", EntrySurface: "pc_work_handoff", HandoffBriefText: "Review the draft."})
+		result <- err
+	}()
+	select {
+	case <-captured:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("route did not resolve the selected installation")
+	}
+	err = set(operator, b.Projection.LaunchSelector)
+	close(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("route committed after its receiver changed: %v", err)
+	}
+	if err := set(operator, nil); err != nil {
+		t.Fatal(err)
+	}
+	current, err := svc.GetPcWorkHandoffReceiver(operator, &runtimev1.GetPcWorkHandoffReceiverRequest{})
+	if err != nil || current.Selected != nil {
+		t.Fatalf("clearing selection: %v, %v", current, err)
+	}
+}
+
 func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 	var (
-		mu              sync.Mutex
-		resolvedSubject = ""
-		resolvedErr     = ErrNamedRecipientUnavailable
-		validSubjects   = map[string]bool{}
+		mu            sync.Mutex
+		validSubjects = map[string]bool{}
 	)
 
 	var milestones []SessionMilestone
 	var milestoneMu sync.Mutex
 
 	svc := newStage2Service(t, Options{
-		NamedRecipientResolver: func(_ context.Context, _, appID string) (string, error) {
+		PCWorkOwner: func(context.Context) (string, bool) { return "acct-1", true },
+		PCWorkReceivers: func(_ context.Context, _, exact string) ([]InstalledPCWorkReceiver, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			if appID != NamedHarnessAppID {
-				return "", ErrNamedRecipientUnavailable
+			var result []InstalledPCWorkReceiver
+			for subject, valid := range validSubjects {
+				if valid && (exact == "" || exact == subject) {
+					appID := "nimi.harness"
+					if subject == "subj-other-install" {
+						appID = "example.work-receiver"
+					}
+					result = append(result, InstalledPCWorkReceiver{Subject: subject, Projection: &runtimev1.PcWorkHandoffReceiver{AppId: appID, LaunchSelector: []byte(subject)}})
+				}
 			}
-			return resolvedSubject, resolvedErr
-		},
-		NamedRecipientVerifier: func(_ context.Context, _, subject, appID string) (bool, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			if appID != NamedHarnessAppID {
-				return false, nil
-			}
-			return validSubjects[subject], nil
+			return result, nil
 		},
 		ReadSetQualifier: func(context.Context, string, string, string, int64) (bool, int64, error) {
 			return true, 1, nil
@@ -103,41 +169,43 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 		RequestId:        "req-missing-harness",
 		Text:             "帮我整理机密方案",
 		HandoffBriefText: "目标：整理机密方案\n要点：\n- 私密词：苍穹玉兰",
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
 	})
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("expected FailedPrecondition when Harness unavailable, got %v", err)
 	}
 
-	// 2. Ambiguous Harness recipient -> fail closed with FailedPrecondition.
+	// 2. Installing an eligible recipient does not select it.
 	mu.Lock()
-	resolvedErr = ErrNamedRecipientAmbiguous
+	validSubjects["subj-other-install"] = true
 	mu.Unlock()
 	_, err = svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
 		AgentHandle:      "agent-xiaoman",
 		RequestId:        "req-ambig-harness",
 		Text:             "帮我整理机密方案",
 		HandoffBriefText: "目标：整理机密方案",
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
 	})
 	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("expected FailedPrecondition when Harness ambiguous, got %v", err)
+		t.Fatalf("expected FailedPrecondition with no selected installation, got %v", err)
 	}
 
 	// 3. Over-budget brief (>4000 runes) -> fail closed InvalidArgument.
 	mu.Lock()
-	resolvedSubject = "subj-harness-orig"
-	resolvedErr = nil
 	validSubjects["subj-harness-orig"] = true
 	mu.Unlock()
+	if _, err := svc.SetPcWorkHandoffReceiver(context.Background(), &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: []byte("subj-harness-orig")}); err != nil {
+		t.Fatal(err)
+	}
+
 	_, err = svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
 		AgentHandle:      "agent-xiaoman",
 		RequestId:        "req-over-budget",
 		Text:             "超长测试",
 		HandoffBriefText: strings.Repeat("密", MaxHandoffBriefRunes+1),
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
 	})
 	if status.Code(err) != codes.InvalidArgument {
@@ -158,14 +226,15 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 
 	privateTerm := "苍穹玉兰密钥"
 	confirmedBrief := "目标：整理春季发布会桌面文档\n核心要点：\n- 私密代号：" + privateTerm
-	handoffResp, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
+	originalInput := &runtimev1.RouteAndSubmitInputRequest{
 		AgentHandle:      "agent-xiaoman",
 		RequestId:        "req-named-brief-1",
 		Text:             "整理春季发布会桌面文档 " + privateTerm,
 		HandoffBriefText: confirmedBrief,
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
-	})
+	}
+	handoffResp, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, originalInput)
 	if err != nil {
 		t.Fatalf("named brief submission failed: %v", err)
 	}
@@ -178,6 +247,22 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 		t.Fatalf("expected valid session ref and outbox id, got %+v", handoffResp)
 	}
 
+	if handoffResp.GetHandoffReceiver().GetAppId() != "nimi.harness" {
+		t.Fatalf("first receiver: %v", handoffResp.GetHandoffReceiver())
+	}
+	if _, err := svc.SetPcWorkHandoffReceiver(context.Background(), &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: []byte("subj-other-install")}); err != nil {
+		t.Fatal(err)
+	}
+	nextInput := proto.Clone(originalInput).(*runtimev1.RouteAndSubmitInputRequest)
+	nextInput.RequestId = "different-receiver"
+	next, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, nextInput)
+	if err != nil || next.GetHandoffReceiver().GetAppId() != "example.work-receiver" {
+		t.Fatalf("new selection: %v, %v", next, err)
+	}
+	replayed, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, originalInput)
+	if err != nil || !replayed.GetDeduplicated() || replayed.GetResolvedWorkSessionRef() != handoffRef || string(replayed.GetHandoffReceiver().GetLaunchSelector()) != "subj-harness-orig" {
+		t.Fatalf("replayed submission changed recipient: %v, %v", replayed, err)
+	}
 	// Verify other PC Body app gets 0 intents on SubscribeBodyOutbox, cannot ACK, BodyStep, or ReportProjection!
 	subCtx, subCancel := context.WithTimeout(
 		testCallerCtx("com.other.pcbody", "subj-other-pc", DomainAgentBodyPC, localappop.OperationAgentBodyPCOutboxSubscribe),
@@ -376,17 +461,18 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 	ctx := context.Background()
 	svc := newStage2Service(t, Options{
-		NamedRecipientResolver: func(_ context.Context, _, appID string) (string, error) {
-			if appID == NamedHarnessAppID {
-				return "subj-harness-1", nil
+		PCWorkOwner: func(context.Context) (string, bool) { return "acct-1", true },
+		PCWorkReceivers: func(_ context.Context, _, exact string) ([]InstalledPCWorkReceiver, error) {
+			if exact != "" && exact != "subj-harness-1" {
+				return nil, nil
 			}
-			return "", ErrNamedRecipientUnavailable
-		},
-		NamedRecipientVerifier: func(_ context.Context, _, subject, appID string) (bool, error) {
-			return appID == NamedHarnessAppID && subject == "subj-harness-1", nil
+			return []InstalledPCWorkReceiver{{Subject: "subj-harness-1", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "nimi.harness", LaunchSelector: []byte("installed-1")}}}, nil
 		},
 	})
 
+	if _, err := svc.SetPcWorkHandoffReceiver(context.Background(), &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: []byte("installed-1")}); err != nil {
+		t.Fatal(err)
+	}
 	// Register Harness so handoff is online.
 	hRegCtx := testCallerCtx("nimi.harness", "subj-harness-1", DomainAgentBodyPC, localappop.OperationAgentBodyPCRegister)
 	hReg, err := svc.RegisterBodyCarrier(hRegCtx, &runtimev1.RegisterBodyCarrierRequest{
@@ -419,7 +505,7 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 		RequestId:        "req-handoff-priv-1",
 		Text:             "私密方案 " + privateWord,
 		HandoffBriefText: "目标：整理 " + privateWord + " 私密方案文档",
-		EntrySurface:     "zhiyu_handoff",
+		EntrySurface:     "pc_work_handoff",
 		TrustTierHint:    "trusted",
 	})
 	if err != nil {

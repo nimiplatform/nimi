@@ -382,6 +382,7 @@ export async function openSession(opts: OpenSessionOptions) {
         workSessionRef: effectiveWorkSessionRef ?? sessionId,
         label: resolvedLabel,
         workspaceName: () => workspaceLabelOf(currentWorkspace) ?? 'workspace',
+        workspaceInstructions: () => instructions === defaultInstructions ? '' : instructions,
         permissionMode: () => currentPermissionMode,
         contextWindow: budgetTokens,
         onBudgetUpdated: (budget) => { effectiveContextBudgetTokens = budget; },

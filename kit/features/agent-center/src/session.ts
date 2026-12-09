@@ -83,7 +83,7 @@ const AVAILABLE: AgentCenterActionAvailability = Object.freeze({
 const RESOURCE_PACK_PLACEMENT_UNAVAILABLE: AgentCenterResourcePackPlacementAvailability = Object.freeze({
   state: 'unavailable',
   reasonCode: 'operation-unavailable',
-  actionHint: 'retry_zhiyu_resource_pack_placement',
+  actionHint: 'retry_resource_pack_placement',
 });
 
 function nextStep(reason: AgentCenterActionUnavailableReason): AgentCenterNextStepAction {
@@ -292,7 +292,7 @@ function resourcePackPlacementUnavailableError(
   availability: Extract<AgentCenterResourcePackPlacementAvailability, { state: 'unavailable' }>,
 ): Error & { readonly reasonCode: string; readonly actionHint: string } {
   const message = availability.reasonCode === 'selection-required'
-    ? 'Open a current Agent conversation before moving Resource Pack management to Zhiyu.'
+    ? 'Open the current conversation to change its Resource Pack.'
     : 'Resource Pack placement is unavailable for this Agent Center session.';
   return Object.assign(new Error(message), {
     reasonCode: availability.reasonCode,
@@ -304,12 +304,12 @@ function resourcePackPlacementResultError(
   result: Exclude<AgentCenterResourcePackPlacementResult, { status: 'ready' }>,
 ): Error & { readonly reasonCode: string; readonly actionHint: string } {
   const messages: Readonly<Record<typeof result.reasonCode, string>> = {
-    'target-app-unavailable': 'Start Zhiyu, then try opening the Resource Pack again.',
+    'target-app-unavailable': 'Open the conversation app, then try opening the Resource Pack again.',
     'operation-unavailable': 'Resource Pack placement is unavailable. Retry from the current Agent Center.',
-    'launch-failed': 'Zhiyu could not be opened or focused. Retry the placement.',
-    'destination-not-ready': 'Zhiyu is still getting ready. Wait a moment, then retry.',
-    'destination-session-failed': 'Zhiyu could not establish its protected session. Reopen Zhiyu, then retry.',
-    'agent-resolution-failed': 'Zhiyu could not resolve the current Agent. Return to this conversation, then retry.',
+    'launch-failed': 'The conversation app could not be opened or focused. Retry the placement.',
+    'destination-not-ready': 'The conversation app is still getting ready. Wait a moment, then retry.',
+    'destination-session-failed': 'The conversation app could not establish its protected session. Reopen the conversation app, then retry.',
+    'agent-resolution-failed': 'The conversation app could not resolve the current Agent. Return to this conversation, then retry.',
   };
   return Object.assign(new Error(messages[result.reasonCode]), {
     reasonCode: result.reasonCode,
@@ -457,7 +457,7 @@ class ManagerSession {
         },
       } : {}),
       ...(transport.resourcePackPlacement ? {
-        openResourcePackInZhiyu: async () => {
+        openResourcePackInConversation: async () => {
           this.#requireAvailable('replaceAppearance');
           const availability = transport.resourcePackPlacement!.availability;
           if (availability.state !== 'available') {

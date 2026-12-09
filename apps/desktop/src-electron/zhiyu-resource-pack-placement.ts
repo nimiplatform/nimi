@@ -81,12 +81,12 @@ export async function requestRunningZhiyuResourcePackPlacement(input: {
       }
     }
   }
-  if (!descriptor) return placementUnavailable('target-app-unavailable', 'start_zhiyu_and_retry');
+  if (!descriptor) return placementUnavailable('target-app-unavailable', 'open_conversation_app_and_retry');
 
   const fetchImpl = input.fetch ?? (typeof globalThis.fetch === 'function'
     ? ((url, init) => globalThis.fetch(url, init) as Promise<PlacementFetchResponse>)
     : undefined);
-  if (!fetchImpl) return placementUnavailable('operation-unavailable', 'retry_zhiyu_resource_pack_placement');
+  if (!fetchImpl) return placementUnavailable('operation-unavailable', 'retry_resource_pack_placement');
 
   let response: PlacementFetchResponse;
   const requestAbort = new AbortController();
@@ -104,7 +104,7 @@ export async function requestRunningZhiyuResourcePackPlacement(input: {
     });
   } catch {
     if (requestAbort.signal.aborted) return placementFailed('destination-not-ready');
-    return placementUnavailable('target-app-unavailable', 'start_zhiyu_and_retry');
+    return placementUnavailable('target-app-unavailable', 'open_conversation_app_and_retry');
   } finally {
     clearTimeout(requestTimer);
   }
@@ -200,7 +200,7 @@ function loopbackOrigin(value: unknown): string {
 
 function correlationRef(value: unknown): string {
   const ref = requiredText(value);
-  if (ref.length > 160 || !/^zhiyu-placement-[A-Za-z0-9_-]+$/u.test(ref)) throw new Error('placement-correlation-invalid');
+  if (ref.length > 160 || !/^pack-placement-[A-Za-z0-9_-]+$/u.test(ref)) throw new Error('placement-correlation-invalid');
   return ref;
 }
 
@@ -212,7 +212,7 @@ function requiredText(value: unknown): string {
 
 function placementUnavailable(
   reasonCode: 'target-app-unavailable' | 'operation-unavailable',
-  actionHint: 'start_zhiyu_and_retry' | 'retry_zhiyu_resource_pack_placement',
+  actionHint: 'open_conversation_app_and_retry' | 'retry_resource_pack_placement',
 ): NimiElectronAgentCenterResourcePackPlacementResult {
   return Object.freeze({ status: 'unavailable', reasonCode, actionHint });
 }
@@ -220,5 +220,5 @@ function placementUnavailable(
 function placementFailed(
   reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed',
 ): NimiElectronAgentCenterResourcePackPlacementResult {
-  return Object.freeze({ status: 'failed', reasonCode, actionHint: 'retry_zhiyu_resource_pack_placement' });
+  return Object.freeze({ status: 'failed', reasonCode, actionHint: 'retry_resource_pack_placement' });
 }

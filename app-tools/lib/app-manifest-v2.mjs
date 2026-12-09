@@ -58,6 +58,7 @@ const ALLOWED_TOP_LEVEL_FIELDS = new Set([
   'public_slug',
   'routing_mode',
   'app_access',
+  'accepts_pc_work_handoff',
   'ai_slots',
   'remote_access',
   'storage_policy',
@@ -418,6 +419,17 @@ export function validateStoragePolicy(raw, label = 'nimi.app.yaml storage_policy
   });
 }
 
+export function validatePcWorkHandoffReceiver(value, appAccess, carriers) {
+  if (value === undefined) return;
+  if (typeof value !== 'boolean') throw new Error('accepts_pc_work_handoff must be a boolean');
+  if (value && !carriers.some(carrier => carrier === 'native' || carrier === 'managed-web')) {
+    throw new Error('A PC work handoff receiver requires an installable Desktop carrier');
+  }
+  if (value && !appAccess.includes('agent.body.pc')) {
+    throw new Error('A PC work handoff receiver must declare agent.body.pc in app_access');
+  }
+}
+
 export function validateBuildSection(raw, carriers) {
   const hasNative = carriers.includes('native');
   const hasManagedWeb = carriers.includes('managed-web');
@@ -592,6 +604,7 @@ export function parseAppManifestV2(source, options = {}) {
     throw new Error('Submitted manifest app_access declaration is required');
   }
   const appAccess = Object.freeze(normalizeAppAccessItems(document.app_access));
+  validatePcWorkHandoffReceiver(document.accepts_pc_work_handoff, appAccess, carriers);
   const aiSlots = validateAiSlots(document.ai_slots);
   const capabilityContractRefs = deriveCapabilityContractRefs(aiSlots);
   const remoteAccess = validateRemoteAccess(document.remote_access, appAccess);
@@ -633,6 +646,7 @@ export function parseAppManifestV2(source, options = {}) {
     public_slug: hosted?.slug,
     routing_mode: routingMode,
     app_access: appAccess,
+    ...(document.accepts_pc_work_handoff === true ? { accepts_pc_work_handoff: true } : {}),
     ai_slots: aiSlots,
     capability_contract_refs: capabilityContractRefs,
     remote_access: remoteAccess,
@@ -790,6 +804,7 @@ export function projectPackagedRuntimeDeclaration(manifest, version) {
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
     app_access: [...manifest.app_access],
+    ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,
       capability_contract: slot.capability_contract,

@@ -10,7 +10,7 @@ import type { NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
 
 import type { ZhiyuAgentCenterBinding } from '../renderer/contract.js';
 import { getZhiyuLocalAppClient, isZhiyuRemoteCarrier } from '../shell/auth/runtime-platform.js';
-import { ZHIYU_RESOURCE_PACK_LIMITS } from '../resource-pack/contract.js';
+import { ZHIYU_RESOURCE_PACK_LIMITS } from '../resource-pack/target-support.js';
 
 // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.r008
 // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.r009

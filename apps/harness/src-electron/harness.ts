@@ -808,7 +808,7 @@ export async function openHarness(
           requestId,
           text,
           explicitWorkSessionRef: boundRef,
-          entrySurface: boundRef ? 'harness' : persisted.permissionMode === 'workspace-edit' ? 'new_session' : 'harness_new_session',
+          entrySurface: boundRef ? 'pc_work' : persisted.permissionMode === 'workspace-edit' ? 'new_session' : 'pc_work_new_session',
           workspaceRoot: boundRef ? '' : currentRecord.workspaceDir ?? workspaceOf(id),
           workspaceWritable: !boundRef && (currentRecord.permissionMode ?? 'strict') !== 'plan-readonly',
           attachmentPaths: [],

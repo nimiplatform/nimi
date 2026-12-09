@@ -102,7 +102,7 @@ test('HomeOmniComposer hides idle top pill, folds single partner into placeholde
             accountKey="acct-home-test"
             partners={partners}
             partnersLoaded={partnersLoaded}
-            onOpenHarness={() => {}}
+            onOpenWorkReceiver={() => {}}
             onOpenModelSwitch={() => {}}
             onOpenHumanChatDraft={() => {}}
             onOpenPartnerZhiyu={() => {}}

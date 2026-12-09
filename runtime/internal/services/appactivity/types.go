@@ -141,6 +141,11 @@ func sourceRef(accountID, publisherKind, publisherRef string) string {
 	return "src_" + shortDigest("nimi.runtime.app-activity.source/v1", accountID, publisherKind, publisherRef)
 }
 
+// AppSourceRef identifies the activity publisher for one account and registration.
+func AppSourceRef(accountID, registeredSubject string) string {
+	return sourceRef(accountID, publisherKindApp, registeredSubject)
+}
+
 // AgentAssociationRef derives the account-scoped non-authorizing Agent grouping
 // reference. It is never accepted as an Agent handle.
 func AgentAssociationRef(accountID, localAgentRef string) string {

@@ -25,7 +25,7 @@ export function resolveAppShellBrowserDir(root?: string, explicitDir?: string): 
 export function parseAppManifestV2(
   source: string | Record<string, unknown>,
   options?: { readonly requireSummary?: boolean },
-): Readonly<Record<string, unknown>>;
+): Readonly<Record<string, unknown> & { accepts_pc_work_handoff?: true }>;
 export function projectShellBootstrapFromManifest(
   manifest: Readonly<Record<string, unknown>>,
   extras?: Readonly<Record<string, unknown>>,

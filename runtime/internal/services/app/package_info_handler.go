@@ -58,7 +58,8 @@ func appPackageInfoProjection(info nimiapppackage.AppInfo) *runtimev1.AppPackage
 		IconPngBase64: info.Icon.DataBase64, ReadmeMarkdown: info.ReadmeMarkdown, ReleaseNotesMarkdown: info.ReleaseNotesMarkdown,
 		LicenseIdentifier: info.License.Identifier, LicenseText: info.License.Text, Author: info.Author, HomepageUrl: info.HomepageURL, SupportUrl: info.SupportURL,
 		AppAccess: append([]string{}, info.AppAccess...), CapabilityContractRefs: append([]string{}, info.CapabilityContractRefs...), StoragePolicyKind: info.StoragePolicy.Kind,
-		SafetyDeclaration: appSafetyDeclarationProjection(info.SafetyProfile),
+		SafetyDeclaration:    appSafetyDeclarationProjection(info.SafetyProfile),
+		AcceptsPcWorkHandoff: info.AcceptsPCWorkHandoff,
 	}
 	if loc := info.Localization; loc != nil {
 		locales := make(map[string]*runtimev1.AppPackageLocaleText, len(loc.Locales))

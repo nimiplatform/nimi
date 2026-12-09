@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+
+const receiver = { appId: 'example.notes', displayName: 'Notes Desk' };
 import test, { after, before } from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
@@ -7,20 +9,18 @@ import {
   composeHandoffBriefPayload,
   countUnicodeCodePoints,
   formatHandoffBriefPreview,
-  hasZhiyuHarnessHandoffBridge,
+  hasZhiyuWorkHandoffBridge,
   MAX_HANDOFF_BRIEF_CHARS,
   MAX_HANDOFF_TEXT_CHARS,
-  NAMED_HARNESS_APP_ID,
-  NAMED_HARNESS_DISPLAY_NAME,
-  submitZhiyuHarnessHandoff,
+  submitZhiyuWorkHandoff,
   type ZhiyuHandoffSubmitPayload,
   type ZhiyuHandoffSubmitResult,
-} from '../src/shell/agent-chat/zhiyu-harness-handoff';
+} from '../src/shell/agent-chat/zhiyu-work-handoff';
 import {
-  registerZhiyuHarnessHandoffIpc,
+  registerZhiyuWorkHandoffIpc,
   validateZhiyuHandoffBriefPayload,
-  ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL,
-} from '../src-electron/harness-handoff-ipc';
+  ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL,
+} from '../src-electron/work-handoff-ipc';
 
 test('C1 editable handoff brief emits strict 4-key DTO, includes only user-checked points, and never leaks raw companion transcript', async () => {
   const draft = buildEditableHandoffBriefDraft({
@@ -56,11 +56,12 @@ test('C1 editable handoff brief emits strict 4-key DTO, includes only user-check
   assert.doesNotMatch(payload.handoffBriefText, /私密情绪吐槽/);
 
   let received: ZhiyuHandoffSubmitPayload | null = null;
-  const result = await submitZhiyuHarnessHandoff(payload, {
+  const result = await submitZhiyuWorkHandoff(payload, {
     async submit(submitted) {
       received = submitted;
       return {
         outcome: 'ACCEPTED',
+        receiver,
         resolvedWorkSessionRef: 'ws_pc_travel_1',
         sessionKind: 'pc_work',
         ownerBodyKind: 'os.pc.workspace',
@@ -80,7 +81,7 @@ test('C1 shared Zhiyu handoff IPC enforces strict DTO, sender authorization, and
   let authorized = true;
   let capturedRequest: Record<string, unknown> | null = null;
 
-  const reg = registerZhiyuHarnessHandoffIpc({
+  const reg = registerZhiyuWorkHandoffIpc({
     ipcMain: {
       handle(channel, listener) {
         handlers.set(channel, listener as (event: unknown, payload: unknown) => Promise<unknown>);
@@ -95,6 +96,7 @@ test('C1 shared Zhiyu handoff IPC enforces strict DTO, sender authorization, and
         capturedRequest = req;
         return {
           outcome: 3, // ROUTE_AND_SUBMIT_OUTCOME_DEFERRED_BODY_OFFLINE
+          handoffReceiver: { ...receiver, activitySourceRef: 'notes-source', launchSelector: Uint8Array.of(17) },
           resolvedWorkSessionRef: 'ws_deferred_1',
           sessionKind: 'pc_work',
           ownerBodyKind: 'os.pc.workspace',
@@ -105,7 +107,7 @@ test('C1 shared Zhiyu handoff IPC enforces strict DTO, sender authorization, and
     } as never),
   });
 
-  const handler = handlers.get(ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL);
+  const handler = handlers.get(ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL);
   assert.ok(handler, 'expected handoff IPC handler registration');
 
   // Strict 4-key payload succeeds end-to-end and surfaces honest DEFERRED_BODY_OFFLINE outcome.
@@ -118,7 +120,7 @@ test('C1 shared Zhiyu handoff IPC enforces strict DTO, sender authorization, and
   const res = await handler({}, payload) as Record<string, unknown>;
   assert.equal(res.outcome, 'DEFERRED_BODY_OFFLINE');
   assert.equal(res.resolvedWorkSessionRef, 'ws_deferred_1');
-  assert.equal(capturedRequest?.entrySurface, 'zhiyu_handoff');
+  assert.equal(capturedRequest?.entrySurface, 'pc_work_handoff');
   assert.equal(capturedRequest?.trustTierHint, 'trusted');
 
   // Extra fields, missing keys, non-string values, & control characters are rejected fail-closed.
@@ -148,15 +150,13 @@ test('C1 shared Zhiyu handoff IPC enforces strict DTO, sender authorization, and
   await assert.rejects(() => handler({}, payload), /zhiyu-handoff-sender-unauthorized/);
 
   reg.dispose();
-  assert.equal(handlers.has(ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL), false);
+  assert.equal(handlers.has(ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL), false);
 });
 
 test('C1 editable handoff brief fails closed on empty brief, over-budget brief without truncation, or missing host bridge', async () => {
-  assert.equal(NAMED_HARNESS_APP_ID, 'nimi.harness');
-  assert.equal(NAMED_HARNESS_DISPLAY_NAME, 'Nimi Harness');
-  assert.equal(hasZhiyuHarnessHandoffBridge(null), false);
+  assert.equal(hasZhiyuWorkHandoffBridge(null), false);
   assert.equal(
-    hasZhiyuHarnessHandoffBridge({ submit: async () => ({ outcome: 'ACCEPTED', resolvedWorkSessionRef: 'ws_1', sessionKind: 'pc_work', ownerBodyKind: 'os.pc.workspace', routeReason: 'ok', deduplicated: false }) }),
+    hasZhiyuWorkHandoffBridge({ submit: async () => ({ outcome: 'ACCEPTED', receiver, resolvedWorkSessionRef: 'ws_1', sessionKind: 'pc_work', ownerBodyKind: 'os.pc.workspace', routeReason: 'ok', deduplicated: false }) }),
     true,
   );
 
@@ -186,7 +186,7 @@ test('C1 editable handoff brief fails closed on empty brief, over-budget brief w
     goal: '整理周报',
     points: [],
   });
-  await assert.rejects(() => submitZhiyuHarnessHandoff(valid), /Harness 转交通道/);
+  await assert.rejects(() => submitZhiyuWorkHandoff(valid), /本机任务移交服务/);
 });
 
 test('C1 handoff brief and text limits count Unicode code points consistently across renderer and IPC and truncate without splitting surrogate pairs', async () => {
@@ -277,7 +277,7 @@ test('C1 handoff brief and text limits count Unicode code points consistently ac
   // IPC fallback text derivation (when rawPayload.text is empty) must slice 200 Unicode code points without splitting surrogates.
   const handlers = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>();
   let forwardedText = '';
-  const reg = registerZhiyuHarnessHandoffIpc({
+  const reg = registerZhiyuWorkHandoffIpc({
     ipcMain: {
       handle(channel, listener) {
         handlers.set(channel, listener as (event: unknown, payload: unknown) => Promise<unknown>);
@@ -292,6 +292,7 @@ test('C1 handoff brief and text limits count Unicode code points consistently ac
         forwardedText = String(req.text ?? '');
         return {
           outcome: 1,
+          handoffReceiver: { ...receiver, activitySourceRef: 'notes-source', launchSelector: Uint8Array.of(17) },
           resolvedWorkSessionRef: 'ws_unicode_1',
           sessionKind: 'pc_work',
           ownerBodyKind: 'os.pc.workspace',
@@ -302,7 +303,7 @@ test('C1 handoff brief and text limits count Unicode code points consistently ac
     } as never),
   });
   try {
-    await handlers.get(ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL)!({}, {
+    await handlers.get(ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL)!({}, {
       agentHandle: 'agent_ref_unicode',
       requestId: 'req-fallback-slice',
       text: '',
@@ -340,10 +341,10 @@ after(() => {
   }
 });
 
-type HandoffDialogModule = typeof import('../src/shell/agent-chat/ZhiyuHarnessHandoffDialog');
+type HandoffDialogModule = typeof import('../src/shell/agent-chat/ZhiyuWorkHandoffDialog');
 let handoff: HandoffDialogModule;
 before(async () => {
-  handoff = await import('../src/shell/agent-chat/ZhiyuHarnessHandoffDialog');
+  handoff = await import('../src/shell/agent-chat/ZhiyuWorkHandoffDialog');
 });
 
 async function waitForExit() {
@@ -354,13 +355,13 @@ async function waitForExit() {
   assert.equal(document.querySelector('[role="dialog"]'), null);
 }
 
-test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFFLINE and reopen, enforces re-confirmation on edits, and distinguishes retry vs new send', async () => {
+test('C1 ZhiyuWorkHandoffDialog keeps draft editable across DEFERRED_BODY_OFFLINE and reopen, enforces re-confirmation on edits, and distinguishes retry vs new send', async () => {
   const drafts = new Map();
   const signal = new AbortController().signal;
 
   const submitted: ZhiyuHandoffSubmitPayload[] = [];
   const nextResponses: Array<() => Promise<ZhiyuHandoffSubmitResult>> = [];
-  (dom.window as unknown as { __nimiZhiyuHarnessHandoff?: { submit(p: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult> } }).__nimiZhiyuHarnessHandoff = {
+  (dom.window as unknown as { __nimiZhiyuWorkHandoff?: { submit(p: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult> } }).__nimiZhiyuWorkHandoff = {
     async submit(payload) {
       submitted.push(payload);
       const handler = nextResponses.shift();
@@ -377,7 +378,7 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
   let closeRequested = false;
   const renderDialog = async (open: boolean) => {
     await act(async () => {
-      root.render(React.createElement(handoff.ZhiyuHarnessHandoffDialog, {
+      root.render(React.createElement(handoff.ZhiyuWorkHandoffDialog, {
         open, viewKey: 'view-A', signal, drafts,
         partnerName: '小满',
         agentHandle: 'agent_ref_xiaoman',
@@ -403,11 +404,11 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     opener.focus();
     await renderDialog(true);
 
-    const dialog = dom.window.document.querySelector('[data-testid="zhiyu-harness-handoff-dialog"]');
+    const dialog = dom.window.document.querySelector('[data-testid="zhiyu-work-handoff-dialog"]');
     assert.ok(dialog, 'dialog should render');
     assert.equal(document.activeElement, dialog.querySelector('[aria-label="关闭交接简报"]'));
-    assert.match(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent ?? '', /Nimi Harness/);
-    assert.match(dialog.querySelector('[data-testid="zhiyu-handoff-recipient"]')?.textContent ?? '', /Nimi Harness \(nimi\.harness\)/);
+    assert.match(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent ?? '', /电脑工作应用/);
+    assert.match(dialog.querySelector('[data-testid="zhiyu-handoff-recipient"]')?.textContent ?? '', /Nimi Home/);
 
     // Check first two points (leave private third point unchecked).
     const checkboxes = [...dialog.querySelectorAll('fieldset input[type="checkbox"]')] as HTMLInputElement[];
@@ -422,6 +423,7 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     // 1. Submit -> controlled DEFERRED_BODY_OFFLINE receipt.
     nextResponses.push(async () => ({
       outcome: 'DEFERRED_BODY_OFFLINE',
+      receiver,
       resolvedWorkSessionRef: 'ws_deferred_ui_1',
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',
@@ -440,14 +442,11 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     // Verify in-flight receipt + original payload + fieldset stays editable!
     const receiptEl = dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]');
     assert.equal(receiptEl?.getAttribute('data-outcome'), 'DEFERRED_BODY_OFFLINE');
-    assert.equal(receiptEl?.getAttribute('data-recipient-app-id'), NAMED_HARNESS_APP_ID);
+    assert.equal(receiptEl?.getAttribute('data-recipient-app-id'), 'example.notes');
     // Named recipient ID stays centralized in the confirmation zone instead of repeating across receipt prose.
-    assert.equal(
-      (dialog.textContent ?? '').split('Nimi Harness (nimi.harness)').length - 1,
-      1,
-      'Nimi Harness (nimi.harness) should be centralized once in the recipient confirmation zone',
-    );
-    assert.doesNotMatch(receiptEl?.textContent ?? '', /Nimi Harness \(nimi\.harness\)/);
+    assert.match(receiptEl?.textContent ?? '', /Notes Desk/);
+    assert.equal(dialog.querySelector('[data-testid="zhiyu-handoff-recipient"]')?.textContent?.includes('Notes Desk'), false);
+
     // Internal work session ref is disclosed inside a collapsed <details> element, not inline in primary copy.
     const deferredDetails = receiptEl?.querySelector('[data-testid="zhiyu-handoff-session-details"]') as HTMLDetailsElement | null;
     assert.ok(deferredDetails, 'session details disclosure must exist for on-demand inspection');
@@ -463,6 +462,7 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     // Re-checking identical in-flight version reuses the EXACT same requestId (idempotent, no duplicate).
     nextResponses.push(async () => ({
       outcome: 'DEFERRED_BODY_OFFLINE',
+      receiver,
       resolvedWorkSessionRef: 'ws_deferred_ui_1',
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',
@@ -526,6 +526,7 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     // 4. Retry unchanged revised draft after error -> MUST reuse revisedReqId (no duplicate delivery)!
     nextResponses.push(async () => ({
       outcome: 'AMBIGUOUS_CANDIDATES',
+      receiver,
       resolvedWorkSessionRef: '',
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',
@@ -542,6 +543,7 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     await act(async () => { (dom.window.document.querySelector('[data-testid="zhiyu-handoff-reconfirm-checkbox"]') as HTMLInputElement).click(); });
     nextResponses.push(async () => ({
       outcome: 'ACCEPTED',
+      receiver: { appId: 'example.design', displayName: 'Design Desk' },
       resolvedWorkSessionRef: 'ws_accepted_ui_2',
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',
@@ -554,13 +556,15 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     assert.notEqual(submitted[4].requestId, revisedReqId, 'clarified draft after ambiguity must mint a fresh requestId');
     const acceptedReceipt = dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"][data-outcome="ACCEPTED"]');
     assert.ok(acceptedReceipt, 'ACCEPTED receipt must render');
+    assert.equal(acceptedReceipt.getAttribute('data-recipient-app-id'), 'example.design');
+    assert.match(acceptedReceipt.textContent ?? '', /Design Desk/);
     assert.match(acceptedReceipt.textContent ?? '', /ws_accepted_ui_2/);
   } finally {
     await act(async () => { root.unmount(); });
   }
 });
 
-test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OFFLINE/ACCEPTED receipts when closed before receipt returns, scopes by account+partner, and isolates late old receipts from newer versions', async () => {
+test('C1 ZhiyuWorkHandoffDialog preserves requestId and late DEFERRED_BODY_OFFLINE/ACCEPTED receipts when closed before receipt returns, scopes by account+partner, and isolates late old receipts from newer versions', async () => {
   const drafts = new Map();
   const signal = new AbortController().signal;
 
@@ -588,6 +592,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
       assert.equal(existing.brief, payload.handoffBriefText, 'reused requestId must carry identical brief text');
       return {
         outcome,
+        receiver,
         resolvedWorkSessionRef: existing.ref,
         sessionKind: 'pc_work',
         ownerBodyKind: 'os.pc.workspace',
@@ -600,6 +605,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     runtimeTasksByReqId.set(key, { ref, brief: payload.handoffBriefText });
     return {
       outcome,
+      receiver,
       resolvedWorkSessionRef: ref,
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',
@@ -608,7 +614,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     };
   };
 
-  (dom.window as unknown as { __nimiZhiyuHarnessHandoff?: { submit(p: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult> } }).__nimiZhiyuHarnessHandoff = {
+  (dom.window as unknown as { __nimiZhiyuWorkHandoff?: { submit(p: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult> } }).__nimiZhiyuWorkHandoff = {
     submit(payload) {
       submitted.push(payload);
       if (autoMode) {
@@ -632,7 +638,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     recentTopicHints?: readonly string[];
   }) => {
     await act(async () => {
-      root.render(React.createElement(handoff.ZhiyuHarnessHandoffDialog, {
+      root.render(React.createElement(handoff.ZhiyuWorkHandoffDialog, {
         open: props.open, signal, drafts,
         viewKey: props.viewKey ?? 'acct_alpha',
         partnerName: props.partnerName ?? '小满',
@@ -659,7 +665,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
   try {
     // === Case A: Close BEFORE DEFERRED_BODY_OFFLINE returns (prefilled unedited brief) ===
     await renderDialog({ open: true });
-    assert.match(submitBtn().textContent ?? '', /确认交给 Nimi Harness/);
+    assert.match(submitBtn().textContent ?? '', /确认交给电脑工作应用/);
 
     // Submit with prefilled brief (no manual edits) and IMMEDIATELY close dialog before IPC resolves.
     await act(async () => { submitBtn().click(); });
@@ -705,7 +711,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
       currentDraft: '整理后端接口文档',
     });
     assert.equal(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]'), null);
-    assert.match(submitBtn().textContent ?? '', /确认交给 Nimi Harness/);
+    assert.match(submitBtn().textContent ?? '', /确认交给电脑工作应用/);
 
     // Partner B submits and immediately closes dialog -> switch to Partner A BEFORE Partner B's receipt returns.
     await act(async () => { submitBtn().click(); });
@@ -742,7 +748,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     // Switching account (acct_beta) with the SAME agentHandle MUST NOT leak acct_alpha's receipt!
     await renderDialog({ open: true, viewKey: 'acct_beta', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '新账号任务' });
     assert.equal(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]'), null);
-    assert.match(submitBtn().textContent ?? '', /确认交给 Nimi Harness/);
+    assert.match(submitBtn().textContent ?? '', /确认交给电脑工作应用/);
 
     // === Case C: Late old receipt MUST NOT attach to a revised / newer submitted version ===
     await act(async () => { submitBtn().click(); });
@@ -830,7 +836,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
   }
 });
 
-test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted version across temporary edits, isolates late A receipt when B is confirmed, and prunes idle/settled scopes', async () => {
+test('C1 ZhiyuWorkHandoffDialog binds unconfirmed requestId to submitted version across temporary edits, isolates late A receipt when B is confirmed, and prunes idle/settled scopes', async () => {
   const drafts = new Map();
   const signal = new AbortController().signal;
 
@@ -857,6 +863,7 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
       assert.equal(existing.brief, payload.handoffBriefText, 'reused requestId must keep identical brief text');
       return {
         outcome,
+        receiver,
         resolvedWorkSessionRef: existing.ref,
         sessionKind: 'pc_work',
         ownerBodyKind: 'os.pc.workspace',
@@ -869,6 +876,7 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
     dedupedSessions.set(key, { ref, brief: payload.handoffBriefText });
     return {
       outcome,
+      receiver,
       resolvedWorkSessionRef: ref,
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',
@@ -877,7 +885,7 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
     };
   };
 
-  (dom.window as unknown as { __nimiZhiyuHarnessHandoff?: { submit(p: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult> } }).__nimiZhiyuHarnessHandoff = {
+  (dom.window as unknown as { __nimiZhiyuWorkHandoff?: { submit(p: ZhiyuHandoffSubmitPayload): Promise<ZhiyuHandoffSubmitResult> } }).__nimiZhiyuWorkHandoff = {
     submit(payload) {
       submitted.push(payload);
       if (nextMode) {
@@ -901,7 +909,7 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
     recentTopicHints?: readonly string[];
   }) => {
     await act(async () => {
-      root.render(React.createElement(handoff.ZhiyuHarnessHandoffDialog, {
+      root.render(React.createElement(handoff.ZhiyuWorkHandoffDialog, {
         open: props.open, signal, drafts,
         viewKey: props.viewKey ?? 'acct_retry',
         partnerName: props.partnerName ?? '小满',
@@ -951,6 +959,7 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
     // Submit #2 (direct retry A) -> returns UNSPECIFIED (still unconfirmed).
     nextMode = async () => ({
       outcome: 'UNSPECIFIED',
+      receiver,
       resolvedWorkSessionRef: '',
       sessionKind: 'pc_work',
       ownerBodyKind: 'os.pc.workspace',

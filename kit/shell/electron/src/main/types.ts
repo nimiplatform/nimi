@@ -232,16 +232,16 @@ export type NimiElectronConfirmDialogResult = {
 };
 
 export type NimiElectronAgentCenterResourcePackPlacementResult = Readonly<
-  | { status: 'ready'; reasonCode: 'zhiyu-resource-pack-placement-ready' }
+  | { status: 'ready'; reasonCode: 'resource-pack-placement-ready' }
   | {
       status: 'unavailable';
       reasonCode: 'target-app-unavailable' | 'operation-unavailable';
-      actionHint: 'start_zhiyu_and_retry' | 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'open_conversation_app_and_retry' | 'retry_resource_pack_placement';
     }
   | {
       status: 'failed';
       reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed';
-      actionHint: 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'retry_resource_pack_placement';
     }
 >;
 

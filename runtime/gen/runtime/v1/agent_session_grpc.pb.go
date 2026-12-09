@@ -19,6 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	AgentSessionService_GetPcWorkHandoffReceiver_FullMethodName    = "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver"
+	AgentSessionService_SetPcWorkHandoffReceiver_FullMethodName    = "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver"
 	AgentSessionService_RouteAndSubmitInput_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput"
 	AgentSessionService_SplitOrRedirectInput_FullMethodName        = "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput"
 	AgentSessionService_GetSession_FullMethodName                  = "/nimi.runtime.v1.AgentSessionService/GetSession"
@@ -42,6 +44,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type AgentSessionServiceClient interface {
+	GetPcWorkHandoffReceiver(ctx context.Context, in *GetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetPcWorkHandoffReceiverResponse, error)
+	SetPcWorkHandoffReceiver(ctx context.Context, in *SetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*SetPcWorkHandoffReceiverResponse, error)
 	// 1. Unified routing and pre-session atomic idempotent submission
 	RouteAndSubmitInput(ctx context.Context, in *RouteAndSubmitInputRequest, opts ...grpc.CallOption) (*RouteAndSubmitInputResponse, error)
 	SplitOrRedirectInput(ctx context.Context, in *SplitOrRedirectInputRequest, opts ...grpc.CallOption) (*SplitOrRedirectInputResponse, error)
@@ -71,6 +75,26 @@ type agentSessionServiceClient struct {
 
 func NewAgentSessionServiceClient(cc grpc.ClientConnInterface) AgentSessionServiceClient {
 	return &agentSessionServiceClient{cc}
+}
+
+func (c *agentSessionServiceClient) GetPcWorkHandoffReceiver(ctx context.Context, in *GetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetPcWorkHandoffReceiverResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPcWorkHandoffReceiverResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_GetPcWorkHandoffReceiver_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentSessionServiceClient) SetPcWorkHandoffReceiver(ctx context.Context, in *SetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*SetPcWorkHandoffReceiverResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPcWorkHandoffReceiverResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_SetPcWorkHandoffReceiver_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *agentSessionServiceClient) RouteAndSubmitInput(ctx context.Context, in *RouteAndSubmitInputRequest, opts ...grpc.CallOption) (*RouteAndSubmitInputResponse, error) {
@@ -283,6 +307,8 @@ func (c *agentSessionServiceClient) ReportBodySessionProjection(ctx context.Cont
 // All implementations should embed UnimplementedAgentSessionServiceServer
 // for forward compatibility.
 type AgentSessionServiceServer interface {
+	GetPcWorkHandoffReceiver(context.Context, *GetPcWorkHandoffReceiverRequest) (*GetPcWorkHandoffReceiverResponse, error)
+	SetPcWorkHandoffReceiver(context.Context, *SetPcWorkHandoffReceiverRequest) (*SetPcWorkHandoffReceiverResponse, error)
 	// 1. Unified routing and pre-session atomic idempotent submission
 	RouteAndSubmitInput(context.Context, *RouteAndSubmitInputRequest) (*RouteAndSubmitInputResponse, error)
 	SplitOrRedirectInput(context.Context, *SplitOrRedirectInputRequest) (*SplitOrRedirectInputResponse, error)
@@ -313,6 +339,12 @@ type AgentSessionServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentSessionServiceServer struct{}
 
+func (UnimplementedAgentSessionServiceServer) GetPcWorkHandoffReceiver(context.Context, *GetPcWorkHandoffReceiverRequest) (*GetPcWorkHandoffReceiverResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPcWorkHandoffReceiver not implemented")
+}
+func (UnimplementedAgentSessionServiceServer) SetPcWorkHandoffReceiver(context.Context, *SetPcWorkHandoffReceiverRequest) (*SetPcWorkHandoffReceiverResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPcWorkHandoffReceiver not implemented")
+}
 func (UnimplementedAgentSessionServiceServer) RouteAndSubmitInput(context.Context, *RouteAndSubmitInputRequest) (*RouteAndSubmitInputResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RouteAndSubmitInput not implemented")
 }
@@ -382,6 +414,42 @@ func RegisterAgentSessionServiceServer(s grpc.ServiceRegistrar, srv AgentSession
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&AgentSessionService_ServiceDesc, srv)
+}
+
+func _AgentSessionService_GetPcWorkHandoffReceiver_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPcWorkHandoffReceiverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).GetPcWorkHandoffReceiver(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_GetPcWorkHandoffReceiver_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).GetPcWorkHandoffReceiver(ctx, req.(*GetPcWorkHandoffReceiverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentSessionService_SetPcWorkHandoffReceiver_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPcWorkHandoffReceiverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).SetPcWorkHandoffReceiver(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_SetPcWorkHandoffReceiver_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).SetPcWorkHandoffReceiver(ctx, req.(*SetPcWorkHandoffReceiverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _AgentSessionService_RouteAndSubmitInput_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -669,6 +737,14 @@ var AgentSessionService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "nimi.runtime.v1.AgentSessionService",
 	HandlerType: (*AgentSessionServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetPcWorkHandoffReceiver",
+			Handler:    _AgentSessionService_GetPcWorkHandoffReceiver_Handler,
+		},
+		{
+			MethodName: "SetPcWorkHandoffReceiver",
+			Handler:    _AgentSessionService_SetPcWorkHandoffReceiver_Handler,
+		},
 		{
 			MethodName: "RouteAndSubmitInput",
 			Handler:    _AgentSessionService_RouteAndSubmitInput_Handler,

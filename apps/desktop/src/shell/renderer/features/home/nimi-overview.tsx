@@ -1,3 +1,4 @@
+import { HomeWorkReceiverPicker } from './home-work-receiver-picker.js';
 import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
 import type { IntegrationsPanelIntent } from '../integrations/integrations-panel.js';
 import { useQuery } from '@tanstack/react-query';
@@ -151,7 +152,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
     commands.runtimeConfigNavigation.openPage('advancedDiagnostics', { pane });
   };
 
-  const { sessionOverview, openHarness } = useHomeSessionOverview({
+  const { sessionOverview, openWork } = useHomeSessionOverview({
     authStatus,
     isOverviewActive,
     ownerUserId,
@@ -160,8 +161,13 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
     messagesAccountKey,
     focusGeneration,
     appActivity,
-    openApp,
-    onOpenAllApps: () => void navigation.push({ id: 'apps' }),
+    requestedWorkSessionRef: destination.workSessionRef,
+    inventoryReady: !apps.isPending,
+    consumeWorkSessionRequest: (ref) => {
+      if (navigation.getSnapshot().current.destination.workSessionRef === ref) {
+        void navigation.replace({ id: 'home', homeSection: 'overview' });
+      }
+    },
     t,
   });
 
@@ -292,7 +298,6 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
         capabilities: inventory.capabilities,
         actions: {
           onOpenZhiyu: openZhiyu,
-          onOpenHarness: openHarness,
           onOpenApp: openApp,
           onOpenPartner: (localAgentRef) => void navigation.push({ id: 'contacts', partnerChat: { localAgentRef } }),
           onOpenCapability: (capabilityContract) =>
@@ -321,7 +326,6 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
       appActivity,
       sdk,
       focusGeneration,
-      sessionOverview.activePcCarrierAppId,
     ],
   );
 
@@ -410,7 +414,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
     onCloseDrawer: () => setHomeMessagesDrawerOpen(false),
     onOpenDiagnostics: openDiagnostics,
     onOpenDataStorage: () => void openHomeSettings(navigation, 'data'),
-    onOpenHarness: openHarness,
+    onOpenWorkReceiver: openWork,
     onOpenConnections: () => void navigation.push({ id: 'connections' }),
     onOpenSetupTask: (taskId) => commands.runtimeConfigNavigation.openSetupTask(taskId),
     onOpenTextSettings: () =>
@@ -473,7 +477,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
             cloudModelLabel={committedTextRoute.modelLabel}
             onOpenHumanChatDraft={openHumanChatDraft}
             onOpenPartnerZhiyu={openPartnerZhiyu}
-            onOpenHarness={openHarness}
+            onOpenWorkReceiver={openWork}
             onOpenModelSwitch={() =>
               void navigation.push({ id: 'runtime', runtime: { page: 'aiSettings', capabilityContract: 'text.generate' } })
             }
@@ -499,6 +503,13 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
               onOpenApp={openApp}
               onAppsMutated={() => void apps.refetch()}
             />
+            {messagesAccountKey && (
+              <HomeWorkReceiverPicker
+                key={messagesAccountKey}
+                accountKey={messagesAccountKey}
+                inventoryKey={entries.flatMap((entry) => entry.committedRelease ? [entry.identity.entryKey + ':' + entry.committedRelease.releaseRef] : []).join('|')}
+              />
+            )}
           </div>
         </div>
 

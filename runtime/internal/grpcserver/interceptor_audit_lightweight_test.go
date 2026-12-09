@@ -176,6 +176,7 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		// AgentSessionService (mutations NOT in isWriteMethod!)
 		"/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput":         true,
 		"/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput":        true,
+		"/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver":    true,
 		"/nimi.runtime.v1.AgentSessionService/UpdateSession":               true,
 		"/nimi.runtime.v1.AgentSessionService/DeleteSession":               true,
 		"/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn":        true,

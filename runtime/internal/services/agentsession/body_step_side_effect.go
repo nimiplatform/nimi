@@ -36,7 +36,7 @@ func (s *Service) verifyNamedRestrictedSessionAccess(ctx context.Context, decisi
 	if targetSub == "" || strings.TrimSpace(decision.RegisteredAppSubject) != targetSub {
 		return false
 	}
-	ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, firstNonEmpty(sess.HandoffRecipientAppID, NamedHarnessAppID))
+	ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, sess.HandoffRecipientAppID)
 	return vErr == nil && ok
 }
 

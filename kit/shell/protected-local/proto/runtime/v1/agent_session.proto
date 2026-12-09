@@ -33,6 +33,29 @@ enum BodyOutboxCommandKind {
   BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT = 4;
 }
 
+// Projection of an exact installed receiver. The opaque selector and activity
+// reference identify an installation and grant no authority.
+message PcWorkHandoffReceiver {
+  string app_id = 1;
+  string display_name = 2;
+  bytes launch_selector = 3;
+  string activity_source_ref = 4;
+}
+
+message GetPcWorkHandoffReceiverRequest {}
+message GetPcWorkHandoffReceiverResponse {
+  PcWorkHandoffReceiver selected = 1;
+  repeated PcWorkHandoffReceiver candidates = 2;
+}
+
+message SetPcWorkHandoffReceiverRequest {
+  // An empty selector clears the current account's selection.
+  bytes launch_selector = 1;
+}
+message SetPcWorkHandoffReceiverResponse {
+  PcWorkHandoffReceiver selected = 1;
+}
+
 message WorkSessionRecord {
   string work_session_ref = 1;
   string agent_binding = 2;
@@ -57,6 +80,7 @@ message WorkSessionRecord {
   string updated_at = 21;
   string archived_at = 22;
   bool body_purge_pending = 23;
+  PcWorkHandoffReceiver handoff_receiver = 24;
 }
 
 message SessionRouteCandidate {
@@ -117,6 +141,7 @@ message RouteAndSubmitInputResponse {
   bool deduplicated = 9;
   int32 promoted_handoff_turns = 10;
   WorkSessionRecord work_session_record = 11;
+  PcWorkHandoffReceiver handoff_receiver = 12;
 }
 
 message SplitOrRedirectInputRequest {
@@ -338,6 +363,7 @@ message BodyAdvisoryContext {
   string workspace_name = 1;
   string permission_mode = 2;
   repeated string tool_names = 3;
+  string workspace_instructions = 4;
 }
 
 message StreamLocalAgentBodyStepRequest {
@@ -422,6 +448,8 @@ message ReportBodySessionProjectionResponse {
 }
 
 service AgentSessionService {
+  rpc GetPcWorkHandoffReceiver(GetPcWorkHandoffReceiverRequest) returns (GetPcWorkHandoffReceiverResponse);
+  rpc SetPcWorkHandoffReceiver(SetPcWorkHandoffReceiverRequest) returns (SetPcWorkHandoffReceiverResponse);
   // 1. Unified routing and pre-session atomic idempotent submission
   rpc RouteAndSubmitInput(RouteAndSubmitInputRequest) returns (RouteAndSubmitInputResponse);
   rpc SplitOrRedirectInput(SplitOrRedirectInputRequest) returns (SplitOrRedirectInputResponse);

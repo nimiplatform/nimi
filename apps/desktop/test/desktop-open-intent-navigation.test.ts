@@ -281,3 +281,9 @@ test('Contacts returns a blocked navigation result for Home to present', async (
     assert.equal(navigation.getSnapshot().current.destination.id, 'settings');
   } finally { unguard(); navigation.dispose(); }
 });
+
+test('an accepted work-session intent opens Home with only the committed session reference', async () => {
+  await applyDesktopOpenIntentToAppStore({ kind: 'open-work-session', workSessionRef: 'ws-receiver-a' });
+  const destination = productionAppStore.navigation.getSnapshot().current.destination;
+  assert.deepEqual(destination, { id: 'home', homeSection: 'overview', workSessionRef: 'ws-receiver-a' });
+});

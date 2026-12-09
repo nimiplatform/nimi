@@ -708,8 +708,6 @@ describe('AgentCenter UI session contract', () => {
     await flush();
 
     expect(node.querySelector('[data-agent-center-resource-pack-card="true"]')).toBeNull();
-    expect(node.textContent).not.toContain('Zhiyu appearance');
-    expect(node.textContent).not.toContain('Change in Zhiyu');
     expect(node.querySelector('[data-agent-center-background-import="true"]')).toBeTruthy();
     expect(session.getSnapshot().state.appearance.resourcePackSelection?.assetRef).toBe('pack_0123456789ab');
 
@@ -727,7 +725,7 @@ describe('AgentCenter UI session contract', () => {
         return {
           status: 'unavailable',
           reasonCode: 'target-app-unavailable',
-          actionHint: 'start_zhiyu_and_retry',
+          actionHint: 'open_conversation_app_and_retry',
         };
       },
     });
@@ -736,8 +734,6 @@ describe('AgentCenter UI session contract', () => {
 
     const card = node.querySelector('[data-agent-center-resource-pack-card="true"]') as HTMLElement;
     expect(card).toBeTruthy();
-    expect(card.textContent).toContain('Zhiyu appearance');
-    expect(card.textContent).toContain('conversation appearance in Zhiyu only');
     expect(card.textContent).toContain('Using default appearance');
     expect(card.querySelector('[data-agent-center-resource-pack-action="select"]')).toBeNull();
     expect(card.querySelector('[data-agent-center-resource-pack-action="apply"]')).toBeNull();
@@ -745,7 +741,8 @@ describe('AgentCenter UI session contract', () => {
     await act(async () => { place.click(); await Promise.resolve(); });
     await flush();
     expect(placements).toBe(1);
-    expect(card.textContent).toContain('Start Zhiyu, then try opening the Resource Pack again.');
+    const feedback = [...card.querySelectorAll('[role="status"]')];
+    expect(feedback.some((notice) => /conversation app/i.test(notice.textContent ?? ''))).toBe(true);
   });
 
   it('shows Apply only for a current target preview and cancels that review when Appearance unmounts', async () => {

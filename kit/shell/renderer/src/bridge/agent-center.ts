@@ -36,16 +36,16 @@ export type AgentCenterResourcePackOpenZhiyuPayload = Readonly<{
 }>;
 
 export type AgentCenterResourcePackOpenZhiyuResult = Readonly<
-  | { status: 'ready'; reasonCode: 'zhiyu-resource-pack-placement-ready' }
+  | { status: 'ready'; reasonCode: 'resource-pack-placement-ready' }
   | {
       status: 'unavailable';
       reasonCode: 'target-app-unavailable' | 'operation-unavailable';
-      actionHint: 'start_zhiyu_and_retry' | 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'open_conversation_app_and_retry' | 'retry_resource_pack_placement';
     }
   | {
       status: 'failed';
       reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed';
-      actionHint: 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'retry_resource_pack_placement';
     }
 >;
 
@@ -65,7 +65,7 @@ export interface AgentCenterShellBridge {
   ) => Promise<AgentCenterAvatarAssetImportResult | null>;
   readonly pickBackgroundAssetMaterial: () => Promise<AgentCenterBackgroundImportResult | null>;
   readonly pickResourcePackMaterial: () => Promise<AgentCenterResourcePackImportResult | null>;
-  readonly openResourcePackInZhiyu: (
+  readonly openResourcePackInConversation: (
     conversationAnchorId: string,
   ) => Promise<AgentCenterResourcePackOpenZhiyuResult>;
 }
@@ -125,7 +125,7 @@ export function createAgentCenterShellBridge(): AgentCenterShellBridge {
     async pickResourcePackMaterial() {
       return importAgentCenterResourcePack();
     },
-    async openResourcePackInZhiyu(conversationAnchorId) {
+    async openResourcePackInConversation(conversationAnchorId) {
       return openAgentCenterResourcePackInZhiyu({ conversationAnchorId });
     },
   };
@@ -138,15 +138,15 @@ function parseResourcePackOpenZhiyuResult(
   const record = assertRecord(value, `${command} returned invalid payload`);
   if (record.status === 'ready') {
     assertExactResultKeys(record, ['status', 'reasonCode'], command);
-    if (record.reasonCode !== 'zhiyu-resource-pack-placement-ready') {
+    if (record.reasonCode !== 'resource-pack-placement-ready') {
       throw new Error(`${command}: ready reasonCode is invalid`);
     }
-    return { status: 'ready', reasonCode: 'zhiyu-resource-pack-placement-ready' };
+    return { status: 'ready', reasonCode: 'resource-pack-placement-ready' };
   }
   assertExactResultKeys(record, ['status', 'reasonCode', 'actionHint'], command);
   if (record.status === 'unavailable'
     && (record.reasonCode === 'target-app-unavailable' || record.reasonCode === 'operation-unavailable')
-    && (record.actionHint === 'start_zhiyu_and_retry' || record.actionHint === 'retry_zhiyu_resource_pack_placement')) {
+    && (record.actionHint === 'open_conversation_app_and_retry' || record.actionHint === 'retry_resource_pack_placement')) {
     return {
       status: 'unavailable',
       reasonCode: record.reasonCode,
@@ -158,11 +158,11 @@ function parseResourcePackOpenZhiyuResult(
       || record.reasonCode === 'destination-not-ready'
       || record.reasonCode === 'destination-session-failed'
       || record.reasonCode === 'agent-resolution-failed')
-    && record.actionHint === 'retry_zhiyu_resource_pack_placement') {
+    && record.actionHint === 'retry_resource_pack_placement') {
     return {
       status: 'failed',
       reasonCode: record.reasonCode,
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     };
   }
   throw new Error(`${command}: Resource Pack placement result is invalid`);

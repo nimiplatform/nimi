@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"image/png"
 	"net/url"
@@ -27,15 +28,16 @@ const MaxAppInfoBytes = 1024 * 1024
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042d
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-043c
 type AppInfo struct {
-	Format                          string               `json:"format"`
-	AppID                           string               `json:"app_id"`
-	Version                         string               `json:"version"`
-	TargetID                        string               `json:"target_id"`
-	DisplayName                     string               `json:"display_name"`
-	Summary                         string               `json:"summary"`
-	Icon                            AppInfoIcon          `json:"icon"`
-	ReadmeMarkdown                  string               `json:"readme_markdown"`
-	ReleaseNotesMarkdown            string               `json:"release_notes_markdown"`
+	AcceptsPCWorkHandoff   bool                  `json:"accepts_pc_work_handoff,omitempty"`
+	Format                 string                `json:"format"`
+	AppID                  string                `json:"app_id"`
+	Version                string                `json:"version"`
+	TargetID               string                `json:"target_id"`
+	DisplayName            string                `json:"display_name"`
+	Summary                string                `json:"summary"`
+	Icon                   AppInfoIcon           `json:"icon"`
+	ReadmeMarkdown         string                `json:"readme_markdown"`
+	ReleaseNotesMarkdown   string                `json:"release_notes_markdown"`
 	License                AppInfoLicense        `json:"license"`
 	Carriers               []string              `json:"carriers"`
 	SurfaceTone            string                `json:"surface_tone"`
@@ -45,9 +47,9 @@ type AppInfo struct {
 	CapabilityContractRefs []string              `json:"capability_contract_refs"`
 	RemoteAccess           *DeclaredRemoteAccess `json:"remote_access,omitempty"`
 	StoragePolicy          AppInfoStoragePolicy  `json:"storage_policy"`
-	Author                 string               `json:"author"`
-	HomepageURL            string               `json:"homepage_url"`
-	SupportURL             string               `json:"support_url"`
+	Author                 string                `json:"author"`
+	HomepageURL            string                `json:"homepage_url"`
+	SupportURL             string                `json:"support_url"`
 	// Optional publisher safety declaration; nil means undeclared. The same v1
 	// parser reads documents with and without it.
 	SafetyProfile *appsafety.Profile   `json:"safety_profile,omitempty"`
@@ -96,8 +98,20 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	invalid := func(field string) (AppInfo, error) {
 		return AppInfo{}, fmt.Errorf("App info %s: %w", field, ErrInvalidPackage)
 	}
-	if len(raw) == 0 || len(raw) > MaxAppInfoBytes || !utf8.Valid(raw) || jsonstrict.Decode(raw, &info) != nil {
+	// A missing capability flag is false. A supplied non-boolean is a malformed package.
+	document := struct {
+		*AppInfo
+		Receiver json.RawMessage `json:"accepts_pc_work_handoff"`
+	}{AppInfo: &info}
+	if len(raw) == 0 || len(raw) > MaxAppInfoBytes || !utf8.Valid(raw) || jsonstrict.Decode(raw, &document) != nil {
 		return invalid("document")
+	}
+	switch string(document.Receiver) {
+	case "", "false":
+	case "true":
+		info.AcceptsPCWorkHandoff = true
+	default:
+		return invalid("accepts_pc_work_handoff")
 	}
 	if info.Format != "nimi.app-info/v1" || !appidentity.Valid(info.AppID) || !infoText(info.Version, 200) || !infoText(info.TargetID, 200) {
 		return invalid("identity or format")
@@ -123,6 +137,9 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	}
 	if _, _, err := appaccess.ResolveDeclaration(info.AppAccess); err != nil {
 		return invalid("App Access declaration")
+	}
+	if err := validatePCWorkHandoffDeclaration(info.AcceptsPCWorkHandoff, info.AppAccess, info.Carriers); err != nil {
+		return AppInfo{}, err
 	}
 	if len(info.Carriers) == 0 || validateDeclaredCarriers(info.Carriers) != nil {
 		return invalid("carriers")
@@ -290,8 +307,9 @@ func ValidateAppInfoSelection(info AppInfo, raw []byte, expected Expected) error
 
 func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte) error {
 	var declaration struct {
-		DisplayName string `yaml:"display_name"`
-		Locales     map[string]struct {
+		AcceptsPCWorkHandoff bool   `yaml:"accepts_pc_work_handoff"`
+		DisplayName          string `yaml:"display_name"`
+		Locales              map[string]struct {
 			DisplayName string `yaml:"display_name"`
 		} `yaml:"locales"`
 		Carriers               []string              `yaml:"carriers"`
@@ -314,7 +332,7 @@ func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte)
 	if declCaps == nil {
 		declCaps = deriveCapabilityContractRefs(declaration.AISlots)
 	}
-	if declDisplayName != info.DisplayName ||
+	if declDisplayName != info.DisplayName || declaration.AcceptsPCWorkHandoff != info.AcceptsPCWorkHandoff ||
 		!equalStrings(declCaps, info.CapabilityContractRefs) ||
 		!reflect.DeepEqual(declaration.StoragePolicy, info.StoragePolicy) ||
 		!appsafety.Equal(declaration.SafetyProfile, info.SafetyProfile) ||

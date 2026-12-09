@@ -7,7 +7,7 @@ import test from 'node:test';
 import { redeemDesktopZhiyuResourcePackPlacement } from '../src-electron/resource-pack-placement-redemption';
 
 test('Zhiyu main redeems only the Host-private correlation through Desktop presence auth', async () => {
-  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-zhiyu-placement-redeem-')));
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-pack-placement-redeem-')));
   const descriptorPath = path.join(root, 'presence.v1.json');
   try {
     await mkdir(path.dirname(descriptorPath), { recursive: true });
@@ -23,7 +23,7 @@ test('Zhiyu main redeems only the Host-private correlation through Desktop prese
     }));
     const calls = [];
     const result = await redeemDesktopZhiyuResourcePackPlacement({
-      correlationRef: 'zhiyu-placement-correlation-1',
+      correlationRef: 'pack-placement-correlation-1',
       host: {
         desktopOpen: {
           descriptorPath,
@@ -45,10 +45,10 @@ test('Zhiyu main redeems only the Host-private correlation through Desktop prese
       },
     });
     assert.deepEqual(result, { conversationAnchorId: 'conversation-anchor-main-only' });
-    assert.equal(calls[0].url, 'http://127.0.0.1:49152/v1/zhiyu-resource-pack-placement/redeem');
+    assert.equal(calls[0].url, 'http://127.0.0.1:49152/v1/resource-pack-placement/redeem');
     assert.deepEqual(JSON.parse(calls[0].init.body), {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-1',
+      correlationRef: 'pack-placement-correlation-1',
     });
     assert.doesNotMatch(JSON.stringify(calls[0]), /agentHandle|candidateBytes|targetAppId/u);
   } finally {

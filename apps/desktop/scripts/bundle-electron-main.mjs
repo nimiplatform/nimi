@@ -1,3 +1,4 @@
+import { buildZhiyuHomeIntegration } from '@nimiplatform/zhiyu/home/build';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ const releaseBuild = process.argv.includes('--release');
 const supportedArguments = new Set(['--release']);
 const unknownArgument = process.argv.slice(2).find((value) => !supportedArguments.has(value));
 if (unknownArgument) throw new Error(`unsupported Electron main build argument: ${unknownArgument}`);
+await buildZhiyuHomeIntegration();
 await build({
   entryPoints: [path.join(appRoot, 'src-electron/main.ts')],
   outfile: path.join(appRoot, 'dist-electron/main.js'),

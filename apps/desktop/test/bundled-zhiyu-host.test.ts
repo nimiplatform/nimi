@@ -37,11 +37,16 @@ export function resolveDesktopOpenFetch(){throw Error('unused');}
 export function resolveDesktopOpenPresenceDescriptor(){throw Error('unused');}
 `)} `;
 const moduleUrl = mockUrl.trim();
+const homeIntegration = import.meta.resolve('@nimiplatform/zhiyu/home');
+const placementFixture = 'data:text/javascript,' + encodeURIComponent(
+  'export * from ' + JSON.stringify(homeIntegration) + ';\n'
+  + 'export { createZhiyuElectronResourcePackPlacementHost } from ' + JSON.stringify(moduleUrl) + ';',
+);
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '@nimiplatform/zhiyu/home') return { url: placementFixture, shortCircuit: true };
     if (specifier === 'electron' || specifier === '@nimiplatform/kit/shell/electron/main'
-      || specifier === '@nimiplatform/kit/shell/capabilities'
-      || specifier.endsWith('/resource-pack-placement-host.js')) return { url: moduleUrl, shortCircuit: true };
+      || specifier === '@nimiplatform/kit/shell/capabilities') return { url: moduleUrl, shortCircuit: true };
     return next(specifier, context);
   },
 });
@@ -117,7 +122,7 @@ test('only the active Zhiyu main frame can read or acknowledge a target', async 
   assert.equal(read(event), null);
   await appHost.shutdown();
   assert.equal(state.handlers.has('nimi:zhiyu:conversation-open:read'), false);
-  assert.equal(state.handlers.has('nimi:zhiyu:harness-handoff:submit'), false);
+  assert.equal(state.handlers.has('nimi:zhiyu:work-handoff:submit'), false);
 });
 
 test('bundled Zhiyu registers the strict harness handoff IPC and blocks spoofed senders', async () => {
@@ -125,8 +130,8 @@ test('bundled Zhiyu registers the strict harness handoff IPC and blocks spoofed 
   const appHost = host();
   await appHost.open();
   const sender = state.windows.at(-1).webContents;
-  const handoff = state.handlers.get('nimi:zhiyu:harness-handoff:submit');
-  assert.ok(handoff, 'bundled Zhiyu host must register nimi:zhiyu:harness-handoff:submit');
+  const handoff = state.handlers.get('nimi:zhiyu:work-handoff:submit');
+  assert.ok(handoff, 'bundled Zhiyu host must register nimi:zhiyu:work-handoff:submit');
   await assert.rejects(
     handoff({ sender: {}, senderFrame: sender.mainFrame }, {
       agentHandle: 'agent_1',
@@ -147,7 +152,7 @@ test('bundled Zhiyu registers the strict harness handoff IPC and blocks spoofed 
     /zhiyu-handoff-invalid-brief/,
   );
   await appHost.shutdown();
-  assert.equal(state.handlers.has('nimi:zhiyu:harness-handoff:submit'), false);
+  assert.equal(state.handlers.has('nimi:zhiyu:work-handoff:submit'), false);
 });
 
 test('unexpected non-close window destruction cleans up via closed event and allows immediate reopen', async () => {

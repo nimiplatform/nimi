@@ -89,8 +89,8 @@ import { ZhiyuResourcePackSurface } from '../../resource-pack/ZhiyuResourcePackS
 import { ZhiyuResourcePackStatusNotice } from '../../resource-pack/ZhiyuResourcePackStatusNotice';
 import type { ZhiyuResourcePackPresentationState } from '../../resource-pack/presentation-controller';
 import { ZhiyuAgentActivityReferences } from './ZhiyuAgentActivityReferences';
-import { ZhiyuHarnessHandoffDialog } from './ZhiyuHarnessHandoffDialog';
-import { hasZhiyuHarnessHandoffBridge } from './zhiyu-harness-handoff';
+import { ZhiyuWorkHandoffDialog } from './ZhiyuWorkHandoffDialog';
+import { hasZhiyuWorkHandoffBridge } from './zhiyu-work-handoff';
 
 export type ZhiyuAgentChatSurfaceProps = {
   readonly discovery?: import('react').ReactNode;
@@ -267,7 +267,7 @@ export function ZhiyuAgentChatSurface({
   }, [openRequest, evidence.conversation.ready, connectionStatus, historyView.positionRequest, historyView.locate, onOpenRequestReady]);
 
   const [historyMediaRevision, setHistoryMediaRevision] = useState(0);
-  const [harnessHandoffOpen, setHarnessHandoffOpen] = useState(false);
+  const [harnessHandoffOpen, setWorkHandoffOpen] = useState(false);
   const historyMedia = useMemo(() => {
     const agentHandle = evidence.conversation.agentHandle;
     const conversationAnchorId = evidence.conversation.conversationAnchorId;
@@ -860,7 +860,7 @@ export function ZhiyuAgentChatSurface({
                     onAvatarLaunch={onAvatarLaunch}
                     onOpenAppearance={openAppearanceConfig}
                     onOpenBehavior={openBehaviorConfig}
-                    onOpenHarnessHandoff={hasCurrentPartner && hasZhiyuHarnessHandoffBridge() ? () => setHarnessHandoffOpen(true) : undefined}
+                    onOpenWorkHandoff={hasCurrentPartner && hasZhiyuWorkHandoffBridge() ? () => setWorkHandoffOpen(true) : undefined}
                   />
                 )}
                 trailingSlot={(
@@ -931,7 +931,7 @@ export function ZhiyuAgentChatSurface({
         </AnimatePresence>
       </div>
       </div>
-      <ZhiyuHarnessHandoffDialog
+      <ZhiyuWorkHandoffDialog
         key={`${viewKey}:${evidence.localAgent.agentHandle ?? ''}`}
         open={harnessHandoffOpen}
         viewKey={viewKey}
@@ -944,7 +944,7 @@ export function ZhiyuAgentChatSurface({
           .filter((message) => message.role === 'user' && typeof message.text === 'string' && message.text.trim().length > 0)
           .slice(-5)
           .map((message) => message.text.trim())}
-        onClose={() => setHarnessHandoffOpen(false)}
+        onClose={() => setWorkHandoffOpen(false)}
       />
     </main>
   );

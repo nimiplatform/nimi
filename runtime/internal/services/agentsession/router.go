@@ -54,7 +54,7 @@ func (s *Service) visibilityForReader(ctx context.Context, decision accountservi
 	readerSub := strings.TrimSpace(decision.RegisteredAppSubject)
 	recipientAuthorized := false
 	if readerSub != "" && decision.HasActivatedDomain(DomainAgentBodyPC) {
-		if ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, readerSub, NamedHarnessAppID); err == nil && ok {
+		if ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, readerSub, decision.AppID); err == nil && ok {
 			recipientAuthorized = true
 		}
 	}
@@ -151,7 +151,7 @@ func looksLikePCWorkIntent(req *runtimev1.RouteAndSubmitInputRequest) bool {
 		return true
 	}
 	entry := strings.TrimSpace(req.GetEntrySurface())
-	if entry == "harness" || entry == "harness_new_session" || entry == "pc_work" {
+	if entry == "pc_work" || entry == "pc_work_new_session" {
 		return true
 	}
 	return false
@@ -277,13 +277,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	} else if existing != nil {
-		if existing.WorkSessionRecord != nil {
-			if !readerCanAccessSession(decision, existing.WorkSessionRecord) {
-				existing.WorkSessionRecord = nil
-			} else if row, gErr := s.store.GetSessionIncludingDeleting(ctx, decision.AccountID, existing.WorkSessionRecord.GetWorkSessionRef()); gErr == nil && row != nil {
-				existing.WorkSessionRecord = s.projectSessionForReader(ctx, decision, row)
-			}
-		}
+		s.projectSubmittedSession(ctx, decision, existing)
 		return existing, nil
 	}
 
@@ -309,6 +303,10 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		trustHint == "external_channel" ||
 		trustHint == "untrusted" ||
 		trustHint == "tainted"
+	handoff := entrySurface == "pc_work_handoff" || strings.TrimSpace(req.GetHandoffBriefText()) != ""
+	if handoff && (isExternalChannel || req.GetExplicitWorkSessionRef() != "" || req.GetSelectedCandidateRef() != "" || req.GetCardSourceSessionRef() != "" || strings.HasPrefix(entrySurface, "app.")) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
 	if isExternalChannel {
 		channelTag := entrySurface
 		if channelTag == "" {
@@ -344,7 +342,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 	}
 
 	// --- Layer 1: Explicit target, __general_inbox__ sentinel, candidate selection ---
-	forceNewSession := entrySurface == "new_session" || entrySurface == "harness_new_session"
+	forceNewSession := entrySurface == "new_session" || entrySurface == "pc_work_new_session"
 	forceGeneralInbox := false
 	if targetRow == nil {
 		explicitRef := strings.TrimSpace(req.GetExplicitWorkSessionRef())
@@ -441,16 +439,13 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		routeReason = "l2_light_qa_promoted_to_pc_work"
 	}
 
-	if targetRow == nil && !forceGeneralInbox && (entrySurface == "zhiyu_handoff" || strings.TrimSpace(req.GetHandoffBriefText()) != "") {
+	if targetRow == nil && !forceGeneralInbox && handoff {
 		briefText := strings.TrimSpace(req.GetHandoffBriefText())
 		if briefText == "" || utf8.RuneCountInString(briefText) > MaxHandoffBriefRunes {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 		}
-		recipientSubject, rErr := s.resolveNamedRecipient(ctx, decision.AccountID, NamedHarnessAppID)
+		receiver, rErr := s.currentPCWorkReceiver(ctx, decision.AccountID)
 		if rErr != nil {
-			if errors.Is(rErr, ErrNamedRecipientAmbiguous) {
-				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
-			}
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 		}
 		permMode := "plan-readonly"
@@ -461,8 +456,8 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			AccountID:               decision.AccountID,
 			TopicSummary:            "",
 			HandoffSenderSubject:    strings.TrimSpace(decision.RegisteredAppSubject),
-			HandoffRecipientSubject: recipientSubject,
-			HandoffRecipientAppID:   NamedHarnessAppID,
+			HandoffRecipientSubject: receiver.Subject,
+			HandoffRecipientAppID:   receiver.Projection.GetAppId(),
 			ContentRestricted:       true,
 			Record: &runtimev1.WorkSessionRecord{
 				WorkSessionRef:    newID("ws"),
@@ -500,7 +495,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			permMode := "plan-readonly"
 			if req.GetWorkspaceWritable() && hasSessionManage(decision) {
 				permMode = "workspace-edit"
-				if entrySurface == "harness_new_session" {
+				if entrySurface == "pc_work_new_session" {
 					permMode = "strict"
 				}
 			}
@@ -713,7 +708,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		)
 		if targetRow.ContentRestricted {
 			targetSub := strings.TrimSpace(targetRow.HandoffRecipientSubject)
-			targetApp := firstNonEmpty(targetRow.HandoffRecipientAppID, NamedHarnessAppID)
+			targetApp := targetRow.HandoffRecipientAppID
 			if targetSub == "" {
 				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 			}
@@ -814,10 +809,23 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 		s.notifyOverviewChange(decision.AccountID, []*runtimev1.WorkSessionRecord{targetRow.Record}, nil)
 	}
-	if resp != nil && resp.WorkSessionRecord != nil {
+	if deduplicated {
+		s.projectSubmittedSession(ctx, decision, resp)
+	} else {
 		resp.WorkSessionRecord = s.projectSessionForReader(ctx, decision, targetRow)
+		resp.HandoffReceiver = resp.WorkSessionRecord.GetHandoffReceiver()
 	}
 	return resp, nil
+}
+
+func (s *Service) projectSubmittedSession(ctx context.Context, decision accountservice.LocalAppCallerDecision, receipt *runtimev1.RouteAndSubmitInputResponse) {
+	row, err := s.store.GetSessionIncludingDeleting(ctx, decision.AccountID, receipt.GetResolvedWorkSessionRef())
+	if err != nil || row == nil || !readerCanAccessSession(decision, row.Record) {
+		receipt.WorkSessionRecord = nil
+		return
+	}
+	receipt.WorkSessionRecord = s.projectSessionForReader(ctx, decision, row)
+	receipt.HandoffReceiver = receipt.WorkSessionRecord.GetHandoffReceiver()
 }
 
 func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.SplitOrRedirectInputRequest) (*runtimev1.SplitOrRedirectInputResponse, error) {

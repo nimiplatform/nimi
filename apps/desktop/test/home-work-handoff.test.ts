@@ -8,8 +8,10 @@ import type {
 } from '@nimiplatform/sdk/app';
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 import {
-  openHarnessWorkSession,
-} from '../src/shell/renderer/features/home/home-harness-handoff.js';
+  openWorkSession,
+} from '../src/shell/renderer/features/home/home-work-handoff.js';
+
+const receiver = { appId: 'nimi.harness', activitySourceRef: 'src-harness' };
 
 function makeRecord(overrides: Partial<NimiAppActivityRecord> = {}): NimiAppActivityRecord {
   return {
@@ -108,8 +110,9 @@ test('AG1-07: opens matching cached workSessionRef directly with zero activity.l
   let openedMarked = 0;
   const openedIds: string[] = [];
 
-  const result = await openHarnessWorkSession({
+  const result = await openWorkSession({
     workSessionRef: 'ws-123',
+    receiver,
     carrierEntry: makeCarrier(true),
     cachedRecords: [makeRecord({ activityId: 'act-cached', objectRef: 'work-session:ws-123' })],
     activity: {
@@ -145,8 +148,9 @@ test('AG1-07: launches stopped carrier and wakes immediately via activity.subscr
   const events: string[] = [];
   const stream = createControllableSubscription();
 
-  const result = await openHarnessWorkSession({
+  const result = await openWorkSession({
     workSessionRef: 'ws-brand-new',
+    receiver,
     carrierEntry: makeCarrier(false),
     cachedRecords: [makeRecord({ activityId: 'act-old', objectRef: 'work-session:ws-older' })],
     activity: {
@@ -202,8 +206,9 @@ test('AG1-07: bounded event timeout cancels subscription, focuses running carrie
   const stream = createControllableSubscription();
   let focusCalls = 0;
 
-  const result = await openHarnessWorkSession({
+  const result = await openWorkSession({
     workSessionRef: 'ws-never-published',
+    receiver,
     carrierEntry: makeCarrier(true),
     cachedRecords: [],
     activity: {
@@ -234,9 +239,10 @@ test('AG1-07: aborting handoff cancels live subscription immediately without thr
   setTimeout(() => controller.abort(), 15);
 
   await assert.rejects(
-    () => openHarnessWorkSession({
+    () => openWorkSession({
       workSessionRef: 'ws-aborted',
-      carrierEntry: makeCarrier(true),
+      receiver,
+    carrierEntry: makeCarrier(true),
       cachedRecords: [],
       activity: {
         async list() {
@@ -259,7 +265,7 @@ test('AG1-07: aborting handoff cancels live subscription immediately without thr
   assert.equal(stream.cancelled(), true);
 });
 
-test('AG1-07: ignores unavailable source records and omits filter.sourceRef when multiple available registrations exist', async () => {
+test('AG1-07: selects only the committed installation even when another registration has the same app and work session', async () => {
   const listInputs: NimiAppActivityListInput[] = [];
   const openedIds: string[] = [];
 
@@ -276,7 +282,7 @@ test('AG1-07: ignores unavailable source records and omits filter.sourceRef when
   });
   const activeDev = makeRecord({
     activityId: 'act-dev-other',
-    objectRef: 'work-session:ws-other-1',
+    objectRef: 'work-session:ws-target',
     source: {
       kind: 'app',
       sourceRef: 'src-dev',
@@ -297,8 +303,9 @@ test('AG1-07: ignores unavailable source records and omits filter.sourceRef when
     },
   });
 
-  const result = await openHarnessWorkSession({
+  const result = await openWorkSession({
     workSessionRef: 'ws-target',
+    receiver: { ...receiver, activitySourceRef: 'src-installed' },
     carrierEntry: makeCarrier(true),
     cachedRecords: [staleUnavailable, activeDev, activeInstalled],
     activity: {
@@ -338,8 +345,7 @@ test('AG1-07: ignores unavailable source records and omits filter.sourceRef when
   assert.deepEqual(result, { status: 'opened' });
   assert.deepEqual(openedIds, ['act-active-target']);
   assert.equal(listInputs.length, 1);
-  // Two distinct available sourceRefs exist -> MUST NOT pin filter.sourceRef to just one!
-  assert.deepEqual(listInputs[0]?.filter, { kind: 'activity' });
+  assert.deepEqual(listInputs[0]?.filter, { kind: 'activity', sourceRef: 'src-installed' });
 });
 
 test('follows nextPageToken to open quiescent existing session at record #51 with zero new events', async () => {
@@ -360,8 +366,9 @@ test('follows nextPageToken to open quiescent existing session at record #51 wit
     objectRef: 'work-session:ws-quiescent-51',
   });
 
-  const result = await openHarnessWorkSession({
+  const result = await openWorkSession({
     workSessionRef: 'ws-quiescent-51',
+    receiver,
     carrierEntry: makeCarrier(true),
     cachedRecords: [page1Records[0]!],
     activity: {
@@ -413,8 +420,9 @@ test('scans past 20 pages to locate deep quiescent sessions, guards against curs
   let deepSubscribeCalls = 0;
   let deepLaunchCalls = 0;
 
-  const deepResult = await openHarnessWorkSession({
+  const deepResult = await openWorkSession({
     workSessionRef: 'ws-record-1001',
+    receiver,
     carrierEntry: makeCarrier(true),
     cachedRecords: [],
     activity: {
@@ -459,8 +467,9 @@ test('scans past 20 pages to locate deep quiescent sessions, guards against curs
   const subscribeCursors: string[] = [];
   const stream = createControllableSubscription();
 
-  const result = await openHarnessWorkSession({
+  const result = await openWorkSession({
     workSessionRef: 'ws-missing-cyclic',
+    receiver,
     carrierEntry: makeCarrier(true),
     cachedRecords: [],
     activity: {
@@ -496,9 +505,10 @@ test('scans past 20 pages to locate deep quiescent sessions, guards against curs
   const controller = new AbortController();
   let abortedListCalls = 0;
   await assert.rejects(
-    () => openHarnessWorkSession({
+    () => openWorkSession({
       workSessionRef: 'ws-abort-during-scan',
-      carrierEntry: makeCarrier(true),
+      receiver,
+    carrierEntry: makeCarrier(true),
       cachedRecords: [],
       activity: {
         async list() {

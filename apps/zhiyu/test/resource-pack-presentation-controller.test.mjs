@@ -3,10 +3,7 @@ import test from 'node:test';
 
 import { strToU8, zipSync } from 'fflate';
 
-import {
-  ZHIYU_RESOURCE_PACK_TARGET_ID,
-  ZHIYU_RESOURCE_PACK_TARGET_VERSION,
-} from '../src/resource-pack/contract.ts';
+import { ZHIYU_RESOURCE_PACK_TARGET_ID, ZHIYU_RESOURCE_PACK_TARGET_VERSION } from '../src/resource-pack/target-support.ts';
 import { ZhiyuResourcePackPresentationController } from '../src/resource-pack/presentation-controller.ts';
 
 const agentA = `agent_ref_${'a'.repeat(43)}`;

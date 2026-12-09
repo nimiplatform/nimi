@@ -500,6 +500,10 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput":
@@ -1059,6 +1063,8 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeIntegrationService/GetIntegrationConnectionSetup", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeIntegrationService/SubmitIntegrationConnectionSetup", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/GetSession", Kind: FirstPartyMethodUnary},

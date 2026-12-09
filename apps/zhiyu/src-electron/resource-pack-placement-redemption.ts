@@ -5,7 +5,7 @@ import {
   type NimiElectronStandardShellHost,
 } from '@nimiplatform/kit/shell/electron/main';
 
-const DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH = '/v1/zhiyu-resource-pack-placement/redeem';
+const DESKTOP_RESOURCE_PACK_REDEEM_PATH = '/v1/resource-pack-placement/redeem';
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-041a
 export async function redeemDesktopZhiyuResourcePackPlacement(input: {
@@ -18,7 +18,7 @@ export async function redeemDesktopZhiyuResourcePackPlacement(input: {
   const fetchImpl = resolveDesktopOpenFetch(input.host);
   if (!fetchImpl) throw new Error('desktop-placement-redeem-unavailable');
   const descriptor = descriptorResult.descriptor;
-  const response = await fetchImpl(`${descriptor.endpoint}${DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH}`, {
+  const response = await fetchImpl(`${descriptor.endpoint}${DESKTOP_RESOURCE_PACK_REDEEM_PATH}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${descriptor.token}`,
@@ -42,7 +42,7 @@ export async function redeemDesktopZhiyuResourcePackPlacement(input: {
 
 function exactCorrelationRef(value: unknown): string {
   const ref = typeof value === 'string' ? value.trim() : '';
-  if (!ref || ref !== value || ref.length > 160 || !/^zhiyu-placement-[A-Za-z0-9_-]+$/u.test(ref)) {
+  if (!ref || ref !== value || ref.length > 160 || !/^pack-placement-[A-Za-z0-9_-]+$/u.test(ref)) {
     throw new Error('desktop-placement-correlation-invalid');
   }
   return ref;

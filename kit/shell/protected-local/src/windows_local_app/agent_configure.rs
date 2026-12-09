@@ -40,8 +40,7 @@ const AGENT_HANDLE_SUFFIX_BYTES: usize = 43;
 const MAX_MEMORY_PAGE_SIZE: u32 = 100;
 const MAX_MEMORY_PAGE_TOKEN_BYTES: usize = 1024;
 const RESOURCE_PACK_MEDIA_TYPE: &str = "application/vnd.nimi.resource-pack+zip";
-const RESOURCE_PACK_TARGET_ID: &str = "zhiyu-experience-surface";
-const RESOURCE_PACK_TARGET_VERSION: u32 = 1;
+include!("resource_pack_support_generated.rs");
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.conversation-context-selection
 pub(super) async fn update_conversation_context(

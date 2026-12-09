@@ -4,7 +4,6 @@ import { getNimiToastSnapshot, nimiToast } from '@nimiplatform/kit/ui';
 import {
   deleteInstructionPresetOptimistically,
   INSTRUCTION_PRESETS_KEY,
-  LEGACY_REUSABLE_INSTRUCTIONS_KEY,
   presetsForScope,
 } from '../src/product/session-presets.ts';
 
@@ -65,7 +64,6 @@ test('deleting and undoing a preset update the visible list while storage is pen
   await afterWrites();
   assert.deepEqual(errors, []);
   assert.deepEqual(docs.get(INSTRUCTION_PRESETS_KEY), [reviewer, concise]);
-  assert.equal(docs.get(LEGACY_REUSABLE_INSTRUCTIONS_KEY), reviewer.text);
 });
 
 test('a failed delete restores the saved preset and dismisses its Undo action', async t => {
@@ -97,7 +95,6 @@ test('undo during a new preset write keeps both changes in the visible and saved
   assert.deepEqual(errors, []);
   assert.deepEqual(store.getSnapshot(), expected);
   assert.deepEqual(docs.get(INSTRUCTION_PRESETS_KEY), expected);
-  assert.equal(docs.get(LEGACY_REUSABLE_INSTRUCTIONS_KEY), writer.text);
 });
 
 test('a failed Undo leaves the saved deletion intact and preserves a later addition', async t => {

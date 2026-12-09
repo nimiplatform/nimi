@@ -21,11 +21,11 @@ export async function requestElectronAgentCenterResourcePackPlacement(input: {
   const conversationAnchorId = exactAnchor(input.conversationAnchorId);
   const descriptorResult = await resolveDesktopOpenPresenceDescriptor(input.host);
   if (!descriptorResult.ok) {
-    return placementUnavailable('target-app-unavailable', 'start_zhiyu_and_retry');
+    return placementUnavailable('target-app-unavailable', 'open_conversation_app_and_retry');
   }
   const fetchImpl = resolveDesktopOpenFetch(input.host);
   if (!fetchImpl) {
-    return placementUnavailable('operation-unavailable', 'retry_zhiyu_resource_pack_placement');
+    return placementUnavailable('operation-unavailable', 'retry_resource_pack_placement');
   }
   const descriptor = descriptorResult.descriptor;
   const abort = new AbortController();
@@ -53,7 +53,7 @@ export async function requestElectronAgentCenterResourcePackPlacement(input: {
   } catch {
     return abort.signal.aborted
       ? placementFailed('destination-not-ready')
-      : placementUnavailable('target-app-unavailable', 'start_zhiyu_and_retry');
+      : placementUnavailable('target-app-unavailable', 'open_conversation_app_and_retry');
   } finally {
     clearTimeout(timer);
   }
@@ -65,13 +65,13 @@ export function parseElectronAgentCenterResourcePackPlacementResult(
   if (!value || typeof value !== 'object' || Array.isArray(value)) return placementFailed('destination-not-ready');
   const record = value as Record<string, unknown>;
   if (record.status === 'ready'
-    && record.reasonCode === 'zhiyu-resource-pack-placement-ready'
+    && record.reasonCode === 'resource-pack-placement-ready'
     && exactKeys(record, ['bridgeId', 'status', 'reasonCode'])) {
-    return { status: 'ready', reasonCode: 'zhiyu-resource-pack-placement-ready' };
+    return { status: 'ready', reasonCode: 'resource-pack-placement-ready' };
   }
   if (record.status === 'unavailable'
     && (record.reasonCode === 'target-app-unavailable' || record.reasonCode === 'operation-unavailable')
-    && (record.actionHint === 'start_zhiyu_and_retry' || record.actionHint === 'retry_zhiyu_resource_pack_placement')
+    && (record.actionHint === 'open_conversation_app_and_retry' || record.actionHint === 'retry_resource_pack_placement')
     && exactKeys(record, ['bridgeId', 'status', 'reasonCode', 'actionHint'])) {
     return {
       status: 'unavailable',
@@ -84,12 +84,12 @@ export function parseElectronAgentCenterResourcePackPlacementResult(
       || record.reasonCode === 'destination-not-ready'
       || record.reasonCode === 'destination-session-failed'
       || record.reasonCode === 'agent-resolution-failed')
-    && record.actionHint === 'retry_zhiyu_resource_pack_placement'
+    && record.actionHint === 'retry_resource_pack_placement'
     && exactKeys(record, ['bridgeId', 'status', 'reasonCode', 'actionHint'])) {
     return {
       status: 'failed',
       reasonCode: record.reasonCode,
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     };
   }
   return placementFailed('destination-not-ready');
@@ -111,7 +111,7 @@ function exactKeys(record: Record<string, unknown>, expected: readonly string[])
 
 function placementUnavailable(
   reasonCode: 'target-app-unavailable' | 'operation-unavailable',
-  actionHint: 'start_zhiyu_and_retry' | 'retry_zhiyu_resource_pack_placement',
+  actionHint: 'open_conversation_app_and_retry' | 'retry_resource_pack_placement',
 ): NimiElectronAgentCenterResourcePackPlacementResult {
   return { status: 'unavailable', reasonCode, actionHint };
 }
@@ -119,5 +119,5 @@ function placementUnavailable(
 function placementFailed(
   reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed',
 ): NimiElectronAgentCenterResourcePackPlacementResult {
-  return { status: 'failed', reasonCode, actionHint: 'retry_zhiyu_resource_pack_placement' };
+  return { status: 'failed', reasonCode, actionHint: 'retry_resource_pack_placement' };
 }

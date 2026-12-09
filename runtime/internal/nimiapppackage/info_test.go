@@ -93,6 +93,38 @@ func TestAppInfoRejectsIncompleteDocumentsAndInvisibleArtwork(t *testing.T) {
 	}
 }
 
+func TestPCWorkHandoffRequiresDeclaredBodyAccessAndMatchingPackageInfo(t *testing.T) {
+	info := testAppInfo(t)
+	raw := string(mustJSON(t, info))
+	for _, bad := range []string{"null", "1", `"true"`} {
+		if _, err := ParseAppInfo([]byte(strings.Replace(raw, "{", `{"accepts_pc_work_handoff":`+bad+",", 1))); !errors.Is(err, ErrInvalidPackage) {
+			t.Fatalf("accepted invalid receiver flag %s: %v", bad, err)
+		}
+	}
+	info.AcceptsPCWorkHandoff = true
+	if _, err := ParseAppInfo(mustJSON(t, info)); !errors.Is(err, ErrInvalidPackage) {
+		t.Fatalf("received PC work without PC Body access: %v", err)
+	}
+	info.AppAccess = append(info.AppAccess, "agent.body.pc")
+	got, err := ParseAppInfo(mustJSON(t, info))
+	if err != nil || !got.AcceptsPCWorkHandoff {
+		t.Fatalf("declared receiver not preserved: %v", err)
+	}
+	entries := validArchiveEntries(t)
+	decl := append(entries[2].bytes, []byte("  - agent.body.pc\n")...)
+	if err := validateAppInfoDeclaration(info, decl, []byte(info.License.Text)); !errors.Is(err, ErrInvalidPackage) {
+		t.Fatalf("mismatched receiver declaration accepted: %v", err)
+	}
+	decl = append(decl, []byte("accepts_pc_work_handoff: true\n")...)
+	parsed, _, err := ParseDeclarationDocument(decl)
+	if err != nil || !parsed.AcceptsPCWorkHandoff {
+		t.Fatalf("declared PC work receiver not parsed: %v", err)
+	}
+	if err := validateAppInfoDeclaration(info, decl, []byte(info.License.Text)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAppInfoIsBoundToReviewedAssetAndArchiveDeclaration(t *testing.T) {
 	entries := validArchiveEntries(t)
 	info := testAppInfo(t)

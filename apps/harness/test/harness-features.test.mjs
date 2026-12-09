@@ -4,6 +4,8 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createModels } from '@earendil-works/pi-ai/models';
+import { nimiBodySymbiosisProvider } from '../dist-electron/nimi-provider.js';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
 import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
 import { openHarness } from '../dist-electron/harness.js';
@@ -318,6 +320,65 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   const integrations = await harness.listIntegrations();
   assert.equal(integrations.length, 1);
   assert.deepEqual(integrations[0].operations.map(o => o.effect), ['read', 'write']);
+});
+
+test('replaying an identical step keeps its request ID until the saved project instructions change', async () => {
+  const requests = [];
+  let instructions = 'Use the project glossary.';
+  const provider = nimiBodySymbiosisProvider({
+    symbiosis: {
+      getEffectiveContextBudgetTokens: () => 8192,
+      async *streamInferenceStep(request) { requests.push(request); yield done(); },
+    },
+    agentHandle: 'partner',
+    agentBinding: 'binding',
+    workSessionRef: 'session',
+    label: 'Partner',
+    workspaceName: () => 'Notes',
+    workspaceInstructions: () => instructions,
+    permissionMode: () => 'strict',
+  });
+  const models = createModels();
+  models.setProvider(provider);
+  const context = { messages: [{ role: 'user', content: 'Review the notes.', timestamp: 0 }] };
+  const run = async () => (await models.streamSimple(provider.getModels()[0], context)).result();
+  await run();
+  await run();
+  instructions = 'Use short headings.';
+  await run();
+  assert.equal(requests[0].stepRequestId, requests[1].stepRequestId);
+  assert.notEqual(requests[0].stepRequestId, requests[2].stepRequestId);
+});
+
+test('only explicitly saved workspace instructions accompany Body steps and clearing takes effect', async t => {
+  const namespace = randomUUID();
+  const steps = [];
+  const { services } = createMockEnv(namespace, async function* (input) {
+    steps.push(input);
+    yield { kind: 'textDelta', textDelta: 'Ready.' };
+    yield done();
+  });
+  let harness = await openBodyHarness(services, new AbortController().signal);
+  t.after(async () => {
+    await harness.close();
+    await rm(join(homedir(), '.nimi-harness', namespace), { recursive: true, force: true });
+  });
+  async function send() {
+    const expected = steps.length + 1;
+    await harness.submit('main', 'Review the notes', randomUUID());
+    await waitFor(harness, state => steps.length === expected && !state.running);
+    return steps.at(-1);
+  }
+  assert.equal((await send()).workspaceInstructions, '');
+  const instructions = 'Use the project glossary. 保留中文引文。';
+  await harness.setInstructions('main', instructions);
+  await harness.close();
+  harness = await openBodyHarness(services, new AbortController().signal);
+  const saved = await send();
+  assert.equal(saved.workspaceInstructions, instructions);
+  assert.ok(saved.workingMessages.every(message => message.role !== 'system'));
+  await harness.setInstructions('main', '');
+  assert.equal((await send()).workspaceInstructions, '');
 });
 
 test('a failed model revision still permits a new request to the confirmed partner', async t => {

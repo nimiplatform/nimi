@@ -68,9 +68,9 @@ contextBridge.exposeInMainWorld('__nimiZhiyuConversationOpen', {
   acknowledge(value: unknown) { ipcRenderer.send('nimi:zhiyu:conversation-open:ack', value); },
 });
 
-// Controlled brief-only handoff from Zhiyu to Harness via Runtime AgentSessionService.
-contextBridge.exposeInMainWorld('__nimiZhiyuHarnessHandoff', {
+// Submit the edited brief through the local Runtime agent session.
+contextBridge.exposeInMainWorld('__nimiZhiyuWorkHandoff', {
   submit(payload: unknown) {
-    return ipcRenderer.invoke('nimi:zhiyu:harness-handoff:submit', payload);
+    return ipcRenderer.invoke('nimi:zhiyu:work-handoff:submit', payload);
   },
 });

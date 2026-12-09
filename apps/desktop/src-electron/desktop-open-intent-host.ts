@@ -27,7 +27,7 @@ export const DESKTOP_OPEN_INTENT_EVENT = 'desktop-open://open-intent';
 
 const DESKTOP_OPEN_INTENT_PATH = '/v1/open-intent';
 export const DESKTOP_AVATAR_HOST_HANDOFF_PATH = '/v1/avatar-handoff';
-export const DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH = '/v1/zhiyu-resource-pack-placement/redeem';
+export const DESKTOP_RESOURCE_PACK_REDEEM_PATH = '/v1/resource-pack-placement/redeem';
 export const DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH = '/v1/app-activity-source-launch';
 const PRESENCE_HEARTBEAT_INTERVAL_MS = 3_000;
 const MAX_REQUEST_BYTES = 32 * 1024;
@@ -187,10 +187,10 @@ class ElectronDesktopOpenIntentHost {
   }): Promise<NimiElectronAgentCenterResourcePackPlacementResult> {
     const conversationAnchorId = boundedPlacementText(input.conversationAnchorId, 'conversation-anchor');
     if (!this.input.zhiyuResourcePackPlacement) {
-      return placementUnavailable('operation-unavailable', 'retry_zhiyu_resource_pack_placement');
+      return placementUnavailable('operation-unavailable', 'retry_resource_pack_placement');
     }
     this.removeExpiredZhiyuPlacementCorrelations();
-    const correlationRef = `zhiyu-placement-${randomBytes(24).toString('base64url')}`;
+    const correlationRef = `pack-placement-${randomBytes(24).toString('base64url')}`;
     this.zhiyuPlacementCorrelations.set(correlationRef, {
       conversationAnchorId,
       expiresAt: this.now() + ZHIYU_PLACEMENT_CORRELATION_TTL_MS,
@@ -252,7 +252,7 @@ class ElectronDesktopOpenIntentHost {
       || (request.url !== DESKTOP_OPEN_INTENT_PATH
         && request.url !== DESKTOP_AVATAR_HOST_HANDOFF_PATH
         && request.url !== DESKTOP_AGENT_CENTER_RESOURCE_PACK_PLACEMENT_PATH
-        && request.url !== DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH
+        && request.url !== DESKTOP_RESOURCE_PACK_REDEEM_PATH
         && request.url !== DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH)) {
       writeJson(response, 404, {
         status: 'rejected',
@@ -283,7 +283,7 @@ class ElectronDesktopOpenIntentHost {
       writeJson(response, 200, { bridgeId: this.bridgeId, ...result });
       return;
     }
-    if (request.url === DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH) {
+    if (request.url === DESKTOP_RESOURCE_PACK_REDEEM_PATH) {
       const redeemed = this.redeemZhiyuPlacementCorrelation(raw);
       writeJson(response, redeemed ? 200 : 404, {
         bridgeId: this.bridgeId,
@@ -500,18 +500,18 @@ function parsePlacementCorrelationRedemption(value: unknown): string | null {
   const correlationRef = typeof record.correlationRef === 'string' ? record.correlationRef.trim() : '';
   return correlationRef === record.correlationRef
     && correlationRef.length <= 160
-    && /^zhiyu-placement-[A-Za-z0-9_-]+$/u.test(correlationRef)
+    && /^pack-placement-[A-Za-z0-9_-]+$/u.test(correlationRef)
     ? correlationRef
     : null;
 }
 
 function parsePlacementRequest(value: unknown): string {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('desktop-zhiyu-placement-request-invalid');
+    throw new Error('desktop-pack-placement-request-invalid');
   }
   const record = value as Record<string, unknown>;
   if (Object.keys(record).sort().join(',') !== 'conversationAnchorId,schemaVersion' || record.schemaVersion !== 1) {
-    throw new Error('desktop-zhiyu-placement-request-invalid');
+    throw new Error('desktop-pack-placement-request-invalid');
   }
   return boundedPlacementText(record.conversationAnchorId, 'conversation-anchor');
 }
@@ -519,7 +519,7 @@ function parsePlacementRequest(value: unknown): string {
 function boundedPlacementText(value: unknown, field: string): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text || text !== value || text.length > 256 || containsAsciiControlCharacter(text)) {
-    throw new Error(`desktop-zhiyu-placement-${field}-invalid`);
+    throw new Error(`desktop-pack-placement-${field}-invalid`);
   }
   return text;
 }
@@ -533,7 +533,7 @@ function containsAsciiControlCharacter(value: string): boolean {
 
 function placementUnavailable(
   reasonCode: 'target-app-unavailable' | 'operation-unavailable',
-  actionHint: 'start_zhiyu_and_retry' | 'retry_zhiyu_resource_pack_placement',
+  actionHint: 'open_conversation_app_and_retry' | 'retry_resource_pack_placement',
 ): NimiElectronAgentCenterResourcePackPlacementResult {
   return { status: 'unavailable', reasonCode, actionHint };
 }
@@ -541,7 +541,7 @@ function placementUnavailable(
 function placementFailed(
   reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed',
 ): NimiElectronAgentCenterResourcePackPlacementResult {
-  return { status: 'failed', reasonCode, actionHint: 'retry_zhiyu_resource_pack_placement' };
+  return { status: 'failed', reasonCode, actionHint: 'retry_resource_pack_placement' };
 }
 
 function authorized(value: string | undefined, token: string): boolean {

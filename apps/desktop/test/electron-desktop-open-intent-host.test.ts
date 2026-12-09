@@ -21,7 +21,7 @@ import {
   DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH,
   DESKTOP_AVATAR_HOST_HANDOFF_PATH,
   DESKTOP_OPEN_INTENT_EVENT,
-  DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH,
+  DESKTOP_RESOURCE_PACK_REDEEM_PATH,
 } from '../src-electron/desktop-open-intent-host';
 import { writeOwnerPrivateAtomicJson } from '../src-electron/owner-private-atomic-json';
 import type { DesktopAvatarHostHandoffDispatch } from '../src-electron/bundled-avatar-host';
@@ -86,15 +86,15 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
       const mismatched = await post(
         descriptor.endpoint,
         descriptor.token,
-        { schemaVersion: 1, correlationRef: 'zhiyu-placement-mismatch' },
-        DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH,
+        { schemaVersion: 1, correlationRef: 'pack-placement-mismatch' },
+        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
       );
       assert.equal(mismatched.status, 404);
       const redeemed = await post(
         descriptor.endpoint,
         descriptor.token,
         request,
-        DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH,
+        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
       );
       assert.equal(redeemed.status, 200);
       assert.deepEqual(await redeemed.json(), {
@@ -106,12 +106,12 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
         descriptor.endpoint,
         descriptor.token,
         request,
-        DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH,
+        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
       );
       assert.equal(reused.status, 404);
       return {
         status: 'ready',
-        reasonCode: 'zhiyu-resource-pack-placement-ready',
+        reasonCode: 'resource-pack-placement-ready',
       };
     },
   });
@@ -165,7 +165,7 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     assert.deepEqual(await placement.json(), {
       bridgeId: descriptor.bridgeId,
       status: 'ready',
-      reasonCode: 'zhiyu-resource-pack-placement-ready',
+      reasonCode: 'resource-pack-placement-ready',
     });
     assert.equal(placementRequests.length, 1);
     assert.deepEqual(Object.keys(placementRequests[0] as object).sort(), ['correlationRef', 'schemaVersion']);
@@ -347,14 +347,14 @@ test('Zhiyu placement correlation expires before redemption and never exposes so
         descriptor.endpoint,
         descriptor.token,
         request,
-        DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH,
+        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
       );
       assert.equal(stale.status, 404);
       assert.doesNotMatch(JSON.stringify(request), /agent_ref|conversation-anchor|candidateBytes/u);
       return {
         status: 'failed',
         reasonCode: 'agent-resolution-failed',
-        actionHint: 'retry_zhiyu_resource_pack_placement',
+        actionHint: 'retry_resource_pack_placement',
       };
     },
   });
@@ -368,7 +368,7 @@ test('Zhiyu placement correlation expires before redemption and never exposes so
     assert.deepEqual(result, {
       status: 'failed',
       reasonCode: 'agent-resolution-failed',
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     });
   } finally {
     await host.shutdown();

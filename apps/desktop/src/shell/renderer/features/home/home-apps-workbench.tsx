@@ -1,3 +1,4 @@
+import { zhiyuIcon } from '@nimiplatform/zhiyu/home/icon';
 import { InlineAlert, LoadingSkeleton, Tooltip } from '@nimiplatform/kit/ui';
 import { ArrowUp, LoaderCircle, Plus, Settings } from 'lucide-react';
 import { useMemo, useState, type MouseEvent } from 'react';
@@ -19,7 +20,6 @@ import {
   recordHomeRecentAppOpen,
 } from './home-recent-apps-model.js';
 
-const zhiyuIcon = new URL('../../../../../../zhiyu/src/shell/assets/app-icon.png', import.meta.url).href;
 const desktopIconUrl = new URL('../../assets/logo.png', import.meta.url).href;
 
 function HomeDockArtwork({

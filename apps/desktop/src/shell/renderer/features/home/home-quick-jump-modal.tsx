@@ -1,3 +1,4 @@
+import { zhiyuIcon } from '@nimiplatform/zhiyu/home/icon';
 import {
   capabilityIcon,
   DialogDescription,
@@ -29,7 +30,6 @@ import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { BUNDLED_ZHIYU_APP_ID } from './home-recent-apps-model.js';
 import { displayRuntimeConfigCapabilityLabel } from '../runtime-config/runtime-config-capability-labels.js';
 
-const zhiyuIcon = new URL('../../../../../../zhiyu/src/shell/assets/app-icon.png', import.meta.url).href;
 
 export type HomeQuickJumpGroup = 'apps' | 'partners' | 'capabilities' | 'pages';
 
@@ -45,7 +45,6 @@ export type HomeQuickJumpItem = Readonly<{
 
 export type HomeQuickJumpActions = Readonly<{
   onOpenZhiyu: () => void;
-  onOpenHarness?: () => void;
   onOpenApp: (appId: string, entryKey: string) => void;
   onOpenPartner: (localAgentRef: string) => void;
   onOpenCapability: (capability: string) => void;

@@ -12,7 +12,7 @@ export type ZhiyuResourcePackPlacementAck = Readonly<
       schemaVersion: 1;
       requestId: string;
       status: 'ready';
-      reasonCode: 'zhiyu-resource-pack-placement-ready';
+      reasonCode: 'resource-pack-placement-ready';
     }
   | {
       schemaVersion: 1;
@@ -36,12 +36,12 @@ export function parseZhiyuResourcePackPlacementAck(value: unknown): ZhiyuResourc
     throw new Error('zhiyu-resource-pack-placement-ack-invalid');
   }
   const requestId = placementRequestId(record.requestId);
-  if (record.status === 'ready' && record.reasonCode === 'zhiyu-resource-pack-placement-ready') {
+  if (record.status === 'ready' && record.reasonCode === 'resource-pack-placement-ready') {
     return Object.freeze({
       schemaVersion: 1,
       requestId,
       status: 'ready',
-      reasonCode: 'zhiyu-resource-pack-placement-ready',
+      reasonCode: 'resource-pack-placement-ready',
     });
   }
   if (record.status === 'failed'

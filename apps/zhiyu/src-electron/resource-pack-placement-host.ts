@@ -42,11 +42,11 @@ type PendingPlacement = {
 };
 
 type ZhiyuPlacementResult = Readonly<
-  | { status: 'ready'; reasonCode: 'zhiyu-resource-pack-placement-ready' }
+  | { status: 'ready'; reasonCode: 'resource-pack-placement-ready' }
   | {
       status: 'failed';
       reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed';
-      actionHint: 'retry_zhiyu_resource_pack_placement';
+      actionHint: 'retry_resource_pack_placement';
     }
 >;
 
@@ -78,7 +78,7 @@ export async function createZhiyuElectronResourcePackPlacementHost(input: {
 }
 
 class ElectronResourcePackPlacementHost {
-  private readonly bridgeId = `zhiyu-pack-placement-${randomBytes(18).toString('base64url')}`;
+  private readonly bridgeId = `pack-request-${randomBytes(18).toString('base64url')}`;
   private readonly token = randomBytes(32).toString('base64url');
   private readonly presencePath: string;
   private readonly now: () => number;
@@ -221,7 +221,7 @@ class ElectronResourcePackPlacementHost {
   private emitAndWait(
     agentHandle: string,
   ): Promise<ZhiyuPlacementResult> {
-    const requestId = `zhiyu-pack-placement-${randomBytes(18).toString('base64url')}`;
+    const requestId = `pack-request-${randomBytes(18).toString('base64url')}`;
     const result = new Promise<ZhiyuPlacementResult>((resolve) => {
       const timer = setTimeout(() => {
         if (this.pending?.requestId !== requestId) return;
@@ -286,7 +286,7 @@ function resultFromAck(ack: ZhiyuResourcePackPlacementAck): ZhiyuPlacementResult
   if (ack.status === 'ready') {
     return Object.freeze({
       status: 'ready',
-      reasonCode: 'zhiyu-resource-pack-placement-ready',
+      reasonCode: 'resource-pack-placement-ready',
     });
   }
   return placementFailed(ack.reasonCode);
@@ -299,7 +299,7 @@ function parseCorrelationDispatch(value: unknown): string {
     throw new Error('placement-dispatch-invalid');
   }
   const ref = typeof record.correlationRef === 'string' ? record.correlationRef.trim() : '';
-  if (!ref || ref !== record.correlationRef || ref.length > 160 || !/^zhiyu-placement-[A-Za-z0-9_-]+$/u.test(ref)) {
+  if (!ref || ref !== record.correlationRef || ref.length > 160 || !/^pack-placement-[A-Za-z0-9_-]+$/u.test(ref)) {
     throw new Error('placement-correlation-invalid');
   }
   return ref;
@@ -308,7 +308,7 @@ function parseCorrelationDispatch(value: unknown): string {
 function placementFailed(
   reasonCode: 'launch-failed' | 'destination-not-ready' | 'destination-session-failed' | 'agent-resolution-failed',
 ): ZhiyuPlacementResult {
-  return Object.freeze({ status: 'failed', reasonCode, actionHint: 'retry_zhiyu_resource_pack_placement' });
+  return Object.freeze({ status: 'failed', reasonCode, actionHint: 'retry_resource_pack_placement' });
 }
 
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {

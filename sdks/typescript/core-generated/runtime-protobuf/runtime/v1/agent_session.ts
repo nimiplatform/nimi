@@ -13,6 +13,68 @@ import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
 import { ReasonCode } from "./common";
 /**
+ * Projection of an exact installed receiver. The opaque selector and activity
+ * reference identify an installation and grant no authority.
+ *
+ * @generated from protobuf message nimi.runtime.v1.PcWorkHandoffReceiver
+ */
+export interface PcWorkHandoffReceiver {
+    /**
+     * @generated from protobuf field: string app_id = 1
+     */
+    appId: string;
+    /**
+     * @generated from protobuf field: string display_name = 2
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: bytes launch_selector = 3
+     */
+    launchSelector: Uint8Array;
+    /**
+     * @generated from protobuf field: string activity_source_ref = 4
+     */
+    activitySourceRef: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
+ */
+export interface GetPcWorkHandoffReceiverRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
+ */
+export interface GetPcWorkHandoffReceiverResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver selected = 1
+     */
+    selected?: PcWorkHandoffReceiver;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.PcWorkHandoffReceiver candidates = 2
+     */
+    candidates: PcWorkHandoffReceiver[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
+ */
+export interface SetPcWorkHandoffReceiverRequest {
+    /**
+     * An empty selector clears the current account's selection.
+     *
+     * @generated from protobuf field: bytes launch_selector = 1
+     */
+    launchSelector: Uint8Array;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetPcWorkHandoffReceiverResponse
+ */
+export interface SetPcWorkHandoffReceiverResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver selected = 1
+     */
+    selected?: PcWorkHandoffReceiver;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.WorkSessionRecord
  */
 export interface WorkSessionRecord {
@@ -108,6 +170,10 @@ export interface WorkSessionRecord {
      * @generated from protobuf field: bool body_purge_pending = 23
      */
     bodyPurgePending: boolean;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 24
+     */
+    handoffReceiver?: PcWorkHandoffReceiver;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SessionRouteCandidate
@@ -313,6 +379,10 @@ export interface RouteAndSubmitInputResponse {
      * @generated from protobuf field: nimi.runtime.v1.WorkSessionRecord work_session_record = 11
      */
     workSessionRecord?: WorkSessionRecord;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 12
+     */
+    handoffReceiver?: PcWorkHandoffReceiver;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SplitOrRedirectInputRequest
@@ -980,6 +1050,10 @@ export interface BodyAdvisoryContext {
      * @generated from protobuf field: repeated string tool_names = 3
      */
     toolNames: string[];
+    /**
+     * @generated from protobuf field: string workspace_instructions = 4
+     */
+    workspaceInstructions: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.StreamLocalAgentBodyStepRequest
@@ -1329,6 +1403,262 @@ export enum BodyOutboxCommandKind {
     PURGE_AGENT = 4
 }
 // @generated message type with reflection information, may provide speed optimized methods
+class PcWorkHandoffReceiver$Type extends MessageType<PcWorkHandoffReceiver> {
+    constructor() {
+        super("nimi.runtime.v1.PcWorkHandoffReceiver", [
+            { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 4, name: "activity_source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PcWorkHandoffReceiver>): PcWorkHandoffReceiver {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.appId = "";
+        message.displayName = "";
+        message.launchSelector = new Uint8Array(0);
+        message.activitySourceRef = "";
+        if (value !== undefined)
+            reflectionMergePartial<PcWorkHandoffReceiver>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PcWorkHandoffReceiver): PcWorkHandoffReceiver {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string app_id */ 1:
+                    message.appId = reader.string();
+                    break;
+                case /* string display_name */ 2:
+                    message.displayName = reader.string();
+                    break;
+                case /* bytes launch_selector */ 3:
+                    message.launchSelector = reader.bytes();
+                    break;
+                case /* string activity_source_ref */ 4:
+                    message.activitySourceRef = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PcWorkHandoffReceiver, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string app_id = 1; */
+        if (message.appId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.appId);
+        /* string display_name = 2; */
+        if (message.displayName !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayName);
+        /* bytes launch_selector = 3; */
+        if (message.launchSelector.length)
+            writer.tag(3, WireType.LengthDelimited).bytes(message.launchSelector);
+        /* string activity_source_ref = 4; */
+        if (message.activitySourceRef !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.activitySourceRef);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.PcWorkHandoffReceiver
+ */
+export const PcWorkHandoffReceiver = new PcWorkHandoffReceiver$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetPcWorkHandoffReceiverRequest$Type extends MessageType<GetPcWorkHandoffReceiverRequest> {
+    constructor() {
+        super("nimi.runtime.v1.GetPcWorkHandoffReceiverRequest", []);
+    }
+    create(value?: PartialMessage<GetPcWorkHandoffReceiverRequest>): GetPcWorkHandoffReceiverRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetPcWorkHandoffReceiverRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetPcWorkHandoffReceiverRequest): GetPcWorkHandoffReceiverRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetPcWorkHandoffReceiverRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
+ */
+export const GetPcWorkHandoffReceiverRequest = new GetPcWorkHandoffReceiverRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetPcWorkHandoffReceiverResponse$Type extends MessageType<GetPcWorkHandoffReceiverResponse> {
+    constructor() {
+        super("nimi.runtime.v1.GetPcWorkHandoffReceiverResponse", [
+            { no: 1, name: "selected", kind: "message", T: () => PcWorkHandoffReceiver },
+            { no: 2, name: "candidates", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => PcWorkHandoffReceiver }
+        ]);
+    }
+    create(value?: PartialMessage<GetPcWorkHandoffReceiverResponse>): GetPcWorkHandoffReceiverResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.candidates = [];
+        if (value !== undefined)
+            reflectionMergePartial<GetPcWorkHandoffReceiverResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetPcWorkHandoffReceiverResponse): GetPcWorkHandoffReceiverResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.PcWorkHandoffReceiver selected */ 1:
+                    message.selected = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.selected);
+                    break;
+                case /* repeated nimi.runtime.v1.PcWorkHandoffReceiver candidates */ 2:
+                    message.candidates.push(PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetPcWorkHandoffReceiverResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.PcWorkHandoffReceiver selected = 1; */
+        if (message.selected)
+            PcWorkHandoffReceiver.internalBinaryWrite(message.selected, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.PcWorkHandoffReceiver candidates = 2; */
+        for (let i = 0; i < message.candidates.length; i++)
+            PcWorkHandoffReceiver.internalBinaryWrite(message.candidates[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
+ */
+export const GetPcWorkHandoffReceiverResponse = new GetPcWorkHandoffReceiverResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetPcWorkHandoffReceiverRequest$Type extends MessageType<SetPcWorkHandoffReceiverRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SetPcWorkHandoffReceiverRequest", [
+            { no: 1, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SetPcWorkHandoffReceiverRequest>): SetPcWorkHandoffReceiverRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.launchSelector = new Uint8Array(0);
+        if (value !== undefined)
+            reflectionMergePartial<SetPcWorkHandoffReceiverRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetPcWorkHandoffReceiverRequest): SetPcWorkHandoffReceiverRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes launch_selector */ 1:
+                    message.launchSelector = reader.bytes();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetPcWorkHandoffReceiverRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes launch_selector = 1; */
+        if (message.launchSelector.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.launchSelector);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
+ */
+export const SetPcWorkHandoffReceiverRequest = new SetPcWorkHandoffReceiverRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetPcWorkHandoffReceiverResponse$Type extends MessageType<SetPcWorkHandoffReceiverResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SetPcWorkHandoffReceiverResponse", [
+            { no: 1, name: "selected", kind: "message", T: () => PcWorkHandoffReceiver }
+        ]);
+    }
+    create(value?: PartialMessage<SetPcWorkHandoffReceiverResponse>): SetPcWorkHandoffReceiverResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<SetPcWorkHandoffReceiverResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetPcWorkHandoffReceiverResponse): SetPcWorkHandoffReceiverResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.PcWorkHandoffReceiver selected */ 1:
+                    message.selected = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.selected);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetPcWorkHandoffReceiverResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.PcWorkHandoffReceiver selected = 1; */
+        if (message.selected)
+            PcWorkHandoffReceiver.internalBinaryWrite(message.selected, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetPcWorkHandoffReceiverResponse
+ */
+export const SetPcWorkHandoffReceiverResponse = new SetPcWorkHandoffReceiverResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
     constructor() {
         super("nimi.runtime.v1.WorkSessionRecord", [
@@ -1354,7 +1684,8 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
             { no: 20, name: "created_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 21, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "archived_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 23, name: "body_purge_pending", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 23, name: "body_purge_pending", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 24, name: "handoff_receiver", kind: "message", T: () => PcWorkHandoffReceiver }
         ]);
     }
     create(value?: PartialMessage<WorkSessionRecord>): WorkSessionRecord {
@@ -1460,6 +1791,9 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
                 case /* bool body_purge_pending */ 23:
                     message.bodyPurgePending = reader.bool();
                     break;
+                case /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver */ 24:
+                    message.handoffReceiver = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.handoffReceiver);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1541,6 +1875,9 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
         /* bool body_purge_pending = 23; */
         if (message.bodyPurgePending !== false)
             writer.tag(23, WireType.Varint).bool(message.bodyPurgePending);
+        /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 24; */
+        if (message.handoffReceiver)
+            PcWorkHandoffReceiver.internalBinaryWrite(message.handoffReceiver, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1993,7 +2330,8 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
             { no: 8, name: "candidates", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => SessionRouteCandidate },
             { no: 9, name: "deduplicated", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 10, name: "promoted_handoff_turns", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 11, name: "work_session_record", kind: "message", T: () => WorkSessionRecord }
+            { no: 11, name: "work_session_record", kind: "message", T: () => WorkSessionRecord },
+            { no: 12, name: "handoff_receiver", kind: "message", T: () => PcWorkHandoffReceiver }
         ]);
     }
     create(value?: PartialMessage<RouteAndSubmitInputResponse>): RouteAndSubmitInputResponse {
@@ -2050,6 +2388,9 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
                 case /* nimi.runtime.v1.WorkSessionRecord work_session_record */ 11:
                     message.workSessionRecord = WorkSessionRecord.internalBinaryRead(reader, reader.uint32(), options, message.workSessionRecord);
                     break;
+                case /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver */ 12:
+                    message.handoffReceiver = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.handoffReceiver);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2095,6 +2436,9 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
         /* nimi.runtime.v1.WorkSessionRecord work_session_record = 11; */
         if (message.workSessionRecord)
             WorkSessionRecord.internalBinaryWrite(message.workSessionRecord, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 12; */
+        if (message.handoffReceiver)
+            PcWorkHandoffReceiver.internalBinaryWrite(message.handoffReceiver, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4273,7 +4617,8 @@ class BodyAdvisoryContext$Type extends MessageType<BodyAdvisoryContext> {
         super("nimi.runtime.v1.BodyAdvisoryContext", [
             { no: 1, name: "workspace_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "permission_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "tool_names", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 3, name: "tool_names", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "workspace_instructions", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<BodyAdvisoryContext>): BodyAdvisoryContext {
@@ -4281,6 +4626,7 @@ class BodyAdvisoryContext$Type extends MessageType<BodyAdvisoryContext> {
         message.workspaceName = "";
         message.permissionMode = "";
         message.toolNames = [];
+        message.workspaceInstructions = "";
         if (value !== undefined)
             reflectionMergePartial<BodyAdvisoryContext>(this, message, value);
         return message;
@@ -4298,6 +4644,9 @@ class BodyAdvisoryContext$Type extends MessageType<BodyAdvisoryContext> {
                     break;
                 case /* repeated string tool_names */ 3:
                     message.toolNames.push(reader.string());
+                    break;
+                case /* string workspace_instructions */ 4:
+                    message.workspaceInstructions = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4320,6 +4669,9 @@ class BodyAdvisoryContext$Type extends MessageType<BodyAdvisoryContext> {
         /* repeated string tool_names = 3; */
         for (let i = 0; i < message.toolNames.length; i++)
             writer.tag(3, WireType.LengthDelimited).string(message.toolNames[i]);
+        /* string workspace_instructions = 4; */
+        if (message.workspaceInstructions !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.workspaceInstructions);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

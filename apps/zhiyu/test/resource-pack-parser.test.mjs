@@ -3,11 +3,8 @@ import test from 'node:test';
 
 import { strToU8, zipSync } from 'fflate';
 
-import {
-  ZHIYU_RESOURCE_PACK_TARGET_ID,
-  ZHIYU_RESOURCE_PACK_TARGET_VERSION,
-  ZhiyuResourcePackError,
-} from '../src/resource-pack/contract.ts';
+import { ZhiyuResourcePackError } from '../src/resource-pack/contract.ts';
+import { ZHIYU_RESOURCE_PACK_TARGET_ID, ZHIYU_RESOURCE_PACK_TARGET_VERSION } from '../src/resource-pack/target-support.ts';
 import {
   materializeZhiyuResourcePackStyle,
   parseZhiyuResourcePack,

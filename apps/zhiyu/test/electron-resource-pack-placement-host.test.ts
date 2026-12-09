@@ -10,7 +10,7 @@ import {
 } from '../src-electron/resource-pack-placement-host';
 
 test('Zhiyu presence focuses, emits one purpose-specific event, and waits for destination ready ack', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-zhiyu-placement-host-')));
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-pack-placement-host-')));
   const presencePath = path.join(home, '.nimi', 'run', 'zhiyu', 'resource-pack-placement', 'presence.v1.json');
   const events: unknown[] = [];
   let focusCount = 0;
@@ -23,7 +23,7 @@ test('Zhiyu presence focuses, emits one purpose-specific event, and waits for de
       now: () => Date.parse('2026-08-30T01:00:00.000Z'),
       focusMainWindow: async () => { focusCount += 1; },
       redeemPlacement: async (correlationRef) => {
-        assert.equal(correlationRef, 'zhiyu-placement-correlation-1');
+        assert.equal(correlationRef, 'pack-placement-correlation-1');
         return { conversationAnchorId: 'conversation-anchor-1' };
       },
       resolveDestinationAgent: async (conversationAnchorId) => {
@@ -36,7 +36,7 @@ test('Zhiyu presence focuses, emits one purpose-specific event, and waits for de
           schemaVersion: 1,
           requestId: event.requestId,
           status: 'ready',
-          reasonCode: 'zhiyu-resource-pack-placement-ready',
+          reasonCode: 'resource-pack-placement-ready',
         }));
       },
     });
@@ -47,21 +47,21 @@ test('Zhiyu presence focuses, emits one purpose-specific event, and waits for de
     };
     const unauthorized = await post(descriptor.endpoint, 'wrong-token', {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-1',
+      correlationRef: 'pack-placement-correlation-1',
     });
     assert.equal(unauthorized.status, 401);
     assert.equal(focusCount, 0);
 
     const response = await post(descriptor.endpoint, descriptor.token, {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-1',
+      correlationRef: 'pack-placement-correlation-1',
     });
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.deepEqual(result, {
       bridgeId: descriptor.bridgeId,
       status: 'ready',
-      reasonCode: 'zhiyu-resource-pack-placement-ready',
+      reasonCode: 'resource-pack-placement-ready',
     });
     assert.equal(focusCount, 1);
     assert.deepEqual(events, [{
@@ -72,7 +72,7 @@ test('Zhiyu presence focuses, emits one purpose-specific event, and waits for de
 
     const forbidden = await post(descriptor.endpoint, descriptor.token, {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-1',
+      correlationRef: 'pack-placement-correlation-1',
       conversationAnchorId: 'conversation-anchor-forbidden',
       candidateBytes: [1, 2, 3],
     });
@@ -87,7 +87,7 @@ test('Zhiyu presence focuses, emits one purpose-specific event, and waits for de
 });
 
 test('Zhiyu presence returns typed non-ready when the renderer does not acknowledge', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-zhiyu-placement-timeout-')));
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-pack-placement-timeout-')));
   let host: ZhiyuElectronResourcePackPlacementHost | undefined;
   try {
     host = await createZhiyuElectronResourcePackPlacementHost({
@@ -105,13 +105,13 @@ test('Zhiyu presence returns typed non-ready when the renderer does not acknowle
     )) as { bridgeId: string; endpoint: string; token: string };
     const response = await post(descriptor.endpoint, descriptor.token, {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-1',
+      correlationRef: 'pack-placement-correlation-1',
     });
     assert.deepEqual(await response.json(), {
       bridgeId: descriptor.bridgeId,
       status: 'failed',
       reasonCode: 'destination-not-ready',
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     });
   } finally {
     await host?.shutdown();
@@ -120,7 +120,7 @@ test('Zhiyu presence returns typed non-ready when the renderer does not acknowle
 });
 
 test('Zhiyu placement serializes resolution and preserves destination-session failure', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-zhiyu-placement-race-')));
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-pack-placement-race-')));
   let host: ZhiyuElectronResourcePackPlacementHost | undefined;
   let releaseRedemption: (() => void) | undefined;
   const redemptionGate = new Promise<void>((resolve) => { releaseRedemption = resolve; });
@@ -143,25 +143,25 @@ test('Zhiyu placement serializes resolution and preserves destination-session fa
     )) as { bridgeId: string; endpoint: string; token: string };
     const first = post(descriptor.endpoint, descriptor.token, {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-first',
+      correlationRef: 'pack-placement-correlation-first',
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
     const second = await post(descriptor.endpoint, descriptor.token, {
       schemaVersion: 1,
-      correlationRef: 'zhiyu-placement-correlation-second',
+      correlationRef: 'pack-placement-correlation-second',
     });
     assert.deepEqual(await second.json(), {
       bridgeId: descriptor.bridgeId,
       status: 'failed',
       reasonCode: 'destination-not-ready',
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     });
     releaseRedemption?.();
     assert.deepEqual(await (await first).json(), {
       bridgeId: descriptor.bridgeId,
       status: 'failed',
       reasonCode: 'destination-session-failed',
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
     });
   } finally {
     releaseRedemption?.();

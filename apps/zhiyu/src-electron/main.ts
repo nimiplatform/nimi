@@ -30,7 +30,7 @@ import {
 } from './resource-pack-placement-host.js';
 import { redeemDesktopZhiyuResourcePackPlacement } from './resource-pack-placement-redemption.js';
 import { resolveZhiyuResourcePackPlacementAgentHandle } from './resource-pack-placement-agent-resolution.js';
-import { registerZhiyuHarnessHandoffIpc } from './harness-handoff-ipc.js';
+import { registerZhiyuWorkHandoffIpc } from './work-handoff-ipc.js';
 
 const APP_ID = 'nimi.zhiyu';
 
@@ -71,7 +71,7 @@ ipcMain.on(ZHIYU_RESOURCE_PACK_PLACEMENT_ACK_CHANNEL, (event, payload) => {
   resourcePackPlacementHost?.acknowledge(payload);
 });
 
-registerZhiyuHarnessHandoffIpc({
+registerZhiyuWorkHandoffIpc({
   ipcMain,
   authorizeSender: (event) => {
     const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;

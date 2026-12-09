@@ -29,6 +29,7 @@ export type HomeAppSection = NimiDesktopOpenAppsSection | 'overview' | 'access' 
 export type HomeDestination = {
   readonly id: AppTab;
   readonly homeSection?: 'overview' | 'integrations' | 'ai-activity';
+  readonly workSessionRef?: string;
   readonly profileId?: string;
   readonly sourceRef?: CharacterSourceRefV3;
   readonly worldId?: string;
@@ -78,7 +79,7 @@ export type HomeChatPosition = {
   readonly draft?: { readonly text: string; readonly source?: string };
 };
 const CATALOG: Record<AppTab, readonly string[]> = {
-  home: ['homeSection'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
+  home: ['homeSection', 'workSessionRef'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
   connections: ['connectionAppId', 'connectionSourceId'],
   apps: ['appId', 'appEntryKey', 'appSection', 'appConfigRef', 'appSlug', 'appsGenre', 'appsSearch', 'appsTag', 'appsCarrier', 'appsOs', 'appsOrigin', 'appsSort', 'devPreview'], runtime: ['runtime'], cloud: ['runtime'], downloads: [], diagnostics: ['runtime'],
   settings: ['settingsSection'], profile: ['profileId'],
@@ -98,7 +99,7 @@ export function validateHomeDestination(value: unknown): HomeDestination {
   if (Object.keys(input).some(key => key !== 'id' && !CATALOG[id].includes(key))) throw new Error('Unexpected Home destination fields.');
   const result: Record<string, unknown> = { id };
   for (const key of CATALOG[id]) if (input[key] !== undefined) result[key] = input[key];
-  for (const key of ['profileId', 'worldId', 'exploreWorldId', 'exploreTopicId', 'worldTopicId', 'appId', 'appEntryKey', 'appConfigRef']) if (result[key] !== undefined) result[key] = stringRef(result[key]);
+  for (const key of ['workSessionRef', 'profileId', 'worldId', 'exploreWorldId', 'exploreTopicId', 'worldTopicId', 'appId', 'appEntryKey', 'appConfigRef']) if (result[key] !== undefined) result[key] = stringRef(result[key]);
   if (typeof result.profileId === 'string' && /^(local-agent:|runtime-source:)/.test(result.profileId)) throw new Error('A human profile requires an account reference.');
   if (id === 'world-detail' && !result.worldId) throw new Error('World detail requires a world reference.');
   if (id === 'source-detail') {

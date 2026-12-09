@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
+	"github.com/nimiplatform/nimi/runtime/internal/services/appactivity"
 	"hash/fnv"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,8 +31,9 @@ func buildProductionAgentSessionService(
 	agentSvc *runtimeagentservice.Service,
 	memoryFacade *cognitionmemory.Facade,
 	kernel *localappkernel.Kernel,
+	pcWorkOwner func(context.Context) (string, bool),
 ) (*agentsession.Service, error) {
-	svc, err := openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, kernel)
+	svc, err := openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, kernel, pcWorkOwner)
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +48,7 @@ func openProductionAgentSessionService(
 	agentSvc *runtimeagentservice.Service,
 	memoryFacade *cognitionmemory.Facade,
 	kernel *localappkernel.Kernel,
+	pcWorkOwner func(context.Context) (string, bool),
 ) (*agentsession.Service, error) {
 	sessionsDBPath := ""
 	requirePersistent := false
@@ -240,73 +246,12 @@ func openProductionAgentSessionService(
 			}
 			return kernel.Registrations().BodyNamespaceOwner(ctx, ns)
 		},
-		NamedRecipientResolver: func(ctx context.Context, accountID, appID string) (string, error) {
-			if kernel == nil || strings.TrimSpace(accountID) == "" || strings.TrimSpace(appID) == "" {
-				return "", agentsession.ErrNamedRecipientUnavailable
+		PCWorkOwner: pcWorkOwner,
+		PCWorkReceivers: func(ctx context.Context, accountID, subject string) ([]agentsession.InstalledPCWorkReceiver, error) {
+			if kernel == nil {
+				return nil, agentsession.ErrNamedRecipientUnavailable
 			}
-			statuses, err := kernel.Registrations().ListStatuses(ctx)
-			if err != nil {
-				return "", err
-			}
-			var matched []string
-			for _, st := range statuses {
-				if !st.Available || st.State != localappkernel.RegistrationStateActive || st.SourceClass == localappkernel.SourceClassRemote {
-					continue
-				}
-				if st.AppID != appID {
-					continue
-				}
-				reg, err := kernel.Registrations().GetBySubject(ctx, st.RegisteredAppSubject)
-				if err != nil || reg.State != localappkernel.RegistrationStateActive {
-					continue
-				}
-				hasBodyPC := false
-				for _, domain := range reg.ActivatedDomains {
-					if domain == agentsession.DomainAgentBodyPC {
-						hasBodyPC = true
-						break
-					}
-				}
-				if !hasBodyPC {
-					continue
-				}
-				matched = append(matched, reg.RegisteredAppSubject)
-			}
-			if len(matched) == 0 {
-				return "", agentsession.ErrNamedRecipientUnavailable
-			}
-			if len(matched) > 1 {
-				return "", agentsession.ErrNamedRecipientAmbiguous
-			}
-			return matched[0], nil
-		},
-		NamedRecipientVerifier: func(ctx context.Context, accountID, subject, appID string) (bool, error) {
-			if kernel == nil || strings.TrimSpace(accountID) == "" || strings.TrimSpace(subject) == "" {
-				return false, nil
-			}
-			reg, err := kernel.Registrations().GetBySubject(ctx, subject)
-			if err != nil {
-				if errors.Is(err, localappkernel.ErrNotFound) || errors.Is(err, localappkernel.ErrRegistrationUnavailable) || errors.Is(err, localappkernel.ErrRegistrationTombstoned) {
-					return false, nil
-				}
-				return false, err
-			}
-			if reg.State != localappkernel.RegistrationStateActive || reg.SourceClass == localappkernel.SourceClassRemote {
-				return false, nil
-			}
-			if appID != "" && reg.AppID != appID {
-				return false, nil
-			}
-			st, err := kernel.Registrations().Status(ctx, reg.RegistrationHandle)
-			if err != nil || !st.Available {
-				return false, nil
-			}
-			for _, domain := range reg.ActivatedDomains {
-				if domain == agentsession.DomainAgentBodyPC {
-					return true, nil
-				}
-			}
-			return false, nil
+			return installedPCWorkReceivers(ctx, kernel, accountID, subject)
 		},
 		AgentTerminatedChecker: agentTerminatedChecker,
 	})
@@ -339,6 +284,80 @@ func openProductionAgentSessionService(
 		})
 	}
 	return svc, nil
+}
+
+func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID, subject string) ([]agentsession.InstalledPCWorkReceiver, error) {
+	packages := kernel.PackageLifecycle()
+	var releases []localappkernel.CommittedRelease
+	if subject == "" {
+		var err error
+		releases, err = packages.ListCommittedReleases(ctx)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		reg, err := kernel.Registrations().GetBySubject(ctx, subject)
+		if errors.Is(err, localappkernel.ErrNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if reg.SourceClass != localappkernel.SourceClassVerified && reg.SourceClass != localappkernel.SourceClassUserImported {
+			return nil, nil
+		}
+		release, err := packages.GetCommittedRelease(ctx, reg.AppID, reg.SourceClass)
+		if errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if release.RegistrationHandle != reg.RegistrationHandle {
+			return nil, nil
+		}
+		releases = []localappkernel.CommittedRelease{release}
+	}
+	var receivers []agentsession.InstalledPCWorkReceiver
+	for _, release := range releases {
+		status, err := kernel.Registrations().Status(ctx, release.RegistrationHandle)
+		if errors.Is(err, localappkernel.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !status.Available || status.State != localappkernel.RegistrationStateActive {
+			continue
+		}
+		reg, err := kernel.Registrations().GetByHandle(ctx, release.RegistrationHandle)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(reg.ActivatedDomains, agentsession.DomainAgentBodyPC) {
+			continue
+		}
+		raw, err := packages.ReadAppInfo(ctx, release.RegistrationHandle, release.ReleaseRef)
+		if errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		info, err := nimiapppackage.ParseAppInfo(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !info.AcceptsPCWorkHandoff {
+			continue
+		}
+		receivers = append(receivers, agentsession.InstalledPCWorkReceiver{
+			Subject: reg.RegisteredAppSubject,
+			Projection: &runtimev1.PcWorkHandoffReceiver{AppId: reg.AppID, DisplayName: info.DisplayName,
+				LaunchSelector: []byte(release.RegistrationHandle), ActivitySourceRef: appactivity.AppSourceRef(accountID, reg.RegisteredAppSubject)},
+		})
+	}
+	return receivers, nil
 }
 
 func purgeTerminatedAgentSessions(

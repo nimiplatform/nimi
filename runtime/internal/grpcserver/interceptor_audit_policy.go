@@ -157,8 +157,9 @@ var ordinaryAuditUnaryReads = map[string]struct{}{
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":        {},
 
 	// Ordinary agent session display and liveness heartbeat reads
-	"/nimi.runtime.v1.AgentSessionService/ListSessions":         {},
-	"/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier": {},
+	"/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver": {},
+	"/nimi.runtime.v1.AgentSessionService/ListSessions":             {},
+	"/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier":     {},
 
 	// Ordinary app, activity, package, development, integration, and realm display reads
 	"/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset":                         {},

@@ -21,7 +21,7 @@ const AGENT_CENTER_DISPATCH = {
   [NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport']]: importAvatarAsset,
   [NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport']]: importBackground,
   [NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackImport']]: importResourcePack,
-  [NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu']]: openResourcePackInZhiyu,
+  [NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu']]: openResourcePackInConversation,
 } as const satisfies Readonly<Record<AgentCenterDispatchCommand, AgentCenterDispatchHandler>>;
 
 export async function dispatchElectronAgentCenterCommand(input: {
@@ -55,7 +55,7 @@ export async function dispatchElectronAgentCenterCommand(input: {
   throw createElectronCapabilityUnavailableError(command);
 }
 
-async function openResourcePackInZhiyu(
+async function openResourcePackInConversation(
   host: NimiElectronStandardShellHost | undefined,
   payload: Readonly<Record<string, unknown>>,
   command: string,
@@ -66,7 +66,7 @@ async function openResourcePackInZhiyu(
       code: 'capability-unavailable',
       message: 'Agent Center Resource Pack placement is unavailable on this Host.',
       reasonCode: 'electron-agent-center-resource-pack-placement-unavailable',
-      actionHint: 'retry_zhiyu_resource_pack_placement',
+      actionHint: 'retry_resource_pack_placement',
       details: { command },
     });
   }

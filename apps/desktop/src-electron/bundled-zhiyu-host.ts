@@ -1,5 +1,10 @@
+import {
+  ZHIYU_CONVERSATION_OPEN_EVENT, ZHIYU_CONVERSATION_OPEN_READ, ZHIYU_CONVERSATION_OPEN_ACK,
+  ZHIYU_RESOURCE_PACK_PLACEMENT_ACK_CHANNEL, ZHIYU_RESOURCE_PACK_PLACEMENT_EVENT_CHANNEL,
+  createZhiyuElectronResourcePackPlacementHost, redeemDesktopZhiyuResourcePackPlacement,
+  registerZhiyuWorkHandoffIpc, resolveZhiyuResourcePackPlacementAgentHandle, type ZhiyuConversationOpenTarget,
+} from '@nimiplatform/zhiyu/home';
 import { createZhiyuConversationDelivery } from './zhiyu-conversation-delivery.js';
-import { ZHIYU_CONVERSATION_OPEN_EVENT, ZHIYU_CONVERSATION_OPEN_READ, ZHIYU_CONVERSATION_OPEN_ACK, type ZhiyuConversationOpenTarget } from '../../zhiyu/src/shell/app/conversation-open.js';
 import path from 'node:path';
 import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, webContents } from 'electron';
 import {
@@ -11,11 +16,6 @@ import {
   registerNimiElectronRuntimeBridge,
 } from '@nimiplatform/kit/shell/electron/main';
 import { NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID } from '@nimiplatform/kit/shell/capabilities';
-import { createZhiyuElectronResourcePackPlacementHost } from '../../zhiyu/src-electron/resource-pack-placement-host.js';
-import { redeemDesktopZhiyuResourcePackPlacement } from '../../zhiyu/src-electron/resource-pack-placement-redemption.js';
-import { resolveZhiyuResourcePackPlacementAgentHandle } from '../../zhiyu/src-electron/resource-pack-placement-agent-resolution.js';
-import { ZHIYU_RESOURCE_PACK_PLACEMENT_ACK_CHANNEL, ZHIYU_RESOURCE_PACK_PLACEMENT_EVENT_CHANNEL } from '../../zhiyu/src-electron/resource-pack-placement-ipc.js';
-import { registerZhiyuHarnessHandoffIpc } from '../../zhiyu/src-electron/harness-handoff-ipc.js';
 import { createNimiLocalAppAgentSessionClient } from '@nimiplatform/sdk/app';
 import { createDesktopAppOriginProtocol } from './app-origin-protocol.js';
 import { installDesktopPermissionPolicy } from './desktop-permission-policy.js';
@@ -65,7 +65,7 @@ export function createDesktopBundledZhiyuHost(input: {
     && event.senderFrame === event.sender.mainFrame
     && isAllowedElectronRendererUrl(event.senderFrame.url, [rendererUrl]));
   let ipcRegistered = false;
-  let harnessHandoffIpc: { dispose(): void } | undefined;
+  let workHandoffIpc: { dispose(): void } | undefined;
   const readConversationOpen = (event: Electron.IpcMainInvokeEvent) => ownsSender(event) ? conversationDelivery.read() : null;
   const acknowledgeConversation = (event: Electron.IpcMainEvent, value: unknown) => { if (ownsSender(event)) conversationDelivery.acknowledge(value); };
   const acknowledge = (event: Electron.IpcMainEvent, value: unknown) => {
@@ -76,7 +76,7 @@ export function createDesktopBundledZhiyuHost(input: {
   const registerIpc = () => {
     if (ipcRegistered) return;
     ipcRegistered = true;
-    harnessHandoffIpc = registerZhiyuHarnessHandoffIpc({
+    workHandoffIpc = registerZhiyuWorkHandoffIpc({
       ipcMain,
       authorizeSender: ownsSender,
       getAgentSessionClient: () => current?.agentSession,
@@ -91,8 +91,8 @@ export function createDesktopBundledZhiyuHost(input: {
     ipcMain.removeListener(ZHIYU_RESOURCE_PACK_PLACEMENT_ACK_CHANNEL, acknowledge);
     ipcMain.removeListener(ZHIYU_CONVERSATION_OPEN_ACK, acknowledgeConversation);
     ipcMain.removeHandler(ZHIYU_CONVERSATION_OPEN_READ);
-    harnessHandoffIpc?.dispose();
-    harnessHandoffIpc = undefined;
+    workHandoffIpc?.dispose();
+    workHandoffIpc = undefined;
   };
   registerIpc();
   const focus = async () => {

@@ -1,62 +1,35 @@
+import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import type { PendingAttentionRecord, WorkSessionRecord } from '@nimiplatform/sdk/runtime/generated';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { AuthStatus } from '../../app-shell/providers/app-store.js';
 import type { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
-import { createDesktopAppsLiveBridge } from '../apps/apps-live-bridge.js';
+import { launchInstalledApp } from '../apps/apps-installed-bridge.js';
 import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import type { HomeAppActivity } from '../system-entry/system-entry-context.js';
 import { focusRunningDesktopApp } from './home-active-work-card.js';
-import { openHarnessWorkSession } from './home-harness-handoff.js';
+import { openWorkSession } from './home-work-handoff.js';
 import { recordHomeRecentAppOpen } from './home-recent-apps-model.js';
-
-const PC_BODY_CAPABILITY_DOMAIN = 'agent.body.pc';
 
 export type HomeSessionOverviewState = {
   readonly sessions: readonly WorkSessionRecord[];
   readonly attentionItems: readonly PendingAttentionRecord[];
-  readonly carrierOnline: boolean;
-  readonly activePcCarrierAppId: string;
 };
 
 const EMPTY_SESSION_OVERVIEW: HomeSessionOverviewState = {
   sessions: [],
   attentionItems: [],
-  carrierOnline: false,
-  activePcCarrierAppId: '',
 };
 
-export function entryDeclaresPcBodyCapability(entry: DesktopAppsEntry): boolean {
-  if (entry.localDevelopment?.appAccess?.includes(PC_BODY_CAPABILITY_DOMAIN)) return true;
-  if (entry.committedRelease?.appAccess?.includes(PC_BODY_CAPABILITY_DOMAIN)) return true;
-  if (entry.appInfo?.appAccess?.includes(PC_BODY_CAPABILITY_DOMAIN)) return true;
-  return false;
-}
-
-export function entryLaunchPriority(entry: DesktopAppsEntry): number {
-  if (entry.run?.state === 'running') return 3;
-  if (entry.localDevelopment) return 2;
-  if (entry.committedRelease) return 1;
-  return 0;
-}
-
-export function resolvePcBodyCarrierEntry(
-  entries: readonly DesktopAppsEntry[],
-  activePcCarrierAppId: string,
-): DesktopAppsEntry | undefined {
-  const activeId = activePcCarrierAppId.trim();
-  if (activeId) {
-    const activeMatches = entries
-      .filter((entry) => entry.identity.appId === activeId)
-      .sort((a, b) => entryLaunchPriority(b) - entryLaunchPriority(a));
-    if (activeMatches[0]) return activeMatches[0];
-  }
-  const declaredMatches = entries
-    .filter((entry) => entryLaunchPriority(entry) > 0 && entryDeclaresPcBodyCapability(entry))
-    .sort((a, b) => entryLaunchPriority(b) - entryLaunchPriority(a));
-  return declaredMatches[0];
+export function resolvePcWorkReceiverEntry(entries: readonly DesktopAppsEntry[], receiver: PcWorkHandoffReceiver) {
+  if (!receiver.launchSelector.length) return undefined;
+  return entries.find((entry) => {
+    const selector = entry.committedRelease?.launchSelector;
+    return entry.identity.appId === receiver.appId && selector !== undefined && selector.length === receiver.launchSelector.length
+      && selector.every((byte, index) => byte === receiver.launchSelector[index]);
+  });
 }
 
 export function useHomeSessionOverview(input: {
@@ -68,8 +41,9 @@ export function useHomeSessionOverview(input: {
   readonly messagesAccountKey: string | null;
   readonly focusGeneration: string | null;
   readonly appActivity: HomeAppActivity;
-  readonly openApp: (appId: string, entryKey: string) => void;
-  readonly onOpenAllApps: () => void;
+  readonly requestedWorkSessionRef?: string;
+  readonly inventoryReady: boolean;
+  readonly consumeWorkSessionRequest: (ref: string) => void;
   readonly t: TFunction;
 }) {
   const {
@@ -81,8 +55,6 @@ export function useHomeSessionOverview(input: {
     messagesAccountKey,
     focusGeneration,
     appActivity,
-    openApp,
-    onOpenAllApps,
     t,
   } = input;
 
@@ -120,10 +92,6 @@ export function useHomeSessionOverview(input: {
               return {
                 sessions: [...byRef.values()],
                 attentionItems: delta.attentionItems ?? [],
-                carrierOnline: delta.carrierOnline === true,
-                activePcCarrierAppId: typeof delta.activePcCarrierAppId === 'string'
-                  ? delta.activePcCarrierAppId.trim()
-                  : '',
               };
             });
           }
@@ -151,81 +119,55 @@ export function useHomeSessionOverview(input: {
   const locatingSession = useRef<AbortController | null>(null);
   useEffect(() => () => locatingSession.current?.abort(), [messagesAccountKey]);
 
-  const openHarness = (workSessionRef?: string) => {
+  const openWork = async (workSessionRef?: string, committed?: PcWorkHandoffReceiver) => {
     locatingSession.current?.abort();
     const controller = new AbortController();
     locatingSession.current = controller;
-    const carrierEntry = resolvePcBodyCarrierEntry(entries, sessionOverview.activePcCarrierAppId);
-    const trimmedRef = workSessionRef?.trim() ?? '';
-
-    const launchOrFocusCarrier = async (targetEntry: DesktopAppsEntry) => {
-      recordHomeRecentAppOpen(messagesAccountKey, targetEntry.identity.appId);
-      const liveBridge = createDesktopAppsLiveBridge();
-      const running = targetEntry.run?.state === 'running';
-      if (running) {
-        await focusRunningDesktopApp(targetEntry, focusGeneration);
-        return;
+    const signal = controller.signal;
+    const sessions = sdk.accountProduct().sessions;
+    try {
+      const receiver = committed ?? (workSessionRef
+        ? (await sessions.getSession({ workSessionRef, includeRecentEvents: false, maxEvents: 0 }, { signal })).workSessionRecord?.handoffReceiver
+        : (await sessions.getPcWorkHandoffReceiver({}, { signal })).selected);
+      signal.throwIfAborted();
+      if (!receiver) {
+        throw new Error(t(workSessionRef ? 'runtimeConfig.overview.workReceiverUnavailable' : 'runtimeConfig.overview.workReceiverRequired'));
       }
-      if (targetEntry.localDevelopment) {
-        await liveBridge.startRegistration(targetEntry.localDevelopment.selector);
-        return;
-      }
-      if (targetEntry.committedRelease && liveBridge.launchInstalled) {
-        const run = await liveBridge.launchInstalled(targetEntry.committedRelease.launchSelector.slice());
-        if (run.state === 'crashed' || run.state === 'stopped') {
-          throw new Error(installedLaunchFailureMessage(run, t));
+      const entry = resolvePcWorkReceiverEntry(entries, receiver);
+      if (!entry?.committedRelease) throw new Error(t('runtimeConfig.overview.workReceiverUnavailable'));
+      const launchOrFocusCarrier = async (target: DesktopAppsEntry) => {
+        signal.throwIfAborted();
+        if (target.run?.state === 'running') await focusRunningDesktopApp(target, focusGeneration);
+        else {
+          const run = await launchInstalledApp(receiver.launchSelector.slice());
+          if (run.state === 'crashed' || run.state === 'stopped') throw new Error(installedLaunchFailureMessage(run, t));
         }
+        recordHomeRecentAppOpen(messagesAccountKey, receiver.appId);
+      };
+      if (!workSessionRef) {
+        await launchOrFocusCarrier(entry);
         return;
       }
-      openApp(targetEntry.identity.appId, targetEntry.identity.entryKey);
-    };
-
-    void (async () => {
-      // Zero-privilege Fork C deep-link: if a specific workSessionRef was requested, resolve
-      // its published App Activity record via Home's live projection + single targeted lookup
-      // + event-driven subscription (no full-page historical scan or polling timers).
-      if (trimmedRef) {
-        try {
-          if (!carrierEntry) throw new Error(t('Apps.actionFailed'));
-          const handoff = await openHarnessWorkSession({
-            workSessionRef: trimmedRef,
-            carrierEntry,
-            cachedRecords: [...appActivity.recent.records, ...appActivity.pending.records],
-            activity: sdk.appProduct().activity,
-            launchOrFocusCarrier,
-            onOpened: () => recordHomeRecentAppOpen(messagesAccountKey, carrierEntry.identity.appId),
-            signal: controller.signal,
-          });
-          if (handoff.status === 'opened') return;
-          if (handoff.status === 'open-failed') throw new Error(t('Apps.actionFailed'));
-          throw new Error(t('runtimeConfig.overview.omni.sessionNotLocated'));
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          emitFeedbackToast({ kind: 'error', message: error instanceof Error ? error.message : t('Apps.actionFailed') });
-          return;
-        }
-      }
-
-      if (carrierEntry) {
-        try {
-          await launchOrFocusCarrier(carrierEntry);
-        } catch (error) {
-          emitFeedbackToast({
-            kind: 'error',
-            message: error instanceof Error && error.message.trim()
-              ? error.message
-              : t('Apps.actionFailed'),
-          });
-          openApp(carrierEntry.identity.appId, carrierEntry.identity.entryKey);
-        }
-        return;
-      }
-      onOpenAllApps();
-    })();
+      const result = await openWorkSession({
+        workSessionRef, receiver, carrierEntry: entry,
+        cachedRecords: [...appActivity.recent.records, ...appActivity.pending.records],
+        activity: sdk.appProduct().activity, launchOrFocusCarrier, signal,
+        onOpened: () => recordHomeRecentAppOpen(messagesAccountKey, receiver.appId),
+      });
+      if (result.status !== 'opened') throw new Error(t(result.status === 'not-located' ? 'runtimeConfig.overview.omni.sessionNotLocated' : 'Apps.actionFailed'));
+    } catch (error) {
+      if (!signal.aborted) emitFeedbackToast({ kind: 'error', message: error instanceof Error ? error.message : t('Apps.actionFailed') });
+    }
   };
 
+  const openRequestedSession = useEffectEvent((ref: string) => {
+    void openWork(ref).finally(() => input.consumeWorkSessionRequest(ref));
+  });
+  useEffect(() => {
+    if (input.requestedWorkSessionRef && input.inventoryReady && authStatus === 'authenticated') openRequestedSession(input.requestedWorkSessionRef);
+  }, [input.requestedWorkSessionRef, input.inventoryReady, authStatus]);
   return {
     sessionOverview,
-    openHarness,
+    openWork,
   };
 }

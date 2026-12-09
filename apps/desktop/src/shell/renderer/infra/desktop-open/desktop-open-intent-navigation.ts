@@ -88,6 +88,8 @@ export function applyDesktopOpenIntentToAppStore(
       void store.push({ id: 'home', homeSection: 'integrations' });
       return;
     }
+    case 'open-work-session':
+      return store.push({ id: 'home', homeSection: 'overview', workSessionRef: intent.workSessionRef });
     case 'open-contacts': {
       return openHomeContacts(store);
     }

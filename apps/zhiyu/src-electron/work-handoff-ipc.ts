@@ -1,12 +1,9 @@
-// Shared strict IPC handler for Zhiyu -> Harness controlled handoff briefs.
-// Registered in BOTH standalone apps/zhiyu/src-electron/main.ts and Desktop's
-// bundled-zhiyu-host.ts so both carriers enforce identical sender, DTO, and
-// honest outcome contracts.
+// Submit only the user-confirmed brief through the authenticated Zhiyu session.
 // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.harness-brief-handoff
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import type { NimiLocalAppAgentSessionClient } from '@nimiplatform/sdk/app';
 
-export const ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL = 'nimi:zhiyu:harness-handoff:submit';
+export const ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL = 'nimi:zhiyu:work-handoff:submit';
 
 const ZHIYU_HANDOFF_ALLOWED_KEYS = new Set(['agentHandle', 'requestId', 'text', 'handoffBriefText']);
 const DISALLOWED_TEXT_CONTROL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u;
@@ -21,14 +18,15 @@ function sliceUnicodeCodePoints(value: string, maxCodePoints: number): string {
   return Array.from(value).slice(0, maxCodePoints).join('');
 }
 
-export type ZhiyuHarnessHandoffOutcome =
+export type ZhiyuWorkHandoffOutcome =
   | 'ACCEPTED'
   | 'AMBIGUOUS_CANDIDATES'
   | 'DEFERRED_BODY_OFFLINE'
   | 'UNSPECIFIED';
 
-export interface ZhiyuHarnessHandoffIpcResult {
-  readonly outcome: ZhiyuHarnessHandoffOutcome;
+export interface ZhiyuWorkHandoffIpcResult {
+  readonly outcome: ZhiyuWorkHandoffOutcome;
+  readonly receiver?: { readonly appId: string; readonly displayName: string };
   readonly resolvedWorkSessionRef: string;
   readonly sessionKind: string;
   readonly ownerBodyKind: string;
@@ -36,7 +34,7 @@ export interface ZhiyuHarnessHandoffIpcResult {
   readonly deduplicated: boolean;
 }
 
-function normalizeRouteOutcome(raw: unknown): ZhiyuHarnessHandoffOutcome {
+function normalizeRouteOutcome(raw: unknown): ZhiyuWorkHandoffOutcome {
   if (raw === 1 || raw === 'ROUTE_AND_SUBMIT_OUTCOME_ACCEPTED' || raw === 'ACCEPTED') {
     return 'ACCEPTED';
   }
@@ -85,12 +83,12 @@ export function validateZhiyuHandoffBriefPayload(rawPayload: unknown): {
   return { agentHandle, requestId, text, handoffBriefText };
 }
 
-export function registerZhiyuHarnessHandoffIpc(input: {
+export function registerZhiyuWorkHandoffIpc(input: {
   readonly ipcMain: Pick<IpcMain, 'handle' | 'removeHandler'>;
   readonly authorizeSender: (event: IpcMainInvokeEvent) => boolean;
   readonly getAgentSessionClient: () => NimiLocalAppAgentSessionClient | undefined;
 }): { dispose(): void } {
-  input.ipcMain.handle(ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL, async (event, rawPayload: unknown): Promise<ZhiyuHarnessHandoffIpcResult> => {
+  input.ipcMain.handle(ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL, async (event, rawPayload: unknown): Promise<ZhiyuWorkHandoffIpcResult> => {
     if (!input.authorizeSender(event)) {
       throw new Error('zhiyu-handoff-sender-unauthorized');
     }
@@ -104,7 +102,7 @@ export function registerZhiyuHarnessHandoffIpc(input: {
       requestId: brief.requestId,
       text: brief.text || sliceUnicodeCodePoints(brief.handoffBriefText, 200),
       explicitWorkSessionRef: '',
-      entrySurface: 'zhiyu_handoff',
+      entrySurface: 'pc_work_handoff',
       workspaceRoot: '',
       workspaceWritable: false,
       attachmentPaths: [],
@@ -116,8 +114,13 @@ export function registerZhiyuHarnessHandoffIpc(input: {
       selectedCandidateRef: '',
       trustTierHint: 'trusted',
     });
+    const outcome = normalizeRouteOutcome(res.outcome);
+    if ((outcome === 'ACCEPTED' || outcome === 'DEFERRED_BODY_OFFLINE') && (!res.handoffReceiver?.appId || !res.handoffReceiver.displayName)) {
+      throw new Error('没有收到本次移交的接收应用信息。');
+    }
     return {
-      outcome: normalizeRouteOutcome(res.outcome),
+      outcome,
+      ...(res.handoffReceiver && { receiver: { appId: res.handoffReceiver.appId, displayName: res.handoffReceiver.displayName } }),
       resolvedWorkSessionRef: res.resolvedWorkSessionRef,
       sessionKind: res.sessionKind,
       ownerBodyKind: res.ownerBodyKind,
@@ -128,7 +131,7 @@ export function registerZhiyuHarnessHandoffIpc(input: {
 
   return {
     dispose() {
-      input.ipcMain.removeHandler(ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL);
+      input.ipcMain.removeHandler(ZHIYU_WORK_HANDOFF_SUBMIT_CHANNEL);
     },
   };
 }

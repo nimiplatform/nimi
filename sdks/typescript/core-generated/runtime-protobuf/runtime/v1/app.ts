@@ -1707,6 +1707,10 @@ export interface AppPackageInfo {
      * @generated from protobuf field: nimi.runtime.v1.AppPackageLocalization localization = 21
      */
     localization?: AppPackageLocalization;
+    /**
+     * @generated from protobuf field: bool accepts_pc_work_handoff = 22
+     */
+    acceptsPcWorkHandoff: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetAppPackageInfoRequest
@@ -7285,7 +7289,8 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
             { no: 17, name: "homepage_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 18, name: "support_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "safety_declaration", kind: "message", T: () => AppSafetyDeclaration },
-            { no: 21, name: "localization", kind: "message", T: () => AppPackageLocalization }
+            { no: 21, name: "localization", kind: "message", T: () => AppPackageLocalization },
+            { no: 22, name: "accepts_pc_work_handoff", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<AppPackageInfo>): AppPackageInfo {
@@ -7307,6 +7312,7 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
         message.author = "";
         message.homepageUrl = "";
         message.supportUrl = "";
+        message.acceptsPcWorkHandoff = false;
         if (value !== undefined)
             reflectionMergePartial<AppPackageInfo>(this, message, value);
         return message;
@@ -7372,6 +7378,9 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
                     break;
                 case /* nimi.runtime.v1.AppPackageLocalization localization */ 21:
                     message.localization = AppPackageLocalization.internalBinaryRead(reader, reader.uint32(), options, message.localization);
+                    break;
+                case /* bool accepts_pc_work_handoff */ 22:
+                    message.acceptsPcWorkHandoff = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -7442,6 +7451,9 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
         /* nimi.runtime.v1.AppPackageLocalization localization = 21; */
         if (message.localization)
             AppPackageLocalization.internalBinaryWrite(message.localization, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* bool accepts_pc_work_handoff = 22; */
+        if (message.acceptsPcWorkHandoff !== false)
+            writer.tag(22, WireType.Varint).bool(message.acceptsPcWorkHandoff);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

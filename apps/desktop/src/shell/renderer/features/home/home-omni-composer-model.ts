@@ -40,7 +40,7 @@ export type OmniTriggerMatch = Readonly<{
   query: string;
 }>;
 
-export type OmniPartnerMode = 'harness' | 'zhiyu';
+export type OmniPartnerMode = 'work' | 'zhiyu';
 
 export type OmniTargetSelection =
   | Readonly<{ kind: 'auto' }>
@@ -182,7 +182,7 @@ export function resolveEffectivePartnerMode(
   mode: OmniPartnerMode,
   attachments: OmniAttachmentState,
 ): OmniPartnerMode {
-  return hasOmniFileContext(attachments) ? 'harness' : mode;
+  return hasOmniFileContext(attachments) ? 'work' : mode;
 }
 
 export function toggleOmniPartnerMode(
@@ -191,11 +191,11 @@ export function toggleOmniPartnerMode(
 ): OmniTargetSelection {
   if (target.kind !== 'partner') return target;
   if (hasOmniFileContext(attachments)) {
-    return target.mode === 'harness' ? target : { ...target, mode: 'harness' };
+    return target.mode === 'work' ? target : { ...target, mode: 'work' };
   }
   return {
     ...target,
-    mode: target.mode === 'harness' ? 'zhiyu' : 'harness',
+    mode: target.mode === 'work' ? 'zhiyu' : 'work',
   };
 }
 
@@ -392,6 +392,7 @@ export type ProjectedSessionAttention = Readonly<{
   tone: 'warning' | 'danger' | 'info';
   title: string;
   remainingLabel: string | null;
+  receiverName?: string;
 }>;
 
 export function formatRemainingApprovalTtl(expiresAtIso: string, nowMs: number): string | null {
@@ -409,12 +410,11 @@ export function formatRemainingApprovalTtl(expiresAtIso: string, nowMs: number):
 /**
  * Projects reader-authorized Runtime WatchSessionOverview records into Home attention entries.
  * Expired approvals are automatically hidden (anti-entropy, 02 §2.3).
- * Home NEVER duplicates PC approval submit buttons — every item routes to focus `apps/harness`.
+ * Home NEVER duplicates PC approval submit buttons — every item routes to open the committed work receiver.
  */
 export function projectSessionOverviewAttention(input: {
   readonly attentionItems: readonly PendingAttentionRecord[];
   readonly sessions: readonly WorkSessionRecord[];
-  readonly carrierOnline: boolean;
   readonly nowMs?: number;
 }): ProjectedSessionAttention[] {
   const nowMs = input.nowMs ?? Date.now();
@@ -450,6 +450,7 @@ export function projectSessionOverviewAttention(input: {
     result.push({
       id: `session-attention:${item.attentionId}`,
       workSessionRef: item.workSessionRef,
+      receiverName: session?.handoffReceiver?.displayName,
       kind: isAlarm ? 'alarm' : isInterrupted ? 'interrupted' : 'pending_approval',
       tone: isInterrupted ? 'danger' : isAlarm ? 'info' : 'warning',
       title,
@@ -457,22 +458,21 @@ export function projectSessionOverviewAttention(input: {
     });
   }
 
-  if (!input.carrierOnline) {
-    for (const session of input.sessions) {
-      const isPcBody = session.sessionKind === 'pc_work'
-        || session.ownerBodyKind === 'os.pc.workspace';
-      // Only flag sessions that actually have offline queued work waiting for the PC body carrier.
-      const isPendingOffline = session.status === 'queued_body_offline';
-      if (isPcBody && isPendingOffline) {
-        result.push({
-          id: `session-offline:${session.workSessionRef}`,
-          workSessionRef: session.workSessionRef,
-          kind: 'body_offline',
-          tone: 'info',
-          title: session.title || session.workSessionRef,
-          remainingLabel: null,
-        });
-      }
+  for (const session of input.sessions) {
+    const isPcBody = session.sessionKind === 'pc_work'
+      || session.ownerBodyKind === 'os.pc.workspace';
+    // Only flag sessions that actually have offline queued work waiting for the PC body carrier.
+    const isPendingOffline = session.status === 'queued_body_offline';
+    if (isPcBody && isPendingOffline) {
+      result.push({
+        id: `session-offline:${session.workSessionRef}`,
+        workSessionRef: session.workSessionRef,
+        kind: 'body_offline',
+        receiverName: session.handoffReceiver?.displayName,
+        tone: 'info',
+        title: session.title || session.workSessionRef,
+        remainingLabel: null,
+      });
     }
   }
 

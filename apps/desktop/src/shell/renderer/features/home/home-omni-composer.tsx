@@ -1,3 +1,4 @@
+import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import { hasElectronInvoke, openShellFileDialog } from '@nimiplatform/kit/shell/renderer/bridge';
 import { Button, Popover, PopoverContent, PopoverTrigger, ScrollArea, cn } from '@nimiplatform/kit/ui';
 import { COMPOSER_FOCUS_WITHIN_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
@@ -106,7 +107,7 @@ export type HomeOmniComposerProps = Readonly<{
   cloudModelLabel?: string | null;
   onOpenHumanChatDraft: (contactId: string, draftText: string) => void;
   onOpenPartnerZhiyu: (localAgentRef: string, draftText?: string) => void;
-  onOpenHarness: (workSessionRef?: string) => void;
+  onOpenWorkReceiver: (workSessionRef?: string, committed?: PcWorkHandoffReceiver) => void;
   onOpenModelSwitch: () => void;
   onOpenAllPartners?: () => void;
   onExplorePartners?: () => void;
@@ -150,7 +151,7 @@ export function HomeOmniComposer({
   cloudModelLabel = null,
   onOpenHumanChatDraft,
   onOpenPartnerZhiyu,
-  onOpenHarness,
+  onOpenWorkReceiver,
   onOpenModelSwitch,
   onOpenAllPartners,
   onExplorePartners,
@@ -292,7 +293,7 @@ export function HomeOmniComposer({
               kind: 'partner',
               agentHandle: item.localAgentRef,
               displayName: item.displayName,
-              mode: resolveEffectivePartnerMode('harness', attachments),
+              mode: resolveEffectivePartnerMode('work', attachments),
             });
             setDraft((prev) => stripOmniTriggerToken(prev, activeTrigger));
             setCaretIndex(0);
@@ -489,7 +490,7 @@ export function HomeOmniComposer({
             promotedHandoffTurns: response.promotedHandoffTurns,
           } : prev));
         }
-        onOpenHarness(response.resolvedWorkSessionRef);
+        onOpenWorkReceiver(response.resolvedWorkSessionRef, response.handoffReceiver);
       } else {
         emitFeedbackToast({
           kind: 'info',
@@ -497,7 +498,7 @@ export function HomeOmniComposer({
         });
       }
     },
-    [attachments, lightQa?.lastSeq, lightQa?.workSessionRef, onOpenHarness, startBrainEventStream, t],
+    [attachments, lightQa?.lastSeq, lightQa?.workSessionRef, onOpenWorkReceiver, startBrainEventStream, t],
   );
 
   const submitToRuntime = useCallback(
@@ -692,7 +693,7 @@ export function HomeOmniComposer({
         streaming: false,
         promotedToSessionRef: response.targetWorkSessionRef,
       } : current));
-      onOpenHarness(response.targetWorkSessionRef);
+      onOpenWorkReceiver(response.targetWorkSessionRef, response.workSessionRecord?.handoffReceiver);
     } catch (error) {
       if (capturedGeneration !== accountGenerationRef.current) return;
       const described = toChatUserFacingRuntimeError(
@@ -729,7 +730,7 @@ export function HomeOmniComposer({
     const picked = dialogResult && !dialogResult.canceled ? dialogResult.paths[0]?.trim() : undefined;
     if (!picked || capturedGeneration !== accountGenerationRef.current) return;
     setAttachments((prev) => addReadOnlyAttachmentPaths(prev, [picked]));
-    setTarget((prev) => (prev.kind === 'partner' ? { ...prev, mode: 'harness' } : prev));
+    setTarget((prev) => (prev.kind === 'partner' ? { ...prev, mode: 'work' } : prev));
   };
 
   const handleAuthorizeWorkspace = async () => {
@@ -747,7 +748,7 @@ export function HomeOmniComposer({
     }
     if (!pickedDir || capturedGeneration !== accountGenerationRef.current) return;
     setAttachments((prev) => bindWritableWorkspaceRoot(prev, pickedDir!));
-    setTarget((prev) => (prev.kind === 'partner' ? { ...prev, mode: 'harness' } : prev));
+    setTarget((prev) => (prev.kind === 'partner' ? { ...prev, mode: 'work' } : prev));
   };
 
   const [isDragOver, setIsDragOver] = useState(false);
@@ -786,7 +787,7 @@ export function HomeOmniComposer({
     setSubmitError(null);
     // Strict v2.1 rule: drag-and-drop ALWAYS defaults to read-only attachments, NEVER silently grants workspace write!
     setAttachments((prev) => addReadOnlyAttachmentPaths(prev, droppedPaths));
-    setTarget((prev) => (prev.kind === 'partner' ? { ...prev, mode: 'harness' } : prev));
+    setTarget((prev) => (prev.kind === 'partner' ? { ...prev, mode: 'work' } : prev));
   };
 
   const requiresSessionDraft = target.kind === 'session' && target.sessionKind !== 'pc_work';
@@ -801,10 +802,10 @@ export function HomeOmniComposer({
       return;
     }
     if (target.kind === 'session') {
-      onOpenHarness(target.workSessionRef);
+      onOpenWorkReceiver(target.workSessionRef);
       return;
     }
-    onOpenHarness();
+    onOpenWorkReceiver();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -939,7 +940,7 @@ export function HomeOmniComposer({
     ? t('runtimeConfig.overview.omni.openHumanChatWithDraft')
     : hasDraft || requiresSessionDraft
       ? t('runtimeConfig.overview.quickStart.submitDraft')
-      : t('runtimeConfig.overview.omni.openHarnessAction');
+      : t('runtimeConfig.overview.omni.openWorkReceiverAction');
 
   return (
     <div className="relative z-30 flex w-full min-w-0 flex-col gap-3" data-testid="home-omni-composer">
@@ -1014,8 +1015,8 @@ export function HomeOmniComposer({
                     className="rounded-full bg-[var(--nimi-surface-card)] px-2 py-0.5 text-[11px] text-[var(--nimi-action-primary-bg)] shadow-xs transition-[transform,background-color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:opacity-60"
                     title={t('runtimeConfig.overview.omni.partnerModeHint')}
                   >
-                    {effectivePartnerMode === 'harness'
-                      ? t('runtimeConfig.overview.omni.modeHarness')
+                    {effectivePartnerMode === 'work'
+                      ? t('runtimeConfig.overview.omni.modeWork')
                       : t('runtimeConfig.overview.omni.modeZhiyu')}
                   </button>
                   <button
@@ -1392,9 +1393,9 @@ export function HomeOmniComposer({
                     {t('runtimeConfig.overview.omni.tabKey')}
                   </kbd>
                   <span>
-                    {effectivePartnerMode === 'harness'
+                    {effectivePartnerMode === 'work'
                       ? t('runtimeConfig.overview.omni.tabSwitchToZhiyu')
-                      : t('runtimeConfig.overview.omni.tabSwitchToHarness')}
+                      : t('runtimeConfig.overview.omni.tabSwitchToWork')}
                   </span>
                 </button>
               ) : null}
@@ -1666,10 +1667,10 @@ export function HomeOmniComposer({
                 tone="ghost"
                 size="sm"
                 data-testid="home-omni-light-qa-open-harness"
-                onClick={() => { if (lightQa.promotedToSessionRef) onOpenHarness(lightQa.promotedToSessionRef); }}
+                onClick={() => { if (lightQa.promotedToSessionRef) onOpenWorkReceiver(lightQa.promotedToSessionRef); }}
               >
                 <ExternalLink size={12} aria-hidden="true" className="mr-1" />
-                {t('runtimeConfig.overview.omni.openInHarness')}
+                {t('runtimeConfig.overview.omni.openInWorkReceiver')}
               </Button>)}
               <button
                 type="button"
@@ -1714,9 +1715,9 @@ export function HomeOmniComposer({
               <Button
                 tone="ghost"
                 size="sm"
-                onClick={() => onOpenHarness(lightQa.promotedToSessionRef!)}
+                onClick={() => onOpenWorkReceiver(lightQa.promotedToSessionRef!)}
               >
-                {t('runtimeConfig.overview.omni.openInHarness')} →
+                {t('runtimeConfig.overview.omni.openInWorkReceiver')} →
               </Button>
             </div>
           ) : null}

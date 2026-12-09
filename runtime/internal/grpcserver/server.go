@@ -995,7 +995,13 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		// pre-migration content-bearing Cognition Memory outbox rows/receipts for
 		// restricted named handoffs BEFORE ConfigureCognitionMemory starts draining.
 		var sessionErr error
-		agentSessionSvc, sessionErr = openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, localAppKernel)
+		agentSessionSvc, sessionErr = openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, localAppKernel, func(ctx context.Context) (string, bool) {
+			if _, ok := protectedlocal.VerifiedDesktopConnectionIDFromContext(ctx); !ok || accountSvc == nil {
+				return "", false
+			}
+			projection, _, ok := accountSvc.AuthenticatedRuntimeSecurityContext(ctx)
+			return projection.GetAccountId(), ok
+		})
 		if sessionErr != nil {
 			return nil, fmt.Errorf("initialize AgentSession owner: %w", sessionErr)
 		}

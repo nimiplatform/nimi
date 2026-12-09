@@ -1,3 +1,4 @@
+import { buildZhiyuHomeIntegration } from './build-home-integration.mjs';
 import { build } from 'esbuild';
 import { copyFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -25,17 +26,7 @@ await build({
   logLevel: 'silent',
 });
 
-await build({
-  entryPoints: [path.join(appRoot, 'src-electron/preload.cts')],
-  outfile: path.join(electronDistRoot, 'preload.cjs'),
-  bundle: true,
-  packages: 'bundle',
-  platform: 'node',
-  target: 'node22',
-  format: 'cjs',
-  external: ['electron'],
-  logLevel: 'silent',
-});
+await buildZhiyuHomeIntegration();
 
 await copyFile(
   path.join(appRoot, 'src', 'shell', 'assets', 'app-icon.png'),

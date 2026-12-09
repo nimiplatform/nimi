@@ -76,6 +76,7 @@ export type NimiDesktopOpenIntent =
   | NimiDesktopOpenSettingsIntent
   | NimiDesktopOpenIntegrationsIntent
   | { readonly kind: 'open-contacts' }
+  | { readonly kind: 'open-work-session'; readonly workSessionRef: string }
   | { readonly kind: 'open-agent-center'; readonly conversationAnchorId: string }
   | NimiDesktopOpenPartnerConversationIntent;
 
@@ -287,6 +288,12 @@ export function parseNimiDesktopOpenIntent(value: unknown): NimiDesktopOpenInten
     case 'open-integrations':
       assertAllowedFields(record, ['kind'], 'DesktopOpenIntent integrations intent');
       return { kind: 'open-integrations' };
+    case 'open-work-session': {
+      assertAllowedFields(record, ['kind', 'workSessionRef'], 'DesktopOpenIntent work session');
+      const workSessionRef = requireString(record.workSessionRef, 'intent.workSessionRef');
+      if (!/^[A-Za-z0-9_-]{1,256}$/u.test(workSessionRef)) throw invalid('Invalid work session reference.', 'intent.workSessionRef');
+      return { kind, workSessionRef };
+    }
     case 'open-contacts':
       assertAllowedFields(record, ['kind'], 'DesktopOpenIntent contacts intent');
       return { kind: 'open-contacts' };
@@ -395,6 +402,7 @@ function parseIntentKind(value: unknown, field: string): NimiDesktopOpenIntentKi
     || kind === 'open-apps'
     || kind === 'open-settings'
     || kind === 'open-integrations'
+    || kind === 'open-work-session'
     || kind === 'open-contacts'
     || kind === 'open-agent-center'
     || kind === 'open-partner-conversation'

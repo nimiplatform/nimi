@@ -197,6 +197,9 @@ importers:
       '@nimiplatform/storefront-ui':
         specifier: workspace:*
         version: link:../../packages/storefront-ui
+      '@nimiplatform/zhiyu':
+        specifier: workspace:*
+        version: link:../zhiyu
       '@tanstack/react-query':
         specifier: 5.107.1
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)

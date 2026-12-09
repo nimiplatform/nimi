@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -109,18 +110,26 @@ type DeclaredLocaleText struct {
 }
 
 type ParsedDeclaration struct {
-	SchemaVersion int                           `yaml:"schema_version"`
-	AppID         string                        `yaml:"app_id"`
-	Version       string                        `yaml:"version"`
-	DisplayName   string                        `yaml:"display_name"`
-	Locales       map[string]DeclaredLocaleText `yaml:"locales"`
-	SurfaceTone   string                        `yaml:"surface_tone"`
-	AccessMode    string                        `yaml:"access_mode"`
-	AppAccess     *[]string                     `yaml:"app_access"`
-	Carriers      []string                      `yaml:"carriers"`
-	AISlots       []DeclaredAISlot              `yaml:"ai_slots"`
-	RemoteAccess  *DeclaredRemoteAccess         `yaml:"remote_access"`
-	StoragePolicy *AppInfoStoragePolicy         `yaml:"storage_policy"`
+	AcceptsPCWorkHandoff bool                          `yaml:"accepts_pc_work_handoff"`
+	SchemaVersion        int                           `yaml:"schema_version"`
+	AppID                string                        `yaml:"app_id"`
+	Version              string                        `yaml:"version"`
+	DisplayName          string                        `yaml:"display_name"`
+	Locales              map[string]DeclaredLocaleText `yaml:"locales"`
+	SurfaceTone          string                        `yaml:"surface_tone"`
+	AccessMode           string                        `yaml:"access_mode"`
+	AppAccess            *[]string                     `yaml:"app_access"`
+	Carriers             []string                      `yaml:"carriers"`
+	AISlots              []DeclaredAISlot              `yaml:"ai_slots"`
+	RemoteAccess         *DeclaredRemoteAccess         `yaml:"remote_access"`
+	StoragePolicy        *AppInfoStoragePolicy         `yaml:"storage_policy"`
+}
+
+func validatePCWorkHandoffDeclaration(accepts bool, access, carriers []string) error {
+	if accepts && (!slices.Contains(access, "agent.body.pc") || (!slices.Contains(carriers, "native") && !slices.Contains(carriers, "managed-web"))) {
+		return fmt.Errorf("PC work handoff requires agent.body.pc and an installed Desktop carrier: %w", ErrInvalidPackage)
+	}
+	return nil
 }
 
 func (d ParsedDeclaration) EffectiveDisplayName() string {
@@ -180,6 +189,11 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 			if mappingContainsKey(root.Content[index+1], "runtime_scoped_binding_requests") {
 				return ParsedDeclaration{}, nil, fmt.Errorf("decode legacy nimiapp Runtime bindings: %w", ErrInvalidPackage)
 			}
+		case "accepts_pc_work_handoff":
+			flag := root.Content[index+1]
+			if flag.Kind != yaml.ScalarNode || flag.Tag != "!!bool" {
+				return ParsedDeclaration{}, nil, fmt.Errorf("accepts_pc_work_handoff must be boolean: %w", ErrInvalidPackage)
+			}
 		case "ai_slots":
 			if err := validateAISlotsYAMLNode(root.Content[index+1]); err != nil {
 				return ParsedDeclaration{}, nil, err
@@ -213,6 +227,9 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 	resolvedAppAccess, _, err := appaccess.ResolveDeclaration(*parsed.AppAccess)
 	if err != nil {
 		return ParsedDeclaration{}, nil, fmt.Errorf("validate nimiapp declaration app_access: %w", ErrInvalidPackage)
+	}
+	if err := validatePCWorkHandoffDeclaration(parsed.AcceptsPCWorkHandoff, resolvedAppAccess, parsed.Carriers); err != nil {
+		return ParsedDeclaration{}, nil, err
 	}
 	if err := validateDeclaredCarriers(parsed.Carriers); err != nil {
 		return ParsedDeclaration{}, nil, err
