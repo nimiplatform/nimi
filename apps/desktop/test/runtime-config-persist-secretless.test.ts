@@ -6,7 +6,7 @@ import {
   RUNTIME_CONFIG_STORAGE_KEY_V16,
 } from '../src/shell/renderer/features/runtime-config/runtime-config-storage-defaults';
 import { persistRuntimeConfigStateV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-storage-persist';
-import { createConnectorV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types';
+import { createConnectorDraft } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types';
 
 test('persistRuntimeConfigStateV11 does not persist connectors to localStorage', () => {
   // Set up in-memory localStorage
@@ -24,7 +24,7 @@ test('persistRuntimeConfigStateV11 does not persist connectors to localStorage',
     const state = createDefaultStateV11();
 
     const connector = {
-      ...createConnectorV11('gemini', 'Gemini'),
+      ...createConnectorDraft('gemini', 'Gemini'),
       endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai',
     };
 

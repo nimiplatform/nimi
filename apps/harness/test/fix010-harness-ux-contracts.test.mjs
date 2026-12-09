@@ -36,7 +36,7 @@ function createSymbiosisHarnessEnv(partnersRef) {
     },
     aiConfig: {
       async get() {
-        throw new Error('aiConfig.get must not run in requireSymbiosis mode');
+        throw new Error('aiConfig.get must not run when Runtime owns model selection');
       },
     },
     ai: { text: { streamTurn() { throw new Error('unexpected non-symbiosis streamTurn'); } } },
@@ -65,13 +65,12 @@ async function loadWorkspaceFileDisplayHelpers() {
   return import(dataUrl);
 }
 
-test('OBS-018: requireSymbiosis with 0 partners returns model=undefined instead of fabricating Nimi Partner, and recovers once a partner is added', async t => {
+test('OBS-018: a session with 0 partners returns model=undefined instead of fabricating Nimi Partner, and recovers once a partner is added', async t => {
   const root = await mkdtemp(join(tmpdir(), 'harness-zero-partner-'));
   const partnersRef = { current: [] };
   const { services, symbiosis } = createSymbiosisHarnessEnv(partnersRef);
   const harness = await openHarness(services, new AbortController().signal, undefined, {
     dataRoot: root,
-    requireSymbiosis: true,
     symbiosis,
   });
   t.after(async () => {
@@ -248,19 +247,7 @@ test('OBS-023: attachment disk isolation stays material-<uuid>/<name> while UI h
   assert.deepEqual(visible.map(({ ref }) => ref), [projectFolder, matchingFolder, imported.ref]);
 });
 
-test('OBS-024 + W0-05 Option A: NIMI_APP.md aligns with current UI labels and Auto-Edit copy includes control-plane approval boundary', async () => {
-  const doc = await readFile(new URL('../NIMI_APP.md', import.meta.url), 'utf8');
-  assert.match(doc, /Tasks & deliverables/);
-  assert.match(doc, /Project workspace/);
-  assert.match(doc, /Auto-Edit/);
-  assert.match(doc, /Plan Only/);
-  assert.match(doc, /AI Capabilities/);
-  assert.doesNotMatch(doc, /LocalAgent/);
-  assert.doesNotMatch(doc, /AI models/);
-  assert.doesNotMatch(doc, /Matters & Deliverables/);
-  assert.doesNotMatch(doc, /Workspace Edit/);
-  assert.doesNotMatch(doc, /Plan Read-Only/);
-
+test('Auto-Edit describes the control-plane approval boundary in both languages', () => {
   const enDesc = translate('en', 'permission.workspaceEditDesc');
   const zhDesc = translate('zh', 'permission.workspaceEditDesc');
   assert.match(enDesc, /control-plane/i);

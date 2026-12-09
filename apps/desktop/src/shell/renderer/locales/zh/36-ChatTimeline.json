@@ -1,4 +1,11 @@
 {
+  "edited": "已编辑",
+  "editMessage": "编辑消息",
+  "recallMessage": "撤回消息",
+  "recallRemaining": "撤回后，双方都无法再查看这条消息。剩余 {{seconds}} 秒。",
+  "recallExpired": "这条消息已超过三分钟，无法撤回。",
+  "changeFailed": "消息未能更新，请刷新会话后重试。",
+  "recalled": "消息已撤回",
   "emptyMessage": "(空消息)",
   "imageMessage": "图片",
   "videoMessage": "视频",

@@ -18,7 +18,7 @@ function createEmitter(errors: RealmDataError[]) {
 }
 
 function signedInStore() {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'alice', realmEnvironmentId: 'realm' });
   return store;
 }

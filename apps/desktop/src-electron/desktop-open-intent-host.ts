@@ -30,7 +30,6 @@ export const DESKTOP_AVATAR_HOST_HANDOFF_PATH = '/v1/avatar-handoff';
 export const DESKTOP_ZHIYU_RESOURCE_PACK_REDEEM_PATH = '/v1/zhiyu-resource-pack-placement/redeem';
 export const DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH = '/v1/app-activity-source-launch';
 const PRESENCE_HEARTBEAT_INTERVAL_MS = 3_000;
-const RENDERER_READY_HEARTBEAT_TTL_MS = 10_000;
 const MAX_REQUEST_BYTES = 32 * 1024;
 const READY_COMMAND = 'desktop_open_intent_set_ready';
 const ZHIYU_PLACEMENT_CORRELATION_TTL_MS = 15_000;
@@ -53,6 +52,7 @@ export type DesktopElectronOpenIntentHost = {
     readonly command: string;
     readonly payload: Readonly<Record<string, unknown>>;
   }) => void>>;
+  readonly invalidateRenderer: () => void;
   readonly requestZhiyuResourcePackPlacement: (input: {
     readonly conversationAnchorId: string;
   }) => Promise<NimiElectronAgentCenterResourcePackPlacementResult>;
@@ -75,12 +75,13 @@ export async function createDesktopElectronOpenIntentHost(input: {
   readonly appActivitySourceLaunch?: (openRequestId: string) => Promise<NimiElectronAppActivitySourceLaunchResult>;
   readonly now?: () => number;
   readonly heartbeatIntervalMs?: number;
-  readonly readinessTtlMs?: number;
+  readonly canReceiveIntent?: () => boolean;
   readonly writeStderr?: (line: string) => void;
 }): Promise<DesktopElectronOpenIntentHost> {
   const host = new ElectronDesktopOpenIntentHost(input);
   await host.start();
   return {
+    invalidateRenderer: () => host.setRendererReady({ ready: false }),
     commandHandlers: {
       [READY_COMMAND]: ({ payload }) => host.setRendererReady(payload),
     },
@@ -95,12 +96,10 @@ class ElectronDesktopOpenIntentHost {
   private readonly descriptorPath: string;
   private readonly now: () => number;
   private readonly heartbeatIntervalMs: number;
-  private readonly readinessTtlMs: number;
   private server: Server | undefined;
   private endpoint = '';
   private startedAt = '';
   private ready = false;
-  private lastReadyHeartbeatMs: number | undefined;
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   private heartbeatWrite: Promise<void> = Promise.resolve();
   private stopped = false;
@@ -124,7 +123,7 @@ class ElectronDesktopOpenIntentHost {
     readonly appActivitySourceLaunch?: (openRequestId: string) => Promise<NimiElectronAppActivitySourceLaunchResult>;
     readonly now?: () => number;
     readonly heartbeatIntervalMs?: number;
-    readonly readinessTtlMs?: number;
+    readonly canReceiveIntent?: () => boolean;
     readonly writeStderr?: (line: string) => void;
   }) {
     this.descriptorPath = path.join(
@@ -137,7 +136,6 @@ class ElectronDesktopOpenIntentHost {
     );
     this.now = input.now ?? Date.now;
     this.heartbeatIntervalMs = input.heartbeatIntervalMs ?? PRESENCE_HEARTBEAT_INTERVAL_MS;
-    this.readinessTtlMs = input.readinessTtlMs ?? RENDERER_READY_HEARTBEAT_TTL_MS;
   }
 
   async start(): Promise<void> {
@@ -182,7 +180,6 @@ class ElectronDesktopOpenIntentHost {
       throw new Error('desktop-open-ready-payload-invalid');
     }
     this.ready = payload.ready;
-    this.lastReadyHeartbeatMs = payload.ready ? this.now() : undefined;
   }
 
   async requestZhiyuResourcePackPlacement(input: {
@@ -382,7 +379,6 @@ class ElectronDesktopOpenIntentHost {
     } catch {
       this.reportReadinessRejection('desktop-dispatch-failed');
       this.ready = false;
-      this.lastReadyHeartbeatMs = undefined;
       writeJson(response, 200, rejected(
         this.bridgeId,
         'desktop-open-desktop-not-ready',
@@ -418,14 +414,8 @@ class ElectronDesktopOpenIntentHost {
   }
 
   private isRendererReady(): boolean {
-    if (!this.ready || this.lastReadyHeartbeatMs === undefined) {
+    if (!this.ready || this.input.canReceiveIntent?.() === false) {
       this.reportReadinessRejection('renderer-not-ready');
-      return false;
-    }
-    if (this.now() - this.lastReadyHeartbeatMs > this.readinessTtlMs) {
-      this.reportReadinessRejection('renderer-heartbeat-expired');
-      this.ready = false;
-      this.lastReadyHeartbeatMs = undefined;
       return false;
     }
     return true;
@@ -433,19 +423,14 @@ class ElectronDesktopOpenIntentHost {
 
   private reportReadinessRejection(stage:
     | 'renderer-not-ready'
-    | 'renderer-heartbeat-expired'
     | 'desktop-dispatch-failed'
     | 'intent-handler-failed'
   ): void {
     // Only owner state enters this diagnostic, never an intent, identity or error body.
-    const heartbeatAgeMs = this.lastReadyHeartbeatMs === undefined
-      ? null
-      : Math.max(0, this.now() - this.lastReadyHeartbeatMs);
     const writeStderr = this.input.writeStderr ?? ((line: string) => process.stderr.write(line));
     writeStderr(`[desktop-open] ${JSON.stringify({
       stage,
       ready: this.ready,
-      heartbeatAgeMs,
     })}\n`);
   }
 

@@ -1,4 +1,11 @@
 {
+  "edited": "Edited",
+  "editMessage": "Edit message",
+  "recallMessage": "Recall message",
+  "recallRemaining": "This removes the message for both of you. You have {{seconds}} seconds left.",
+  "recallExpired": "The three-minute window to recall this message has closed.",
+  "changeFailed": "Could not update this message. Refresh the conversation and try again.",
+  "recalled": "Message recalled",
   "emptyMessage": "(Empty message)",
   "imageMessage": "Image",
   "videoMessage": "Video",

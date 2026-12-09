@@ -9,7 +9,7 @@ export function useHomeRemoteAccessQuery() {
   const realm = String(auth.user?.realmEnvironmentId ?? '');
   return useQuery({ queryKey: ['home-remote-access', realm, account, auth.authorizationRevision],
     enabled: auth.status === 'authenticated' && Boolean(account && realm), retry: false,
-    queryFn: () => sdk.accountProduct().remoteAccess.getRemoteAccessState({}), refetchInterval: 2500 });
+    queryFn: () => sdk.accountProduct().remoteAccess.getRemoteAccessState({}), refetchInterval: query => query.state.data?.enabled ? 2500 : false, refetchIntervalInBackground: false });
 }
 
 export function useHomePrimaryRuntimeQuery() {

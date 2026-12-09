@@ -21,6 +21,7 @@ export type DesktopExecutionNotice = Readonly<{
 // @nimi-authority: rule.nimi.desktop.product-surfaces.execution-notice
 /** Host technical facts only. There is no business task, recovery or App open action. */
 export function createDesktopExecutionNoticesHost(input: {
+  readonly onChanged?: () => void;
   readonly supported: () => boolean;
   readonly readAdmission: () => Promise<SystemEntryAdmission>;
   readonly notify: (title: string, body: string, outcome: (value: 'shown' | 'failed') => void) => void;
@@ -32,11 +33,20 @@ export function createDesktopExecutionNoticesHost(input: {
   let enabled = false;
   let preferenceRevision = 0;
   let language: 'zh' | 'en' = 'zh';
+  const setAvailability = (key: string, availableNow: boolean | null) => {
+    let changed = false;
+    for (const notice of notices) {
+      if (notice.key !== key || notice.value.availableNow === availableNow) continue;
+      notice.value = { ...notice.value, availableNow };
+      changed = true;
+    }
+    if (changed) input.onChanged?.();
+  };
   const observe = (observation: DesktopExecutorObservation) => {
     const previous = states.get(observation.key);
     const priorScope = scopes.get(observation.key);
     if (observation.state === 'scope-unknown') {
-      for (const notice of notices) if (notice.key === observation.key) notice.value = { ...notice.value, availableNow: null };
+      setAvailability(observation.key, null);
       return; // An unconfirmed read cannot invalidate or replace the baseline.
     }
     const nextScope = observation.executionScopeRef || null;
@@ -52,11 +62,11 @@ export function createDesktopExecutionNoticesHost(input: {
     if (states.size > 256) { const oldest = states.keys().next().value!; states.delete(oldest); scopes.delete(oldest); }
     if (observation.state === 'running' && nextScope !== null) {
       scopes.set(observation.key, { ref: nextScope, interrupted: false });
-      for (const notice of notices) if (notice.key === observation.key) notice.value = { ...notice.value, availableNow: true };
+      setAvailability(observation.key, true);
       if (!reportChangedScope) return;
     } else {
       if (priorScope) priorScope.interrupted = true;
-      for (const notice of notices) if (notice.key === observation.key) notice.value = { ...notice.value, availableNow: false };
+      setAvailability(observation.key, false);
       // The initial not-yet-bound session establishes no interrupted scope.
       if (observation.state === 'scope-unavailable' && !priorScope) return;
       if (previous !== 'running') return;
@@ -70,13 +80,14 @@ export function createDesktopExecutionNoticesHost(input: {
     } satisfies DesktopExecutionNotice };
     notices.unshift(entry);
     if (notices.length > 50) notices.length = 50;
+    input.onChanged?.();
     if (notification === 'requested') {
       const title = language === 'zh' ? `${entry.value.displayName} 的执行已中断` : `${entry.value.displayName} execution interrupted`;
       const body = language === 'zh'
         ? '应用停止或连接条件已失效。请查看 Nimi 中的技术提醒；重新连接不会自动恢复原工作。'
         : 'The App stopped or lost its execution conditions. View the technical notice in Nimi. Reconnecting does not resume prior work.';
-      try { input.notify(title, body, value => { entry.value = { ...entry.value, notification: value }; }); }
-      catch { entry.value = { ...entry.value, notification: 'failed' }; }
+      try { input.notify(title, body, value => { entry.value = { ...entry.value, notification: value }; input.onChanged?.(); }); }
+      catch { entry.value = { ...entry.value, notification: 'failed' }; input.onChanged?.(); }
     }
   };
   const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
@@ -113,7 +124,7 @@ export function createDesktopExecutionNoticesHost(input: {
         const selected = exact(payload(request), ['id']);
         if (typeof selected.id !== 'string' || selected.id.length > 64) throw new Error('desktop-execution-notice-input-invalid');
         const index = notices.findIndex(entry => entry.value.id === selected.id);
-        if (index !== -1) notices.splice(index, 1);
+        if (index !== -1) { notices.splice(index, 1); input.onChanged?.(); }
         return { dismissed: index !== -1 };
       },
     },

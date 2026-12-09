@@ -262,14 +262,14 @@ test('CloudSVGAuthor uses passive snapshot descriptors and saves providerModelId
   await withDom(async (dom, rootEl) => {
     const { createRoot } = await import('react-dom/client');
     const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
-    const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+    const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
     const { CloudSVGAuthor } = await import('../src/shell/renderer/features/runtime-config/runtime-config-svg-author.js');
     const i18n = createInstance();
     await i18n.init({ lng: 'en', resources: { en: { translation: {} } } });
 
     const listCalls: unknown[] = [];
     const updateCalls: unknown[] = [];
-    const savedConnector = normalizeConnectorV11({
+    const savedConnector = normalizeConnectorDraft({
       id: 'conn-svg',
       provider: 'openai',
       hasCredential: true,
@@ -300,7 +300,7 @@ test('CloudSVGAuthor uses passive snapshot descriptors and saves providerModelId
           <I18nextProvider i18n={i18n}>
             <RuntimeConfigConnectorSdkProvider service={service}>
               <CloudSVGAuthor
-                connector={normalizeConnectorV11({
+                connector={normalizeConnectorDraft({
                   id: 'conn-svg',
                   provider: 'openai',
                   hasCredential: true,
@@ -397,14 +397,14 @@ test('CloudSVGAuthor supports explicit live refresh, direct custom providerModel
   await withDom(async (dom, rootEl) => {
     const { createRoot } = await import('react-dom/client');
     const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
-    const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+    const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
     const { CloudSVGAuthor } = await import('../src/shell/renderer/features/runtime-config/runtime-config-svg-author.js');
     const i18n = createInstance();
     await i18n.init({ lng: 'en', resources: { en: { translation: {} } } });
 
     const listCalls: unknown[] = [];
     const updateCalls: unknown[] = [];
-    const savedConnector = normalizeConnectorV11({
+    const savedConnector = normalizeConnectorDraft({
       id: 'conn-compat-svg',
       provider: 'openai_compatible',
       hasCredential: true,
@@ -442,7 +442,7 @@ test('CloudSVGAuthor supports explicit live refresh, direct custom providerModel
           <I18nextProvider i18n={i18n}>
             <RuntimeConfigConnectorSdkProvider service={service}>
               <CloudSVGAuthor
-                connector={normalizeConnectorV11({
+                connector={normalizeConnectorDraft({
                   id: 'conn-compat-svg',
                   provider: 'openai_compatible',
                   hasCredential: true,

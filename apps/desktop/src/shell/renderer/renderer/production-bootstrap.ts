@@ -1,4 +1,3 @@
-import { getShellFeatureFlags } from '@nimiplatform/kit/core/shell-mode';
 import { createRendererFlowId, logRendererEvent } from '@nimiplatform/kit/telemetry';
 
 import {
@@ -7,18 +6,11 @@ import {
 } from '@renderer/infra/bootstrap/runtime-bootstrap';
 import type { DesktopRendererLifecyclePort } from './lifecycle-port.js';
 
-const WEB_BOOTSTRAP_TIMEOUT_MS = 15_000;
 const DESKTOP_BOOTSTRAP_TIMEOUT_MS = 25_000;
-async function resolveBootstrapTimeoutMs(shellMode: string): Promise<number> {
-  return shellMode === 'web'
-    ? WEB_BOOTSTRAP_TIMEOUT_MS
-    : DESKTOP_BOOTSTRAP_TIMEOUT_MS;
-}
 
 export function connectProductionBootstrap(
   lifecycle: DesktopRendererLifecyclePort,
 ): () => void {
-  const shellMode = getShellFeatureFlags().mode;
   const flowId = createRendererFlowId('renderer-bootstrap');
   let active = true;
   let settled = false;
@@ -32,38 +24,16 @@ export function connectProductionBootstrap(
     details: { startedAt: new Date().toISOString() },
   });
 
-  void resolveBootstrapTimeoutMs(shellMode).then((timeoutMs) => {
+  timeoutId = setTimeout(() => {
     if (!active || settled) return;
-    timeoutId = setTimeout(() => {
-      if (!active || settled) return;
-      if (shellMode === 'web') {
-        settled = true;
-        lifecycle.setBootstrapReady(true);
-        lifecycle.setBootstrapError(null);
-        lifecycle.setStatusBanner({
-          kind: 'warning',
-          message: lifecycle.translate('Bootstrap.webDegraded'),
-        });
-        logRendererEvent({
-          level: 'warn',
-          area: 'renderer-bootstrap',
-          message: 'phase:bootstrap:timeout-degraded',
-          flowId,
-          details: { timeoutMs, shellMode },
-        });
-        return;
-      }
-      // A slow start is not a failure: the loading screen says it is still
-      // starting, and the real completion or failure still settles startup.
-      logRendererEvent({
-        level: 'warn',
-        area: 'renderer-bootstrap',
-        message: 'phase:bootstrap:slow',
-        flowId,
-        details: { timeoutMs, shellMode },
-      });
-    }, timeoutMs);
-  });
+    logRendererEvent({
+      level: 'warn',
+      area: 'renderer-bootstrap',
+      message: 'phase:bootstrap:slow',
+      flowId,
+      details: { timeoutMs: DESKTOP_BOOTSTRAP_TIMEOUT_MS },
+    });
+  }, DESKTOP_BOOTSTRAP_TIMEOUT_MS);
 
   void bootstrapRuntime(lifecycle).then(() => {
     if (!active || settled) return;

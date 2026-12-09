@@ -7,7 +7,7 @@ import {
   ScenarioType,
   VoiceAssetStatus,
   VoiceCreationSource,
-} from '@nimiplatform/sdk/runtime/generated';
+} from '@nimiplatform/sdk/runtime/wire-types';
 import type { StudioCapabilityRuntimeHandlers } from '../../ai-studio-core/runtime-dispatcher.js';
 import { audioMimeTypeFromUrl, isHttpsUrl } from './audio-url.js';
 import {

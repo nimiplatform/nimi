@@ -85,7 +85,7 @@ async function withExternalExecutorsPage(
   const { homeRuntimeDestination } = await import('../src/shell/renderer/app-shell/providers/home-navigation.js');
 
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.navigation.reset(homeRuntimeDestination('externalExecutors'));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const i18n = createInstance();

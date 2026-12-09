@@ -1,16 +1,15 @@
 import {
+  nimiRuntimeConfigConnectorVendorLabel,
   isNimiBrowserManagedConnectorProfile,
   NIMI_CHATGPT_PLAN_REVOCATION_UNCONFIRMED_ACTION_HINT,
   type NimiRuntimeConnectorCatalogEntry,
+  formatNimiRuntimeErrorBanner as formatRuntimeConfigErrorBanner,
 } from '@nimiplatform/sdk/runtime';
 import {
   ChatGPTPlanWelcomeDialog,
   chatGPTPlanDisclosureSeen,
   markChatGPTPlanDisclosureSeen,
 } from './runtime-config-chatgpt-plan';
-import {
-  formatNimiRuntimeErrorBanner as formatRuntimeConfigErrorBanner,
-} from '@nimiplatform/sdk/runtime';
 import { type ProviderCatalogEntry, type DesktopConnectorReference } from '@nimiplatform/sdk/runtime/wire-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,9 +40,9 @@ import { Button, CloudEmptyState } from './runtime-config-page-cloud-primitives'
 import { resetRuntimePageViewport } from './runtime-config-page-shell';
 import type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
 import { testSelectedConnectorCommand } from './runtime-config-provider-commands.js';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
-import { getVendorLabelV11, type ApiVendor } from './runtime-config-state-types';
-type CloudPageProps = { model: RuntimeConfigPanelControllerModel; state: RuntimeConfigStateV11; };
+import type { RuntimeConfigState } from './runtime-config-state-types';
+import { type ApiVendor } from './runtime-config-state-types';
+type CloudPageProps = { model: RuntimeConfigPanelControllerModel; state: RuntimeConfigState; };
 const PROVIDER_CATALOG_ERROR_LABEL = 'Load provider catalog failed';
 const CONNECTORS_LOAD_ERROR_LABEL = 'Load connectors failed';
 
@@ -254,10 +253,10 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
       if (connector.vendor) visibleVendors.add(connector.vendor);
     }
     return Array.from(visibleVendors)
-      .sort((left, right) => getVendorLabelV11(left).localeCompare(getVendorLabelV11(right)))
+      .sort((left, right) => nimiRuntimeConfigConnectorVendorLabel(left).localeCompare(nimiRuntimeConfigConnectorVendorLabel(right)))
       .map((vendor) => ({
         value: vendor,
-        label: getVendorLabelV11(vendor),
+        label: nimiRuntimeConfigConnectorVendorLabel(vendor),
       }));
   }, [managedProviderCatalog, state.connectors]);
   const refreshConnectorsFromSdk = useCallback(async () => {

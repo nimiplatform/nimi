@@ -1,10 +1,11 @@
-import type { RuntimeConfigStatusV11, RuntimeConfigStateV11 } from './runtime-config-state-types';
-import type { GetRuntimeHealthResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
+  type NimiRuntimeConfigProviderStatus,
   projectNimiRuntimeHealthSummary,
+  NIMI_RUNTIME_REASON_CODES,
 } from '@nimiplatform/sdk/runtime';
+import type { RuntimeConfigState } from './runtime-config-state-types';
+import type { GetRuntimeHealthResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import { asNimiError } from '@nimiplatform/sdk/types';
-import { NIMI_RUNTIME_REASON_CODES } from '@nimiplatform/sdk/runtime';
 import type { RuntimeConfigConnectorSdkService } from './runtime-config-connector-sdk-service';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 
@@ -16,10 +17,10 @@ type HealthResult = {
 
 export function normalizeRuntimeHealthResult(result: GetRuntimeHealthResponse): {
   health: HealthResult;
-  normalizedStatus: RuntimeConfigStatusV11;
+  normalizedStatus: NimiRuntimeConfigProviderStatus;
 } {
   const projection = projectNimiRuntimeHealthSummary(result);
-  const normalizedStatus = projection.normalizedStatus as RuntimeConfigStatusV11;
+  const normalizedStatus = projection.normalizedStatus as NimiRuntimeConfigProviderStatus;
   return {
     health: projection.health,
     normalizedStatus,
@@ -28,7 +29,7 @@ export function normalizeRuntimeHealthResult(result: GetRuntimeHealthResponse): 
 
 export async function checkLocalHealth(sdk: DesktopRendererSdkPort): Promise<{
   health: HealthResult;
-  normalizedStatus: RuntimeConfigStatusV11;
+  normalizedStatus: NimiRuntimeConfigProviderStatus;
 }> {
   try {
     const snapshot = await sdk.runtimeHealthCoordinator().forceRefresh('local-health-check');
@@ -46,14 +47,14 @@ export async function checkLocalHealth(sdk: DesktopRendererSdkPort): Promise<{
 }
 
 export async function checkConnectorHealth(input: {
-  connector: RuntimeConfigStateV11['connectors'][number];
+  connector: RuntimeConfigState['connectors'][number];
   connectorSdk: RuntimeConfigConnectorSdkService;
   now: () => number;
 }): Promise<{
   endpoint: string;
   configurationVersion: string;
   health: HealthResult;
-  normalizedStatus: RuntimeConfigStatusV11;
+  normalizedStatus: NimiRuntimeConfigProviderStatus;
 }> {
   const checked = await input.connectorSdk.sdkTestConnector(input.connector.id);
   return {

@@ -88,6 +88,32 @@ function HomeMessagesScope({ systemMessages, systemSources, children }: {
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r015
 export function NimiOverview() {
   const navigation = useHomeNavigation();
+  const destination = useHomeDestination();
+  const [integrationIntent, setIntegrationIntent] = useState<IntegrationsPanelIntent | null>(null);
+  const openIntegrations = (intent?: IntegrationsPanelIntent) => {
+    setIntegrationIntent(intent ?? null);
+    void navigation.push({ id: 'home', homeSection: 'integrations' });
+  };
+  if (destination.id === 'home' && destination.homeSection === 'ai-activity') {
+    return <SystemEntryDetails onBack={() => void navigation.push({ id: 'home', homeSection: 'overview' })} />;
+  }
+  if (destination.id === 'home' && destination.homeSection === 'integrations') {
+    return <HomeIntegrations intent={integrationIntent} onIntentConsumed={() => setIntegrationIntent(null)} />;
+  }
+  return <HomeOverviewAndMessages openIntegrations={openIntegrations} />;
+}
+
+function HomeIntegrations({ intent, onIntentConsumed }: {
+  intent: IntegrationsPanelIntent | null;
+  onIntentConsumed: () => void;
+}) {
+  const apps = useAppsOverview();
+  const entries = apps.data?.status === 'loaded' ? apps.data.entries : [];
+  return <IntegrationsPanel appIconUrls={appIconUrlsForEntries(entries)} intent={intent} onIntentConsumed={onIntentConsumed} />;
+}
+
+function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (intent?: IntegrationsPanelIntent) => void }) {
+  const navigation = useHomeNavigation();
   const { t } = useTranslation();
   const i18n = useDesktopI18nResource();
   const sdk = useDesktopRendererSdk();
@@ -172,7 +198,6 @@ export function NimiOverview() {
   const centerSource = destination.messageSource ?? null;
   const setCenterFilter = (messageFilter: HomeMessageFilter) => { void navigation.replace({ id: 'notification', messageFilter, messageSource: centerSource ?? undefined }); };
   const setCenterSource = (messageSource: string | null) => { void navigation.replace({ id: 'notification', messageFilter: centerFilter, messageSource: messageSource ?? undefined }); };
-  const [integrationIntent, setIntegrationIntent] = useState<IntegrationsPanelIntent | null>(null);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const messagesDrawerOpen = useHomeMessagesDrawerOpen();
   const messagesDrawerFilter = useHomeMessagesDrawerFilter();
@@ -193,10 +218,6 @@ export function NimiOverview() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOverviewActive]);
 
-  const openIntegrations = (intent?: IntegrationsPanelIntent) => {
-    setIntegrationIntent(intent ?? null);
-    void navigation.push({ id: 'home', homeSection: 'integrations' });
-  };
   const health = useQuery({
     queryKey: ['nimi-overview', 'runtime-health'],
     queryFn: () => sdk.machineProduct().audit.getRuntimeHealth({}),
@@ -508,15 +529,7 @@ export function NimiOverview() {
   const renderPage = (messages: HomeMessages | null) => {
     const resolvedContext = messages ? cardContext(messages) : null;
     const drawerAttention = buildDrawerAttention(messages);
-    const content = view === 'ai-activity' ? (
-      <SystemEntryDetails onBack={() => setView('overview')} />
-    ) : view === 'integrations' ? (
-      <IntegrationsPanel
-        appIconUrls={iconUrls}
-        intent={integrationIntent}
-        onIntentConsumed={() => setIntegrationIntent(null)}
-      />
-    ) : view === 'center' && messages ? (
+    const content = view === 'center' && messages ? (
       <HomeMessageCenter
         messages={messages}
         context={resolvedContext!}

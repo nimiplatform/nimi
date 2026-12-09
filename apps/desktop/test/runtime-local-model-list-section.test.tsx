@@ -230,7 +230,7 @@ async function withHome(run: (ui: {
   await i18nResource.init();
   await testI18n.init({ lng: 'en', fallbackLng: 'en', resources: { en: { translation: incompleteExamples ? { runtimeConfig: runtimeConfigEn } : {} } } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+  const store = createAppStore();
   const taskStore = getRuntimeSetupTaskStore();
   const setupTask = options.setupTask ? taskStore.createTask({
     capabilityContract: 'text.generate',

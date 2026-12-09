@@ -1,6 +1,6 @@
+import { Button, Checkbox, InlineAlert, OverlayShell, StatusBadge, TextField } from '@nimiplatform/kit/ui';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Checkbox, InlineAlert, OverlayShell, StatusBadge, TextField } from '@nimiplatform/kit/ui';
 import {
   ExternalExecutorAdapterKind,
   ExternalExecutorAuthKind,
@@ -9,7 +9,7 @@ import {
   type ExternalExecutor,
 } from '@nimiplatform/sdk/runtime/wire-types';
 import { ShieldAlert } from 'lucide-react';
-import { Button, RuntimeSelect } from './runtime-config-primitives';
+import { RuntimeSelect } from './runtime-config-primitives';
 import { EyeIcon, EyeOffIcon } from './runtime-config-runtime-page-ui';
 import {
   defaultAuthKindForExternalAdapter,
@@ -177,11 +177,11 @@ export function ExternalExecutorFormDialog(props: {
       description={t('runtimeConfig.externalExecutors.form.description')}
       footer={(
         <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={props.onClose} disabled={props.saving}>
+          <Button tone="ghost" size="sm" onClick={props.onClose} disabled={props.saving}>
             {t('Common.cancel')}
           </Button>
           <Button
-            variant="primary"
+            tone="primary"
             size="sm"
             loading={props.saving}
             disabled={props.saving}

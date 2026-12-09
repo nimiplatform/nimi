@@ -249,6 +249,7 @@ let maintenanceRelaunchRequested = false;
 let desktopStartupSettled = false;
 
 const executionNotices = createDesktopExecutionNoticesHost({
+  onChanged: () => mainWindowController.sendRuntimeEvent('home://execution-notices-changed', null),
   supported: () => Notification.isSupported(),
   readAdmission: async () => systemEntryAdmission?.read() ?? { generation: 'unavailable', state: 'unknown' },
   notify: (title, body, outcome) => {
@@ -389,6 +390,7 @@ const systemEntryBridge = createDesktopSystemEntryBridge({
 });
 
 const productUpdate = createDesktopProductUpdateWiring({
+  onStatusChanged: () => mainWindowController.sendRuntimeEvent('home://product-update-changed', null),
   app,
   electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
   packageVersion: desktopPackage.version,
@@ -973,6 +975,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       homeDirectory: app.getPath('home'),
       focusMainWindow: mainWindowController.focusDesktopMainWindow,
       emitIntent: mainWindowController.emitDesktopOpenIntent,
+      canReceiveIntent: mainWindowController.canReceiveIntent,
       avatarHostHandoff: bundledAvatarHost.hostHandoff,
       appActivitySourceLaunch,
       openPartnerConversation: async (target) => {
@@ -986,6 +989,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         startExactZhiyu: async () => { await bundledZhiyuHost!.open(); return true; },
       }),
     });
+    mainWindowController.subscribeSenderInvalidation(desktopOpenIntentHost.invalidateRenderer);
     // @nimi-authority: definition.nimi.desktop.bridge-ipc.command-registration-plane
     // @nimi-authority: definition.nimi.desktop.command-execution.registered-surface
     // @nimi-authority: rule.nimi.desktop.command-execution.r005

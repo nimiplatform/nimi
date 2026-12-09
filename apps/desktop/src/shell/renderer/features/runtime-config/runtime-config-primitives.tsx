@@ -1,17 +1,16 @@
+import { type NimiRuntimeConfigProviderStatus } from '@nimiplatform/sdk/runtime';
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
 import { useId, useMemo, useState, type FocusEventHandler, type KeyboardEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 
 
 import {
-  Button as KitButton,
   Popover,
   PopoverContent,
   PopoverTrigger,
   ScrollArea,
   SearchField,
   SelectField as KitSelectField,
-  SettingsSectionTitle as KitSettingsSectionTitle,
   StatusBadge as KitStatusBadge,
   TextField,
   Tooltip,
@@ -19,10 +18,7 @@ import {
 } from '@nimiplatform/kit/ui';
 import { FIELD_TRIGGER_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
-import {
-  localizedStatusTextV11,
-  type RuntimeConfigStatusV11,
-} from './runtime-config-state-types';
+import { localizedRuntimeStatusText } from './runtime-config-state-types';
 import {
   useDesktopCardMotion,
 } from '../../ui/motion/desktop-motion';
@@ -55,50 +51,6 @@ export function Card({
         {children}
       </DesktopRecessedWell>
     </motion.div>
-  );
-}
-
-export function SectionTitle({ children, description }: { children: ReactNode; description?: string }) {
-  return <KitSettingsSectionTitle description={description}>{children}</KitSettingsSectionTitle>;
-}
-
-export function Button({
-  children,
-  onClick,
-  variant = 'primary',
-  disabled,
-  loading,
-  type = 'button',
-  size = 'md',
-  className,
-  'aria-label': ariaLabel,
-  'data-testid': dataTestId,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-  disabled?: boolean;
-  loading?: boolean;
-  type?: 'button' | 'submit' | 'reset';
-  size?: 'sm' | 'md';
-  className?: string;
-  'aria-label'?: string;
-  'data-testid'?: string;
-}) {
-  return (
-    <KitButton
-      type={type}
-      tone={variant}
-      size={size}
-      onClick={onClick}
-      disabled={disabled}
-      loading={loading}
-      className={className}
-      aria-label={ariaLabel}
-      data-testid={dataTestId}
-    >
-      {children}
-    </KitButton>
   );
 }
 
@@ -457,12 +409,12 @@ const BADGE_STATUS_TONES: Record<BadgeStatus, 'neutral' | 'success' | 'warning' 
   degraded: 'warning',
 };
 
-export function StatusBadge({ status }: { status: RuntimeConfigStatusV11 }) {
+export function StatusBadge({ status }: { status: NimiRuntimeConfigProviderStatus }) {
   const i18n = useDesktopI18nResource().instance;
   const t = i18n.t.bind(i18n);
   return (
     <KitStatusBadge tone={BADGE_STATUS_TONES[status]} shape="dot">
-      {localizedStatusTextV11(status, t)}
+      {localizedRuntimeStatusText(status, t)}
     </KitStatusBadge>
   );
 }
@@ -473,7 +425,7 @@ export function DaemonStatusBadge({ running }: { running: boolean }) {
   return (
     <KitStatusBadge tone={running ? 'success' : 'danger'} shape="dot">
       {t(`runtimeConfig.overview.${running ? 'running' : 'stopped'}`, {
-        defaultValue: running ? 'daemon running' : 'daemon stopped',
+        defaultValue: running ? 'Local AI service running' : 'Local AI service stopped',
       })}
     </KitStatusBadge>
   );
@@ -484,7 +436,7 @@ export function RuntimeHealthBadge({
   status,
 }: {
   daemonRunning: boolean;
-  status: RuntimeConfigStatusV11;
+  status: NimiRuntimeConfigProviderStatus;
 }) {
   const i18n = useDesktopI18nResource().instance;
   const t = i18n.t.bind(i18n);
@@ -492,7 +444,7 @@ export function RuntimeHealthBadge({
   // noise, "Runtime healthy" tells the user what is being reported.
   const hint = t('runtimeConfig.common.runtimeStatusHint', { defaultValue: 'Current state of the local AI runtime' });
   const statusText = daemonRunning
-    ? localizedStatusTextV11(status, t)
+    ? localizedRuntimeStatusText(status, t)
     : t('runtimeConfig.overview.stopped', { defaultValue: 'stopped' });
   const badge = (
     <KitStatusBadge tone={daemonRunning ? BADGE_STATUS_TONES[status] : 'danger'} shape="dot">

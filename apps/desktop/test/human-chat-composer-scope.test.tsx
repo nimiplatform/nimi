@@ -25,7 +25,7 @@ test('mounted human composer separates peer/account drafts and retires old send 
   const { RealmSocialDataProvider } = await import('../src/shell/renderer/features/social/data/realm-social-data-context.js');
   const { HumanCanonicalComposer } = await import('../src/shell/renderer/features/chat/chat-human-canonical-composer-profile.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const project = (id: string) => store.getState().applyRuntimeAccountProjection({ status: 'authenticated', user: { id, realmEnvironmentId: 'realm' }, sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'revision' });
   project('alice');
   const offline = createDesktopProductionOfflinePort(new OfflineCoordinator(), { enableEphemeralStore: true, readScope: () => {

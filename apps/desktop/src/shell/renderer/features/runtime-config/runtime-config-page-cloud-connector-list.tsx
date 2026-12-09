@@ -1,3 +1,4 @@
+import { nimiRuntimeConfigConnectorVendorLabel } from '@nimiplatform/sdk/runtime';
 import { ActionMenu, Button, IconButton, Popover, PopoverContent, PopoverTrigger, ScrollArea, SearchField, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
 import {
   DesktopModuleSidebar,
@@ -9,13 +10,13 @@ import { useRef, useState } from 'react';
 import { ProviderLogoTile } from '../../components/provider-logo-tile.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import { endpointHost } from './runtime-config-page-cloud-primitives';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
-import { getVendorLabelV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
+
 import { matchesConnectorCheck, type ConnectorCheckIdentity } from './runtime-config-connector-test-command.js';
 import { humanizeConnectorError } from './runtime-config-connector-error-copy.js';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
-type Connector = RuntimeConfigStateV11['connectors'][number];
+type Connector = RuntimeConfigState['connectors'][number];
 const CONNECTOR_FILTERS = ['all', 'attention', 'unchecked'] as const;
 type ConnectorFilter = typeof CONNECTOR_FILTERS[number];
 
@@ -203,7 +204,7 @@ function CloudConnectorRow(props: {
 }) {
   const { active, connector, t } = props;
   const closeSidebar = useDesktopModuleSidebarClose();
-  const vendorLabel = getVendorLabelV11(connector.vendor);
+  const vendorLabel = nimiRuntimeConfigConnectorVendorLabel(connector.vendor);
   const host = connector.endpoint ? endpointHost(connector.endpoint) : '';
   const subtitle = [
     vendorLabel.toLowerCase() !== connector.label.toLowerCase() ? vendorLabel : '',

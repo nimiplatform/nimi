@@ -60,12 +60,7 @@ export type ChatCanonicalModeFrameProps = {
 
 export function ChatCanonicalModeFrame(props: ChatCanonicalModeFrameProps) {
   const { t } = useTranslation();
-  const setChatSetupState = useAppStore((state) => state.setChatSetupState);
   const setChatViewMode = useAppStore((state) => state.setChatViewMode);
-
-  useEffect(() => {
-    setChatSetupState(props.mode, props.host.adapter.setupState);
-  }, [props.host.adapter.setupState, props.mode, setChatSetupState]);
 
   const viewModeKey = props.selectedTarget
     ? `${props.selectedTarget.source}:${props.selectedTarget.id}`

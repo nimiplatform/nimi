@@ -9,7 +9,7 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { useHeroDemoSession } from '../landing/components/hero-demo-context.js';
 import { HeroDemoSessionProvider } from '../landing/components/hero-demo-session.js';
@@ -61,16 +61,18 @@ function isLegalPage(kind: StaticPageKind): kind is keyof typeof LEGAL_DOCUMENTS
 }
 
 function LegalDocumentRedirect({ document }: { document: (typeof LEGAL_DOCUMENTS)[keyof typeof LEGAL_DOCUMENTS] }) {
+  const location = useLocation();
+  const next = document.href + location.search + location.hash;
   useEffect(() => {
-    window.location.replace(document.href);
-  }, [document.href]);
+    window.location.replace(next);
+  }, [next]);
 
   return (
     <main className="web-static-page">
       <section>
         <h1>{document.title}</h1>
         <p>Opening the current Nimi {document.title}.</p>
-        <a href={document.href}>Continue to {document.title}</a>
+        <a href={next}>Continue to {document.title}</a>
       </section>
     </main>
   );

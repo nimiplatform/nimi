@@ -149,7 +149,7 @@ test('capability artwork uses the current App identity even when that source doe
 });
 
 test('the capability page places the Apps column beside the model list', () => {
-  const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+  const appStore = createAppStore();
   const detail = (apps?: React.ReactNode, section = 'models') => render(
     <AppStoreProvider store={appStore}>
       <TooltipProvider>

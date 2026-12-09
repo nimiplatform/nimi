@@ -156,7 +156,6 @@ void app.whenReady().then(async () => {
             try {
               nextWorker.activateSession(lastActiveServices, {
                 dataRoot: harnessDataRoot,
-                requireSymbiosis: true,
                 allowSourceLocalDev,
               });
             } catch (err) {
@@ -238,7 +237,6 @@ void app.whenReady().then(async () => {
         }
         engineWorker.activateSession(services, {
           dataRoot: harnessDataRoot,
-          requireSymbiosis: true,
           allowSourceLocalDev,
           ...(deepLinkRef ? { pendingDeepLinkWorkSessionRef: deepLinkRef } : {}),
         });
@@ -263,10 +261,6 @@ void app.whenReady().then(async () => {
   ipcMain.handle('harness:snapshot', async event => {
     assertHarnessSender(event);
     return callEngine('snapshot');
-  });
-  ipcMain.handle('harness:import-home', async (event, source: unknown) => {
-    assertHarnessSender(event);
-    await callEngine('importHome', [source]);
   });
   ipcMain.handle('harness:import-material', async (event, id: string, name: string, data: Uint8Array) => {
     assertHarnessSender(event);
@@ -312,15 +306,12 @@ void app.whenReady().then(async () => {
     }
     await callEngine('setWorkspace', [id, dir]);
   });
-  ipcMain.handle('harness:create', async (event, slotId: unknown, workspaceDir?: unknown) => {
+  ipcMain.handle('harness:create', async (event, workspaceDir?: unknown) => {
     assertHarnessSender(event);
-    if (slotId !== undefined && (typeof slotId !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(slotId))) {
-      throw new Error('Invalid AI slot identifier.');
-    }
     if (workspaceDir !== undefined && (typeof workspaceDir !== 'string' || !path.isAbsolute(workspaceDir) || /[\x00-\x1f]/u.test(workspaceDir))) {
       throw new Error('Invalid workspace directory.');
     }
-    await callEngine('create', [slotId, workspaceDir]);
+    await callEngine('create', [workspaceDir]);
   });
   ipcMain.handle('harness:select', async (event, id: unknown) => {
     assertHarnessSender(event);
@@ -356,13 +347,6 @@ void app.whenReady().then(async () => {
       throw new Error('Invalid permission mode.');
     }
     await callEngine('setPermissionMode', [id, mode as PermissionMode]);
-  });
-  ipcMain.handle('harness:set-reasoning-effort', async (event, id: unknown, effort: unknown) => {
-    assertHarnessSender(event);
-    if (typeof id !== 'string' || (effort !== null && (typeof effort !== 'string' || !effort.trim() || effort.length > 32))) {
-      throw new Error('Invalid reasoning effort.');
-    }
-    await callEngine('setReasoningEffort', [id, effort]);
   });
   ipcMain.handle('harness:export-markdown', async (event, id: unknown) => {
     assertHarnessSender(event);
@@ -418,14 +402,6 @@ void app.whenReady().then(async () => {
       throw new Error('Invalid snapshot restore request.');
     }
     return callEngine('restoreSnapshot', [sessionId, snapshotId]);
-  });
-  ipcMain.handle('harness:review-model', async (event, sessionId: unknown, confirmation: unknown, slotId: unknown) => {
-    assertHarnessSender(event);
-    if (typeof sessionId !== 'string' || (confirmation !== undefined && (typeof confirmation !== 'string' || !/^[a-f0-9]{64}$/.test(confirmation)))) {
-      throw new Error('Invalid session model selection.');
-    }
-    if (slotId !== undefined && (typeof slotId !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(slotId))) throw new Error('Invalid AI slot identifier.');
-    return callEngine('reviewModel', [sessionId, confirmation, slotId]);
   });
   ipcMain.handle('harness:stop', async (event, sessionId: unknown) => {
     assertHarnessSender(event);

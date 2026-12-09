@@ -5,7 +5,7 @@ import type { AppStoreState, RuntimeAccountAuthProjection } from '../src/shell/r
 import { projectRuntimeAccountAuthState } from '../src/shell/renderer/infra/bootstrap/runtime-account-state-machine.js';
 
 function seededStore(status: AppStoreState['auth']['status'] = 'authenticated') {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.setState({ auth: { status, sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'revision-1',
     user: { id: 'account-a', realmEnvironmentId: 'realm-a', displayName: 'Realm A', email: 'a@example.test', avatarUrl: '/a.png' } } });
   return store;
@@ -60,7 +60,7 @@ for (const status of ['anonymous', 'unavailable', 'logging-out'] as const) {
 }
 
 test('profile loaded by Home survives the next Runtime snapshot only under the same authorization', () => {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   const status = { state: 'authenticated' as const, sequence: '1', reasonCode: 0, accountReasonCode: 0,
     authorizationRevision: 'revision-1', accountProjection: { accountId: 'account-a', realmEnvironmentId: 'realm-a', displayName: 'Runtime A' } };
   store.getState().applyRuntimeAccountProjection(projectRuntimeAccountAuthState(status, null));

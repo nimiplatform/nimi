@@ -25,12 +25,7 @@ import { resolveWebAuthAlternatives } from './web-provider-link.js';
 import { webHomeAuthPalette } from './web-auth-appearance.js';
 import type { AccountRouteContext } from '../site-router.js';
 import { LanguageToggle } from '../landing/components/language-toggle.js';
-import {
-  applyLocaleToLocation,
-  persistLocale,
-  type LandingLocale,
-} from '../landing/i18n/locale.js';
-import { loadWebLocaleFont } from '../fonts.js';
+import { usePublicPageLocale } from '../pages/use-page-locale.js';
 
 const AUTH_LOCALE_OPTIONS = {
   zh: {
@@ -114,22 +109,9 @@ export function WebAccountPage() {
   const downloadHref = resolveDownloadHref(activeSearch);
   const accountHref = resolveAccountHref(activeSearch);
   const { t, i18n } = useTranslation();
-  const explicitLang = resolveExplicitLang(activeSearch);
-  useEffect(() => {
-    if (explicitLang && i18n.resolvedLanguage !== explicitLang) {
-      void i18n.changeLanguage(explicitLang);
-    }
-  }, [explicitLang, i18n]);
-  const isZh = (explicitLang ?? i18n.resolvedLanguage ?? i18n.language ?? '').toLowerCase().startsWith('zh');
-  const locale: LandingLocale = isZh ? 'zh' : 'en';
+  const [locale, handleLocaleChange] = usePublicPageLocale();
+  const isZh = locale === 'zh';
   const headingKey = resolveWebAuthHeadingKey(location.pathname, activeSearch);
-  const handleLocaleChange = (next: LandingLocale) => {
-    void i18n.changeLanguage(next);
-    document.documentElement.lang = next;
-    persistLocale(next, window.localStorage);
-    loadWebLocaleFont(next);
-    void navigate(applyLocaleToLocation(location, next), { replace: true });
-  };
   const topbar = (
     <header className="web-auth-topbar">
       <Link to={homeHref} className="web-auth-brand" aria-label={t('Account.backHome')}>
@@ -243,7 +225,7 @@ export function WebAccountPage() {
   const postLoginDestination = hasOauthNext
     ? null
     : returnTo
-      ? postLoginAccountPath(returnTo, explicitLang ?? undefined)
+      ? postLoginAccountPath(returnTo, locale)
       : accountHref;
 
   useEffect(() => {
@@ -334,9 +316,9 @@ export function WebAccountPage() {
         label: (inputId) => (
           <>
             <label htmlFor={inputId}>{t('Auth.legalPrefix')}</label>
-            <a href="/terms.html">{t('Auth.terms')}</a>
+            <a href={`/terms?lang=${locale}`}>{t('Auth.terms')}</a>
             <label htmlFor={inputId}>{t('Auth.legalAnd')}</label>
-            <a href="/privacy.html">{t('Auth.privacy')}</a>
+            <a href={`/privacy?lang=${locale}`}>{t('Auth.privacy')}</a>
           </>
         ),
       }}

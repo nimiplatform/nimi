@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { StatusBadge } from '@nimiplatform/kit/ui';
-import { storefrontImage, storefrontText, type StorefrontCard, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
+import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   ArrowDownToLine,
@@ -25,7 +25,7 @@ import { isRecord, readProductSummary } from '../pages/hosted-directory-data.js'
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
 import { AccountAvatar, AccountFeedback } from './account-center-layout.js';
-import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
+import { accountCopyForLocale } from './account-center-copy.js';
 import { accountHandle, buildAppLaunchUrl } from './account-center-model.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { useCopyFeedback } from '../landing/components/use-copy-command.js';
@@ -108,11 +108,6 @@ export async function loadHostedWebApps(signal: AbortSignal): Promise<HostedWebA
   return hostedWebAppsFromProducts(page.products, taxonomy);
 }
 
-function copyForLocale(locale: 'zh' | 'en') {
-  const index = locale === 'zh' ? 1 : 0;
-  return (key: AccountCopyKey) => accountCenterCopy[key][index];
-}
-
 function resolveAppBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): string | null {
   const localizedTag = app.tags?.[locale]?.[0];
   if (localizedTag) return localizedTag;
@@ -133,7 +128,7 @@ export function InstallNimiPanel({
   variant?: 'panel' | 'hero';
   showAllPlatformsLink?: boolean;
 }) {
-  const c = copyForLocale(locale);
+  const c = accountCopyForLocale(locale);
   const { copyText: copyDesktopLinkText, status: desktopCopyStatus } = useCopyFeedback(2000);
   const copiedLink = desktopCopyStatus === 'copied';
   const copyLinkFailed = desktopCopyStatus === 'error';
@@ -275,7 +270,7 @@ export function AccountOverviewView({
   locale?: 'zh' | 'en';
   nowMs?: number;
 }) {
-  const c = copyForLocale(locale);
+  const c = accountCopyForLocale(locale);
   const zh = locale === 'zh';
   const { copyText: copyHandleText, status: handleCopyStatus } = useCopyFeedback(2000);
   const copiedHandle = handleCopyStatus === 'copied';
@@ -335,11 +330,11 @@ export function AccountOverviewView({
           ? 'warning'
           : 'neutral';
     const hostStateLabel = connected
-      ? (zh ? '已直连' : 'Connected')
+      ? c('overviewDirect')
       : presence === 'recently_online'
-        ? (zh ? '在线' : 'Online')
+        ? c('overviewOnline')
         : presence === 'offline'
-          ? (zh ? '主电脑离线' : 'PC offline')
+          ? c('overviewOffline')
           : c('overviewBoundBadge');
 
     return (
@@ -449,7 +444,7 @@ export function AccountOverviewView({
 
                     {isPaused ? (
                       <Link className="ac-quick-app-btn ac-quick-app-btn--muted" to={detailHref}>
-                        <span>{zh ? '已暂停' : 'Paused'}</span>
+                        <span>{c('appsPaused')}</span>
                       </Link>
                     ) : (
                       <a
@@ -459,7 +454,7 @@ export function AccountOverviewView({
                         rel="noreferrer"
                         aria-label={`${c('overviewOpenAppAria')} ${name}`}
                       >
-                        <span>{zh ? '打开' : 'Open'}</span>
+                        <span>{c('appsOpen')}</span>
                         <ArrowUpRight size={13} aria-hidden="true" />
                       </a>
                     )}
@@ -484,14 +479,14 @@ export function AccountOverviewView({
           ))}
         </section>
 
-        <section className="ac-portal-shortcuts" aria-label={zh ? '快捷入口' : 'Quick navigation'}>
+        <section className="ac-portal-shortcuts" aria-label={c('overviewQuickNav')}>
           <Link to={exploreHref} className="ac-portal-shortcut">
             <span className="ac-portal-shortcut-icon" aria-hidden="true">
               <Compass size={18} />
             </span>
             <div className="ac-portal-shortcut-copy">
               <strong>{c('overviewExploreHome')}</strong>
-              <p>{zh ? '浏览世界观与角色设定，探索社区创作。' : 'Browse published Worlds and Characters.'}</p>
+              <p>{c('overviewExploreSummary')}</p>
             </div>
             <ChevronRight size={15} aria-hidden="true" />
           </Link>
@@ -502,7 +497,7 @@ export function AccountOverviewView({
             </span>
             <div className="ac-portal-shortcut-copy">
               <strong>{c('overviewManageHost')}</strong>
-              <p>{zh ? '查看主电脑状态、授权网页应用并管理 AI 模型。' : 'Inspect host status, Web App access, and AI models.'}</p>
+              <p>{c('overviewHostSummary')}</p>
             </div>
             <ChevronRight size={15} aria-hidden="true" />
           </Link>
@@ -516,7 +511,7 @@ export function AccountOverviewView({
               <p>
                 {twoFactor
                   ? `${c('twoFactor')} · ${c('enabled')}`
-                  : (zh ? '管理密码、两步验证、活跃会话与数据导出。' : 'Manage credentials, 2FA, sessions, and export.')}
+                  : c('overviewSecuritySummary')}
               </p>
             </div>
             <ChevronRight size={15} aria-hidden="true" />
@@ -706,7 +701,7 @@ export function AccountOverview({
 }) {
   const { i18n } = useTranslation();
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
-  const c = useCallback((key: AccountCopyKey) => accountCenterCopy[key][locale === 'zh' ? 1 : 0], [locale]);
+  const c = useMemo(() => accountCopyForLocale(locale), [locale]);
   const manager = useAccountManager();
   const platform = useDownloadPlatform();
   const [catalog, setCatalog] = useState<{ status: 'loading' | 'ready' | 'error'; apps: HostedWebAppEntry[] }>({ status: 'loading', apps: [] });

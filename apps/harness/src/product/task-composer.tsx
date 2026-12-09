@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChatComposer } from '@nimiplatform/kit/features/chat';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
-import { Brain, Check, ChevronDown, Eye, Loader2, Paperclip, Play, Settings, Shield, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, Loader2, Paperclip, Play, Settings, Shield, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import { emptyDraft, type Material, type SessionDrafts, type TaskDraft } from './session-drafts.js';
-import { errorText, type PermissionMode, type ReasoningChoice } from './harness-types.js';
+import { errorText, type PermissionMode } from './harness-types.js';
 import { formatWorkspaceDisplayPath } from './workspace-files.js';
 
 export function formatComposerError(error: unknown): string {
@@ -21,15 +21,12 @@ export function TaskComposer({
   stopped,
   queued,
   modelLabel,
-  reasoningChoices,
-  reasoningEffort,
   permissionMode,
   report,
   openFile,
   focusOnOpen,
   focusToken,
   lastRequest,
-  onSelectReasoningEffort,
   onSelectPermissionMode,
   onOpenModels,
   onStop,
@@ -46,15 +43,12 @@ export function TaskComposer({
   stopped: boolean;
   queued: { id: number; text: string }[];
   modelLabel?: string;
-  reasoningChoices: ReasoningChoice[];
-  reasoningEffort: string;
   permissionMode: PermissionMode;
   report(message: string): void;
   focusOnOpen: boolean;
   focusToken?: number;
   lastRequest?: string;
   openFile(ref: string, opener: HTMLButtonElement): void;
-  onSelectReasoningEffort(effort: string): Promise<void>;
   onSelectPermissionMode(mode: PermissionMode): Promise<void>;
   onOpenModels(): void;
   onStop(): void;
@@ -142,12 +136,6 @@ export function TaskComposer({
     }
   }
 
-  function effortLabel(val: string): string {
-    const key = `model.reasoning.${val}` as const;
-    const mapped = t(key as never);
-    return mapped === key ? val : mapped;
-  }
-
   const PermIcon = permissionMode === 'strict' ? Shield : permissionMode === 'workspace-edit' ? ShieldCheck : Eye;
   const permLabel = permissionMode === 'strict'
     ? t('permission.strict')
@@ -162,34 +150,10 @@ export function TaskComposer({
           <button type="button" className="harness-composer-pill">
             <Sparkles size={12} aria-hidden="true" />
             <span className="harness-composer-pill__label">{modelLabel ?? (canSend ? t('model.choose') : t('partner.noneReady'))}</span>
-            {reasoningChoices.length > 0 && reasoningEffort !== 'default' && (
-              <span className="harness-composer-pill__tag">
-                <Brain size={10} aria-hidden="true" />
-                {effortLabel(reasoningEffort)}
-              </span>
-            )}
             <ChevronDown size={12} aria-hidden="true" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" side="top" className="harness-popover harness-popover--models">
-          {reasoningChoices.length > 0 && (
-            <div className="harness-popover__section">
-              <div className="harness-popover__title">{t('model.reasoning')}</div>
-              <div className="harness-effort-grid">
-                {reasoningChoices.map(choice => (
-                  <button
-                    key={choice.value}
-                    type="button"
-                    className={`harness-effort-btn ${reasoningEffort === choice.value ? 'harness-effort-btn--active' : ''}`}
-                    onClick={() => void onSelectReasoningEffort(choice.value)}
-                  >
-                    {effortLabel(choice.value)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="harness-popover__footer">
             <Button size="sm" tone="ghost" fullWidth leadingIcon={<Settings size={13} />} onClick={() => { setModelPopoverOpen(false); onOpenModels(); }}>
               {t('model.openSettings')}

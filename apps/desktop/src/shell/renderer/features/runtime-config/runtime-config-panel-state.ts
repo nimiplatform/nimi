@@ -1,10 +1,10 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import type { ConnectorCheckIdentity } from './runtime-config-connector-test-command.js';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 
 export type RuntimeConfigPanelStateModel = {
-  state: RuntimeConfigStateV11 | null;
-  setState: Dispatch<SetStateAction<RuntimeConfigStateV11 | null>>;
+  state: RuntimeConfigState | null;
+  setState: Dispatch<SetStateAction<RuntimeConfigState | null>>;
   hydrated: boolean;
   setHydrated: Dispatch<SetStateAction<boolean>>;
   showCloudApiKey: boolean;
@@ -19,11 +19,11 @@ export type RuntimeConfigPanelStateModel = {
   setCheckingConnector: Dispatch<SetStateAction<ConnectorCheckIdentity | null>>;
   checkingHealth: boolean;
   setCheckingHealth: Dispatch<SetStateAction<boolean>>;
-  updateState: (updater: (prev: RuntimeConfigStateV11) => RuntimeConfigStateV11) => void;
+  updateState: (updater: (prev: RuntimeConfigState) => RuntimeConfigState) => void;
 };
 
 export function useRuntimeConfigPanelState(): RuntimeConfigPanelStateModel {
-  const [state, setState] = useState<RuntimeConfigStateV11 | null>(null);
+  const [state, setState] = useState<RuntimeConfigState | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [showCloudApiKey, setShowCloudApiKey] = useState(false);
   const [connectorModelQuery, setConnectorModelQuery] = useState('');
@@ -32,7 +32,7 @@ export function useRuntimeConfigPanelState(): RuntimeConfigPanelStateModel {
   const [checkingConnector, setCheckingConnector] = useState<ConnectorCheckIdentity | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
 
-  const updateState = useCallback((updater: (prev: RuntimeConfigStateV11) => RuntimeConfigStateV11) => {
+  const updateState = useCallback((updater: (prev: RuntimeConfigState) => RuntimeConfigState) => {
     setState((prev) => (prev ? updater(prev) : prev));
   }, []);
 

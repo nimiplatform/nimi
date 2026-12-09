@@ -64,7 +64,7 @@ test('character discovery stays in Worlds and pages world choices within the sel
     subscribe: () => () => {},
     dispose: () => {},
   };
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   await store.navigation.push({ id: 'explore', exploreSearchKind: 'characters' });
   store.getState().setBootstrapReady(true);
   const worlds = Array.from({ length: 91 }, (_, index) => ({
@@ -193,7 +193,7 @@ test('character discovery renders single-row topics rail, random encounter strip
     subscribe: () => () => {},
     dispose: () => {},
   };
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   await store.navigation.push({ id: 'explore', exploreSearchKind: 'characters' });
   store.getState().setBootstrapReady(true);
 

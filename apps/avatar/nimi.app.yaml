@@ -8,6 +8,9 @@ locales:
   en:
     display_name: Nimi Avatar
     summary: Companion Live2D and VRM desktop embodiment for your Nimi partners with synchronized motion and voice.
+  zh:
+    display_name: Nimi Avatar
+    summary: 以 Live2D 或 VRM 桌面形象与伙伴相伴，观看伙伴的动作并听到回应。
 surface_tone: auto
 storage_policy:
   kind: nimi-mediated-default

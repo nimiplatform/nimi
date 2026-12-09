@@ -27,7 +27,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createElement, act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { TooltipProvider } = await import('@nimiplatform/kit/ui');
-const { ScenarioJobStatus } = await import('@nimiplatform/sdk/runtime/generated');
+const { ScenarioJobStatus } = await import('@nimiplatform/sdk/runtime/wire-types');
 mkdirSync(path.join(root, '.tmp'), { recursive:true });
 const buildDir = mkdtempSync(path.join(root, '.tmp', 'studio-history-execution-'));
 await build({

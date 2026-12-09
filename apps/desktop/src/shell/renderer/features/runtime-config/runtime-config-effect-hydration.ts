@@ -1,12 +1,12 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { loadRuntimeConfigStateV11 } from './runtime-config-storage-persist';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 
 type HydrationEffectInput = {
   bootstrapReady: boolean;
   hydrated: boolean;
   setHydrated: (next: boolean) => void;
-  setState: Dispatch<SetStateAction<RuntimeConfigStateV11 | null>>;
+  setState: Dispatch<SetStateAction<RuntimeConfigState | null>>;
 };
 
 export function useRuntimeConfigHydrationEffect(input: HydrationEffectInput) {

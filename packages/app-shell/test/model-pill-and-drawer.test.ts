@@ -449,6 +449,36 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     document.body.replaceChildren();
   });
 
+  it('uses the write receipt if reading runtime selection fails or an older read finishes late', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({ appId: 'app.demo.models', aiSlots: [
+      { slotId: 'main', capabilityContract: 'text.generate', allowedRoutes: ['cloud'] },
+    ] });
+    document.head.append(script);
+    const ai = createRealValidatedAiConfigHost({});
+    const get = vi.fn(ai.client.aiConfig.get);
+    const client = { ...ai.client, aiConfig: { ...ai.client.aiConfig, get } };
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(client), { autoStart: false });
+    document.body.append(shell);
+    await shell.refreshSlots();
+    const old = await ai.client.aiConfig.get({ slotId: 'main' });
+    let finishRead!: (snapshot: NimiAIConfigSnapshot) => void;
+    get.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
+    const pending = shell.refreshSlot('main');
+    get.mockRejectedValueOnce(new Error('Disconnected'));
+    await shell.selectSlotCandidate('main', 'cloud:conn-openai:gpt-4.1');
+    expect(shell.getSlotState('main')).toMatchObject({ source: 'cloud', modelName: 'gpt-4.1' });
+    expect(shell.getSlotState('main')?.verificationState).toBeUndefined();
+    finishRead(old);
+    await pending;
+    expect(shell.getSlotState('main')?.source).toBe('cloud');
+    await shell.selectSlotCandidate('main', 'cloud:conn-openai:gpt-4.1-mini');
+    expect(ai.overwriteCalls.map((call) => call.expectedRevision)).toEqual(['0', '1']);
+  });
+
   it('tracks independent per-slot snapshots/revisions, validates Struct overwrite payloads through real SDK client, preserves all default types, and handles conflict + allowedRoutes + seedFromAccountDefault', async () => {
     const script = document.createElement('script');
     script.type = 'application/json';
@@ -1425,6 +1455,33 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     const selected = shadow.querySelectorAll('[data-candidate-id][data-selected="true"]');
     expect(selected).toHaveLength(expected ? 1 : 0);
     if (expected) expect(selected[0]!.textContent).toContain(expected);
+  });
+
+  it('searches the cloud catalog and preserves blocked results and their reasons', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    const queries: string[] = [];
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (query.kind !== 'cloud-targets' || result.kind !== 'cloud-targets') return result;
+      queries.push(query.search ?? '');
+      if (!query.search) return { ...result, truncated: true };
+      const target = result.options[0]!;
+      return { ...result, truncated: false, options: [{
+        ...target, label: 'Special target', state: 'blocked', reasons: ['FEATURE_UNAVAILABLE'],
+      }] };
+    });
+    const shadow = shell.shadowRoot!;
+    shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!.click();
+    await vi.waitFor(() => expect(shadow.querySelectorAll('[data-candidate-id^="cloud:"]').length).toBeGreaterThan(0));
+    const search = shadow.querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.value = 'Special';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(shadow.querySelector<HTMLButtonElement>('[data-candidate-id^="cloud:"]')?.disabled).toBe(true));
+    expect(queries).toContain('Special');
+    expect(shadow.querySelector('.candidate-list-container details')?.textContent).toContain('FEATURE_UNAVAILABLE');
+    await shell.selectSlotCandidate('chat', 'cloud:conn-openai:gpt-4.1');
+    expect(ai.overwriteCalls).toEqual([]);
   });
 
   it('highlights only the active connector when two cloud candidates share the same model and label', async () => {

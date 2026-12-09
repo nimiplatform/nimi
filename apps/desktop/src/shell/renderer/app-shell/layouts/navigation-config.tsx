@@ -104,13 +104,7 @@ const ICON_WORLD = (
   </svg>
 );
 
-const ICON_WALLET = (
-  <svg {...NAV_ICON_PROPS}>
-    <path d="M20 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z" />
-    <path d="M16 3H6a2 2 0 0 0-2 2v2h12V5a2 2 0 0 0-2-2Z" />
-    <circle cx="17.5" cy="13.5" r="1.5" />
-  </svg>
-);
+
 
 const ICON_AGENT = (
   <svg {...NAV_ICON_PROPS}>
@@ -175,7 +169,6 @@ export function renderShellNavIcon(icon: string): ReactNode {
   if (normalized === 'apps' || normalized === 'store') return ICON_STORE;
   if (normalized === 'globe') return ICON_GLOBE;
   if (normalized === 'world') return ICON_WORLD;
-  if (normalized === 'wallet') return ICON_WALLET;
   if (normalized === 'agent' || normalized === 'agents' || normalized === 'my-agents' || normalized === 'bot') return ICON_AGENT;
   if (normalized === 'terms' || normalized === 'file' || normalized === 'document' || normalized === 'terms-of-service') return ICON_FILE_TEXT;
   if (normalized === 'privacy' || normalized === 'shield' || normalized === 'privacy-policy') return ICON_SHIELD;

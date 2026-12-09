@@ -1,14 +1,12 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
 import type { createSession, Session } from '@earendil-works/pi-durable';
 import { NimiElectronLocalAppHostError, type NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
-import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
-import { logicalAgentModelId } from './body-symbiosis.js';
+import { isJsonObject } from '@nimiplatform/sdk/types';
 import { OutboxReceiptsDoc } from './durable-sqlite.js';
 import type { PermissionMode, SessionStatus } from './harness.js';
 import { isPermissionMode } from './harness-extensions.js';
-import { buildReasoningOptions, nimiProvider, projectReasoningChoices } from './nimi-provider.js';
 
 export const namespaceFile = 'harness-namespace.json';
 export const sessionsFile = 'harness-sessions.json';
@@ -66,13 +64,11 @@ export type SessionRecord = {
   workSessionRef?: string;
   agentBinding?: string;
   agentHandle?: string;
-  slotId?: string;
   creationKey?: string;
   workspaceDir?: string;
   pinned?: boolean;
   archived?: boolean;
   permissionMode?: PermissionMode;
-  reasoningEffort?: string;
   updatedAt?: number;
 };
 
@@ -145,9 +141,6 @@ export async function loadSessionCatalog(
       if (!isJsonObject(item) || typeof item.id !== 'string'
         || !/^(?:main|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.test(item.id)
         || typeof item.title !== 'string' || !item.title.trim()) throw new Error('Invalid Harness session catalog.');
-      if (item.slotId !== undefined && (typeof item.slotId !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(item.slotId))) {
-        throw new Error('Invalid stored AI slot identifier.');
-      }
       const creationKey = item.creationKey;
       if (creationKey !== undefined && (typeof creationKey !== 'string' || !/^[0-9a-f]{64}$/.test(creationKey))) {
         throw new Error('Invalid stored session creation receipt.');
@@ -158,9 +151,6 @@ export async function loadSessionCatalog(
       if (item.pinned !== undefined && typeof item.pinned !== 'boolean') throw new Error('Invalid stored pin state.');
       if (item.archived !== undefined && typeof item.archived !== 'boolean') throw new Error('Invalid stored archive state.');
       if (item.permissionMode !== undefined && !isPermissionMode(item.permissionMode)) throw new Error('Invalid stored permission mode.');
-      if (item.reasoningEffort !== undefined && (typeof item.reasoningEffort !== 'string' || !item.reasoningEffort.trim() || item.reasoningEffort.length > 32)) {
-        throw new Error('Invalid stored reasoning effort.');
-      }
       if (item.updatedAt !== undefined && (typeof item.updatedAt !== 'number' || !Number.isSafeInteger(item.updatedAt) || item.updatedAt < 0)) {
         throw new Error('Invalid stored session timestamp.');
       }
@@ -173,13 +163,11 @@ export async function loadSessionCatalog(
         ...(typeof item.workSessionRef === 'string' && item.workSessionRef.trim() ? { workSessionRef: item.workSessionRef.trim() } : {}),
         ...(typeof item.agentBinding === 'string' && item.agentBinding.trim() ? { agentBinding: item.agentBinding.trim() } : {}),
         ...(typeof item.agentHandle === 'string' && item.agentHandle.trim() ? { agentHandle: item.agentHandle.trim() } : {}),
-        ...(item.slotId ? { slotId: item.slotId as string } : {}),
         ...(typeof creationKey === 'string' ? { creationKey } : {}),
         ...(typeof item.workspaceDir === 'string' ? { workspaceDir: item.workspaceDir } : {}),
         ...(typeof item.pinned === 'boolean' ? { pinned: item.pinned } : {}),
         ...(typeof item.archived === 'boolean' ? { archived: item.archived } : {}),
         ...(isPermissionMode(item.permissionMode) ? { permissionMode: item.permissionMode } : {}),
-        ...(typeof item.reasoningEffort === 'string' ? { reasoningEffort: item.reasoningEffort } : {}),
         ...(typeof item.updatedAt === 'number' ? { updatedAt: item.updatedAt } : {}),
       };
     });
@@ -194,91 +182,6 @@ export async function loadSessionCatalog(
     await storage.writeJson(sessionsFile, initialCatalog);
     return initialCatalog;
   }
-}
-
-export async function readSessionModel(
-  services: NimiElectronAppBusinessServices,
-  signal: AbortSignal,
-  slotId: string | undefined,
-  getReasoningEffort: () => string | undefined,
-  agentBinding?: string,
-) {
-  let config;
-  try {
-    config = await services.aiConfig.get(slotId ? { slotId } : { includeRecords: true });
-  } catch (cause) {
-    signal.throwIfAborted();
-    const code = extractNimiErrorFields(cause).reasonCode;
-    if (code === 'ai-config-not-found' || code === 'AI_CONFIG_NOT_FOUND') return undefined;
-    throw cause;
-  }
-  signal.throwIfAborted();
-  const selection = config.effectiveSelections.find((item) => item.capabilityContract === 'text.generate');
-  const resource = selection?.resource;
-  if (!config.record || selection?.state !== 'ready' || !resource) {
-    return undefined;
-  }
-  let label: string;
-  let features: readonly string[];
-  switch (resource.oneofKind) {
-    case 'local':
-      label = resource.local.label;
-      features = resource.local.configuredFeatures;
-      break;
-    case 'cloud':
-      label = resource.cloud.target.label;
-      features = resource.cloud.target.supportedFeatures;
-      break;
-    case 'external':
-      label = resource.external.target.displayName;
-      features = resource.external.target.supportedFeatures;
-      break;
-  }
-  // v2.1 invariant: stable logical model ID prevents failNoModel when switching
-  // a LocalAgent's underlying model in Nimi Home while preserving guard confirmation.
-  const modelId = logicalAgentModelId(agentBinding ?? config.record.slotId);
-  const guard = {
-    slotId: config.record.slotId,
-    expectedRevision: config.record.revision,
-    ...(resource.oneofKind === 'local' && selection.localLoadoutRevision ? {
-      expectedLocalLoadoutRef: resource.local.loadoutRef,
-      expectedLocalLoadoutRevision: selection.localLoadoutRevision,
-    } : {}),
-  };
-  const textProfile = selection.capabilityProfile?.detail?.oneofKind === 'text'
-    ? selection.capabilityProfile.detail.text
-    : undefined;
-  const reasoningCapabilities = textProfile?.reasoning;
-  const contextWindowTokens = selection.capabilityProfile?.contextWindowTokens;
-  const provider = nimiProvider(
-    services.ai,
-    modelId,
-    label,
-    Boolean(reasoningCapabilities),
-    features.includes('input.image'),
-    contextWindowTokens,
-    guard,
-    () => buildReasoningOptions(reasoningCapabilities, getReasoningEffort()),
-  );
-  const confirmation = createHash('sha256').update(JSON.stringify([modelId, guard])).digest('hex');
-  return {
-    label,
-    selection,
-    modelId,
-    provider,
-    confirmation,
-    slotId: config.record.slotId,
-    revision: config.record.revision,
-    localLoadoutRef: guard.expectedLocalLoadoutRef,
-    localLoadoutRevision: guard.expectedLocalLoadoutRevision,
-    reasoningChoices: projectReasoningChoices(reasoningCapabilities),
-  };
-}
-
-export function selectionContextWindowTokens(
-  selection: { readonly capabilityProfile?: { readonly contextWindowTokens?: number } } | undefined,
-): number | undefined {
-  return selection?.capabilityProfile?.contextWindowTokens;
 }
 
 export type ParsedBodyNewIntentPayload = {

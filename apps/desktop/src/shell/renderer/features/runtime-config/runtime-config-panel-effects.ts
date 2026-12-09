@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 import { useRuntimeConfigHydrationEffect } from './runtime-config-effect-hydration';
 import { useRuntimeConfigVaultSyncEffect } from './runtime-config-effect-vault-sync';
 import { normalizeRuntimeHealthResult } from './runtime-config-connector-discovery';
@@ -10,8 +10,8 @@ type RuntimeConfigPanelEffectsInput = {
   bootstrapReady: boolean;
   hydrated: boolean;
   setHydrated: (next: boolean) => void;
-  state: RuntimeConfigStateV11 | null;
-  setState: Dispatch<SetStateAction<RuntimeConfigStateV11 | null>>;
+  state: RuntimeConfigState | null;
+  setState: Dispatch<SetStateAction<RuntimeConfigState | null>>;
   setVaultEntryCount: (count: number) => void;
   vaultVersion: number;
 };

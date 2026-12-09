@@ -133,7 +133,7 @@ test('AppsDetailView exposes per-installation Allow remote wake toggle (default 
     },
   };
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-1', realmEnvironmentId: 'realm-1' });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const root = createRoot(document.getElementById('root')!);
@@ -317,7 +317,7 @@ test('HomeRemoteAccess exposes Allow remote wake toggle (default OFF) only for s
     },
   };
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-1', realmEnvironmentId: 'realm-1' });
   await store.navigation.push({ id: 'connections' });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -475,7 +475,7 @@ test('HomeRemoteWakeObserver subscribes when signed in, dispatches installed app
     },
   };
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-1', realmEnvironmentId: 'realm-1' });
   const root = createRoot(document.getElementById('root')!);
 

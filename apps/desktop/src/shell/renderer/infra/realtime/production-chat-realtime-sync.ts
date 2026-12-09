@@ -6,7 +6,6 @@ import { invalidateNotificationQueries } from '../../features/notification/notif
 import { getDesktopRealmRealtimeClient } from '../sdk/desktop-nimi-client-session.js';
 import type { DesktopRendererEventPort } from '../../renderer/contract.js';
 
-const NOTIFICATION_REFRESH_INTERVAL_MS = 5_000;
 
 // @nimi-authority: rule.nimi.runtime.realm-realtime.r003
 export function connectProductionChatRealtimeSync(input: Parameters<DesktopRendererEventPort['connectChatRealtimeSync']>[0]) {
@@ -28,7 +27,6 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
     if (document.visibilityState === 'visible') void refreshNotifications();
   };
   void refreshNotifications();
-  const notificationInterval = globalThis.setInterval(() => void refreshNotifications(), NOTIFICATION_REFRESH_INTERVAL_MS);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   const reportFailure = (stage: string, error: unknown) => {
@@ -70,7 +68,8 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
                   offlineCoordinator.markRealmSocketReachability('reachable');
                   await input.onInboxRefreshed?.({ kind: 'ready' });
                 }
-                if (isCurrent()) await input.queryClient.invalidateQueries({ queryKey: ['chats'], exact: false });
+                if (isCurrent() && target.type === 'chat') await invalidateChat(target.chatId);
+                else if (isCurrent() && target.type === 'inbox') await input.queryClient.invalidateQueries({ queryKey: ['chats'], exact: false });
               }
               break;
             case 'chat':
@@ -139,7 +138,6 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
       lifetime.abort();
       selected?.abort();
       if (channel) void channel.client.closeChannel({ channelId: channel.id }).catch(() => undefined);
-      globalThis.clearInterval(notificationInterval);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     },
   };

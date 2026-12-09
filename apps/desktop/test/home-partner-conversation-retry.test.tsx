@@ -83,7 +83,7 @@ test('HomePartnerConversation binds manual retry to the exact failed send payloa
   const localAgentRef = 'local-agent:11111111-1111-4111-8111-111111111111';
   const agentBinding = `agent_binding_${'a'.repeat(43)}`;
   const anchorId = 'anchor-retry-1';
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.setState({
     auth: {
       status: 'authenticated',

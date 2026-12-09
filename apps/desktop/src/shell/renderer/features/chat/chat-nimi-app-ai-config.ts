@@ -3,55 +3,10 @@ import {
   type NimiAIConfigDeleteSlotInput,
   type NimiAIConfigOverwriteInput,
   type NimiAIConfigQuery,
-  type NimiAIConfigSnapshot,
-  type NimiPortableAppAIConfig,
-  type NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk/ai';
-import { nimiProviderUsesChatGPTPlan } from '@nimiplatform/sdk/runtime';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
-import type { ConversationSetupState } from '@nimiplatform/kit/features/chat';
 
 export const DESKTOP_NIMI_APP_ID = 'nimi.desktop';
-const TEXT_GENERATE_CAPABILITY = 'text.generate';
-
-export function resolveDesktopNimiChatSetupState(input: {
-  isPending: boolean;
-  isError: boolean;
-  hasTextIntent: boolean;
-}): ConversationSetupState {
-  if (input.isError) return { mode: 'ai', status: 'unavailable', issues: [], primaryAction: null };
-  if (input.hasTextIntent) return { mode: 'ai', status: 'ready', issues: [], primaryAction: null };
-  return {
-    mode: 'ai',
-    status: 'setup-required',
-    issues: input.isPending ? [] : [{ code: 'ai-capability-intent-required', detail: null }],
-    primaryAction: input.isPending ? null : {
-      kind: 'open-settings', targetId: 'runtime-overview', returnToMode: 'ai',
-    },
-  };
-}
-
-export function findDesktopNimiTextIntent(
-  config: NimiPortableAppAIConfig | null | undefined,
-): NimiPortableAppAIConfigIntent | null {
-  return config?.capabilities.find(
-    (intent) => intent.capabilityContract === TEXT_GENERATE_CAPABILITY,
-  ) ?? null;
-}
-
-/** Whether the committed Nimi Chat text route runs on the signed-in ChatGPT plan. */
-export function desktopNimiTextIntentUsesChatGPTPlan(
-  intent: NimiPortableAppAIConfigIntent | null,
-): boolean {
-  if (!intent || intent.route.oneofKind !== 'cloud') return false;
-  return nimiProviderUsesChatGPTPlan(intent.route.cloud.target?.provider);
-}
-
-export async function readDesktopNimiAppAIConfig(
-  reader: { readonly get: () => Promise<NimiAIConfigSnapshot> },
-): Promise<NimiAIConfigSnapshot> {
-  return reader.get();
-}
 
 export function desktopNimiAppAIConfigQueryKey(appId: string, query?: NimiAIConfigQuery) {
   const exactAppId = appId.trim();

@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@nimiplatform/app-shell": "workspace:*",
+    "@nimiplatform/app-tools": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
     "fflate": "0.8.3",
@@ -31,14 +32,12 @@
     "postcss": "8.5.32",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sharp": "0.35.5",
     "@capacitor/core": "8.6.2",
     "@capacitor/app": "8.1.2",
     "@capacitor/browser": "8.0.5",
     "@capacitor/android": "8.6.2"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",

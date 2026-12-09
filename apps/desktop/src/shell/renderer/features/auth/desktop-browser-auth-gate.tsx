@@ -39,7 +39,6 @@ export function DesktopBrowserAuthGateSurface(props: { notice?: string | null; a
       onRootPointerDown={handleRootMouseDown}
       onAuthenticated={(user) => setAuthSession(user)}
       onActionableReady={reportActionableReadiness}
-      onEntryAction={() => { void bindings.app.commands.reportAuthEntryAction(); }}
       screenTestId={E2E_IDS.loginScreen}
       actionTestId={E2E_IDS.loginContinueButton}
       autoStart={props.autoStart}

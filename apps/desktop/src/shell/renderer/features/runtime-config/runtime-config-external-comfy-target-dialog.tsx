@@ -1,9 +1,9 @@
+import { Button, Checkbox, InlineAlert, OverlayShell, StatusBadge, TextareaField, TextField } from '@nimiplatform/kit/ui';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Checkbox, InlineAlert, OverlayShell, StatusBadge, TextareaField, TextField } from '@nimiplatform/kit/ui';
 import type { ExternalTarget, SaveExternalTargetRequest } from '@nimiplatform/sdk/runtime/wire-types';
 import { FileUp, Sparkles } from 'lucide-react';
-import { Button, RuntimeSelect } from './runtime-config-primitives';
+import { RuntimeSelect } from './runtime-config-primitives';
 import {
   buildSaveExternalTargetRequest,
   comfyDefaultOutputForCapability,
@@ -302,11 +302,11 @@ export function ExternalComfyTargetDialog(props: {
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={props.onClose} disabled={props.saving}>
+            <Button tone="ghost" size="sm" onClick={props.onClose} disabled={props.saving}>
               {t('Common.cancel')}
             </Button>
             <Button
-              variant="primary"
+              tone="primary"
               size="sm"
               loading={props.saving}
               disabled={props.saving}
@@ -393,7 +393,7 @@ export function ExternalComfyTargetDialog(props: {
                 data-testid="external-comfy-file-input"
               />
               <Button
-                variant="secondary"
+                tone="secondary"
                 size="sm"
                 disabled={props.saving}
                 onClick={() => fileInputRef.current?.click()}
@@ -403,7 +403,7 @@ export function ExternalComfyTargetDialog(props: {
               </Button>
               {workflow ? (
                 <Button
-                  variant="ghost"
+                  tone="ghost"
                   size="sm"
                   disabled={props.saving}
                   onClick={handleAutoDetectBindings}

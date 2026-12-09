@@ -5,20 +5,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import { TooltipProvider } from '@nimiplatform/kit/ui';
 import { CloudConnectorStatus, connectorPresentationState } from '../src/shell/renderer/features/runtime-config/runtime-config-page-cloud-connector-list.js';
-import { normalizeConnectorV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
+import { normalizeConnectorDraft } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
 import { i18n, initI18n, changeLocale } from '../src/shell/renderer/i18n/index.js';
 
 (globalThis as { React?: typeof React }).React = React;
 
 test('a disabled connection never presents its historical successful check as current availability', () => {
-  const connector = normalizeConnectorV11({ id: 'disabled', hasCredential: true, managementStatus: 'disabled', status: 'healthy' });
+  const connector = normalizeConnectorDraft({ id: 'disabled', hasCredential: true, managementStatus: 'disabled', status: 'healthy' });
   assert.equal(connectorPresentationState(connector), 'disabled');
 });
 
 test('connection labels show durable outcomes with neutral unknown and checking states', async () => {
   await initI18n();
   await changeLocale('zh');
-  const connector = normalizeConnectorV11({ id: 'saved', hasCredential: true, status: 'healthy', lastCheckedAt: '2026-01-01T00:00:00Z' });
+  const connector = normalizeConnectorDraft({ id: 'saved', hasCredential: true, status: 'healthy', lastCheckedAt: '2026-01-01T00:00:00Z' });
   const cases = [
     { status: 'healthy', checking: false, tone: 'success', label: '检查通过' },
     { status: 'unreachable', checking: false, tone: 'danger', label: '检查失败' },

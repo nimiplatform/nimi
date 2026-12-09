@@ -197,7 +197,7 @@ test('all 18 canonical AppAccess domains resolve to localized labels and icons w
 
   for (const locale of ['en', 'zh'] as const) {
     await changeLocale(locale);
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
     let markup: string;
     try {
       markup = renderToStaticMarkup(

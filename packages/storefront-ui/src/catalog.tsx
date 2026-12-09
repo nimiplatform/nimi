@@ -26,7 +26,7 @@ export interface StorefrontDirectory {
   detail(slug: string, signal: AbortSignal): Promise<StorefrontDetail>;
 }
 
-function Spotlight({
+export function StorefrontSpotlight({
   home,
   language,
   nav,
@@ -443,7 +443,7 @@ export function StorefrontCatalog({
       )}
       {!filtered && home && (
         <>
-          <Spotlight home={home} language={language} nav={nav} />
+          <StorefrontSpotlight home={home} language={language} nav={nav} />
           {home.shelves.map((s) => (
             <section key={s.id} className="sf-shelf">
               <div className="sf-section-head">

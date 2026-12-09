@@ -8,6 +8,9 @@ locales:
   en:
     display_name: Nimi Harness
     summary: Review work from your Nimi partners, approve actions, and restore edited workspace files.
+  zh:
+    display_name: Nimi Harness
+    summary: 查看伙伴的任务进度，批准工作区操作，检查并还原改动的文件。
 surface_tone: auto
 ai_slots:
   - slot_id: main

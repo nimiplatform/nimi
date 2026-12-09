@@ -3,7 +3,7 @@ import { createNimiNavigation, type NimiNavigationController, type NimiNavigatio
 import type { NimiDesktopOpenAppsSection } from '@nimiplatform/kit/core/desktop-open';
 import { readCharacterSourceRefV3, type CharacterSourceRefV3 } from '../../features/realm-source/realm-source-identity.js';
 import type { AppTab, WorldDetailInitialSubpage } from './store-types.js';
-import type { RuntimeAdvancedDiagnosticsPane, RuntimePageIdV11 } from '../../features/runtime-config/runtime-config-state-types.js';
+import type { RuntimeAdvancedDiagnosticsPane, RuntimePageId } from '../../features/runtime-config/runtime-config-state-types.js';
 import type { RuntimeConfigProfileUseOwner } from '../../features/runtime-config/runtime-config-panel-types.js';
 import type { AgentCenterSectionId } from '@nimiplatform/kit/features/agent-center';
 
@@ -71,14 +71,14 @@ export type HomeDestination = {
   readonly runtime?: HomeRuntimePosition;
 };
 export type HomeChatPosition = {
-  readonly mode: 'ai' | 'human';
+  readonly mode: 'human';
   readonly contactsSection?: 'conversations' | 'friends' | 'received' | 'sent' | 'blocked';
   readonly targetId?: string;
   readonly threadId?: string;
   readonly draft?: { readonly text: string; readonly source?: string };
 };
 const CATALOG: Record<AppTab, readonly string[]> = {
-  home: ['homeSection'], chat: ['chat'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
+  home: ['homeSection'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
   connections: ['connectionAppId', 'connectionSourceId'],
   apps: ['appId', 'appEntryKey', 'appSection', 'appConfigRef', 'appSlug', 'appsGenre', 'appsSearch', 'appsTag', 'appsCarrier', 'appsOs', 'appsOrigin', 'appsSort', 'devPreview'], runtime: ['runtime'], cloud: ['runtime'], downloads: [], diagnostics: ['runtime'],
   settings: ['settingsSection'], profile: ['profileId'],
@@ -225,12 +225,12 @@ export function validateHomeDestination(value: unknown): HomeDestination {
     }
     result.runtime = normalized;
   }
-  if (id === 'chat' || id === 'contacts' && !result.contactView && !result.partnerChat && !result.profileId) {
-    const chat = result.chat ?? (id === 'contacts' ? { mode: 'human', contactsSection: 'conversations' } : { mode: 'ai', targetId: 'ai:assistant' });
+  if (id === 'contacts' && !result.contactView && !result.partnerChat && !result.profileId) {
+    const chat = result.chat ?? { mode: 'human', contactsSection: 'conversations' };
     if (!chat || typeof chat !== 'object' || Array.isArray(chat)) throw new Error('Invalid chat position.');
     const fields = chat as Record<string, unknown>;
-    if (fields.mode !== (id === 'contacts' ? 'human' : 'ai')) throw new Error('Conversation mode does not belong to this destination.');
-    const keys = fields.mode === 'human' ? ['mode', 'targetId', 'threadId', 'contactsSection', 'draft'] : ['mode', 'targetId', 'threadId'];
+    if (fields.mode !== 'human') throw new Error('Conversation mode does not belong to this destination.');
+    const keys = ['mode', 'targetId', 'threadId', 'contactsSection', 'draft'];
     if (Object.keys(fields).some(key => !keys.includes(key))) throw new Error('Invalid chat position fields.');
     const normalized: Record<string, unknown> = { mode: fields.mode };
     for (const key of keys) {
@@ -262,7 +262,7 @@ export async function openHomeContacts(navigation: HomeNavigation): Promise<Nimi
   return navigation.push({ id: 'contacts' });
 }
 
-export function homeRuntimeDestination(page: RuntimePageIdV11, position: HomeRuntimePosition = {}): HomeDestination {
+export function homeRuntimeDestination(page: RuntimePageId, position: HomeRuntimePosition = {}): HomeDestination {
   return { id: page === 'cloudServices' ? 'cloud' : page === 'advancedDiagnostics' ? 'diagnostics' : 'runtime',
     runtime: page === 'cloudServices' || page === 'advancedDiagnostics' ? position : { ...position, page } };
 }
@@ -271,7 +271,6 @@ export function homeNavigationColumn(destination: HomeDestination): AppTab {
     case 'source-detail':
     case 'world-detail': return 'explore';
     case 'diagnostics': return 'runtime';
-    case 'chat': return 'contacts';
     default: return destination.id;
   }
 }

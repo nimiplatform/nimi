@@ -1,14 +1,9 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
 import {
-  AppIcon,
+  StorefrontSpotlight,
   CapsuleCard,
-  ProductLink,
-  StoreImage,
   StorefrontDetailPage,
-  appName,
-  artworkStyle,
   type ProductNavigation,
   type StorefrontDirectory,
 } from '@nimiplatform/storefront-ui';
@@ -25,153 +20,11 @@ import { resolveUnifiedAppStatus } from '../apps-unified-model.js';
 import { StoreDetail, type AppsStoreViewProps } from './apps-store-detail.js';
 
 export type UnifiedDirectoryState = {
-  readonly status: 'loading' | 'loaded' | 'fallback';
+  readonly status: 'loading' | 'loaded' | 'unavailable';
   readonly home: StorefrontHome | null;
   readonly products: readonly StorefrontCard[];
   readonly api: StorefrontDirectory;
 };
-
-function UnifiedSpotlight({
-  home,
-  language,
-  nav,
-}: {
-  readonly home: StorefrontHome;
-  readonly language: string;
-  readonly nav: ProductNavigation;
-}) {
-  const [selected, setSelected] = useState(0);
-  const group = useId();
-  const dotRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const spots = home.hero_spotlight;
-  const count = spots.length;
-  const index = count > 0 ? Math.min(selected, count - 1) : 0;
-  const spot = spots[index];
-  if (!spot) return null;
-
-  const zh = language.toLowerCase().startsWith('zh');
-  const product = spot.product;
-  const heroArt = product.media.hero_banner ?? product.media.capsule_wide;
-  const name = appName(product, language);
-  const defaults = product.default_locale;
-
-  const move = (dir: number, focusDot = false) => {
-    const nextIdx = (index + dir + count) % count;
-    setSelected(nextIdx);
-    if (focusDot) dotRefs.current[nextIdx]?.focus();
-  };
-
-  return (
-    <section
-      className={'sf-spotlight' + (heroArt ? ' has-art' : '')}
-      style={artworkStyle(product)}
-      aria-label={name}
-      data-nimi-density="expressive"
-      onKeyDown={(e) => {
-        if (count <= 1) return;
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          move(-1);
-        } else if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          move(1);
-        }
-      }}
-    >
-      {heroArt && (
-        <div className="sf-hero-art">
-          <StoreImage
-            slot={heroArt}
-            language={language}
-            defaultLocale={defaults}
-            sizes="(max-width: 700px) 100vw, 1360px"
-            priority
-          />
-        </div>
-      )}
-      <div className="sf-spotlight-copy" role="tabpanel" id={group + '-panel'} aria-labelledby={group + '-dot-' + index}>
-        <span className="sf-eyebrow">{storefrontText(spot.eyebrow, language, defaults)}</span>
-        {product.media?.logo_mark ? (
-          <span className="sf-wordmark">
-            <StoreImage
-              slot={product.media.logo_mark}
-              language={language}
-              defaultLocale={defaults}
-              sizes="220px"
-              contain
-              priority
-            />
-          </span>
-        ) : (
-          <span className="sf-spotlight-name">
-            <AppIcon product={product} language={language} />
-            {name}
-          </span>
-        )}
-        <h2>{storefrontText(spot.headline, language, defaults)}</h2>
-        <p>{storefrontText(spot.subheadline, language, defaults)}</p>
-        <ProductLink product={product} nav={nav} className="sf-action sf-on-dark">
-          {zh ? '了解应用' : 'Explore app'} <ArrowRight size={16} aria-hidden="true" />
-        </ProductLink>
-      </div>
-      {count > 1 && (
-        <div className="sf-spotlight-nav">
-          <button
-            type="button"
-            aria-label={zh ? '上一个推荐' : 'Previous feature'}
-            onClick={() => move(-1)}
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </button>
-          <div className="sf-spotlight-dots" role="tablist" aria-label={zh ? '精选切换' : 'Featured slides'}>
-            {spots.map((item, i) => {
-              const itemName = appName(item.product, language);
-              return (
-                <button
-                  key={item.id}
-                  ref={(el) => {
-                    dotRefs.current[i] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={group + '-dot-' + i}
-                  aria-selected={i === index}
-                  aria-controls={group + '-panel'}
-                  tabIndex={i === index ? 0 : -1}
-                  aria-label={`${i + 1} / ${count}: ${itemName}`}
-                  onClick={() => setSelected(i)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      move(e.key === 'ArrowRight' ? 1 : -1, true);
-                    } else if (e.key === 'Home' || e.key === 'End') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const target = e.key === 'Home' ? 0 : count - 1;
-                      setSelected(target);
-                      dotRefs.current[target]?.focus();
-                    }
-                  }}
-                />
-              );
-            })}
-          </div>
-          <span aria-live="polite" className="sf-sr">
-            {index + 1} / {count}
-          </span>
-          <button
-            type="button"
-            aria-label={zh ? '下一个推荐' : 'Next feature'}
-            onClick={() => move(1)}
-          >
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
 
 const CARRIER_CHIP_KEYS: readonly {
   readonly id: StorefrontFilters['carrier'];
@@ -352,7 +205,7 @@ export function AppsUnifiedCoverWall({
 
       {!filtered && home && (
         <>
-          <UnifiedSpotlight home={home} language={language} nav={nav} />
+          <StorefrontSpotlight home={home} language={language} nav={nav} />
           {home.shelves.map((shelf) => (
             <section key={shelf.id} className="sf-shelf">
               <div className="sf-section-head">
@@ -384,7 +237,7 @@ export function AppsUnifiedCoverWall({
         {matchingProducts.length > 0 ? (
           <div className="sf-grid">{matchingProducts.map((product) => renderTile(product))}</div>
         ) : (
-          <p className="sf-status" role="status">{t('Apps.unified.emptyMatch')}</p>
+          <p className="sf-status" role="status">{t(filtered ? 'Apps.unified.emptyMatch' : 'Apps.unified.emptyDirectory')}</p>
         )}
       </section>
     </div>

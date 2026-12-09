@@ -269,7 +269,7 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
     agentSession,
     activity: { async put() { return {}; } },
     aiConfig: {
-      async get() { throw new Error('aiConfig.get must not be called in requireSymbiosis mode'); },
+      async get() { throw new Error('aiConfig.get must not be called when Runtime owns model selection'); },
     },
     integration: {
       async listCatalog() { return { items: [] }; },
@@ -302,7 +302,6 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
     // Activate account session inside worker
     client.activateSession(services, {
       dataRoot,
-      requireSymbiosis: true,
       allowInsecureTestFallback: false,
     });
 
@@ -312,16 +311,6 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
       projections.some(p => p.workSessionRef === 'main'),
       false,
       'must not report unbound local main placeholder on fresh startup',
-    );
-
-    // Legacy paths must fail closed in requireSymbiosis mode!
-    await assert.rejects(
-      client.callEngine('importHome', ['{"title":"x","messages":[]}']),
-      /retired in Brain-Body Symbiosis mode/,
-    );
-    await assert.rejects(
-      client.callEngine('reviewModel', ['main']),
-      /managed by Nimi Home and Runtime/,
     );
 
     // Push inbound NEW_INTENT with handoffHistory + handoffBriefText + workspaceRoot!
@@ -744,7 +733,6 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
   try {
     client.activateSession(services, {
       dataRoot,
-      requireSymbiosis: true,
       allowInsecureTestFallback: false,
     });
     // Wait briefly for symbiosis startup + Partner reference discovery

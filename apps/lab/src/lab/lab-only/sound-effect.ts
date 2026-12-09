@@ -1,4 +1,4 @@
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { adoptStudioJobArtifact, managedStudioAssetPath, recoverStudioJobAction, submitStudioLocalJob, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioCapabilityRunResult } from '../../ai-studio-core/runtime-types.js';
 import { observeLabScenarioJob } from './lab-scenario-job.js';

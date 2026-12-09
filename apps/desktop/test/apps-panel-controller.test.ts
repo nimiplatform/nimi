@@ -1,8 +1,8 @@
+import { cancelAppDownloadJob, assertCanceledPackageJobResponse, dispatchAppsPanelCardAction } from '../src/shell/renderer/features/apps/apps-package-management.js';
 import { createAppsInstallIntentController } from '../src/shell/renderer/features/apps/apps-install-intent.js';
 import { createHomeNavigation } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readFileSync } from 'node:fs';
 import {
   applyAppsPanelAIConfigAcknowledgement,
   mergeAppsPanelProjection,
@@ -23,8 +23,6 @@ import {
   actionPlanForLocalDevelopmentEntry,
 } from '../src/shell/renderer/features/apps/apps-card-actions.js';
 import {
-  assertCanceledPackageJobResponse,
-  dispatchAppsPanelCardAction,
 } from '../src/shell/renderer/features/apps/apps-panel.js';
 import {
   AppPackageJobKind,
@@ -112,15 +110,7 @@ describe('Desktop Apps controller action boundary', () => {
     assert.deepEqual(cancelable.secondary.map((action) => action.id), ['details', 'cancel-job']);
   });
 
-  it('cancels through the exact Runtime job carrier and user reason', () => {
-    const source = readFileSync(new URL(
-      '../src/shell/renderer/features/apps/apps-panel.tsx',
-      import.meta.url,
-    ), 'utf8');
-    assert.match(source, /cancelAppPackageJob\(\{[\s\S]*jobId: job\.jobId,[\s\S]*expectedPhase: job\.phase,[\s\S]*reasonCode: 'user-canceled'/u);
-  });
-
-  it('accepts cancellation only for the same job after Runtime reaches CANCELED', () => {
+  it('sends the exact observed phase and accepts only a CANCELED receipt for the same job', async () => {
     const requested = {
       jobId: new Uint8Array([1, 2]),
       appId: 'example.catalog-app',
@@ -141,6 +131,10 @@ describe('Desktop Apps controller action boundary', () => {
       terminalResult: AppPackageTerminalResult.CANCELED,
       cancelable: false,
     };
+    await cancelAppDownloadJob(requested, async (request) => {
+      assert.deepEqual(request, { jobId: requested.jobId, expectedPhase: requested.phase, reasonCode: 'user-canceled' });
+      return { job: canceled, reasonCode: ReasonCode.ACTION_EXECUTED };
+    });
     assert.doesNotThrow(() => assertCanceledPackageJobResponse(requested, {
       job: canceled,
       reasonCode: ReasonCode.ACTION_EXECUTED,

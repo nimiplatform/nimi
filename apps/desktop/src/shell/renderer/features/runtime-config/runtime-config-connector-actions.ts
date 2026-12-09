@@ -1,12 +1,12 @@
 import {
   type ApiConnector,
-  type RuntimeConfigStateV11,
+  type RuntimeConfigState,
 } from './runtime-config-state-types';
 
 export function addConnectorToState(
-  prev: RuntimeConfigStateV11,
+  prev: RuntimeConfigState,
   connector: ApiConnector,
-): RuntimeConfigStateV11 {
+): RuntimeConfigState {
   return {
     ...prev,
     connectors: [...prev.connectors, connector],
@@ -14,9 +14,9 @@ export function addConnectorToState(
 }
 
 export function replaceConnectorsInState(
-  prev: RuntimeConfigStateV11,
+  prev: RuntimeConfigState,
   connectors: ApiConnector[],
-): RuntimeConfigStateV11 {
+): RuntimeConfigState {
   // Runtime owns persisted observations and their invalidation. An absent
   // result must never revive an older renderer-local check after token changes.
   return {
@@ -25,16 +25,16 @@ export function replaceConnectorsInState(
   };
 }
 
-export function removeConnectorFromState(prev: RuntimeConfigStateV11, connectorId: string | null): RuntimeConfigStateV11 {
+export function removeConnectorFromState(prev: RuntimeConfigState, connectorId: string | null): RuntimeConfigState {
   if (!connectorId) return prev;
   return { ...prev, connectors: prev.connectors.filter(connector => connector.id !== connectorId) };
 }
 
 export function updateConnectorField(
-  prev: RuntimeConfigStateV11,
+  prev: RuntimeConfigState,
   connectorId: string | null,
-  patch: Partial<RuntimeConfigStateV11['connectors'][number]>,
-): RuntimeConfigStateV11 {
+  patch: Partial<RuntimeConfigState['connectors'][number]>,
+): RuntimeConfigState {
   if (!connectorId) return prev;
   return {
     ...prev,

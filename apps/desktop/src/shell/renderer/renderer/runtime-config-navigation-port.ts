@@ -1,4 +1,4 @@
-import type { RuntimeAdvancedDiagnosticsPane, RuntimeConfigActionFocus, RuntimePageIdV11 } from '../features/runtime-config/runtime-config-state-types.js';
+import type { RuntimeAdvancedDiagnosticsPane, RuntimeConfigActionFocus, RuntimePageId } from '../features/runtime-config/runtime-config-state-types.js';
 import type { RuntimeConfigProfileUseOwner } from '../features/runtime-config/runtime-config-panel-types.js';
 import { homeRuntimeDestination, validateHomeDestination, type HomeNavigation, type HomeRuntimePosition } from '../app-shell/providers/home-navigation.js';
 
@@ -10,7 +10,7 @@ export type DesktopRendererRuntimeConfigNavigationView = {
 export interface DesktopRendererRuntimeConfigNavigationPort {
   get(): DesktopRendererRuntimeConfigNavigationView;
   takeAction(): RuntimeConfigActionFocus | null;
-  openPage(page: RuntimePageIdV11, options?: { readonly pane?: RuntimeAdvancedDiagnosticsPane }): void;
+  openPage(page: RuntimePageId, options?: { readonly pane?: RuntimeAdvancedDiagnosticsPane }): void;
   focusAction(actionFocus: RuntimeConfigActionFocus): void;
   openSetupTask(taskId: string): void;
   openProfileUse(owner: RuntimeConfigProfileUseOwner): void;
@@ -21,7 +21,7 @@ export interface DesktopRendererRuntimeConfigNavigationPort {
 export function createDesktopRendererRuntimeConfigNavigationPort(getNavigation: () => HomeNavigation): DesktopRendererRuntimeConfigNavigationPort {
   let view: DesktopRendererRuntimeConfigNavigationView = Object.freeze({ revision: 0, intent: null });
   const listeners = new Set<() => void>();
-  const open = (page: RuntimePageIdV11, position: HomeRuntimePosition = {}) => {
+  const open = (page: RuntimePageId, position: HomeRuntimePosition = {}) => {
     view = Object.freeze({ revision: view.revision, intent: null });
     return getNavigation().push(homeRuntimeDestination(page, position));
   };
@@ -32,7 +32,7 @@ export function createDesktopRendererRuntimeConfigNavigationPort(getNavigation: 
       const snapshot = getNavigation().getSnapshot();
       return intent && intent.entryKey === snapshot.current.key && intent.generation === snapshot.generation ? intent.actionFocus : null;
     },
-    openPage(page: RuntimePageIdV11, options?: { readonly pane?: RuntimeAdvancedDiagnosticsPane }) { void open(page, options?.pane ? { pane: options.pane } : {}); },
+    openPage(page: RuntimePageId, options?: { readonly pane?: RuntimeAdvancedDiagnosticsPane }) { void open(page, options?.pane ? { pane: options.pane } : {}); },
     openSetupTask(taskId: string) { void open('aiSettings', { setupTaskId: taskId }); },
     openProfileUse(owner: RuntimeConfigProfileUseOwner) { void open('aiSettings', { profileOwner: owner }); },
     openCapability(capabilityContract: string) { void open('aiSettings', { capabilityContract }); },

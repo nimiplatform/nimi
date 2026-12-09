@@ -1,18 +1,13 @@
 # Nimi Avatar
 
-Nimi Avatar 随 Nimi 一起安装和更新，让你的 AI 伙伴以 Live2D 或 VRM 桌面形象陪伴在侧，并配合 Nimi 中当前伙伴的互动呈现动作与语音。
+Nimi Avatar brings your current partner to your desktop as a Live2D or VRM character. Movement, voice and lip sync depend on the character and the voice you have configured.
 
-## 开始使用
+## Open your avatar
 
-1. 在 Nimi 中为伙伴准备好可用的形象资源。
-2. 在织羽中点击伙伴的形象按钮，或从 Nimi Home 的伙伴入口打开桌面形象。
+1. Choose a partner with an available character asset in Nimi.
+2. Open the avatar from the partner in Nimi Home or select the avatar button in Zhiyu.
+3. Keep Nimi running while you interact. If the connection is lost, Avatar pauses interaction and voice. Reconnect the partner and follow the prompt to return.
 
-Avatar 需要与当前伙伴保持有效连接；未选择伙伴或形象资源不可用时，无法进入正常互动状态。语音播放与口型表现取决于伙伴当前的语音配置及形象自身支持的能力——形象载入完成不代表语音已经就绪，请以实际播放和界面状态为准。
+Avatar reads the character asset you select. Nimi manages partner identity, conversations and model settings. Local models process interactions on your device. Cloud models receive the information needed for the interaction and may charge for use.
 
-## 使用条件与数据
-
-使用时请保持 Nimi 运行。一旦连接失效，Avatar 会停止互动与语音并显示不可用状态；恢复伙伴连接后，可按界面提示重新进入。
-
-形象文件读取自你所选的资源，伙伴身份、对话和 AI 配置则由 Nimi 统一管理。AI 请求的数据去向取决于伙伴选用的资源：本地资源在设备端处理；选用云端资源时，互动所需内容会发送至对应服务，并可能产生服务费用。
-
-遇到问题时，请前往 Nimi Home 的“设置 > 故障排查”查看诊断信息，并在反馈时附上所用形象类型、操作步骤和错误提示。
+For connection or playback issues, open **Settings → Troubleshooting** in Nimi Home. Include the asset format, the steps you took and any error message when reporting a problem.

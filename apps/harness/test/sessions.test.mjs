@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
-import { openHarness } from '../dist-electron/harness.js';
+import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
 
 test('reopening and running another session preserves a parked write', async () => {
   const namespace = randomUUID();
@@ -22,36 +22,18 @@ test('reopening and running another session preserves a parked write', async () 
         return { value };
       },
     },
-    aiConfig: { async get() { return { record: { slotId: 'main', revision: '1' }, effectiveSelections: [{
-      capabilityContract: 'text.generate', state: 'ready',
-      verificationState: 'verified',
-      capabilityProfile: {
-        contextWindowTokens: 8192,
-        wireDialect: 'llama.openai_chat',
-        inputRoles: [],
-        silentIgnoreFields: [],
-        hints: {},
-      },
-      resource: { oneofKind: 'local', local: {
-        label: 'Test model', loadoutRef: 'loadout-a', implementation: { implementationId: 'test' }, configuredFeatures: [],
-      } },
-    }] }; } },
-    ai: { text: { async streamTurn(input) {
+    ai: {},
+    async *streamInferenceStep(input) {
       assert.ok(input.tools.length > 0, 'a short task in a small window must not trigger a summary request');
-      const latestUser = input.messages.findLastIndex(message => message.role === 'user');
-      const finished = input.messages.slice(latestUser + 1).some(message => message.turnItems?.some(item => item.type === 'tool-result'));
-      const filename = input.messages[latestUser].text;
-      return {
-        async *[Symbol.asyncIterator]() {
-          if (finished) yield { type: 'delta', itemIndex: 0, text: 'Written.' };
-          else yield { type: 'tool-call', itemIndex: 0, toolCall: {
-            id: randomUUID(), name: 'write', arguments: { path: filename, content: filename === 'large.txt' ? '文'.repeat(12000) : filename },
-          } };
-          yield { type: 'completed', finishReason: finished ? 'stop' : 'tool-calls' };
-        },
-        async cancel() {},
-      };
-    } } },
+      const { prompt, results } = latestBodyInput(input);
+      if (results.length) {
+        yield { kind: 'textDelta', textDelta: 'Written.' };
+        yield done();
+      } else {
+        yield toolCall('write', { path: prompt, content: prompt === 'large.txt' ? '文'.repeat(12000) : prompt }, randomUUID());
+        yield done('tool-calls');
+      }
+    },
   };
   let harness;
   const waitFor = async predicate => {
@@ -66,7 +48,7 @@ test('reopening and running another session preserves a parked write', async () 
   };
   try {
     let viewChanges = 0;
-    harness = await openHarness(services, new AbortController().signal, () => { viewChanges++; });
+    harness = await openBodyHarness(services, new AbortController().signal, () => { viewChanges++; });
     await harness.create();
     const first = await harness.snapshot();
     const beforeRename = viewChanges;
@@ -109,7 +91,7 @@ test('reopening and running another session preserves a parked write', async () 
     await waitFor(view => view.decisions.length === 1);
     await harness.close();
 
-    harness = await openHarness(services, new AbortController().signal);
+    harness = await openBodyHarness(services, new AbortController().signal);
     // Lookup after restart precedes any open session or model access.
     assert.equal(await harness.inputStatus(second.sessionId, requestId), 'placed');
     const restored = await harness.snapshot();
@@ -129,7 +111,7 @@ test('reopening and running another session preserves a parked write', async () 
     assert.equal(await harness.resolveDecision(second.sessionId, preview.taskId, '0'.repeat(64), true), 'stale');
     assert.equal(await harness.resolveDecision(first.sessionId, preview.taskId, preview.revision, true), 'stale');
     await harness.close();
-    harness = await openHarness(services, new AbortController().signal);
+    harness = await openBodyHarness(services, new AbortController().signal);
     assert.deepEqual(await harness.pendingDecision(second.sessionId), preview);
     const cold = await readProgress(second.sessionId);
     assert.equal(JSON.parse(cold).stage, 'waiting');
@@ -158,7 +140,7 @@ test('reopening and running another session preserves a parked write', async () 
     assert.deepEqual(stillPending.decisions, pending.decisions);
     assert.equal(await harness.stopInput(first.sessionId, requestId), 'not-found');
     await harness.close();
-    harness = await openHarness(services, new AbortController().signal);
+    harness = await openBodyHarness(services, new AbortController().signal);
     assert.equal(await harness.stopInput(first.sessionId, firstRequest), 'requested');
     await waitFor(view => !view.running);
     assert.equal(await harness.inputStatus(first.sessionId, firstRequest), 'unanswered');
@@ -194,7 +176,7 @@ test('reopening and running another session preserves a parked write', async () 
     assert.deepEqual(duplicate, created);
     assert.equal((await harness.snapshot()).sessionId, second.sessionId);
     await harness.close();
-    harness = await openHarness(services, new AbortController().signal);
+    harness = await openBodyHarness(services, new AbortController().signal);
     assert.deepEqual(await harness.createRemote('consumer-a', creationId), created);
     assert.notEqual((await harness.createRemote('consumer-b', creationId)).id, created.id);
     assert.deepEqual(await harness.pendingDecision(created.id), { state: 'none' });

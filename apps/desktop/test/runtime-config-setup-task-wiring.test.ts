@@ -28,17 +28,15 @@ test('the in-task connector creation and the Cloud page share one form implement
 });
 
 test('consumer entries open the shared setup task instead of the legacy pages', async () => {
-  const [appsSection, chatSettings, agentSettings] = await Promise.all([
+  const [appsSection, agentSettings] = await Promise.all([
     readFeature('apps/apps-ai-config-section.tsx'),
-    readFeature('chat/chat-shared-settings-panel.tsx'),
     readFeature('agents/partner-details.tsx'),
   ]);
   for (const [name, source] of [
     ['apps-ai-config-section', appsSection],
-    ['chat-shared-settings-panel', chatSettings],
     ['partner-details', agentSettings],
   ] as const) {
-    const helper = name === 'partner-details' || name === 'chat-shared-settings-panel'
+    const helper = name === 'partner-details'
       ? /openRuntimeSetupTaskFromEntry/u : /openOrCreateRuntimeSetupTask/u;
     assert.match(source, helper, `${name} must route through its shared setup task entry helper`);
     assert.match(source, /runtimeConfigNavigation\.openSetupTask/u, `${name} must open the task via the navigation intent`);
@@ -47,8 +45,6 @@ test('consumer entries open the shared setup task instead of the legacy pages', 
   // The Apps entry carries the exact owner identity and a return handle.
   assert.match(appsSection, /ownerAppId: appId/u);
   assert.match(appsSection, /id: 'apps', appId, appSection: 'ai-models', appEntryKey: destination\.appEntryKey, appConfigRef: activeConfigRef/u);
-  // The Chat settings entry owns the Nimi first-party app identity.
-  assert.match(chatSettings, /ownerAppId: DESKTOP_NIMI_APP_ID/u);
   // Voice creation uses the consuming App; companion playback uses LocalAgent.
   assert.match(agentSettings, /kind: creation \? 'app' : 'local-agent'/u);
   assert.match(agentSettings, /creation \? \{ ownerAppId: bindings\.sdk\.appId\(\) \} : \{\}/u);

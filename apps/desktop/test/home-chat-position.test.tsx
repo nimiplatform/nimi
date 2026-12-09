@@ -8,7 +8,7 @@ import { useHomeChatPosition } from '../src/shell/renderer/app-shell/providers/h
 import { homeNavigationColumn, validateHomeDestination } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 
 test('detail identity retains its owning column when history changes', async () => {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   await store.navigation.push({ id: 'world-detail', worldId: 'world-a' });
   await store.navigation.push({ id: 'downloads' });
   assert.equal(homeNavigationColumn(store.navigation.getSnapshot().current.destination), 'downloads');
@@ -26,17 +26,17 @@ test('an exiting chat view and a late selection cannot replace a different page'
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key)); Object.defineProperty(globalThis, key, { configurable: true, value });
   }
   const { createRoot } = await import('react-dom/client');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
-  await store.navigation.push({ id: 'chat', chat: { mode: 'ai', threadId: 'thread-a' } });
+  const store = createAppStore();
+  await store.navigation.push({ id: 'contacts', chat: { mode: 'human', threadId: 'thread-a' } });
   let position!: ReturnType<typeof useHomeChatPosition>;
   function ExitingView() { position = useHomeChatPosition(); return null; }
   const root = createRoot(document.getElementById('root')!);
   try {
     await act(async () => root.render(<AppStoreProvider store={store}><ExitingView /></AppStoreProvider>));
-    const lateSelection = position.selectNimiThread;
+    const lateSelection = position.resolveHumanThread;
     await act(async () => { await store.navigation.push({ id: 'apps', appId: 'nimi.lab' }); });
     const entry = store.navigation.getSnapshot().current;
-    await act(async () => { position.selectNimiThread({ threadId: 'fallback-thread' }); position.refine({ mode: 'ai', threadId: 'fallback-thread' }); lateSelection({ threadId: 'late-thread' }); });
+    await act(async () => { position.resolveHumanThread('fallback-thread'); position.refine({ mode: 'human', threadId: 'fallback-thread' }); lateSelection('late-thread'); });
     assert.equal(store.navigation.getSnapshot().current, entry);
     await act(async () => { await store.navigation.back(); });
     assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, 'thread-a');
@@ -56,37 +56,25 @@ test('an exiting chat view and a late selection cannot replace a different page'
 
 
 test('independent chat entries respect defaults, history and controlled departure', async () => {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const people = { mode: 'human', contactsSection: 'conversations' };
-  const nimi = { mode: 'ai', targetId: 'ai:assistant' };
   try {
     await store.navigation.push({ id: 'contacts', chat: { mode: 'human', targetId: 'person', threadId: 'human-thread' } });
-    await store.navigation.push({ id: 'chat' });
-    assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, nimi);
     await store.navigation.push({ id: 'contacts' });
     assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, people);
-    await store.navigation.replace({ id: 'contacts', chat: { mode: 'human', contactsSection: 'received' } });
-    await store.navigation.push({ id: 'chat' });
-    assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, nimi);
-    await store.navigation.push({ id: 'chat', chat: { mode: 'ai', targetId: 'ai:assistant', threadId: 'nimi-thread' } });
-    await store.navigation.push({ id: 'contacts' });
-    assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, people);
-    await store.navigation.push({ id: 'chat' });
-    assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, nimi);
+    await store.navigation.back();
+    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, 'human-thread');
     const unregister = store.navigation.registerLeaveGuard(() => 'cancel');
     await store.navigation.push({ id: 'contacts' });
-    assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, nimi, 'navigation still respects controlled departure');
+    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, 'human-thread');
     unregister();
-    store.navigation.reset({ id: 'home' });
-    await store.navigation.push({ id: 'contacts' });
-    assert.deepEqual(store.navigation.getSnapshot().current.destination.chat, people);
-    assert.throws(() => validateHomeDestination({ id: 'chat', chat: { mode: 'agent' } }));
-    assert.throws(() => validateHomeDestination({ id: 'chat', chat: { mode: 'ai', contactsSection: 'friends' } }));
+    assert.throws(() => validateHomeDestination({ id: 'chat', chat: { mode: 'ai' } }));
+    assert.throws(() => validateHomeDestination({ id: 'contacts', chat: { mode: 'ai' } }));
   } finally { store.navigation.dispose(); }
 });
 
 test('contact profile stays in Contacts and cannot be combined with a second target', async () => {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   try {
     await store.navigation.push({ id: 'contacts', chat: { mode: 'human', contactsSection: 'friends' } });
     const directory = store.navigation.getSnapshot().current.destination;

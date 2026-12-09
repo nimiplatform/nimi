@@ -50,7 +50,7 @@ async function withDialog(run: (fixture: {
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { CloudConnectorUseDialog } = await import('../src/shell/renderer/features/runtime-config/runtime-config-cloud-use-dialog.js');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const appStore = createAppStore();
   appStore.getState().setAuthSession({ id: 'cloud-use-account' });
   await appStore.navigation.push({ id: 'cloud', runtime: { connectorId: 'connection-test' } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });

@@ -1,4 +1,5 @@
 import {
+  type NimiRuntimeConnectorAuthMode,
   createNimiRuntimeConnectorInventoryClient,
   defaultNimiRuntimeConnectorAuthOptionForProvider,
   listNimiRuntimeConnectorAuthOptionsForProvider,
@@ -20,11 +21,7 @@ import {
 } from '@nimiplatform/sdk/runtime';
 import { type RuntimeTypedCallOptions } from '@nimiplatform/sdk/runtime/generated';
 import { type ProviderCatalogEntry, type ConnectorMediaStorageUpdate, type ConnectorSVGAuthorUpdate, type ConnectorAzureDeployments, type ConnectorBedrockInvocations } from '@nimiplatform/sdk/runtime/wire-types';
-import type {
-  ApiConnector,
-  ApiConnectorAuthModeV11,
-  ApiVendor,
-} from './runtime-config-state-types';
+import type { ApiConnector, ApiVendor } from './runtime-config-state-types';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 
 const CONNECTOR_CALL_OPTIONS: RuntimeTypedCallOptions = {
@@ -37,7 +34,7 @@ const CONNECTOR_CALL_OPTIONS: RuntimeTypedCallOptions = {
 export type ApiConnectorAuthOption = {
   value: string;
   label: string;
-  authMode: ApiConnectorAuthModeV11;
+  authMode: NimiRuntimeConnectorAuthMode;
   providerAuthProfile?: string;
 };
 

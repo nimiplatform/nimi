@@ -1,9 +1,4 @@
-import {
-  DEFAULT_CHAT_SETUP_STATE,
-  DEFAULT_CHAT_SOURCE_FILTER,
-  DEFAULT_LAST_SELECTED_THREAD_BY_MODE,
-  DEFAULT_VIEW_MODE_BY_SOURCE_TARGET,
-} from '../../features/chat/chat-shell-types';
+import { DEFAULT_VIEW_MODE_BY_SOURCE_TARGET } from '../../features/chat/chat-shell-types';
 import {
   INITIAL_RUNTIME_FIELDS,
   type AppStoreSet,
@@ -21,13 +16,9 @@ type AuthSlice = Pick<AppStoreState,
 >;
 
 type AccountScopedViewStateReset = Pick<AppStoreState,
-  | 'chatSourceFilter'
   | 'viewModeBySourceTarget'
-  | 'lastSelectedThreadByMode'
-  | 'chatSetupState'
   | 'runtimeFields'
   | 'homePartnerDrafts'
-  | 'pendingNimiComposerPrefill'
   | 'profileDetailOverlayOpen'
 >;
 
@@ -80,13 +71,9 @@ function preservesProfile(previous: AppStoreState['auth'], next: RuntimeAccountA
 
 function createAccountScopedViewStateReset(): AccountScopedViewStateReset {
   return {
-    chatSourceFilter: DEFAULT_CHAT_SOURCE_FILTER,
     viewModeBySourceTarget: { ...DEFAULT_VIEW_MODE_BY_SOURCE_TARGET },
-    lastSelectedThreadByMode: { ...DEFAULT_LAST_SELECTED_THREAD_BY_MODE },
-    chatSetupState: { ...DEFAULT_CHAT_SETUP_STATE },
     runtimeFields: { ...INITIAL_RUNTIME_FIELDS },
     homePartnerDrafts: {},
-    pendingNimiComposerPrefill: null,
     profileDetailOverlayOpen: false,
   };
 }
@@ -151,7 +138,7 @@ export function createAuthSlice(set: AppStoreSet): AuthSlice {
           if (priorIdentity) {
             lastEstablishedIdentity = priorIdentity;
           }
-          return { auth, pendingNimiComposerPrefill: null };
+          return { auth };
         }
         if (isContinuousAuthStatus(projection.status)) {
           const nextIdentity = establishedIdentityOf(projection);

@@ -346,3 +346,7 @@ export function appendRetryParam(url: string, attempt: number): string {
   if (attempt <= 0 || url.startsWith('https://media.nimi.ai/')) return url;
   return `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
 }
+
+export function isAiRuntimeAccessDomain(domain: string): boolean {
+  return domain === 'runtime.consume';
+}

@@ -1,22 +1,20 @@
+import { type NimiRuntimeConfigProviderStatus } from '@nimiplatform/sdk/runtime';
 import { useMemo } from 'react';
-import {
-  type RuntimeConfigStatusV11,
-  type RuntimeConfigStateV11,
-} from './runtime-config-state-types';
+import { type RuntimeConfigState } from './runtime-config-state-types';
 import {
   selectFilteredConnectorModelsV11,
   selectOrderedConnectorsV11,
 } from './runtime-config-selectors-v11';
 
 export type RuntimeConfigPanelDerivedModel = {
-  selectedConnector: RuntimeConfigStateV11['connectors'][number] | null;
-  orderedConnectors: RuntimeConfigStateV11['connectors'];
+  selectedConnector: RuntimeConfigState['connectors'][number] | null;
+  orderedConnectors: RuntimeConfigState['connectors'];
   filteredConnectorModels: string[];
-  runtimeStatus: RuntimeConfigStatusV11 | null;
+  runtimeStatus: NimiRuntimeConfigProviderStatus | null;
 };
 
 export function useRuntimeConfigPanelDerived(input: {
-  state: RuntimeConfigStateV11 | null;
+  state: RuntimeConfigState | null;
   connectorModelQuery: string;
   selectedConnectorId?: string;
 }): RuntimeConfigPanelDerivedModel {
@@ -34,7 +32,7 @@ export function useRuntimeConfigPanelDerived(input: {
     [input.connectorModelQuery, selectedConnector],
   );
 
-  const runtimeStatus: RuntimeConfigStatusV11 | null = input.state
+  const runtimeStatus: NimiRuntimeConfigProviderStatus | null = input.state
     ? (input.state.local.status === 'healthy' ? 'healthy' : (selectedConnector?.status || input.state.local.status))
     : null;
 

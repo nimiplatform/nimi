@@ -130,7 +130,8 @@ function normalizeCommand(value: unknown): string {
 
 function normalizeEvent(value: unknown): string {
   const normalized = String(value ?? '').trim();
-  return normalized === DESKTOP_OPEN_INTENT_EVENT || normalized === SYSTEM_ENTRY_ACTION_EVENT || normalized === SYSTEM_ENTRY_VISIBILITY_EVENT
+  return normalized === 'home://execution-notices-changed' || normalized === 'home://product-update-changed'
+    || normalized === DESKTOP_OPEN_INTENT_EVENT || normalized === SYSTEM_ENTRY_ACTION_EVENT || normalized === SYSTEM_ENTRY_VISIBILITY_EVENT
     || normalized === AVATAR_HOST_SUSPEND_EVENT || normalized === AVATAR_HOST_CLOSING_EVENT || normalized === AVATAR_PREVIEW_REQUEST_EVENT
     || normalized === AVATAR_PREVIEW_CANCEL_EVENT
     ? normalized

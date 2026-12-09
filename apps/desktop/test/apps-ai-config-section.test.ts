@@ -31,7 +31,7 @@ import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-st
 test('an observed empty AIConfig still shows declared capabilities before the collapsed catalog', async () => {
   await initI18n();
   const queryClient = new QueryClient();
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+  const store = createAppStore();
   const appId = 'example.unconfigured';
   queryClient.setQueryData(desktopNimiAppAIConfigQueryKey(appId, {includeRecords: true}), {
     config: null, revision: 'revision-1', effectiveSelections: [],

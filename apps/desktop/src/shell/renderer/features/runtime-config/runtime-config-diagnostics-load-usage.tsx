@@ -1,10 +1,10 @@
+import { SettingsSectionTitle as SectionTitle, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
-import { Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
 import type { DesktopI18nResource } from '../../i18n/desktop-i18n.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
-import { SectionTitle } from './runtime-config-primitives';
+
 import {
   TOKEN_PANEL_CARD,
   TOKEN_TEXT_MUTED,

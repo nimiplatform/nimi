@@ -612,7 +612,7 @@ function ProfileUsePanel(props: {
         ? {
           kind: 'app',
           ownerAppId: destination.slice(4),
-          returnFocus: destination.slice(4) === sdk.appId() ? 'chat' : `apps:${destination.slice(4)}`,
+          returnFocus: destination.slice(4) === sdk.appId() ? 'contacts' : `apps:${destination.slice(4)}`,
         }
         : null);
   const appEntries = apps.data?.status === 'loaded' ? apps.data.entries : [];

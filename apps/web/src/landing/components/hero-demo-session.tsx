@@ -256,6 +256,7 @@ export function HeroDemoSessionProvider({
   children: ReactNode;
   section?: number;
 }) {
+  useEffect(() => { void import('../hero-demo-styles.css'); }, []);
   const session = useDemoSession(demo, { surface: initialSurface, target: initialTarget }, section);
   return <DemoSessionContext.Provider value={session}>{children}</DemoSessionContext.Provider>;
 }

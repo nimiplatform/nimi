@@ -1,7 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { resolveInitialLocale } from '../landing/i18n/locale.js';
-import { loadWebLocaleFont } from '../fonts.js';
+import { initialPublicPageLocale } from '../landing/i18n/locale.js';
 import { accountSecurityCopy } from './account-security-copy.js';
 
 const en = {
@@ -258,15 +257,7 @@ export function initializeWebAccountI18n(): Promise<void> {
   // locale > browser language). The static HTML hardcodes <html lang="en">,
   // so documentElement.lang is not a usable signal on a fresh load.
   pendingInit = (async () => {
-    const language = resolveInitialLocale({
-      search: typeof window === 'undefined' ? '' : window.location.search,
-      storage: typeof window === 'undefined' ? null : window.localStorage,
-      navigatorLanguage: typeof navigator === 'undefined' ? '' : navigator.language,
-    });
-    if (typeof document !== 'undefined') {
-      document.documentElement.lang = language;
-      loadWebLocaleFont(language);
-    }
+    const language = initialPublicPageLocale();
     await i18n.use(initReactI18next).init({
       lng: language,
       fallbackLng: 'en',

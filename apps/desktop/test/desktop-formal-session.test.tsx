@@ -3,7 +3,6 @@ import test from 'node:test';
 import React, { act, useEffect } from 'react';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createReadyConversationSetupState } from '@nimiplatform/kit/features/chat/headless';
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import { INITIAL_RUNTIME_FIELDS } from '../src/shell/renderer/app-shell/providers/store-types.js';
@@ -32,7 +31,7 @@ async function setup() {
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   const authenticate = (id: string, revision: string) => store.setState(({ auth }) => ({ auth: {
     ...auth, status: 'authenticated', authorizationRevision: revision, user: { id, realmEnvironmentId: 'realm-a' },
   } }));
@@ -224,13 +223,7 @@ test('A -> B Runtime projection handover clears queryClient and resets all un-sc
     fixture.store.getState().setPrimaryRailVisible(false);
 
     // Seed every account-bound / un-scoped view and selection field for Account A.
-    fixture.store.getState().setChatSourceFilter('human');
     fixture.store.getState().setChatViewMode('human', 'peer-a', 'chat');
-    fixture.store.getState().setChatViewMode('ai', 'agent-a', 'stage');
-    fixture.store.getState().setLastSelectedThreadForMode('ai', 'ai-thread-a');
-    fixture.store.getState().setLastSelectedThreadForMode('human', 'human-thread-a');
-    fixture.store.getState().setChatSetupState('ai', createReadyConversationSetupState('ai'));
-    fixture.store.getState().setChatSetupState('human', createReadyConversationSetupState('human'));
     fixture.store.getState().setRuntimeFields({
       targetType: 'human',
       targetAccountId: 'account-a-target',
@@ -242,7 +235,6 @@ test('A -> B Runtime projection handover clears queryClient and resets all un-sc
       userConfirmedUpload: true,
     });
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Secret draft for A');
-    fixture.store.getState().setPendingNimiComposerPrefill('Secret prefill for A');
     fixture.store.getState().setProfileDetailOverlayOpen(true);
     fixture.queryClient.setQueryData(['account-a-cache'], { secret: 'from-a' });
 
@@ -263,13 +255,9 @@ test('A -> B Runtime projection handover clears queryClient and resets all un-sc
 
     const next = fixture.store.getState();
     assert.equal(next.auth.user?.id, 'account-b');
-    assert.equal(next.chatSourceFilter, 'all');
     assert.deepEqual(next.viewModeBySourceTarget, {});
-    assert.deepEqual(next.lastSelectedThreadByMode, { ai: null, human: null });
-    assert.deepEqual(next.chatSetupState, { ai: null, human: null });
     assert.deepEqual(next.runtimeFields, INITIAL_RUNTIME_FIELDS);
     assert.deepEqual(next.homePartnerDrafts, {});
-    assert.equal(next.pendingNimiComposerPrefill, null);
     assert.equal(next.profileDetailOverlayOpen, false);
 
     // Global fields stay intact.
@@ -288,7 +276,7 @@ test('A -> B Runtime projection handover clears queryClient and resets all un-sc
 
 test('transition to anonymous, switching, and reauth-required resets all un-scoped Zustand view state', () => {
   for (const terminalStatus of ['anonymous', 'switching', 'reauth-required'] as const) {
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+    const store = createAppStore();
     store.getState().applyRuntimeAccountProjection({
       status: 'authenticated',
       sequence: '1',
@@ -300,15 +288,9 @@ test('transition to anonymous, switching, and reauth-required resets all un-scop
     store.getState().setBootstrapReady(true);
     store.getState().setOfflineTier('L1');
     store.getState().setPrimaryRailVisible(false);
-    store.getState().setChatSourceFilter('human');
     store.getState().setChatViewMode('human', 'peer-a', 'chat');
-    store.getState().setLastSelectedThreadForMode('ai', 'ai-thread-a');
-    store.getState().setLastSelectedThreadForMode('human', 'human-thread-a');
-    store.getState().setChatSetupState('ai', createReadyConversationSetupState('ai'));
-    store.getState().setChatSetupState('human', createReadyConversationSetupState('human'));
     store.getState().setRuntimeField('targetAccountId', 'account-a-target');
     store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Secret draft');
-    store.getState().setPendingNimiComposerPrefill('Secret prefill');
     store.getState().setProfileDetailOverlayOpen(true);
 
     store.getState().applyRuntimeAccountProjection({
@@ -321,13 +303,9 @@ test('transition to anonymous, switching, and reauth-required resets all un-scop
     });
 
     const state = store.getState();
-    assert.equal(state.chatSourceFilter, 'all', terminalStatus);
     assert.deepEqual(state.viewModeBySourceTarget, {}, terminalStatus);
-    assert.deepEqual(state.lastSelectedThreadByMode, { ai: null, human: null }, terminalStatus);
-    assert.deepEqual(state.chatSetupState, { ai: null, human: null }, terminalStatus);
     assert.deepEqual(state.runtimeFields, INITIAL_RUNTIME_FIELDS, terminalStatus);
     assert.deepEqual(state.homePartnerDrafts, {}, terminalStatus);
-    assert.equal(state.pendingNimiComposerPrefill, null, terminalStatus);
     assert.equal(state.profileDetailOverlayOpen, false, terminalStatus);
     assert.equal(state.bootstrapReady, true, terminalStatus);
     assert.equal(state.offlineTier, 'L1', terminalStatus);

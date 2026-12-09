@@ -1,3 +1,4 @@
+import { isAiRuntimeAccessDomain } from '@nimiplatform/storefront-ui/core';
 // Single shared entry readiness, host-target, and CTA decision model for
 // the unified Desktop Apps workspace (left rail, continue strip, cover wall,
 // and single-column detail view).
@@ -14,7 +15,6 @@ import type {
   StorefrontDetail,
 } from '@nimiplatform/storefront-ui/core';
 import { formatBytes } from '../../components/download-format.js';
-import { appsAIConfigCapabilityContracts } from './apps-ai-config-section.js';
 import {
   actionPlanForEntry,
   appsActionsLocked,
@@ -110,9 +110,6 @@ export function isPackageJobActive(job: AppPackageJob | null | undefined): job i
   ].includes(job.phase);
 }
 
-export function isAiRuntimeAccessDomain(domain: string): boolean {
-  return domain === 'runtime.consume' || domain.startsWith('runtime.') || appsAIConfigCapabilityContracts([domain]).length > 0;
-}
 
 function normalizeHostOs(raw: string | null | undefined): 'macos' | 'windows' | 'linux' | null {
   const lower = (raw ?? '').trim().toLowerCase();
@@ -353,7 +350,7 @@ export function resolveUnifiedAppStatus(input: {
   );
   const requiresAiModels = Boolean(
     verifiedEntry?.committedRelease
-    && appsAIConfigCapabilityContracts(verifiedEntry.committedRelease.appAccess).length > 0,
+    && verifiedEntry.committedRelease.appAccess.some(isAiRuntimeAccessDomain),
   );
 
   const declaresDesktop = Boolean(

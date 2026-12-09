@@ -42,9 +42,8 @@ export const PLAN_BLOCKED_MUTATING_TOOLS = new Set([
   'share_result_file',
 ]);
 
-// The managed catalogue supplies the session's initial choice. An explicit
-// switch is committed beside the durable model identity in one transaction.
-export const SessionModel = defineDoc<{ slotId?: string; confirmation?: string; reviewedConflict?: number }>({
+// Record the confirmed partner beside its durable model identity in one transaction.
+export const SessionModel = defineDoc<{ confirmation?: string }>({
   kind: 'nimi.session-model',
   version: 1,
   scope: 'conversation',
@@ -127,7 +126,6 @@ export function createApprovalsExtension(options: {
   sessionAllowlist: Set<string>;
   integration?: NimiElectronAppBusinessServices['integration'];
   getSymbiosis: () => HarnessBodySymbiosisClient | undefined;
-  requireSymbiosis?: boolean;
   getWorkSessionRef: () => string;
   authorizedGrants: Map<string, AuthorizedSideEffectGrant>;
   approvedInitialLocalPrivateFetch: Map<string, ApprovedInitialLocalPrivateFetch>;
@@ -143,7 +141,7 @@ export function createApprovalsExtension(options: {
           ...tool,
           execute(args, api, ctx) {
             const grant = options.authorizedGrants.get(api.callId);
-            if (options.requireSymbiosis && (!grant || grant.toolName !== name || grant.argsHash !== hashOutboxPayload(canonicalJsonStringify(args)))) {
+            if (!grant || grant.toolName !== name || grant.argsHash !== hashOutboxPayload(canonicalJsonStringify(args))) {
               throw new Error('Tool invocation differs from its authorized arguments.');
             }
             return options.activeTool.run(api.callId, () => tool.execute(args, api, ctx));
@@ -266,32 +264,29 @@ export function createApprovalsExtension(options: {
                 ? 'outbound_network'
                 : 'file_write';
           if (!activeSymbiosis) {
-            if (options.requireSymbiosis) {
-              return { block: 'Side effect denied fail-closed: Harness PC body symbiosis lease is offline.' };
-            }
-          } else {
-            try {
-              const leaseEpoch = activeSymbiosis.getLeaseEpoch();
-              await activeSymbiosis.authorizeSideEffect({
-                workSessionRef: options.getWorkSessionRef(),
+            return { block: 'Harness cannot authorize this action while its Runtime connection is offline.' };
+          }
+          try {
+            const leaseEpoch = activeSymbiosis.getLeaseEpoch();
+            await activeSymbiosis.authorizeSideEffect({
+              workSessionRef: options.getWorkSessionRef(),
+              callId: call.id,
+              toolName: call.name,
+              actionKind,
+              payloadHash: hashOutboxPayload(canonicalJsonStringify(call.arguments ?? {})),
+            });
+            if (isFreeShell || isWriteIntegration || normalizedTargetRel) {
+              options.authorizedGrants.set(call.id, {
                 callId: call.id,
                 toolName: call.name,
+                argsHash: hashOutboxPayload(canonicalJsonStringify(call.arguments ?? {})),
                 actionKind,
-                payloadHash: hashOutboxPayload(canonicalJsonStringify(call.arguments ?? {})),
+                targetPath: normalizedTargetRel,
+                leaseEpoch,
               });
-              if (isFreeShell || isWriteIntegration || normalizedTargetRel) {
-                options.authorizedGrants.set(call.id, {
-                  callId: call.id,
-                  toolName: call.name,
-                  argsHash: hashOutboxPayload(canonicalJsonStringify(call.arguments ?? {})),
-                  actionKind,
-                  targetPath: normalizedTargetRel,
-                  leaseEpoch,
-                });
-              }
-            } catch (error) {
-              return { block: error instanceof Error ? error.message : 'Side effect authorization denied by Runtime.' };
             }
+          } catch (error) {
+            return { block: error instanceof Error ? error.message : 'Side effect authorization denied by Runtime.' };
           }
         }
 
@@ -349,7 +344,6 @@ export function createCompactionExtension(options: {
   getAgentBinding: () => string;
   getAgentHandle: () => string;
   getSymbiosis: () => HarnessBodySymbiosisClient | undefined;
-  requireSymbiosis?: boolean;
   onBudgetUpdated?: (budgetTokens: number) => void;
 }) {
   return defineExtension({
@@ -359,7 +353,7 @@ export function createCompactionExtension(options: {
         const activeSymbiosis = options.getSymbiosis();
         if (!activeSymbiosis || !activeSymbiosis.isReadyForProjections()) {
           // Never fall back to pi-durable's built-in system-prompt summarizer in symbiosis mode!
-          return options.requireSymbiosis ? { decline: true as const } : undefined;
+          return { decline: true as const };
         }
         const summarizedNonSystem: BodyStepMessage[] = [];
         for (const msg of compaction.messages) {

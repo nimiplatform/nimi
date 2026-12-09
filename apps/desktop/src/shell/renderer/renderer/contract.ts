@@ -10,7 +10,6 @@ import type {
   NimiManagedConnectorCredentialAcquisitionHost,
   NimiProductControlRecordProjection,
 } from '@nimiplatform/sdk/runtime';
-import type { ChatThinkingPreference } from '../features/chat/chat-shared-thinking.js';
 import type { DesktopRendererLifecyclePort } from './lifecycle-port.js';
 import type { DesktopRendererSdkPort } from './sdk-port.js';
 import type {
@@ -41,13 +40,8 @@ import type { DesktopProductUpdatePort } from './product-update-port.js';
 export type DesktopRendererInitialState = {
   readonly bootstrapError: string | null;
   readonly bootstrapReady: boolean;
-  readonly chatThinkingPreference: ChatThinkingPreference;
   readonly development: boolean;
 };
-
-export type DesktopAuthEntryActionResult =
-  | { readonly ok: true; readonly ecosystemRevision: number }
-  | { readonly ok: false; readonly disposition: 'unsupported' | 'missing-target' | 'rejected' };
 
 export interface DesktopRendererProjectionPort {
   initialState(): DesktopRendererInitialState;
@@ -60,7 +54,6 @@ export interface DesktopRendererProjectionPort {
   windowFocused(): boolean;
   titlebarDragEnabled(): boolean;
   menuBarShellEnabled(): boolean;
-  walletCheckoutBaseUrl(): string;
   resourceBaseUrl(): string;
   runtimeManagerEntry(): Readonly<{ url: string; localOnly: boolean }> | null;
 }
@@ -86,8 +79,6 @@ export interface DesktopRendererCommandPort {
     start(): Promise<RuntimeBridgeDaemonStatus>;
     restart(): Promise<RuntimeBridgeDaemonStatus>;
   };
-  persistChatThinkingPreference(preference: ChatThinkingPreference): void;
-  reportAuthEntryAction(): Promise<DesktopAuthEntryActionResult>;
   applyLocale(input: {
     readonly locale: 'en' | 'zh';
     readonly lang: string;
@@ -95,7 +86,6 @@ export interface DesktopRendererCommandPort {
   }): Promise<void> | void;
   writeClipboardText(value: string): Promise<void>;
   openAccountManagement(page?: 'security' | 'runtime' | 'profile'): Promise<void>;
-  openWalletCheckout(url: string): Promise<{ readonly opened: boolean; readonly reason?: string }>;
   exportRuntimeAuditJson(input: {
     readonly filename: string;
     readonly content: string;

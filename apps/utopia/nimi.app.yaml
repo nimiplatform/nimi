@@ -8,6 +8,9 @@ locales:
   en:
     display_name: NimiUtopia
     summary: A living scroll where your autonomous Nimi companions spend their days.
+  zh:
+    display_name: NimiUtopia
+    summary: 探访伙伴的日常，留一句问候，调整天气与风物，或一起迁入新的洞天。
 surface_tone: light
 ai_slots:
   - slot_id: main

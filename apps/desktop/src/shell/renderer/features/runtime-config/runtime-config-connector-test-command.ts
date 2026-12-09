@@ -2,7 +2,7 @@ import { createRendererFlowId, logRendererEvent } from '@nimiplatform/kit/teleme
 import {
   formatNimiRuntimeErrorDetail as formatRuntimeConfigErrorDetail,
 } from '@nimiplatform/sdk/runtime';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback';
 import type { RuntimeConfigStateUpdater } from './runtime-config-types';
 import { checkConnectorHealth } from './runtime-config-connector-discovery';
@@ -10,7 +10,7 @@ import type { RuntimeConfigConnectorSdkService } from './runtime-config-connecto
 import type { TFunction } from 'i18next';
 import { humanizeConnectorError } from './runtime-config-connector-error-copy.js';
 
-export type ConnectorCheckIdentity = Pick<RuntimeConfigStateV11['connectors'][number], 'id' | 'configurationVersion'>;
+export type ConnectorCheckIdentity = Pick<RuntimeConfigState['connectors'][number], 'id' | 'configurationVersion'>;
 
 export function matchesConnectorCheck(
   check: ConnectorCheckIdentity | null,
@@ -25,8 +25,8 @@ function connectorTestFailureKind(status: string): InlineFeedbackState['kind'] {
 
 export async function runSelectedConnectorTestCommand(input: {
   t: TFunction;
-  state: RuntimeConfigStateV11;
-  selectedConnector: RuntimeConfigStateV11['connectors'][number];
+  state: RuntimeConfigState;
+  selectedConnector: RuntimeConfigState['connectors'][number];
   connectorSdk: RuntimeConfigConnectorSdkService;
   now: () => number;
   updateState: RuntimeConfigStateUpdater;
@@ -93,8 +93,8 @@ export async function runSelectedConnectorTestCommand(input: {
 
 export async function markSelectedConnectorTestFailedCommand(input: {
   t: TFunction;
-  state: RuntimeConfigStateV11;
-  selectedConnector: RuntimeConfigStateV11['connectors'][number];
+  state: RuntimeConfigState;
+  selectedConnector: RuntimeConfigState['connectors'][number];
   now: () => number;
   updateState: RuntimeConfigStateUpdater;
   setControlFeedback: (banner: InlineFeedbackState | null) => void;

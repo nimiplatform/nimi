@@ -216,7 +216,7 @@ export function AccountRuntimeManagerView({
               <Radio size={18} />
             </span>
             <div className="ac-host-connect-head-copy">
-              <h2 id="ac-host-remote-title">{say('连接我的主电脑', 'Connect to your PC')}</h2>
+              <h2 id="ac-host-remote-title">{say('连接我的主电脑', 'Connect to your primary PC')}</h2>
               <p>
                 {say(
                   '建立直连后可查看服务运行状态、管理网页应用接入权限并调整各应用 AI 模型。',
@@ -233,7 +233,7 @@ export function AccountRuntimeManagerView({
               disabled={busy}
               onClick={onConnect}
             >
-              <span>{busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to PC')}</span>
+              <span>{busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to primary PC')}</span>
               {busy ? (
                 <LoaderCircle size={15} aria-hidden="true" className="is-spinning" />
               ) : (
@@ -284,8 +284,8 @@ export function AccountRuntimeManagerView({
                 <Laptop size={15} aria-hidden="true" />
                 <span>
                   {say(
-                    '主电脑上的 Nimi Home 需保持运行并开启远程接入；首次使用需在电脑端确认来源。',
-                    'Keep Nimi Home running on your PC with remote access enabled; confirm this source in PC Nimi Home on first use.',
+                    '首次审批或唤醒应用时，请打开主电脑上的 Nimi Home。已批准的直连只需 Runtime 在线，macOS 上可以单独退出 Home。',
+                    'Open Nimi Home on your primary PC for initial approval or to wake an app. Approved direct connections need only Runtime online. On macOS, you can quit Home and leave Runtime running.',
                   )}
                 </span>
               </li>

@@ -1,5 +1,5 @@
 import { createNimiAppRecordStore } from '@nimiplatform/kit/core/app-record-storage';
-import { ScenarioType, VisionLocateGeometry } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType, VisionLocateGeometry } from '@nimiplatform/sdk/runtime/wire-types';
 import { isJsonObject } from '@nimiplatform/sdk/types';
 import type { NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import { createStudioRunHistoryResultSnapshot, restoreStudioCapabilityRunResult, type StudioRunHistoryResultSnapshot } from './history.js';
@@ -33,8 +33,8 @@ export type StudioJobRecoveryCapability = (typeof STUDIO_JOB_RECOVERY_CAPABILITY
 
 export type StudioJobRecoveryDetails = {
   readonly sourceImage?: StudioManagedArtifact;
-  readonly scenarioType: import('@nimiplatform/sdk/runtime/generated').ScenarioType;
-  readonly expectedVision?: { readonly imageArtifactId: string; readonly geometry: import('@nimiplatform/sdk/runtime/generated').VisionLocateGeometry };
+  readonly scenarioType: import('@nimiplatform/sdk/runtime/wire-types').ScenarioType;
+  readonly expectedVision?: { readonly imageArtifactId: string; readonly geometry: import('@nimiplatform/sdk/runtime/wire-types').VisionLocateGeometry };
   readonly creationSource?: 'reference-audio' | 'text-description';
   readonly timestamps?: boolean;
   readonly texts?: readonly string[];

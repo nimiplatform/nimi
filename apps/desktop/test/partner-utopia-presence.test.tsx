@@ -335,7 +335,7 @@ test('PartnerUtopiaPresence stays hidden when life is off and renders habitat su
   }
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-a' });
   await store.navigation.push({ id: 'contacts', contactView: 'partners', partner: { localAgentRef: 'local-agent:a' } });
 

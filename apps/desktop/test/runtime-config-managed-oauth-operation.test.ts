@@ -5,9 +5,9 @@ import {
   createManagedOAuthConnectorOperationSnapshot,
   isManagedOAuthConnectorOperationCurrent,
 } from '../src/shell/renderer/features/runtime-config/runtime-config-managed-oauth.js';
-import { normalizeConnectorV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
+import { normalizeConnectorDraft } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
 
-const connector = normalizeConnectorV11({
+const connector = normalizeConnectorDraft({
   id: 'connector-chatgpt-plan',
   label: 'user@example.com',
   vendor: 'openai',

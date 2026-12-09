@@ -1,9 +1,9 @@
+import { Button, Surface, cn } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
-import { Surface, cn } from '@nimiplatform/kit/ui';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
 import { describeRuntimeDaemonIssue } from './runtime-daemon-guidance';
-import { Button, DaemonStatusBadge } from './runtime-config-primitives';
+import { DaemonStatusBadge } from './runtime-config-primitives';
 import {
   TOKEN_PANEL_CARD,
   TOKEN_TEXT_MUTED,
@@ -67,7 +67,7 @@ export function RuntimeDaemonServiceCard(props: {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             data-testid="runtime-service-refresh"
-            variant="secondary"
+            tone="secondary"
             size="sm"
             loading={model.runtimeDaemonBusyAction === 'refresh'}
             disabled={daemonBusy && model.runtimeDaemonBusyAction !== 'refresh'}
@@ -76,7 +76,7 @@ export function RuntimeDaemonServiceCard(props: {
             {t('runtimeConfig.overview.refresh', { defaultValue: 'Refresh' })}
           </Button>
           <Button
-            variant="secondary"
+            tone="secondary"
             size="sm"
             loading={model.runtimeDaemonBusyAction === 'start'}
             disabled={(daemonBusy && model.runtimeDaemonBusyAction !== 'start') || daemonRunning}
@@ -86,7 +86,7 @@ export function RuntimeDaemonServiceCard(props: {
           </Button>
           <Button
             data-testid="runtime-service-restart"
-            variant="secondary"
+            tone="secondary"
             size="sm"
             loading={model.runtimeDaemonBusyAction === 'restart'}
             disabled={(daemonBusy && model.runtimeDaemonBusyAction !== 'restart') || !daemonRunning}

@@ -28,7 +28,7 @@ export function createDesktopInstalledAppHost(
   const runs = new Map<string, Run>();
   let closing = false;
   let observing = false;
-  let observationTimer: ReturnType<typeof setInterval> | undefined;
+  let observationTimer: ReturnType<typeof setTimeout> | undefined;
   const observe = (run: Run, intentional = false, access?: Awaited<ReturnType<NimiElectronInstalledAppControl['access']>>) => onExecutorChanged?.({
     key: `installed:${Buffer.from(run.selector).toString('base64')}`,
     displayName: run.displayName ?? 'Installed App',
@@ -86,11 +86,15 @@ export function createDesktopInstalledAppHost(
       for (const run of runs.values()) {
         if (run.launchId) onExecutorChanged?.({ key: `installed:${Buffer.from(run.selector).toString('base64')}`, displayName: run.displayName || 'Installed App', state: 'scope-unknown' });
       }
-    } finally { observing = false; }
+    } finally { observing = false; scheduleObservation(); }
   };
-  const startObserving = () => {
-    if (!onExecutorChanged || observationTimer) return;
-    observationTimer = setInterval(() => void observeRuns(), 2000);
+  const scheduleObservation = () => {
+    if (!onExecutorChanged || closing || observing || observationTimer) return;
+    if (![...runs.values()].some(run => run.launchId)) return;
+    observationTimer = setTimeout(() => {
+      observationTimer = undefined;
+      void observeRuns();
+    }, 2000);
     observationTimer.unref?.();
   };
 
@@ -247,7 +251,7 @@ export function createDesktopInstalledAppHost(
         }
         run.view = { ...run.view, state: run.exitState ?? 'crashed', reasonCode: reason(error), message: failureMessage(error), accessAvailable: false };
         return project(run);
-      } finally { run.pending = false; run.launchAbort = undefined; }
+      } finally { run.pending = false; run.launchAbort = undefined; scheduleObservation(); }
       return refresh(run);
     }
     if (command === 'installed_app_stop' && run?.pending) {
@@ -286,16 +290,16 @@ export function createDesktopInstalledAppHost(
     } finally { run.pending = false; }
     return project(run);
   };
-  startObserving();
+  if (onExecutorChanged) void observeRuns();
   return {
     async detach(): Promise<void> {
       closing = true;
-      if (observationTimer) clearInterval(observationTimer);
+      if (observationTimer) clearTimeout(observationTimer);
       observationTimer = undefined;
       // Already accepted launches must become visible for the next Home.
       while ([...runs.values()].some(run => run.pending)) await new Promise(resolve => setTimeout(resolve, 25));
     },
-    resume(): void { closing = false; startObserving(); },
+    resume(): void { closing = false; if (onExecutorChanged) void observeRuns(); },
     async focusRunningSelector(selector: Uint8Array, authorize: () => Promise<() => void>): Promise<InstalledAppRun> {
       await attach();
       return focusRunningSelector(selector, authorize);
@@ -323,7 +327,7 @@ export function createDesktopInstalledAppHost(
     async shutdown(releasePolicy: 'required' | 'quit-after-process-exit' = 'required'): Promise<void> {
       await attach();
       closing = true;
-      if (observationTimer) clearInterval(observationTimer);
+      if (observationTimer) clearTimeout(observationTimer);
       observationTimer = undefined;
       if (control.drain) {
         await control.drain();

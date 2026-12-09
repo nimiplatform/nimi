@@ -1018,6 +1018,8 @@
     "webVersionOnly": "Web v{{version}}",
     "manageLocal": "Local details",
     "cancelJob": "Cancel",
+    "emptyDirectory": "No apps have been published yet.",
+    "directoryUnavailable": "The public app directory could not be loaded.",
     "emptyMatch": "No apps match the current filters."
   }
 }

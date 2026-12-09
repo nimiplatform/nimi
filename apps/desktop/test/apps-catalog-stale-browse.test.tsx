@@ -260,10 +260,7 @@ test('AppsPanelView renders stale catalog banner with updated_at timestamp and h
     onConfirmInstall: () => undefined,
     onCancelInstall: () => undefined,
   };
-  const store = createAppStore({
-    initialChatThinkingPreference: 'off',
-    persistChatThinkingPreference: () => undefined,
-  });
+  const store = createAppStore();
 
   for (const locale of ['en', 'zh'] as const) {
     await changeLocale(locale);
@@ -484,10 +481,7 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
   const { createRoot } = await import('react-dom/client');
   const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const store = createAppStore({
-    initialChatThinkingPreference: 'off',
-    persistChatThinkingPreference: () => undefined,
-  });
+  const store = createAppStore();
 
   const persistedUpdatedAtMs = Date.UTC(2026, 10, 27, 4, 30, 0);
   const liveUpdatedAtMs = Date.UTC(2026, 10, 27, 6, 45, 0);

@@ -13,19 +13,6 @@ export function storefrontRetryUrl(url: string, attempt: number): string {
   return url + (url.includes('?') ? '&' : '?') + 'retry=' + attempt;
 }
 
-export const STOREFRONT_CATEGORIES = Object.freeze([
-  'companions-worlds',
-  'lifestyle',
-  'writing-notes',
-  'design-diagrams',
-  'audio-music',
-  'video-media',
-  'research-learning',
-  'productivity-automation',
-  'developer-tools',
-] as const);
-
-export type StorefrontCategoryId = (typeof STOREFRONT_CATEGORIES)[number];
 export type ProductOriginId = 'nimi-official' | 'open-source-adapted' | 'community';
 
 export interface ResolvedStorefrontGallerySlide {

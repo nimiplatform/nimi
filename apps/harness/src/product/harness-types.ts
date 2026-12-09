@@ -4,9 +4,6 @@ import type { FilePreview, WorkspaceItem } from './workspace-files.js';
 export type PermissionMode = 'strict' | 'workspace-edit' | 'plan-readonly';
 export type SessionStatus = 'idle' | 'running' | 'waiting' | 'error';
 
-export type ModelReview = { label: string; confirmation: string; slotId: string };
-export type ReasoningChoice = { value: string; label: string };
-
 export type HarnessSessionSummary = {
   id: string;
   title: string;
@@ -18,7 +15,6 @@ export type HarnessSessionSummary = {
   workspaceDir?: string;
   workspaceLabel?: string;
   updatedAt?: number;
-  slotId?: string;
   permissionMode?: PermissionMode;
 };
 
@@ -112,9 +108,6 @@ export type HarnessView = {
   snapshots?: HarnessPreWriteSnapshot[];
   recentAiEditedFiles?: HarnessRecentAiEdit[];
   model?: string;
-  slotId?: string;
-  reasoningChoices: ReasoningChoice[];
-  reasoningEffort: string;
   permissionMode: PermissionMode;
   sessionAllowlist: string[];
   lastModelStepAt?: number;
@@ -138,7 +131,6 @@ export function errorText(cause: unknown): string {
 declare global {
   interface Window {
     nimiHarness: {
-      importHome(source: string): Promise<void>;
       snapshot(): Promise<HarnessView>;
       onViewChanged(notify: () => void): () => void;
       onFocusSession?(notify: (workSessionRef: string) => void): () => void;
@@ -149,14 +141,12 @@ declare global {
       revealWorkspace(id: string): Promise<void>;
       chooseWorkspace(): Promise<string | null>;
       setWorkspace(id: string, dir: string | null): Promise<void>;
-      create(slotId?: string, workspaceDir?: string): Promise<void>;
-      reviewModel(id: string, confirmation?: string, slotId?: string): Promise<ModelReview>;
+      create(workspaceDir?: string): Promise<void>;
       select(id: string): Promise<void>;
       rename(session: string, title: string): Promise<void>;
       deleteSession(session: string): Promise<void>;
       pinSession(session: string, pinned: boolean): Promise<void>;
       setPermissionMode(session: string, mode: PermissionMode): Promise<void>;
-      setReasoningEffort(session: string, effort: string | null): Promise<void>;
       exportMarkdown(session: string): Promise<string>;
       listIntegrations(): Promise<GrantedIntegration[]>;
       withdraw(session: string, input: number): Promise<void>;

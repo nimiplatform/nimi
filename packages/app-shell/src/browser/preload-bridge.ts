@@ -479,6 +479,7 @@ function createTunnelWebSocketInstance(
   url: string,
   protocols: readonly string[],
   acquireTransport: (signal?: AbortSignal | null) => Promise<NimiShellTunnelTransport>,
+  generation: AbortSignal,
 ): WebSocket {
   class TunnelWebSocket extends EventTarget {
     static readonly CONNECTING = 0;
@@ -508,6 +509,7 @@ function createTunnelWebSocketInstance(
 
     constructor() {
       super();
+      generation.addEventListener('abort', this.endGeneration, { once: true });
       void this.connect();
     }
 
@@ -688,7 +690,19 @@ function createTunnelWebSocketInstance(
       })();
     }
 
+    private readonly endGeneration = () => {
+      this._readyState = this.CLOSING;
+      try {
+        this._channel?.close(1001, 'Going away');
+      } finally {
+        this._controller.abort();
+        this.finishClose(1001, 'Going away', false);
+      }
+    };
+
     private cleanup(): void {
+      generation.removeEventListener('abort', this.endGeneration);
+      this._channel = null;
       for (const off of this._unsubscribers.splice(0)) off();
       this._outboundQueue.length = 0;
       this._queuedBytes = 0;
@@ -794,6 +808,13 @@ export function installNimiShellPreload(
   let unavailableReason: NimiShellPreloadUnavailableState | null = null;
   let installed = true;
   const uninstallController = new AbortController();
+  let socketGeneration = new AbortController();
+  const endSocketGeneration = () => {
+    socketGeneration.abort();
+    socketGeneration = new AbortController();
+  };
+  const page = targetWindow.document?.defaultView;
+  page?.addEventListener('pagehide', endSocketGeneration);
   const waiters = new Set<PendingTransportWaiter>();
 
   function acquireTransport(signal?: AbortSignal | null): Promise<NimiShellTunnelTransport> {
@@ -857,42 +878,17 @@ export function installNimiShellPreload(
       throw createAbortError(requestSignal);
     }
     const forwardedInput: RequestInfo | URL = typeof input === 'string' ? resolvedUrl.href : input;
-    if (activeTransport) {
-      try {
-        return await activeTransport.fetch(forwardedInput, init);
-      } catch (error) {
-        if (isAbortError(error, requestSignal)) throw error;
-        return createFailClosed503Response({
-          reasonCode: (error as { reasonCode?: string } | null)?.reasonCode || 'TUNNEL_UNAVAILABLE',
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    if (unavailableReason) {
-      return createFailClosed503Response(unavailableReason);
-    }
-    let transport: NimiShellTunnelTransport;
+    if (!activeTransport && unavailableReason) return createFailClosed503Response(unavailableReason);
     try {
-      transport = await acquireTransport(requestSignal);
-    } catch (error) {
-      if (isAbortError(error, requestSignal)) throw error;
-      return createFailClosed503Response(
-        unavailableReason ?? {
-          reasonCode: 'TUNNEL_UNAVAILABLE',
-          message: error instanceof Error ? error.message : String(error),
-        },
-      );
-    }
-    if (requestSignal?.aborted) {
-      throw createAbortError(requestSignal);
-    }
-    try {
+      const transport = activeTransport ?? await acquireTransport(requestSignal);
+      if (requestSignal?.aborted) throw createAbortError(requestSignal);
       return await transport.fetch(forwardedInput, init);
     } catch (error) {
       if (isAbortError(error, requestSignal)) throw error;
-      return createFailClosed503Response({
-        reasonCode: (error as { reasonCode?: string } | null)?.reasonCode || 'TUNNEL_UNAVAILABLE',
-        message: error instanceof Error ? error.message : String(error),
+      const detail = error as { reasonCode?: string; message?: string } | null;
+      return createFailClosed503Response(unavailableReason ?? {
+        reasonCode: detail?.reasonCode,
+        message: typeof detail?.message === 'string' ? detail.message : String(error),
       });
     }
   };
@@ -953,7 +949,7 @@ export function installNimiShellPreload(
           : Array.isArray(protocols)
             ? protocols
             : [protocols];
-      return createTunnelWebSocketInstance(resolvedUrl.href, normalizedProtocols, acquireTransport);
+      return createTunnelWebSocketInstance(resolvedUrl.href, normalizedProtocols, acquireTransport, socketGeneration.signal);
     } as unknown as typeof WebSocket;
 
     Object.defineProperties(ProxiedWebSocket, {
@@ -971,6 +967,7 @@ export function installNimiShellPreload(
       return installed;
     },
     attachTransport(transport: NimiShellTunnelTransport | null) {
+      if (activeTransport && activeTransport !== transport) endSocketGeneration();
       activeTransport = transport;
       if (transport) {
         unavailableReason = null;
@@ -997,6 +994,8 @@ export function installNimiShellPreload(
     uninstall() {
       if (!installed) return;
       installed = false;
+      page?.removeEventListener('pagehide', endSocketGeneration);
+      endSocketGeneration();
       activeTransport = null;
       unavailableReason = null;
       uninstallController.abort(new DOMException('Bridge uninstalled', 'AbortError'));

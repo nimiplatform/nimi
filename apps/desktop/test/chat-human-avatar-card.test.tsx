@@ -24,7 +24,7 @@ test('human preview keeps its own target, rechecks private data, and retires old
   const { RealmHumanChatDataProvider } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data-context.js');
   const { ChatHumanAvatarCard } = await import('../src/shell/renderer/features/chat/chat-human-avatar-card.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const authenticate = (id: string) => store.getState().applyRuntimeAccountProjection({ status: 'authenticated', user: { id, realmEnvironmentId: 'realm' }, sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: id });
   authenticate('viewer');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });

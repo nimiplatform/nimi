@@ -16,7 +16,7 @@ import {
 import { createSocialSnapshotStore } from '../src/shell/renderer/features/social/data/social-snapshot.js';
 import type { RealmSocialOfflinePort } from '../src/shell/renderer/features/social/data/social-offline-port.js';
 
-const accountStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+const accountStore = createAppStore();
 accountStore.getState().setAuthSession({ id: 'test-user', realmEnvironmentId: 'realm' });
 const snapshotStore = createSocialSnapshotStore(accountStore);
 const failClosedOffline: RealmSocialOfflinePort = Object.freeze({

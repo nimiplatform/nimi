@@ -1,4 +1,4 @@
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import type { NimiLocalAppClient, NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
 import {
   LOCAL_ONLY_STUDIO_PARAMETER,

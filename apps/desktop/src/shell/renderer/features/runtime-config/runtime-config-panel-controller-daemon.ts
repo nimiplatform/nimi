@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next';
 import type { RuntimeBridgeDaemonStatus } from '../../bridge';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { applyRuntimeDaemonStatusToConfigState } from './runtime-daemon-state';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 import type { SetRuntimeConfigBanner } from './runtime-config-panel-controller-utils';
 
 export type RuntimeDaemonAction = 'refresh' | 'start' | 'restart';
 
 export type UseRuntimeConfigDaemonControllerInput = {
-  updateState: (updater: (previous: RuntimeConfigStateV11) => RuntimeConfigStateV11) => void;
+  updateState: (updater: (previous: RuntimeConfigState) => RuntimeConfigState) => void;
   runLocalHealthCheck: () => Promise<void>;
   setStatusBanner: SetRuntimeConfigBanner;
 };

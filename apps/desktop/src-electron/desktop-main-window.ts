@@ -393,6 +393,7 @@ export function createDesktopMainWindowController(deps: {
 
   return {
     getMainWindow: (): BrowserWindow | undefined => mainWindow,
+    canReceiveIntent: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed() && !mainRendererUnavailable),
     isRendererUnavailable: (): boolean => mainRendererUnavailable,
     createMainWindow,
     focusDesktopMainWindow,

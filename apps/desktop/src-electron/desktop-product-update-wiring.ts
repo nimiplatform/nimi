@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import path from 'node:path';
 import type { app as ElectronApp } from 'electron';
 import type {
@@ -16,6 +17,11 @@ import type { DesktopShutdownReport } from './product-update-shutdown.js';
 import { writeDesktopStderr } from './stderr-log.js';
 import { WindowsProductUpdateAdapter } from './windows-product-update-adapter.js';
 
+const retentionSelection = z.strictObject({
+  consentApproved: z.literal(true),
+  versions: z.array(z.string()).max(256),
+});
+
 export type ProductUpdateRuntimeLifecycle = Readonly<{
   invoke(command: string, commandNames: ReturnType<typeof createElectronRuntimeBridgeCommandNames>): Promise<unknown>;
 }>;
@@ -28,6 +34,7 @@ export function createDesktopProductUpdateWiring(deps: {
   readonly app: typeof ElectronApp;
   readonly electronDevelopmentBuild: boolean;
   readonly packageVersion: string;
+  readonly onStatusChanged?: () => void;
   readonly authorizeRendererSender: (event: NimiElectronIpcMainInvokeEvent) => boolean;
   readonly normalHomeWorkAllowed: () => boolean;
   readonly blockHomeProfileWork: () => void;
@@ -78,6 +85,7 @@ export function createDesktopProductUpdateWiring(deps: {
     const productVersion = deps.electronDevelopmentBuild ? deps.packageVersion : deps.app.getVersion();
     host = new DesktopProductUpdateHost({
       currentVersion: productVersion,
+      onChanged: deps.onStatusChanged,
       maintenanceAvailable: Boolean(windowsUpdate && productionUpdate),
       target: process.platform === 'darwin' && process.arch === 'arm64'
         ? 'macos-arm64'
@@ -259,16 +267,15 @@ export function createDesktopProductUpdateWiring(deps: {
       }
     },
     nimi_product_retention_cleanup: async ({ payload, event }: { payload: Readonly<Record<string, unknown>>; event: NimiElectronIpcMainInvokeEvent }) => {
-      if (!deps.authorizeRendererSender(event) || Object.keys(payload).sort().join(',') !== 'consentApproved,versions'
-        || payload.consentApproved !== true || !Array.isArray(payload.versions) || payload.versions.length > 256
-        || payload.versions.some((value: unknown) => typeof value !== 'string') || productRetentionBusy
+      const selection = retentionSelection.safeParse(payload);
+      if (!deps.authorizeRendererSender(event) || !selection.success || productRetentionBusy
         || !(adapter instanceof WindowsProductUpdateAdapter)) {
         throw new ProductUpdateError('UPDATE_RETENTION_SELECTION_INVALID');
       }
       productRetentionBusy = true;
       try {
         await assertProductRetentionReady(adapter.retentionIdentity());
-        return await adapter.cleanupRetention(payload.versions as string[]);
+        return await adapter.cleanupRetention(selection.data.versions);
       } finally {
         productRetentionBusy = false;
       }

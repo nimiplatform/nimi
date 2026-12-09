@@ -5,7 +5,7 @@ import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-st
 import type { RuntimeAccountAuthProjection } from '../src/shell/renderer/app-shell/providers/store-types.js';
 
 function store() {
-  return createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  return createAppStore();
 }
 
 function projection(status: RuntimeAccountAuthProjection['status'], accountId?: string): RuntimeAccountAuthProjection {

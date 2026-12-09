@@ -1,11 +1,8 @@
-import {
-  dedupeStringsV11,
-  type ApiConnector,
-  type RuntimeConfigStateV11,
-} from './runtime-config-state-types';
+import { normalizeNimiRuntimeConfigStringList } from '@nimiplatform/sdk/runtime';
+import { type ApiConnector, type RuntimeConfigState } from './runtime-config-state-types';
 
 export function selectOrderedConnectorsV11(
-  state: RuntimeConfigStateV11 | null,
+  state: RuntimeConfigState | null,
 ): ApiConnector[] {
   if (!state) return [];
   return [...state.connectors].sort((left, right) => {
@@ -19,7 +16,7 @@ export function selectFilteredConnectorModelsV11(
   connector: ApiConnector | null,
   queryInput: string,
 ): string[] {
-  const models = dedupeStringsV11(connector?.models || []);
+  const models = normalizeNimiRuntimeConfigStringList(connector?.models || []);
   const query = queryInput.trim().toLowerCase();
   if (!query) return models;
   return models.filter((model) => model.toLowerCase().includes(query));

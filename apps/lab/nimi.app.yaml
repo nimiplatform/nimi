@@ -4,10 +4,14 @@ profile: standalone
 manifest_role: submitted-input
 carriers:
   - native
+  - web
 locales:
   en:
     display_name: Nimi Lab
     summary: Developer capability workbench for exercising Nimi Runtime AI capabilities, agents, and SDK flows.
+  zh:
+    display_name: Nimi Lab
+    summary: 用自己的输入试运行 Nimi 的模型与伙伴能力，查看任务结果与运行记录。
 surface_tone: auto
 storage_policy:
   kind: nimi-mediated-default
@@ -19,6 +23,11 @@ app_access:
   - agent.utopia.read
   - app.activity
   - integration.consume
+build:
+  targets:
+    web:
+      build_command: pnpm run build:web
+      payload_path: dist-web
 metadata:
   icon: assets/app-icon-256.png
 local_development:

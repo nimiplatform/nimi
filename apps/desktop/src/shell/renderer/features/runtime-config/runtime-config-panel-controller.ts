@@ -1,7 +1,7 @@
 import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../../app-shell/providers/app-store';
-import type { RuntimeConfigActionFocus, RuntimePageIdV11 } from './runtime-config-state-types';
+import type { RuntimeConfigActionFocus, RuntimePageId } from './runtime-config-state-types';
 import { homeRuntimeDestination, type HomeRuntimePosition } from '../../app-shell/providers/home-navigation.js';
 import { persistRuntimeConfigStateV11 } from './runtime-config-storage-persist';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -23,7 +23,6 @@ import { useTranslation } from 'react-i18next';
 
 export type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
 
-const RUNTIME_DAEMON_STATUS_POLL_INTERVAL_MS = 30_000;
 
 export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerModel {
   const { t } = useTranslation();
@@ -35,7 +34,7 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
   const entryKey = useHomeEntryKey();
   const position = destination.runtime;
   const activeTab = destination.id;
-  const activePage: RuntimePageIdV11 = activeTab === 'cloud' ? 'cloudServices' : activeTab === 'diagnostics' ? 'advancedDiagnostics' : position?.page ?? 'aiSettings';
+  const activePage: RuntimePageId = activeTab === 'cloud' ? 'cloudServices' : activeTab === 'diagnostics' ? 'advancedDiagnostics' : position?.page ?? 'aiSettings';
   const draftKey = (value: HomeRuntimePosition) => JSON.stringify([value.capabilityContract, value.recipeId, value.recipeRevision, value.slotId]);
   const drafts = useRef(new Map<string, RuntimeConfigLoadoutNavigationContext['draft']>());
   const marketData = useRef(new Map<string, Extract<RuntimeConfigModelMarketContext, { kind: 'slot' }>>());
@@ -135,7 +134,7 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
     panelState.setVaultVersion((v) => v + 1);
   }, [panelState.setVaultVersion]);
 
-  const onChangePage = useCallback((page: RuntimePageIdV11) => { void homeNavigation.push(homeRuntimeDestination(page)); }, [homeNavigation]);
+  const onChangePage = useCallback((page: RuntimePageId) => { void homeNavigation.push(homeRuntimeDestination(page)); }, [homeNavigation]);
   const onOpenSetupTask = useCallback((taskId: string) => { void homeNavigation.push(homeRuntimeDestination('aiSettings', {
     setupTaskId: taskId, profileViewId: position?.profileViewId, profileOwner: position?.profileOwner,
   })); }, [homeNavigation, position]);
@@ -190,25 +189,7 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
   useEffect(() => {
     if (!panelState.hydrated || !runtimeTabActive) return;
     void daemon.refreshRuntimeDaemonStatus({ silent: true });
-    let active = true;
-    let cancelScheduledRefresh: (() => void) | null = null;
-    const scheduleRefresh = () => {
-      cancelScheduledRefresh = bindings.clock.schedule(
-        RUNTIME_DAEMON_STATUS_POLL_INTERVAL_MS,
-        (result) => {
-          cancelScheduledRefresh = null;
-          if (!active || !result.ok) return;
-          void daemon.refreshRuntimeDaemonStatus({ silent: true });
-          scheduleRefresh();
-        },
-      );
-    };
-    scheduleRefresh();
-    return () => {
-      active = false;
-      cancelScheduledRefresh?.();
-    };
-  }, [bindings.clock, daemon.refreshRuntimeDaemonStatus, panelState.hydrated, runtimeTabActive]);
+  }, [daemon.refreshRuntimeDaemonStatus, panelState.hydrated, runtimeTabActive]);
 
   useEffect(() => {
     if (!panelState.hydrated || !panelState.state) return;

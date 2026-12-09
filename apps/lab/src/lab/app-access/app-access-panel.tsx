@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, Play, RefreshCw, ShieldCheck } from 'lucide-re
 import { Button, ConfirmDialog, FieldShell, InlineAlert, SelectField, Statistic, StatisticGroup, StatusBadge } from '@nimiplatform/kit/ui';
 import type { NimiLocalAppAgentReference } from '@nimiplatform/sdk/app';
 
+import { subscribeLabLocalAppSessionLoss } from '../../shell/auth/session-loss.js';
 import { useLabRendererHost } from '../../renderer/context.js';
 import { requireLabNativeClient } from '../../shell/local-app-runtime-platform.js';
 import { useTranslation } from '../../shell/i18n/index.js';
@@ -85,7 +86,6 @@ export function AppAccessPanel() {
 
   // Refs mirror the latest committed values so sequential group/run-all loops
   // read fresh state synchronously instead of waiting for re-renders.
-  const runtimeLossLatched = useRef(false);
   const sessionRevisionRef = useRef(0);
   const probeStatesRef = useRef(probeStates);
   const sessionBoundRef = useRef(sessionBound);
@@ -115,7 +115,6 @@ export function AppAccessPanel() {
   const markSessionLost = useCallback((technical: string) => {
     const wasBound = sessionBoundRef.current;
     sessionRevisionRef.current += 1;
-    runtimeLossLatched.current = true;
     sessionBoundRef.current = false;
     setSessionBound(false);
     if (wasBound) setSessionLost(technical);
@@ -139,7 +138,6 @@ export function AppAccessPanel() {
       if (!status.sessionBound) {
         markSessionLost(`${status.state} · ${status.reasonCode}`);
       } else {
-        runtimeLossLatched.current = false;
         sessionBoundRef.current = true;
         setSessionBound(true);
         setSessionLost(null);
@@ -183,30 +181,9 @@ export function AppAccessPanel() {
     void refreshSession();
   }, [refreshSession]);
 
-  // Keep the visible result scoped to the current App session without polling
-  // the native bridge ten times a second while the diagnostic page is idle.
-  useEffect(() => {
-    let disposed = false;
-    let checking = false;
-    const checkRuntime = async () => {
-      if (disposed || checking || runtimeLossLatched.current || document.visibilityState === 'hidden') return;
-      checking = true;
-      const revision = sessionRevisionRef.current;
-      try {
-        const status = await client.auth.status();
-        if (!disposed && revision === sessionRevisionRef.current && !status.sessionBound) markSessionLost(`${status.state} · ${status.reasonCode}`);
-      } catch (error) {
-        if (!disposed && revision === sessionRevisionRef.current) markSessionLost(boundedError(error));
-      } finally {
-        checking = false;
-      }
-    };
-    const timer = window.setInterval(() => void checkRuntime(), 1_200);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-    };
-  }, [client, markSessionLost]);
+  useEffect(() => subscribeLabLocalAppSessionLoss(() => {
+    markSessionLost('session-lost');
+  }), [markSessionLost]);
 
   useEffect(() => {
     if (!labHot) return undefined;

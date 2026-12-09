@@ -44,7 +44,7 @@ test('opening cards fill their final positions and the spotlight reveals its set
     return new Promise(done => { resolve = done; });
   } } as unknown as RealmWorldData;
   const client = createDesktopQueryClient();
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const root = createRoot(dom.window.document.getElementById('root')!);
   const realmBaseUrl = 'https://realm.test';
   function Harness() {

@@ -4,7 +4,6 @@ import React, { act, useEffect } from 'react';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AccountReasonCode, RuntimeReasonCode } from '@nimiplatform/kit/core/sdk-contract';
-import { createReadyConversationSetupState } from '@nimiplatform/kit/features/chat/headless';
 import type { ShellOAuthCodeBridge } from '@nimiplatform/kit/core/oauth';
 import type { DesktopBrowserAuthRuntimeBroker } from '@nimiplatform/kit/auth/shell';
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
@@ -62,7 +61,7 @@ async function setupStripHarness(options: {
 
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
 
   const openedUrls: string[] = [];
@@ -300,7 +299,6 @@ test('cancel / end-wait aborts the OAuth listener, keeps local Account A work in
   });
   try {
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Keep local draft');
-    fixture.store.getState().setChatSourceFilter('human');
 
     const startButton = fixture.query<HTMLButtonElement>('[data-testid="offline-strip-reauth-button"]')!;
     await act(async () => { startButton.click(); });
@@ -330,7 +328,6 @@ test('cancel / end-wait aborts the OAuth listener, keeps local Account A work in
     assert.equal(fixture.completeCalls, 0);
     assert.equal(fixture.store.getState().auth.status, 'authenticated');
     assert.equal(fixture.store.getState().auth.user?.id, 'account-a');
-    assert.equal(fixture.store.getState().chatSourceFilter, 'human');
     assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Keep local draft');
     assert.match(fixture.query('[data-testid="offline-strip-reauth-status"]')?.textContent ?? '', /Stopped waiting/);
     assert.equal(fixture.query<HTMLButtonElement>('[data-testid="offline-strip-reauth-button"]')?.disabled, false);
@@ -355,7 +352,6 @@ test('browser timeout and Realm exchange failure keep local user A authenticated
   });
   try {
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Unsent local work');
-    fixture.store.getState().setLastSelectedThreadForMode('ai', 'ai-thread-1');
 
     // Attempt 1: browser timeout.
     await act(async () => {
@@ -365,7 +361,6 @@ test('browser timeout and Realm exchange failure keep local user A authenticated
 
     assert.equal(fixture.store.getState().auth.status, 'authenticated');
     assert.equal(fixture.store.getState().auth.user?.id, 'account-a');
-    assert.equal(fixture.store.getState().lastSelectedThreadByMode.ai, 'ai-thread-1');
     assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Unsent local work');
     assert.match(fixture.query('[data-testid="offline-strip-reauth-error"]')?.textContent ?? '', /timed out/i);
 
@@ -378,7 +373,6 @@ test('browser timeout and Realm exchange failure keep local user A authenticated
     assert.equal(fixture.completeCalls, 1);
     assert.equal(fixture.store.getState().auth.status, 'authenticated');
     assert.equal(fixture.store.getState().auth.user?.id, 'account-a');
-    assert.equal(fixture.store.getState().lastSelectedThreadByMode.ai, 'ai-thread-1');
     assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Unsent local work');
     assert.match(fixture.query('[data-testid="offline-strip-reauth-error"]')?.textContent ?? '', /Couldn't restore online sign-in/);
   } finally {
@@ -443,8 +437,6 @@ test('same-account browser re-auth restores online state and removes strip witho
     },
   });
   try {
-    fixture.store.getState().setChatSourceFilter('human');
-    fixture.store.getState().setLastSelectedThreadForMode('ai', 'ai-thread-a');
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Local draft stays intact');
 
     completeAction = () => {
@@ -473,8 +465,6 @@ test('same-account browser re-auth restores online state and removes strip witho
     assert.equal(fixture.query(`[data-testid="${E2E_IDS.offlineStrip}"]`), null);
 
     // Local work & view state stayed untouched for the same account.
-    assert.equal(fixture.store.getState().chatSourceFilter, 'human');
-    assert.equal(fixture.store.getState().lastSelectedThreadByMode.ai, 'ai-thread-a');
     assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Local draft stays intact');
   } finally {
     await fixture.close();
@@ -503,12 +493,7 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
 
     // Seed TanStack query cache and ALL un-scoped Zustand view/selection fields for Account A.
     fixture.queryClient.setQueryData(['chats', 'account-a'], [{ id: 'chat-secret-a' }]);
-    fixture.store.getState().setChatSourceFilter('human');
     fixture.store.getState().setChatViewMode('human', 'peer-a', 'chat');
-    fixture.store.getState().setLastSelectedThreadForMode('ai', 'ai-thread-a');
-    fixture.store.getState().setLastSelectedThreadForMode('human', 'human-thread-a');
-    fixture.store.getState().setChatSetupState('ai', createReadyConversationSetupState('ai'));
-    fixture.store.getState().setChatSetupState('human', createReadyConversationSetupState('human'));
     fixture.store.getState().setRuntimeFields({
       targetType: 'agent',
       targetAccountId: 'account-a-target',
@@ -520,7 +505,6 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
       userConfirmedUpload: true,
     });
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Private draft from A');
-    fixture.store.getState().setPendingNimiComposerPrefill('Private prefill from A');
     fixture.store.getState().setProfileDetailOverlayOpen(true);
 
     switchToAccountB = () => {
@@ -549,13 +533,9 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
     // Every un-scoped Zustand view/selection field must be reset before Account B mounts.
     const stateForB = fixture.store.getState();
     assert.equal(stateForB.auth.user?.id, 'account-b');
-    assert.equal(stateForB.chatSourceFilter, 'all');
     assert.deepEqual(stateForB.viewModeBySourceTarget, {});
-    assert.deepEqual(stateForB.lastSelectedThreadByMode, { ai: null, human: null });
-    assert.deepEqual(stateForB.chatSetupState, { ai: null, human: null });
     assert.deepEqual(stateForB.runtimeFields, INITIAL_RUNTIME_FIELDS);
     assert.deepEqual(stateForB.homePartnerDrafts, {});
-    assert.equal(stateForB.pendingNimiComposerPrefill, null);
     assert.equal(stateForB.profileDetailOverlayOpen, false);
 
     // Global fields stay intact.

@@ -1,7 +1,7 @@
 import {
-  normalizeSourceV11,
-  normalizeUiModeV11,
-  type RuntimeConfigStateV11,
+  normalizeModelSource,
+  normalizeRuntimeUiMode,
+  type RuntimeConfigState,
 } from './runtime-config-state-types';
 import { parseOptionalJsonObject, type JsonObject } from '@nimiplatform/kit/shell/renderer/bridge';
 import type { StoredStateV11 } from './runtime-config-storage-defaults';
@@ -9,10 +9,10 @@ import { createDefaultStateV11 } from './runtime-config-storage-defaults';
 
 function normalizeLocalFromAny(
   parsed: StoredStateV11 & JsonObject,
-  fallback: RuntimeConfigStateV11,
-): RuntimeConfigStateV11['local'] {
+  fallback: RuntimeConfigState,
+): RuntimeConfigState['local'] {
   const rawLocalRecord = parseOptionalJsonObject(parsed.local) || {};
-  const rawLocal = rawLocalRecord as Partial<RuntimeConfigStateV11['local']>;
+  const rawLocal = rawLocalRecord as Partial<RuntimeConfigState['local']>;
 
   return {
     status: rawLocal.status ?? fallback.local.status,
@@ -21,7 +21,7 @@ function normalizeLocalFromAny(
   };
 }
 
-export function normalizeStoredStateV11(parsed: StoredStateV11): RuntimeConfigStateV11 {
+export function normalizeStoredStateV11(parsed: StoredStateV11): RuntimeConfigState {
   const fallback = createDefaultStateV11();
   const parsedRecord = parsed as StoredStateV11 & JsonObject;
   const local = normalizeLocalFromAny(parsedRecord, fallback);
@@ -33,8 +33,8 @@ export function normalizeStoredStateV11(parsed: StoredStateV11): RuntimeConfigSt
   return {
     version: 16,
     diagnosticsCollapsed: parsed.diagnosticsCollapsed !== false,
-    uiMode: normalizeUiModeV11(parsed.uiMode || fallback.uiMode),
-    selectedSource: normalizeSourceV11(parsed.selectedSource || fallback.selectedSource),
+    uiMode: normalizeRuntimeUiMode(parsed.uiMode || fallback.uiMode),
+    selectedSource: normalizeModelSource(parsed.selectedSource || fallback.selectedSource),
     local,
     connectors: [],
   };

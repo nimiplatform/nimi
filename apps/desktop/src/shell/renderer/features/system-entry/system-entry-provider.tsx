@@ -147,8 +147,7 @@ export function SystemEntryProvider({ children, notifications, reading, timeZone
     let active = true;
     const read = () => { void apps.refetch({ cancelRefetch: false }).then(() => { if (active) setAppsReadScope(scope); }); };
     read();
-    const timer = setInterval(read, 30_000);
-    return () => { active = false; clearInterval(timer); };
+    return () => { active = false; };
   }, [scope, apps.refetch]);
   useEffect(() => {
     setRecentReadScope(null);

@@ -1,11 +1,11 @@
+import { Button, ScrollArea, SearchField, SegmentedControl, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollArea, SearchField, SegmentedControl, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
 import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { buildAuditDiagnosticsText } from './runtime-config-audit-view-model.js';
-import { Button } from './runtime-config-primitives.js';
+
 import { useAuditPageData } from './runtime-config-use-audit-page-data.js';
 import {
   AuditTableRow,
@@ -280,7 +280,7 @@ function LocalDebugContent({ onCollapse }: { onCollapse: () => void }) {
           />
         </div>
 
-        <Button variant="secondary" size="sm" onClick={onExport}>
+        <Button tone="secondary" size="sm" onClick={onExport}>
           {t('runtimeConfig.runtime.export', { defaultValue: 'Export' })}
         </Button>
       </div>

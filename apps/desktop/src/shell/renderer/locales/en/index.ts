@@ -1,3 +1,4 @@
+import systemEntry from './68-SystemEntry.json';
 import integrations from './66-Integrations.json';
 import productUpdate from './67-ProductUpdate.json';
 import section0 from './01-Navigation.json';
@@ -49,6 +50,7 @@ const section64 = agentCenterLocaleResources.en;
 
 const messages = {
   "ProductUpdate": productUpdate,
+  "SystemEntry": systemEntry,
   "Integrations": integrations,
   "Navigation": section0,
   "Menu": section1,

@@ -88,7 +88,7 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     lifecycleStatus: AgentLifecycleStatus.PAUSED,
   };
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.setState({
     auth: {
       status: 'authenticated',
@@ -528,7 +528,7 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     lifecycleStatus: AgentLifecycleStatus.PAUSED,
   };
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.setState({
     auth: {
       status: 'authenticated',
@@ -778,7 +778,7 @@ test('ContactsPage lazy-loads partner inventory, agent references, unmatched res
       listAgents: 0,
       resolveReference: 0,
     };
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+    const store = createAppStore();
     store.setState({
       auth: {
         status: 'authenticated',

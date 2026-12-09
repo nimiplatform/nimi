@@ -68,7 +68,7 @@ const world: WorldListItem = {
 };
 
 
-const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+const store = createAppStore();
 const paging: WorldCatalogPaging = { totalCount: 137, hasMore: true, loadingMore: false, loadMoreFailed: false, offlineIncomplete: false, onLoadMore() {} };
 const render = (overrides: Partial<WorldCatalogPaging> = {}, worlds = [world], query = '') => new JSDOM(renderToStaticMarkup(
   <AppStoreProvider store={store}><WorldCatalogContent worlds={worlds} paging={{ ...paging, ...overrides }} searchQuery={query} /></AppStoreProvider>,

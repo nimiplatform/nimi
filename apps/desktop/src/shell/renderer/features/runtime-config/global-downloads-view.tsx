@@ -29,7 +29,7 @@ import { useCapabilityInventory } from './runtime-capability-inventory.js';
 import { useRuntimeModelLibrary } from './use-runtime-model-library.js';
 import { DownloadSetupModels } from './download-setup-models.js';
 
-const AppDownloadsDetail = lazy(async () => ({ default: (await import('../apps/apps-panel.js')).AppsPanel }));
+const AppDownloadsDetail = lazy(async () => ({ default: (await import('../apps/apps-package-management.js')).AppPackageDownloads }));
 
 function appJobStage(phase: string): DownloadStage {
   switch (phase) {
@@ -451,7 +451,7 @@ export function GlobalDownloadsView() {
               {t('runtimeConfig.downloads.back')}
             </Button>
             <Suspense fallback={<LoadingSkeleton className="h-32" />}>
-              <AppDownloadsDetail downloadsOnly />
+              <AppDownloadsDetail />
             </Suspense>
           </div>
         ) : empty ? (

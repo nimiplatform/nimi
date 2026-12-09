@@ -53,14 +53,14 @@ async function withDetailPanel(
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
   const { CloudConnectorDetailPanel } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-cloud-detail-panel.js');
-  const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
   const { i18n, initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
 
   await initI18n();
   await changeLocale('zh');
 
   const isDraft = Boolean(options.isDraft);
-  const connector = normalizeConnectorV11({
+  const connector = normalizeConnectorDraft({
     id: isDraft ? 'draft-volcengine' : 'conn-volcengine',
     vendor: 'volcengine',
     provider: 'volcengine',
@@ -71,7 +71,7 @@ async function withDetailPanel(
     isDraft,
   });
 
-  const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const appStore = createAppStore();
   appStore.getState().setAuthSession({ id: 'cloud-detail-account' });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const bindings = {

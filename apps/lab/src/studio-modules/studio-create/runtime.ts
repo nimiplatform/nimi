@@ -1,7 +1,7 @@
 import type { RuntimeAIConsumeRuntime } from '@nimiplatform/kit/features/generation/runtime';
 import type { NimiRuntimeAIScenarioClient } from '@nimiplatform/sdk/ai';
 import type { NimiLocalAppTextMessage, NimiLocalAppTextPart, NimiLocalAppTextTurnEvent } from '@nimiplatform/sdk/app';
-import { ExecutionMode, FinishReason, ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ExecutionMode, FinishReason, ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { StreamEventType } from '@nimiplatform/sdk/runtime/wire-types';
 import type { BrowserDataUrlAttachment } from '@nimiplatform/kit/features/chat/headless';
 import type { StudioCapabilityRuntimeHandlers } from '../../ai-studio-core/runtime-dispatcher.js';

@@ -1,3 +1,4 @@
+import { NIMI_RUNTIME_CONFIG_DEFAULT_CONNECTOR_ENDPOINT, type NimiRuntimeConnectorCatalogEntry } from '@nimiplatform/sdk/runtime';
 import { matchesConnectorCheck } from './runtime-config-connector-test-command.js';
 import { humanizeConnectorError } from './runtime-config-connector-error-copy.js';
 import {
@@ -13,7 +14,6 @@ import type { TFunction } from 'i18next';
 import { KeyRound, PencilLine } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ConfirmDialog, NimiTabs, OverlayShell, ScrollShell, Tooltip } from '@nimiplatform/kit/ui';
-import type { NimiRuntimeConnectorCatalogEntry } from '@nimiplatform/sdk/runtime';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { homeRuntimeDestination } from '../../app-shell/providers/home-navigation.js';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
@@ -35,11 +35,11 @@ import {
 import { CloudConnectorStatus, connectorPresentationState } from './runtime-config-page-cloud-connector-list';
 import type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
 import { RuntimeSelect } from './runtime-config-primitives';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
-import { DEFAULT_CONNECTOR_ENDPOINT_V11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
+
 import { InlineFeedback, type InlineFeedbackState } from '../../ui/feedback/inline-feedback';
 
-type CloudConnector = RuntimeConfigStateV11['connectors'][number];
+type CloudConnector = RuntimeConfigState['connectors'][number];
 
 type CloudConnectorAuthOption = {
   label: string;
@@ -379,7 +379,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
                 label={t('runtimeConfig.cloud.endpoint', { defaultValue: 'Endpoint' })}
                 value={endpointDraft}
                 onChange={setEndpointDraft}
-                placeholder={selectedProviderCatalogEntry?.defaultEndpoint || DEFAULT_CONNECTOR_ENDPOINT_V11}
+                placeholder={selectedProviderCatalogEntry?.defaultEndpoint || NIMI_RUNTIME_CONFIG_DEFAULT_CONNECTOR_ENDPOINT}
                 // Browser sign-in Connectors keep the provider's fixed endpoint.
                 disabled={isRuntimeSystem || connectorConfigurationLocked || isBrowserManagedConnector}
               />

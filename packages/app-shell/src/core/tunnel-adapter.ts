@@ -165,7 +165,7 @@ export function createShellTunnelTransportAdapter(
         }
         const fields = extractNimiErrorFields(error);
         const reasonCode = fields.reasonCode || 'TUNNEL_UNAVAILABLE';
-        const message = error instanceof Error ? error.message : String(error);
+        const message = fields.message || String(error);
         if (reasonCode === 'REMOTE_TUNNEL_RESET_ROUTE_FORBIDDEN') {
           return createFailClosedTunnelResponse(403, reasonCode, message);
         }
@@ -174,7 +174,6 @@ export function createShellTunnelTransportAdapter(
         }
         if (TUNNEL_UNAVAILABLE_REASON_CODES.has(reasonCode)) {
           options.onUnavailable?.(reasonCode);
-          return createFailClosedTunnelResponse(503, reasonCode, message);
         }
         return createFailClosedTunnelResponse(503, reasonCode, message);
       }
@@ -235,7 +234,7 @@ export function createShellTunnelTransportAdapter(
           state: 'unavailable',
           ...(options.pcDisplayName ? { pcDisplayName: options.pcDisplayName } : {}),
           reasonCode: fields.reasonCode || 'TUNNEL_STATUS_UNAVAILABLE',
-          message: error instanceof Error ? error.message : String(error),
+          message: fields.message || String(error),
         });
       }
     },

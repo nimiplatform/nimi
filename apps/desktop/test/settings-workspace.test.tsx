@@ -31,7 +31,7 @@ test('compact Settings reopens an unchanged page, preserves focus and flushes ap
   const { SettingsPanelBody } = await import('../src/shell/renderer/features/settings/settings-panel-body.js');
   const { openHomeSettings } = await import('../src/shell/renderer/features/settings/settings-entry.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   await openHomeSettings(store.navigation);
   const writes: unknown[] = [];
   const timers = new Set<unknown>();

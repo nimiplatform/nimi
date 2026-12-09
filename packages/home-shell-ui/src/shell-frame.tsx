@@ -223,7 +223,7 @@ export function HomeShellFrame({
           <nav
             aria-label={navLabel}
             data-testid="home-shell-mobile-tabs"
-            className="relative z-30 flex h-14 w-full shrink-0 items-stretch border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] pb-[env(safe-area-inset-bottom)] md:hidden"
+            className="relative z-30 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] w-full shrink-0 items-stretch border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] pb-[env(safe-area-inset-bottom)] md:hidden"
           >
             {mobileNavItems.map((item) => {
               const active = Boolean(item.active);

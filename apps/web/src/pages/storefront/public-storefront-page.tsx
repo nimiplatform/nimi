@@ -1,3 +1,4 @@
+import { isAiRuntimeAccessDomain } from '@nimiplatform/storefront-ui/core';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
@@ -36,16 +37,6 @@ type Props = {
 const appHref = (slug: string, locale: LandingLocale) =>
   withLocaleQuery('/apps/' + encodeURIComponent(slug), locale);
 
-export function isAiRuntimeAccessDomain(domain: string): boolean {
-  const normalized = domain.trim().toLowerCase();
-  return (
-    normalized === 'runtime.consume' ||
-    normalized.startsWith('runtime.') ||
-    normalized.startsWith('ai.') ||
-    normalized.startsWith('local.') ||
-    normalized.startsWith('model.')
-  );
-}
 
 export function formatDesktopAvailability(product: StorefrontDetail, locale: LandingLocale): string | null {
   if (product.pc_targets.length === 0) return null;

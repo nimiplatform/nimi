@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { isDeletedChatPeer } from './use-human-chat-list.js';
 import { readMediaDelivery } from '@nimiplatform/kit/features/media/headless';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
@@ -69,6 +70,7 @@ function timelineTimestamp(message: RealmMessageViewDto): number {
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.human-chat-consumption
 export function useHumanTimelineModel(selectedChatId: string | null, selectedChat: RealmChatViewDto | null) {
+  const { t } = useTranslation();
   const realmHumanChatData = useRealmHumanChatData();
   const navigation = useHomeNavigation();
   const authStatus = useAppStore((state) => state.auth.status);
@@ -186,7 +188,7 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
         targetId: String(selectedChat?.otherUser?.id || selectedChatId),
         source: 'human' as const,
         role: display.isMe ? 'human' as const : 'assistant' as const,
-        text: display.resolvedText || '',
+        text: message.type === 'RECALL' ? t('ChatTimeline.recalled') : display.resolvedText || '',
         createdAt: String(message.createdAt || ''),
         updatedAt: String(message.editedAt || message.createdAt || ''),
         status: display.deliveryState === 'pending'
@@ -223,7 +225,7 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
         },
       };
     }),
-    [contactAvatarUrl, contactName, currentUserAvatarUrl, currentUserId, realmBaseUrl, selectedChat?.otherUser?.handle, selectedChat?.otherUser?.id, selectedChatId, timelineMessages, realmHumanChatData],
+    [t, contactAvatarUrl, contactName, currentUserAvatarUrl, currentUserId, realmBaseUrl, selectedChat?.otherUser?.handle, selectedChat?.otherUser?.id, selectedChatId, timelineMessages, realmHumanChatData],
   );
 
   return {

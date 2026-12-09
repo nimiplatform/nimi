@@ -43,7 +43,6 @@ export function Conversations({
 }) {
   const { t } = useI18n();
   const [snapshot, setView] = useState<HarnessView>();
-  const [viewMode, setViewMode] = useState<'matters' | 'workspace'>('matters');
   const [openingSession, setOpeningSession] = useState(false);
   const [newlyCreated, setNewlyCreated] = useState<string>();
   const view = openingSession ? undefined : snapshot;
@@ -64,8 +63,8 @@ export function Conversations({
   const [narrowDrawerOpen, setNarrowDrawerOpen] = useState(false);
   const prevSidebarVisibleRef = useRef(sidebarVisible);
   const threadPanelRef = useRef<HTMLDivElement>(null);
-  const mattersTabRef = useRef<HTMLButtonElement>(null);
-  const workspaceTabRef = useRef<HTMLButtonElement>(null);
+  const inspectorButton = useRef<HTMLButtonElement>(null);
+  const refreshSnapshot = useRef<() => void>(() => {});
   const { snapshot: access } = useTargetAppSession();
   const modelScope = access.runtime.status === 'connected' ? access.runtime.scope : undefined;
   const bridge = window.nimiHarness;
@@ -107,6 +106,7 @@ export function Conversations({
     if (openingSession) return;
     let cancelled = false;
     let reading = false;
+    let retryDelay = 1000;
     let changedDuringRead = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     async function refresh() {
@@ -116,18 +116,24 @@ export function Conversations({
       reading = true;
       try {
         const next = await bridge.snapshot();
-        if (!cancelled) { setView(next); setConnectionError(''); }
+        if (!cancelled) {
+          setView(next);
+          setConnectionError('');
+          retryDelay = 1000;
+        }
       } catch (cause) {
         if (!cancelled) {
           setView(undefined);
           setConnectionError(errorText(cause));
-          retry = setTimeout(refresh, 1000);
+          retry = setTimeout(refresh, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 30_000);
         }
       } finally {
         reading = false;
         if (changedDuringRead && !cancelled) { changedDuringRead = false; void refresh(); }
       }
     }
+    refreshSnapshot.current = refresh;
     const unsubscribe = bridge.onViewChanged(() => { void refresh(); });
     const unsubscribeFocus = bridge.onFocusSession?.(() => {
       openConversations();
@@ -137,6 +143,7 @@ export function Conversations({
     void refresh();
     return () => {
       cancelled = true;
+      refreshSnapshot.current = () => {};
       clearTimeout(retry);
       unsubscribe();
       unsubscribeFocus?.();
@@ -171,7 +178,7 @@ export function Conversations({
           if (!chosen) return;
           workspaceDir = chosen;
         }
-        await bridge.create(undefined, workspaceDir);
+        await bridge.create(workspaceDir);
       }
       const next = await bridge.snapshot();
       setNewlyCreated(id ? undefined : next.sessionId);
@@ -213,20 +220,6 @@ export function Conversations({
     setSelectedFile(ref);
     setInspectorTab('files');
     setInspectorOpen(true);
-    setViewMode('workspace');
-  }
-
-  function selectViewMode(nextMode: 'matters' | 'workspace', moveFocus = false) {
-    setViewMode(nextMode);
-    if (nextMode === 'workspace') {
-      setInspectorTab('files');
-      setInspectorOpen(true);
-    } else {
-      setInspectorOpen(false);
-    }
-    if (moveFocus) {
-      (nextMode === 'matters' ? mattersTabRef : workspaceTabRef).current?.focus();
-    }
   }
 
   function applyStarterPrompt(prompt: string) {
@@ -409,50 +402,6 @@ export function Conversations({
               </div>
 
               <div className="harness-topbar__controls">
-                {/* Parallel Workspace Mode Controls: Transcript stays visible while Project Workspace opens as a complementary drawer */}
-                <div
-                  className="harness-view-switch"
-                  role="group"
-                  aria-label={t('workspace.viewSwitch')}
-                  data-testid="harness-view-switch"
-                  onKeyDown={event => {
-                    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                      event.preventDefault();
-                      selectViewMode(viewMode === 'matters' ? 'workspace' : 'matters', true);
-                    } else if (event.key === 'Home') {
-                      event.preventDefault();
-                      selectViewMode('matters', true);
-                    } else if (event.key === 'End') {
-                      event.preventDefault();
-                      selectViewMode('workspace', true);
-                    }
-                  }}
-                >
-                  <button
-                    ref={mattersTabRef}
-                    id="harness-view-tab-matters"
-                    type="button"
-                    aria-pressed={viewMode === 'matters'}
-                    aria-controls="harness-view-panel-matters"
-                    className={`harness-chip-btn ${viewMode === 'matters' ? 'harness-chip-btn--active' : ''}`}
-                    onClick={() => selectViewMode('matters')}
-                  >
-                    {t('workspace.viewMatters')}
-                  </button>
-                  <button
-                    ref={workspaceTabRef}
-                    id="harness-view-tab-workspace"
-                    type="button"
-                    aria-expanded={inspectorOpen}
-                    aria-pressed={inspectorOpen}
-                    aria-controls="harness-inspector-drawer"
-                    className={`harness-chip-btn ${inspectorOpen ? 'harness-chip-btn--active' : ''}`}
-                    onClick={() => selectViewMode(inspectorOpen ? 'matters' : 'workspace')}
-                  >
-                    {t('workspace.viewWorkspace')}
-                  </button>
-                </div>
-
                 {/* Workspace Chip */}
                 {view && (
                   <Popover open={workspacePopoverOpen} onOpenChange={setWorkspacePopoverOpen}>
@@ -534,7 +483,6 @@ export function Conversations({
                     onClick={() => {
                       setInspectorTab('session');
                       setInspectorOpen(true);
-                      setViewMode('workspace');
                     }}
                   >
                     <Gauge size={13} aria-hidden="true" />
@@ -549,18 +497,14 @@ export function Conversations({
                 {/* Inspector Drawer Toggle */}
                 <button
                   type="button"
+                  ref={inspectorButton}
+                  disabled={!view}
                   className={`harness-chip-btn harness-inspector-toggle-btn ${inspectorOpen ? 'harness-chip-btn--active' : ''}`}
                   aria-expanded={inspectorOpen}
                   aria-controls="harness-inspector-drawer"
                   aria-label={t('workspace.inspectorToggle')}
                   title={t('workspace.inspectorToggle')}
-                  onClick={() => {
-                    setInspectorOpen(prev => {
-                      const next = !prev;
-                      setViewMode(next ? 'workspace' : 'matters');
-                      return next;
-                    });
-                  }}
+                  onClick={() => setInspectorOpen(open => !open)}
                 >
                   <PanelRight size={14} aria-hidden="true" />
                   <span>{t('workspace.inspectorToggle')}</span>
@@ -590,8 +534,8 @@ export function Conversations({
               </div>
             )}
 
-            {/* Pre-Write File Recovery Bar (Matters & Deliverables view — typed file edits only) */}
-            {view && viewMode === 'matters' && (view.snapshots?.length ?? 0) > 0 && (
+            {/* Pre-write file snapshots remain accessible beside the inspector. */}
+            {view && (view.snapshots?.length ?? 0) > 0 && (
               <div className="harness-snapshots-strip" role="region" aria-label={t('workspace.snapshotsRegion')}>
                 <span className="harness-muted harness-muted--xs">{t('workspace.snapshotsLabel')}</span>
                 {(view.snapshots ?? []).slice(-3).reverse().map(snap => (
@@ -675,6 +619,7 @@ export function Conversations({
             {bannerErrorText && (
               <div className="harness-error-banner" role="alert">
                 <span>{bannerErrorText}</span>
+                {connectionError && <Button size="sm" tone="secondary" onClick={() => refreshSnapshot.current()}>{t('workspace.retryConnection')}</Button>}
                 {showErrorHomeCta && (
                   <Button size="sm" tone="secondary" leadingIcon={<ExternalLink size={13} />} onClick={() => void openPartnersInHome()}>
                     {t('partner.manageInHome')}
@@ -700,17 +645,9 @@ export function Conversations({
                 stopped={view.stopped}
                 queued={view.queued}
                 modelLabel={view.model}
-                reasoningChoices={view.reasoningChoices}
-                reasoningEffort={view.reasoningEffort}
                 permissionMode={view.permissionMode}
                 report={setError}
                 openFile={ref => openFileInInspector(ref)}
-                onSelectReasoningEffort={async effort => {
-                  await act(async () => {
-                    await bridge.setReasoningEffort(view.sessionId, effort === 'default' ? null : effort);
-                    setView(await bridge.snapshot());
-                  });
-                }}
                 onSelectPermissionMode={async mode => {
                   await act(async () => {
                     await bridge.setPermissionMode(view.sessionId, mode);
@@ -737,7 +674,7 @@ export function Conversations({
             onTabChange={setInspectorTab}
             onClose={() => {
               setInspectorOpen(false);
-              setViewMode('matters');
+              inspectorButton.current?.focus();
             }}
             view={view}
             selectedFile={selectedFile}

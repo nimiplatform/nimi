@@ -165,7 +165,7 @@ test('Home overview partner shortcuts resume the selected chat and carry only it
 test('Home shortcut drafts keep their partner and account through navigation and an outage', async () => {
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { homePartnerDraftKey } = await import('../src/shell/renderer/features/home/home-partner-draft.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const first = JSON.stringify(['home', 'realm-a', 'local-agent:a']);
   const second = JSON.stringify(['home', 'realm-a', 'local-agent:b']);
   const read = (account: string, partner: string) => store.getState().homePartnerDrafts[homePartnerDraftKey(account, partner)!];

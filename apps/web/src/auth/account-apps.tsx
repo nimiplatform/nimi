@@ -1,3 +1,4 @@
+import { accountCopyForLocale } from './account-center-copy.js';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -330,7 +331,7 @@ function HomeStorefrontDetail({
   onBumpSources: () => void;
   onRefreshAll: () => void;
 }) {
-  const zh = locale === 'zh';
+  const c = useMemo(() => accountCopyForLocale(locale), [locale]);
   const manager = useAccountManager();
   const [now, setNow] = useState(Date.now);
   const trackedProducts = useMemo(() => [product], [product]);
@@ -394,26 +395,22 @@ function HomeStorefrontDetail({
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={statusMeta.tone}>
             <StatusIcon size={13} className="mr-1 inline-block" aria-hidden="true" />
-            {zh ? statusMeta.zh : statusMeta.en}
+            {statusMeta[locale]}
           </StatusBadge>
           {projected.status === 'pending' ? (
             <NimiText role="caption" className="text-[var(--nimi-text-secondary)]">
-              {zh
-                ? '请在主电脑的 Nimi Home「连接与接入」中核对并确认来源。'
-                : 'Review and confirm this source in Connections & access on your primary PC.'}
+              {c('appsConfirmSource')}
             </NimiText>
           ) : pairing ? (
             <NimiText role="caption" className="text-[var(--nimi-text-secondary)]">
-              {zh
-                ? '打开应用并登录后，在电脑端 Nimi Home「连接与接入」完成首次来源确认。'
-                : 'Open the App and sign in, then confirm its source in Connections & access on your PC.'}
+              {c('appsFirstApproval')}
             </NimiText>
           ) : null}
         </div>
         <div className="flex items-center gap-2">
           {product.web?.client_id && manager.primary && !manager.connection && manager.ready ? (
             <Button size="sm" tone="primary" disabled={manager.busy} onClick={() => void manager.connect()}>
-              {zh ? '连接我的主电脑' : 'Connect my PC'}
+              {c('appsConnectPrimary')}
             </Button>
           ) : null}
           <Button
@@ -423,7 +420,7 @@ function HomeStorefrontDetail({
             leadingIcon={<RefreshCw size={13} aria-hidden="true" />}
             onClick={onRefreshAll}
           >
-            {zh ? '刷新状态' : 'Refresh'}
+            {c('refresh')}
           </Button>
         </div>
       </HomeRecessedWell>
@@ -445,12 +442,12 @@ function HomeStorefrontDetail({
                 disabled={manager.busy}
                 onClick={() => void handleResume()}
               >
-                {zh ? '恢复接入' : 'Resume access'}
+                {c('appsResumeAccess')}
               </button>
             ) : null}
             {projected.status === 'unbound' ? (
               <Link className="sf-action sf-primary" to={withLocaleQuery('/account/runtime', locale)}>
-                {zh ? '查看安装和绑定步骤' : 'Bind primary PC'}
+                {c('appsBindPrimary')}
               </Link>
             ) : null}
             {projected.status === 'offline' ? (
@@ -460,7 +457,7 @@ function HomeStorefrontDetail({
                 disabled={manager.busy}
                 onClick={onRefreshAll}
               >
-                {zh ? '重新检查' : 'Check again'}
+                {c('appsCheckAgain')}
               </button>
             ) : null}
             {launchUrl && projected.status !== 'unbound' && projected.status !== 'paused' ? (
@@ -471,10 +468,10 @@ function HomeStorefrontDetail({
                 rel="noreferrer"
               >
                 {pairing
-                  ? (zh ? '打开应用发起配对' : 'Open App to pair')
+                  ? (c('appsPair'))
                   : projected.status === 'allowed'
-                    ? (zh ? '启动' : 'Launch')
-                    : (zh ? '打开网页版' : 'Open Web App')}
+                    ? (c('appsLaunch'))
+                    : (c('appsOpenWeb'))}
                 <ArrowUpRight size={16} aria-hidden="true" />
               </a>
             ) : null}
@@ -484,7 +481,7 @@ function HomeStorefrontDetail({
                 className={`sf-action ${launchUrl ? 'sf-secondary' : 'sf-primary'}`}
                 to={withLocaleQuery('/account/download', locale)}
               >
-                {zh ? '下载 Nimi' : 'Download Nimi'}
+                {c('navDownloadDesktop')}
               </Link>
             ) : null}
           </>
@@ -494,9 +491,7 @@ function HomeStorefrontDetail({
             {desktopAvailability ? <p>{desktopAvailability}</p> : null}
             {product.web ? (
               <p>
-                {zh
-                  ? `网页版 v${product.web.version} · 使用本地或云端 AI 能力时需保持主电脑在线并开启远程接入；首次使用需在电脑端 Nimi Home 确认来源。`
-                  : `Web v${product.web.version} · Keep your primary PC online with remote access enabled; confirm first access in Nimi Home on your PC.`}
+                {c('appsRemoteRequirement').replace('{version}', product.web.version)}
               </p>
             ) : null}
           </>
@@ -514,7 +509,7 @@ export function AccountApps() {
   const { i18n } = useTranslation();
   const manager = useAccountManager();
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
-  const zh = locale === 'zh';
+  const c = useMemo(() => accountCopyForLocale(locale), [locale]);
 
   const [filters, setFilters] = useStorefrontFilters();
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -563,12 +558,12 @@ export function AccountApps() {
           target="_blank"
           rel="noreferrer"
         >
-          <span>{zh ? '打开' : 'Open'}</span>
+          <span>{c('appsOpen')}</span>
           <ArrowUpRight size={13} aria-hidden="true" />
         </a>
       );
     },
-    [locale, zh, manager.access, manager.primary?.bindingId],
+    [locale, c, manager.access, manager.primary?.bindingId],
   );
 
   const openProduct = useCallback(
@@ -611,14 +606,14 @@ export function AccountApps() {
   }
 
   return (
-    <section className="space-y-4" aria-label={zh ? '应用' : 'Apps'}>
+    <section className="space-y-4" aria-label={c('navApps')}>
       {manager.error ? <InlineAlert tone="danger">{manager.error}</InlineAlert> : null}
 
       <StorefrontCatalog
         key={catalogVersion}
         api={directoryApi}
         language={locale}
-        title={zh ? '应用' : 'Apps'}
+        title={c('navApps')}
         filters={filters}
         onFilters={setFilters}
         prioritizeWeb

@@ -18,108 +18,90 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="stylesheet" href="/legal.css" />
+    <script type="module" src="/src/pages/legal-document.ts"></script>
   </head>
   <body>
     <div class="legal-shell">
       <header class="legal-header">
         <div class="legal-container" style="display:flex;align-items:center;justify-content:space-between;padding:1rem 0;">
           <a class="legal-brand" href="/">
-            <img src="/logo.svg" alt="Nimi" width="32" height="32" />
+            <img src="/logo.svg" alt="" width="32" height="32" />
             <span>Nimi</span>
           </a>
-          <a href="/" style="color:#64748b;text-decoration:none;">Back to landing</a>
+          <a class="legal-language" data-switch-locale href="?lang=zh" lang="zh" hreflang="zh">中文</a>
         </div>
       </header>
 
       <main class="legal-container">
         <article class="legal-card">
-          <span class="legal-kicker">Legal</span>
-          <h1 class="legal-title">Privacy Policy</h1>
-          <p class="legal-subtitle">
-            This policy explains how Nimi Network Limited handles information collected through the public landing page, documentation, downloads, and related public-facing web properties.
-          </p>
-          <p class="legal-meta">Last updated: August 31, 2026</p>
+          <h1 class="legal-title"><span lang="en">Privacy Policy</span><span lang="zh">隐私政策</span></h1>
+          <p class="legal-subtitle"><span lang="en">This policy explains how Nimi Network Limited handles information collected through the public landing page, documentation, downloads, and related public-facing web properties.</span><span lang="zh">本政策说明 Nimi Network Limited 如何处理通过官网、文档、下载及相关公开网站收集的信息。</span></p>
+          <p class="legal-meta"><span lang="en">Last updated: August 31, 2026</span><span lang="zh">最后更新于 2026 年 8 月 31 日</span></p>
 
           <section class="legal-section">
-            <h2>1. Information we may collect</h2>
-            <p>Depending on how you use the site, we may collect limited categories of information such as:</p>
+            <h2><span lang="en">1. Information we may collect</span><span lang="zh">1. 我们可能收集的信息</span></h2>
+            <p><span lang="en">Depending on how you use the site, we may collect limited categories of information such as:</span><span lang="zh">根据你使用网站的方式，我们可能收集以下有限类别的信息：</span></p>
             <ul>
-              <li>Basic technical data like browser type, device type, IP address, and request logs.</li>
-              <li>Analytics or usage signals about which pages, docs, or downloads are accessed.</li>
-              <li>Information you choose to send to us through public contact channels, GitHub issues, or documentation feedback flows.</li>
+              <li><span lang="en">Basic technical data like browser type, device type, IP address, and request logs.</span><span lang="zh">浏览器类型、设备类型、IP 地址和请求日志等基本技术数据。</span></li>
+              <li><span lang="en">Analytics or usage signals about which pages, docs, or downloads are accessed.</span><span lang="zh">反映你访问的页面、文档或下载项目的分析数据或使用情况。</span></li>
+              <li><span lang="en">Information you choose to send to us through public contact channels, GitHub issues, or documentation feedback flows.</span><span lang="zh">你通过公开联系渠道、GitHub 议题或文档反馈主动发送的信息。</span></li>
             </ul>
           </section>
 
           <section class="legal-section">
-            <h2>2. How we use information</h2>
-            <p>We use information to operate, secure, and improve the public Nimi experience, including:</p>
+            <h2><span lang="en">2. How we use information</span><span lang="zh">2. 我们如何使用信息</span></h2>
+            <p><span lang="en">We use information to operate, secure, and improve the public Nimi experience, including:</span><span lang="zh">我们使用这些信息运营、保护和改进 Nimi 的公开服务，包括：</span></p>
             <ul>
-              <li>Maintaining site performance, reliability, and abuse prevention.</li>
-              <li>Improving product messaging, docs quality, and download flows.</li>
-              <li>Responding to support, legal, or operational inquiries.</li>
+              <li><span lang="en">Maintaining site performance, reliability, and abuse prevention.</span><span lang="zh">维持网站性能和可靠性，防止滥用。</span></li>
+              <li><span lang="en">Improving product messaging, docs quality, and download flows.</span><span lang="zh">改进产品说明、文档质量和下载流程。</span></li>
+              <li><span lang="en">Responding to support, legal, or operational inquiries.</span><span lang="zh">回复支持、法律或运营方面的咨询。</span></li>
             </ul>
           </section>
 
           <section class="legal-section">
-            <h2>3. Cookies and similar technologies</h2>
-            <p>
-              The landing site may use standard browser storage, cookies, or analytics-related technologies for language selection, performance measurement, and site reliability. If enabled, these tools are used in a limited way consistent with operating a public software site.
-            </p>
+            <h2><span lang="en">3. Cookies and similar technologies</span><span lang="zh">3. Cookie 和类似技术</span></h2>
+            <p><span lang="en">The landing site may use standard browser storage, cookies, or analytics-related technologies for language selection, performance measurement, and site reliability. If enabled, these tools are used in a limited way consistent with operating a public software site.</span><span lang="zh">官网可能使用标准浏览器存储、Cookie 或分析技术，以保存语言选择、衡量性能及维护可靠性。启用这些工具时，其使用范围仅限于运营公开软件网站的需要。</span></p>
           </section>
 
           <section class="legal-section">
-            <h2>4. Nimi product and network behavior</h2>
-            <p>
-              For transparency, the downloadable Nimi software can also connect to networks. This summary does not replace the selected provider’s terms or the notices presented by the relevant Realm or product surface. Network behavior depends on the capability and service the user chooses:
-            </p>
+            <h2><span lang="en">4. Nimi product and network behavior</span><span lang="zh">4. Nimi 产品的网络行为</span></h2>
+            <p><span lang="en">For transparency, the downloadable Nimi software can also connect to networks. This summary does not replace the selected provider’s terms or the notices presented by the relevant Realm or product surface. Network behavior depends on the capability and service the user chooses:</span><span lang="zh">可下载的 Nimi 软件也可能联网。以下说明不能替代所选服务商的条款或相应 Realm 和产品界面提供的告知。联网行为取决于你选择的能力和服务：</span></p>
             <ul>
-              <li>Eligible local features and local Runtime operations process their workload on the user’s device.</li>
-              <li>When a user explicitly selects a cloud provider, request content and the metadata needed to complete that request are sent to the selected provider under that provider’s terms and privacy policy.</li>
-              <li>Realm and account operations send the information needed for authentication, account management, ecosystem identity, and selected synchronization to Nimi Realm services.</li>
-              <li>Website analytics, cookies, browser storage, and request logs follow the website practices described in this policy.</li>
+              <li><span lang="en">Eligible local features and local Runtime operations process their workload on the user’s device.</span><span lang="zh">支持本地处理的功能和本地 Runtime 操作在你的设备上执行任务。</span></li>
+              <li><span lang="en">When a user explicitly selects a cloud provider, request content and the metadata needed to complete that request are sent to the selected provider under that provider’s terms and privacy policy.</span><span lang="zh">当你明确选择云服务商时，请求内容及完成请求所需的元数据会发送至该服务商，并受其条款与隐私政策约束。</span></li>
+              <li><span lang="en">Realm and account operations send the information needed for authentication, account management, ecosystem identity, and selected synchronization to Nimi Realm services.</span><span lang="zh">Realm 和账号功能会向 Nimi Realm 服务发送身份验证、账号管理、生态身份及所选同步功能所需的信息。</span></li>
+              <li><span lang="en">Website analytics, cookies, browser storage, and request logs follow the website practices described in this policy.</span><span lang="zh">网站分析、Cookie、浏览器存储和请求日志遵循本政策所述的网站实践。</span></li>
             </ul>
           </section>
 
           <section class="legal-section">
-            <h2>5. Third-party services</h2>
-            <p>
-              Links from the site may take you to GitHub, documentation services, provider resources, cloud AI providers, Realm account services, or other third-party properties. Those services operate under their own terms and privacy policies, and this website policy does not redefine their practices.
-            </p>
+            <h2><span lang="en">5. Third-party services</span><span lang="zh">5. 第三方服务</span></h2>
+            <p><span lang="en">Links from the site may take you to GitHub, documentation services, provider resources, cloud AI providers, Realm account services, or other third-party properties. Those services operate under their own terms and privacy policies, and this website policy does not redefine their practices.</span><span lang="zh">网站可能链接至 GitHub、文档服务、服务商资源、云 AI 服务商、Realm 账号服务或其他第三方网站。它们适用各自的条款和隐私政策，本政策不会重新规定其做法。</span></p>
           </section>
 
           <section class="legal-section">
-            <h2>6. Data retention</h2>
-            <p>
-              For information controlled by the public website operator, we retain it only for as long as reasonably necessary for security, operational, analytics, or legal purposes, unless a longer period is required by law or legitimate business need. Provider and Realm retention is governed by their applicable terms and notices.
-            </p>
+            <h2><span lang="en">6. Data retention</span><span lang="zh">6. 数据保留</span></h2>
+            <p><span lang="en">For information controlled by the public website operator, we retain it only for as long as reasonably necessary for security, operational, analytics, or legal purposes, unless a longer period is required by law or legitimate business need. Provider and Realm retention is governed by their applicable terms and notices.</span><span lang="zh">对于公开网站运营者控制的信息，我们仅在安全、运营、分析或法律目的合理需要的期限内保留，除非法律或正当业务需求要求更长时间。服务商和 Realm 的数据保留遵循各自适用的条款和告知。</span></p>
           </section>
 
           <section class="legal-section">
-            <h2>7. Security</h2>
-            <p>
-              We take reasonable technical and organizational measures to protect information associated with the public site. No internet transmission or storage system is completely secure, so we cannot guarantee absolute security.
-            </p>
+            <h2><span lang="en">7. Security</span><span lang="zh">7. 安全</span></h2>
+            <p><span lang="en">We take reasonable technical and organizational measures to protect information associated with the public site. No internet transmission or storage system is completely secure, so we cannot guarantee absolute security.</span><span lang="zh">我们采取合理的技术和组织措施，保护与公开网站相关的信息。互联网传输和存储系统均存在风险，我们无法保证绝对安全。</span></p>
           </section>
 
           <section class="legal-section">
-            <h2>8. Your choices</h2>
-            <p>
-              You can control certain browser-based privacy settings, including cookie preferences, local storage, and standard browser tracking controls. You may also avoid submitting optional information through contact or feedback channels.
-            </p>
+            <h2><span lang="en">8. Your choices</span><span lang="zh">8. 你的选择</span></h2>
+            <p><span lang="en">You can control certain browser-based privacy settings, including cookie preferences, local storage, and standard browser tracking controls. You may also avoid submitting optional information through contact or feedback channels.</span><span lang="zh">你可以调整浏览器的 Cookie 偏好、本地存储及标准跟踪控制等隐私设置。你也可以选择不通过联系或反馈渠道提交可选信息。</span></p>
           </section>
 
           <section class="legal-section">
-            <h2>9. Updates</h2>
-            <p>
-              We may revise this policy as the site, product distribution model, or legal requirements evolve. When we do, the revised date on this page will be updated.
-            </p>
+            <h2><span lang="en">9. Updates</span><span lang="zh">9. 政策更新</span></h2>
+            <p><span lang="en">We may revise this policy as the site, product distribution model, or legal requirements evolve. When we do, the revised date on this page will be updated.</span><span lang="zh">我们可能随网站、产品分发方式或法律要求的发展修订本政策。修订时会同步更新本页所示日期。</span></p>
           </section>
 
           <section class="legal-section">
-            <h2>10. Contact</h2>
-            <p>
-              For privacy-related questions about the public Nimi site, contact Nimi Network Limited through the official channels linked on the landing page or project repository.
-            </p>
+            <h2><span lang="en">10. Contact</span><span lang="zh">10. 联系我们</span></h2>
+            <p><span lang="en">For privacy-related questions about the public Nimi site, contact Nimi Network Limited through the official channels linked on the landing page or project repository.</span><span lang="zh">如对 Nimi 公开网站的隐私事项有疑问，请通过官网或项目仓库列出的官方渠道联系 Nimi Network Limited。</span></p>
           </section>
         </article>
       </main>
@@ -128,7 +110,7 @@
         <div class="legal-container" style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
           <span>Nimi Network Limited</span>
           <span>
-            <a href="/terms.html">Terms of Service</a>
+            <a href="/terms.html"><span lang="en">Terms of Service</span><span lang="zh">服务条款</span></a>
           </span>
         </div>
       </footer>

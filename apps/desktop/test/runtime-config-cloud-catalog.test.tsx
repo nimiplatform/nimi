@@ -30,11 +30,11 @@ test('catalog browsing searches translated capabilities, pages results, and reje
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
-  const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { CloudConnectorCatalog } = await import('../src/shell/renderer/features/runtime-config/runtime-config-cloud-catalog.js');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.setState(state => ({ auth: { ...state.auth, status: 'authenticated', user: { id: 'account-a' } } }));
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: { runtimeConfig: { capabilityLabels: { textGenerate: '文本生成', imageGenerate: '图像生成' } } } } } });
@@ -46,7 +46,7 @@ test('catalog browsing searches translated capabilities, pages results, and reje
     sdkTestConnector: () => { checks++; throw Error('not a catalog operation'); },
   } as unknown as RuntimeConfigConnectorSdkService;
   const render = (id: string, supportsLiveDiscovery = true) => act(async () => root.render(<AppStoreProvider store={store}><I18nextProvider i18n={i18n}><DesktopMotionProvider><RuntimeConfigConnectorSdkProvider service={service}>
-    <CloudConnectorCatalog connector={normalizeConnectorV11({ id, hasCredential: true, status: 'healthy', managementStatus: 'active', lastCheckedAt: '2026-10-26T00:00:00Z' })} supportsLiveDiscovery={supportsLiveDiscovery} onConfigure={entry => configured.push(entry.providerModelId)} />
+    <CloudConnectorCatalog connector={normalizeConnectorDraft({ id, hasCredential: true, status: 'healthy', managementStatus: 'active', lastCheckedAt: '2026-10-26T00:00:00Z' })} supportsLiveDiscovery={supportsLiveDiscovery} onConfigure={entry => configured.push(entry.providerModelId)} />
   </RuntimeConfigConnectorSdkProvider></DesktopMotionProvider></I18nextProvider></AppStoreProvider>));
   const row = (id: string): NimiRuntimeConnectorCatalogEntry => ({
     modelLabel: id,

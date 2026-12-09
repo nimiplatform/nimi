@@ -175,7 +175,7 @@ test('return handles resolve to existing tabs and never invent a destination', (
   assert.deepEqual(resolveRuntimeSetupReturnTarget('apps:app.chat'), { kind: 'tab', tab: 'apps' });
   assert.deepEqual(resolveRuntimeSetupReturnTarget('apps'), { kind: 'tab', tab: 'apps' });
   assert.deepEqual(resolveRuntimeSetupReturnTarget('contacts'), { kind: 'tab', tab: 'contacts' });
-  assert.deepEqual(resolveRuntimeSetupReturnTarget('chat'), { kind: 'tab', tab: 'contacts' });
+  assert.equal(resolveRuntimeSetupReturnTarget('chat'), null);
   assert.equal(resolveRuntimeSetupReturnTarget('chat:agent'), null);
   assert.deepEqual(resolveRuntimeSetupReturnTarget('runtime.aiSettings'), { kind: 'runtime' });
   assert.deepEqual(resolveRuntimeSetupReturnTarget(undefined), null);
@@ -216,10 +216,10 @@ test('returning from a setup detour preserves Back to the original partner', asy
   assert.deepEqual(navigation.getSnapshot().current.destination, chat);
 });
 
-test('Nimi setup returns to the recorded conversation', async () => {
+test('setup returns to the recorded conversation', async () => {
   const { createHomeNavigation, homeRuntimeDestination } = await import('../src/shell/renderer/app-shell/providers/home-navigation.js');
   const navigation = createHomeNavigation();
-  const origin = { id: 'chat', chat: { mode: 'ai', targetId: 'ai:assistant', threadId: 'nimi-thread-existing' } } as const;
+  const origin = { id: 'contacts', chat: { mode: 'human', threadId: 'existing-human-thread' } } as const;
   await navigation.push(origin);
   const store = makeStore();
   const opened = await openRuntimeSetupTaskFromEntry(store, {
@@ -250,7 +250,7 @@ test('a delayed configuration source cannot create or rewrite a task after leavi
     let finish!: (source: typeof APP_SOURCE) => void;
     const read = new Promise<typeof APP_SOURCE>(resolve => { finish = resolve; });
     const pending = openRuntimeSetupTaskFromEntry(store, { navigation, capabilityContract: 'text.generate', loadSource: () => read, openTask: id => opened.push(id) });
-    await navigation.push({ id: 'chat' });
+    await navigation.push({ id: 'apps' });
     // Returning to the same history entry does not revive its old request.
     await navigation.back();
     finish({ ...APP_SOURCE, returnFocus: 'stale' });

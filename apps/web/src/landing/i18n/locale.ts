@@ -96,3 +96,24 @@ export function applyLocaleToLocation(
   const search = buildLocaleSearch(location.search, locale);
   return `${location.pathname}${search ? `?${search}` : ''}${location.hash}`;
 }
+
+export function browserLocaleStorage(): StorageLike | null {
+  return typeof window === 'undefined' ? null : window.localStorage;
+}
+
+// `import.meta.env` is provided by Vite at build time, but is undefined when
+// these pages are rendered directly under Node (for example in tests).
+function configuredDefaultLocale(): string | undefined {
+  return typeof import.meta.env === 'object' && import.meta.env !== null
+    ? import.meta.env.VITE_LANDING_DEFAULT_LOCALE
+    : undefined;
+}
+
+export function initialPublicPageLocale(searchOverride?: string): LandingLocale {
+  return resolveInitialLocale({
+    storage: browserLocaleStorage(),
+    search: searchOverride ?? (typeof window === 'undefined' ? '' : window.location.search),
+    navigatorLanguage: typeof navigator === 'undefined' ? '' : navigator.language,
+    defaultLocale: configuredDefaultLocale(),
+  });
+}

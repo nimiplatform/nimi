@@ -520,7 +520,7 @@ test('the capability banner names the model under setup and offers the action fo
 });
 
 function renderCapabilityModels(props: Partial<React.ComponentProps<typeof RuntimeCapabilityDetail>>): string {
-  const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+  const appStore = createAppStore();
   return renderView(
     <AppStoreProvider store={appStore}>
     <TooltipProvider>
@@ -538,7 +538,8 @@ function renderCapabilityModels(props: Partial<React.ComponentProps<typeof Runti
       onSection={() => {}}
       busy={false}
       disabled={false}
-      navigationContext={null}      onStart={async () => {}}
+      navigationContext={null}
+      onStart={async () => {}}
       onEnable={async () => {}}
       onApplyCustomization={async () => {}}
       onTask={() => {}}

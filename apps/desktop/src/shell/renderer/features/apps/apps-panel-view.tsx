@@ -78,7 +78,6 @@ import { AppArtworkIcon } from './apps-card-visuals.js';
 import { resolveEntryLocalizedName } from './apps-storefront.js';
 import { AppListRow } from './apps-list-row.js';
 import { AppsDetailView } from './apps-detail-view.js';
-import { AppsDiscoveryGrid } from './apps-storefront-cards.js';
 import { AppsInstallConfirmationDialog } from './apps-install-confirmation.js';
 import type { AppsInstallIntentSnapshot } from './apps-install-intent.js';
 import { useAppEntryMenu } from './apps-entry-menu.js';
@@ -107,9 +106,8 @@ import {
   planAppUpdateAutoPrompt,
   subscribeAppUpdatePreferences,
 } from './apps-update-preferences.js';
-import type { AppPackageJob } from '@nimiplatform/sdk/runtime/wire-types';
 import type { AppsDownloadsContextValue } from './apps-downloads-context.js';
-import { AppsDownloadsView, failedDownloadNeedsAttention, isAppDownloadJob } from './apps-downloads-view.js';
+import { failedDownloadNeedsAttention, isAppDownloadJob } from './apps-downloads-view.js';
 import { packageJobIsTerminal } from './apps-downloads-observer.js';
 import {
   AppsUnifiedCoverWall,
@@ -140,10 +138,7 @@ export interface AppsPanelViewProps {
   readonly onCarrierChange?: (carrier: StorefrontFilters['carrier']) => void;
   readonly onResetCatalogFilters?: () => void;
   readonly onSelectProductSlug?: (slug: string) => void;
-  readonly downloadsOnly?: boolean;
   readonly downloads?: AppsDownloadsContextValue;
-  readonly onViewDownloadApp?: (job: AppPackageJob) => void;
-  readonly onRetryDownload?: (job: AppPackageJob) => void;
   readonly projection: DesktopAppsPanelProjection | null;
   readonly searchQuery: string;
   readonly onSearchChange: (query: string) => void;
@@ -193,10 +188,7 @@ export function AppsPanelView({
   onCarrierChange,
   onResetCatalogFilters,
   onSelectProductSlug,
-  downloadsOnly = false,
   downloads,
-  onViewDownloadApp,
-  onRetryDownload,
   projection,
   searchQuery,
   onSearchChange,
@@ -359,16 +351,14 @@ export function AppsPanelView({
   };
 
   const publicDetailMode = Boolean(
-    !downloadsOnly
-    && selectedProductSlug
+    selectedProductSlug
     && unifiedDirectory
     && destination
     && navigation
     && onRefreshInstallCatalog,
   );
 
-  const sidebar = !downloadsOnly ? (
-    unifiedDirectory ? (
+  const sidebar = unifiedDirectory ? (
       <AppsUnifiedRail
         directory={unifiedDirectory}
         projection={projection}
@@ -432,13 +422,19 @@ export function AppsPanelView({
         actionDispatcherFor={actionDispatcherFor}
         onLeaveDownloads={onBack}
       />
-    )
-  ) : undefined;
+    );
 
   return (
     <DesktopUnifiedStageLayout sidebar={sidebar}>
       <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-        {!downloadsOnly && inventoryError && (
+        {unifiedDirectory?.status === 'unavailable' && !selectedEntry && !selectedProductSlug && (
+          <div className="shrink-0 px-6 pt-4" data-testid="apps-directory-unavailable">
+            <InlineAlert tone="warning" action={<Button tone="secondary" size="sm" onClick={onRetry}>{t('Common.retry')}</Button>}>
+              {t('Apps.unified.directoryUnavailable')}
+            </InlineAlert>
+          </div>
+        )}
+        {inventoryError && (
           <div className="shrink-0 px-6 pt-4">
             <AppsActionErrorAlert
               testId="apps-inventory-error"
@@ -451,9 +447,7 @@ export function AppsPanelView({
             />
           </div>
         )}
-        {downloadsOnly && downloads && onViewDownloadApp && onRetryDownload ? (
-          <AppsDownloadsView downloads={downloads} entries={loadedEntries} onViewApp={onViewDownloadApp} onRetry={onRetryDownload} />
-        ) : publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation && onRefreshInstallCatalog ? (
+        {publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation && onRefreshInstallCatalog ? (
           <AppsUnifiedPublicDetail
             api={unifiedDirectory.api}
             slug={selectedProductSlug}
@@ -516,7 +510,6 @@ export function AppsPanelView({
             onOpenBundledZhiyu={openBundledZhiyu}
             projection={projection}
             recentWeb={recentWeb}
-            groups={groups}
             attentionEntries={attentionEntries}
             updateEntries={updateEntries}
             recentGroups={recentGroups}
@@ -1009,7 +1002,6 @@ function AppsHome({
   onOpenProduct,
   onOpenBundledZhiyu,
   projection,
-  groups,
   attentionEntries,
   updateEntries,
   recentGroups,
@@ -1037,7 +1029,6 @@ function AppsHome({
   readonly onOpenProduct: (product: StorefrontCard) => void;
   readonly onOpenBundledZhiyu: () => void;
   readonly projection: DesktopAppsPanelProjection | null;
-  readonly groups: readonly DesktopAppGroup[];
   readonly attentionEntries: readonly DesktopAppsEntry[];
   readonly updateEntries: readonly DesktopAppsEntry[];
   readonly recentGroups: readonly DesktopAppGroup[];
@@ -1101,7 +1092,6 @@ function AppsHome({
         recentWeb={recentWeb}
         onOpenBundledZhiyu={onOpenBundledZhiyu}
         projection={projection}
-        groups={groups}
         attentionEntries={attentionEntries}
         updateEntries={updateEntries}
         recentGroups={recentGroups}
@@ -1131,7 +1121,6 @@ function AppsHomeBody({
   onOpenProduct,
   onOpenBundledZhiyu,
   projection,
-  groups,
   attentionEntries,
   updateEntries,
   recentGroups,
@@ -1156,7 +1145,6 @@ function AppsHomeBody({
   readonly onOpenProduct: (product: StorefrontCard) => void;
   readonly onOpenBundledZhiyu: () => void;
   readonly projection: DesktopAppsPanelProjection | null;
-  readonly groups: readonly DesktopAppGroup[];
   readonly attentionEntries: readonly DesktopAppsEntry[];
   readonly updateEntries: readonly DesktopAppsEntry[];
   readonly recentGroups: readonly DesktopAppGroup[];
@@ -1223,7 +1211,7 @@ function AppsHomeBody({
 
   if (projection?.status === 'error' && !hasPublicCoverWall) return null;
 
-  if (projection?.status === 'loaded' && projection.entries.length === 0 && !hasPublicCoverWall) {
+  if (projection?.status === 'loaded' && projection.entries.length === 0 && unifiedDirectory?.status !== 'loaded') {
     return (
       <div>
         {!projection.runtimeError && (
@@ -1373,7 +1361,7 @@ function AppsHomeBody({
         </DesktopRecessedWell>
       ) : null}
 
-      {hasPublicCoverWall && unifiedDirectory ? (
+      {unifiedDirectory?.status === 'loaded' ? (
         <AppsUnifiedCoverWall
           directory={unifiedDirectory}
           entries={loadedEntries}
@@ -1388,9 +1376,7 @@ function AppsHomeBody({
           onClearFilters={onClearFilters}
           onOpenProduct={onOpenProduct}
         />
-      ) : (
-        <AppsDiscoveryGrid groups={groups} actionDispatcherFor={actionDispatcherFor} />
-      )}
+      ) : null}
 
       {projection?.status === 'loaded' && projection.catalogStatus !== 'stale' && !hasPublicCoverWall ? (
         <CatalogStatusNote

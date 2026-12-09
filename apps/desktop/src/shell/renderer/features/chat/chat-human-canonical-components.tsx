@@ -17,7 +17,7 @@ import {
   CanonicalTranscriptView,
   type CanonicalTranscriptViewProps,
 } from '@nimiplatform/kit/features/chat/components/canonical-transcript-view';
-import type { RealmChatViewDto } from '@nimiplatform/kit/features/chat/realm';
+import type { RealmChatTimelineMessage, RealmChatViewDto } from '@nimiplatform/kit/features/chat/realm';
 import {
   type CanonicalMessageAccessorySlot,
   type CanonicalMessageAvatarSlot,
@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../app-shell/providers/app-store';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import { CHAT_CONTENT_WIDTH_CLASS, CHAT_CONTENT_POSITION_CLASS, CHAT_TRANSCRIPT_BOTTOM_RESERVE_CLASS, CHAT_TRANSCRIPT_SCROLL_POSITION_CLASS, CHAT_TRANSCRIPT_SCROLL_VIEWPORT_CLASS } from './chat-shared-content-layout';
+import { OwnMessageActions } from './human-message-actions.js';
 import { RelationshipActionsMenu } from '../relationship/relationship-actions-menu.js';
 import { ReportUserDialog } from '../relationship/report-user-dialog.js';
 import {
@@ -67,11 +68,14 @@ function useHumanMessageRenderers(input: {
   }, [input.model.contactAvatarUrl, input.model.contactAvatarMedia, input.model.contactAvatarResourceId, input.model.contactId, input.model.contactName, input.model.currentUserAvatarUrl, input.model.currentUserAvatarMedia, input.model.currentUserAvatarResourceId, input.model.currentUserId, input.model.deletedPeer, viewer, t]);
 
   const renderMessageAccessory = useCallback<CanonicalMessageAccessorySlot>((message) => {
-    const realmMessage = message.metadata?.realmMessage as { type?: string } | undefined;
+    const realmMessage = message.metadata?.realmMessage as RealmChatTimelineMessage | undefined;
     if (!message.error && message.status !== 'pending') {
       return <>
+        {realmMessage?.editedAt && realmMessage.type !== 'RECALL' ? <span className="text-xs text-[var(--nimi-text-muted)]">{t('ChatTimeline.edited')}</span> : null}
         {message.id === input.model.newestMessageId ? <ConversationReadMarker value={message.id} onVisible={input.model.acknowledgeRead} /> : null}
-        {message.role !== 'human' && message.role !== 'user' && realmMessage?.type !== 'RECALL' ? <RelationshipActionsMenu label={t('Chat.rail.messageActions')}
+        {realmMessage?.deliveryState === 'sent' && realmMessage.type !== 'RECALL' && realmMessage.senderId === input.model.currentUserId
+          ? <OwnMessageActions key={JSON.stringify([realmMessage.chatId, realmMessage.id, realmMessage.senderId])} message={realmMessage} />
+          : message.role !== 'human' && message.role !== 'user' && realmMessage?.type !== 'RECALL' ? <RelationshipActionsMenu label={t('Chat.rail.messageActions')}
           items={[{ id: 'report', label: t('Relationship.report.action'), onSelect: () => setReportMessage(message) }]} /> : null}
       </>;
     }
@@ -80,7 +84,7 @@ function useHumanMessageRenderers(input: {
         {message.error || t('ChatTimeline.awaitingConfirmation', { defaultValue: 'Send not confirmed. Retry in the input box below.' })}
       </div>
     );
-  }, [t, input.model.newestMessageId, input.model.acknowledgeRead]);
+  }, [t, input.model.currentUserId, input.model.newestMessageId, input.model.acknowledgeRead]);
 
   const footerContent = (
     <ReportUserDialog

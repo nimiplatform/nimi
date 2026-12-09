@@ -10,6 +10,7 @@ import type { ProductInstallationPorts, PreparedProductCandidate, Preinstallatio
 type Inputs = {
   currentVersion: string; target: string; osVersion: string; cacheRoot: string;
   verifyInstaller: (file: string, release: ProductRelease) => Promise<void>;
+  onChanged?: () => void;
   fetchImpl?: typeof fetch;
   policy?: typeof PRODUCT_UPDATE_POLICY;
   installation?: ProductInstallationPorts;
@@ -21,6 +22,7 @@ type Inputs = {
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-006
 export class DesktopProductUpdateHost {
   private state: ProductUpdateStatus;
+  private expiryTimer?: ReturnType<typeof setTimeout>;
   private operation: Promise<void> | undefined;
   private abort: AbortController | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -76,6 +78,7 @@ export class DesktopProductUpdateHost {
   cancel(): void { this.abort?.abort(); }
   async stop(): Promise<void> {
     this.stopped = true;
+    clearTimeout(this.expiryTimer);
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.cancel();
@@ -153,7 +156,26 @@ export class DesktopProductUpdateHost {
     this.project({ phase: 'handoff', reason: null });
     ports.quit();
   }
-  private project(patch: Partial<ProductUpdateStatus>): void { this.state = { ...this.state, ...patch }; }
+  private project(patch: Partial<ProductUpdateStatus>): void {
+    const before = this.state;
+    this.state = { ...before, ...patch };
+    if (this.state.phase !== before.phase) {
+      clearTimeout(this.expiryTimer);
+      if (this.state.phase === 'prepared' && this.stagedRelease) {
+        const expiresAt = Date.parse(this.stagedRelease.expiresAt);
+        const checkExpiry = () => {
+          const remaining = expiresAt - Date.now();
+          if (remaining <= 0) { this.status(); return; }
+          this.expiryTimer = setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
+          this.expiryTimer.unref?.();
+        };
+        checkExpiry();
+      }
+    }
+    if (Object.keys(patch).length === 1 && patch.downloadedBytes !== undefined && this.state.totalBytes > 0
+      && Math.floor(100 * before.downloadedBytes / this.state.totalBytes) === Math.floor(100 * patch.downloadedBytes / this.state.totalBytes)) return;
+    this.input.onChanged?.();
+  }
 
   private async run(signal: AbortSignal): Promise<void> {
     this.project({ phase: 'checking', reason: null, candidateVersion: null, releaseId: null,

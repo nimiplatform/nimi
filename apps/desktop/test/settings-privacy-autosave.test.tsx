@@ -21,7 +21,7 @@ test('privacy autosave pauses after a failed save until an explicit retry or a n
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
-  const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const appStore = createAppStore();
   appStore.setState({ auth: { status: 'authenticated', sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'rev-1', user: { id: 'account-a' } } });
   await appStore.navigation.push({ id: 'settings', settingsSection: 'privacy' });
   const { PrivacyPage } = await import('../src/shell/renderer/features/settings/settings-privacy-page.js');

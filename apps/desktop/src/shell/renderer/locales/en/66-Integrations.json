@@ -102,8 +102,6 @@
   "callReference": "Call ID",
   "noCalls": "No integration calls yet.",
   "homeEnter": "Open integrations",
-  "homeConnectionCount_one": "{{count}} connection",
-  "homeConnectionCount_other": "{{count}} connections",
   "homeNotConnected": "Not connected",
   "homeMoreServices": "More services",
   "homeAuthorizedSummary_one": "{{count}} app has integration access",
@@ -355,5 +353,9 @@
   "closeSetupHelp": "Closing this window cancels the unfinished connection setup.",
   "affectedApps": "Permissions for these apps will also be revoked",
   "endpointPlaceholder": "https://example.com/mcp",
-  "qrUnavailableFallback": "Could not render the QR code. Use the verification link below to continue."
+  "qrUnavailableFallback": "Could not render the QR code. Use the verification link below to continue.",
+  "homeAuthorizedSummary": "Authorized apps · {{count}}",
+  "homeConnectionCount": "Connections · {{count}}",
+  "homeConnectionCount_one": "{{count}} connection",
+  "homeConnectionCount_other": "{{count}} connections"
 }

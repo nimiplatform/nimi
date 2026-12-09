@@ -29,7 +29,6 @@ import {
   workspaceLabelOf,
 } from './harness-session-model.js';
 import { formatSessionMarkdown, readAllHistoryEntries } from './harness-transcript-projection.js';
-import { parseHomeHandoff } from './home-handoff.js';
 import { listGrantedIntegrations } from './integration-tools.js';
 import { readPendingDecision, type PendingDecision } from './pending-decision.js';
 import type { PreWriteSnapshotRecord } from './secure-workspace-env.js';
@@ -85,7 +84,6 @@ export class HarnessSubmissionError extends Error {
 export interface OpenHarnessOptions {
   readonly dataRoot?: string;
   readonly symbiosis?: HarnessBodySymbiosisClient;
-  readonly requireSymbiosis?: boolean;
   readonly defaultAgentBinding?: string;
   readonly defaultAgentHandle?: string;
   readonly defaultAgentDisplayName?: string;
@@ -315,15 +313,12 @@ export async function openHarness(
           agentHandle: item.agentHandle ?? defaultAgentHandle,
           agentDisplayName: defaultAgentDisplayName,
           symbiosis: symbiosisClient,
-          requireSymbiosis: options?.requireSymbiosis,
           allowSourceLocalDev: options?.allowSourceLocalDev,
           allowInsecureTestFallback: options?.allowInsecureTestFallback,
           services,
           signal,
-          slotId: item.slotId,
           workspaceDir: item.workspaceDir,
           permissionMode: item.permissionMode ?? 'strict',
-          reasoningEffort: item.reasoningEffort,
           createSubmissionError,
           onStatus: (meta, latestTaskId, lastStepAt) => {
             const prevStatus = sessionMeta.get(id)?.status;
@@ -458,18 +453,11 @@ export async function openHarness(
     });
   };
 
-  async function addSession(slotId?: string, creationKey?: string, workspaceDir?: string) {
+  async function addSession(creationKey?: string, workspaceDir?: string) {
     const resolvedWorkspace = workspaceDir ? await validateWorkspaceDir(workspaceDir, forbiddenWorkspaceRoots) : undefined;
-    let resolvedSlotId: string | undefined;
-    if (!options?.requireSymbiosis) {
-      const config = await services.aiConfig.get(slotId ? { slotId } : { includeRecords: true });
-      if (!config.record) throw new Error('Choose an available configuration before creating a session.');
-      resolvedSlotId = config.record.slotId;
-    }
     const item: SessionRecord = {
       id: randomUUID(),
       title: DEFAULT_NEW_SESSION_TITLE,
-      ...(resolvedSlotId ? { slotId: resolvedSlotId } : {}),
       ...(creationKey ? { creationKey } : {}),
       ...(resolvedWorkspace ? { workspaceDir: resolvedWorkspace } : {}),
       updatedAt: Date.now(),
@@ -642,8 +630,7 @@ export async function openHarness(
       const selected = catalog.selected;
       const selectedRecord = catalog.sessions.find((item) => item.id === selected);
       if (
-        options?.requireSymbiosis
-        && symbiosisClient
+        symbiosisClient
         && !defaultAgentHandle
         && !selectedRecord?.workSessionRef
         && !selectedRecord?.agentHandle
@@ -692,7 +679,6 @@ export async function openHarness(
             ...(item.agentBinding ? { agentBinding: item.agentBinding } : {}),
             ...(item.workspaceDir ? { workspaceDir: item.workspaceDir, workspaceLabel: workspaceLabelOf(item.workspaceDir) } : {}),
             ...(item.updatedAt !== undefined ? { updatedAt: item.updatedAt } : {}),
-            ...(item.slotId ? { slotId: item.slotId } : {}),
             ...(item.permissionMode ? { permissionMode: item.permissionMode } : {}),
           };
         }),
@@ -753,22 +739,6 @@ export async function openHarness(
         sessions: catalog.sessions.map((item) => item.id === id ? { ...item, permissionMode: mode } : item),
       });
     }),
-    setReasoningEffort: (id: string, effort: string | null) => mutate(async () => {
-      recordOf(id);
-      const normalized = effort && effort !== 'default' ? effort : undefined;
-      const active = opened.get(id);
-      if (active) (await active).setReasoningEffort(normalized);
-      await save({
-        ...catalog,
-        sessions: catalog.sessions.map((item) => {
-          if (item.id !== id) return item;
-          const updated = { ...item };
-          if (normalized) updated.reasoningEffort = normalized;
-          else delete updated.reasoningEffort;
-          return updated;
-        }),
-      });
-    }),
     deleteSession: (id: string) => mutate(async () => {
       const target = recordOf(id);
       if (target.workSessionRef) {
@@ -798,155 +768,99 @@ export async function openHarness(
     listIntegrations: () => listGrantedIntegrations(services.integration, signal),
     async setInstructions(id: string, text: string) { return (await session(id)).setInstructions(text); },
     async withdraw(id: string, input: number) { return (await session(id)).withdraw(input); },
-    create: (slotId?: string, workspaceDir?: string) => mutate(() => addSession(slotId, undefined, workspaceDir)),
-    importHome: (source: unknown) => mutate(async () => {
-      if (options?.requireSymbiosis) {
-        throw new Error('Legacy Home JSON import is retired in Brain-Body Symbiosis mode; continue conversations directly through Runtime.');
-      }
-      const copy = parseHomeHandoff(source);
-      const digest = createHash('sha256').update('home-chat-v1\0').update(JSON.stringify(copy)).digest('hex');
-      const existing = catalog.sessions.find((item) => item.creationKey === digest);
-      if (existing) {
-        await save({ ...catalog, selected: existing.id });
-        return;
-      }
-      // Stage the new conversation privately. Only publish it in History once both
-      // the passive transcript and the ordinary account-scoped composer draft exist.
-      // An interrupted import can finish staging in the same unpublished database.
-      const id = [digest.slice(0, 8), digest.slice(8, 12), '8' + digest.slice(13, 16),
-        'a' + digest.slice(17, 20), digest.slice(20, 32)].join('-');
-      const config = await services.aiConfig.get({ includeRecords: true });
-      const slotId = config.record?.slotId;
-      const staged = await openSession({
-        folder,
-        sessionId: id,
-        services,
-        signal,
-        slotId,
-        permissionMode: 'strict',
-        createSubmissionError,
-        onProgress: () => {},
-      });
-      try {
-        await staged.importHistory(copy.messages);
-      } finally { await staged.close(); }
-      signal.throwIfAborted();
-      if (copy.draft) await services.storage.writeJson('desktop-draft-' + id + '.json', {
-        text: copy.draft, files: [], requestId: randomUUID(),
-      });
-      await save({
-        selected: id,
-        sessions: [...catalog.sessions, { id, title: copy.title, ...(slotId ? { slotId } : {}), creationKey: digest, updatedAt: Date.now() }],
-      });
-    }),
-    createRemote: (consumerRef: string, requestId: string, slotId?: string) => mutate(async () => {
+    create: (workspaceDir?: string) => mutate(() => addSession(undefined, workspaceDir)),
+    createRemote: (consumerRef: string, requestId: string) => mutate(async () => {
       const creationKey = createHash('sha256').update(JSON.stringify([consumerRef, requestId])).digest('hex');
       const existing = catalog.sessions.find((item) => item.creationKey === creationKey);
-      return existing ? { id: existing.id, title: existing.title } : addSession(slotId, creationKey);
+      return existing ? { id: existing.id, title: existing.title } : addSession(creationKey);
     }),
     async submit(id: string, text: string, requestId: string, queue = false) {
       const currentRecord = recordOf(id);
-      if (options?.requireSymbiosis) {
-        if (!symbiosisClient || !symbiosisClient.isRunning()) {
-          throw new Error('Harness PC body symbiosis lease is offline. Reconnect to Nimi Runtime before submitting.');
-        }
-        // Hold a route-submit barrier until catalog.sessions persists workSessionRef so
-        // an outbox NEW_INTENT arriving concurrently binds to this exact session (no duplicate!).
-        let releaseBarrier!: () => void;
-        const prevBarrier = pendingRouteSubmit;
-        const myBarrier = new Promise<void>((r) => { releaseBarrier = r; });
-        pendingRouteSubmit = prevBarrier.then(() => myBarrier);
-        await prevBarrier;
-        let routed: Awaited<ReturnType<ReturnType<HarnessBodySymbiosisClient['getAgentSessionClient']>['routeAndSubmitInput']>>;
-        let resolvedRef = '';
-        try {
-          const persisted = recordOf(id);
-          // A previously routed session has a durable selector; a new one needs this connection's handle.
-          const sessionSelector = (persisted.workSessionRef && persisted.agentBinding) || persisted.agentHandle;
-          const resolvedPartner = sessionSelector
-            ? {
-              agentHandle: sessionSelector,
-              agentBinding: persisted.agentBinding ?? defaultAgentBinding,
-              displayName: defaultAgentDisplayName,
-            }
-            : await resolveDefaultPartner();
-          if (!resolvedPartner?.agentHandle) {
-            throw new Error('No authorized Nimi Partner is available yet. Open Nimi Home to create or authorize a Partner before submitting.');
-          }
-          const boundRef = persisted.initialRequestId === requestId ? '' : persisted.workSessionRef || '';
-          routed = await symbiosisClient.getAgentSessionClient().routeAndSubmitInput({
-            agentHandle: resolvedPartner.agentHandle,
-            requestId,
-            text,
-            explicitWorkSessionRef: boundRef,
-            entrySurface: boundRef ? 'harness' : persisted.permissionMode === 'workspace-edit' ? 'new_session' : 'harness_new_session',
-            workspaceRoot: boundRef ? '' : currentRecord.workspaceDir ?? workspaceOf(id),
-            workspaceWritable: !boundRef && (currentRecord.permissionMode ?? 'strict') !== 'plan-readonly',
-            attachmentPaths: [],
-            cardSourceSessionRef: '',
-            cardSourceMaxSeq: '0',
-            handoffBriefText: '',
-            replyToMessageRef: '',
-            delegationObjectId: '',
-            selectedCandidateRef: '',
-            trustTierHint: 'trusted',
-          });
-          resolvedRef = routed.resolvedWorkSessionRef?.trim() ?? '';
-          if (!resolvedRef) {
-            throw new Error('Runtime did not allocate a canonical work_session_ref for this session.');
-          }
-          const conflicting = catalog.sessions.find((entry) => entry.id !== id && entry.workSessionRef === resolvedRef);
-          if (conflicting) {
-            throw new Error(`Runtime routed new session to an already bound work_session_ref (${resolvedRef}).`);
-          }
-          const resolvedBinding = routed.workSessionRecord?.agentBinding?.trim() || resolvedPartner.agentBinding || defaultAgentBinding;
-          const resolvedHandle = resolvedPartner.agentHandle;
-          await mutate(async () => {
-            const item = catalog.sessions.find((entry) => entry.id === id);
-            if (!item) return;
-            const nextTitle = LOCALIZED_DEFAULT_SESSION_TITLES.has(item.title)
-              ? [...text.trim()].slice(0, 44).join('')
-              : item.title;
-            await save({
-              ...catalog,
-              sessions: catalog.sessions.map((entry) => entry.id === id ? {
-                ...entry,
-                title: nextTitle,
-                workSessionRef: resolvedRef,
-                ...(!boundRef ? { initialRequestId: requestId } : {}),
-                ...(resolvedBinding ? { agentBinding: resolvedBinding } : {}),
-                ...(resolvedHandle ? { agentHandle: resolvedHandle } : {}),
-                updatedAt: Date.now(),
-              } : entry),
-            });
-          });
-          const active = opened.get(id);
-          if (active) {
-            await (await active).bindRuntimeSession(resolvedRef, resolvedBinding, resolvedHandle, resolvedPartner.displayName);
-          }
-          // Runtime enqueues NEW_INTENT via outbox for this session; submit locally using outboxId
-          // if present (idempotent with handleBodyNewIntent's OutboxReceiptsDoc) so UI updates immediately.
-          const outboxId = routed.outboxId?.trim();
-          if (!outboxId) throw new Error('Runtime did not confirm delivery to this execution App.');
-          await (await session(id)).submit(text.trim(), outboxId, queue, outboxId, requestId);
-        } finally {
-          releaseBarrier();
-        }
-        return;
+      if (!symbiosisClient?.isRunning()) {
+        throw new Error('Harness PC body symbiosis lease is offline. Reconnect to Nimi Runtime before submitting.');
       }
-      await (await session(id)).submit(text, requestId, queue);
-      await mutate(async () => {
-        const item = catalog.sessions.find((entry) => entry.id === id);
-        if (!item) return;
-        const nextTitle = item.title === 'New session' ? [...text.trim()].slice(0, 44).join('') : item.title;
-        await save({
-          ...catalog,
-          sessions: catalog.sessions.map((entry) => entry.id === id ? { ...entry, title: nextTitle, updatedAt: Date.now() } : entry),
+      // Hold a route-submit barrier until catalog.sessions persists workSessionRef so
+      // an outbox NEW_INTENT arriving concurrently binds to this exact session (no duplicate!).
+      let releaseBarrier!: () => void;
+      const prevBarrier = pendingRouteSubmit;
+      const myBarrier = new Promise<void>((r) => { releaseBarrier = r; });
+      pendingRouteSubmit = prevBarrier.then(() => myBarrier);
+      await prevBarrier;
+      let routed: Awaited<ReturnType<ReturnType<HarnessBodySymbiosisClient['getAgentSessionClient']>['routeAndSubmitInput']>>;
+      let resolvedRef = '';
+      try {
+        const persisted = recordOf(id);
+        // A previously routed session has a durable selector; a new one needs this connection's handle.
+        const sessionSelector = (persisted.workSessionRef && persisted.agentBinding) || persisted.agentHandle;
+        const resolvedPartner = sessionSelector
+          ? {
+            agentHandle: sessionSelector,
+            agentBinding: persisted.agentBinding ?? defaultAgentBinding,
+            displayName: defaultAgentDisplayName,
+          }
+          : await resolveDefaultPartner();
+        if (!resolvedPartner?.agentHandle) {
+          throw new Error('No authorized Nimi Partner is available yet. Open Nimi Home to create or authorize a Partner before submitting.');
+        }
+        const boundRef = persisted.initialRequestId === requestId ? '' : persisted.workSessionRef || '';
+        routed = await symbiosisClient.getAgentSessionClient().routeAndSubmitInput({
+          agentHandle: resolvedPartner.agentHandle,
+          requestId,
+          text,
+          explicitWorkSessionRef: boundRef,
+          entrySurface: boundRef ? 'harness' : persisted.permissionMode === 'workspace-edit' ? 'new_session' : 'harness_new_session',
+          workspaceRoot: boundRef ? '' : currentRecord.workspaceDir ?? workspaceOf(id),
+          workspaceWritable: !boundRef && (currentRecord.permissionMode ?? 'strict') !== 'plan-readonly',
+          attachmentPaths: [],
+          cardSourceSessionRef: '',
+          cardSourceMaxSeq: '0',
+          handoffBriefText: '',
+          replyToMessageRef: '',
+          delegationObjectId: '',
+          selectedCandidateRef: '',
+          trustTierHint: 'trusted',
         });
-      });
-    },
-    async reviewModel(id: string, confirmation?: string, slotId?: string) {
-      return (await session(id)).reviewModel(confirmation, slotId);
+        resolvedRef = routed.resolvedWorkSessionRef?.trim() ?? '';
+        if (!resolvedRef) {
+          throw new Error('Runtime did not allocate a canonical work_session_ref for this session.');
+        }
+        const conflicting = catalog.sessions.find((entry) => entry.id !== id && entry.workSessionRef === resolvedRef);
+        if (conflicting) {
+          throw new Error(`Runtime routed new session to an already bound work_session_ref (${resolvedRef}).`);
+        }
+        const resolvedBinding = routed.workSessionRecord?.agentBinding?.trim() || resolvedPartner.agentBinding || defaultAgentBinding;
+        const resolvedHandle = resolvedPartner.agentHandle;
+        await mutate(async () => {
+          const item = catalog.sessions.find((entry) => entry.id === id);
+          if (!item) return;
+          const nextTitle = LOCALIZED_DEFAULT_SESSION_TITLES.has(item.title)
+            ? [...text.trim()].slice(0, 44).join('')
+            : item.title;
+          await save({
+            ...catalog,
+            sessions: catalog.sessions.map((entry) => entry.id === id ? {
+              ...entry,
+              title: nextTitle,
+              workSessionRef: resolvedRef,
+              ...(!boundRef ? { initialRequestId: requestId } : {}),
+              ...(resolvedBinding ? { agentBinding: resolvedBinding } : {}),
+              ...(resolvedHandle ? { agentHandle: resolvedHandle } : {}),
+              updatedAt: Date.now(),
+            } : entry),
+          });
+        });
+        const active = opened.get(id);
+        if (active) {
+          await (await active).bindRuntimeSession(resolvedRef, resolvedBinding, resolvedHandle, resolvedPartner.displayName);
+        }
+        // Runtime enqueues NEW_INTENT via outbox for this session; submit locally using outboxId
+        // if present (idempotent with handleBodyNewIntent's OutboxReceiptsDoc) so UI updates immediately.
+        const outboxId = routed.outboxId?.trim();
+        if (!outboxId) throw new Error('Runtime did not confirm delivery to this execution App.');
+        await (await session(id)).submit(text.trim(), outboxId, queue, outboxId, requestId);
+      } finally {
+        releaseBarrier();
+      }
     },
     async decide(id: string, taskId: number, allow: boolean, feedback?: string, allowForSession = false, revision?: string) {
       return (await session(id)).decide(taskId, allow, feedback, allowForSession, revision);

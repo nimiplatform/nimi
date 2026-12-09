@@ -62,6 +62,8 @@ export const NIMI_DESKTOP_PRODUCT_REALM_OPERATION_IDS = [
   "listChats",
   "listMessages",
   "markChatRead",
+  "editMessage",
+  "recallMessage",
   "sendMessage",
   "startChat",
   "syncChatEvents",

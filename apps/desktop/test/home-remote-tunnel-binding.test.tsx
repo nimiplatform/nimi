@@ -332,7 +332,7 @@ test('HomeRemoteAccess approval UI enforces tunnel installation binding across 0
     },
   };
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-1', realmEnvironmentId: 'realm-1' });
   await store.navigation.push({ id: 'connections' });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });

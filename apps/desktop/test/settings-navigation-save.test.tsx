@@ -22,7 +22,7 @@ async function setup() {
   await initI18n(); await changeLocale('en');
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   await store.navigation.push({ id: 'settings', settingsSection: 'privacy' });
   const requests: { value: string; resolve(ok: boolean): void }[] = [];
   const applied: string[] = [];

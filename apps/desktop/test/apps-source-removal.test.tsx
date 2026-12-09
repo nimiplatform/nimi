@@ -83,7 +83,7 @@ test('source removal confirms the exact sibling without changing the open source
   const { AppsDetailView } = await import('../src/shell/renderer/features/apps/apps-detail-view.js');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const { changeLocale, initI18n } = await import('../src/shell/renderer/i18n/index.js');
   await initI18n(); await changeLocale('zh');
   const first = entry();

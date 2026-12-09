@@ -1,7 +1,8 @@
+import { createNimiClientId } from '@nimiplatform/sdk';
+import { nimiRuntimeConfigConnectorVendorLabel, isNimiBrowserManagedConnectorProfile } from '@nimiplatform/sdk/runtime';
 // @nimi-authority: rule.nimi.sdks.feature-clients.r060
 
 import { InlineAlert, OverlayShell, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
-import { isNimiBrowserManagedConnectorProfile } from '@nimiplatform/sdk/runtime';
 import type { ProviderCatalogEntry } from '@nimiplatform/sdk/runtime/wire-types';
 import { ArrowLeft, ChevronDown, Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -21,12 +22,7 @@ import {
 } from './runtime-config-connector-sdk-service.js';
 import { Button, Input, KeyIcon, ServerIcon } from './runtime-config-page-cloud-primitives.js';
 import { RuntimeSelect } from './runtime-config-primitives.js';
-import {
-  getVendorLabelV11,
-  normalizeConnectorV11,
-  randomIdV11,
-  type ApiConnector,
-} from './runtime-config-state-types.js';
+import { normalizeConnectorDraft, type ApiConnector } from './runtime-config-state-types.js';
 
 /**
  * The single connector creation form: the Cloud page's Add action and the
@@ -87,7 +83,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
   }, [sdkListProviderCatalog]);
 
   const managedProviders = useMemo(
-    () => providerCatalog.filter((entry) => entry.managedSupported && entry.provider !== 'local').sort((a, b) => getVendorLabelV11(providerToVendor(a.provider)).localeCompare(getVendorLabelV11(providerToVendor(b.provider)))),
+    () => providerCatalog.filter((entry) => entry.managedSupported && entry.provider !== 'local').sort((a, b) => nimiRuntimeConfigConnectorVendorLabel(providerToVendor(a.provider)).localeCompare(nimiRuntimeConfigConnectorVendorLabel(providerToVendor(b.provider)))),
     [providerCatalog],
   );
   const resolvedProvider = provider;
@@ -106,8 +102,8 @@ export function RuntimeConfigConnectorCreateForm(props: {
   // changes rebuild it; the acquisition hook's snapshot check then rejects a
   // completion that raced the edit.
   const draftConnectorRef = useRef<ApiConnector | null>(null);
-  const buildDraft = useCallback((): ApiConnector => normalizeConnectorV11({
-    id: draftConnectorRef.current?.id || randomIdV11('connector-create'),
+  const buildDraft = useCallback((): ApiConnector => normalizeConnectorDraft({
+    id: draftConnectorRef.current?.id || createNimiClientId('connector-create'),
     label: label.trim() || resolvedProvider,
     vendor: providerToVendor(resolvedProvider),
     provider: resolvedProvider,
@@ -188,7 +184,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
     void oauth.start(draftConnectorRef.current);
   }, [oauth, oauthBusy, oauthRequiresAuth]);
 
-  const providerLabel = (providerId: string) => getVendorLabelV11(providerToVendor(providerId));
+  const providerLabel = (providerId: string) => nimiRuntimeConfigConnectorVendorLabel(providerToVendor(providerId));
   const query = providerQuery.trim().toLocaleLowerCase();
   const matchingProviders = managedProviders.filter(entry => providerLabel(entry.provider).toLocaleLowerCase().includes(query));
   const connected = new Set(props.connectedProviders ?? []);
@@ -273,7 +269,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
                 className="w-full"
                 options={managedProviders.map((entry) => ({
                   value: entry.provider,
-                  label: getVendorLabelV11(providerToVendor(entry.provider)),
+                  label: nimiRuntimeConfigConnectorVendorLabel(providerToVendor(entry.provider)),
                 }))}
                 searchable
                 searchPlaceholder={t('runtimeConfig.cloud.searchVendors', { defaultValue: 'Search vendors...' })}

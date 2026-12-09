@@ -1,4 +1,4 @@
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { LOCAL_ONLY_STUDIO_PARAMETER, defineStudioParameters } from '../../ai-studio-core/parameters.js';
 import { recoverStudioJobAction, submitStudioLocalJob, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioCapabilityRunResult } from '../../ai-studio-core/runtime-types.js';

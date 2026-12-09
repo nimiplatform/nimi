@@ -215,7 +215,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
   const { AppsPanelView } = await import('../src/shell/renderer/features/apps/apps-panel-view.js');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   type UnifiedDirectoryState = import('../src/shell/renderer/features/apps/store/apps-store-view.js').UnifiedDirectoryState;
   type StorefrontCard = import('@nimiplatform/storefront-ui/core').StorefrontCard;
   type StorefrontHome = import('@nimiplatform/storefront-ui/core').StorefrontHome;

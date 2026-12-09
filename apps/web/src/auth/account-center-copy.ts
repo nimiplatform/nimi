@@ -1,9 +1,28 @@
 import { macosInstaller, windowsInstaller } from '../pages/download-assets.js';
 import { useTranslation } from 'react-i18next';
-import { useCallback } from 'react';
+import { useMemo } from 'react';
 import { asNimiError } from '@nimiplatform/sdk/types';
 
 export const accountCenterCopy = {
+  overviewDirect: ["Connected", "已直连"],
+  overviewOnline: ["Online", "在线"],
+  overviewOffline: ["PC offline", "主电脑离线"],
+  appsPaused: ["Paused", "已暂停"],
+  appsOpen: ["Open", "打开"],
+  overviewQuickNav: ["Quick navigation", "快捷入口"],
+  overviewExploreSummary: ["Browse published Worlds and Characters.", "浏览世界观与角色设定，探索社区创作。"],
+  overviewHostSummary: ["Check your primary PC, allow web apps, and manage AI models.", "查看主电脑状态、授权网页应用并管理 AI 模型。"],
+  overviewSecuritySummary: ["Manage your password, two-factor authentication, signed-in devices, and data export.", "管理密码、两步验证、活跃会话与数据导出。"],
+  appsConfirmSource: ["Review and confirm this source in Connections & access on your primary PC.", "请在主电脑的 Nimi Home「连接与接入」中核对并确认来源。"],
+  appsFirstApproval: ["Open the App and sign in, then confirm its source in Connections & access on your PC.", "打开应用并登录后，在电脑端 Nimi Home「连接与接入」完成首次来源确认。"],
+  appsConnectPrimary: ["Connect my PC", "连接我的主电脑"],
+  appsResumeAccess: ["Resume access", "恢复接入"],
+  appsBindPrimary: ["Bind primary PC", "查看安装和绑定步骤"],
+  appsCheckAgain: ["Check again", "重新检查"],
+  appsPair: ["Open App to pair", "打开应用发起配对"],
+  appsLaunch: ["Launch", "启动"],
+  appsOpenWeb: ["Open Web App", "打开网页版"],
+  appsRemoteRequirement: ["Web v{version} · Keep Runtime on your primary PC online and remote access enabled. Open Nimi Home for first approval or to wake the app.", "网页版 v{version} · 保持主电脑上的 Runtime 在线并开启远程接入。首次审批或唤醒应用时，请打开 Nimi Home。"],
   connectRememberDisclosure: ['Continuing lets this version of the app recognize your Nimi account on future visits. You can forget it in account security.', '继续后，此版本的应用可以在你回访时识别你的 Nimi 账号。你可以在账号安全设置中撤回。'],
   connectCheckingDisclosure: ['Continuing with your previous confirmation…', '正在核对身份并继续…'],
   disclosuresTitle: ['Apps that can recognize you', '可识别我身份的应用'],
@@ -478,10 +497,15 @@ export const accountCenterCopy = {
   ],
 } as const;
 export type AccountCopyKey = keyof typeof accountCenterCopy;
+export function accountCopyForLocale(locale: 'zh' | 'en') {
+  const index = locale === 'zh' ? 1 : 0;
+  return (key: AccountCopyKey) => accountCenterCopy[key][index];
+}
+
 export function useAccountCopy() {
   const { i18n } = useTranslation();
-  const index = i18n.language.startsWith('zh') ? 1 : 0;
-  return useCallback((key: AccountCopyKey) => accountCenterCopy[key][index], [index]);
+  const locale = i18n.language.startsWith('zh') ? 'zh' : 'en';
+  return useMemo(() => accountCopyForLocale(locale), [locale]);
 }
 
 export function accountReadProblem(reason: unknown, copy: (key: AccountCopyKey) => string): string {

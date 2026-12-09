@@ -25,7 +25,7 @@ test('Home keeps its real Manager Session across continuous Account refresh with
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const unused = async (): Promise<never> => { throw new Error('Unexpected owner mutation'); };
   // Script only the owner/Host replies; the hook constructs and subscribes to
   // the production nominal Manager Session, including its automatic first read.

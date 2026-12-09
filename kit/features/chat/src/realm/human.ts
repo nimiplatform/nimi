@@ -15,6 +15,7 @@ export type RealmHumanChatUpdatedAtFormatterInput = {
 
 export type RealmHumanChatProjectionOptions = {
   noMessagesFallback?: string;
+  recalledMessageLabel?: string;
   unknownTitle?: string;
   formatUpdatedAt?: (input: RealmHumanChatUpdatedAtFormatterInput) => string;
 };
@@ -58,8 +59,10 @@ export function getRealmHumanChatTitle(
 export function getRealmHumanChatPreview(
   chat: RealmChatViewDto,
   noMessagesFallback = 'No messages yet',
+  recalledMessageLabel = 'Message recalled',
 ): string {
   const lastMessage = chat.lastMessage;
+  if (lastMessage?.type === 'RECALL') return recalledMessageLabel;
   if (lastMessage) {
     const resolvedText = resolveRealmMessageText(lastMessage).trim();
     if (resolvedText) {
@@ -153,7 +156,7 @@ export function toRealmHumanTargetSummary(
     avatarResourceId: chat.otherUser?.avatarResourceId ?? null,
     avatarMedia: chat.otherUser?.avatarMedia ?? null,
     avatarFallback: title.charAt(0).toUpperCase() || 'H',
-    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback),
+    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback, options.recalledMessageLabel),
     updatedAt: resolveRealmHumanChatTimestamp(chat),
     unreadCount: Number(chat.unreadCount || 0),
     status: 'active',
@@ -173,7 +176,7 @@ export function toRealmHumanConversationThreadSummary(
     id: String(chat.id || ''),
     mode: 'human',
     title: getRealmHumanChatTitle(chat, options.unknownTitle),
-    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback),
+    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback, options.recalledMessageLabel),
     createdAt: String(chat.createdAt || ''),
     updatedAt: options.formatUpdatedAt
       ? options.formatUpdatedAt({ chat, timestamp })

@@ -41,7 +41,6 @@ export type MainToWorkerMessage =
     type: 'session-ready';
     generation: number;
     dataRoot: string;
-    requireSymbiosis: boolean;
     allowSourceLocalDev?: boolean;
     allowInsecureTestFallback?: boolean;
     pendingDeepLinkWorkSessionRef?: string;
@@ -204,7 +203,6 @@ class RpcStreamQueue {
 
 const ALLOWED_ENGINE_METHODS = new Set<string>([
   'snapshot',
-  'importHome',
   'importMaterial',
   'listFiles',
   'previewFile',
@@ -218,7 +216,6 @@ const ALLOWED_ENGINE_METHODS = new Set<string>([
   'deleteSession',
   'pinSession',
   'setPermissionMode',
-  'setReasoningEffort',
   'exportMarkdown',
   'listIntegrations',
   'withdraw',
@@ -227,7 +224,6 @@ const ALLOWED_ENGINE_METHODS = new Set<string>([
   'decide',
   'listSnapshots',
   'restoreSnapshot',
-  'reviewModel',
   'stop',
   'resume',
 ]);
@@ -276,7 +272,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
   let currentGeneration = 0;
   let latestRequestedGeneration = 0;
   let currentDataRoot = '';
-  let currentRequireSymbiosis = true;
   let currentAllowSourceLocalDev = false;
   let currentAllowInsecureTestFallback = false;
   let currentDefaultAgentBinding: string | undefined;
@@ -496,7 +491,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
     const signal = account.signal;
     const services = currentServices;
     const dataRoot = currentDataRoot;
-    const requireSymbiosis = currentRequireSymbiosis;
     const allowSourceLocalDev = currentAllowSourceLocalDev;
     const allowInsecureTestFallback = currentAllowInsecureTestFallback;
     const defaultAgentBinding = currentDefaultAgentBinding;
@@ -507,7 +501,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
       return openHarness(services, signal, notifyViewChanged, {
         dataRoot,
         symbiosis,
-        requireSymbiosis,
         allowSourceLocalDev,
         allowInsecureTestFallback,
         ...(defaultAgentBinding ? { defaultAgentBinding } : {}),
@@ -578,7 +571,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
     }
     currentGeneration = msg.generation;
     currentDataRoot = msg.dataRoot;
-    currentRequireSymbiosis = msg.requireSymbiosis;
     currentAllowSourceLocalDev = Boolean(msg.allowSourceLocalDev);
     currentAllowInsecureTestFallback = Boolean(msg.allowInsecureTestFallback);
     currentDefaultAgentBinding = undefined;
@@ -1003,7 +995,6 @@ export class HarnessEngineWorkerClient {
     services: NimiElectronAppBusinessServices,
     options: {
       readonly dataRoot: string;
-      readonly requireSymbiosis: boolean;
       readonly allowSourceLocalDev?: boolean;
       readonly allowInsecureTestFallback?: boolean;
       readonly pendingDeepLinkWorkSessionRef?: string;
@@ -1017,7 +1008,6 @@ export class HarnessEngineWorkerClient {
       type: 'session-ready',
       generation: this.currentGeneration,
       dataRoot: options.dataRoot,
-      requireSymbiosis: options.requireSymbiosis,
       ...(options.allowSourceLocalDev !== undefined ? { allowSourceLocalDev: options.allowSourceLocalDev } : {}),
       ...(options.allowInsecureTestFallback !== undefined ? { allowInsecureTestFallback: options.allowInsecureTestFallback } : {}),
       ...(options.pendingDeepLinkWorkSessionRef ? { pendingDeepLinkWorkSessionRef: options.pendingDeepLinkWorkSessionRef } : {}),

@@ -1,6 +1,6 @@
 import { isDeletedChatPeer, useHumanChatList } from './use-human-chat-list.js';
 import { useHumanContactAdmission } from './chat-human-contact-admission.js';
-import { Suspense, lazy, useMemo } from 'react';
+import { useMemo } from 'react';
 import { createReadyConversationSetupState } from '@nimiplatform/kit/features/chat/headless';
 import {
   collapseRealmHumanChatsToTargets,
@@ -27,11 +27,6 @@ import {
 import type { DesktopConversationModeHost } from './chat-shared-mode-host-types';
 import { useAppStore, type AuthStatus } from '../../app-shell/providers/app-store';
 import setupLogoImage from '../../assets/logo.png';
-
-const ChatSettingsPanel = lazy(async () => {
-  const mod = await import('./chat-shared-settings-panel');
-  return { default: mod.ChatSettingsPanel };
-});
 
 type UseHumanConversationModeHostInput = {
   authStatus: AuthStatus;
@@ -105,9 +100,10 @@ export function useHumanConversationModeHost(
   );
   const projectionOptions = useMemo(() => ({
     noMessagesFallback,
+    recalledMessageLabel: t('ChatTimeline.recalled'),
     unknownTitle,
     formatUpdatedAt: ({ timestamp }: { timestamp: string }) => formatHumanChatTime(timestamp, i18n),
-  }), [i18n, noMessagesFallback, unknownTitle]);
+  }), [i18n, noMessagesFallback, unknownTitle, t]);
   const threads = useMemo(
     () => collapsedChats.map((chat) => toRealmHumanConversationThreadSummary(chat, projectionOptions)),
     [collapsedChats, projectionOptions],
@@ -256,34 +252,19 @@ export function useHumanConversationModeHost(
     rightSidebarContent: rightSidebarContent,
     rightSidebarOverlayMenu: rightSidebarOverlayMenu,
     rightSidebarAutoOpenKey: rightSidebarAutoOpenKey,
-    settingsContent: (
-      <Suspense fallback={null}>
-        {selectedChat ? (
-          <ChatSettingsPanel
-            mode="human"
-            diagnosticsContent={(
-              <DesktopRecessedWell padding="sm" className="px-3 py-3">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--nimi-text-muted)]">
-                  {t('Chat.diagnosticsSessionLabel', { defaultValue: 'Session' })}
-                </div>
-                <div className="mt-2 text-sm font-semibold text-[var(--nimi-text-primary)]">
-                  {`${canonicalSurface.diagnosticsSummary.messageCount}`}
-                </div>
-                <div className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[var(--nimi-text-secondary)]">
-                  {t('Chat.voiceInspectReady', { defaultValue: 'Ready to play' })}
-                </div>
-              </DesktopRecessedWell>
-            )}
-          />
-        ) : (
-          <ChatSettingsPanel
-            unavailableReason={t('Chat.humanSetupRequired', {
-              defaultValue: 'Human conversations with friends require a Nimi account.',
-            })}
-          />
-        )}
-      </Suspense>
-    ),
+    settingsContent: selectedChat ? (
+      <DesktopRecessedWell padding="sm" className="px-3 py-3">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--nimi-text-muted)]">
+          {t('Chat.diagnosticsSessionLabel', { defaultValue: 'Session' })}
+        </div>
+        <div className="mt-2 text-sm font-semibold text-[var(--nimi-text-primary)]">
+          {canonicalSurface.diagnosticsSummary.messageCount}
+        </div>
+        <div className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[var(--nimi-text-secondary)]">
+          {t('Chat.voiceInspectReady', { defaultValue: 'Ready to play' })}
+        </div>
+      </DesktopRecessedWell>
+    ) : <p>{t('Chat.humanSetupRequired')}</p>,
     composerContent: selectedChatId && selectedChat ? (
       <HumanCanonicalComposer
         selectedChatId={selectedChatId}

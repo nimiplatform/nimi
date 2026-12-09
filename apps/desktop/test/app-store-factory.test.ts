@@ -7,11 +7,10 @@ import { useTranslation } from 'react-i18next';
 
 import {
   createAppStore,
-  type AppStoreDependencies,
 } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import {
   AppStoreProvider,
-  useAppStore,
+  useAppStoreApi,
   useHomeDestination,
 } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { createDesktopQueryClient } from '../src/shell/renderer/infra/query-client/query-client.js';
@@ -55,51 +54,29 @@ import { createRealmSocialData } from '../src/shell/renderer/features/social/dat
 import type { RealmHumanChatData } from '../src/shell/renderer/features/chat/data/realm-human-chat-data.js';
 import { createRuntimeConfigConnectorSdkService } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-service.js';
 
-function createDependencies(input: {
-  readonly preferences: string[];
-  readonly initialChatThinkingPreference?: 'off' | 'on';
-}): AppStoreDependencies {
-  return {
-    initialChatThinkingPreference: input.initialChatThinkingPreference ?? 'off',
-    persistChatThinkingPreference(preference) {
-      input.preferences.push(preference);
-    },
-  };
-}
-
-test('createAppStore owns independent state and injected effects per renderer instance', () => {
-  const firstEffects = { preferences: [] as string[] };
-  const secondEffects = { preferences: [] as string[] };
-  const first = createAppStore(createDependencies(firstEffects));
-  const second = createAppStore(createDependencies(secondEffects));
-
-  assert.notEqual(first, second);
+test('createAppStore owns independent navigation and view state per renderer', () => {
+  const first = createAppStore();
+  const second = createAppStore();
   first.navigation.push({ id: 'explore' });
-  first.getState().setChatThinkingPreference('on');
-
+  first.getState().setPrimaryRailVisible(false);
   assert.equal(first.navigation.getSnapshot().current.destination.id, 'explore');
   assert.equal(second.navigation.getSnapshot().current.destination.id, 'home');
-  assert.equal(first.getState().chatThinkingPreference, 'on');
-  assert.equal(second.getState().chatThinkingPreference, 'off');
-  assert.deepEqual(firstEffects.preferences, ['on']);
-  assert.deepEqual(secondEffects.preferences, []);
+  assert.equal(first.getState().primaryRailVisible, false);
+  assert.equal(second.getState().primaryRailVisible, true);
 });
 
 test('AppStoreProvider resolves the store belonging to the current renderer tree', () => {
-  const first = createAppStore(createDependencies({
-    preferences: [],
-    initialChatThinkingPreference: 'on',
-  }));
-  const second = createAppStore(createDependencies({ preferences: [] }));
-  function ThinkingPreference() {
-    return createElement('span', null, useAppStore((state) => state.chatThinkingPreference));
+  const first = createAppStore();
+  const second = createAppStore();
+  function StoreIdentity() {
+    const store = useAppStoreApi();
+    return createElement('span', null, store === first ? 'first' : store === second ? 'second' : 'unexpected');
   }
   const render = (store: typeof first) => renderToStaticMarkup(
-    createElement(AppStoreProvider, { store }, createElement(ThinkingPreference)),
+    createElement(AppStoreProvider, { store }, createElement(StoreIdentity)),
   );
-
-  assert.equal(render(first), '<span>on</span>');
-  assert.equal(render(second), '<span>off</span>');
+  assert.equal(render(first), '<span>first</span>');
+  assert.equal(render(second), '<span>second</span>');
 });
 
 test('createDesktopQueryClient owns an independent cache per renderer instance', () => {
@@ -115,8 +92,8 @@ test('createDesktopQueryClient owns an independent cache per renderer instance',
 });
 
 test('AppProviders owns independent route, store, query, and i18n resources', async () => {
-  const firstStore = createAppStore(createDependencies({ preferences: [] }));
-  const secondStore = createAppStore(createDependencies({ preferences: [] }));
+  const firstStore = createAppStore();
+  const secondStore = createAppStore();
   const firstQueryClient = createDesktopQueryClient();
   const secondQueryClient = createDesktopQueryClient();
   const firstI18n = createDesktopI18n({ initialLocale: 'en', development: false, now: () => 1 });
@@ -279,7 +256,6 @@ function createCanonicalBindings(input: {
         initialState: () => ({
           bootstrapError: null,
           bootstrapReady: true,
-          chatThinkingPreference: 'off' as const,
           development: false,
         }),
         attention: createIdleAppAttentionState,
@@ -293,7 +269,6 @@ function createCanonicalBindings(input: {
         titlebarDragEnabled: () => false,
         menuBarShellEnabled: () => false,
         resourceBaseUrl: () => 'https://renderer-test.invalid/',
-        walletCheckoutBaseUrl: () => 'https://renderer-test.invalid/',
         runtimeManagerEntry: () => null,
       }),
       commands: Object.freeze({
@@ -333,10 +308,7 @@ function createCanonicalBindings(input: {
           async start() { throw new Error('TEST_RUNTIME_DAEMON_UNADMITTED'); },
           async restart() { throw new Error('TEST_RUNTIME_DAEMON_UNADMITTED'); },
         }),
-        persistChatThinkingPreference() {},
-        async reportAuthEntryAction() { return { ok: false as const, disposition: 'unsupported' as const }; },
         applyLocale() {},
-        async openWalletCheckout() { return { opened: false }; },
         async openAccountManagement() { throw new Error('unavailable'); },
         async writeClipboardText() {},
         exportRuntimeAuditJson() {},
@@ -482,7 +454,7 @@ test('runtime config navigation retains pre-subscription actions and isolates re
 });
 
 test('profile media updates preserve Runtime authorization and reject stale account/environment writes', () => {
-  const store = createAppStore(createDependencies({ preferences: [] }));
+  const store = createAppStore();
   store.getState().clearAuthSession();
   store.getState().applyCurrentUserProfile({ id: 'account-1', avatarResourceId: 'media-1' }, 'realm-1');
   assert.equal(store.getState().auth.status, 'anonymous');

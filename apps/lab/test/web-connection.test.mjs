@@ -60,27 +60,6 @@ test('web development enforces the Lab origin, scoped browser protocol, and mult
   ]);
 });
 
-test('Lab Web shell omits redundant top header, avoids inert, links /apps/lab?from=lab, and manages LabWebFrame lifecycle in effects', () => {
-  const webAppSrc = readFileSync(path.join(root, 'src/web/app.tsx'), 'utf8');
-  assert.doesNotMatch(webAppSrc, /lab-web-connection-bar/);
-  assert.doesNotMatch(webAppSrc, /\binert=/);
-  assert.match(webAppSrc, /nimi-shell/);
-  assert.match(webAppSrc, /introductionUrl:\s*'\/apps\/lab\?from=lab'/);
-
-  const webMainSrc = readFileSync(path.join(root, 'src/web/main.tsx'), 'utf8');
-  assert.match(webMainSrc, /credentialMode:\s*'same-origin-cookie'/);
-
-  const appSrc = readFileSync(path.join(root, 'src/shell/App.tsx'), 'utf8');
-  const labWebFrameStart = appSrc.indexOf('function LabWebFrame(');
-  const labFrameStart = appSrc.indexOf('function LabFrame(');
-  assert.ok(labWebFrameStart >= 0 && labFrameStart > labWebFrameStart);
-  const labWebFrameBody = appSrc.slice(labWebFrameStart, labFrameStart);
-  assert.match(labWebFrameBody, /useEffect\(\(\) => \{\s*if \(!view\.scope\) return;\s*const bindings = createLabProductionBindings/s);
-  assert.match(labWebFrameBody, /instance\.dispose\(\)/);
-  assert.match(labWebFrameBody, /canonical\.dispose\(\)/);
-  assert.match(labWebFrameBody, /owner\.setReady\(false\)/);
-});
-
 test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances cleanly under StrictMode without inert', async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'https://lab.localhost:4468/', pretendToBeVisual: true });
   const prev = new Map();
@@ -89,6 +68,7 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     document: dom.window.document,
     navigator: dom.window.navigator,
     customElements: dom.window.customElements,
+    AbortController: dom.window.AbortController,
     CSSStyleSheet: dom.window.CSSStyleSheet,
     HTMLElement: dom.window.HTMLElement,
     HTMLInputElement: dom.window.HTMLInputElement,
@@ -118,7 +98,6 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     stdin: {
       contents: `
         export { LabWebApp } from './src/web/app.tsx';
-        export { App } from './src/shell/App.tsx';
         export { useLabWebView } from './src/renderer/context.tsx';
       `,
       resolveDir: root,
@@ -212,6 +191,16 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
       dispose() {},
       account: { kind: 'app-session', signIn: async () => {}, signOut: async () => {} },
     };
+    const bootstrap = dom.window.document.createElement('script');
+    bootstrap.id = 'nimi-shell-bootstrap';
+    bootstrap.type = 'application/json';
+    bootstrap.textContent = JSON.stringify({ appId: 'nimi.lab', displayName: 'Nimi Lab', officialWebBaseUrl: 'https://nimi.ai', aiSlots: [] });
+    dom.window.document.head.append(bootstrap);
+    const { registerNimiShellElements } = await import('@nimiplatform/app-shell/runtime');
+    registerNimiShellElements();
+    const hostShell = dom.window.document.createElement('nimi-shell');
+    hostShell.attachSession(connection, { autoStart: false });
+    dom.window.document.body.prepend(hostShell);
     const transition = async next => {
       snapshot = next;
       await act(async () => { for (const fn of [...listeners]) fn(); });
@@ -223,15 +212,14 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
         React.createElement(StrictMode, null,
           React.createElement(NimiMotionProvider, { reducedMotion: 'always' },
             React.createElement(TooltipProvider, null,
-              React.createElement(mod.LabWebApp, { connection, rendererHost, configurationErrors: [] })))),
+              React.createElement(mod.LabWebApp, { rendererHost, configurationErrors: [] })))),
       );
     });
-    // Signed out: zero .lab-web-connection-bar, zero <header>, <nimi-shell> Shadow DOM gate card links /apps/lab?from=lab.
+    // The carrier owns the signed-out gate; the private workbench is absent.
     assert.equal(dom.window.document.querySelector('.lab-web-connection-bar'), null);
     assert.equal(dom.window.document.querySelector('header'), null, 'no redundant header when signed out');
     const shellEl = dom.window.document.querySelector('nimi-shell');
     assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), '<nimi-shell> renders signed-out gate card');
-    assert.ok([...(shellEl.shadowRoot?.querySelectorAll('a') ?? [])].some(a => a.href === 'https://nimi.ai/apps/lab?from=lab'));
 
     // Connected under StrictMode: exactly 1 live (non-disposed) instance, <nimi-shell> floating dock, no inert.
     const scope1 = { viewKey: 'conn-1', client: {}, signal: new AbortController().signal };

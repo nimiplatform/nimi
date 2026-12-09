@@ -28,7 +28,6 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
 import {
   AnimatePresence,
   Surface,
@@ -42,9 +41,8 @@ import {
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { accountHandle } from './account-center-model.js';
 import { LanguageToggle } from '../landing/components/language-toggle.js';
-import { persistLocale } from '../landing/i18n/locale.js';
+import { usePublicPageLocale } from '../pages/use-page-locale.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
-import { loadWebLocaleFont } from '../fonts.js';
 
 const ACCOUNT_LOCALE_OPTIONS = {
   zh: {
@@ -517,9 +515,8 @@ export function AccountFrame({
   children: ReactNode;
 }) {
   const c = useAccountCopy();
-  const { i18n } = useTranslation();
   const location = useLocation();
-  const locale = i18n.language.startsWith('zh') ? 'zh' : 'en';
+  const [locale, setLocale] = usePublicPageLocale();
   const layoutMode = resolveLayoutMode(location.pathname);
   const stageWidth = resolveStageWidth(layoutMode);
   const displayName = String(user.displayName || user.handle || c('profile'));
@@ -728,12 +725,7 @@ export function AccountFrame({
               locale={locale}
               label={locale === 'zh' ? '语言' : 'Language'}
               options={ACCOUNT_LOCALE_OPTIONS[locale]}
-              onChange={(nextLocale) => {
-                void i18n.changeLanguage(nextLocale);
-                document.documentElement.lang = nextLocale;
-                persistLocale(nextLocale, window.localStorage);
-                loadWebLocaleFont(nextLocale);
-              }}
+              onChange={setLocale}
             />
           </div>
 

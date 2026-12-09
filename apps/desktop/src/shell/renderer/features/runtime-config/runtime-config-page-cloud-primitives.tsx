@@ -1,6 +1,6 @@
+import { Button as PrimitiveButton, TextField } from '@nimiplatform/kit/ui';
 import { useId, type ReactNode } from 'react';
-import { TextField } from '@nimiplatform/kit/ui';
-import { Button as PrimitiveButton } from './runtime-config-primitives';
+
 import { PlusIcon } from './runtime-config-runtime-page-ui';
 
 // Shared icons re-exported from the runtime-page-ui layer; SVGs are identical.
@@ -73,7 +73,7 @@ export function Button({
   className?: string;
 }) {
   return (
-    <PrimitiveButton onClick={onClick} variant={variant} size={size} disabled={disabled} loading={loading} className={className}>
+    <PrimitiveButton onClick={onClick} tone={variant} size={size} disabled={disabled} loading={loading} className={className}>
       {icon}
       {children}
     </PrimitiveButton>

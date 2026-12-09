@@ -10,8 +10,7 @@ import { HomePrimaryRuntime } from './home-primary-runtime.js';
 import { useHomePrimaryRuntimeQuery, useHomeRemoteAccessQuery } from './home-remote-access-query.js';
 
 function ConnectionsHeaderActions() {
-  const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith('zh');
+  const { t } = useTranslation();
   const bindings = useDesktopRendererBindings();
   const entry = bindings.app.projection.runtimeManagerEntry();
   const primaryQuery = useHomePrimaryRuntimeQuery();
@@ -34,7 +33,7 @@ function ConnectionsHeaderActions() {
   const isThisRuntime = primaryQuery.isSuccess && Boolean(primaryQuery.data?.thisRuntime);
   const otherPrimaryName =
     primaryQuery.isSuccess && primaryQuery.data?.bindingId && !primaryQuery.data?.thisRuntime
-      ? primaryQuery.data.displayName || (zh ? '另一台电脑' : 'another PC')
+      ? primaryQuery.data.displayName || (t('Settings.connections.anotherPC'))
       : '';
   const isUnbound = primaryQuery.isSuccess && !primaryQuery.data?.bindingId;
   const remoteEnabled = Boolean(
@@ -45,28 +44,16 @@ function ConnectionsHeaderActions() {
   );
 
   const webHelperText = !entry
-    ? zh
-      ? '当前环境尚未配置可连接的 HTTPS 网页管理入口。'
-      : 'No HTTPS web management entry is configured for this environment.'
+    ? t('Settings.connections.managerUnavailable')
     : entry.localOnly
-      ? zh
-        ? '仅限在本机浏览器访问的开发预览入口，其他设备无法通过此地址连接。'
-        : 'Development preview entry available only on this PC. Other devices cannot connect through this address.'
+      ? t('Settings.connections.localPreviewHint')
       : otherPrimaryName
-        ? zh
-          ? `打开后将连接账号当前的主设备（${otherPrimaryName}），首次接入需在该设备的 Nimi Home 中确认。`
-          : `Opens the web manager for your current primary PC (${otherPrimaryName}). Confirm the first request in Nimi Home on that PC.`
+        ? t('Settings.connections.otherPrimaryHint', { otherPrimaryName })
         : isUnbound
-          ? zh
-            ? '先将一台电脑绑定为主设备并开启远程直连，即可在浏览器中远程管理。'
-            : 'Bind a primary PC and enable direct access to manage your Runtime from a browser.'
+          ? t('Settings.connections.unboundHint')
           : remoteEnabled
-            ? zh
-              ? '使用同一 Nimi 账号在浏览器登录即可管理本机，首次接入请求会显示在下方。'
-              : 'Sign in with the same Nimi account to manage this PC. The first request will appear below.'
-            : zh
-              ? '开启下方「远程直连」后，即可从浏览器远程管理本机服务。'
-              : 'Enable direct remote access below to manage this PC from a browser.';
+            ? t('Settings.connections.approvedManagerHint')
+            : t('Settings.connections.enableManagerHint');
 
   async function openManager() {
     if (!entry || opening) return;
@@ -131,10 +118,10 @@ function ConnectionsHeaderActions() {
                 )}
                 trailingIcon={<ArrowUpRight size={13} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />}
               >
-                <span>{opening ? (zh ? '正在打开…' : 'Opening…') : zh ? '网页管理端' : 'Web manager'}</span>
+                <span>{opening ? (t('Settings.connections.opening')) : t('Settings.connections.webManager')}</span>
                 {entry.localOnly ? (
                   <span className="rounded-full bg-[var(--nimi-status-warning-soft-bg)] px-1.5 py-0.5 text-[0.6875rem] font-medium leading-none text-[var(--nimi-status-warning-soft-text)]">
-                    {zh ? '开发预览' : 'Dev preview'}
+                    {t('Settings.connections.devPreview')}
                   </span>
                 ) : null}
               </Button>
@@ -142,7 +129,7 @@ function ConnectionsHeaderActions() {
                 <IconButton
                   tone="ghost"
                   size="sm"
-                  aria-label={zh ? '查看网页管理端地址与说明' : 'View web manager details and address'}
+                  aria-label={t('Settings.connections.managerDetails')}
                   className="rounded-none border-l border-[var(--nimi-border-subtle)] px-2 text-[var(--nimi-text-secondary)]"
                   icon={(
                     <ChevronDown
@@ -162,7 +149,7 @@ function ConnectionsHeaderActions() {
               size="sm"
               leadingIcon={<Globe2 size={14} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />}
             >
-              {zh ? '网页管理端' : 'Web manager'}
+              {t('Settings.connections.webManager')}
             </Button>
           </PopoverTrigger>
         )}
@@ -173,12 +160,12 @@ function ConnectionsHeaderActions() {
           sideOffset={10}
           className="w-[336px] space-y-3.5 rounded-[var(--nimi-radius-md)] border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] p-4 shadow-[var(--nimi-elevation-floating)]"
         >
-          <div role="dialog" aria-label={zh ? '网页管理端' : 'Web manager'} className="space-y-3.5">
+          <div role="dialog" aria-label={t('Settings.connections.webManager')} className="space-y-3.5">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <NimiText as="h3" role="label" className="text-sm">
-                    {zh ? '网页管理端' : 'Web manager'}
+                    {t('Settings.connections.webManager')}
                   </NimiText>
                   {entry ? (
                     <span
@@ -193,12 +180,8 @@ function ConnectionsHeaderActions() {
                         aria-hidden="true"
                       />
                       {entry.localOnly
-                        ? zh
-                          ? '仅限本机 · 开发预览'
-                          : 'Local only · Dev preview'
-                        : zh
-                          ? '官方远程入口'
-                          : 'Remote web entry'}
+                        ? t('Settings.connections.localOnlyDevPreview')
+                        : t('Settings.connections.remoteWebEntry')}
                     </span>
                   ) : null}
                 </div>
@@ -206,7 +189,7 @@ function ConnectionsHeaderActions() {
                   tone="ghost"
                   size="sm"
                   onClick={() => setPopoverOpen(false)}
-                  aria-label={zh ? '关闭' : 'Close'}
+                  aria-label={t('Settings.connections.close')}
                   icon={<X size={13} aria-hidden="true" />}
                 />
               </div>
@@ -220,7 +203,7 @@ function ConnectionsHeaderActions() {
                 <div className="space-y-1 rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-[var(--nimi-text-muted)]">
-                      {zh ? '入口地址' : 'Entry address'}
+                      {t('Settings.connections.entryAddress')}
                     </span>
                     <Button
                       tone="ghost"
@@ -233,7 +216,7 @@ function ConnectionsHeaderActions() {
                         <Copy size={12} aria-hidden="true" />
                       )}
                     >
-                      {copied ? (zh ? '已复制' : 'Copied') : zh ? '复制' : 'Copy'}
+                      {copied ? (t('Settings.connections.copied')) : t('Settings.connections.copy')}
                     </Button>
                   </div>
                   <div className="font-mono text-xs leading-relaxed break-all select-all text-[var(--nimi-text-secondary)]">
@@ -249,16 +232,10 @@ function ConnectionsHeaderActions() {
                   onClick={() => void openManager()}
                 >
                   {opening
-                    ? zh
-                      ? '正在打开…'
-                      : 'Opening…'
+                    ? t('Settings.connections.opening')
                     : entry.localOnly
-                      ? zh
-                        ? '打开本机预览'
-                        : 'Open local preview'
-                      : zh
-                        ? '在浏览器中打开'
-                        : 'Open in browser'}
+                      ? t('Settings.connections.openLocalPreview')
+                      : t('Settings.connections.openInBrowser')}
                 </Button>
               </>
             ) : null}
@@ -267,9 +244,7 @@ function ConnectionsHeaderActions() {
               <InlineFeedback
                 feedback={{
                   kind: 'error',
-                  message: zh
-                    ? '暂时无法打开网页管理端，请检查当前环境配置。'
-                    : 'Could not open the web manager. Check the current environment configuration.',
+                  message: t('Settings.connections.managerOpenFailed'),
                 }}
                 onDismiss={() => setFailed(false)}
               />
@@ -283,8 +258,8 @@ function ConnectionsHeaderActions() {
         size="sm"
         disabled={refreshing}
         onClick={() => void refreshAll()}
-        title={zh ? '刷新状态' : 'Refresh status'}
-        aria-label={zh ? '刷新状态' : 'Refresh status'}
+        title={t('Settings.connections.refreshStatus')}
+        aria-label={t('Settings.connections.refreshStatus')}
         icon={(
           <RefreshCw
             size={15}
@@ -299,8 +274,7 @@ function ConnectionsHeaderActions() {
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.connections
 export function ConnectionsPanel() {
-  const { t, i18n } = useTranslation();
-  const zh = i18n.language.startsWith('zh');
+  const { t } = useTranslation();
 
   return (
     <DesktopUnifiedStageLayout data-testid="panel:connections">
@@ -308,9 +282,7 @@ export function ConnectionsPanel() {
         headingAs="h1"
         title={t('Navigation.connections')}
         description={
-          zh
-            ? '管理本机远程直连，决定哪些外部应用可以访问你的服务。'
-            : 'Manage direct remote access on this PC and decide which external applications can connect.'
+          t('Settings.connections.description')
         }
         status={<ConnectionsHeaderActions />}
         contentClassName="gap-5"

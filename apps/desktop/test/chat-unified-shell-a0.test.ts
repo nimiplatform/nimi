@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createReadyConversationSetupState } from '@nimiplatform/kit/features/chat/headless';
 import { createUiSlice } from '../src/shell/renderer/app-shell/providers/ui-slice';
 import type {
   AppStoreSet,
@@ -24,10 +23,7 @@ function createUiSliceHarness(): { getState: () => AppStoreState } {
 
   state = {
     ...state,
-    ...createUiSlice(set, {
-      initialChatThinkingPreference: 'off',
-      persistChatThinkingPreference: () => {},
-    }),
+    ...createUiSlice(set),
   } as AppStoreState;
 
   return {
@@ -35,24 +31,9 @@ function createUiSliceHarness(): { getState: () => AppStoreState } {
   };
 }
 
-test('A0 ui slice keeps mode-scoped thread state for AI and human', () => {
+test('human conversation view choices stay scoped to their selected contact', () => {
   const harness = createUiSliceHarness();
-  const state = harness.getState();
-
-  assert.equal(state.chatSourceFilter, 'all');
-  assert.deepEqual(state.lastSelectedThreadByMode, {
-    ai: null,
-    human: null,
-  });
-  state.setLastSelectedThreadForMode('human', 'human-thread-1');
-  assert.equal(harness.getState().lastSelectedThreadByMode.human, 'human-thread-1');
-
-  state.setChatSourceFilter('human');
-  assert.equal(harness.getState().chatSourceFilter, 'human');
-
-  state.setChatViewMode('human', 'user-7', 'chat');
-  assert.equal(harness.getState().viewModeBySourceTarget['human:user-7'], 'chat');
-
-  state.setChatSetupState('ai', createReadyConversationSetupState('ai'));
-  assert.deepEqual(harness.getState().chatSetupState.ai, createReadyConversationSetupState('ai'));
+  harness.getState().setChatViewMode('human', 'friend-a', 'stage');
+  harness.getState().setChatViewMode('human', 'friend-b', 'chat');
+  assert.deepEqual(harness.getState().viewModeBySourceTarget, { 'human:friend-a': 'stage', 'human:friend-b': 'chat' });
 });

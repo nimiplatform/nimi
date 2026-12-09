@@ -10,39 +10,6 @@ import { InlineFeedback } from '../../ui/feedback/inline-feedback.js';
 import { useHomePrimaryRuntimeQuery } from './home-remote-access-query.js';
 import { HomeRemoteAccess } from './home-remote-access.js';
 
-const copy = {
-  en: {
-    name: 'Name for this PC',
-    bind: 'Bind this PC',
-    switchHere: 'Use this PC instead',
-    replace: 'Reinitialize on this PC',
-    cancel: 'Cancel',
-    opening: 'Opening confirmation…',
-    bindHint: 'Confirm in the official Nimi account page, then refresh here. Binding alone does not enable remote access.',
-    warning:
-      'Reinitialization ends the previous binding. Old configuration and data are not migrated, so you will need to configure this PC again.',
-    activationDelay: 'After confirmation, remote access on the new PC may take up to one minute to activate.',
-    waiting:
-      'Confirm the request in the official Nimi account page, then refresh here. Binding does not by itself establish remote AI access.',
-    conflict: 'If the account confirmation page is open, finish there. If its request has expired, start a new one here.',
-    failed: 'Could not read or prepare the primary binding. Check your login and Realm connection.',
-  },
-  zh: {
-    name: '给这台电脑起个名字',
-    bind: '前往官方账号页确认绑定',
-    switchHere: '改用这台电脑',
-    replace: '前往账号页确认替换',
-    cancel: '取消',
-    opening: '正在打开确认页面…',
-    bindHint: '确认完成后返回此处刷新即可；绑定本身不会自动开启远程直连。',
-    warning: '切换后原有设备的绑定会失效，旧配置与数据不会迁移，需在这台电脑上重新配置。',
-    activationDelay: '确认后最多约 1 分钟生效。',
-    waiting: '请在浏览器中的 Nimi 官方账号页完成确认，然后返回此处刷新。绑定本身不代表远程 AI 已经可用。',
-    conflict: '如果已打开官网确认页，请在那里完成绑定。若网页提示请求已过期，可在这里重新发起。',
-    failed: '无法读取或准备主设备绑定，请检查登录状态与 Realm 连接。',
-  },
-};
-
 export function HomePrimaryRuntime() {
   const user = useAppStore((state) => state.auth.user);
   const account = String(user?.id || '');
@@ -59,9 +26,7 @@ function OwnedPrimaryRuntime({
   realm: string;
 }) {
   const sdk = useDesktopRendererSdk();
-  const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith('zh');
-  const c = copy[zh ? 'zh' : 'en'];
+  const { t, i18n } = useTranslation();
   const [name, setName] = useState('My PC');
   const [busy, setBusy] = useState(false);
   const [showReplaceForm, setShowReplaceForm] = useState(false);
@@ -105,7 +70,7 @@ function OwnedPrimaryRuntime({
       if (!mounted.current) return;
       const opened = await openExternalUrl(intent.confirmationUrl);
       if (!opened.opened) throw new Error('browser unavailable');
-      if (mounted.current) setFeedback({ kind: 'info', message: c.waiting });
+      if (mounted.current) setFeedback({ kind: 'info', message: t('Settings.primaryPc.waiting') });
     } catch (reason) {
       const code = extractNimiErrorFields(reason).reasonCode;
       if (code === 'REALM_CONFLICT' && mounted.current) {
@@ -113,14 +78,14 @@ function OwnedPrimaryRuntime({
         if (!mounted.current) return;
         if (current.isSuccess) {
           setShowReplaceForm(false);
-          setFeedback(current.data.bindingId ? null : { kind: 'error', message: c.conflict, technicalDetail: code });
+          setFeedback(current.data.bindingId ? null : { kind: 'error', message: t('Settings.primaryPc.conflict'), technicalDetail: code });
           return;
         }
       }
       if (mounted.current) {
         setFeedback({
           kind: 'error',
-          message: c.failed,
+          message: t('Settings.primaryPc.failed'),
           technicalDetail: code || undefined,
         });
       }
@@ -132,14 +97,14 @@ function OwnedPrimaryRuntime({
   const primaryAction =
     hasOtherBinding && !showSetupForm ? (
       <Button tone="primary" disabled={busy} onClick={() => setShowReplaceForm(true)}>
-        {c.switchHere}
+        {t('Settings.primaryPc.switchHere')}
       </Button>
     ) : null;
 
   const validAfterNotice =
     primaryStateKnown && state.data?.validAfter && Date.parse(state.data.validAfter) > Date.now() ? (
       <InlineAlert tone="info" icon={<Clock size={15} aria-hidden="true" />}>
-        {zh ? '远程接入最早生效时间：' : 'Remote access becomes eligible from '}
+        {t('Settings.primaryPc.activationTime')}
         <time dateTime={state.data.validAfter} className="font-medium tabular-nums">
           {new Date(state.data.validAfter).toLocaleString(i18n.language)}
         </time>
@@ -152,7 +117,7 @@ function OwnedPrimaryRuntime({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1 space-y-1.5">
             <NimiText as="label" htmlFor="primary-runtime-name" role="caption" className="block text-[var(--nimi-text-secondary)]">
-              {c.name}
+              {t('Settings.primaryPc.name')}
             </NimiText>
             <TextField
               id="primary-runtime-name"
@@ -170,7 +135,7 @@ function OwnedPrimaryRuntime({
               disabled={busy || !name.trim()}
               onClick={() => void prepare()}
             >
-              {busy ? c.opening : state.data.bindingId ? c.replace : c.bind}
+              {busy ? t('Settings.primaryPc.opening') : state.data.bindingId ? t('Settings.primaryPc.replace') : t('Settings.primaryPc.bind')}
             </Button>
             {hasOtherBinding ? (
               <Button
@@ -182,7 +147,7 @@ function OwnedPrimaryRuntime({
                   setFeedback(null);
                 }}
               >
-                {c.cancel}
+                {t('Settings.primaryPc.cancel')}
               </Button>
             ) : null}
           </div>
@@ -192,12 +157,12 @@ function OwnedPrimaryRuntime({
           <p className="flex items-start gap-2 text-xs leading-relaxed text-[var(--nimi-status-warning-soft-text)]">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              {c.warning} {c.activationDelay}
+              {t('Settings.primaryPc.warning')} {t('Settings.primaryPc.activationDelay')}
             </span>
           </p>
         ) : (
           <NimiText role="helper" className="text-xs">
-            {c.bindHint}
+            {t('Settings.primaryPc.bindHint')}
           </NimiText>
         )}
 
@@ -227,7 +192,7 @@ function OwnedPrimaryRuntime({
       primarySetupOpen={showSetupForm}
       primaryAction={primaryAction}
       primaryDrawer={primaryDrawer}
-      primaryError={state.isError ? c.failed : undefined}
+      primaryError={state.isError ? t('Settings.primaryPc.failed') : undefined}
       validAfter={state.data?.validAfter ?? ''}
       primaryStatus={state.status}
       thisRuntime={isThisRuntime}

@@ -77,6 +77,36 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
     { path: '/api/agent-invocation/:id', kind: 'websocket' },
   ];
 
+  it('releases an open socket on transport replacement and a connecting socket on uninstall', async () => {
+    const { fakeWindow, bridge } = createFakeWindow(routes);
+    const close = vi.fn();
+    const off = vi.fn();
+    const channel: NimiShellTunnelWebSocketChannel = {
+      readyState: 'open', protocol: '', extensions: '', send: () => {}, close,
+      onOpen: () => off, onClose: () => off, onMessage: () => off, onError: () => off,
+    };
+    const transport = { fetch, openWebSocket: async () => channel };
+    bridge.attachTransport(transport);
+    const socket = new fakeWindow.WebSocket('/api/agent-invocation/one');
+    await vi.waitFor(() => expect(socket.readyState).toBe(1));
+    let late!: (value: NimiShellTunnelWebSocketChannel) => void;
+    let signal: AbortSignal | undefined;
+    bridge.attachTransport({ fetch, openWebSocket: (request) => {
+      signal = request.signal;
+      return new Promise((resolve) => { late = resolve; });
+    } });
+    expect(socket.readyState).toBe(3);
+    expect(off).toHaveBeenCalledTimes(4);
+    expect(close).toHaveBeenCalledTimes(1);
+    const pending = new fakeWindow.WebSocket('/api/agent-invocation/two');
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    bridge.uninstall();
+    expect(signal?.aborted).toBe(true);
+    expect(pending.readyState).toBe(3);
+    late(channel);
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+  });
+
   it('queues matched fetch until DC2 attaches, forwards AbortSignal deterministically, and delegates unmatched paths untouched', async () => {
     const { fakeWindow, bridge, nativeFetch } = createFakeWindow(routes);
 

@@ -58,10 +58,7 @@ test('Home session controls bind pagination and revocation to the displayed owne
     await import('../src/shell/renderer/features/settings/home-login-sessions.js');
   await initI18n();
   await changeLocale('en');
-  const store = createAppStore({
-    initialChatThinkingPreference: 'off',
-    persistChatThinkingPreference: () => {},
-  });
+  const store = createAppStore();
   store.setState({
     auth: {
       status: 'authenticated',

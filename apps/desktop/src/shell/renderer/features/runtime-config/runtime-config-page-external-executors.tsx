@@ -1,6 +1,6 @@
+import { Button, ConfirmDialog, EmptyState, InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ConfirmDialog, EmptyState, InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
 import { formatNimiRuntimeErrorBanner } from '@nimiplatform/sdk/runtime';
 import {
   ExternalExecutorAuthKind,
@@ -27,7 +27,7 @@ import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shel
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { RuntimePageHeader, RuntimePageShell } from './runtime-config-page-shell';
 import type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
-import { Button } from './runtime-config-primitives';
+
 import { ExternalComfyTargetDialog } from './runtime-config-external-comfy-target-dialog';
 import { ExternalExecutorFormDialog } from './runtime-config-external-executor-form-dialog';
 import { ExternalOllamaTargetsSection } from './runtime-config-external-ollama-targets-section';
@@ -388,7 +388,7 @@ export function ExternalExecutorsPage(props: {
           actions={(
             <>
               <Button
-                variant="secondary"
+                tone="secondary"
                 size="sm"
                 loading={listLoading}
                 disabled={listLoading}
@@ -399,7 +399,7 @@ export function ExternalExecutorsPage(props: {
                 {t('Common.refresh')}
               </Button>
               <Button
-                variant="primary"
+                tone="primary"
                 size="sm"
                 disabled={writesDisabled}
                 onClick={openCreateExecutor}
@@ -430,7 +430,7 @@ export function ExternalExecutorsPage(props: {
             tone="danger"
             data-testid="external-executors-list-error"
             action={(
-              <Button variant="secondary" size="sm" onClick={() => { void loadExecutors(); }}>
+              <Button tone="secondary" size="sm" onClick={() => { void loadExecutors(); }}>
                 {t('Common.retry')}
               </Button>
             )}
@@ -447,7 +447,7 @@ export function ExternalExecutorsPage(props: {
             description={t('runtimeConfig.externalExecutors.empty.description')}
             action={(
               <Button
-                variant="primary"
+                tone="primary"
                 size="sm"
                 disabled={writesDisabled}
                 onClick={openCreateExecutor}
@@ -548,7 +548,7 @@ export function ExternalExecutorsPage(props: {
 
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
-                          variant="secondary"
+                          tone="secondary"
                           size="sm"
                           loading={testingExecutorId === selectedExecutor.executorId}
                           disabled={testingExecutorId === selectedExecutor.executorId}
@@ -559,7 +559,7 @@ export function ExternalExecutorsPage(props: {
                           {t('runtimeConfig.externalExecutors.testAction')}
                         </Button>
                         <Button
-                          variant="secondary"
+                          tone="secondary"
                           size="sm"
                           loading={togglingExecutorId === selectedExecutor.executorId}
                           disabled={writesDisabled || togglingExecutorId === selectedExecutor.executorId}
@@ -574,7 +574,7 @@ export function ExternalExecutorsPage(props: {
                           )}
                         </Button>
                         <Button
-                          variant="ghost"
+                          tone="ghost"
                           size="sm"
                           disabled={writesDisabled}
                           onClick={() => openEditExecutor(selectedExecutor)}
@@ -584,7 +584,7 @@ export function ExternalExecutorsPage(props: {
                           {t('runtimeConfig.externalExecutors.editAction')}
                         </Button>
                         <Button
-                          variant="danger"
+                          tone="danger"
                           size="sm"
                           disabled={writesDisabled}
                           onClick={() => setDeleteExecutorTarget(selectedExecutor)}
@@ -715,7 +715,7 @@ export function ExternalExecutorsPage(props: {
                         </div>
                         <div className="flex items-center gap-2">
                           <Button
-                            variant="secondary"
+                            tone="secondary"
                             size="sm"
                             loading={targetsLoading}
                             disabled={targetsLoading}
@@ -725,7 +725,7 @@ export function ExternalExecutorsPage(props: {
                             {t('Common.refresh')}
                           </Button>
                           <Button
-                            variant="primary"
+                            tone="primary"
                             size="sm"
                             disabled={writesDisabled}
                             onClick={openImportComfyTarget}
@@ -757,7 +757,7 @@ export function ExternalExecutorsPage(props: {
                             </p>
                           </div>
                           <Button
-                            variant="primary"
+                            tone="primary"
                             size="sm"
                             disabled={writesDisabled}
                             onClick={openImportComfyTarget}
@@ -812,7 +812,7 @@ export function ExternalExecutorsPage(props: {
 
                                   <div className="flex items-center gap-1.5">
                                     <Button
-                                      variant="ghost"
+                                      tone="ghost"
                                       size="sm"
                                       disabled={writesDisabled}
                                       onClick={() => openEditComfyTarget(target)}
@@ -822,7 +822,7 @@ export function ExternalExecutorsPage(props: {
                                       {t('runtimeConfig.externalExecutors.editAction')}
                                     </Button>
                                     <Button
-                                      variant="danger"
+                                      tone="danger"
                                       size="sm"
                                       disabled={writesDisabled}
                                       onClick={() => setDeleteTargetConfirm(target)}

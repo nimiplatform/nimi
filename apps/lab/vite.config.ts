@@ -2,6 +2,8 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { buildDevInjectedHeadHtml, DEV_SHELL_JS_PATH, nimiAppVitePlugin, parseAppManifestV2, projectShellBootstrapFromManifest, STANDALONE_SHELL_JS_FILE } from '@nimiplatform/app-tools/vite';
 import { labWebDevelopment } from './scripts/web-config.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
@@ -130,14 +132,58 @@ function chunkName(id: string) {
 
 export default defineConfig(({ command, mode }) => {
   const web = mode === 'web';
-  const development = web && command === 'serve' ? labWebDevelopment({ ...loadEnv(mode, import.meta.dirname, ''), ...process.env }) : null;
+  const webEnv = web ? { ...loadEnv(mode, import.meta.dirname, ''), ...process.env } : {};
+  const development = web && command === 'serve' ? labWebDevelopment(webEnv) : null;
+  const webBootstrap = {
+    clientId: webEnv.VITE_NIMI_LAB_WEB_CLIENT_ID,
+    officialWebBaseUrl: webEnv.VITE_NIMI_OFFICIAL_WEB_URL,
+    realmEnvironmentId: webEnv.VITE_NIMI_REALM_ENVIRONMENT_ID,
+    carrier: 'hosted-web',
+    credentialMode: 'same-origin-cookie',
+  };
+  const webConfigured = Boolean(webBootstrap.clientId && webBootstrap.officialWebBaseUrl && webBootstrap.realmEnvironmentId);
   return {
   base: './',
   plugins: [
     react({ exclude: [/\/node_modules\//, /\/src\/(?:(?:shell\/renderer|web)\/)?main\.tsx$/] }),
     tailwindcss(),
-    ...(web ? [{ name: 'lab-web-entry', transformIndexHtml: { order: 'pre' as const,
-      handler(html: string) { return html.replace('/src/main.tsx', '/src/web/main.tsx'); } } }] : []),
+    ...(web ? [
+      nimiAppVitePlugin({
+        root: import.meta.dirname,
+        injectShell: !development && webConfigured,
+        env: {
+          NIMI_APP_CARRIER: 'web',
+          NIMI_WEB_CLIENT_ID: webBootstrap.clientId,
+          NIMI_WEB_OFFICIAL_WEB_URL: webBootstrap.officialWebBaseUrl,
+          NIMI_WEB_REALM_ENVIRONMENT_ID: webBootstrap.realmEnvironmentId,
+        },
+      }),
+      { name: 'lab-web-entry', transformIndexHtml: { order: 'pre' as const,
+        handler(html: string) {
+          const entry = html.replace('/src/main.tsx', '/src/web/main.tsx');
+          if (!development || !webConfigured) return entry;
+          const manifest = parseAppManifestV2(readFileSync(new URL('./nimi.app.yaml', import.meta.url), 'utf8'));
+          const head = buildDevInjectedHeadHtml(projectShellBootstrapFromManifest(manifest, webBootstrap));
+          return entry.replace('</head>', head + '</head>');
+        },
+      } },
+      {
+        name: 'lab-https-shell',
+        transformIndexHtml: {
+          order: 'post' as const,
+          handler(html: string) {
+            if (!webConfigured) return html;
+            const url = development ? DEV_SHELL_JS_PATH : './' + STANDALONE_SHELL_JS_FILE;
+            // Standalone bundles can also be served at an HTTP address. Start the
+            // platform-owned session only on the HTTPS browser carrier.
+            return html.replace(
+              `<script type="module" src="${url}"></script>`,
+              `<script type="module">if (location.protocol === 'https:') import(${JSON.stringify(url)});</script>`,
+            );
+          },
+        },
+      },
+    ] : []),
     ...(development ? [development.plugin] : []),
   ],
   resolve: {

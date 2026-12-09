@@ -78,6 +78,8 @@ export const REALM_SOCIAL_METHODS = [
 ] as const satisfies readonly RealmTypedMethodName[];
 
 export const REALM_HUMAN_CHAT_METHODS = [
+  'editMessage',
+  'recallMessage',
   'getChatById',
   'listChats',
   'listMessages',

@@ -1,3 +1,4 @@
+import { shellPalette } from './theme.generated.js';
 import type { NimiShellResolvedTone, NimiShellSurfaceTone } from './types.js';
 
 export interface RgbColor {
@@ -284,6 +285,7 @@ export function resolveSurfaceTone(options: {
   readonly cssVarTone?: string | null;
   readonly attrTone?: string | null;
   readonly bootstrapTone?: NimiShellSurfaceTone | null;
+  readonly hostScheme?: string | null;
 }): NimiShellResolvedTone {
   const requested =
     normalizeSurfaceTone(options.cssVarTone)
@@ -293,7 +295,7 @@ export function resolveSurfaceTone(options: {
   if (requested === 'light' || requested === 'dark') {
     return requested;
   }
-  return detectSystemTone();
+  return options.hostScheme === 'dark' || options.hostScheme === 'light' ? options.hostScheme : detectSystemTone();
 }
 
 export function sanitizeCssLength(value: string | null | undefined, fallback: string): string {
@@ -326,55 +328,9 @@ export function buildThemePalette(options: {
   const radius = sanitizeCssLength(options.radius, DEFAULT_NIMI_SHELL_RADIUS);
   const zIndex = sanitizeCssZIndex(options.zIndex, DEFAULT_NIMI_SHELL_Z_INDEX);
 
-  if (options.tone === 'dark') {
-    return {
-      tone: 'dark',
-      accentBg: accent.bg,
-      accentBgHover: accent.bgHover,
-      accentText: accent.text,
-      accentSoftBg: accent.softBg,
-      accentContrastRatio: accent.contrastRatio,
-      radius,
-      zIndex,
-      surfaceAppBg: '#0b1220',
-      surfacePanel: '#162033',
-      surfaceCard: '#111827',
-      surfaceOverlay: 'rgba(15, 23, 42, 0.96)',
-      surfaceElevated: '#1f293b',
-      textPrimary: '#f8fafc',
-      textSecondary: '#cbd5e1',
-      textMuted: '#94a3b8',
-      borderSubtle: 'rgba(148, 163, 184, 0.18)',
-      borderStrong: 'rgba(148, 163, 184, 0.36)',
-      secondaryBg: 'rgba(15, 23, 42, 0.64)',
-      secondaryBorder: 'rgba(148, 163, 184, 0.24)',
-      secondaryText: '#e2e8f0',
-      scrimModal: 'rgba(0, 0, 0, 0.60)',
-      shadowFloating: '0 18px 48px rgba(2, 6, 23, 0.42)',
-      shadowModal: '0 28px 72px rgba(2, 6, 23, 0.56)',
-      statusSuccess: '#4ade80',
-      statusSuccessText: '#4ade80',
-      statusSuccessBg: 'rgba(74, 222, 128, 0.16)',
-      statusWarning: '#fbbf24',
-      statusWarningText: '#fbbf24',
-      statusWarningBg: 'rgba(251, 191, 36, 0.16)',
-      statusDanger: '#f87171',
-      statusDangerText: '#f87171',
-      statusDangerBg: 'rgba(248, 113, 113, 0.16)',
-      statusInfo: '#60a5fa',
-      statusInfoText: '#60a5fa',
-      statusInfoBg: 'rgba(96, 165, 250, 0.16)',
-      statusNeutral: '#cbd5e1',
-      statusNeutralBg: 'rgba(203, 213, 225, 0.16)',
-      fieldBg: 'rgba(15, 23, 42, 0.72)',
-      fieldBorder: 'rgba(148, 163, 184, 0.24)',
-      fieldText: '#f8fafc',
-      fieldPlaceholder: '#94a3b8',
-    };
-  }
-
   return {
-    tone: 'light',
+    tone: options.tone,
+    ...shellPalette[options.tone],
     accentBg: accent.bg,
     accentBgHover: accent.bgHover,
     accentText: accent.text,
@@ -382,39 +338,5 @@ export function buildThemePalette(options: {
     accentContrastRatio: accent.contrastRatio,
     radius,
     zIndex,
-    surfaceAppBg: '#f1f6fb',
-    surfacePanel: '#f6f9fc',
-    surfaceCard: '#ffffff',
-    surfaceOverlay: 'rgba(255, 255, 255, 0.98)',
-    surfaceElevated: '#ffffff',
-    textPrimary: '#0f172a',
-    textSecondary: '#475569',
-    textMuted: '#5b6678',
-    borderSubtle: 'rgba(226, 232, 240, 0.9)',
-    borderStrong: 'rgba(148, 163, 184, 0.34)',
-    secondaryBg: '#ffffff',
-    secondaryBorder: 'rgba(226, 232, 240, 0.9)',
-    secondaryText: '#0f172a',
-    scrimModal: 'rgba(15, 23, 42, 0.40)',
-    shadowFloating: '0 18px 44px rgba(15, 23, 42, 0.16)',
-    shadowModal: '0 28px 72px rgba(15, 23, 42, 0.20)',
-    statusSuccess: '#16a34a',
-    statusSuccessText: '#166534',
-    statusSuccessBg: 'rgba(22, 163, 74, 0.15)',
-    statusWarning: '#d97706',
-    statusWarningText: '#92400e',
-    statusWarningBg: 'rgba(217, 119, 6, 0.15)',
-    statusDanger: '#dc2626',
-    statusDangerText: '#b91c1c',
-    statusDangerBg: 'rgba(220, 38, 38, 0.15)',
-    statusInfo: '#2563eb',
-    statusInfoText: '#1d4ed8',
-    statusInfoBg: 'rgba(37, 99, 235, 0.15)',
-    statusNeutral: '#475569',
-    statusNeutralBg: 'rgba(71, 85, 105, 0.14)',
-    fieldBg: '#ffffff',
-    fieldBorder: 'rgba(226, 232, 240, 0.9)',
-    fieldText: '#0f172a',
-    fieldPlaceholder: '#5b6678',
   };
 }

@@ -30,7 +30,7 @@ test('read receipts advance to the latest visible confirmed message even when it
   const { ChatUploadPlaceholderProvider } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-context.js');
   const { createChatUploadPlaceholderStore } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-store.js');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().applyRuntimeAccountProjection({ status: 'authenticated', user: { id: 'alice', realmEnvironmentId: 'realm' },
     sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'revision' });
   await store.navigation.push({ id: 'contacts', chat: { mode: 'human', threadId: 'chat' } });

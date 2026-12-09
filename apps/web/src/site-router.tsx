@@ -9,6 +9,9 @@ import {
   ScrollRestoration,
 } from 'react-router-dom';
 
+import { initialPublicPageLocale } from './landing/i18n/locale.js';
+import { useWebLocaleSync } from './pages/use-page-locale.js';
+
 const LandingApp = lazy(async () => ({
   default: (await import('./landing/App.js')).App,
 }));
@@ -70,15 +73,8 @@ function AccountRoutes() {
   return <Outlet context={confirmation} />;
 }
 
-function detectFallbackLocale(): 'zh' | 'en' {
-  if (typeof window === 'undefined') return 'en';
-  const lang = new URLSearchParams(window.location.search).get('lang');
-  if (lang === 'zh' || lang === 'en') return lang;
-  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
-}
-
 function OfflineErrorFallback() {
-  const locale = detectFallbackLocale();
+  const locale = initialPublicPageLocale();
   const isZh = locale === 'zh';
   return (
     <main className="web-account-status" role="alert">
@@ -103,6 +99,7 @@ function SharedRouteErrorElement() {
 }
 
 function RootRouteLayout() {
+  useWebLocaleSync();
   return (
     <>
       <ScrollRestoration />

@@ -1,8 +1,7 @@
 import type { RuntimeDefaults } from '../../bridge';
-import type { ConversationSourceFilter, ConversationSetupState, ConversationViewMode } from '@nimiplatform/kit/features/chat/headless';
+import type { ConversationViewMode } from '@nimiplatform/kit/features/chat/headless';
 import type { OfflineTier } from '@nimiplatform/kit/core/offline-coordinator';
-import type { HomeChatMode, ChatSetupStateByMode, LastSelectedThreadByMode, ViewModeBySourceTarget } from '../../features/chat/chat-shell-types';
-import type { ChatThinkingPreference } from '../../features/chat/chat-shared-thinking';
+import type { HomeChatMode, ViewModeBySourceTarget } from '../../features/chat/chat-shell-types';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback';
 
 export type AuthStatus =
@@ -29,7 +28,6 @@ export type RuntimeAccountAuthProjection = {
 };
 export type AppTab =
   | 'home'
-  | 'chat'
   | 'contacts'
   | 'explore'
   | 'connections'
@@ -80,19 +78,12 @@ export type AppStoreState = {
     failureDetail?: string;
   };
   runtimeFields: RuntimeFieldMap;
-  chatThinkingPreference: ChatThinkingPreference;
-  chatSourceFilter: ConversationSourceFilter;
   viewModeBySourceTarget: ViewModeBySourceTarget;
-  lastSelectedThreadByMode: LastSelectedThreadByMode;
   /**
    * Unsent Home shortcut text by account and view-local partner reference. It outlives route
    * changes and a temporary Runtime/account outage; ending the session clears it.
    */
   homePartnerDrafts: Readonly<Record<string, string>>;
-  /** Text typed on Home that Nimi Chat opens a new conversation with. */
-  nimiComposerPrefillSerial: number;
-  pendingNimiComposerPrefill: { text: string; requestId: number } | null;
-  chatSetupState: ChatSetupStateByMode;
   profileDetailOverlayOpen: boolean;
   primaryRailVisible: boolean;
   setPrimaryRailVisible: (visible: boolean) => void;
@@ -109,18 +100,12 @@ export type AppStoreState = {
   clearAuthSession: () => void;
   setRuntimeField: (key: keyof RuntimeFieldMap, value: string | number | boolean) => void;
   setRuntimeFields: (updates: Partial<RuntimeFieldMap>) => void;
-  setChatThinkingPreference: (preference: ChatThinkingPreference) => void;
-  setChatSourceFilter: (filter: ConversationSourceFilter) => void;
   setChatViewMode: (
     source: HomeChatMode,
     targetId: string,
     mode: ConversationViewMode,
   ) => void;
-  setLastSelectedThreadForMode: (mode: HomeChatMode, threadId: string | null) => void;
   setHomePartnerDraft: (accountId: string, partnerRef: string, text: string) => void;
-  setPendingNimiComposerPrefill: (text: string) => void;
-  clearPendingNimiComposerPrefill: (requestId: number) => void;
-  setChatSetupState: (mode: HomeChatMode, setupState: ConversationSetupState | null) => void;
   setProfileDetailOverlayOpen: (open: boolean) => void;
   setStatusBanner: (banner: InlineFeedbackState | null) => void;
 };

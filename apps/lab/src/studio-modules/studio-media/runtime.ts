@@ -1,5 +1,5 @@
 import { observeRuntimeImageGenerate, observeRuntimeVideoGenerate } from '@nimiplatform/kit/features/generation/runtime';
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   beginStudioJobRecovery,
   cleanupRejectedStudioRecoveryEntry,

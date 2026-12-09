@@ -24,7 +24,7 @@ import { createDesktopRendererRuntimeConfigNavigationPort } from '../src/shell/r
 // render: local-files entries never mount discovery on the way there.
 
 async function renderLibrary(actionFocus: RuntimeConfigActionFocus | null) {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const port = createDesktopRendererRuntimeConfigNavigationPort(() => store.navigation);
   if (actionFocus) port.focusAction(actionFocus); else port.openPage('modelLibrary');
   await Promise.resolve();

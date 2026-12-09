@@ -68,18 +68,9 @@ class AppErrorBoundaryImpl extends React.Component<
     }
 
     const { i18n, bindings } = this.props;
-    const locale = i18n.getCurrentLocale();
-    const title = i18n.instance.t('ErrorBoundary.rendererFailed', {
-      defaultValue: locale === 'zh' ? '界面遇到意外错误' : 'The interface encountered an unexpected error',
-    });
-    const hint = i18n.instance.t('ErrorBoundary.rendererHint', {
-      defaultValue: locale === 'zh'
-        ? '请重启应用；如果问题持续出现，请打开支持页面导出诊断日志。'
-        : 'Restart the app, or open Support to export diagnostic logs if this keeps happening.',
-    });
-    const reloadLabel = i18n.instance.t('ErrorBoundary.reload', {
-      defaultValue: locale === 'zh' ? '重新加载' : 'Reload',
-    });
+    const title = i18n.instance.t('ErrorBoundary.rendererFailed');
+    const hint = i18n.instance.t('ErrorBoundary.rendererHint');
+    const reloadLabel = i18n.instance.t('ErrorBoundary.reload');
 
     // Mirrors the SharedStatusShell visual system used by the bootstrap error
     // routes (flat canvas background + centered logo/title + Kit action button)

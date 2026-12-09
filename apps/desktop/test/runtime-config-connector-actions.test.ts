@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { replaceConnectorsInState } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-actions.js';
 import { createDefaultStateV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-storage-defaults.js';
-import { normalizeConnectorV11, type ApiConnector } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
+import { normalizeConnectorDraft, type ApiConnector } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
 import { runSelectedConnectorTestCommand } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-test-command.js';
 import type { RuntimeConfigConnectorSdkService } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-service.js';
 import { createInstance } from 'i18next';
@@ -17,7 +17,7 @@ await translations.init({ lng: 'zh', resources: {
   en: { translation: readDesktopLocale('en') },
 } });
 
-const inventory = normalizeConnectorV11({
+const inventory = normalizeConnectorDraft({
   id: 'connection-1', provider: 'test-provider', vendor: 'test-provider',
   endpoint: 'https://provider.example/v1', label: 'My connection',
   hasCredential: true, scope: 'user', authMode: 'api_key',

@@ -4,20 +4,16 @@ import { createAuthSlice } from './auth-slice.js';
 import { createRuntimeSlice } from './runtime-slice.js';
 import { createHomeNavigation, type HomeNavigation } from './home-navigation.js';
 import type { AppStoreState } from './store-types.js';
-import {
-  createUiSlice,
-  type UiSliceDependencies,
-} from './ui-slice.js';
+import { createUiSlice } from './ui-slice.js';
 
-export type AppStoreDependencies = UiSliceDependencies;
 export type AppStoreApi = StoreApi<AppStoreState> & { readonly navigation: HomeNavigation };
 
-export function createAppStore(dependencies: AppStoreDependencies): AppStoreApi {
+export function createAppStore(): AppStoreApi {
   const navigation = createHomeNavigation();
   const store = createStore<AppStoreState>((set) => ({
     ...createAuthSlice(set),
     ...createRuntimeSlice(set),
-    ...createUiSlice(set, dependencies),
+    ...createUiSlice(set),
   }));
   const scopeOf = (state: AppStoreState) => [state.auth.status, state.auth.user?.id ?? '',
     state.auth.user?.realmEnvironmentId ?? '', state.runtimeDefaults?.realm.realmBaseUrl ?? ''] as const;

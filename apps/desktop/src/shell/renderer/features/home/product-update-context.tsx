@@ -1,3 +1,4 @@
+import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, ConfirmDialog, OverlayShell, ProgressIndicator, cn } from '@nimiplatform/kit/ui';
@@ -49,8 +50,13 @@ export function ProductUpdateProvider({ children }: PropsWithChildren) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [confirmedRelease, setConfirmedRelease] = useState<string | null>(null);
   const [acknowledgedRelease, setAcknowledgedRelease] = useState<string | null>(null);
-  const query = useQuery({ queryKey: QUERY_KEY, queryFn: () => port.status(), enabled: ready, retry: false,
-    refetchInterval: state => BUSY_PHASES.has(state.state.data?.phase ?? '') ? 1_000 : 30_000 });
+  const query = useQuery({ queryKey: QUERY_KEY, queryFn: () => port.status(), enabled: ready, retry: false });
+  useEffect(() => {
+    if (!hasElectronInvoke()) return;
+    const refresh = () => { void client.invalidateQueries({ queryKey: QUERY_KEY }); };
+    const subscription = Promise.resolve(listenShell('home://product-update-changed', refresh));
+    return () => { void subscription.then(stop => stop()); };
+  }, [client]);
   const status = query.data;
   const busy = submitting || BUSY_PHASES.has(status?.phase ?? '');
   const passiveUpstreamUnavailable = !actionError && !query.isError

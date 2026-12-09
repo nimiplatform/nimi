@@ -2,7 +2,7 @@ import type {
   InlineFeedbackState,
 } from '../../ui/feedback/inline-feedback';
 import type {
-  RuntimeConfigStateV11,
+  RuntimeConfigState,
 } from './runtime-config-state-types';
 import type { RuntimeConfigStateUpdater } from './runtime-config-types';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
@@ -18,7 +18,7 @@ export type RuntimeConfigPanelAsyncGuardContext = {
   setCheckingHealth: (next: boolean) => void;
 };
 
-type RuntimeConfigStateMaybe = RuntimeConfigStateV11 | null;
+type RuntimeConfigStateMaybe = RuntimeConfigState | null;
 
 export type HealthProviderCommandContext = {
   state: RuntimeConfigStateMaybe;
@@ -33,7 +33,7 @@ export type TestConnectorCommandContext = {
   state: RuntimeConfigStateMaybe;
   connectorSdk: RuntimeConfigConnectorSdkService;
   now: () => number;
-  selectedConnector: RuntimeConfigStateV11['connectors'][number] | null;
+  selectedConnector: RuntimeConfigState['connectors'][number] | null;
   testingConnector: boolean;
   updateState: RuntimeConfigStateUpdater;
   setStatusBanner: (next: InlineFeedbackState | null) => void;

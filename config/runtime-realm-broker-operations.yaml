@@ -63,6 +63,8 @@ surfaces:
   - listChats
   - listMessages
   - markChatRead
+  - editMessage
+  - recallMessage
   - sendMessage
   - startChat
   - syncChatEvents
@@ -551,6 +553,22 @@ operations:
     path_template: /api/human/chats/{chatId}/read
     request_schema_ref: realm-openapi://operation/markChatRead/request
     response_schema_ref: realm-openapi://operation/markChatRead/response
+
+  - <<: *desktop_product
+    operation_id: editMessage
+    authority_ref: .nimi/spec/desktop/shell-runtime.authority.yaml#rule.nimi.desktop.shell-runtime.r006
+    http_method: PATCH
+    path_template: /api/human/chats/{chatId}/messages/{messageId}
+    request_schema_ref: realm-openapi://operation/editMessage/request
+    response_schema_ref: realm-openapi://operation/editMessage/response
+
+  - <<: *desktop_product
+    operation_id: recallMessage
+    authority_ref: .nimi/spec/desktop/shell-runtime.authority.yaml#rule.nimi.desktop.shell-runtime.r006
+    http_method: POST
+    path_template: /api/human/chats/{chatId}/messages/{messageId}/recall
+    request_schema_ref: realm-openapi://operation/recallMessage/request
+    response_schema_ref: realm-openapi://operation/recallMessage/response
 
   - <<: *desktop_product
     operation_id: sendMessage

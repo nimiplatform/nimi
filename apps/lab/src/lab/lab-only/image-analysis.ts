@@ -1,4 +1,4 @@
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { studioJobRecoverySignal } from '../../ai-studio-core/job-recovery.js';
 import { verifyStudioManagedAsset } from '../../ai-studio-core/managed-result-references.js';
 import { LOCAL_ONLY_STUDIO_PARAMETER, defineStudioParameters } from '../../ai-studio-core/parameters.js';

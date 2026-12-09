@@ -53,7 +53,7 @@ await build({
       export { LabRendererProvider } from './src/renderer/context.tsx';
       export { IntegrationAssetsPanel } from './src/lab/integrations/integration-assets-panel.tsx';
       export { clearRejectedWorldPending, WORLD_TOUR_RECOVERY_PREFIX } from './src/lab/world-tour/world-tour-runtime.ts';
-      export { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+      export { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
     `,
     resolveDir: root,
     loader: 'ts',

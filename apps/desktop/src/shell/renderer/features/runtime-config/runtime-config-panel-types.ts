@@ -1,14 +1,12 @@
+import {
+  type NimiRuntimeConfigProviderStatus,
+  type NimiRuntimeLocalInstallPlanDescriptor,
+  type NimiRuntimeModelAssetMarketCandidate,
+} from '@nimiplatform/sdk/runtime';
 import type { ConnectorCheckIdentity } from './runtime-config-connector-test-command.js';
-import type {
-  RuntimeConfigStatusV11,
-  RuntimeConfigStateV11,
-} from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 import type { RuntimeBridgeDaemonStatus } from '../../bridge';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback';
-import type {
-  NimiRuntimeLocalInstallPlanDescriptor,
-  NimiRuntimeModelAssetMarketCandidate,
-} from '@nimiplatform/sdk/runtime';
 import type { RuntimeConfigInstallConfirmationRequest, RuntimeConfigInstallResult } from './runtime-config-panel-controller-install-actions';
 
 // @nimi-authority: rule.nimi.runtime.model-catalog.r037
@@ -52,10 +50,10 @@ export type RuntimeConfigProfileUseOwner =
   | { readonly kind: 'local-agent'; readonly returnFocus?: string };
 
 export type RuntimeConfigPanelControllerModel = {
-  state: RuntimeConfigStateV11 | null;
+  state: RuntimeConfigState | null;
   hydrated: boolean;
-  runtimeStatus: RuntimeConfigStatusV11 | null;
-  activePage: import('./runtime-config-state-types.js').RuntimePageIdV11;
+  runtimeStatus: NimiRuntimeConfigProviderStatus | null;
+  activePage: import('./runtime-config-state-types.js').RuntimePageId;
   actionFocus: import('./runtime-config-state-types.js').RuntimeConfigActionFocus | null;
   clearActionFocus: () => void;
   showCloudApiKey: boolean;
@@ -64,8 +62,8 @@ export type RuntimeConfigPanelControllerModel = {
   checkingConnector: ConnectorCheckIdentity | null;
   checkingHealth: boolean;
   runtimeWritesDisabled: boolean;
-  selectedConnector: RuntimeConfigStateV11['connectors'][number] | null;
-  orderedConnectors: RuntimeConfigStateV11['connectors'];
+  selectedConnector: RuntimeConfigState['connectors'][number] | null;
+  orderedConnectors: RuntimeConfigState['connectors'];
   filteredConnectorModels: string[];
   registeredRuntimePackageIds: string[];
   runtimeDaemonStatus: RuntimeBridgeDaemonStatus | null;
@@ -79,7 +77,7 @@ export type RuntimeConfigPanelControllerModel = {
   setShowCloudApiKey: (value: boolean | ((prev: boolean) => boolean)) => void;
   setConnectorModelQuery: (value: string) => void;
   setPageFeedback: (value: InlineFeedbackState | null) => void;
-  onChangePage: (pageId: import('./runtime-config-state-types.js').RuntimePageIdV11) => void;
+  onChangePage: (pageId: import('./runtime-config-state-types.js').RuntimePageId) => void;
   onOpenSavedConfigs: (context?: RuntimeConfigLoadoutNavigationContext) => void;
   onOpenModelMarket: (context: RuntimeConfigModelMarketContext) => void;
   /** Opens the Model Library on the downloaded files with the import menu open. */
@@ -92,7 +90,7 @@ export type RuntimeConfigPanelControllerModel = {
   onOpenProfileUseForOwner: (owner: RuntimeConfigProfileUseOwner) => void;
   onCloseProfileUseOwner: () => void;
   onCloseSavedConfigs: () => void;
-  updateState: (updater: (prev: RuntimeConfigStateV11) => RuntimeConfigStateV11) => void;
+  updateState: (updater: (prev: RuntimeConfigState) => RuntimeConfigState) => void;
   runLocalHealthCheck: () => Promise<void>;
   testSelectedConnector: (setFeedback: (feedback: InlineFeedbackState | null) => void) => Promise<void>;
   installResolvedModelPlan: (plan: NimiRuntimeLocalInstallPlanDescriptor) => Promise<RuntimeConfigInstallResult>;

@@ -278,13 +278,8 @@ export function PublicSiteHeader({
   const menuPanelRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  let currentPathname = activePath ?? '/';
-  try {
-    const location = useLocation();
-    if (!activePath) currentPathname = location.pathname;
-  } catch {
-    // Allow standalone SSR unit tests that render without a Router wrapper.
-  }
+  const location = useLocation();
+  const currentPathname = activePath ?? location.pathname;
 
   useEffect(() => {
     setMenuOpen(false);
@@ -471,10 +466,10 @@ export function PublicSiteFooter({
                 <a href="https://github.com/nimiplatform/nimi/security/advisories/new">{copy.footerSecurity}</a>
               </li>
               <li>
-                <a href="/terms.html">{copy.footerTerms}</a>
+                <a href={`/terms?lang=${locale}`}>{copy.footerTerms}</a>
               </li>
               <li>
-                <a href="/privacy.html">{copy.footerPrivacy}</a>
+                <a href={`/privacy?lang=${locale}`}>{copy.footerPrivacy}</a>
               </li>
             </ul>
           </div>
@@ -503,14 +498,8 @@ export function PublicSiteShell({
 }) {
   const copy = SHELL_COPY[locale];
   const links = useResolvedPublicLinks(locale);
-  const inRouter = useInRouterContext();
-  const location = inRouter ? useLocation() : { pathname: activePath ?? '/', hash: '' };
+  const location = useLocation();
   useHashScroll(true, location.hash);
-
-  useEffect(() => {
-    if (inRouter || typeof window === 'undefined' || location.hash) return;
-    window.scrollTo(0, 0);
-  }, [inRouter, location.pathname, location.hash]);
 
   return (
     <div

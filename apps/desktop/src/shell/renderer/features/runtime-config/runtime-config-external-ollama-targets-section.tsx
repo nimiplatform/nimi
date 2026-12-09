@@ -1,9 +1,9 @@
+import { Button, InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
-import { InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
 import type { ExternalTarget } from '@nimiplatform/sdk/runtime/wire-types';
 import { Cpu, RefreshCw } from 'lucide-react';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
-import { Button } from './runtime-config-primitives';
+
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { formatProtoTimestamp, formatShortSha256 } from './runtime-config-external-executor-presentation';
 
@@ -50,7 +50,7 @@ export function ExternalOllamaTargetsSection(props: {
             ) : null}
           </div>
           <Button
-            variant="secondary"
+            tone="secondary"
             size="sm"
             loading={props.loading}
             disabled={props.loading || props.executorDisabled}

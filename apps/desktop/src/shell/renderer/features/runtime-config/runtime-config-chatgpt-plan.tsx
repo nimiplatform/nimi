@@ -3,9 +3,9 @@ import { Button, OverlayShell } from '@nimiplatform/kit/ui';
 import { NIMI_CHATGPT_PLAN_USAGE_URL } from '@nimiplatform/sdk/runtime';
 import type { TFunction } from 'i18next';
 import type { ManagedOAuthPendingState } from './runtime-config-managed-oauth';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 
-type CloudConnector = RuntimeConfigStateV11['connectors'][number];
+type CloudConnector = RuntimeConfigState['connectors'][number];
 
 const DISCLOSURE_SEEN_KEY = 'nimi.desktop.chatgpt-plan.disclosure-seen';
 

@@ -1,5 +1,5 @@
 import type { RuntimeBridgeDaemonStatus } from '../../bridge';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 
 export type RuntimeDaemonStatusApplyMode = 'poll' | 'action';
 
@@ -32,11 +32,11 @@ function buildRuntimeDaemonStatusDetail(status: RuntimeBridgeDaemonStatus): Runt
 }
 
 export function applyRuntimeDaemonStatusToConfigState(
-  previous: RuntimeConfigStateV11,
+  previous: RuntimeConfigState,
   status: RuntimeBridgeDaemonStatus,
   mode: RuntimeDaemonStatusApplyMode,
   checkedAt: string,
-): RuntimeConfigStateV11 {
+): RuntimeConfigState {
   const detail = buildRuntimeDaemonStatusDetail(status);
 
   if (!status.running) {

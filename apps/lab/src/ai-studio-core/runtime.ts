@@ -14,7 +14,7 @@ import {
 } from './job-recovery.js';
 import { getNimiRuntimeScenarioJobTerminalStatusFromError } from '@nimiplatform/sdk/runtime';
 import { extractNimiErrorFields, readNimiExecutionDiagnostic } from '@nimiplatform/sdk/types';
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   runRuntimeAIConsumeCapability,
   runRuntimeImageGenerate,

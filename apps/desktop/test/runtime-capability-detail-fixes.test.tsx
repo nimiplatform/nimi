@@ -132,7 +132,7 @@ test('RuntimeCapabilityDetail resolves human model heading, collapses other-plat
     'Gemma 4 12B unified image, audio and video (Windows CUDA)',
   );
 
-  const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+  const appStore = createAppStore();
   let importCalls = 0;
   const doc = dom.window.document;
   const root = createRoot(doc.getElementById('root')!);
@@ -242,13 +242,13 @@ test('Terminology and search placeholders unify Ready, Discover, and concise Sea
   const { initI18n, changeLocale, i18n } = await import('../src/shell/renderer/i18n/index.js');
   const { DesktopI18nResourceProvider } = await import('../src/shell/renderer/i18n/i18n-context.js');
   const { LocalModelCenterInstalledAssetsSection } = await import('../src/shell/renderer/features/runtime-config/runtime-config-local-model-center-installed-section.js');
-  const { localizedStatusTextV11, statusTextV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const { localizedRuntimeStatusText, runtimeStatusText } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
 
   await initI18n();
   await changeLocale('en');
 
-  assert.equal(statusTextV11('healthy'), 'Ready');
-  assert.equal(localizedStatusTextV11('healthy', i18n.t.bind(i18n)), 'Ready');
+  assert.equal(runtimeStatusText('healthy'), 'Ready');
+  assert.equal(localizedRuntimeStatusText('healthy', i18n.t.bind(i18n)), 'Ready');
   assert.equal(i18n.t('runtimeConfig.partners.characterSearch'), 'Search characters');
   assert.equal(i18n.t('runtimeConfig.product.searchModels'), 'Search models');
 
@@ -273,7 +273,7 @@ test('Terminology and search placeholders unify Ready, Discover, and concise Sea
   assert.doesNotMatch(emptyAssetsHtml, /Model Market/i);
 
   await changeLocale('zh');
-  assert.equal(localizedStatusTextV11('healthy', i18n.t.bind(i18n)), '就绪');
+  assert.equal(localizedRuntimeStatusText('healthy', i18n.t.bind(i18n)), '就绪');
   assert.equal(i18n.t('runtimeConfig.partners.characterSearch'), '搜索角色');
   assert.equal(i18n.t('runtimeConfig.product.searchModels'), '搜索模型');
 });

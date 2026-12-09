@@ -35,7 +35,7 @@ test('partner Avatar action keeps configuration, exact launch and late-navigatio
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-a' });
   const origin = { id: 'contacts', contactView: 'partners', partner: { localAgentRef: 'local-agent:a', activity: {} } } as const;
   await store.navigation.push(origin);

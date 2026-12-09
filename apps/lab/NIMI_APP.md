@@ -1,59 +1,35 @@
 # Nimi Lab
 
-Nimi Lab 是面向开发者和能力测试者的实验工作台。你可以用实际输入测试 Nimi 的文本、图像、音频、视频、结构化文本、工具调用、语音与实时交互能力，并查看输出结果、任务状态与失败原因。
+Nimi Lab is a developer workbench for trying Nimi models and partner capabilities with your own inputs. Inspect the output, execution status and failure details for each run.
 
-## 开始一次实验
+## Run an experiment
 
-1. 在 Nimi Home 中打开已登记的 Lab 开发应用，并保持 Nimi 运行。
-2. 选择要测试的能力，配置可用的本地或云端资源。
-3. 填入该能力所需的输入并运行，根据界面状态查看实际输出。
+1. Open the registered development App from Nimi Home and keep Home running.
+2. Choose a capability and configure a local or cloud resource that supports it.
+3. Provide the input, run it and inspect the returned result. Available inputs and parameters depend on the selected model.
 
-界面中存在某项能力入口，不保证当前所选模型支持全部输入格式与参数选项。失败或取消不代表任务完整完成，请以实际返回和保存的结果为准；单次成功也不代表全部能力均已通过验证。
+## Images and video
 
-## 图像编辑与超分辨率
+Prepare a compatible model in Home under **AI Capabilities**, then select it for the capability in Lab. Image upscaling accepts PNG or JPEG. Video upscaling takes an H.264 MP4 at 24, 25 or 30 FPS, up to 10 seconds and 300 frames, optionally with one AAC track. Either input must fit within 32 MiB. Start small and select 2× or 4×. Output is limited to 4096 pixels per side, with an additional decoded-size limit for video. Choose the matching scale for RelayVSR. SeedVR2 support is experimental.
 
-先在 Home 的“AI 能力”中准备所需模型，再到 Lab 为对应能力选择本地意图。缺少的组件可在 Home 下载，已有且兼容的文件可以复用；请等模型显示就绪后再运行。
+For H3 image editing, add an ordinary reference image and describe the edit. Text-to-image takes just the prompt. ControlNet uses a preprocessed control image, its control type and a matching canvas size. The default strength is 1. Reset the parameters before returning to ordinary reference editing. HyperFlow supports text and supported reference modes for video generation. Select the Sol-H3-VAE video component in Home. Local editing, ControlNet and upscaling require the native development build and compatible resources.
 
-- **图像超分辨率**：在参数中选择一张 PNG/JPEG，再选择 2× 或 4×，运行后查看放大的图片。
-- **视频超分辨率**：选择完整的 MP4 和倍率，完成后播放结果。图像与视频超分分别配置模型，RelayVSR 的倍率须与所选模型一致；SeedVR2 仍属实验性支持。
-- **H3 图像编辑**：在“图像生成”的普通参考图文件中上传一张图片，输入修改要求；文生图则省略参考图。不要同时填入控制图、蒙版或负向提示词。
-- **ControlNet**：在“控制图文件”中上传预处理好的图片，选择控制类型，让画布尺寸与控制图一致。Lab 不会自动生成边缘图或深度图；强度留空时为 1。切换回普通参考图编辑前，请先重置参数。
-- **HyperFlow 视频**：在视频生成中使用文本或受支持的参考图模式。Sol-H3-VAE 是在 Home 中选择的视频组件，没有独立的生成入口。
+## Use Lab in a browser
 
-本地图像编辑、ControlNet 与超分辨率能力需要配套的原生开发版本。SeedVR2 仍属实验性支持，ControlNet 与各类本地模型仅覆盖有限组合；这些本地媒体实验在安装版和远程浏览器中均暂未支持。详细兼容矩阵与硬件验收记录请参阅开发者 README。
+An independently approved HTTPS deployment can connect to your primary PC. Enable remote access in Nimi Home, sign in on the official website, then confirm the exact Lab source in Home. Approval follows your account, primary Runtime and source revision when you switch browsers or devices. Runtime keeps cloud credentials on the PC.
 
-超分输入上限为 32 MiB；视频须为 H264 编码，标称帧率 24/25/30 FPS，不超过 10 秒且不超过 300 帧，可附带一路 AAC 音轨。输出每边不超过 4096 像素，视频还受解码后总大小限制；建议从小图和短片开始，便于核对结果。
+Web Lab supports the AI workbench, model configuration, run history, Agent Center, partner conversations, bounded file uploads and downloads, and annotation documents. App Access diagnostics, integrations, activity, realtime media, World Tour and locating a file on the PC require native Lab. Closing the page ends live calls. Reconnect to inspect saved durable jobs. Use the job’s cancel action to cancel an ongoing job.
 
-只有任务完成并显示实际媒体结果才表示本次成功。可以从历史重新打开保存的结果；取消推理需使用任务的取消操作，停止观察或离开页面并不等于取消。参数、模型准备与限制的详细说明见[中文 Lab 指南](https://github.com/nimiplatform/nimi/blob/main/docs/zh/start/use-nimi-lab.md)。
+## Retrieval and realtime
 
-## 在浏览器中使用
+To rank documents, enter the documents and a query in the embedding experiment. Lab runs the model twice and computes cosine similarity for vectors from the same space. The query, document snippets and ranking are saved together.
 
-HTTPS 网页来源完成配置和登记后，可用 Nimi 账号登录 Lab 网页版，连接自己的主 Runtime。请保持主机上的 Nimi Home 运行并开启远程接入。首次接入时在 Home 确认该来源；账号、主 Runtime 和来源版本都没变时，换浏览器或设备不必重新批准。
+In native realtime experiments choose turn-by-turn or continuous conversation. Continuous mode lets the model switch between listening and speaking. Mute pauses input. Close the session to request provider shutdown. Sending a recording in continuous mode mutes input until you send the next recording or turn the microphone on. When the model requests additional context, review and supply it yourself.
 
-网页版提供 AI 工作台、应用 AI 配置、运行记录、Agent Center 和 Agent 对话。请求由 PC 上的 Runtime 执行，云服务凭据由 Runtime 保管。关闭网页会断开这个客户端并结束它的实时调用。重新连接后可用已保存的标识查询已提交的持久任务，Lab 不会自动重提请求。
+## History, privacy and help
 
-网页版支持受限的文件上传、标注文档保存及浏览器下载。能否运行某项实验，取决于所选模型、操作及资源权限。App Access 诊断、集成、动态、实时媒体会话、World Tour 和在 PC 上定位文件需要原生 Lab。无法直连时，页面会显示连接不可用。配置网页来源和证书请参阅开发者 README。
+Saved results and prompt drafts use the current account’s App-private storage. A complete history record can occupy up to 16 MiB. Sign out to close the private workspace. Live media exists for the current session. Continuous transcription keeps the latest 200 segments and shows timestamps when the provider supplies them. Closing a session reports local cleanup and provider confirmation separately. Reported audio seconds can be provisional.
 
-## 向量检索
+Cloud resources receive the experiment inputs and may charge for use. Multi-turn models may return continuation data that includes plaintext reasoning. Lab saves and sends that data for subsequent turns even when the reasoning summary is hidden.
 
-在“向量嵌入”中填入多篇文档，并提供检索问题，即可查看这些文档的排序。Lab 分别为文档和查询调用模型，只有两组向量处在同一空间时才计算余弦相似度。检索模式会调用模型两次，分数只用于比较本次的文档。排序、文档片段和查询会随历史记录保存，可以重新打开查看。
-
-## 原生版实时会话
-
-原生版可选择逐轮控制或持续对话。持续模式由模型在倾听与发言之间切换，不提供单轮取消。静音只暂停输入，仍可听到模型输出；要结束会话，请选择关闭，并查看服务商的关闭回执。模型请求补充上下文时，Lab 会显示请求，由你提供准备好的上下文或结果。Lab 不会自动执行操作或发起后端模型调用。
-
-在持续模式下发送录音文件后，Lab 会静音输入以结束这段音频；再次发送录音或开启麦克风会恢复输入。
-
-## 结果、历史与限制
-
-支持保存的任务结果会按每次运行独立存入 Runtime 的本应用私有空间，后续可重新打开查看。单条完整历史文档上限为 16 MiB，超限会报告保存失败，不会静默截断输入。实时音视频仅在当前会话期间存在，不会保存为可恢复的原始媒体流；恢复未完成任务依赖已保存的任务标识及服务端状态。
-
-提示词草稿也使用当前账号的本应用私有存储。退出登录会关闭当前私有工作区；再次登录读取该账号的草稿。先前保存在浏览器、没有明确账号归属的草稿不会自动导入。普通界面偏好仍可保留在浏览器。
-
-持续转写仅显示最近 200 个片段；供方未提供时间戳时，不会补造时间。原生音频中断会停止对应的待播放内容。关闭结果分别记录本地资源释放与供方会话关闭确认。会话摘要可保存供方报告的累计音频秒数及是否为最终值；它不是 token 数或费用估算，没有最终回执也不代表没有产生费用。
-
-选用云端资源时，测试所需的输入数据会发送至所选服务，并可能产生相应费用。
-
-多轮对话会随记录保存模型返回的原生延续数据，并在后续请求中回传。部分模型的这类数据包含明文推理内容；即使选择不显示思考概要，也不代表这些数据经过加密。Lab 不会将它们显示为答案或思考概要。
-
-Lab 当前为本地开发工作台，不提供公开安装包。需要扩展或维护源码时请参阅仓库 README；排查连接或运行异常可先查看 Nimi Home 的“设置 > 故障排查”，反馈问题时请附上所测能力、输入类型及实际错误提示，并移除敏感内容。
+Lab is available as a local development workbench. For help, open **Settings → Troubleshooting** in Nimi Home and include the tested capability, model, steps and error. The [Lab guide](https://github.com/nimiplatform/nimi/blob/main/docs/start/use-nimi-lab.md) describes model setup and parameter limits.

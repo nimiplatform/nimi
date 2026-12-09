@@ -455,7 +455,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
 
     const openedExternal: string[] = [];
     const openedLocal: string[] = [];
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
 
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
@@ -589,7 +589,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     });
     const nonAiWebDetail = makeDetail(nonAiWebCard);
 
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
 
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
@@ -823,7 +823,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     });
   });
 
-  it('degrades gracefully to Runtime catalog + bundled Zhiyu + installed apps when public /home returns 404 on live v1', async () => {
+  it('keeps local library and managed details available when the public directory cannot be read', async () => {
     await initI18n();
     await changeLocale('zh');
 
@@ -846,12 +846,12 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       detail: async () => { throw new Error('storefront-not-found'); },
     };
     const fallbackDirectory: UnifiedDirectoryState = {
-      status: 'fallback',
+      status: 'unavailable',
       home: null,
       products: [],
       api: failingApi,
     };
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
 
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
@@ -894,14 +894,11 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         });
 
         const doc = dom.window.document;
-        // Zero dead error wall! Bundled Zhiyu, installed ShiJing, and Runtime Discovery Grid render seamlessly.
-        assert.equal(doc.body.textContent?.includes('暂时无法读取应用目录'), false);
-        assert.equal(doc.body.textContent?.includes('暂时无法读取商店'), false);
         assert.ok(doc.querySelector('[data-testid="bundled-zhiyu"]'));
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'));
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]'));
-        assert.ok(doc.querySelector('[data-testid="apps-home-discover"]'));
+        assert.ok(doc.querySelector('[data-testid="apps-directory-unavailable"]'));
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
@@ -971,7 +968,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
 
     // Rendered StoreDetail displays Runtime's 0.1.12 + 200.0 MB on the Install CTA, never stale 0.1.11 / 176.4 MB.
     const detail = makeDetail(staleDirectoryProduct);
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
       try {
@@ -1010,7 +1007,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
   });
 
   it('preserves catalog genre/carrier/search filters across detail Back navigation and handles direct deep links cleanly', async () => {
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
     try {
       // 1. Filtered catalog -> push detail -> switch detail tab (replace) -> Back restores exact catalog filters.
       await store.navigation.push({ id: 'apps' });
@@ -1149,7 +1146,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         detail: async () => makeDetail(dualCarrierCard),
       },
     };
-    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+    const store = createAppStore();
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
       try {

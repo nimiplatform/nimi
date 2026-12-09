@@ -331,7 +331,7 @@ export function HomeAppsWorkbench({
                     </span>
                   ) : hasUpdate ? (
                     <span
-                      className="absolute right-0 top-0 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] ring-2 ring-[var(--nimi-surface-card)] transition-opacity group-hover/tile:opacity-0"
+                      className="absolute right-0 top-0 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] ring-2 ring-[var(--nimi-surface-card)]"
                       aria-hidden="true"
                     >
                       <ArrowUp size={8} />
@@ -362,7 +362,7 @@ export function HomeAppsWorkbench({
                   aria-label={`${group.displayName} · ${t('runtimeConfig.overview.appsWorkbench.manageAction')}`}
                   onClick={() => handleOpenAppDetail(group.appId, entry.identity.entryKey)}
                   data-testid={`home-app-manage:${group.appId}`}
-                  className="absolute -right-1 -top-1 flex size-4.5 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] opacity-0 shadow-[var(--nimi-elevation-base)] transition-opacity duration-150 hover:text-[var(--nimi-text-primary)] group-hover/tile:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                  className="absolute -right-2 top-1/2 -translate-y-1/2 flex size-4.5 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] opacity-0 shadow-[var(--nimi-elevation-base)] transition-opacity duration-150 hover:text-[var(--nimi-text-primary)] group-hover/tile:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
                 >
                   <Settings size={10} aria-hidden="true" />
                 </button>

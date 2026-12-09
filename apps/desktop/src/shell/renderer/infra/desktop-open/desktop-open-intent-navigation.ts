@@ -2,7 +2,7 @@ import type { NimiNavigationResult } from '@nimiplatform/kit/core/navigation';
 import { openHomeSettings } from '../../features/settings/settings-entry.js';
 import type { NimiDesktopOpenIntent } from '@nimiplatform/kit/core/desktop-open';
 import { openHomeContacts, type HomeNavigation } from '../../app-shell/providers/home-navigation.js';
-import type { RuntimePageIdV11 } from '../../features/runtime-config/runtime-config-state-types';
+import type { RuntimePageId } from '../../features/runtime-config/runtime-config-state-types';
 import type { DesktopRendererRuntimeConfigNavigationPort } from '../../renderer/runtime-config-navigation-port.js';
 import { asNimiError } from '@nimiplatform/sdk';
 import type { NimiLocalAppClient } from '@nimiplatform/sdk/app';
@@ -100,7 +100,7 @@ export function applyDesktopOpenIntentToAppStore(
 
 function resolveRuntimePageForIntent(
   intent: Extract<NimiDesktopOpenIntent, { kind: 'open-runtime-config' }>,
-): RuntimePageIdV11 {
+): RuntimePageId {
   // Model discovery and acquisition live in the Model Library destination.
   if (intent.page === 'models') {
     return 'modelLibrary';

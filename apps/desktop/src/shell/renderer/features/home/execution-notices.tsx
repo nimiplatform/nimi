@@ -3,7 +3,7 @@ import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient 
 import { useTranslation } from 'react-i18next';
 import { AppCardSurface, Button, InlineAlert, OverlayShell, ScrollShell, StatusBadge, Toggle, Tooltip } from '@nimiplatform/kit/ui';
 import { ArrowRight, BellRing, ChevronDown, History, PanelRightClose, Trash2 } from 'lucide-react';
-import { hasElectronInvoke } from '@nimiplatform/kit/shell/renderer/bridge';
+import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
 import { SYSTEM_ENTRY_HOME_COMMANDS } from '../../../shared/system-entry-types.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { useAppStore, useAppStoreApi } from '../../app-shell/providers/app-store.js';
@@ -244,8 +244,14 @@ export function HomeExecutionNotices({ appArtworkFor }: {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: ['desktop-execution-notices'], enabled: hasElectronInvoke(), retry: false, refetchInterval: 2000,
+  const query = useQuery({ queryKey: ['desktop-execution-notices'], enabled: hasElectronInvoke(), retry: false,
     queryFn: () => invokeChecked('desktop_execution_notices_list', {}, parseSnapshot) });
+  useEffect(() => {
+    if (!hasElectronInvoke()) return;
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['desktop-execution-notices'] }); };
+    const subscription = Promise.resolve(listenShell('home://execution-notices-changed', refresh));
+    return () => { void subscription.then(stop => stop()); };
+  }, [queryClient]);
   const dismiss = useMutation({ mutationFn: (id: string) => invokeChecked('desktop_execution_notices_dismiss', { payload: { id } }, value => {
     if (!value || typeof value !== 'object' || Array.isArray(value)
       || Object.keys(value).join('|') !== 'dismissed' || typeof (value as { dismissed?: unknown }).dismissed !== 'boolean') {

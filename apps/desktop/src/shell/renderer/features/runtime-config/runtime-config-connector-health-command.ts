@@ -1,12 +1,12 @@
 import { i18n } from '../../i18n';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback';
 import type { RuntimeConfigStateUpdater } from './runtime-config-types';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 import { checkLocalHealth } from './runtime-config-connector-discovery';
 
 export async function runLocalHealthCheckCommand(input: {
-  state: RuntimeConfigStateV11;
+  state: RuntimeConfigState;
   sdk: DesktopRendererSdkPort;
   updateState: RuntimeConfigStateUpdater;
   setStatusBanner: (banner: InlineFeedbackState | null) => void;

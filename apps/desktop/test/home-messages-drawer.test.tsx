@@ -186,7 +186,7 @@ test('HomeMessagesDrawer renders pending items, quick preferences, and closes on
   await changeLocale('zh');
 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: noop });
+  const store = createAppStore();
   const bindings = { sdk: { appProduct: () => ({ storage: {} }) } } as never;
   const todoItem = activityMessage(makeRecord(1));
   const download = { id: 'dl-1', title: 'Model download', bytesReceived: 10, bytesTotal: 100, speedBytesPerSec: 2 };

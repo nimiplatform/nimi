@@ -1,6 +1,6 @@
 import { recoverStudioJobAction, submitStudioLocalJob, studioNonSuccessDiagnostics } from '../../ai-studio-core/runtime.js';
 import { verifyStudioManagedAsset } from '../../ai-studio-core/managed-result-references.js';
-import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   LOCAL_ONLY_STUDIO_PARAMETER,
   defineStudioParameters,

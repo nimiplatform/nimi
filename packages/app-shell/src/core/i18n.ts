@@ -92,6 +92,9 @@ export interface NimiShellCopy {
   readonly accountDefaultsApplied: string;
   readonly accountDefaultsApplyFailed: string;
   readonly savingModel: string;
+  readonly savedAwaitingStatus: string;
+  readonly refineModelSearch: string;
+  readonly blockedModel: string;
   readonly modelSaved: string;
   readonly modelSaveFailed: string;
   readonly modelRevisionConflict: string;
@@ -203,6 +206,9 @@ const EN_COPY: NimiShellCopy = {
   accountDefaultsApplied: 'Applied account default models to empty slots.',
   accountDefaultsApplyFailed: 'Could not apply account default models. Please try again.',
   savingModel: 'Updating model…',
+  savedAwaitingStatus: 'Saved. Waiting for the current model status.',
+  refineModelSearch: 'Search by name to see more matching models.',
+  blockedModel: 'Unavailable for this capability',
   modelSaved: 'Model updated',
   modelSaveFailed: 'Could not switch model. Please try again.',
   modelRevisionConflict: 'Model settings changed elsewhere. Refreshed to latest; please try again.',
@@ -319,6 +325,9 @@ const ZH_COPY: NimiShellCopy = {
   accountDefaultsApplied: '已为未配置槽位应用账号默认模型。',
   accountDefaultsApplyFailed: '应用账号默认模型失败，请稍后重试。',
   savingModel: '正在切换模型…',
+  savedAwaitingStatus: '设置已保存，正在等待模型状态。',
+  refineModelSearch: '按名称搜索可查看更多匹配的模型。',
+  blockedModel: '此模型暂时无法用于本项能力',
   modelSaved: '已切换模型',
   modelSaveFailed: '切换模型失败，请稍后重试。',
   modelRevisionConflict: '模型配置已在其他位置更新，已刷新为最新状态，请重试。',

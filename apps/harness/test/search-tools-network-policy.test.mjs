@@ -10,7 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
-import { openHarness } from '../dist-electron/harness.js';
+import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
 import {
   classifyFetchHost,
   classifyFetchIP,
@@ -590,7 +590,7 @@ test('glob and grep read hardlinked files inside workspace (D10=B) while still b
   await assert.rejects(run('glob', { pattern: '*', path: 'sym.ts' }), /symbolic links/);
 });
 
-function createHarnessMockServices(namespace, streamTurnImpl) {
+function createHarnessMockServices(namespace, streamInferenceStep) {
   const documents = new Map([['harness-namespace.json', namespace]]);
   return {
     storage: {
@@ -624,35 +624,8 @@ function createHarnessMockServices(namespace, streamTurnImpl) {
         return [];
       },
     },
-    aiConfig: {
-      async get() {
-        return {
-          record: { slotId: 'main', revision: '1' },
-          effectiveSelections: [{
-            capabilityContract: 'text.generate',
-            state: 'ready',
-            verificationState: 'verified',
-            capabilityProfile: {
-              contextWindowTokens: 32768,
-              wireDialect: 'llama.openai_chat',
-              inputRoles: [],
-              silentIgnoreFields: [],
-              hints: {},
-            },
-            resource: {
-              oneofKind: 'local',
-              local: {
-                label: 'Test Model',
-                loadoutRef: 'loadout-1',
-                implementation: { implementationId: 'test-1' },
-                configuredFeatures: [],
-              },
-            },
-          }],
-        };
-      },
-    },
-    ai: { text: { streamTurn: streamTurnImpl } },
+    ai: {},
+    streamInferenceStep,
   };
 }
 
@@ -727,32 +700,19 @@ test('production Harness wires authorizeLocalOrPrivateFetch for approve, deny, r
   });
 
   const observedToolResults = new Map();
-  const services = createHarnessMockServices(namespace, async input => {
-    const lastUser = input.messages.findLastIndex(m => m.role === 'user');
-    const promptText = input.messages[lastUser].text;
-    const toolResults = input.messages
-      .slice(lastUser + 1)
-      .flatMap(m => (m.turnItems ?? []).filter(item => item.type === 'tool-result'));
-    return {
-      async *[Symbol.asyncIterator]() {
-        if (toolResults.length === 0) {
-          yield {
-            type: 'tool-call',
-            itemIndex: 0,
-            toolCall: { id: randomUUID(), name: 'web_fetch', arguments: { url: promptText } },
-          };
-          yield { type: 'completed', finishReason: 'tool-calls' };
-        } else {
-          observedToolResults.set(promptText, toolResults[0]);
-          yield { type: 'delta', itemIndex: 0, text: `DONE:${promptText}` };
-          yield { type: 'completed', finishReason: 'stop' };
-        }
-      },
-      async cancel() {},
-    };
+  const services = createHarnessMockServices(namespace, async function* (input) {
+    const { prompt, results } = latestBodyInput(input);
+    if (!results.length) {
+      yield toolCall('web_fetch', { url: prompt }, randomUUID());
+      yield done('tool-calls');
+    } else {
+      observedToolResults.set(prompt, JSON.parse(results[0].contentJson));
+      yield { kind: 'textDelta', textDelta: 'DONE:' + prompt };
+      yield done();
+    }
   });
 
-  harness = await openHarness(services, new AbortController().signal);
+  harness = await openBodyHarness(services, new AbortController().signal);
   const initialView = await harness.snapshot();
   const sessionId = initialView.sessionId;
 

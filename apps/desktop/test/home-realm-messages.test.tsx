@@ -18,7 +18,7 @@ test('current requests survive missing notification pages; read only consumes ma
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value });
   const { createRoot } = await import('react-dom/client');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'viewer', realmEnvironmentId: 'realm-a' });
   const notice = (id: string, relationshipId: string) => ({ id, type: 'friend_request_received', title: 'Friend request', body: null,
     createdAt: '2026-11-01T00:00:00Z', isRead: false,

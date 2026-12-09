@@ -1,4 +1,4 @@
-export { StorefrontCatalog, type StorefrontDirectory } from './catalog.js';
+export { StorefrontCatalog, StorefrontSpotlight, type StorefrontDirectory } from './catalog.js';
 export { StorefrontDetailPage, StorefrontDetailView } from './detail.js';
 export {
   AppIcon,

@@ -22,7 +22,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
   const { initI18n } = await import('../src/shell/renderer/i18n/index.js');
   await initI18n();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+  const store = createAppStore();
   const counts = { icon: 0, readme: 0, info: 0, catalog: 0, catalogFollowUp: 0, inventory: 0 };
   let revision = 1;
   let present = true;

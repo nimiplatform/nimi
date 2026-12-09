@@ -145,7 +145,7 @@ test('OBS-008(a): AI Capabilities sidebar adds bottom scroll clearance and fade 
   await initI18n();
   await changeLocale('en');
 
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.navigation.reset(homeRuntimeDestination('aiSettings'));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 

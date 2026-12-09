@@ -11,6 +11,8 @@ import { AuthenticatedShell } from './authenticated-shell.js';
 import { appId, appTitle } from './auth/app-identity.js';
 import { getTargetAppSession, useTargetAppSession } from './workbench-target-adapter.js';
 
+declare const __NIMI_APP_SHELL_BOOTSTRAP__: NimiShellBootstrap;
+
 export function App() {
   return (
     <AppNavigationProvider>
@@ -36,8 +38,7 @@ function AppFrame() {
     let createdBootstrapScript: HTMLScriptElement | null = null;
     if (!doc.getElementById('nimi-shell-bootstrap')) {
       const bootstrap: NimiShellBootstrap = {
-        appId,
-        displayName: appTitle,
+        ...__NIMI_APP_SHELL_BOOTSTRAP__,
         surfaceTone: scheme,
       };
       const script = doc.createElement('script');

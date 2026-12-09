@@ -1,5 +1,5 @@
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 
 export type RuntimeConfigStateUpdater = (
-  updater: (prev: RuntimeConfigStateV11) => RuntimeConfigStateV11,
+  updater: (prev: RuntimeConfigState) => RuntimeConfigState,
 ) => void;

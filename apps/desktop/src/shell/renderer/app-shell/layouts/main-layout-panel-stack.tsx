@@ -143,7 +143,7 @@ export function MainLayoutPanelStack({
             </MotionPanelFrame>
           ) : null}
 
-          {activeTab === 'contacts' || activeTab === 'chat' ? <MotionPanelFrame panelId="contacts"><ContactsPage /></MotionPanelFrame> : null}
+          {activeTab === 'contacts' ? <MotionPanelFrame panelId="contacts"><ContactsPage /></MotionPanelFrame> : null}
           {activeTab === 'connections' ? <MotionPanelFrame panelId="connections"><ConnectionsPanel /></MotionPanelFrame> : null}
           {activeTab === 'apps' ? (
             <MotionPanelFrame panelId="apps">

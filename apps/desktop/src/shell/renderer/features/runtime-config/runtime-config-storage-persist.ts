@@ -3,7 +3,7 @@ import {
   resolveBrowserStorage,
   writeStorageJsonTo,
 } from '@nimiplatform/kit/core/storage-json';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 import {
   RUNTIME_CONFIG_STORAGE_KEY_V16,
   createDefaultStateV11,
@@ -11,7 +11,7 @@ import {
 } from './runtime-config-storage-defaults';
 import { normalizeStoredStateV11 } from './runtime-config-storage-normalize';
 
-export function loadRuntimeConfigStateV11(): RuntimeConfigStateV11 {
+export function loadRuntimeConfigStateV11(): RuntimeConfigState {
   const storage = resolveBrowserStorage('local');
   const current = readStorageJsonFrom<StoredStateV11>(storage, RUNTIME_CONFIG_STORAGE_KEY_V16);
   if (current.state === 'ready' && current.value && typeof current.value === 'object') {
@@ -22,7 +22,7 @@ export function loadRuntimeConfigStateV11(): RuntimeConfigStateV11 {
   return createDefaultStateV11();
 }
 
-export function persistRuntimeConfigStateV11(state: RuntimeConfigStateV11): void {
+export function persistRuntimeConfigStateV11(state: RuntimeConfigState): void {
   // Connectors are NOT persisted to localStorage; neither are Runtime endpoint or inventory.
   // Runtime bridge config / Runtime SDK projections are the single source of
   // truth. Renderer storage keeps UI preferences only.

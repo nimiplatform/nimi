@@ -123,7 +123,7 @@ test.beforeEach(() => {
     value: new EventTarget(),
   });
   persistRuntimeConfigStateV11(createDefaultStateV11());
-  productionAppStore.navigation.reset({ id: 'chat' });
+  productionAppStore.navigation.reset({ id: 'apps' });
 });
 
 test.afterEach(() => {

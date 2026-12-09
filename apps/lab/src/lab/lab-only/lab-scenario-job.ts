@@ -18,7 +18,7 @@ import {
   type NimiRuntimeScenarioJob,
   type NimiRuntimeScenarioJobObservation,
 } from '@nimiplatform/sdk/runtime';
-import type { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import type { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 
 export type LabScenarioJobOutcome =
   | { readonly kind: 'completed'; readonly job: NimiLocalAppScenarioJob; readonly response: NimiLocalAppScenarioJobGetResult }

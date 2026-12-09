@@ -17,10 +17,7 @@ export function createDesktopRendererResources(
   bindings: DesktopCanonicalRendererBindings,
 ) {
   const initial = bindings.app.projection.initialState();
-  const store = createAppStore({
-    initialChatThinkingPreference: initial.chatThinkingPreference,
-    persistChatThinkingPreference: bindings.app.commands.persistChatThinkingPreference,
-  });
+  const store = createAppStore();
   store.setState({
     bootstrapError: initial.bootstrapError,
     bootstrapReady: initial.bootstrapReady,

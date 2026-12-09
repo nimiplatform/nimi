@@ -6,7 +6,6 @@ import {
 } from '@nimiplatform/kit/shell/renderer/host';
 import { resolveBrowserStorage, writeStorageTextTo } from '@nimiplatform/kit/core/storage-json';
 
-import { createProductionAppStoreDependencies } from '../app-shell/providers/production-app-store-dependencies.js';
 import { createBrowserAppAttentionSource } from '../app-shell/providers/production-app-attention-source.js';
 import { LOCALE_STORAGE_KEY } from '../i18n/desktop-i18n.js';
 import type { DesktopCanonicalRendererBindings } from './contract.js';
@@ -90,10 +89,10 @@ const LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT = 'local-development.web-app
 export function createDesktopProductionBindings(
   kit: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>,
 ): DesktopCanonicalRendererBindings {
-  const dependencies = createProductionAppStoreDependencies();
   type ProductControlListener = Parameters<DesktopCanonicalRendererBindings['app']['events']['subscribeProductControlRecord']>[0];
   const productControlListeners = new Set<ProductControlListener>();
   let productControlTimer: number | undefined;
+  const refreshVisibleProductControl = () => { if (document.visibilityState === 'visible') void refreshProductControl(); };
   let refreshInFlight = false;
   let refreshRequested = false;
   const refreshProductControl = async () => {
@@ -110,6 +109,11 @@ export function createDesktopProductionBindings(
       refreshRequested = false;
       void refreshProductControl();
       return;
+    }
+    window.clearTimeout(productControlTimer);
+    productControlTimer = undefined;
+    if (productControlListeners.size && document.visibilityState === 'visible' && (!result.ok || result.projection.state !== 'ready_for_use')) {
+      productControlTimer = window.setTimeout(refreshVisibleProductControl, 3000);
     }
     for (const listener of productControlListeners) listener(result);
   };
@@ -184,7 +188,6 @@ export function createDesktopProductionBindings(
         initialState: () => ({
           bootstrapError: null,
           bootstrapReady: false,
-          chatThinkingPreference: dependencies.initialChatThinkingPreference,
           development: Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV),
         }),
         attention: attention.getSnapshot,
@@ -203,12 +206,6 @@ export function createDesktopProductionBindings(
             const hostname = new URL(url).hostname;
             return { url, localOnly: hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '[::1]' || /^127\./u.test(hostname) };
           } catch { return null; }
-        },
-        walletCheckoutBaseUrl() {
-          const configured = String(
-            (import.meta as { env?: { NIMI_WEB_URL?: string } }).env?.NIMI_WEB_URL || '',
-          ).trim();
-          return configured || window.location.origin;
         },
       }),
       commands: Object.freeze({
@@ -257,10 +254,6 @@ export function createDesktopProductionBindings(
           start: () => desktopBridge.startRuntimeBridge(),
           restart: () => desktopBridge.restartRuntimeBridge(),
         }),
-        persistChatThinkingPreference: dependencies.persistChatThinkingPreference,
-        async reportAuthEntryAction() {
-          return Object.freeze({ ok: false as const, disposition: 'unsupported' as const });
-        },
         applyLocale({ locale, lang, title }: Parameters<
           DesktopCanonicalRendererBindings['app']['commands']['applyLocale']
         >[0]) {
@@ -272,7 +265,6 @@ export function createDesktopProductionBindings(
           const result = await desktopBridge.openExternalUrl(accountManagementUrl(page));
           if (!result.opened) throw new Error('Nimi Web account management could not be opened.');
         },
-        openWalletCheckout: (url: string) => desktopBridge.openExternalUrl(url),
         async writeClipboardText(value: string) {
           if (!navigator.clipboard?.writeText) {
             throw new Error('DESKTOP_CLIPBOARD_WRITE_UNAVAILABLE');
@@ -394,17 +386,18 @@ export function createDesktopProductionBindings(
         },
         subscribeProductControlRecord(listener: ProductControlListener) {
           productControlListeners.add(listener);
-          if (productControlTimer === undefined) {
-            productControlTimer = window.setInterval(refreshProductControl, 3_000);
-            window.addEventListener('focus', refreshProductControl);
+          if (productControlListeners.size === 1) {
+            document.addEventListener('visibilitychange', refreshVisibleProductControl);
+            window.addEventListener('focus', refreshVisibleProductControl);
           }
           if (refreshInFlight) refreshRequested = true;
           else void refreshProductControl();
           return () => {
             productControlListeners.delete(listener);
             if (productControlListeners.size) return;
-            window.clearInterval(productControlTimer);
-            window.removeEventListener('focus', refreshProductControl);
+            window.clearTimeout(productControlTimer);
+            window.removeEventListener('focus', refreshVisibleProductControl);
+            document.removeEventListener('visibilitychange', refreshVisibleProductControl);
             productControlTimer = undefined;
           };
         },

@@ -22,7 +22,7 @@ test('partner management navigation isolates the shared editor draft by partner'
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   const sessions = { a: await sessionFor(), b: await sessionFor() };
   const refreshCalls = { a: 0, b: 0 };
   for (const handle of ['a', 'b'] as const) {

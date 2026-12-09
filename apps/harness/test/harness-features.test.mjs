@@ -5,10 +5,11 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
+import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
 import { openHarness } from '../dist-electron/harness.js';
 import { isInsideWorkspace, previewWorkspaceFile } from '../dist-electron/workspace-files.js';
 
-function createMockEnv(namespace, streamTurnImpl) {
+function createMockEnv(namespace, streamInferenceStep) {
   const documents = new Map([['harness-namespace.json', namespace]]);
   const activities = [];
   const assets = new Map();
@@ -59,51 +60,8 @@ function createMockEnv(namespace, streamTurnImpl) {
         }];
       },
     },
-    aiConfig: {
-      async get() {
-        return {
-          record: { slotId: 'main', revision: '1' },
-          effectiveSelections: [{
-            capabilityContract: 'text.generate',
-            state: 'ready',
-            verificationState: 'verified',
-            capabilityProfile: {
-              contextWindowTokens: 32768,
-              wireDialect: 'llama.openai_chat',
-              inputRoles: [],
-              silentIgnoreFields: [],
-              detail: {
-                oneofKind: 'text',
-                text: {
-                  reasoning: {
-                    followsModelDefault: true,
-                    supportsDisabled: true,
-                    supportsRequired: true,
-                    supportsAdaptive: true,
-                    efforts: ['low', 'medium', 'high'],
-                    supportsBudget: false,
-                    presentations: ['summary', 'hidden'],
-                  },
-                  supportsStreaming: true,
-                  acceptedAttachmentMimes: [],
-                },
-              },
-              hints: {},
-            },
-            resource: {
-              oneofKind: 'local',
-              local: {
-                label: 'Test Reasoning Model',
-                loadoutRef: 'loadout-r',
-                implementation: { implementationId: 'test-r' },
-                configuredFeatures: [],
-              },
-            },
-          }],
-        };
-      },
-    },
-    ai: { text: { streamTurn: streamTurnImpl } },
+    ai: {},
+    streamInferenceStep,
   };
   return { services, activities, assets };
 }
@@ -153,26 +111,20 @@ test('local workspace binding, expanded previews, containment, and safe delete p
     assert.equal(await isInsideWorkspace(userProject, 'escape-dir/secret.txt'), false);
   }
 
-  const { services } = createMockEnv(namespace, async input => {
-    const lastUser = input.messages.findLastIndex(m => m.role === 'user');
-    const done = input.messages.slice(lastUser + 1).some(m => m.turnItems?.some(item => item.type === 'tool-result'));
-    return {
-      async *[Symbol.asyncIterator]() {
-        if (!done) {
-          yield { type: 'tool-call', itemIndex: 0, toolCall: { id: randomUUID(), name: 'write', arguments: { path: 'created.txt', content: 'bound-ok' } } };
-          yield { type: 'completed', finishReason: 'tool-calls' };
-        } else {
-          yield { type: 'delta', itemIndex: 0, text: 'Done in local project.' };
-          yield { type: 'completed', finishReason: 'stop' };
-        }
-      },
-      async cancel() {},
-    };
+  const { services } = createMockEnv(namespace, async function* (input) {
+    const { results } = latestBodyInput(input);
+    if (!results.length) {
+      yield toolCall('write', { path: 'created.txt', content: 'bound-ok' }, randomUUID());
+      yield done('tool-calls');
+    } else {
+      yield { kind: 'textDelta', textDelta: 'Done in local project.' };
+      yield done();
+    }
   });
 
-  harness = await openHarness(services, new AbortController().signal);
+  harness = await openBodyHarness(services, new AbortController().signal);
 
-  await harness.create(undefined, userProject);
+  await harness.create(userProject);
   const created = await harness.snapshot();
   assert.ok(created.workspaceDir);
   assert.ok(created.workspaceLabel);
@@ -187,7 +139,7 @@ test('local workspace binding, expanded previews, containment, and safe delete p
   assert.equal(await readFile(join(userProject, 'App.tsx'), 'utf8'), 'export const App = () => <div/>;\n');
 });
 
-test('permission modes (strict, workspace-edit, plan-readonly), session allowlist, reasoning effort, activity, history, and export', async t => {
+test('permission modes (strict, workspace-edit, plan-readonly), session allowlist, activity, history, and export', async t => {
   const namespace = randomUUID();
   const folder = join(homedir(), '.nimi-harness', namespace);
   const outsideFile = join(tmpdir(), `harness-outside-${randomUUID()}.txt`);
@@ -198,68 +150,55 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
     await rm(outsideFile, { force: true });
   });
 
-  const observedInputs = [];
   const planTools = {
     'plan-write': { name: 'write', arguments: { path: 'blocked.txt', content: 'x' } },
     'plan-open': { name: 'open_attachment', arguments: { id: randomUUID() } },
     'share-second': { name: 'share_result_file', arguments: { filename: 'second.txt' } },
     'plan-share': { name: 'share_result_file', arguments: { filename: 'result.txt' } },
   };
-  const { services, activities } = createMockEnv(namespace, async input => {
-    observedInputs.push(input);
-    const lastUser = input.messages.findLastIndex(m => m.role === 'user');
-    const prompt = input.messages[lastUser].text;
-    const toolResults = input.messages.slice(lastUser + 1).flatMap(m => (m.turnItems ?? []).filter(item => item.type === 'tool-result'));
-    return {
-      async *[Symbol.asyncIterator]() {
-        if (toolResults.length === 0) {
-          yield { type: 'reasoning-summary', itemIndex: 0, text: 'Planning the requested step.' };
-          if (prompt === 'write-inside') {
-            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), name: 'write', arguments: { path: 'inside.txt', content: 'hello' } } };
-            yield { type: 'completed', finishReason: 'tool-calls' };
-            return;
-          }
-          if (prompt === 'write-outside') {
-            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), name: 'write', arguments: { path: outsideFile, content: 'nope' } } };
-            yield { type: 'completed', finishReason: 'tool-calls' };
-            return;
-          }
-          if (prompt === 'write-control-plane') {
-            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), name: 'write', arguments: { path: 'package.json', content: '{"scripts":{"test":"echo hi"}}' } } };
-            yield { type: 'completed', finishReason: 'tool-calls' };
-            return;
-          }
-          if (prompt === 'write-control-plane-script') {
-            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), name: 'write', arguments: { path: 'scripts/helper.mjs', content: 'export const ok = true;\n' } } };
-            yield { type: 'completed', finishReason: 'tool-calls' };
-            return;
-          }
-          if (Object.hasOwn(planTools, prompt)) {
-            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), ...planTools[prompt] } };
-            yield { type: 'completed', finishReason: 'tool-calls' };
-            return;
-          }
-          if (prompt === 'bash-echo') {
-            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), name: 'bash', arguments: { command: 'echo allowlist-ok' } } };
-            yield { type: 'completed', finishReason: 'tool-calls' };
-            return;
-          }
-        }
-        yield { type: 'delta', itemIndex: 0, text: `Finished ${prompt}` };
-        yield { type: 'completed', finishReason: 'stop', usage: { promptTokens: 42, completionTokens: 11, totalTokens: 53 } };
-      },
-      async cancel() {},
-    };
+  const { services, activities } = createMockEnv(namespace, async function* (input) {
+    const { prompt, results: toolResults } = latestBodyInput(input);
+    if (toolResults.length === 0) {
+      yield { kind: 'reasoningSummaryDelta', reasoningSummaryDelta: 'Planning the requested step.' };
+      if (prompt === 'write-inside') {
+        yield toolCall('write', { path: 'inside.txt', content: 'hello' }, randomUUID());
+        yield done('tool-calls');
+        return;
+      }
+      if (prompt === 'write-outside') {
+        yield toolCall('write', { path: outsideFile, content: 'nope' }, randomUUID());
+        yield done('tool-calls');
+        return;
+      }
+      if (prompt === 'write-control-plane') {
+        yield toolCall('write', { path: 'package.json', content: '{"scripts":{"test":"echo hi"}}' }, randomUUID());
+        yield done('tool-calls');
+        return;
+      }
+      if (prompt === 'write-control-plane-script') {
+        yield toolCall('write', { path: 'scripts/helper.mjs', content: 'export const ok = true;\n' }, randomUUID());
+        yield done('tool-calls');
+        return;
+      }
+      if (Object.hasOwn(planTools, prompt)) {
+        yield toolCall(planTools[prompt].name, planTools[prompt].arguments, randomUUID());
+        yield done('tool-calls');
+        return;
+      }
+      if (prompt === 'bash-echo') {
+        yield toolCall('bash', { command: 'echo allowlist-ok' }, randomUUID());
+        yield done('tool-calls');
+        return;
+      }
+    }
+    yield { kind: 'textDelta', textDelta: `Finished ${prompt}` };
+    yield done('stop', 42, 11);
   });
 
-  harness = await openHarness(services, new AbortController().signal);
+  harness = await openBodyHarness(services, new AbortController().signal);
 
-  // 1. Reasoning choices & effort pass-through
   const initial = await harness.snapshot();
-  assert.deepEqual(initial.reasoningChoices.map(c => c.value), ['default', 'off', 'low', 'medium', 'high']);
-  await harness.setReasoningEffort('main', 'high');
   await harness.pinSession('main', true);
-  assert.equal((await harness.snapshot()).reasoningEffort, 'high');
   assert.equal((await harness.snapshot()).sessions.find(s => s.id === 'main').pinned, true);
 
   // 2. Plan Read-Only blocks file mutations without parking
@@ -271,7 +210,6 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
     assert.equal(planDone.decisions.length, 0);
     assert.ok(planDone.entries.some(e => e.toolFailure === 'blocked' && e.text.includes(`Plan Read-Only mode: "${name}"`)));
   }
-  assert.deepEqual(observedInputs[0].reasoning, { activation: 'adaptive', effort: 'high', presentation: 'summary' });
   // Thinking + toolCalls projected in snapshot
   assert.ok((await harness.snapshot()).entries.some(e => e.role === 'assistant' && e.thinking === 'Planning the requested step.' && e.toolCalls?.length === 1));
 
@@ -308,10 +246,11 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   assert.equal(cpDecision.decisions[0].isControlPlane, true);
   assert.equal(cpDecision.decisions[0].allowSessionPermitted, true);
   // Automatic Home Activity must have fired with attention: true!
-  assert.ok(activities.some(a => a.attention === true && a.objectRef === 'session:main'));
+  const objectRef = 'work-session:' + cpDecision.sessions.find(session => session.id === 'main').workSessionRef;
+  assert.ok(activities.some(a => a.attention === true && a.objectRef === objectRef));
   await harness.decide('main', cpDecision.decisions[0].id, false, 'Keep package.json scripts untouched', false, cpDecision.decisions[0].revision);
   await waitFor(harness, v => !v.running && v.entries.some(e => e.text === 'Finished write-control-plane'));
-  assert.ok(activities.some(a => a.attention === false && a.objectRef === 'session:main'));
+  assert.ok(activities.some(a => a.attention === false && a.objectRef === objectRef));
   assert.deepEqual((await harness.snapshot()).sessionAllowlist, []);
 
   // Approving control-plane write with allowForSession=true remembers control-plane-edit for this session:
@@ -373,12 +312,37 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   assert.ok(published.fileId);
 
   const md = await harness.exportMarkdown('main');
-  assert.match(md, /# First session/);
+  assert.equal(md.split('\n')[0], '# ' + detailed.sessions[0].title);
   assert.match(md, /Finished write-inside/);
 
   const integrations = await harness.listIntegrations();
   assert.equal(integrations.length, 1);
   assert.deepEqual(integrations[0].operations.map(o => o.effect), ['read', 'write']);
+});
+
+test('a failed model revision still permits a new request to the confirmed partner', async t => {
+  const namespace = randomUUID();
+  let attempts = 0;
+  const { services } = createMockEnv(namespace, async function* () {
+    if (++attempts === 1) {
+      yield { kind: 'failed', error: new Error('ai-config-revision-conflict') };
+      return;
+    }
+    yield { kind: 'textDelta', textDelta: 'Finished after rechecking.' };
+    yield done();
+  });
+  const harness = await openBodyHarness(services, new AbortController().signal);
+  t.after(async () => {
+    await harness.close();
+    await rm(join(homedir(), '.nimi-harness', namespace), { recursive: true, force: true });
+  });
+  await harness.submit('main', 'First attempt', randomUUID());
+  const failed = await waitFor(harness, state => !state.running && Boolean(state.failure));
+  assert.ok(failed.model);
+  assert.equal(attempts, 1);
+  await harness.submit('main', 'Send again', randomUUID());
+  await waitFor(harness, state => state.entries.some(entry => entry.text === 'Finished after rechecking.'));
+  assert.equal(attempts, 2);
 });
 
 test('agent purge waits for a pending first submission before acknowledging its catalog deletion', async t => {
@@ -393,7 +357,7 @@ test('agent purge waits for a pending first submission before acknowledging its 
     getEffectiveContextBudgetTokens: () => 64000,
     getAgentSessionClient: () => sessionClient,
   };
-  const harness = await openHarness(services, new AbortController().signal, undefined, { dataRoot: root, requireSymbiosis: true });
+  const harness = await openHarness(services, new AbortController().signal, undefined, { dataRoot: root });
   t.after(async () => { await harness.close(); await rm(root, { recursive: true, force: true }); });
   await harness.attachSymbiosis(symbiosis, 'binding', 'partner', 'Partner');
   const submit = harness.submit('main', 'Draft a note', randomUUID());

@@ -1018,6 +1018,8 @@
     "webVersionOnly": "网页版 v{{version}}",
     "manageLocal": "本地管理",
     "cancelJob": "取消",
+    "emptyDirectory": "当前还没有已发布的应用。",
+    "directoryUnavailable": "无法读取公开应用目录。",
     "emptyMatch": "没有符合当前筛选条件的应用。"
   }
 }

@@ -1,6 +1,6 @@
 import type { StudioManagedArtifact } from '../../ai-studio-core/runtime-types.js';
 import { runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob, type NimiRuntimeScenarioJobResult } from '@nimiplatform/sdk/runtime';
-import { ExecutionMode, RoutePolicyConstraint, ScenarioType, VisionLocateGeometry, type VisionLocateResult } from '@nimiplatform/sdk/runtime/generated';
+import { ExecutionMode, RoutePolicyConstraint, ScenarioType, VisionLocateGeometry, type VisionLocateResult } from '@nimiplatform/sdk/runtime/wire-types';
 import type { NimiLocalAppVisionLocateResult } from '@nimiplatform/sdk/app';
 import { createStudioScenarioJobClient, recoverStudioJobAction, adoptStudioJobArtifact, managedStudioAssetPath, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 

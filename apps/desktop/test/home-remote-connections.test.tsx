@@ -20,7 +20,7 @@ test('Home filters access sources, exposes approval scope and ends only the sele
   const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
   const { RemoteAccessConnectionState, RemoteSourceAccessState } = await import('@nimiplatform/sdk/runtime/wire-types');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account', realmEnvironmentId: 'realm' });
   await store.navigation.push({ id: 'connections', connectionAppId: 'example.app' });
   let state: GetRemoteAccessStateResponse = { enabled: true, bindingId: 'binding', connectionState: RemoteAccessConnectionState.LISTENING, reasonCode: '',
@@ -121,7 +121,7 @@ test('Home exposes the appropriate access controls before and after this PC beco
   const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
   const { RemoteAccessConnectionState } = await import('@nimiplatform/sdk/runtime/wire-types');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account', realmEnvironmentId: 'realm' });
   await store.navigation.push({ id: 'connections' });
   let binding = { bindingId: 'other-binding', displayName: 'Office Workstation', thisRuntime: false, validAfter: '' };
@@ -236,7 +236,7 @@ test('ConnectionsPanel renders Plan A header Web Manager popover with explicit d
   const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
   const { RemoteAccessConnectionState } = await import('@nimiplatform/sdk/runtime/wire-types');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account', realmEnvironmentId: 'realm' });
   await store.navigation.push({ id: 'connections' });
   const openedTargets: string[] = [];

@@ -36,14 +36,14 @@ async function withCreateDialog(run: (ui: {
   const { createDesktopI18n } = await import('../src/shell/renderer/i18n/desktop-i18n.js');
   const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
   const { RuntimeConfigConnectorCreateDialog } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-create-form.js');
-  const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const store = createAppStore();
   store.setState(state => ({ auth: { ...state.auth, status: 'authenticated', user: { id: 'account-a' } } }));
   const requests: { resolve(): void; reject(error: Error): void }[] = [];
   const service = {
     sdkListProviderCatalog: async () => [{ provider: providerId, defaultEndpoint: 'https://provider.example.test', requiresExplicitEndpoint: false, managedSupported: true }],
     sdkCreateConnector: () => new Promise((resolve, reject) => requests.push({
-      resolve: () => resolve(normalizeConnectorV11({ id: 'created-connection', provider: 'openai', hasCredential: true })), reject,
+      resolve: () => resolve(normalizeConnectorDraft({ id: 'created-connection', provider: 'openai', hasCredential: true })), reject,
     })),
   } as unknown as RuntimeConfigConnectorSdkService;
   const bindings = { app: { commands: { connectorAuth: {} } } } as DesktopCanonicalRendererBindings;

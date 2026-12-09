@@ -124,7 +124,7 @@ function context(overrides: Partial<HomeMessageCardContext> = {}): HomeMessageCa
   };
 }
 
-const viewStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: noop });
+const viewStore = createAppStore();
 function wrap(node: React.ReactNode, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), store = viewStore) {
   return <AppStoreProvider store={store}><QueryClientProvider client={client}><DesktopI18nResourceProvider resource={productionDesktopI18n}>{node}</DesktopI18nResourceProvider></QueryClientProvider></AppStoreProvider>;
 }
@@ -394,7 +394,7 @@ test('Back restores the expanded message page and scroll offset for the same fil
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value });
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: noop });
+  const store = createAppStore();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const inbox = controller({ messages: Array.from({ length: 115 }, (_, index) => activityMessage(record(index + 1))) });
   function Screen() {

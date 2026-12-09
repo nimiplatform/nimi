@@ -85,7 +85,7 @@ test('a local-development build keeps 停止 beside 启动中 and in the overflo
   const { AppsPanelView } = await import('../src/shell/renderer/features/apps/apps-panel-view');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   await initI18n();
   await changeLocale('zh');
 
@@ -170,7 +170,7 @@ test('a running local-development app exposes Focus primary and Stop secondary +
   const { AppsPanelView } = await import('../src/shell/renderer/features/apps/apps-panel-view');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   await initI18n();
   await changeLocale('en');
 

@@ -24,7 +24,7 @@ test('report dialog sends only a selected message reference and preserves the re
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { ReportUserDialog } = await import('../src/shell/renderer/features/relationship/report-user-dialog.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.setState({ auth: { status: 'authenticated', sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'one', user: { id: 'account-a' } } });
   const submissions: unknown[] = [];
   const clipboard: string[] = [];

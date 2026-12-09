@@ -47,7 +47,7 @@ test('public profile editor', async (t) => {
   const { PublicProfileEditor } = await import('../src/shell/renderer/features/profile/public-profile-editor.js');
   await initI18n();
   await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   await store.navigation.push({ id: 'settings', settingsSection: 'profile' });
   const profile = toHumanProfileData({
     id: 'alice',

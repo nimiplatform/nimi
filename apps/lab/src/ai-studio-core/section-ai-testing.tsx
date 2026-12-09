@@ -12,7 +12,7 @@ import type { StudioCapabilityRunResult, StudioRuntimeInspection } from './runti
 import { restoreStudioCapabilityRunResult, type StudioRunConfigSnapshot, type StudioRunHistory, type StudioRunHistoryRecord } from './history.js';
 import { CapabilityRunHistory, DrawerErrorBoundary, downloadTextFile, resultPlainText, statusForCapability, type CapabilityStatus, type SectionAITestingProps } from './section-ai-testing-surface.js';
 import { TextStudioComposer, TextStudioStartState } from './section-ai-testing-composer.js';
-import { ScenarioJobStatus } from '@nimiplatform/sdk/runtime/generated';
+import { ScenarioJobStatus } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   STUDIO_TEXT_MEDIA_MIMES,
   canCancelStudioCapabilityRun,

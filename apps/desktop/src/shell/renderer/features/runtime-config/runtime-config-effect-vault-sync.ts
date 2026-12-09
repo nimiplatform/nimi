@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import type { RuntimeConfigStateV11 } from './runtime-config-state-types';
+import type { RuntimeConfigState } from './runtime-config-state-types';
 
 type VaultSyncEffectInput = {
-  state: RuntimeConfigStateV11 | null;
+  state: RuntimeConfigState | null;
   setVaultEntryCount: (count: number) => void;
   vaultVersion: number;
 };

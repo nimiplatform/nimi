@@ -13,7 +13,7 @@ test('Back restores list position while live query changes preserve search focus
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { useHomeListPosition } = await import('../src/shell/renderer/app-shell/providers/use-home-list-position.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   const root = createRoot(dom.window.document.getElementById('root')!);
   function List({ query }: { query: string }) {
     const viewport = useHomeListPosition(query);

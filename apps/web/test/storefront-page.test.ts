@@ -1,3 +1,4 @@
+import { isAiRuntimeAccessDomain } from '@nimiplatform/storefront-ui/core';
 import { bundledInstallers } from '../src/pages/download-assets.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,7 +22,6 @@ import {
   PublicStorefrontPage,
   WebStorefrontDetail,
   formatDesktopAvailability,
-  isAiRuntimeAccessDomain,
   resolveStorefrontDetailMetadata,
 } from '../src/pages/storefront/public-storefront-page.js';
 import {
@@ -268,8 +268,8 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
   assert.equal(isAiRuntimeAccessDomain('realm.data'), false);
   assert.equal(isAiRuntimeAccessDomain('realm.profile'), false);
   assert.equal(isAiRuntimeAccessDomain('runtime.consume'), true);
-  assert.equal(isAiRuntimeAccessDomain('runtime.ai.text.generate'), true);
-  assert.equal(isAiRuntimeAccessDomain('ai.text'), true);
+  assert.equal(isAiRuntimeAccessDomain('runtime.ai.text.generate'), false);
+  assert.equal(isAiRuntimeAccessDomain('ai.text'), false);
 
   const realmOnlyWebHtml = renderToStaticMarkup(
     createElement(

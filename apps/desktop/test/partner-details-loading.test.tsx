@@ -133,7 +133,7 @@ async function withDomHarness(run: (ctx: {
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { PartnerDetails } = await import('../src/shell/renderer/features/agents/partner-details.js');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-a' });
   const clients: QueryClient[] = [];
   try {

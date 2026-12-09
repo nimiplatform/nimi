@@ -1,10 +1,10 @@
+import { Button, Popover, PopoverContent, PopoverTrigger, ScrollArea, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopAuditEventProjection } from '@nimiplatform/sdk/runtime/wire-types';
 import { CallerKind } from '@nimiplatform/sdk/runtime/wire-types';
-import { Popover, PopoverContent, PopoverTrigger, ScrollArea, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
 import { FIELD_FOCUS_CLASS_NAME, FIELD_TRIGGER_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
-import { Button, RuntimeSelect } from './runtime-config-primitives.js';
+import { RuntimeSelect } from './runtime-config-primitives.js';
 import { IconButton, RefreshIcon, TOKEN_PANEL_CARD, TOKEN_TEXT_MUTED, TOKEN_TEXT_PRIMARY, TOKEN_TEXT_SECONDARY } from './runtime-config-runtime-page-ui.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -564,7 +564,7 @@ export function GlobalAuditSection({
       {/* Load More */}
       {hasNextPage ? (
         <div className="mt-3 flex justify-center">
-          <Button variant="secondary" size="sm" loading={loading} onClick={onLoadMore}>
+          <Button tone="secondary" size="sm" loading={loading} onClick={onLoadMore}>
             {t('runtimeConfig.runtime.loadMore', { defaultValue: 'Load more' })}
           </Button>
         </div>

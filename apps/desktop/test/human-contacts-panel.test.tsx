@@ -49,7 +49,7 @@ test('contacts page consumes pagination and submits only the request identity th
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { HumanContactsPanel } = await import('../src/shell/renderer/features/relationship/human-contacts-panel.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.setState({ auth: { status: 'authenticated', sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'one', user: { id: 'account-a' } } });
   const pages: unknown[] = [];
   const actions: unknown[] = [];
@@ -114,7 +114,7 @@ test('contacts panel handles zero-friend empty state, search-to-add prefill, inl
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { HumanContactsPanel } = await import('../src/shell/renderer/features/relationship/human-contacts-panel.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+  const store = createAppStore();
   store.setState({ auth: { status: 'authenticated', sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'one', user: { id: 'account-a', handle: 'eric_nimi' } } });
 
   let friendItems: Array<Record<string, unknown>> = [];

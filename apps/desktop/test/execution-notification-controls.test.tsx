@@ -56,7 +56,7 @@ async function setup(initial: { version: number; systemEnabled: boolean; pausedU
   const { initI18n, changeLocale, productionDesktopI18n } = await import('../src/shell/renderer/i18n/index.js');
   const { DesktopI18nResourceProvider } = await import('../src/shell/renderer/i18n/i18n-context.js');
   await initI18n(); await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().setAuthSession({ id: 'account-a' });
   const documents = new Map<string, unknown>([['account-a', initial], ['account-b', { version: 1, systemEnabled: true }]]);
   const writes: Array<{ account: string; value: unknown }> = [];

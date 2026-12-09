@@ -154,7 +154,7 @@ export function resolveRuntimeSetupReturnTarget(returnFocus: string | undefined)
   if (value === 'apps' || value.startsWith('app:') || value.startsWith('apps:')) {
     return { kind: 'tab', tab: 'apps' };
   }
-  if (value === 'chat' || value === 'contacts') {
+  if (value === 'contacts') {
     return { kind: 'tab', tab: 'contacts' };
   }
   if (value.startsWith('runtime')) {

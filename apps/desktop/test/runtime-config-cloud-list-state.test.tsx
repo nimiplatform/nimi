@@ -6,7 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
 import type { RuntimeConfigConnectorSdkService } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-service.js';
 import type { RuntimeConfigPanelControllerModel } from '../src/shell/renderer/features/runtime-config/runtime-config-panel-types.js';
-import type { ApiConnector, RuntimeConfigStateV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
+import type { ApiConnector, RuntimeConfigState } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
 
 async function mountCloudPage(compact: boolean) {
   const { dom, cleanup } = installDomGlobals({ compact });
@@ -16,14 +16,14 @@ async function mountCloudPage(compact: boolean) {
   const { i18n, initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
-  const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
   const { TooltipProvider } = await import('@nimiplatform/kit/ui');
   const { CloudServicesPage } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-cloud.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { createRoot } = await import('react-dom/client');
   await initI18n();
   await changeLocale('en');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   await store.navigation.push({ id: 'cloud' });
   const root = createRoot(dom.window.document.getElementById('root')!);
   const reads: { resolve: (rows: ApiConnector[]) => void; reject: (error: Error) => void }[] = [];
@@ -35,11 +35,11 @@ async function mountCloudPage(compact: boolean) {
     sdk: {}, app: { commands: { connectorAuth: {} }, projection: { developerModeEnabled: () => false } },
     clock: { now: Date.now },
   } as unknown as DesktopCanonicalRendererBindings;
-  const staleConnector = normalizeConnectorV11({ id: 'previous', label: 'Previously read connector', hasCredential: false });
+  const staleConnector = normalizeConnectorDraft({ id: 'previous', label: 'Previously read connector', hasCredential: false });
   function Arrange({ cached }: { cached: boolean }) {
-    const [state, updateState] = useState<RuntimeConfigStateV11>(() => ({
+    const [state, updateState] = useState<RuntimeConfigState>(() => ({
       connectors: cached ? [staleConnector] : [],
-    }) as RuntimeConfigStateV11);
+    }) as RuntimeConfigState);
     const model = {
       selectedConnector: null, orderedConnectors: state.connectors, updateState, checkingConnector: null,
     } as unknown as RuntimeConfigPanelControllerModel;

@@ -1214,8 +1214,8 @@
   }
 
   .zhiyu-chat-canvas {
-    height: calc(100cqh - 52px);
-    min-height: calc(100cqh - 52px);
+    height: auto;
+    min-height: 0;
     padding: 4px;
     border-radius: 0;
   }
@@ -1287,10 +1287,6 @@
       flex: 0 0 48px;
     }
 
-    .zhiyu-chat-canvas {
-      height: calc(100cqh - 58px);
-      min-height: calc(100cqh - 58px);
-    }
   }
 }
 

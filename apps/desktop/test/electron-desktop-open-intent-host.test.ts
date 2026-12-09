@@ -65,7 +65,6 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     homeDirectory: home,
     now: () => now,
     heartbeatIntervalMs: 60_000,
-    readinessTtlMs: 10_000,
     writeStderr: (line) => { diagnostics.push(line); },
     focusMainWindow: async () => { focusCount += 1; },
     emitIntent: (value) => emitted.push(value),
@@ -153,7 +152,7 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     assert.deepEqual(emitted, []);
 
     assert.deepEqual(diagnostics.map((line) => JSON.parse(line.slice('[desktop-open] '.length))), [{
-      stage: 'renderer-not-ready', ready: false, heartbeatAgeMs: null,
+      stage: 'renderer-not-ready', ready: false,
     }]);
 
     const placement = await post(
@@ -253,6 +252,9 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     assert.deepEqual(emitted, [envelope]);
 
     now += 10_001;
+    const idle = await post(descriptor.endpoint, descriptor.token, envelope);
+    assert.equal((await idle.json()).status, 'accepted');
+    host.invalidateRenderer();
     const stale = await post(descriptor.endpoint, descriptor.token, envelope);
     assert.deepEqual(await stale.json(), {
       status: 'rejected',
@@ -260,9 +262,9 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
       reasonCode: 'desktop-open-desktop-not-ready',
       actionHint: 'wait_for_desktop_ready',
     });
-    assert.equal(focusCount, 1);
+    assert.equal(focusCount, 2);
     assert.deepEqual(JSON.parse(diagnostics.at(-1)!.slice('[desktop-open] '.length)), {
-      stage: 'renderer-heartbeat-expired', ready: true, heartbeatAgeMs: 10_001,
+      stage: 'renderer-not-ready', ready: false,
     });
   } finally {
     await host.shutdown();
@@ -290,7 +292,7 @@ test('Desktop Open dispatch failure remains rejected and records only finite own
     assert.equal((await result.json()).reasonCode, 'desktop-open-desktop-not-ready');
     assert.equal(emitted, false);
     assert.deepEqual(JSON.parse(diagnostics[0]!.slice('[desktop-open] '.length)), {
-      stage: 'desktop-dispatch-failed', ready: true, heartbeatAgeMs: 0,
+      stage: 'desktop-dispatch-failed', ready: true,
     });
     assert.doesNotMatch(diagnostics.join(''), /PRIVATE_FOCUS_ERROR|nimi\.zhiyu|desktop-open-zhiyu-test-1|open-explore/);
     const next = await post(descriptor.endpoint, descriptor.token, envelope);
@@ -467,7 +469,6 @@ test('open-partner-conversation dispatches directly to bundled Zhiyu without foc
   const host = await createDesktopElectronOpenIntentHost({
     homeDirectory: home,
     heartbeatIntervalMs: 60_000,
-    readinessTtlMs: 10_000,
     writeStderr: () => undefined,
     focusMainWindow: async () => { focusCount += 1; },
     emitIntent: (value) => emitted.push(value),
@@ -561,7 +562,6 @@ test('Desktop Open periodic liveness presence skips fsync while preserving defau
         homeDirectory: home,
         now: () => now,
         heartbeatIntervalMs: 15,
-        readinessTtlMs: 10_000,
         writeStderr: (line) => { diagnostics.push(line); },
         focusMainWindow: async () => {
           windowVisible = true;

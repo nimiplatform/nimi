@@ -215,7 +215,7 @@ function baseProps(overrides: Partial<AppsPanelViewProps> = {}): AppsPanelViewPr
 }
 
 function renderView(props: AppsPanelViewProps): string {
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   try { return renderToStaticMarkup(<AppStoreProvider store={store}><TooltipProvider><AppsPanelView {...props} /></TooltipProvider></AppStoreProvider>); }
   finally { store.navigation.dispose(); }
 }
@@ -250,7 +250,7 @@ test('Nimi Access recognizes integration consumption and preserves unknown decla
     { ...installed, packageJob: null, committedRelease: { ...installed.committedRelease!, appAccess } },
   ];
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   try {
     for (const locale of ['en', 'zh'] as const) {
       await act(async () => changeLocale(locale));
@@ -334,7 +334,7 @@ test('automatic update prompts wait until the current install confirmation close
     installConfirmation: snapshotAppsInstallIntent(catalog.catalogTarget!),
   });
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   try {
     await act(async () => root.render(<AppStoreProvider store={store}><TooltipProvider><AppsPanelView {...props} /></TooltipProvider></AppStoreProvider>));
     assert.deepEqual(calls, []);
@@ -1083,7 +1083,7 @@ test('approved Catalog facts render an install intent without claiming certifica
   }));
   assert.equal(cardMarkup.includes(`data-testid="apps-entry-${catalog.identity.entryKey}-install"`), false);
   assert.equal(cardMarkup.includes('data-testid="apps-home-recent"'), false, 'uninstalled catalog apps stay out of Recent Activity');
-  assert.ok(cardMarkup.includes('data-testid="apps-home-discover"'), 'catalog apps remain discoverable in Explore Apps');
+  assert.ok(cardMarkup.includes('Example Catalog App'), 'the local catalog entry remains available in the library');
   assert.ok(!cardMarkup.includes('Registry approved'));
   assert.equal(cardMarkup.includes('Nimi certified'), false);
 
@@ -1303,7 +1303,7 @@ test('Apps rail splits bright installed/dev apps above muted catalog apps and to
     projection: { status: 'loaded', entries: [catalogApp, devApp], catalogStatus: 'loaded', runtimeError: null },
   });
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   try {
     await act(async () => root.render(<AppStoreProvider store={store}><TooltipProvider><AppsPanelView {...props} /></TooltipProvider></AppStoreProvider>));
     const document = dom.window.document;
@@ -1486,7 +1486,7 @@ test('Apps home attention surfaces blocked External routes and links to External
 
   const actions: Array<{ entryKey: string; action: string }> = [];
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   try {
     await act(async () => changeLocale('en'));
     await act(async () => {

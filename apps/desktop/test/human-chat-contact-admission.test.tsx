@@ -14,7 +14,7 @@ test('contact permission reads only the selected peer and retires an old peer re
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { useHumanContactAdmission } = await import('../src/shell/renderer/features/chat/chat-human-contact-admission.js');
-  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  const store = createAppStore();
   store.getState().applyRuntimeAccountProjection({ status: 'authenticated', user: { id: 'alice', realmEnvironmentId: 'realm' }, sequence: '1', reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'revision' });
   const calls: string[] = [];
   let finishBob!: (value: { canMessage: boolean; blockedByMe: boolean }) => void;

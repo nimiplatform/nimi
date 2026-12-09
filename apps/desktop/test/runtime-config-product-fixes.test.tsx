@@ -739,7 +739,7 @@ test('model settings stay scoped to the chosen configuration and protect unappli
     const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
     const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
     const { TooltipProvider } = await import('@nimiplatform/kit/ui');
-    const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+    const appStore = createAppStore();
     const current = { loadoutId: 'current', recipeId: 'recipe-a', capabilityContract: 'text.generate', displayName: 'Current model', modelAxes: [], options: { useMmap: true }, validationState: 'configured' } as unknown as import('@nimiplatform/sdk/runtime').NimiMachineLoadout;
     const saved = { ...current, loadoutId: 'saved-version', recipeId: 'recipe-b', displayName: 'My saved version', options: { useMmap: true, contextSize: 4096 } };
     const recipe = (recipeId: string, applicability = 'supported') => ({ recipeId, title: recipeId, capabilityContract: 'text.generate', implementationSupportedFeatures: [], slots: [], applicability, defaultOptions: { useMmap: true } }) as unknown as import('@nimiplatform/sdk/runtime').NimiLoadoutRecipe;
@@ -829,7 +829,7 @@ test('the model workspace offers import above a long model list without starting
     const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
     const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
     const { TooltipProvider } = await import('@nimiplatform/kit/ui');
-    const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+    const appStore = createAppStore();
     const recipes = Array.from({ length: 8 }, (_, index) => ({
       recipeId: `recipe-${index}`, title: `recipe-${index}`, capabilityContract: 'audio.transcribe',
       implementationSupportedFeatures: [], slots: [], applicability: 'supported',
@@ -996,7 +996,7 @@ test('model cards read Runtime offers and the main Select reuses a single saved 
     const { TooltipProvider } = await import('@nimiplatform/kit/ui');
     type Recipe = import('@nimiplatform/sdk/runtime').NimiLoadoutRecipe;
     type Loadout = import('@nimiplatform/sdk/runtime').NimiMachineLoadout;
-    const appStore = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => undefined });
+    const appStore = createAppStore();
     const offer = (offerRef: string, extra: Record<string, unknown> = {}) => ({
       applicability: 'supported', reasons: [],
       candidate: { offerRef, title: offerRef, installable: true, totalSizeBytes: 56524490, downloadSizeBytes: 33480380, ...extra },

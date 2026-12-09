@@ -23,18 +23,18 @@ async function setup() {
   const { createHomeNavigation } = await import('../src/shell/renderer/app-shell/providers/home-navigation.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { CloudConnectorListPanel } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-cloud-connector-list.js');
-  const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const { normalizeConnectorDraft } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
   const { i18n, initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
   await initI18n();
   await changeLocale('zh');
   const navigation = createHomeNavigation();
   await navigation.push({ id: 'cloud', runtime: { connectorId: 'healthy' } });
   const connectors = [
-    normalizeConnectorV11({ id: 'healthy', label: 'Healthy', hasCredential: true, status: 'healthy' }),
-    normalizeConnectorV11({ id: 'failed', label: 'Failed', hasCredential: true, status: 'unreachable' }),
-    normalizeConnectorV11({ id: 'unchecked', label: 'Unchecked', hasCredential: true, status: 'idle' }),
-    normalizeConnectorV11({ id: 'missing', label: 'Missing', hasCredential: false, status: 'idle' }),
-    normalizeConnectorV11({ id: 'disabled', label: 'Disabled', hasCredential: true, status: 'healthy', managementStatus: 'disabled' }),
+    normalizeConnectorDraft({ id: 'healthy', label: 'Healthy', hasCredential: true, status: 'healthy' }),
+    normalizeConnectorDraft({ id: 'failed', label: 'Failed', hasCredential: true, status: 'unreachable' }),
+    normalizeConnectorDraft({ id: 'unchecked', label: 'Unchecked', hasCredential: true, status: 'idle' }),
+    normalizeConnectorDraft({ id: 'missing', label: 'Missing', hasCredential: false, status: 'idle' }),
+    normalizeConnectorDraft({ id: 'disabled', label: 'Disabled', hasCredential: true, status: 'healthy', managementStatus: 'disabled' }),
   ];
   let replaceVersion!: () => void;
   function Harness() {

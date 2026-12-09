@@ -48,20 +48,6 @@ body {
   padding: 2rem 1.5rem;
 }
 
-.legal-kicker {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1px solid rgba(187, 247, 208, 0.9);
-  background: rgba(236, 253, 245, 0.95);
-  color: #10b981;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  padding: 0.35rem 0.7rem;
-  text-transform: uppercase;
-}
-
 .legal-title {
   margin: 1rem 0 0;
   font-family: "Sora", "IBM Plex Sans", sans-serif;
@@ -122,4 +108,22 @@ body {
   .legal-card {
     padding: 2.75rem 3rem;
   }
+}
+
+html[lang="en"] .legal-card [lang="zh"],
+html[lang="en"] .legal-footer [lang="zh"],
+html[lang="zh"] .legal-card [lang="en"],
+html[lang="zh"] .legal-footer [lang="en"] { display: none; }
+
+.legal-language { color: inherit; padding: .5rem; }
+
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; }
+  body { background: #0c1521; color: #eef5fb; }
+  .legal-header { background: #101c29; border-color: #334556; }
+  .legal-brand { color: inherit; }
+  .legal-card { background: #162330; border-color: #334556; }
+  .legal-section p, .legal-section li, .legal-subtitle { color: #cbd7e1; }
+  .legal-meta, .legal-footer { color: #afc1d0; }
+  .legal-footer { border-color: #334556; }
 }

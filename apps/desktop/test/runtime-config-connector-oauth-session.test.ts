@@ -9,10 +9,10 @@ import {
   createConnectorOAuthController,
 } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-oauth-session.js';
 import {
-  normalizeConnectorV11,
+  normalizeConnectorDraft,
 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
 
-const CONNECTOR = normalizeConnectorV11({
+const CONNECTOR = normalizeConnectorDraft({
   id: 'connector-chatgpt-plan',
   label: 'user@example.com',
   vendor: 'openai',
