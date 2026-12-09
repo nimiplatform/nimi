@@ -23,6 +23,7 @@ import {
   usePublicDocumentMetadata,
   useResolvedPublicLinks,
 } from '../public-site-shell.js';
+import { bundledInstallers } from '../download-assets.js';
 import { InertMarkdownBlocks } from '../inert-markdown-blocks.js';
 import { publicStorefrontDirectory as api } from './web-storefront-api.js';
 
@@ -81,6 +82,42 @@ export function resolveStorefrontDetailMetadata(product: StorefrontDetail, local
   };
 }
 
+export function BundledInstallActions({ product, locale, downloadPage }: {
+  product: StorefrontDetail;
+  locale: LandingLocale;
+  downloadPage: '/download' | '/account/download';
+}) {
+  if (!product.bundled_target || !product.distribution_modes.includes('bundled')) return null;
+  if (!product.storefront || product.blocked || !['published', 'storefront_only'].includes(product.detail_status)) {
+    return <p>{locale === 'zh' ? '此应用尚未发布商店介绍。' : 'This App has no published storefront yet.'}</p>;
+  }
+  const name = storefrontText(product.names, locale, product.default_locale) || product.display_name;
+  const minimum = product.bundled_target.min_host_version;
+  const assets = bundledInstallers(product.app_id, minimum);
+  if (!assets.length) {
+    return (
+      <p>{locale === 'zh'
+        ? `暂时没有包含${name}的安装包。所需 Nimi Home 版本为 ${minimum} 或更高。`
+        : `No published installer includes ${name} for Nimi Home ${minimum} or later.`}</p>
+    );
+  }
+  return assets.map((asset) => {
+    const mac = asset.target === 'macos-arm64';
+    const target = mac ? 'macOS · Apple Silicon' : 'Windows · x64';
+    return (
+      <PublicSiteLink
+        key={asset.target}
+        className={'sf-action ' + (product.web ? 'sf-secondary' : 'sf-primary')}
+        to={withLocaleQuery(downloadPage, locale) + '#installer-' + (mac ? 'macos' : 'windows')}
+      >
+        {locale === 'zh'
+          ? `下载 Nimi（${target}，含${name}）`
+          : `Download Nimi for ${target} (includes ${name})`}
+      </PublicSiteLink>
+    );
+  });
+}
+
 export function WebStorefrontDetail({
   product: p,
   locale,
@@ -93,8 +130,6 @@ export function WebStorefrontDetail({
   fromSlug?: string | null;
 }) {
   const zh = locale === 'zh';
-  const defaultLocale = p.storefront?.default_locale ?? p.default_locale ?? 'en';
-  const name = storefrontText(p.names, locale, defaultLocale) || p.display_name;
   const [installation, setInstallation] = useState(false);
   const metadata = resolveStorefrontDetailMetadata(p, locale);
 
@@ -134,16 +169,7 @@ export function WebStorefrontDetail({
               <ArrowRight size={15} aria-hidden="true" />
             </PublicSiteLink>
           )}
-          {isBundled && (
-            <PublicSiteLink
-              className={'sf-action ' + (p.web ? 'sf-secondary' : 'sf-primary')}
-              to={withLocaleQuery('/download', locale)}
-            >
-              {zh
-                ? `下载 Nimi（含 ${name}）`
-                : `Download Nimi (includes ${name})`}
-            </PublicSiteLink>
-          )}
+          <BundledInstallActions product={p} locale={locale} downloadPage="/download" />
           {p.pc_targets.length > 0 && (
             <button
               className={'sf-action ' + (p.web || isBundled ? 'sf-secondary' : 'sf-primary')}
@@ -159,13 +185,6 @@ export function WebStorefrontDetail({
       requirements={
         <>
           {desktopAvailability && <p>{desktopAvailability}</p>}
-          {isBundled && p.bundled_target && (
-            <p>
-              {zh
-                ? `随 Nimi Home（≥ v${p.bundled_target.min_host_version}）桌面端预装。`
-                : `Included with Nimi Home desktop (≥ v${p.bundled_target.min_host_version}).`}
-            </p>
-          )}
           {p.web && (
             <p>
               {zh ? '网页版' : 'Web'} v{p.web.version} ·{' '}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handleInstallGatewayRequest } from '../src/index.mjs';
+import { handleInstallGatewayRequest, productManifestResponse } from '../src/index.mjs';
 
 function installCache(t, cache) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'caches');
@@ -44,7 +44,7 @@ test('GET returns a cached response without fetching releases', async (t) => {
     },
     put() { assert.fail('a hit must not rewrite the cache'); },
   });
-  const response = await handleInstallGatewayRequest(new Request(url), {}, {}, {
+  const response = await handleInstallGatewayRequest(new Request(url + '?campaign=x&unrecognised=y'), {}, {}, {
     fetchImpl() { assert.fail('a hit must not query releases'); },
   });
   assert.equal(response.status, 200);
@@ -66,4 +66,25 @@ test('a successful GET miss stores a clone and leaves the response readable', as
   assert.deepEqual(await response.json(), { ok: true });
   await Promise.all(pending);
   assert.deepEqual(writes, [[url, { ok: true }]]);
+});
+
+test('signed manifests remain fresh for at most their remaining lifetime on both cache paths', async (t) => {
+  const now = Date.UTC(2026, 11, 9);
+  t.mock.method(Date, 'now', () => now);
+  const expiresAt = now + 30_500;
+  const envelope = { payload: 'signed payload', signature: 'publisher signature' };
+  const response = productManifestResponse({ envelope, expiresAt }, 300);
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=30');
+  installCache(t, { async match() { return response.clone(); } });
+  const route = 'https://install.nimi.ai/nimi/beta/macos-arm64/latest.json';
+  Date.now.mock.mockImplementation(() => now + 20_000);
+  const hit = await handleInstallGatewayRequest(new Request(route), {}, {});
+  assert.equal(hit.headers.get('cache-control'), 'public, max-age=10');
+  assert.deepEqual(await hit.json(), envelope);
+  Date.now.mock.mockImplementation(() => expiresAt);
+  const stale = await handleInstallGatewayRequest(new Request(route), {}, {}, {
+    fetchImpl: async () => new Response('[]'),
+  });
+  assert.equal(stale.status, 404);
+  assert.equal(productManifestResponse({ envelope, expiresAt }, 300).status, 502);
 });

@@ -9,7 +9,7 @@ import { signedProductFixture } from './product-release-fixture.mjs';
 test('signed final-asset binding projects only immutable product target and channel', async () => {
   const fixture = signedProductFixture();
   const result = await resolveProductManifest([fixture.release], 'beta', 'macos-arm64', async () => new Response(fixture.manifestBytes), fixture.key);
-  assert.deepEqual(await verifyProductEnvelope(result, fixture.key), fixture.candidate);
+  assert.deepEqual(await verifyProductEnvelope(result.envelope, fixture.key), fixture.candidate);
   await assert.rejects(resolveProductManifest([{ ...fixture.release, immutable: false }], 'beta', 'macos-arm64', fetch, fixture.key), /UPDATE_RELEASE_NOT_FOUND/);
   await assert.rejects(resolveProductManifest([fixture.release], 'stable', 'macos-arm64', fetch, fixture.key), /UPDATE_RELEASE_NOT_FOUND/);
   assert.equal(compareProductVersions('0.3.0', '0.3.0-rc.2'), 1);
@@ -18,7 +18,7 @@ test('signed final-asset binding projects only immutable product target and chan
 
 test('product discovery finds its signed channel release behind unrelated component releases', async () => {
   const fixture = signedProductFixture();
-  const firstPage = 'https://api.github.com/repos/nimiplatform/nimi/releases?per_page=50';
+  const firstPage = 'https://api.github.com/repos/nimiplatform/nimi/releases?per_page=100';
   const secondPage = `${firstPage}&page=2`;
   const requests = [];
   const releases = await fetchRepositoryReleases({}, async (url) => {
@@ -30,14 +30,14 @@ test('product discovery finds its signed channel release behind unrelated compon
       : new Response(JSON.stringify([fixture.release]));
   });
   const result = await resolveProductManifest(releases, 'beta', 'macos-arm64', async () => new Response(fixture.manifestBytes), fixture.key);
-  assert.deepEqual(await verifyProductEnvelope(result, fixture.key), fixture.candidate);
+  assert.deepEqual(await verifyProductEnvelope(result.envelope, fixture.key), fixture.candidate);
   assert.deepEqual(requests, [firstPage, secondPage]);
 });
 test('GitHub slash-tag URLs identify the exact resource from the unchanged signed encoded URL', async () => {
   const f=signedProductFixture();
   const release={...f.release,assets:f.release.assets.map(a=>({...a,browser_download_url:a.browser_download_url.replace(encodeURIComponent(f.candidate.releaseId),f.candidate.releaseId)}))};
   const result=await resolveProductManifest([release],'beta','macos-arm64',async()=>new Response(f.manifestBytes),f.key);
-  assert.deepEqual(await verifyProductEnvelope(result,f.key),f.candidate);
+  assert.deepEqual(await verifyProductEnvelope(result.envelope,f.key),f.candidate);
 });
 test('URI matching never widens the repository, tag, asset, scheme or credential/query scope',()=>{
   const id='nimi/v0.2.0',name='nimi-update-windows-amd64.json',url=productAssetUrl(id,name);
@@ -83,7 +83,7 @@ test('latest target candidate wins in any source order without reading expired o
       const item = history.find((f) => f.release.assets[0].browser_download_url === url);
       return new Response(item.manifestBytes);
     }, latest.key);
-    assert.equal((await verifyProductEnvelope(envelope, latest.key)).version, '0.4.0');
+    assert.equal((await verifyProductEnvelope(envelope.envelope, latest.key)).version, '0.4.0');
     assert.deepEqual(requested, [latest.release.assets[0].browser_download_url]);
   }
 });
@@ -99,7 +99,7 @@ test('authenticated other channels and other targets do not select or invalidate
     requested.push(url);
     return new Response(history.find((f) => f.release.assets[0].browser_download_url === url).manifestBytes);
   }, latest.key);
-  assert.equal((await verifyProductEnvelope(envelope, latest.key)).version, '0.4.0');
+  assert.equal((await verifyProductEnvelope(envelope.envelope, latest.key)).version, '0.4.0');
   assert.deepEqual(requested, [stable.release.assets[0].browser_download_url, latest.release.assets[0].browser_download_url]);
 });
 

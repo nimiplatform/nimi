@@ -1,3 +1,4 @@
+import { macosInstaller, windowsInstaller } from '../src/pages/download-assets.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -23,7 +24,8 @@ test('official routes and planned signing attribution remain clear in both local
 test('the Beta identifies its actual platform assets and independent channel', () => {
   for (const locale of ['en', 'zh'] as const) {
     const { download, policy } = PUBLIC_PAGE_CONTENT[locale];
-    assert.match(download.scope, /Beta v0\.2\.4/);
+    assert.ok(download.requirements.macos.includes(macosInstaller!.minimumOsVersion));
+    assert.ok(download.requirements.windows.includes(windowsInstaller!.minimumOsVersion));
     const release = policy.build.paragraphs.join('\n');
     for (const owner of ['nimi', 'desktop', 'runtime']) {
       assert.ok(release.includes(`${owner}/v<version>`));
@@ -104,7 +106,6 @@ test('rendered download page presents Beta scope, signing and sign-in requiremen
     assert.ok(firstPrimaryAction > 0 && secondaryAction > 0 && scope > 0 && warning > 0);
     assert.ok(scope < firstPrimaryAction && warning < firstPrimaryAction);
     assert.match(html, /aria-describedby="preview-scope preview-warning"/);
-    assert.match(html.slice(scope, firstPrimaryAction), /0\.2\.4/);
     assert.match(html.slice(scope, firstPrimaryAction), /Nimi account|Nimi 账号/u);
     assert.match(html.slice(scope, firstPrimaryAction), /in your browser|在浏览器登录/u);
     assert.match(html.slice(warning, firstPrimaryAction), /SmartScreen|Windows 已保护你的电脑/u);
@@ -113,10 +114,7 @@ test('rendered download page presents Beta scope, signing and sign-in requiremen
 
     const installers = [...html.matchAll(/<a\b[^>]*href="([^"]*\/releases\/download\/[^"]+)"[^>]*>/g)];
     assert.deepEqual(installers.map((match) => match[1]), [
-      'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.4/Nimi-0.2.4-windows-amd64.exe',
-      'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.4/Nimi-0.2.4-macos-arm64.pkg',
-      'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.4/Nimi-0.2.4-windows-amd64.exe',
-      'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.4/Nimi-0.2.4-macos-arm64.pkg',
+      windowsInstaller?.url, macosInstaller?.url, windowsInstaller?.url, macosInstaller?.url,
     ]);
     assert.ok(warning < installers[0]!.index);
     assert.match(installers[2]![0], /aria-describedby="requirements-windows preview-warning"/);
@@ -131,8 +129,8 @@ test('rendered download page presents Beta scope, signing and sign-in requiremen
       locale, onLocaleChange: () => {}, initialPlatform: 'macos',
     })));
     const macHeroActions = macHtml.slice(0, macHtml.indexOf('id="download-desktop"'));
-    assert.match(macHeroActions, /Nimi-0\.2\.4-macos-arm64\.pkg/);
-    assert.doesNotMatch(macHeroActions, /Nimi-0\.2\.4-windows-amd64\.exe/);
+    assert.ok(macosInstaller && macHeroActions.includes(macosInstaller.url));
+    assert.ok(windowsInstaller && !macHeroActions.includes(windowsInstaller.url));
   }
 });
 

@@ -1,3 +1,4 @@
+import { macosInstaller, windowsInstaller } from '../pages/download-assets.js';
 import { useTranslation } from 'react-i18next';
 import { useCallback } from 'react';
 import { asNimiError } from '@nimiplatform/sdk/types';
@@ -152,19 +153,19 @@ export const accountCenterCopy = {
   ],
   overviewAlreadyInstalled: ['Already have Nimi on your PC?', '已在电脑上装好 Nimi？'],
   overviewBindLink: ['See how to bind your PC', '查看主机绑定步骤'],
-  overviewDownloadMac: ['Download Nimi (macOS · .pkg)', '下载 Nimi（macOS · .pkg）'],
-  overviewDownloadWin: ['Download Nimi (Windows · .exe)', '下载 Nimi（Windows · .exe）'],
+  overviewDownloadMac: ['Download for Apple Silicon Mac (.pkg)', '下载 Apple Silicon Mac 安装包（.pkg）'],
+  overviewDownloadWin: ['Download for Windows x64 (.exe)', '下载 Windows x64 安装包（.exe）'],
   overviewAllPlatforms: ['All platforms', '全部平台与校验'],
   overviewGoDownload: ['Open download page', '前往下载页'],
   overviewCopyDesktopLink: ['Copy desktop download link', '复制电脑端下载链接'],
   overviewCopiedDesktopLink: ['Desktop link copied', '已复制电脑端下载链接'],
-  overviewScopeMac: ['Public Beta v0.2.4 · Apple Silicon Mac (M1–M4), macOS 13 or later · Sign in through your browser on first launch.', '公开 Beta v0.2.4 · 适用于 Apple Silicon（M1–M4）Mac，macOS 13 或更高版本。首次启动时请在浏览器中登录。'],
-  overviewScopeWin: ['Public Beta v0.2.4 · Windows 10 (2004) or later, x86_64 · Sign in through your browser on first launch.', '公开 Beta v0.2.4 · 适用于 Windows 10（2004）或更高版本，x86_64。首次启动时请在浏览器中登录。'],
+  overviewScopeMac: [`Public Beta · Apple Silicon Mac, macOS ${macosInstaller?.minimumOsVersion} or later · Sign in through your browser on first launch.`, `公开 Beta · 适用于 Apple Silicon Mac，macOS ${macosInstaller?.minimumOsVersion} 或更高版本。首次启动时请在浏览器中登录。`],
+  overviewScopeWin: [`Public Beta · Windows ${windowsInstaller?.minimumOsVersion} or later, x86_64 · Sign in through your browser on first launch.`, `公开 Beta · 适用于 Windows ${windowsInstaller?.minimumOsVersion} 或更高版本，x86_64。首次启动时请在浏览器中登录。`],
   overviewWinWarningTitle: ['Windows Beta install note', 'Windows Beta 安装提示'],
   overviewWinWarning: ['No Authenticode signature yet. If SmartScreen shows “Windows protected your PC”, click “More info → Run anyway”. Do not install a development root certificate or disable OS security controls.', '安装包尚无 Authenticode 签名。若弹出 SmartScreen“Windows 已保护你的电脑”，点击“更多信息 → 仍要运行”即可；请勿为此安装开发根证书或关闭系统安全防护。'],
   overviewScopeMobile: ['You are browsing on a phone or tablet. Nimi Beta currently runs with a Mac or Windows PC as your host—copy the link below to install on your computer.', '你正在手机或平板上浏览。Nimi Beta 目前需以 Mac 或 Windows 电脑作为主设备运行，复制下方链接到电脑打开即可安装。'],
-  overviewScopeLinux: ['Public Beta v0.2.4 currently provides installers for Apple Silicon Mac and Windows x86_64. No Linux installer is published yet.', '公开 Beta v0.2.4 目前仅提供 Apple Silicon Mac 与 Windows x86_64 安装包，暂未提供 Linux 安装包。'],
-  overviewScopeGeneric: ['Public Beta v0.2.4 for Apple Silicon Mac and Windows x86_64 · Sign in through your browser on first launch.', '公开 Beta v0.2.4，适用于 Apple Silicon Mac 与 Windows x86_64。首次启动时请在浏览器中登录。'],
+  overviewScopeLinux: ['No Linux installer is published yet. You can view the installers for other computers.', '暂未提供 Linux 安装包，你可以查看适用于其他电脑的安装包。'],
+  overviewScopeGeneric: ['Choose a desktop installer for your system and processor. Sign in through your browser on first launch.', '请根据电脑系统和处理器选择安装包。首次启动时请在浏览器中登录。'],
   overviewStageBadge: ['Voice sample preview', '先听听伙伴的声音'],
   overviewStageSwitchAria: ['Choose a companion to hear', '切换试听伙伴'],
   overviewStageListen: ['Listen', '听听声音'],

@@ -1,17 +1,27 @@
 import {
   cacheMaxAgeSeconds,
   fetchRepositoryReleases,
+  isStableRuntimeRelease,
   resolveLatestRuntimeManifest,
 } from './release-feed.mjs';
 import { resolveProductManifest } from './product-release-feed.mjs';
 
-function jsonResponse(payload, maxAgeSeconds) {
+const PRODUCT_FEED = /^\/nimi\/(stable|beta)\/(macos-arm64|windows-amd64)\/latest\.json$/u;
+
+function jsonResponse(payload, maxAgeSeconds, expiresAt) {
   return new Response(JSON.stringify(payload, null, 2), {
     headers: {
       'cache-control': `public, max-age=${maxAgeSeconds}`,
       'content-type': 'application/json; charset=utf-8',
+      ...(expiresAt && { expires: new Date(expiresAt).toUTCString() }),
     },
   });
+}
+
+export function productManifestResponse({ envelope, expiresAt }, maxAgeSeconds) {
+  const remaining = expiresAt - Date.now();
+  if (remaining <= 0) return errorResponse('UPDATE_METADATA_EXPIRED', 502);
+  return jsonResponse(envelope, Math.min(cacheMaxAgeSeconds(), maxAgeSeconds, Math.floor(remaining / 1000)), expiresAt);
 }
 
 function textResponse(body, maxAgeSeconds) {
@@ -67,14 +77,15 @@ async function buildRouteResponse(request, env, fetchImpl) {
     return jsonResponse({ ok: true }, maxAgeSeconds);
   }
 
-  const productFeed = /^\/nimi\/(stable|beta)\/(macos-arm64|windows-amd64)\/latest\.json$/u.exec(url.pathname);
+  const productFeed = PRODUCT_FEED.exec(url.pathname);
   if (productFeed) {
-    const releases = await fetchRepositoryReleases(env, fetchImpl);
-    return jsonResponse(await resolveProductManifest(releases, productFeed[1], productFeed[2], fetchImpl), maxAgeSeconds);
+    const releases = await fetchRepositoryReleases(env, fetchImpl, (release) => typeof release?.tag_name === 'string' && release.tag_name.startsWith('nimi/v'));
+    const manifest = await resolveProductManifest(releases, productFeed[1], productFeed[2], fetchImpl);
+    return productManifestResponse(manifest, maxAgeSeconds);
   }
 
   if (url.pathname === '/runtime/latest.json') {
-    const releases = await fetchRepositoryReleases(env, fetchImpl);
+    const releases = await fetchRepositoryReleases(env, fetchImpl, isStableRuntimeRelease);
     return jsonResponse(await resolveLatestRuntimeManifest(releases, fetchImpl), maxAgeSeconds);
   }
 
@@ -87,17 +98,25 @@ export async function handleInstallGatewayRequest(request, env, ctx, options = {
   }
 
   const cache = globalThis.caches?.default;
-  const cacheKey = request.url;
+  const url = new URL(request.url);
+  // Every supported representation is selected by its path.
+  const cacheKey = url.origin + url.pathname;
   if (cache) {
     const cached = await cache.match(cacheKey);
     if (cached) {
-      return cached;
+      if (!PRODUCT_FEED.test(url.pathname)) return cached;
+      const remaining = Date.parse(cached.headers.get('expires') ?? '') - Date.now();
+      if (remaining > 0) {
+        const response = new Response(cached.body, cached);
+        response.headers.set('cache-control', `public, max-age=${Math.min(cacheMaxAgeSeconds(), cacheMaxAgeSeconds(env), Math.floor(remaining / 1000))}`);
+        return response;
+      }
     }
   }
 
   try {
     const response = await buildRouteResponse(request, env, options.fetchImpl || fetch);
-    if (cache && response.ok) {
+    if (cache && response.ok && response.headers.get('cache-control') !== 'public, max-age=0') {
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
     }
     return response;

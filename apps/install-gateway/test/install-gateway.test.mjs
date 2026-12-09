@@ -15,7 +15,7 @@ import {
 } from '../src/release-feed.mjs';
 import { handleInstallGatewayRequest } from '../src/index.mjs';
 
-const RELEASES_URL = 'https://api.github.com/repos/nimiplatform/nimi/releases?per_page=50';
+const RELEASES_URL = 'https://api.github.com/repos/nimiplatform/nimi/releases?per_page=100';
 
 function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
@@ -256,7 +256,7 @@ test('release pagination refuses unsafe, ambiguous, skipped and incomplete Link 
     `<${next.replace('https://', 'https://user@')}>; rel="next"`,
     `<${next}#fragment>; rel="next"`,
     `<${next}&page=2>; rel="next"`,
-    `<${next.replace('per_page=50', 'per_page=100')}>; rel="next"`,
+    `<${next.replace('per_page=100', 'per_page=25')}>; rel="next"`,
     `<${next.replace('page=2', 'page=3')}>; rel="next"`,
     `<${next.replace('page=2', 'page=1')}>; rel="next"`,
     `<${next}>; rel="next", <${next}>; rel="next"`,
@@ -287,7 +287,7 @@ test('an incomplete release traversal is upstream failure even with an earlier e
       if (fault === 'http') return new Response('', { status: 503 });
       if (fault === 'json') return new Response('not json');
       if (fault === 'shape') return new Response('{}');
-      return new Response('[]', { headers: { 'content-length': String(4 * 1024 * 1024 + 1) } });
+      return new Response('[]', { headers: { 'content-length': String(8 * 1024 * 1024 + 1) } });
     });
     assert.equal(response.status, 502, fault);
     assert.match((await response.json()).error, /^GITHUB_RELEASE_FETCH_/u);
@@ -301,7 +301,7 @@ test('release pagination reaches its finite bound as an error, not an empty feed
     requests += 1;
     return new Response('[]', { headers: { link: `<${RELEASES_URL}&page=${requests + 1}>; rel="next"` } });
   });
-  assert.equal(requests, 20);
+  assert.equal(requests, 10);
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: 'GITHUB_RELEASE_FETCH_INCOMPLETE: pagination limit' });
 });
@@ -364,4 +364,18 @@ test('retired Desktop updater feed is not routable', async () => {
   );
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: 'NOT_FOUND' });
+});
+
+test('checksum transfer sets a deadline and rejects oversized streamed bodies without a length header', async () => {
+  const release = releaseFixture('1.2.3');
+  let cancelled = false;
+  const fetchImpl = async (_url, { signal }) => {
+    assert.ok(signal instanceof AbortSignal);
+    return new Response(new ReadableStream({
+      pull(controller) { controller.enqueue(new Uint8Array(65536)); },
+      cancel() { cancelled = true; },
+    }));
+  };
+  await assert.rejects(buildRuntimeManifest(release, fetchImpl), /RUNTIME_CHECKSUM_FETCH_FAILED/);
+  assert.equal(cancelled, true);
 });

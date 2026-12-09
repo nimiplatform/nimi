@@ -4,9 +4,9 @@ const ADMITTED_GITHUB_API_ORIGIN = 'https://api.github.com';
 const ADMITTED_REPO_OWNER = 'nimiplatform';
 const ADMITTED_REPO_NAME = 'nimi';
 const DEFAULT_CACHE_MAX_AGE_SECONDS = 300;
-const GITHUB_RELEASE_PAGE_SIZE = 50;
-const MAX_GITHUB_RELEASE_PAGES = 20;
-const MAX_GITHUB_RELEASE_PAGE_BYTES = 4 * 1024 * 1024;
+const GITHUB_RELEASE_PAGE_SIZE = 100;
+const MAX_GITHUB_RELEASE_PAGES = 10;
+const MAX_GITHUB_RELEASE_PAGE_BYTES = 8 * 1024 * 1024;
 const MAX_GITHUB_RELEASE_BYTES = 16 * 1024 * 1024;
 const GITHUB_RELEASE_TIMEOUT_MS = 30_000;
 
@@ -24,6 +24,7 @@ const RUNTIME_ARCHIVES = [
   { platform: 'windows-arm64', os: 'windows', arch: 'arm64', extension: 'zip' },
   { platform: 'windows-amd64', os: 'windows', arch: 'amd64', extension: 'zip' },
 ];
+const MAX_CHECKSUM_BYTES = 1024 * 1024;
 const CHECKSUMS_ASSET_NAME = 'checksums.txt';
 const GITHUB_SHA256_DIGEST = /^sha256:([a-f0-9]{64})$/u;
 // sha256sum text mode, as GoReleaser writes it and install.sh reads it.
@@ -112,7 +113,7 @@ function nextReleasePage(linkHeader, currentPage) {
 
 // Both feeds need the complete admitted release history before choosing a
 // version. A bounded but unfinished traversal is an upstream error, not absence.
-export async function fetchRepositoryReleases(env = {}, fetchImpl = fetch) {
+export async function fetchRepositoryReleases(env = {}, fetchImpl = fetch, include = () => true) {
   const releases = [];
   const headers = githubApiHeaders(env);
   const signal = AbortSignal.timeout(GITHUB_RELEASE_TIMEOUT_MS);
@@ -132,7 +133,7 @@ export async function fetchRepositoryReleases(env = {}, fetchImpl = fetch) {
     if (!Array.isArray(payload) || payload.length > GITHUB_RELEASE_PAGE_SIZE) {
       throw new Error('GITHUB_RELEASE_FETCH_INVALID: expected a bounded array');
     }
-    releases.push(...payload);
+    releases.push(...payload.filter(include));
     const next = nextReleasePage(response.headers.get('link'), page);
     if (!next) return releases;
     if (totalBytes >= MAX_GITHUB_RELEASE_BYTES) break;
@@ -180,7 +181,7 @@ export function hasCompleteRuntimeAssetSet(release) {
   return runtimeReleaseAssets(release).missing.length === 0;
 }
 
-function isStableRuntimeRelease(release) {
+export function isStableRuntimeRelease(release) {
   const parsed = parseRuntimeReleaseTag(release?.tag_name);
   return Boolean(parsed && !parsed.releaseCandidate && release?.draft !== true && release?.prerelease !== true);
 }
@@ -236,11 +237,21 @@ async function sha256Hex(bytes) {
 // The checksum file must be the uploaded asset GitHub digested, and every
 // archive entry must equal GitHub's digest of that archive's uploaded bytes.
 async function fetchVerifiedChecksums(checksumsAsset, fetchImpl) {
-  const response = await fetchImpl(checksumsAsset.url);
+  let response;
+  try {
+    response = await fetchImpl(checksumsAsset.url, { signal: AbortSignal.timeout(GITHUB_RELEASE_TIMEOUT_MS) });
+  } catch {
+    throw new Error('RUNTIME_CHECKSUM_FETCH_FAILED: request unavailable');
+  }
   if (!response.ok) {
     throw new Error(`RUNTIME_CHECKSUM_FETCH_FAILED: status=${response.status}`);
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  let bytes;
+  try {
+    bytes = await readBoundedResponse(response, MAX_CHECKSUM_BYTES);
+  } catch {
+    throw new Error('RUNTIME_CHECKSUM_FETCH_FAILED: unreadable or oversized checksums');
+  }
   if (await sha256Hex(bytes) !== checksumsAsset.sha256) {
     throw new RuntimeReleaseInvalidError(`${CHECKSUMS_ASSET_NAME} does not match its GitHub asset digest`);
   }

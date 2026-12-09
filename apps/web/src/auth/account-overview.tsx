@@ -30,9 +30,9 @@ import { accountHandle, buildAppLaunchUrl } from './account-center-model.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { useCopyFeedback } from '../landing/components/use-copy-command.js';
 import {
-  detectVisitorPlatform,
-  NIMI_MACOS_DOWNLOAD_URL,
-  NIMI_WINDOWS_DOWNLOAD_URL,
+  useDownloadPlatform,
+  macosInstaller,
+  windowsInstaller,
   type DetectedPlatform,
 } from '../pages/download-assets.js';
 
@@ -159,9 +159,10 @@ export function InstallNimiPanel({
     await copyDesktopLinkText('https://nimi.ai/download');
   }
 
-  const scopeText = platform === 'macos'
+  const installer = platform === 'windows' ? windowsInstaller : platform === 'macos' ? macosInstaller : undefined;
+  const scopeText = platform === 'macos' && macosInstaller
     ? c('overviewScopeMac')
-    : platform === 'windows'
+    : platform === 'windows' && windowsInstaller
       ? c('overviewScopeWin')
       : platform === 'mobile'
         ? c('overviewScopeMobile')
@@ -179,7 +180,7 @@ export function InstallNimiPanel({
 
   return (
     <div className={panelClassName}>
-      <p id={scopeId} className="ac-install-scope">{scopeText}</p>
+      <p id={scopeId} className="ac-install-scope">{installer ? `v${installer.version} · ` : ''}{scopeText}</p>
       {platform === 'windows' ? (
         <div id={warningId} className="ac-install-warning">
           <TriangleAlert size={15} aria-hidden="true" />
@@ -191,11 +192,11 @@ export function InstallNimiPanel({
         </div>
       ) : null}
       <div className="ac-actions ac-install-actions">
-        {platform === 'macos' ? (
+        {platform === 'macos' && macosInstaller ? (
           <>
             <a
               className="ac-button ac-button--pill ac-button--hero-download"
-              href={NIMI_MACOS_DOWNLOAD_URL}
+              href={macosInstaller.url}
               aria-describedby={scopeId}
             >
               <ArrowDownToLine size={16} aria-hidden="true" />
@@ -208,11 +209,11 @@ export function InstallNimiPanel({
               </Link>
             ) : null}
           </>
-        ) : platform === 'windows' ? (
+        ) : platform === 'windows' && windowsInstaller ? (
           <>
             <a
               className="ac-button ac-button--pill ac-button--hero-download"
-              href={NIMI_WINDOWS_DOWNLOAD_URL}
+              href={windowsInstaller.url}
               aria-describedby={`${scopeId} ${warningId}`}
             >
               <ArrowDownToLine size={16} aria-hidden="true" />
@@ -710,12 +711,9 @@ export function AccountOverview({
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const c = useCallback((key: AccountCopyKey) => accountCenterCopy[key][locale === 'zh' ? 1 : 0], [locale]);
   const manager = useAccountManager();
-  const [platform, setPlatform] = useState<DetectedPlatform>(null);
+  const platform = useDownloadPlatform();
   const [hostedWebApps, setHostedWebApps] = useState<HostedWebAppEntry[]>([]);
 
-  useEffect(() => {
-    setPlatform(detectVisitorPlatform());
-  }, []);
 
   const runtimeStatus: OverviewRuntimeStatus = useMemo(() => {
     if (manager.primaryStatus === 'loading' && !manager.primarySnapshot) {

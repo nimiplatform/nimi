@@ -1,0 +1,24 @@
+[
+  {
+    "target": "macos-arm64",
+    "version": "0.2.5-rc.16",
+    "url": "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.5-rc.16/Nimi-0.2.5-rc.16-macos-arm64.pkg",
+    "minimumOsVersion": "26.0",
+    "sha256": "f44a7220b5e6f593fe5b62866442fd31b2631058a5865b16039e391b9fe59c30",
+    "bundledApps": [
+      "nimi.avatar",
+      "nimi.zhiyu"
+    ]
+  },
+  {
+    "target": "windows-amd64",
+    "version": "0.2.5-rc.16",
+    "url": "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.5-rc.16/Nimi-0.2.5-rc.16-windows-amd64.exe",
+    "minimumOsVersion": "10.0.19041",
+    "sha256": "aba71342caea5d04151a74738e86aa4d26a5b749af946e80d4460a0f73c284a5",
+    "bundledApps": [
+      "nimi.avatar",
+      "nimi.zhiyu"
+    ]
+  }
+]

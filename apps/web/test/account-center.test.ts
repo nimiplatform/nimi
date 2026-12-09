@@ -49,8 +49,8 @@ import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nim
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
 import {
   detectVisitorPlatform,
-  NIMI_MACOS_DOWNLOAD_URL,
-  NIMI_WINDOWS_DOWNLOAD_URL,
+  macosInstaller,
+  windowsInstaller,
 } from '../src/pages/download-assets.js';
 
 test('sign-in returns to an admitted account page and preserves the selected request list', () => {
@@ -270,8 +270,11 @@ test('a rejected request can be corrected while an uncertain submission requires
 });
 
 test('visitor platform detection classifies desktop, mobile, and linux user agents', () => {
-  assert.equal(detectVisitorPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'macos');
-  assert.equal(detectVisitorPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');
+  assert.equal(detectVisitorPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), null);
+  assert.equal(detectVisitorPlatform('Macintosh', { architecture: 'arm', bitness: '64' }), 'macos');
+  assert.equal(detectVisitorPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), null);
+  assert.equal(detectVisitorPlatform('Windows', { architecture: 'x86', bitness: '64' }), 'windows');
+  assert.equal(detectVisitorPlatform('Windows', { architecture: 'arm', bitness: '64' }), null);
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), 'mobile');
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (Linux; Android 15; Pixel 9)'), 'mobile');
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (X11; Linux x86_64)'), 'linux');
@@ -426,7 +429,7 @@ test('unbound account overview guides new desktop users with honest Beta disclos
       ),
     );
     assert.match(macHtml, /data-overview-mode="onboarding"/);
-    assert.ok(macHtml.includes(`href="${NIMI_MACOS_DOWNLOAD_URL}"`));
+    assert.ok(macHtml.includes(`href="${macosInstaller!.url}"`));
     assert.ok(macHtml.includes('href="/account/runtime"'));
     assert.ok(macHtml.includes('href="/account/security"'));
     assert.ok(macHtml.includes('href="/account/friends"'));
@@ -448,7 +451,7 @@ test('unbound account overview guides new desktop users with honest Beta disclos
       ),
     );
     const warningIdx = winHtml.indexOf('SmartScreen');
-    const exeIdx = winHtml.indexOf(`href="${NIMI_WINDOWS_DOWNLOAD_URL}"`);
+    const exeIdx = winHtml.indexOf(`href="${windowsInstaller!.url}"`);
     assert.ok(warningIdx > 0 && exeIdx > warningIdx, 'Windows Authenticode/SmartScreen notice must precede direct .exe CTA');
 
     const enrichedHtml = renderToStaticMarkup(
@@ -479,8 +482,8 @@ test('unbound account overview guides new desktop users with honest Beta disclos
         }),
       ),
     );
-    assert.ok(!mobileHtml.includes(NIMI_MACOS_DOWNLOAD_URL));
-    assert.ok(!mobileHtml.includes(NIMI_WINDOWS_DOWNLOAD_URL));
+    assert.ok(!mobileHtml.includes(macosInstaller!.url));
+    assert.ok(!mobileHtml.includes(windowsInstaller!.url));
     assert.match(mobileHtml, /复制电脑端下载链接|Copy desktop download link/u);
   }
 });
@@ -783,10 +786,10 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   assert.ok(downloadHtml.includes('id="preview-scope"'), '/account/download reuses the shared landing download hero');
   assert.ok(downloadHtml.includes('id="download-desktop"'), '/account/download reuses the shared landing platform card');
   assert.ok(downloadHtml.includes('id="download-onboarding-heading"'), '/account/download reuses the shared landing onboarding steps');
-  assert.ok(downloadHtml.includes(`href="${NIMI_MACOS_DOWNLOAD_URL}"`));
-  assert.ok(downloadHtml.includes(`href="${NIMI_WINDOWS_DOWNLOAD_URL}"`));
+  assert.ok(downloadHtml.includes(`href="${macosInstaller!.url}"`));
+  assert.ok(downloadHtml.includes(`href="${windowsInstaller!.url}"`));
   const winWarningIdx = downloadHtml.indexOf('id="preview-warning"');
-  const winExeIdx = downloadHtml.indexOf(`href="${NIMI_WINDOWS_DOWNLOAD_URL}"`);
+  const winExeIdx = downloadHtml.indexOf(`href="${windowsInstaller!.url}"`);
   assert.ok(winWarningIdx > 0 && winExeIdx > winWarningIdx, 'Windows Authenticode/SmartScreen warning precedes Windows .exe link in /account/download');
   assert.equal(accountReturnTo('?returnTo=%2Faccount%2Fdownload'), '/account/download');
 });
@@ -889,7 +892,7 @@ test('my host view renders honest standby state, past vs future eligibility, unb
   );
   assert.match(unboundHtml, /data-host-view="unbound"/);
   assert.ok(unboundHtml.includes('@halliday'));
-  assert.ok(unboundHtml.includes(`href="${NIMI_MACOS_DOWNLOAD_URL}"`));
+  assert.ok(unboundHtml.includes(`href="${macosInstaller!.url}"`));
 
   const reinitHtml = renderToStaticMarkup(
     createElement(

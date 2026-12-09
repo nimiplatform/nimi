@@ -29,7 +29,7 @@ import {
   type StorefrontFilters,
 } from '@nimiplatform/storefront-ui/core';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
-import { formatDesktopAvailability } from '../pages/storefront/public-storefront-page.js';
+import { BundledInstallActions, formatDesktopAvailability } from '../pages/storefront/public-storefront-page.js';
 import { InertMarkdownBlocks } from '../pages/inert-markdown-blocks.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { webRealmOrigin } from './browser-realm.js';
@@ -478,7 +478,8 @@ function HomeStorefrontDetail({
                 <ArrowUpRight size={16} aria-hidden="true" />
               </a>
             ) : null}
-            {(isBundled || product.pc_targets.length > 0) ? (
+            <BundledInstallActions product={product} locale={locale} downloadPage="/account/download" />
+            {!isBundled && product.pc_targets.length > 0 ? (
               <Link
                 className={`sf-action ${launchUrl ? 'sf-secondary' : 'sf-primary'}`}
                 to={withLocaleQuery('/account/download', locale)}
@@ -491,13 +492,6 @@ function HomeStorefrontDetail({
         requirements={(
           <>
             {desktopAvailability ? <p>{desktopAvailability}</p> : null}
-            {isBundled && product.bundled_target ? (
-              <p>
-                {zh
-                  ? `随 Nimi 桌面端（≥ v${product.bundled_target.min_host_version}）预装。`
-                  : `Included with Nimi desktop (≥ v${product.bundled_target.min_host_version}).`}
-              </p>
-            ) : null}
             {product.web ? (
               <p>
                 {zh

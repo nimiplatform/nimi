@@ -17,7 +17,7 @@ import { AccountFeedback, AccountHeading } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { InstallNimiPanel } from './account-overview.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
-import { detectVisitorPlatform, type DetectedPlatform } from '../pages/download-assets.js';
+import { useDownloadPlatform, type DetectedPlatform } from '../pages/download-assets.js';
 
 const AccountRuntimeManager = lazy(() =>
   import('./account-runtime-manager.js').then((module) => ({
@@ -400,7 +400,7 @@ export function AccountRuntime({
   const navigate = useNavigate();
   const manager = useAccountManager();
   const intentId = new URLSearchParams(location.search).get('intent');
-  const [platform, setPlatform] = useState<DetectedPlatform>(null);
+  const platform = useDownloadPlatform();
   const [intent, setIntent] = useState<Intent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [intentLoading, setIntentLoading] = useState(Boolean(intentId));
@@ -415,9 +415,6 @@ export function AccountRuntime({
     return () => { activeIntent.current = null; };
   }, [intentId]);
 
-  useEffect(() => {
-    setPlatform(detectVisitorPlatform());
-  }, []);
 
   const report = useCallback(
     (reason: unknown) => {

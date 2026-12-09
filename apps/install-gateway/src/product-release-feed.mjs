@@ -56,7 +56,7 @@ export async function resolveProductManifest(releases, channel, target, fetchImp
       throw new ProductUpdateError('UPDATE_ASSET_INVALID');
     }
     // Return the selected publisher envelope without reading older history.
-    return envelope;
+    return { envelope, expiresAt: Date.parse(candidate.expiresAt) };
   }
   throw new ProductUpdateError('UPDATE_RELEASE_NOT_FOUND');
 }

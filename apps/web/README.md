@@ -25,6 +25,8 @@ The existing Cloudflare Pages project **`nimi`** (`nimi-6jb.pages.dev`) hosts bo
 | `https://admin.nimi.ai` | Existing ECS administration site |
 | `https://assets.nimi.ai` | Existing media Worker/R2 deployment |
 
+The download and account pages use a verified snapshot of the published installers. To promote a new beta on the site, download the complete installers from the official product release, then run `pnpm --filter @nimiplatform/web run refresh:installers <installer-directory>` and commit the updated projection. The command verifies the live platform-signed feed, byte size and SHA-256 for each target, and reads the bundled App manifests inside each package. It requires 7-Zip and BSD tar. You can pass their executable paths after the installer directory. A missing target in the feed has no download action.
+
 Official product introductions use `/apps/<slug>`. The production Pages service binding `APP_HOST` reads published catalog summaries from the hosted Web service, whose public Worker and release workflow live in `apps/hosted-web`. If live data is unavailable, curated introductions are preserved and the Web action is suppressed.
 
 `public/_worker.js` performs host/path redirects and serves Pages assets. It preserves OAuth query parameters, never proxies Realm requests, sets no cookies and exposes no AI execution endpoint. Multi-page HTML files use Pages clean URLs; routes without static HTML use its SPA fallback. `_routes.json` keeps large static directories outside Functions, and `_headers` gives fingerprinted assets immutable caching. Account HTML is `no-store`. Preview documents deny cross-origin connections and form submissions and are not production Registry or CORS origins.

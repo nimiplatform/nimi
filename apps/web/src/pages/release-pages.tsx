@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, Check, Clipboard, Code2, Compass, Laptop, Monitor, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
@@ -13,13 +13,11 @@ import {
 import { usePublicPageLocale } from './use-page-locale.js';
 import { preventDecorativeDragStart } from '../prevent-decorative-drag.js';
 import {
-  detectVisitorPlatform,
-  NIMI_MACOS_ASSET,
-  NIMI_PUBLIC_BETA_ASSET_URL,
-  NIMI_PUBLIC_BETA_VERSION,
+  useDownloadPlatform,
+  macosInstaller,
+  windowsInstaller,
   NIMI_RELEASES_URL,
   NIMI_REPOSITORY_URL,
-  NIMI_WINDOWS_ASSET,
   type DetectedPlatform,
 } from './download-assets.js';
 
@@ -31,8 +29,6 @@ import {
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-009
 const REPOSITORY_URL = NIMI_REPOSITORY_URL;
 const RELEASES_URL = NIMI_RELEASES_URL;
-const PUBLIC_BETA_VERSION = NIMI_PUBLIC_BETA_VERSION;
-const PUBLIC_BETA_ASSET_URL = NIMI_PUBLIC_BETA_ASSET_URL;
 const SECURITY_ADVISORY_URL = `${REPOSITORY_URL}/security/advisories/new`;
 const DOCS_URL = 'https://docs.nimi.ai';
 
@@ -148,7 +144,7 @@ const EN_COPY: PublicPageCopy = {
       canonical: 'https://nimi.ai/download',
     },
     title: 'Download Nimi',
-    scope: `Public Beta v${PUBLIC_BETA_VERSION} for Apple Silicon Macs and Windows x86_64.`,
+    scope: `Choose the Public Beta installer for your operating system and processor.`,
     windowsAction: 'Download for Windows x86_64 (.exe)',
     macosAction: 'Download for Apple Silicon Mac (.pkg)',
     releaseAction: 'View metadata & assets on GitHub Releases',
@@ -159,8 +155,8 @@ const EN_COPY: PublicPageCopy = {
       signInRequirement: 'On first launch, sign in to your Nimi account in your browser.',
     },
     requirements: {
-      windows: 'Windows 10 (2004) or later · x86_64',
-      macos: 'macOS 13 or later · Apple Silicon',
+      windows: `Windows ${windowsInstaller?.minimumOsVersion} or later · x86_64`,
+      macos: `macOS ${macosInstaller?.minimumOsVersion} or later · Apple Silicon`,
       linux: 'No installer',
     },
   },
@@ -175,7 +171,7 @@ const EN_COPY: PublicPageCopy = {
     kicker: 'Trust and release integrity',
     title: 'Code signing policy',
     intro:
-      "This policy defines the code-signing and release-verification boundaries for artifacts built from the Nimi open-source repository. It explains how the current Public Beta (nimi/v0.2.4) establishes trust and distinguishes current controls from planned Windows Authenticode signing via SignPath.",
+      "This policy defines the code-signing and release-verification boundaries for artifacts built from the Nimi open-source repository. It explains how the October public Beta (nimi/v0.2.4) established trust and distinguishes current controls from planned Windows Authenticode signing via SignPath.",
     statusTitle: "Public Beta verification and Windows signing status",
     statusBody:
       "The current Beta provides signed update manifests for macOS arm64 and Windows x86_64. Windows installers are published without Authenticode signing; they carry no SignPath signature.",
@@ -193,7 +189,7 @@ const EN_COPY: PublicPageCopy = {
       'If the application is approved and the production signing workflow is enabled, Nimi plans to use the following attribution:',
     attribution: 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.',
     attributionPending:
-      "This attribution applies only after formal SignPath approval and production signing workflow integration. Current Windows Beta artifacts in nimi/v0.2.4 carry no Authenticode or SignPath signature.",
+      "This attribution applies only after formal SignPath approval and production signing workflow integration. Windows Beta artifacts in nimi/v0.2.4 carry no Authenticode or SignPath signature.",
     scope: {
       title: 'Scope of signed artifacts',
       paragraphs: [
@@ -252,11 +248,11 @@ const EN_COPY: PublicPageCopy = {
       "Formal SignPath Windows Authenticode signing is not yet integrated. Until that workflow is active, Windows Beta installers remain unsigned for Authenticode and are verified through Ed25519-signed release metadata and the installed file inventory.",
     verificationTitle: 'Verification instructions',
     verificationIntro:
-      "Verify any downloaded Nimi installer before running it. For the current Public Beta (nimi/v0.2.4), Nimi-0.2.4-windows-amd64.exe has no Windows Authenticode signature; verify its SHA-256 digest and byte size against the Ed25519-signed Windows update manifest from the same release. Once Windows Authenticode signing is enabled for future production releases, also require the Authenticode checks below.",
+      "Verify any downloaded Nimi installer before running it. For the October Public Beta (nimi/v0.2.4), Nimi-0.2.4-windows-amd64.exe has no Windows Authenticode signature; verify its SHA-256 digest and byte size against the Ed25519-signed Windows update manifest from the same release. Once Windows Authenticode signing is enabled for future production releases, also require the Authenticode checks below.",
     verificationChecks: [
       "Current Beta: Ed25519 signature on the update manifest verifies against the repository's platform public key, with channel=beta.",
       "Future Authenticode-signed releases: Authenticode Status is Valid and Publisher is SignPath Foundation (applicable only after formal SignPath enablement; current Windows Beta installers are unsigned).",
-      "The asset version, platform, and minimum OS version (macOS 13.0 or Windows 10.0.19041) match the release metadata.",
+      "The asset version, platform, and minimum OS version match the release metadata.",
       "The installer and metadata files came from https://nimi.ai/download or https://github.com/nimiplatform/nimi/releases.",
       "The file's SHA-256 digest and byte size match the release-owned build and update metadata JSON files attached to that same release.",
     ],
@@ -270,7 +266,7 @@ const EN_COPY: PublicPageCopy = {
     system: {
       title: 'System changes',
       paragraphs: [
-        "Current Public Beta (nimi/v0.2.4): The Windows x86_64 installer (Nimi-0.2.4-windows-amd64.exe) and macOS arm64 package (Nimi-0.2.4-macos-arm64.pkg) are full product installers rather than portable ZIPs. They install Desktop, Runtime, Avatar, and required system services/helpers into protected system locations (including Program Files on Windows).",
+        "October Public Beta (nimi/v0.2.4): The Windows x86_64 installer (Nimi-0.2.4-windows-amd64.exe) and macOS arm64 package (Nimi-0.2.4-macos-arm64.pkg) are full product installers rather than portable ZIPs. They install Desktop, Runtime, Avatar, and required system services/helpers into protected system locations (including Program Files on Windows).",
         "Windows Beta verification: The Windows Beta establishes protected-local trust using Ed25519-signed release metadata, the complete Windows installed inventory JSON, and protected Program Files permissions. It never installs a development self-signed certificate into LocalMachine Root or TrustedPublisher and never requires disabling OS security controls.",
         "User data separation: Models, dependencies, environments, app/account data, and scoped caches are stored under the user-selected nimi_data folder, separate from installed program files. Protected Runtime writes standard logs to stdout and best-effort failure events to the OS log (such as Windows Event Log).",
         "Historical preview/dev builds: Earlier withdrawn portable ZIPs and a retired Windows local-development service prototype used separate paths (%ProgramFiles%\\Nimi\\Runtime, %ProgramData%\\Nimi\\Runtime\\Protected, and a local-dev self-signed certificate). Those paths and certificates apply only to retired development builds and never to public releases.",
@@ -337,7 +333,7 @@ const ZH_COPY: PublicPageCopy = {
       canonical: 'https://nimi.ai/download',
     },
     title: '下载 Nimi',
-    scope: `公开 Beta v${PUBLIC_BETA_VERSION}，适用于 Apple Silicon Mac 和 Windows x86_64。`,
+    scope: `请选择与你的系统和处理器匹配的公开 Beta 安装包。`,
     windowsAction: '下载 Windows x86_64 安装包 (.exe)',
     macosAction: '下载 Apple Silicon Mac 安装包 (.pkg)',
     releaseAction: '在 GitHub Releases 查看发布文件与校验元数据',
@@ -348,8 +344,8 @@ const ZH_COPY: PublicPageCopy = {
       signInRequirement: '首次使用需在浏览器登录 Nimi 账号。',
     },
     requirements: {
-      windows: 'Windows 10（2004）或更高版本 · x86_64',
-      macos: 'macOS 13 或更高版本 · Apple Silicon',
+      windows: `Windows ${windowsInstaller?.minimumOsVersion} 或更高版本 · x86_64`,
+      macos: `macOS ${macosInstaller?.minimumOsVersion} 或更高版本 · Apple Silicon`,
       linux: '暂无安装包',
     },
   },
@@ -362,7 +358,7 @@ const ZH_COPY: PublicPageCopy = {
     },
     kicker: '信任与发布完整性',
     title: '代码签名政策',
-    intro: "本政策定义由 Nimi 开源仓库构建的发布制品的代码签名与校验边界，说明当前公开 Beta（nimi/v0.2.4）的信任建立方式，并将现行机制与计划接入的 SignPath Windows Authenticode 签名明确区分。",
+    intro: "本政策定义由 Nimi 开源仓库构建的发布制品的代码签名与校验边界，说明2026 年 10 月公开 Beta（nimi/v0.2.4）的信任建立方式，并将现行机制与计划接入的 SignPath Windows Authenticode 签名明确区分。",
     statusTitle: "公开 Beta 校验与 Windows 签名状态",
     statusBody: "当前 Beta 为 macOS arm64 与 Windows x86_64 提供签名更新清单。Windows 安装包尚无 Authenticode 签名，也没有 SignPath 签名。",
     status: {
@@ -377,7 +373,7 @@ const ZH_COPY: PublicPageCopy = {
     attributionTitle: '计划中的归属声明',
     attributionIntro: '如果申请获批并正式启用生产签名工作流，Nimi 计划使用以下归属语句：',
     attribution: 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.',
-    attributionPending: "上述归属声明仅在正式获批并接通 SignPath 生产签名工作流后适用。当前 nimi/v0.2.4 中的 Windows Beta 制品不包含 Authenticode 或 SignPath 签名。",
+    attributionPending: "上述归属声明仅在正式获批并接通 SignPath 生产签名工作流后适用。nimi/v0.2.4 中的 Windows Beta 制品不包含 Authenticode 或 SignPath 签名。",
     scope: {
       title: '签名制品范围',
       paragraphs: [
@@ -430,11 +426,11 @@ const ZH_COPY: PublicPageCopy = {
     },
     metadataBlocker: "正式的 SignPath Windows Authenticode 签名工作流尚未接入。在该流程启用前，Windows Beta 安装包保持未签名状态，通过 Ed25519 签名元数据与安装文件清单校验建立信任。",
     verificationTitle: '安装包校验说明',
-    verificationIntro: "运行下载的 Nimi 安装包前请先完成校验。当前公开 Beta（nimi/v0.2.4）中的 Nimi-0.2.4-windows-amd64.exe 尚无 Windows Authenticode 签名，请对照同一 Release 中经 Ed25519 签名的 Windows 更新清单核验其 SHA-256 摘要与字节大小。未来正式启用 Windows Authenticode 签名后，还需满足下列 Authenticode 校验项。",
+    verificationIntro: "运行下载的 Nimi 安装包前请先完成校验。2026 年 10 月公开 Beta（nimi/v0.2.4）中的 Nimi-0.2.4-windows-amd64.exe 尚无 Windows Authenticode 签名，请对照同一 Release 中经 Ed25519 签名的 Windows 更新清单核验其 SHA-256 摘要与字节大小。未来正式启用 Windows Authenticode 签名后，还需满足下列 Authenticode 校验项。",
     verificationChecks: [
       "当前 Beta：更新清单的 Ed25519 签名可通过仓库平台公钥验证，且 channel=beta。",
       "未来 Authenticode 签名版本：Authenticode 状态为有效（Valid），且仅在正式启用 SignPath 后发布者为 SignPath Foundation（当前 Windows Beta 安装包未签名）。",
-      "资产版本、平台及最低系统版本要求（macOS 13.0 或 Windows 10.0.19041）与发布元数据一致。",
+      "资产版本、平台及最低系统版本要求与所选安装包的发布元数据一致。",
       "安装包与元数据文件来自 https://nimi.ai/download 或 https://github.com/nimiplatform/nimi/releases。",
       "文件的 SHA-256 摘要与字节大小同该 Release 随附的构建与更新元数据 JSON 完全一致。",
     ],
@@ -448,7 +444,7 @@ const ZH_COPY: PublicPageCopy = {
     system: {
       title: '系统变更与目录说明',
       paragraphs: [
-        "当前公开 Beta（nimi/v0.2.4）：Windows x86_64 安装程序（Nimi-0.2.4-windows-amd64.exe）与 macOS arm64 安装包（Nimi-0.2.4-macos-arm64.pkg）均为完整产品安装程序，而非便携式 ZIP。它们会将 Desktop、Runtime、Avatar 及所需系统服务/辅助程序安装至受保护的系统位置（包括 Windows 的 Program Files）。",
+        "2026 年 10 月公开 Beta（nimi/v0.2.4）：Windows x86_64 安装程序（Nimi-0.2.4-windows-amd64.exe）与 macOS arm64 安装包（Nimi-0.2.4-macos-arm64.pkg）均为完整产品安装程序，而非便携式 ZIP。它们会将 Desktop、Runtime、Avatar 及所需系统服务/辅助程序安装至受保护的系统位置（包括 Windows 的 Program Files）。",
         "Windows Beta 校验机制：Windows Beta 通过校验平台 Ed25519 签名元数据、完整 Windows 安装文件清单以及受保护 Program Files 目录权限建立受保护本地信任。它绝不会向 LocalMachine Root 或 TrustedPublisher 导入任何本地开发自签证书，也不要求关闭系统安全防护。",
         "用户数据分离：模型、依赖、运行环境、应用/账号数据及范围缓存均存放在用户选定的 nimi_data 文件夹下，与已安装的程序文件分离。受保护的 Runtime 将常规日志输出到标准输出，并尽力将失败事件写入系统日志（如 Windows Event Log）。",
         "历史预览与开发原型说明：早期已撤回的便携式解压包与退役的 Windows 本地开发服务原型曾使用单独路径（%ProgramFiles%\\Nimi\\Runtime、%ProgramData%\\Nimi\\Runtime\\Protected 及本地开发自签证书）。这些路径与证书仅适用于历史开发原型，绝不出现在公开版本中。",
@@ -620,8 +616,8 @@ function PageShell(props: {
 }
 
 const DESKTOP_PLATFORMS = [
-  { id: 'windows', name: 'Windows', icon: Monitor, asset: NIMI_WINDOWS_ASSET },
-  { id: 'macos', name: 'macOS', icon: Laptop, asset: NIMI_MACOS_ASSET },
+  { id: 'windows', name: 'Windows', icon: Monitor, asset: windowsInstaller },
+  { id: 'macos', name: 'macOS', icon: Laptop, asset: macosInstaller },
   { id: 'linux', name: 'Linux', icon: Terminal, asset: null },
 ] as const;
 
@@ -639,7 +635,7 @@ const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<LandingLocale, {
     mobileHint: '你正在手机或平板上浏览。Nimi Beta 需安装在 Mac 或 Windows 电脑上，可复制下载页链接并在电脑上打开。',
     copyLinkLabel: '复制下载页链接',
     copiedLinkLabel: '下载页链接已复制',
-    intelMacNote: 'macOS 安装包当前仅支持 Apple Silicon（M1/M2/M3/M4 芯片），暂未提供 Intel Mac 构建。',
+    intelMacNote: 'macOS 安装包当前仅支持 Apple Silicon（M 系列芯片），暂未提供 Intel Mac 构建。',
     guideTitle: '三步完成安装与首次启动',
     steps: [
       {
@@ -661,7 +657,7 @@ const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<LandingLocale, {
     mobileHint: 'You’re browsing on a mobile device. Nimi Beta installs on a desktop computer—copy this page link to open on your Mac or Windows PC.',
     copyLinkLabel: 'Copy download link for desktop',
     copiedLinkLabel: 'Download link copied',
-    intelMacNote: 'The macOS installer currently requires Apple silicon (M1/M2/M3/M4); Intel Macs are not supported in this Beta.',
+    intelMacNote: 'The macOS installer currently requires Apple silicon; Intel Macs are not supported in this Beta.',
     guideTitle: 'Install & get started in 3 steps',
     steps: [
       {
@@ -697,23 +693,15 @@ export function DownloadPageContent({
   const page = PUBLIC_PAGE_CONTENT[locale].download;
   const shared = PUBLIC_PAGE_CONTENT[locale].shared;
   const onboarding = DOWNLOAD_ONBOARDING_STEPS[locale];
-  const [detectedPlatform, setDetectedPlatform] = useState<DetectedPlatform>(initialPlatform ?? null);
+  const detectedPlatform = useDownloadPlatform(initialPlatform);
   const { copyText: copyDownloadLinkText, status: downloadCopyStatus } = useCopyFeedback(2000);
   const copiedLink = downloadCopyStatus === 'copied';
   const copyLinkFailed = downloadCopyStatus === 'error';
-
-  useEffect(() => {
-    if (initialPlatform === undefined) {
-      setDetectedPlatform(detectVisitorPlatform());
-    }
-  }, [initialPlatform]);
 
   const copyDownloadUrl = () => {
     void copyDownloadLinkText('https://nimi.ai/download');
   };
 
-  const windowsAssetHref = `${PUBLIC_BETA_ASSET_URL}/Nimi-${PUBLIC_BETA_VERSION}-windows-amd64.exe`;
-  const macosAssetHref = `${PUBLIC_BETA_ASSET_URL}/Nimi-${PUBLIC_BETA_VERSION}-macos-arm64.pkg`;
   const showWindowsHeroCta = detectedPlatform === 'windows' || detectedPlatform === null;
   const showMacosHeroCta = detectedPlatform === 'macos' || detectedPlatform === null;
 
@@ -730,24 +718,24 @@ export function DownloadPageContent({
             <span>{page.warning}</span>
           </p>
           <div className="download-hero-actions">
-            {showWindowsHeroCta ? (
+            {showWindowsHeroCta && windowsInstaller ? (
               <a
                 className="release-primary-action"
-                href={windowsAssetHref}
+                href={windowsInstaller.url}
                 aria-describedby="preview-scope preview-warning"
               >
                 <ArrowDownToLine size={17} aria-hidden="true" />
-                <span>{page.windowsAction}</span>
+                <span>{page.windowsAction} · v{windowsInstaller.version}</span>
               </a>
             ) : null}
-            {showMacosHeroCta ? (
+            {showMacosHeroCta && macosInstaller ? (
               <a
                 className="release-primary-action"
-                href={macosAssetHref}
+                href={macosInstaller.url}
                 aria-describedby="preview-scope"
               >
                 <ArrowDownToLine size={17} aria-hidden="true" />
-                <span>{page.macosAction}</span>
+                <span>{page.macosAction} · v{macosInstaller.version}</span>
               </a>
             ) : null}
             <a
@@ -805,7 +793,7 @@ export function DownloadPageContent({
                             <span className="download-recommended-pill">{onboarding.recommendedBadge}</span>
                           ) : null}
                         </span>
-                        {asset ? <small id={`requirements-${id}`}>{page.requirements[id]}</small> : null}
+                        {asset ? <small id={`requirements-${id}`}>{page.requirements[id]} · v{asset.version}</small> : null}
                       </span>
                     </dt>
                     <dd id={asset ? undefined : `requirements-${id}`} className="download-platform-action">
@@ -813,20 +801,20 @@ export function DownloadPageContent({
                         <a
                           id={`installer-${id}`}
                           className="download-installer"
-                          href={`${PUBLIC_BETA_ASSET_URL}/${asset}`}
+                          href={asset.url}
                           aria-labelledby={`installer-${id} download-${id}`}
                           aria-describedby={id === 'windows' ? 'requirements-windows preview-warning' : 'requirements-macos'}
                         >
                           {shared.download}
                           <ArrowDownToLine size={15} aria-hidden="true" />
                         </a>
-                      ) : <span className="download-unavailable">{page.requirements[id]}</span>}
+                      ) : <span className="download-unavailable">{page.requirements.linux}</span>}
                     </dd>
                   </div>
                 );
               })}
             </dl>
-            <p className="download-intel-note">{onboarding.intelMacNote}</p>
+            {macosInstaller && <p className="download-intel-note">{onboarding.intelMacNote}</p>}
           </section>
 
           <section className="download-panel" aria-labelledby="download-resources">

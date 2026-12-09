@@ -10,6 +10,7 @@
     "build:prepared": "pnpm run typecheck && vite build",
     "build": "node ../../scripts/with-workspace-surfaces.mjs -- pnpm run build:prepared",
     "preview": "vite preview",
+    "refresh:installers": "node scripts/refresh-published-installers.mjs",
     "generate-landing-data": "node scripts/generate-landing-data.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "pnpm run typecheck",

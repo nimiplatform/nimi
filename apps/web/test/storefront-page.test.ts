@@ -1,3 +1,4 @@
+import { bundledInstallers } from '../src/pages/download-assets.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -228,7 +229,8 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'en', onBack: () => {} }),
     ),
   );
-  assert.ok(enHtml.includes('Download Nimi (includes Atlas Studio)'));
+  assert.ok(!enHtml.includes('#installer-'));
+  assert.ok(enHtml.includes('0.5.0'));
   assert.ok(!enHtml.includes('Zhiyu'), 'Bundled CTA must interpolate the real product name, never hardcode Zhiyu');
   assert.ok(enHtml.includes('Desktop v0.3.2 · Windows x64 only'));
   assert.ok(enHtml.includes('primary PC to be online and reachable'));
@@ -243,7 +245,7 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'zh', onBack: () => {} }),
     ),
   );
-  assert.ok(zhHtml.includes('下载 Nimi（含 图谱工坊）'));
+  assert.ok(!zhHtml.includes('#installer-'));
   assert.ok(!zhHtml.includes('织羽'));
   assert.ok(zhHtml.includes('桌面版 v0.3.2 · 仅支持 Windows x64'));
   assert.ok(zhHtml.includes('主电脑在线并可直连'));
@@ -492,4 +494,25 @@ test('web stylesheets preserve cascade layer, navy dark mode alignment, scroll m
   assert.match(siteCss, /\.public-site-shell\s+\.public-app-detail-icon\s*\{/u);
   assert.match(siteCss, /\.public-inline-code\s*\{/u);
   assert.match(siteCss, /\.public-app-card-media-fallback\s*\{/u);
+});
+
+test('only assets containing the App and meeting its declared minimum can be offered', () => {
+  const mac = { target: 'macos-arm64', version: '1.2.0-rc.10', bundledApps: ['nimi.example'],
+    minimumOsVersion: '26.0', url: 'https://example.test/mac.pkg', sha256: HASH_A };
+  const win = { ...mac, target: 'windows-amd64', version: '1.2.0-rc.9' };
+  const assets = [mac, win];
+  assert.deepEqual(bundledInstallers('nimi.example', '1.2.0-rc.10', assets), [mac]);
+  assert.deepEqual(bundledInstallers('nimi.other', '0.0.1', assets), []);
+  assert.deepEqual(bundledInstallers('nimi.example', '1.2.0', assets), []);
+  assert.deepEqual(bundledInstallers('nimi.example', '1.2.0-rc.9', []), []);
+});
+
+test('a registered product without a published storefront has no bundled download action', () => {
+  const product = makeSampleDetail({
+    app_id: 'nimi.zhiyu', storefront: null, active_revision: null, detail_status: 'product_only',
+    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.2.5-rc.15' },
+  });
+  const html = renderToStaticMarkup(createElement(MemoryRouter, {},
+    createElement(WebStorefrontDetail, { product, locale: 'en', onBack() {} })));
+  assert.ok(!html.includes('#installer-'));
 });
