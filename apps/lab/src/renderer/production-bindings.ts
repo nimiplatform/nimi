@@ -1,16 +1,7 @@
 import { createStudioPromptDraftRepository } from '../ai-studio-core/prompt-drafts.js';
 import { createNimiClientId } from '@nimiplatform/sdk';
 import { requestWithRetry } from '@nimiplatform/sdk/types';
-import type { Realm } from '@nimiplatform/sdk/realm';
-import {
-  loadNimiRealmCreatorEligibility,
-  loadNimiRealmNotificationUnreadCount,
-  loadNimiRealmNotifications,
-  toNimiRealmNotificationListView,
-} from '@nimiplatform/sdk/realm';
 import { jsonValuesEqual } from '@nimiplatform/kit/core/json-value';
-import { getNimiNotificationServerFilter } from '@nimiplatform/kit/core/notifications';
-import { createRealmChatService, listRealmChats } from '@nimiplatform/kit/features/chat/realm';
 import { emitRuntimeLog, logRendererEvent } from '@nimiplatform/kit/telemetry';
 import {
   createNimiCanonicalRendererHostBindings,
@@ -92,12 +83,6 @@ function hostFailure<TValue>(
   return { ok: false, error: { disposition } };
 }
 
-async function requireLabRealm(): Promise<Realm> {
-  const projection = await getRuntimePlatformProjection();
-  if (projection.status !== 'ready') throw new Error(projection.message);
-  throw new Error('Realm is not admitted by the local-app carrier.');
-}
-
 export function createLabProductionBindings(
   kit: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>,
   webScope?: import('@nimiplatform/app-shell').NimiAppScope,
@@ -137,22 +122,6 @@ export function createLabProductionBindings(
       uploadLocalAppArtifact: (input: Parameters<LabRendererSdkPort['uploadLocalAppArtifact']>[0]) => labLocalAppClient.ai.artifacts.upload(input),
       aiConfig: labLocalAppClient.aiConfig,
       storage: Object.freeze({ assets: labLocalAppClient.storage.assets }),
-      settings: Object.freeze({
-        notificationUnread: async () => loadNimiRealmNotificationUnreadCount(await requireLabRealm()),
-        async notifications() {
-          const list = await loadNimiRealmNotifications(await requireLabRealm(), {
-            limit: 5,
-            unreadOnly: false,
-            type: getNimiNotificationServerFilter('system') ?? undefined,
-          });
-          return toNimiRealmNotificationListView(list, 'Lab notification', 'Unknown actor');
-        },
-        creatorEligibility: async () => loadNimiRealmCreatorEligibility(await requireLabRealm()),
-        async humanChats() {
-          const realm = await requireLabRealm();
-          return listRealmChats(20, undefined, createRealmChatService(realm.humanChats));
-        },
-      }),
     }),
     app: {
       projection: Object.freeze({

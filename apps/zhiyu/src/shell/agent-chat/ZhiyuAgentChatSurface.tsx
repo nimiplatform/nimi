@@ -176,7 +176,7 @@ export function ZhiyuAgentChatSurface({
     () => nimiOverlayBackdropMotion({ reducedMotion }),
     [reducedMotion],
   );
-  const { navigation, sidebarVisible } = useZhiyuNavigationOwner();
+  const { navigation, sidebarVisible, viewKey, runtimeSignal, handoffDrafts } = useZhiyuNavigationOwner();
   const destination = useNimiNavigationSnapshot<ZhiyuDestination>().current.destination;
   const openPanel = (panel?: AgentPanelTab) => { const current = navigation.getSnapshot().current.destination; void navigation.push({ ...current, panel }); };
   const currentPartnerName = currentPartnerDisplayName(evidence);
@@ -234,7 +234,7 @@ export function ZhiyuAgentChatSurface({
     || (!evidence.turn.ready && !recoverableTerminalTurn)
     || Boolean(evidence.chat.textTurnId) || connectionStatus !== 'ready' || submitting || Boolean(pendingSubmission);
   const composerKey = `${evidence.conversation.agentHandle ?? ''}|${evidence.conversation.conversationAnchorId ?? ''}`;
-  const interactionScope = `${evidence.auth.accountId ?? ''}:${evidence.auth.ready}:${composerKey}`;
+  const interactionScope = `${viewKey}:${evidence.auth.ready}:${composerKey}`;
   const readReceipts = useZhiyuConversationReadReceipts(interactionScope, transportConnected && evidence.auth.ready && !accessDenied ? evidence.conversation.agentHandle : null);
   const messageCopy = useMemo(() => getMessageInteractionCopy('zh-CN'), []);
   const playback = useLocalAppConversationPlayback({
@@ -932,9 +932,11 @@ export function ZhiyuAgentChatSurface({
       </div>
       </div>
       <ZhiyuHarnessHandoffDialog
-        key={`${evidence.auth.accountId ?? ''}:${evidence.localAgent.agentHandle ?? ''}`}
+        key={`${viewKey}:${evidence.localAgent.agentHandle ?? ''}`}
         open={harnessHandoffOpen}
-        accountScopeKey={evidence.auth.accountId ?? null}
+        viewKey={viewKey}
+        drafts={handoffDrafts}
+        signal={runtimeSignal}
         partnerName={currentPartnerName}
         agentHandle={evidence.localAgent.agentHandle ?? null}
         currentDraft={draft}

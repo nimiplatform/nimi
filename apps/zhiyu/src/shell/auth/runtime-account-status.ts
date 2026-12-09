@@ -13,7 +13,7 @@ export async function probeZhiyuRuntimeAccountStatus(): Promise<ZhiyuAuthStatus>
       actionHint: ready ? '' : 'reconnect_primary_runtime', source: 'sdk',
       message: ready ? '织羽已连接到当前账号的主 Runtime。' : '与主 Runtime 的连接已断开。',
       state: ready ? 'authenticated' : 'unavailable', accountReasonCode: 'RUNTIME_CLIENT_CONTEXT',
-      accountId: null, displayName: ready ? peer.user?.displayName ?? null : null, productionInert: false,
+      displayName: ready ? peer.user?.displayName ?? null : null, productionInert: false,
     };
   }
   if (typeof window === 'undefined' || !hasElectronRuntime()) {
@@ -36,7 +36,6 @@ export async function probeZhiyuRuntimeAccountStatus(): Promise<ZhiyuAuthStatus>
       actionHint: session.actionHint,
       source: 'runtime',
       message: `Local-app Runtime session state: ${session.state}.`,
-      accountId: null,
       displayName: null,
       productionInert: false,
     };
@@ -73,7 +72,6 @@ function authUnavailable(input: {
     actionHint: input.actionHint,
     source: input.source,
     message: input.message,
-    accountId: null,
     displayName: null,
     productionInert: false,
   };

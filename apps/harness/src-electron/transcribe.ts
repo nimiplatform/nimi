@@ -15,7 +15,6 @@ export function transcriptionTools(
   workspace: string | (() => string),
   sessionId: string,
   account: AbortSignal,
-  getSlotId?: () => string | undefined,
 ) {
   const resolveWorkspace = () => (typeof workspace === 'function' ? workspace() : workspace);
   return defineExtension({ name: 'nimi-harness.recordings', tools: [defineTool({
@@ -37,20 +36,23 @@ export function transcriptionTools(
         if (bytes.byteLength !== size) throw new Error('The recording changed while reading. Choose it again.');
       } finally { await reader.close(context); }
       signal.throwIfAborted();
-      void getSlotId;
       const uploaded = await ai.artifacts.upload(
         mimeType === 'audio/flac'
           ? { bytes, mimeType, audioPreparation: { profile: 'canonical-pcm-v1' } }
           : { bytes, mimeType },
       );
       signal.throwIfAborted();
-      const runtime = { ai: createNimiLocalAppRuntimeScenarioJobClient(ai) };
-      const result = await runRuntimeSpeechTranscribe({ runtime, appId: 'ai.nimi.harness', surfaceId: 'harness.conversations',
+      const runtime = { ai: createNimiLocalAppRuntimeScenarioJobClient(ai, { slotId: 'transcription' }) };
+      const result = await runRuntimeSpeechTranscribe({
+        runtime,
+        appId: 'nimi.harness',
+        surfaceId: 'harness.conversations',
         scenarioId: `${sessionId}-${api.taskId}`,
         inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: uploaded.artifactId } }],
         mimeType: uploaded.mimeType,
         signal,
-        abortReason: 'Harness transcription stopped.' });
+        abortReason: 'Harness transcription stopped.',
+      });
       signal.throwIfAborted();
       if (!result.ok) throw new Error(`${result.error.reasonCode}: ${result.message}`);
       return { output: [{ type: 'text', text: result.output.text }], details: { jobId: result.output.jobId, status: result.output.jobStatus } };

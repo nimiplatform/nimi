@@ -13,29 +13,13 @@
     "localDrafts": "Save prompt drafts",
     "draftPersistenceHint": "When enabled, this Lab can restore prompt drafts for this account the next time it opens.",
     "draftPreferenceError": "Could not save the draft preference. Try again.",
-    "liveBadge": "Live",
     "refresh": "Refresh",
     "request": "Request",
-    "notLoaded": "not loaded",
     "notRequested": "not requested",
-    "rows": {
-      "notificationProjection": "Realm notification projection",
-      "notificationList": "Realm notification list + Kit headless projection",
-      "accountSettings": "SDK Realm account settings projection",
-      "humanChat": "Kit Realm human chat projection"
-    },
-    "unreadCount": "Unread {{count}}",
-    "notificationListEmpty": "0 items via system filter",
-    "notificationListSummary": "{{count}} item{{plural}}; first {{category}}:{{badgeKey}}",
-    "creatorEligibilitySummary": "World: {{world}}, Persona: {{persona}}",
-    "capabilityAvailable": "available",
-    "capabilityRestricted": "restricted",
-    "chatCount": "{{count}} chat{{plural}}",
     "openContacts": "Open Contacts & Conversations in Nimi",
     "openContactsDesktopNotRunning": "Open Nimi, then try again.",
     "openContactsDesktopNotReady": "Wait for Nimi to finish starting or signing in, then try again.",
     "openContactsUnsupported": "This Nimi version cannot open Contacts & Conversations from Lab. Open it from Nimi Home.",
-    "openContactsFailed": "Could not open Contacts & Conversations. Try again or open it from Nimi Home.",
-    "projectionUnavailable": "Settings projection unavailable"
+    "openContactsFailed": "Could not open Contacts & Conversations. Try again or open it from Nimi Home."
   }
 }

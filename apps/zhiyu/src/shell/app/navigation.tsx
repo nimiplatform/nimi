@@ -1,3 +1,4 @@
+import type { ZhiyuHandoffDrafts } from '../agent-chat/ZhiyuHarnessHandoffDialog.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createNimiNavigation } from '@nimiplatform/kit/core/navigation';
 import { NimiNavigationProvider } from '@nimiplatform/kit/ui/app-chrome';
@@ -17,14 +18,16 @@ export function createZhiyuNavigation() {
     return { id: input.id as 'partner' | 'discover', ...(input.sourceRef === undefined ? {} : { sourceRef: parseNimiAppCharacterSourceRef(input.sourceRef) }), ...(input.query === undefined ? {} : { query: input.query as string }), ...(input.sourceKey === undefined ? {} : { sourceKey: input.sourceKey as string }), ...(input.agentHandle === undefined ? {} : { agentHandle: input.agentHandle as NimiLocalAppAgentHandle }), ...(input.conversationAnchorId === undefined ? {} : { conversationAnchorId: input.conversationAnchorId as string }), ...(input.panel === undefined ? {} : { panel: input.panel as AgentCenterSectionId }) };
   } });
 }
-type Owner = { navigation: ReturnType<typeof createZhiyuNavigation>; ready: boolean; setReady(value: boolean): void; sidebarVisible: boolean; setSidebarVisible(value: boolean): void; hasSidebar: boolean; setHasSidebar(value: boolean): void };
+type View = { viewKey: string; runtimeSignal: AbortSignal | null };
+type Owner = View & { handoffDrafts: ZhiyuHandoffDrafts; navigation: ReturnType<typeof createZhiyuNavigation>; ready: boolean; setReady(value: boolean): void; sidebarVisible: boolean; setSidebarVisible(value: boolean): void; hasSidebar: boolean; setHasSidebar(value: boolean): void };
 const Context = createContext<Owner | null>(null);
 export function useZhiyuNavigationOwner() { const value = useContext(Context); if (!value) throw new Error('Zhiyu navigation owner missing.'); return value; }
-export function ZhiyuNavigationOwner({ children }: { children: ReactNode }) {
+export function ZhiyuNavigationOwner({ viewKey, runtimeSignal, children }: View & { children: ReactNode }) {
+  const [handoffDrafts] = useState<ZhiyuHandoffDrafts>(() => new Map());
   const [navigation] = useState(createZhiyuNavigation);
   const [ready, updateReady] = useState(false), [sidebarVisible, setSidebarVisible] = useState(true), [hasSidebar, setHasSidebar] = useState(false);
   const lifetime = useRef(0);
   useEffect(() => { const generation = ++lifetime.current; return () => { navigation.reset({ id: 'partner' }); queueMicrotask(() => { if (lifetime.current === generation) navigation.dispose(); }); }; }, [navigation]);
   const setReady = useCallback((value: boolean) => { if (!value) { navigation.reset({ id: 'partner' }); setHasSidebar(false); } updateReady(value); }, [navigation]);
-  return <Context.Provider value={{ navigation, ready, setReady, sidebarVisible, setSidebarVisible, hasSidebar, setHasSidebar }}><NimiNavigationProvider controller={navigation}>{children}</NimiNavigationProvider></Context.Provider>;
+  return <Context.Provider value={{ viewKey, runtimeSignal, handoffDrafts, navigation, ready, setReady, sidebarVisible, setSidebarVisible, hasSidebar, setHasSidebar }}><NimiNavigationProvider controller={navigation}>{children}</NimiNavigationProvider></Context.Provider>;
 }

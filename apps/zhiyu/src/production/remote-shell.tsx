@@ -89,7 +89,7 @@ export function ZhiyuRemoteShell({
       >
         {webView ? (
           <div className="min-h-0 flex-1 overflow-hidden">
-            <ZhiyuNavigationOwner key={webView.viewKey}>
+            <ZhiyuNavigationOwner key={webView.viewKey} viewKey={webView.viewKey} runtimeSignal={webView.scope?.signal ?? null}>
               <ZhiyuWebFrame view={webView} host={host} title={title} renderSurface={renderSurface} />
             </ZhiyuNavigationOwner>
           </div>
@@ -108,7 +108,7 @@ export function ZhiyuRemoteShell({
     >
       {connectedScope ? (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <ZhiyuNavigationOwner key={connectedScope.viewKey}>
+          <ZhiyuNavigationOwner key={connectedScope.viewKey} viewKey={connectedScope.viewKey} runtimeSignal={connectedScope.signal}>
             <ZhiyuFrame
               host={host}
               client={connectedScope.client}

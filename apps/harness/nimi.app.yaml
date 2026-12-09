@@ -15,6 +15,11 @@ ai_slots:
     label: Partner Task Model
     description: Text generation model used for multi-step partner tasks and session compaction.
     required: true
+  - slot_id: transcription
+    capability_contract: audio.transcribe
+    label: Recording transcription
+    description: Transcribes a recording after you approve sending it to the selected speech model.
+    required: false
 storage_policy:
   kind: app-owned-os-storage
   os_storage_disclosure:
@@ -25,6 +30,7 @@ storage_policy:
       purpose: Project files created or edited during approved tasks.
       expected_size_band: Varies with the project.
 app_access:
+  - runtime.consume
   - agent.local
   - agent.session.manage
   - agent.configure

@@ -107,20 +107,11 @@ async function withDom({ dark = false, initialStorage = {} }, run) {
 }
 
 function defaultSettingsProps() {
-  const idle = { status: 'idle', error: null };
   return {
     draftPersistence: true,
     savingDraftPreference: false,
     draftPreferenceError: null,
     onDraftPersistenceChange: () => {},
-    notificationProjection: { ...idle, unread: null },
-    refreshNotificationProjection: () => {},
-    notificationListProjection: { ...idle, list: null },
-    refreshNotificationListProjection: () => {},
-    accountSettingsProjection: { ...idle, eligibility: null },
-    refreshAccountSettingsProjection: () => {},
-    humanChatProjection: { ...idle, chats: null },
-    refreshHumanChatProjection: () => {},
   };
 }
 

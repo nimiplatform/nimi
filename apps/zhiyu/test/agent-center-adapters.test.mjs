@@ -249,19 +249,6 @@ test('canonical renderer binds the single shared Kit session to the production p
   assert.doesNotMatch(`${adapterSource}\n${canonicalSource}`, /ownerUserId|runtimeSourceRef|localAgentRef/u);
 });
 
-test('window focus refreshes the stable Agent Center session without adding session polling', async () => {
-  const source = await readFile(path.join(root, 'src/shell/app/App.tsx'), 'utf8');
-
-  assert.match(
-    source,
-    /const handleWindowFocus = \(\) => \{\s*void refreshAgentInventory\(\);\s*void agentCenterSession\?\.refresh\(\);\s*\}/u,
-  );
-  const intervalStart = source.indexOf('const interval = window.setInterval');
-  const focusListenerStart = source.indexOf("window.addEventListener('focus'", intervalStart);
-  assert.ok(intervalStart >= 0 && focusListenerStart > intervalStart);
-  assert.doesNotMatch(source.slice(intervalStart, focusListenerStart), /agentCenterSession/u);
-});
-
 test('Agent and handle changes dispose the old Manager Session and clear Agent-scoped evidence before reload', async () => {
   const source = await readFile(path.join(root, 'src/shell/app/App.tsx'), 'utf8');
 

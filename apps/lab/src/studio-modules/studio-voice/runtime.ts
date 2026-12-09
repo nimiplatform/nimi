@@ -10,7 +10,6 @@ import {
 } from '@nimiplatform/sdk/runtime/generated';
 import type { StudioCapabilityRuntimeHandlers } from '../../ai-studio-core/runtime-dispatcher.js';
 import { audioMimeTypeFromUrl, isHttpsUrl } from './audio-url.js';
-import { listLabVoiceAssets } from '../../ai-studio-core/voice-assets.js';
 import {
   createStudioScenarioJobClient, recoverStudioJobAction, adoptStudioJobArtifact,
   projectStudioArtifactRunnerResult,
@@ -328,11 +327,6 @@ async function projectVoiceCreation(context: StudioCapabilityRuntimeContext, ter
   if (!returnedVoiceAssetId || returnedVoiceAssetId !== resultAsset.voiceAssetId) {
     throw new Error('Completed voice.create did not return an exact VoiceAsset reference.');
   }
-  const listed = await listLabVoiceAssets(context.host.client.ai.voiceAssets);
-  const listedAsset = listed.find((asset) => asset.voiceAssetId === resultAsset.voiceAssetId);
-  if (!listedAsset || listedAsset.status !== 'active' || listedAsset.creationSource !== creationSource) {
-    throw new Error('Completed voice.create did not project its ACTIVE VoiceAsset through the protected owner catalog.');
-  }
   if (terminalResult.artifacts.length > 1) throw new Error('Voice creation returned multiple preview artifacts.');
   const sourcePreview = terminalResult.artifacts[0];
   let preview;
@@ -345,7 +339,7 @@ async function projectVoiceCreation(context: StudioCapabilityRuntimeContext, ter
     }
     preview = { relativePath: adopted.relativePath, mediaType: adopted.mediaType, sizeBytes: adopted.sizeBytes, sha256: adopted.sha256, displayName: context.capability.label, previewSource: 'managed-asset' as const };
   }
-  const expires = listedAsset.expiresAt;
+  const expires = resultAsset.expiresAt;
   return {
     ok: true as const,
     capabilityId: context.capability.id,
@@ -355,9 +349,9 @@ async function projectVoiceCreation(context: StudioCapabilityRuntimeContext, ter
       kind: 'voice-asset' as const,
       jobId: terminalJob.jobId,
       jobState: 'completed',
-      voiceAssetId: listedAsset.voiceAssetId,
-      creationSource: listedAsset.creationSource,
-      assetStatus: listedAsset.status,
+      voiceAssetId: resultAsset.voiceAssetId,
+      creationSource,
+      assetStatus: 'active' as const,
       ...(preview ? { preview } : {}),
       ...(expires ? { expiresAt: new Date(Number(expires.seconds) * 1000 + expires.nanos / 1e6).toISOString() } : {}),
       ...(terminalJob.usage ? { inputTokens: Number(terminalJob.usage.inputTokens), outputTokens: Number(terminalJob.usage.outputTokens) } : {}),

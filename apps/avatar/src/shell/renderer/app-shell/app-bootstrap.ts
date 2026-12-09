@@ -228,17 +228,15 @@ export async function bootstrapAvatar(options: { signal?: AbortSignal } = {}): P
         });
         if (!presentationSnapshot.profile?.avatarAssetRef || !presentationSnapshot.presentationRevision) {
           void pendingLaunch.abort();
-          const reason = 'runtime_agent_avatar_asset_missing_test_data';
-          useAvatarStore.getState().setModelError(
-            'The selected Runtime Agent has no admitted Live2D or VRM presentation asset.',
-          );
+          const reason = 'The selected partner has no configured Live2D or VRM avatar.';
+          useAvatarStore.getState().setModelError(reason);
           useAvatarStore.getState().setRuntimeBindingStatus({
             status: 'unavailable',
             reason,
             reasonCode: 'RUNTIME_AGENT_PRESENTATION_ASSET_NOT_CONFIGURED',
             actionHint: 'configure_an_admitted_avatar_asset_for_this_runtime_agent',
             stage: 'runtime_presentation_profile',
-            source: 'runtime_agent_test_data',
+            source: 'runtime_agent_presentation',
             retryable: false,
           });
           useAvatarStore.getState().setDriverStatus('stopped');

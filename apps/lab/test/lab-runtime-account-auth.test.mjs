@@ -1372,7 +1372,7 @@ test('Lab audio.transcribe rejects empty file bytes before submitting a Job', as
   assert.equal(submissions, 0);
 });
 
-test('Lab voice.create uploads reference audio to unified artifact_id, waits for the Job, and verifies the VoiceAsset catalog projection', async () => {
+test('Lab voice.create uploads reference audio to unified artifact_id, waits for the Job, and uses its terminal ACTIVE VoiceAsset when the catalog is unavailable', async () => {
   const { runLabCapability } = await importLabRuntime();
   const source = 'reference-audio';
   const asset = localVoiceAsset(source);
@@ -1400,10 +1400,7 @@ test('Lab voice.create uploads reference audio to unified artifact_id, waits for
         voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
       };
     },
-    async listVoiceAssets(input) {
-      calls.push(['list', input]);
-      return { assets: [asset], nextPageToken: '' };
-    },
+    async listVoiceAssets() { throw new Error('catalog unavailable'); },
   });
   const bytes = new Uint8Array([1, 2, 3]);
   const result = await runLabCapability({
@@ -1426,7 +1423,7 @@ test('Lab voice.create uploads reference audio to unified artifact_id, waits for
     preferredName: 'Nimi reference voice',
     text: '你好，欢迎来到 Nimi。',
   }]);
-  assert.deepEqual(calls.slice(2), [['get', submitted.jobId], ['subscribe', submitted.jobId], ['list', { pageSize: 100, pageToken: '' }]]);
+  assert.deepEqual(calls.slice(2), [['get', submitted.jobId], ['subscribe', submitted.jobId]]);
   assert.deepEqual(result.output, {
     kind: 'voice-asset', jobId: completed.jobId, jobState: 'completed', voiceAssetId: asset.voiceAssetId,
     creationSource: source, assetStatus: 'active', voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
@@ -1458,10 +1455,7 @@ test('Lab voice.create submits a text description through the same canonical con
         voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
       };
     },
-    async listVoiceAssets(input) {
-      calls.push(['list', input]);
-      return { assets: [asset], nextPageToken: '' };
-    },
+    async listVoiceAssets() { throw new Error('catalog unavailable'); },
   });
   const result = await runLabCapability({
     capabilityId: 'voice.create',
@@ -1485,7 +1479,6 @@ test('Lab voice.create submits a text description through the same canonical con
     }],
     ['get', completed.jobId],
     ['subscribe', completed.jobId],
-    ['list', { pageSize: 100, pageToken: '' }],
   ]);
   assert.equal(result.output.kind, 'voice-asset');
   assert.equal(result.output.voiceAssetId, asset.voiceAssetId);

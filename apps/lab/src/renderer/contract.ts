@@ -1,14 +1,8 @@
-import type {
-  NimiRealmCreatorEligibility,
-  NimiRealmNotificationListView,
-  NimiRealmNotificationUnreadView,
-} from '@nimiplatform/sdk/realm';
 import type { NimiLocalAppAIConfigClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import type {
   NimiLocalAppAgentHandle,
   NimiLocalAppAssetsClient,
 } from '@nimiplatform/sdk/app';
-import type { RealmListChatsResultDto } from '@nimiplatform/kit/features/chat/realm';
 import type {
   AnyNimiCanonicalRendererHostBindingsV1,
   NimiRendererHostFacadeV1,
@@ -110,12 +104,6 @@ export interface LabRendererSdkPort {
   aiConfig: NimiLocalAppAIConfigClient;
   storage: {
     readonly assets: NimiLocalAppAssetsClient;
-  };
-  settings: {
-    notificationUnread(): Promise<NimiRealmNotificationUnreadView>;
-    notifications(): Promise<NimiRealmNotificationListView>;
-    creatorEligibility(): Promise<NimiRealmCreatorEligibility>;
-    humanChats(): Promise<RealmListChatsResultDto>;
   };
 }
 

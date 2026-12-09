@@ -70,7 +70,6 @@ export type ZhiyuEvidence = {
     readonly actionHint: string;
     readonly source: string;
     readonly message: string;
-    readonly accountId: string | null;
     readonly displayName: string | null;
     readonly productionInert: boolean;
   };
@@ -202,7 +201,6 @@ export function createInitialZhiyuEvidence(): ZhiyuEvidence {
       actionHint: 'probe_runtime_account_status',
       source: 'renderer',
       message: 'Runtime account status has not been probed.',
-      accountId: null,
       displayName: null,
       productionInert: false,
     },

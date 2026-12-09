@@ -88,7 +88,7 @@ test('Zhiyu gates zero-partner composer tools and distinguishes no-partner from 
             return {
               ...initial,
               runtime: { ...initial.runtime, ready: true },
-              auth: { ...initial.auth, ready: true, accountId: 'halliday-account' },
+              auth: { ...initial.auth, ready: true },
               source: { ...initial.source, ready: true },
               inventory,
               localAgent: {
@@ -170,7 +170,7 @@ test('Zhiyu gates zero-partner composer tools and distinguishes no-partner from 
     document.body.append(container);
     const root = createRoot(container);
     await act(async () => {
-      root.render(React.createElement(ZhiyuNavigationOwner, null, React.createElement(Harness)));
+      root.render(React.createElement(ZhiyuNavigationOwner, { viewKey: 'view-1', runtimeSignal: new AbortController().signal }, React.createElement(Harness)));
     });
     return {
       container,

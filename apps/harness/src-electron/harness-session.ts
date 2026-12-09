@@ -303,7 +303,7 @@ export async function openSession(opts: OpenSessionOptions) {
     (ref, bytes) => secureEnv.createImportedFile(ref, bytes),
     (ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit),
   ));
-  registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal, () => selectedSlotId));
+  registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal));
   registry.install(integrationTools(services.integration, signal, (callId, args) => {
     if (!opts.requireSymbiosis && !activeSymbiosis) return;
     const grant = authorizedGrants.get(callId);

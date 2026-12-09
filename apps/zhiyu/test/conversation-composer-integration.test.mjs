@@ -94,11 +94,11 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     const initial = createInitialZhiyuEvidence();
     const inventory = { ...initial.inventory, ready: true, count: agents.length, localAgents: agents };
     const records = new Map([[draftPath(agents[0]), { version: 1, draft: options.draft ?? '原来的问题', submission: options.pending ?? null }]]);
-    const calls = { send: [], interrupt: [], avatar: [], accessInvalidations: [], openSettings: 0, homePartners: [] };
+    const calls = { send: [], interrupt: [], avatar: [], accessInvalidations: [], openSettings: 0, homePartners: [], inventoryReads: 0, uploads: 0 };
     const currentAnchor = options.anchor ?? anchor;
     const conversation = {
       async send(request) { calls.send.push(request); return options.send ? options.send(request) : { turnId: 'accepted-turn' }; },
-      async uploadAttachment() { return { artifactId: 'original-image' }; },
+      async uploadAttachment() { calls.uploads++; return { artifactId: 'original-image' }; },
       async interruptTurn(request) { calls.interrupt.push(request); },
       async snapshot() { return { turns: [] }; },
       async readMessage(request) { if (!options.readMessage) throw new Error('unused message read'); return options.readMessage(request); },
@@ -118,17 +118,17 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
           ? { agentHandle, client: configurationClient, hostMechanics: null } : null,
         async loadHome({ selectedAgentHandle }) {
           const agentHandle = selectedAgentHandle ?? agents[0].agentHandle;
-          return { ...initial, runtime: { ...initial.runtime, ready: true }, auth: { ...initial.auth, ready: true, accountId: options.accountId?.() ?? 'account' },
+          return { ...initial, runtime: { ...initial.runtime, ready: true }, auth: { ...initial.auth, ready: true },
             source: { ...initial.source, ready: true }, inventory, localAgent: { ...initial.localAgent, ready: true, agentHandle },
             conversation: { ...initial.conversation, ready: true, agentHandle, conversationAnchorId: currentAnchor(agentHandle), threadId: currentAnchor(agentHandle) },
             avatar: options.avatarReady ? { ...initial.avatar, ready: true, state: 'projected', launchAvailable: true, agentHandle, conversationAnchorId: currentAnchor(agentHandle) } : initial.avatar };
         },
-        async loadAgentInventory() { return inventory; },
+        async loadAgentInventory() { calls.inventoryReads++; return inventory; },
         projectTurnReadiness(conversation) { return { ...initial.turn, ...conversation, ready: true }; },
       },
       commands: {
         ...(options.homePartner ? { openDesktopPartner: async anchor => { calls.homePartners.push(anchor); } } : {}),
-        async allocateTurnRequestId() { if (options.allocateError) throw options.allocateError; return 'request-test'; },
+        async allocateTurnRequestId() { if (options.allocateError) throw options.allocateError; return options.allocate?.() ?? 'request-test'; },
         conversation: () => conversation,
         draftClient: () => ({ agents: { async listReferences() { return agents; } }, storage: {
           async readJson(path) { if (!records.has(path)) throw Object.assign(new Error('No draft'), { code: 'not-found' }); return { value: records.get(path) }; },
@@ -154,10 +154,20 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     }
     const node = document.createElement('div'); document.body.appendChild(node);
     const root = createRoot(node);
-    const render = () => root.render(React.createElement(ZhiyuNavigationOwner, null, React.createElement(App)));
+    let runtimeScope = new AbortController();
+    const render = () => {
+      const viewKey = options.viewKey?.() ?? 'view-A';
+      root.render(React.createElement(ZhiyuNavigationOwner, { key: viewKey, viewKey, runtimeSignal: runtimeScope.signal }, React.createElement(App)));
+    };
     await act(async () => render());
     await settle(() => node.querySelector('textarea') && (options.pending || !node.querySelector('textarea').disabled));
     return { node, calls, records, navigation,
+      async changeView() {
+        runtimeScope.abort();
+        runtimeScope = new AbortController();
+        await act(async () => render());
+        await settle(() => node.querySelector('[data-zhiyu-composer-tool="avatar"]'));
+      },
       async replaceBindings() { currentBindings = { ...bindings }; await act(async () => render()); },
       async close() { await act(async () => root.unmount()); node.remove(); } };
   };
@@ -172,6 +182,36 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     const switched = { command: 'launch', state: 'present', avatarInstanceRef: 'avatar:switched',
       switchIntentRef: null, committedPresentationRef: null, temporaryCustodyRef: null };
     const activeSwitchDialog = () => document.querySelector('[role="dialog"][data-state="open"]');
+
+    await t.test('inventory refreshes on focus and stays idle while the window is resting', async () => {
+      const view = await mount();
+      try {
+        const before = view.calls.inventoryReads;
+        await act(async () => dom.window.dispatchEvent(new dom.window.Event('focus')));
+        assert.equal(view.calls.inventoryReads, before + 1);
+        await act(async () => new Promise(resolve => setTimeout(resolve, 2100)));
+        assert.equal(view.calls.inventoryReads, before + 1);
+      } finally { await view.close(); }
+    });
+
+    await t.test('revoking a view during submission prevents a late attachment upload or send', async () => {
+      const allocation = deferred();
+      let viewKey = 'opaque-first', allocating = false;
+      const view = await mount({ viewKey: () => viewKey, allocate: () => {
+        allocating = true;
+        return allocation.promise;
+      } });
+      try {
+        await attachImage(view.node);
+        await act(async () => view.node.querySelector('[data-chat-composer-send]').click());
+        await settle(() => allocating);
+        viewKey = 'opaque-second';
+        await view.changeView();
+        await act(async () => allocation.resolve('old-request'));
+        assert.equal(view.calls.uploads, 0);
+        assert.equal(view.calls.send.length, 0);
+      } finally { await view.close(); }
+    });
 
     await t.test('Home partner management stays in the partner panel and follows the current conversation', async () => {
       const view = await mount({ homePartner: true });
@@ -280,9 +320,9 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     for (const change of ['partner', 'conversation', 'account', 'bindings', 'unmount']) {
       await t.test(`a pending source confirmation is cancelled on ${change} change without switching`, async () => {
         const requests = [];
-        let anchorId = 'anchor-A', accountId = 'account', settled = false;
+        let anchorId = 'anchor-A', viewKey = 'opaque-view-A', settled = false;
         const launch = productionLaunch({ async invoke(request) { requests.push(request); return switchRequired; } });
-        const view = await mount({ avatarReady: true, anchor: () => anchorId, accountId: () => accountId,
+        const view = await mount({ avatarReady: true, anchor: () => anchorId, viewKey: () => viewKey,
           launchAvatar: async input => { const result = await launch(input); settled = true; return result; } });
         let closed = false;
         try {
@@ -290,9 +330,9 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
           await settle(() => activeSwitchDialog());
           if (change === 'unmount') { await view.close(); closed = true; }
           else if (change === 'bindings') await view.replaceBindings();
+          else if (change === 'account') { viewKey = 'opaque-view-B'; await view.changeView(); }
           else {
             if (change === 'conversation') anchorId = 'anchor-new';
-            if (change === 'account') accountId = 'another-account';
             await act(async () => view.navigation.push({ id: 'partner',
               agentHandle: change === 'partner' ? agents[1].agentHandle : agents[0].agentHandle,
               conversationAnchorId: anchorId, panel: 'appearance' }));
@@ -390,20 +430,19 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     for (const change of ['account', 'bindings']) {
       await t.test(`changing ${change} invalidates a pending Avatar result even for the same partner`, async () => {
         const old = deferred(), current = deferred();
-        let attempt = 0, accountId = 'account';
-        const view = await mount({ avatarReady: true, accountId: () => accountId,
+        let attempt = 0, viewKey = 'opaque-view-A';
+        const view = await mount({ avatarReady: true, viewKey: () => viewKey,
           launchAvatar: () => ++attempt === 1 ? old.promise : current.promise });
         try {
           await clickAvatar(view);
           if (change === 'bindings') await view.replaceBindings();
           else {
-            accountId = 'another-account';
-            await act(async () => view.navigation.push({ ...view.navigation.getSnapshot().current.destination, panel: 'appearance' }));
+            viewKey = 'opaque-view-B';
+            await view.changeView();
           }
           await settle(() => !view.node.querySelector('[data-zhiyu-avatar-feedback]'));
           await clickAvatar(view);
           assert.equal(view.calls.avatar.length, 2);
-          assert.equal(view.calls.avatar[1].evidence.auth.accountId, accountId);
           await act(async () => old.resolve(avatarFailure('old-session-failure')));
           assert.ok(view.node.querySelector('[data-zhiyu-avatar-feedback="pending"]'));
           assert.doesNotMatch(view.node.textContent, /old-session-failure/u);

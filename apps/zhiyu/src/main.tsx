@@ -96,7 +96,7 @@ function DesktopZhiyuRoot() {
             >
               {connectedScope ? (
                 <div className="min-h-0 flex-1 overflow-hidden">
-                  <ZhiyuNavigationOwner key={connectedScope.viewKey}>
+                  <ZhiyuNavigationOwner key={connectedScope.viewKey} viewKey={connectedScope.viewKey} runtimeSignal={connectedScope.signal}>
                     <DesktopZhiyuFrame
                       client={connectedScope.client}
                       session={appSession}

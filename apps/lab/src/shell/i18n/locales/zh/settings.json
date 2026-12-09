@@ -13,29 +13,13 @@
     "localDrafts": "保存提示词草稿",
     "draftPersistenceHint": "启用后，当前 Lab 可在下次打开时恢复此账号的提示词草稿。",
     "draftPreferenceError": "无法保存草稿设置，请重试。",
-    "liveBadge": "实时",
     "refresh": "刷新",
     "request": "请求",
-    "notLoaded": "未加载",
     "notRequested": "未请求",
-    "rows": {
-      "notificationProjection": "Realm 通知投影",
-      "notificationList": "Realm 通知列表 + Kit 无头投影",
-      "accountSettings": "SDK Realm 账户设置投影",
-      "humanChat": "Kit Realm 双人聊天投影"
-    },
-    "unreadCount": "未读 {{count}}",
-    "notificationListEmpty": "经系统筛选共 0 条",
-    "notificationListSummary": "{{count}} 条；首条 {{category}}:{{badgeKey}}",
-    "creatorEligibilitySummary": "世界：{{world}}，角色：{{persona}}",
-    "capabilityAvailable": "可用",
-    "capabilityRestricted": "受限",
-    "chatCount": "{{count}} 个会话",
     "openContacts": "在 Nimi 打开聊天与联系人",
     "openContactsDesktopNotRunning": "请打开 Nimi，然后重试。",
     "openContactsDesktopNotReady": "请等待 Nimi 完成启动或登录，然后重试。",
     "openContactsUnsupported": "当前 Nimi 版本暂不支持从 Lab 打开聊天与联系人。请从 Nimi Home 打开。",
-    "openContactsFailed": "暂时无法打开聊天与联系人。请重试，或从 Nimi Home 打开。",
-    "projectionUnavailable": "设置投影不可用"
+    "openContactsFailed": "暂时无法打开聊天与联系人。请重试，或从 Nimi Home 打开。"
   }
 }

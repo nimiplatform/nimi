@@ -53,11 +53,11 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   const transportConnected = useZhiyuTransportConnected();
   const [evidence, setEvidence] = useState<ZhiyuEvidence>(() => createInitialZhiyuEvidence());
   const owner = useZhiyuNavigationOwner();
-  const { navigation } = owner;
+  const { navigation, viewKey, runtimeSignal } = owner;
   const snapshot = useNimiNavigationSnapshot<ZhiyuDestination>();
   const destination = snapshot.current.destination;
   const selectedAgentHandle = destination.agentHandle ?? null;
-  const characterCache = useMemo<ZhiyuCharacterCache>(() => new Map(), [bindings, evidence.auth.accountId, evidence.auth.ready]);
+  const characterCache = useMemo<ZhiyuCharacterCache>(() => new Map(), [bindings, viewKey, evidence.auth.ready]);
   const characterInventoryKey = JSON.stringify(evidence.inventory.localAgents.map(agent => agent.agentHandle).sort());
   const draftByPartner = useRef(new Map<string, string>());
   const draftRef = useRef('');
@@ -76,9 +76,10 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submissionBusy = useRef<string | null>(null);
-  const scopeKey = `${evidence.auth.accountId ?? ''}|${selectedAgentHandle ?? ''}|${evidence.conversation.conversationAnchorId ?? ''}`;
+  const scopeKey = JSON.stringify([viewKey, selectedAgentHandle, evidence.conversation.conversationAnchorId]);
   const currentScope = useRef(scopeKey);
   currentScope.current = scopeKey;
+  const isCurrentScope = (key: string) => runtimeSignal !== null && !runtimeSignal.aborted && currentScope.current === key;
   const [deniedScope, setDeniedScope] = useState<string | null>(null);
   const accessDenied = deniedScope === scopeKey;
   const markAccessDenied = useCallback((error: unknown) => {
@@ -88,7 +89,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     observationRef.current?.invalidateAccess(error);
   }, [scopeKey]);
   useEffect(() => { setSubmitting(false); setSubmissionError(null); }, [scopeKey]);
-  const avatarScope = JSON.stringify([evidence.auth.accountId, selectedAgentHandle,
+  const avatarScope = JSON.stringify([viewKey, selectedAgentHandle,
     destination.conversationAnchorId, evidence.conversation.agentHandle, evidence.conversation.conversationAnchorId]);
   const currentAvatarScope = useRef({ key: avatarScope, bindings });
   currentAvatarScope.current = { key: avatarScope, bindings };
@@ -127,7 +128,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   }, [selectedAgentHandle]);
   const conversation = useCallback(() => bindings.app.commands.conversation(), [bindings]);
   const quote = useLocalAppConversationQuote({
-    scopeKey: `${evidence.auth.accountId ?? ''}|${evidence.conversation.conversationAnchorId || selectedAgentHandle || ''}`,
+    scopeKey: `${viewKey}|${evidence.conversation.conversationAnchorId || selectedAgentHandle || ''}`,
     agentHandle: evidence.auth.ready ? evidence.conversation.agentHandle : null,
     conversationAnchorId: evidence.conversation.conversationAnchorId,
     conversation,
@@ -139,7 +140,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   const persistence = useAgentComposerPersistence({ scopeKey, agentHandle: evidence.conversation.agentHandle ?? '',
     client: draftClient, draft: composerDraft, subscribe: composerDraft.subscribe,
     quoteDraft: quote.draftRef, subscribeQuote: quote.subscribe,
-    isCurrent: () => transportConnected && currentScope.current === scopeKey && evidence.conversation.ready,
+    isCurrent: () => transportConnected && isCurrentScope(scopeKey) && evidence.conversation.ready,
     onRestored: () => setDraft(composerDraft.current),
   });
   useEffect(() => {
@@ -173,7 +174,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       }).catch(() => { if (active) bindings.app.commands.acknowledgeConversationOpen?.({ requestId: request.requestId, status: 'failed' }); }).finally(stopOrigin);
     });
     return () => { active = false; stopWatchingOrigin?.(); openGeneration.current++; unsubscribe(); };
-  }, [bindings, navigation, evidence.auth.ready, evidence.auth.accountId, evidence.inventory.ready]);
+  }, [bindings, navigation, evidence.auth.ready, viewKey, evidence.inventory.ready]);
   useEffect(() => {
     if (!pendingOpen) return;
     const cancelOnDeparture = () => {
@@ -384,11 +385,11 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     let active = true;
     let inFlight = false;
     const refreshAgentInventory = async () => {
-      if (!active || inFlight) return;
+      if (!active || !runtimeSignal || runtimeSignal.aborted || inFlight) return;
       inFlight = true;
       try {
         const inventory = await bindings.app.projection.loadAgentInventory();
-        if (!active || sameZhiyuRuntimeAgentInventory(latestAgentInventoryRef.current, inventory)) return;
+        if (!active || runtimeSignal.aborted || sameZhiyuRuntimeAgentInventory(latestAgentInventoryRef.current, inventory)) return;
         latestAgentInventoryRef.current = inventory;
         setEvidence((current) => ({ ...current, inventory }));
         setSelectedLocalAgentRefreshKey((current) => current + 1);
@@ -400,17 +401,12 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       void refreshAgentInventory();
       void agentCenterSession?.refresh();
     };
-    const interval = window.setInterval(() => {
-      void refreshAgentInventory();
-    }, 2_000);
     window.addEventListener('focus', handleWindowFocus);
-    void refreshAgentInventory();
     return () => {
       active = false;
-      window.clearInterval(interval);
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, [transportConnected, agentCenterSession, bindings]);
+  }, [transportConnected, runtimeSignal, agentCenterSession, bindings]);
 
   useEffect(() => {
     const agentHandle = renderEvidence.conversation.agentHandle;
@@ -472,10 +468,10 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     setSubmissionError(null);
     try {
       const admitted = await reconcileAgentSubmission({ conversation: bindings.app.commands.conversation(), agentHandle, submission,
-        sendIfMissing: true, isCurrent: () => currentScope.current === scope });
-      if (admitted) await persistence.acknowledge(submission.requestId);
+        sendIfMissing: true, isCurrent: () => isCurrentScope(scope) });
+      if (admitted && isCurrentScope(scope)) await persistence.acknowledge(submission.requestId);
     } catch (error) {
-      if (scope !== currentScope.current) return;
+      if (!isCurrentScope(scope)) return;
       markAccessDenied(error);
       const reasonCode = extractNimiErrorFields(error).reasonCode;
       if (isZhiyuAgentBusyReason(reasonCode)) {
@@ -500,7 +496,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
 
   // @nimi-authority: rule.nimi.runtime.conversation-message-interaction.quote-input
   function captureSubmitIntent(text: string): ZhiyuConversationSubmitIntent {
-    if (currentScope.current !== scopeKey || accessDenied || !evidence.conversation.agentHandle || !evidence.conversation.conversationAnchorId) {
+    if (!isCurrentScope(scopeKey) || accessDenied || !evidence.conversation.agentHandle || !evidence.conversation.conversationAnchorId) {
       throw new Error('当前会话已变化，请检查输入后重试。');
     }
     if (quote.state.status !== 'empty' && quote.state.status !== 'ready') {
@@ -514,7 +510,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   async function handleSubmit(textInput: string, attachment?: ZhiyuRuntimeAgentChatAttachment, retryOfTurnId?: string, captured?: ZhiyuConversationSubmitIntent) {
     if (!transportConnected) throw new Error('主电脑暂时未连接，草稿已保留，恢复连接后可继续发送。');
     const intent = retryOfTurnId ? null : captured ?? captureSubmitIntent(textInput);
-    if (intent && currentScope.current !== intent.scopeKey) throw new Error('当前会话已变化，原输入未发送。');
+    if (intent && !isCurrentScope(intent.scopeKey)) throw new Error('当前会话已变化，原输入未发送。');
     const quoteInput = intent?.quote ?? null;
     const quoteRevision = intent?.quoteRevision ?? quote.draftRef.revision;
     const textRevision = intent?.textRevision ?? composerDraft.revision;
@@ -531,18 +527,19 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     let prepared = false;
     try {
       const requestId = await bindings.app.commands.allocateTurnRequestId();
+      if (!isCurrentScope(scope)) return;
       const uploaded = attachment ? await bindings.app.commands.conversation().uploadAttachment({ agentHandle, conversationAnchorId, ...attachment }) : null;
-      if (scope !== currentScope.current) return;
+      if (!isCurrentScope(scope)) return;
       const submission: AgentPendingSubmission = { requestId, conversationAnchorId, text, artifactIds: uploaded ? [uploaded.artifactId] : [], ...(quoteInput ? { quote: quoteInput } : {}), ...(retryOfTurnId ? { retryOfTurnId } : {}) };
       const revision = textRevision;
       await persistence.prepare(submission, { quoteRevision, textRevision });
-      if (scope !== currentScope.current) return;
+      if (!isCurrentScope(scope)) return;
       prepared = true;
       if (!retryOfTurnId && composerDraft.revision === revision) { composerDraft.current = ''; setDraft(''); }
       if (submissionBusy.current === scope) submissionBusy.current = null;
       await submitPending(submission);
     } catch (error) {
-      if (scope !== currentScope.current) return;
+      if (!isCurrentScope(scope)) return;
       // A definite admission rejection must reach Composer unchanged so its
       // text and attachment remain available for the next explicit attempt.
       if (prepared) throw error;
@@ -599,7 +596,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     if (avatarAttempt.current) return;
     const isScopeCurrent = () => {
       const current = navigation.getSnapshot().current.destination;
-      return currentAvatarScope.current.key === avatarScope && currentAvatarScope.current.bindings === bindings
+      return runtimeSignal !== null && !runtimeSignal.aborted && currentAvatarScope.current.key === avatarScope && currentAvatarScope.current.bindings === bindings
         && current.agentHandle === destination.agentHandle
         && current.conversationAnchorId === destination.conversationAnchorId;
     };
@@ -728,17 +725,20 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         const conversationAnchorId = evidence.conversation.conversationAnchorId;
         if (!agentHandle || !conversationAnchorId) throw new Error('Runtime conversation is unavailable.');
         const requestId = await bindings.app.commands.allocateTurnRequestId();
+        if (!runtimeSignal) throw new DOMException('Runtime disconnected.', 'AbortError');
+        const scopedSignal = AbortSignal.any([runtimeSignal, signal]);
+        scopedSignal.throwIfAborted();
         const result = await bindings.app.commands.transcribeVoice({
           agentHandle,
           conversationAnchorId,
           requestId,
           mimeType,
           audioBytes,
-		}, { signal });
-		if (signal.aborted || latestConversationIdentityRef.current.agentHandle !== agentHandle ||
-			latestConversationIdentityRef.current.conversationAnchorId !== conversationAnchorId) {
-			throw new DOMException('Voice transcription is no longer current.', 'AbortError');
-		}
+        }, { signal: scopedSignal });
+        if (scopedSignal.aborted || latestConversationIdentityRef.current.agentHandle !== agentHandle ||
+          latestConversationIdentityRef.current.conversationAnchorId !== conversationAnchorId) {
+          throw new DOMException('Voice transcription is no longer current.', 'AbortError');
+        }
         return result.text;
       }}
       onStopChat={handleStopChat}

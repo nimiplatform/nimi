@@ -355,7 +355,8 @@ async function waitForExit() {
 }
 
 test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFFLINE and reopen, enforces re-confirmation on edits, and distinguishes retry vs new send', async () => {
-  handoff.resetZhiyuHarnessHandoffScopesForTests();
+  const drafts = new Map();
+  const signal = new AbortController().signal;
 
   const submitted: ZhiyuHandoffSubmitPayload[] = [];
   const nextResponses: Array<() => Promise<ZhiyuHandoffSubmitResult>> = [];
@@ -377,7 +378,7 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
   const renderDialog = async (open: boolean) => {
     await act(async () => {
       root.render(React.createElement(handoff.ZhiyuHarnessHandoffDialog, {
-        open,
+        open, viewKey: 'view-A', signal, drafts,
         partnerName: '小满',
         agentHandle: 'agent_ref_xiaoman',
         currentDraft: '整理五一出行方案',
@@ -555,13 +556,13 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     assert.ok(acceptedReceipt, 'ACCEPTED receipt must render');
     assert.match(acceptedReceipt.textContent ?? '', /ws_accepted_ui_2/);
   } finally {
-    handoff.resetZhiyuHarnessHandoffScopesForTests();
     await act(async () => { root.unmount(); });
   }
 });
 
 test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OFFLINE/ACCEPTED receipts when closed before receipt returns, scopes by account+partner, and isolates late old receipts from newer versions', async () => {
-  handoff.resetZhiyuHarnessHandoffScopesForTests();
+  const drafts = new Map();
+  const signal = new AbortController().signal;
 
   type DeferredCall = {
     readonly payload: ZhiyuHandoffSubmitPayload;
@@ -624,7 +625,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
 
   const renderDialog = async (props: {
     open: boolean;
-    accountScopeKey?: string | null;
+    viewKey?: string | null;
     partnerName?: string;
     agentHandle?: string | null;
     currentDraft?: string;
@@ -632,8 +633,8 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
   }) => {
     await act(async () => {
       root.render(React.createElement(handoff.ZhiyuHarnessHandoffDialog, {
-        open: props.open,
-        accountScopeKey: props.accountScopeKey ?? 'acct_alpha',
+        open: props.open, signal, drafts,
+        viewKey: props.viewKey ?? 'acct_alpha',
         partnerName: props.partnerName ?? '小满',
         agentHandle: props.agentHandle === undefined ? 'agent_ref_xiaoman' : props.agentHandle,
         currentDraft: props.currentDraft ?? '整理季度复盘报告',
@@ -698,7 +699,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     // Partner B (agent_ref_lin) opens -> MUST NOT see Partner A's queued receipt or brief!
     await renderDialog({
       open: true,
-      accountScopeKey: 'acct_alpha',
+      viewKey: 'acct_alpha',
       partnerName: '阿林',
       agentHandle: 'agent_ref_lin',
       currentDraft: '整理后端接口文档',
@@ -719,7 +720,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     assert.equal(submitBtn().disabled, true, 'must not allow double-submit while original request is still awaiting receipt');
 
     // Switch to Partner A while Partner B is still pending -> Partner B resolves late while Partner A is open!
-    await renderDialog({ open: true, accountScopeKey: 'acct_alpha', partnerName: '小满', agentHandle: 'agent_ref_xiaoman' });
+    await renderDialog({ open: true, viewKey: 'acct_alpha', partnerName: '小满', agentHandle: 'agent_ref_xiaoman' });
     const callPartnerB = pendingCalls.shift()!;
     await act(async () => {
       callPartnerB.resolve(makeDeferredResult(callPartnerB.payload, 'DEFERRED_BODY_OFFLINE'));
@@ -730,7 +731,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     assert.doesNotMatch(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]')?.textContent ?? '', /ws_rt_2/);
 
     // Switching back to Partner B reveals Partner B's settled ws_rt_2 receipt and reuses partnerBReq1.
-    await renderDialog({ open: true, accountScopeKey: 'acct_alpha', partnerName: '阿林', agentHandle: 'agent_ref_lin', currentDraft: '整理后端接口文档' });
+    await renderDialog({ open: true, viewKey: 'acct_alpha', partnerName: '阿林', agentHandle: 'agent_ref_lin', currentDraft: '整理后端接口文档' });
     assert.match(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]')?.textContent ?? '', /ws_rt_2/);
     autoMode = async (p) => makeDeferredResult(p, 'DEFERRED_BODY_OFFLINE');
     await act(async () => { submitBtn().click(); });
@@ -739,7 +740,7 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     autoMode = null;
 
     // Switching account (acct_beta) with the SAME agentHandle MUST NOT leak acct_alpha's receipt!
-    await renderDialog({ open: true, accountScopeKey: 'acct_beta', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '新账号任务' });
+    await renderDialog({ open: true, viewKey: 'acct_beta', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '新账号任务' });
     assert.equal(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]'), null);
     assert.match(submitBtn().textContent ?? '', /确认交给 Nimi Harness/);
 
@@ -784,22 +785,22 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     assert.doesNotMatch(receiptsAfterLateV1[0].textContent ?? '', /ws_rt_4/);
 
     // === Case D: Close BEFORE ACCEPTED returns -> reopen shows unseen ACCEPTED receipt & blocks duplicate ===
-    await renderDialog({ open: true, accountScopeKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '立即关闭等确认' });
+    await renderDialog({ open: true, viewKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '立即关闭等确认' });
     await act(async () => { submitBtn().click(); });
     assert.equal(pendingCalls.length, 1);
     const gammaCall = pendingCalls.shift()!;
-    await renderDialog({ open: false, accountScopeKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '立即关闭等确认' });
+    await renderDialog({ open: false, viewKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '立即关闭等确认' });
     await act(async () => {
       gammaCall.resolve(makeDeferredResult(gammaCall.payload, 'ACCEPTED'));
     });
     // First reopen after ACCEPTED arrived while closed: user MUST see ACCEPTED receipt and submit is disabled for identical text!
-    await renderDialog({ open: true, accountScopeKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '立即关闭等确认' });
+    await renderDialog({ open: true, viewKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '立即关闭等确认' });
     const unseenAccepted = dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"][data-outcome="ACCEPTED"]');
     assert.ok(unseenAccepted, 'ACCEPTED receipt that arrived while closed must be shown on reopen');
     assert.equal(submitBtn().disabled, true, 'must block duplicate submit of already-accepted identical brief');
     // Closing AFTER seeing ACCEPTED and reopening starts a fresh draft cleanly.
-    await renderDialog({ open: false, accountScopeKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '下一笔新任务' });
-    await renderDialog({ open: true, accountScopeKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '下一笔新任务' });
+    await renderDialog({ open: false, viewKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '下一笔新任务' });
+    await renderDialog({ open: true, viewKey: 'acct_gamma', partnerName: '小满', agentHandle: 'agent_ref_xiaoman', currentDraft: '下一笔新任务' });
     assert.equal(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]'), null);
     assert.equal((dom.window.document.querySelector('[data-testid="zhiyu-handoff-goal-input"]') as HTMLInputElement).value, '下一笔新任务');
 
@@ -825,13 +826,13 @@ test('C1 ZhiyuHarnessHandoffDialog preserves requestId and late DEFERRED_BODY_OF
     assert.ok(dom.window.document.querySelector('[data-testid="zhiyu-handoff-reconfirm-checkbox"]'));
     assert.equal(submitBtn().disabled, true, 'v2 must require explicit re-confirmation before sending as a new task');
   } finally {
-    handoff.resetZhiyuHarnessHandoffScopesForTests();
     await act(async () => { root.unmount(); });
   }
 });
 
 test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted version across temporary edits, isolates late A receipt when B is confirmed, and prunes idle/settled scopes', async () => {
-  handoff.resetZhiyuHarnessHandoffScopesForTests();
+  const drafts = new Map();
+  const signal = new AbortController().signal;
 
   type DeferredCall = {
     readonly payload: ZhiyuHandoffSubmitPayload;
@@ -893,7 +894,7 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
 
   const renderDialog = async (props: {
     open: boolean;
-    accountScopeKey?: string | null;
+    viewKey?: string | null;
     partnerName?: string;
     agentHandle?: string | null;
     currentDraft?: string;
@@ -901,8 +902,8 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
   }) => {
     await act(async () => {
       root.render(React.createElement(handoff.ZhiyuHarnessHandoffDialog, {
-        open: props.open,
-        accountScopeKey: props.accountScopeKey ?? 'acct_retry',
+        open: props.open, signal, drafts,
+        viewKey: props.viewKey ?? 'acct_retry',
         partnerName: props.partnerName ?? '小满',
         agentHandle: props.agentHandle === undefined ? 'agent_ref_xiaoman' : props.agentHandle,
         currentDraft: props.currentDraft ?? '整理版本发布清单',
@@ -926,18 +927,18 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
 
   try {
     // 0. Closed dialogs across partners/accounts allocate zero entries in handoffScopes.
-    await renderDialog({ open: false, accountScopeKey: 'acct_browse_1', agentHandle: 'agent_a' });
-    await renderDialog({ open: false, accountScopeKey: 'acct_browse_2', agentHandle: 'agent_b' });
-    assert.equal(handoff.getZhiyuHarnessHandoffScopeCountForTests(), 0, 'closed dialogs must not allocate scope entries');
+    await renderDialog({ open: false, viewKey: 'acct_browse_1', agentHandle: 'agent_a' });
+    await renderDialog({ open: false, viewKey: 'acct_browse_2', agentHandle: 'agent_b' });
+    assert.equal(drafts.size, 0, 'closed dialogs must not allocate scope entries');
 
     // Open and close without edits/submissions -> pruned immediately.
-    await renderDialog({ open: true, accountScopeKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
-    assert.equal(handoff.getZhiyuHarnessHandoffScopeCountForTests(), 1);
-    await renderDialog({ open: false, accountScopeKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
-    assert.equal(handoff.getZhiyuHarnessHandoffScopeCountForTests(), 0, 'idle closed dialog scope must be pruned');
+    await renderDialog({ open: true, viewKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
+    assert.equal(drafts.size, 1);
+    await renderDialog({ open: false, viewKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
+    assert.equal(drafts.size, 0, 'idle closed dialog scope must be pruned');
 
     // === Row 1: A unconfirmed -> direct retry A -> temporarily toggle point to B then revert to A (never submitting B) -> retry A ===
-    await renderDialog({ open: true, accountScopeKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
+    await renderDialog({ open: true, viewKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
 
     // Submit #1 (A) -> IPC failure (no authoritative receipt).
     nextMode = async () => { throw new Error('IPC 临时断开'); };
@@ -990,12 +991,12 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
 
     // Closing dialog AFTER seeing ACCEPTED prunes the completed scope immediately.
     assert.ok(dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"][data-outcome="ACCEPTED"]'));
-    await renderDialog({ open: false, accountScopeKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
-    assert.equal(handoff.getZhiyuHarnessHandoffScopeCountForTests(), 0, 'settled scope with seen ACCEPTED receipt must be pruned on close');
+    await renderDialog({ open: false, viewKey: 'acct_retry', agentHandle: 'agent_ref_xiaoman' });
+    assert.equal(drafts.size, 0, 'settled scope with seen ACCEPTED receipt must be pruned on close');
 
     // === Row 2: Submit A (pending), confirm & submit distinct version B (new requestId), then A's receipt arrives BEFORE B settles ===
     nextMode = null;
-    await renderDialog({ open: true, accountScopeKey: 'acct_row2', agentHandle: 'agent_ref_xiaoman', currentDraft: '版本 A 目标' });
+    await renderDialog({ open: true, viewKey: 'acct_row2', agentHandle: 'agent_ref_xiaoman', currentDraft: '版本 A 目标' });
     await act(async () => { submitBtn().click(); });
     assert.equal(submitted.length, 4);
     const pendingReqA = submitted[3].requestId;
@@ -1033,7 +1034,6 @@ test('C1 ZhiyuHarnessHandoffDialog binds unconfirmed requestId to submitted vers
     assert.doesNotMatch(receiptB.textContent ?? '', /ws_retry_2/);
     assert.equal((dom.window.document.querySelector('[data-testid="zhiyu-handoff-goal-input"]') as HTMLInputElement).value, '版本 B 目标（已确认新版本）');
   } finally {
-    handoff.resetZhiyuHarnessHandoffScopesForTests();
     await act(async () => { root.unmount(); });
   }
 });

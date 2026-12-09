@@ -28,7 +28,9 @@ const EMPTY_TOPIC_HINTS: readonly string[] = [];
 
 export type ZhiyuHarnessHandoffDialogProps = {
   readonly open: boolean;
-  readonly accountScopeKey?: string | null;
+  readonly viewKey: string;
+  readonly signal: AbortSignal | null;
+  readonly drafts: ZhiyuHandoffDrafts;
   readonly partnerName: string;
   readonly agentHandle: string | null;
   readonly currentDraft: string;
@@ -74,13 +76,7 @@ type HandoffScopeEntry = {
   readonly listeners: Set<() => void>;
 };
 
-const handoffScopes = new Map<string, HandoffScopeEntry>();
-
-function resolveScopeKey(accountScopeKey: string | null | undefined, agentHandle: string | null): string {
-  const account = (accountScopeKey ?? '').trim() || '__default_account__';
-  const partner = (agentHandle ?? '').trim() || '__no_partner__';
-  return `${account}::${partner}`;
-}
+export type ZhiyuHandoffDrafts = Map<string, HandoffScopeEntry>;
 
 function createEmptyScopeState(): HandoffScopeState {
   return {
@@ -102,7 +98,7 @@ function createEmptyScopeState(): HandoffScopeState {
   };
 }
 
-function getOrCreateScopeEntry(scopeKey: string): HandoffScopeEntry {
+function getOrCreateScopeEntry(handoffScopes: ZhiyuHandoffDrafts, scopeKey: string): HandoffScopeEntry {
   let entry = handoffScopes.get(scopeKey);
   if (!entry) {
     entry = {
@@ -122,33 +118,25 @@ function shouldRetainScopeEntry(entry: HandoffScopeEntry): boolean {
   );
 }
 
-function pruneScopeIfIdle(scopeKey: string): void {
+function pruneScopeIfIdle(handoffScopes: ZhiyuHandoffDrafts, scopeKey: string): void {
   const entry = handoffScopes.get(scopeKey);
   if (entry && !shouldRetainScopeEntry(entry)) {
     handoffScopes.delete(scopeKey);
   }
 }
 
-function updateScopeState(scopeKey: string, updater: (prev: HandoffScopeState) => HandoffScopeState): void {
-  const entry = getOrCreateScopeEntry(scopeKey);
+function updateScopeState(handoffScopes: ZhiyuHandoffDrafts, scopeKey: string, updater: (prev: HandoffScopeState) => HandoffScopeState): void {
+  const entry = getOrCreateScopeEntry(handoffScopes, scopeKey);
   const next = updater(entry.state);
   if (next === entry.state) {
-    pruneScopeIfIdle(scopeKey);
+    pruneScopeIfIdle(handoffScopes, scopeKey);
     return;
   }
   entry.state = next;
   for (const listener of entry.listeners) {
     listener();
   }
-  pruneScopeIfIdle(scopeKey);
-}
-
-export function resetZhiyuHarnessHandoffScopesForTests(): void {
-  handoffScopes.clear();
-}
-
-export function getZhiyuHarnessHandoffScopeCountForTests(): number {
-  return handoffScopes.size;
+  pruneScopeIfIdle(handoffScopes, scopeKey);
 }
 
 function buildSeededDraftFields(input: {
@@ -181,38 +169,40 @@ function shouldPreserveScopeOnOpen(state: HandoffScopeState): boolean {
 // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.harness-brief-handoff
 export function ZhiyuHarnessHandoffDialog({
   open,
-  accountScopeKey = null,
+  viewKey,
+  signal,
+  drafts: handoffScopes,
   partnerName,
   agentHandle,
   currentDraft,
   recentTopicHints = EMPTY_TOPIC_HINTS,
   onClose,
 }: ZhiyuHarnessHandoffDialogProps) {
-  const scopeKey = resolveScopeKey(accountScopeKey, agentHandle);
+  const scopeKey = JSON.stringify([viewKey, agentHandle]);
   const [, setTick] = useState(0);
   const seedInputsRef = useRef({ partnerName, currentDraft, recentTopicHints });
   seedInputsRef.current = { partnerName, currentDraft, recentTopicHints };
 
   useEffect(() => {
     if (!open) return;
-    const entry = getOrCreateScopeEntry(scopeKey);
+    const entry = getOrCreateScopeEntry(handoffScopes, scopeKey);
     const notify = () => setTick((t) => t + 1);
     entry.listeners.add(notify);
     return () => {
       entry.listeners.delete(notify);
-      pruneScopeIfIdle(scopeKey);
+      pruneScopeIfIdle(handoffScopes, scopeKey);
     };
-  }, [open, scopeKey]);
+  }, [handoffScopes, open, scopeKey]);
 
   useEffect(() => {
     if (!open) {
       if (handoffScopes.has(scopeKey)) {
-        updateScopeState(scopeKey, (prev) => (prev.dialogOpen ? { ...prev, dialogOpen: false } : prev));
+        updateScopeState(handoffScopes, scopeKey, (prev) => (prev.dialogOpen ? { ...prev, dialogOpen: false } : prev));
       }
       return;
     }
     const seedInputs = seedInputsRef.current;
-    updateScopeState(scopeKey, (prev) => {
+    updateScopeState(handoffScopes, scopeKey, (prev) => {
       if (prev.dialogOpen && prev.initialized) {
         return prev;
       }
@@ -240,10 +230,10 @@ export function ZhiyuHarnessHandoffDialog({
     });
     return () => {
       if (handoffScopes.has(scopeKey)) {
-        updateScopeState(scopeKey, (prev) => (prev.dialogOpen ? { ...prev, dialogOpen: false } : prev));
+        updateScopeState(handoffScopes, scopeKey, (prev) => (prev.dialogOpen ? { ...prev, dialogOpen: false } : prev));
       }
     };
-  }, [open, scopeKey]);
+  }, [handoffScopes, open, scopeKey]);
 
   const scopeState = handoffScopes.get(scopeKey)?.state ?? createEmptyScopeState();
 
@@ -263,7 +253,7 @@ export function ZhiyuHarnessHandoffDialog({
   } = scopeState;
 
   const resetFreshDraft = () => {
-    updateScopeState(scopeKey, (prev) => ({
+    updateScopeState(handoffScopes, scopeKey, (prev) => ({
       ...prev,
       ...buildSeededDraftFields({ partnerName, currentDraft, recentTopicHints }),
       hasDraftEdits: false,
@@ -283,7 +273,7 @@ export function ZhiyuHarnessHandoffDialog({
     // Draft edits only affect the next selectable action; keep any submitted
     // unconfirmedAttempt bound to its original payload/requestId so temporary
     // edits reverted back to the submitted version still reuse the original ID.
-    updateScopeState(scopeKey, (prev) => ({
+    updateScopeState(handoffScopes, scopeKey, (prev) => ({
       ...prev,
       goal: nextGoal,
       points: nextPoints,
@@ -329,6 +319,7 @@ export function ZhiyuHarnessHandoffDialog({
   const activeReceipt = acceptedSubmission?.receipt ?? inFlightSubmission?.receipt ?? null;
 
   const handleSubmit = async () => {
+    if (!signal || signal.aborted) return;
     // Reuse requestId strictly for idempotent retries of the exact same
     // unconfirmed attempt or already-queued version; mint a brand-new
     // requestId only when the user confirms a different version or starts a
@@ -349,7 +340,7 @@ export function ZhiyuHarnessHandoffDialog({
       });
     } catch (err) {
       const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} 失败`;
-      updateScopeState(scopeKey, (prev) => ({
+      updateScopeState(handoffScopes, scopeKey, (prev) => ({
         ...prev,
         error: base,
       }));
@@ -357,7 +348,7 @@ export function ZhiyuHarnessHandoffDialog({
     }
 
     let submitSeq = 0;
-    updateScopeState(scopeKey, (prev) => {
+    updateScopeState(handoffScopes, scopeKey, (prev) => {
       submitSeq = prev.latestSubmittedSeq + 1;
       return {
         ...prev,
@@ -374,7 +365,7 @@ export function ZhiyuHarnessHandoffDialog({
       // Settle strictly into the originating (account, partner) scope — even if
       // the dialog closed or the user switched partners before the receipt
       // returned — and never overwrite state belonging to a newer submission.
-      updateScopeState(scopeKey, (prev) => {
+      updateScopeState(handoffScopes, scopeKey, (prev) => {
         const isCurrentActive = prev.activeRequest?.seq === submitSeq;
         if (submitSeq !== prev.latestSubmittedSeq) {
           return isCurrentActive ? { ...prev, activeRequest: null } : prev;
@@ -431,7 +422,7 @@ export function ZhiyuHarnessHandoffDialog({
       });
     } catch (err) {
       const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} 失败`;
-      updateScopeState(scopeKey, (prev) => {
+      updateScopeState(handoffScopes, scopeKey, (prev) => {
         const isCurrentActive = prev.activeRequest?.seq === submitSeq;
         if (submitSeq !== prev.latestSubmittedSeq) {
           return isCurrentActive ? { ...prev, activeRequest: null } : prev;
@@ -447,7 +438,7 @@ export function ZhiyuHarnessHandoffDialog({
     }
   };
 
-  const submitDisabled = isSameAsActive
+  const submitDisabled = !signal || signal.aborted || isSameAsActive
     || !agentHandle
     || overBudget
     || !briefPreview
@@ -735,7 +726,7 @@ export function ZhiyuHarnessHandoffDialog({
                 type="checkbox"
                 data-testid="zhiyu-handoff-reconfirm-checkbox"
                 checked={reconfirmed}
-                onChange={(e) => updateScopeState(scopeKey, (prev) => ({ ...prev, reconfirmed: e.target.checked }))}
+                onChange={(e) => updateScopeState(handoffScopes, scopeKey, (prev) => ({ ...prev, reconfirmed: e.target.checked }))}
                 className={`mt-0.5 ${focusRingClassName}`}
               />
               <span>

@@ -1,11 +1,5 @@
 import { InlineAlert, SegmentedControl, SelectField, Surface, Toggle } from '@nimiplatform/kit/ui';
-import type {
-  AccountSettingsProjectionState,
-  HumanChatProjectionState,
-  NotificationListProjectionState,
-  NotificationProjectionState,
-} from './types.js';
-import { SettingsRealmRows } from './realm-rows.js';
+import { OpenContacts } from './open-contacts.js';
 import {
   changeLocale,
   getCurrentLocale,
@@ -18,21 +12,11 @@ import {
   type LabThemePreference,
 } from '../../theme.js';
 
-export type SettingsRefreshAction = () => void | Promise<void>;
-
 export type SettingsRouteViewProps = {
   readonly draftPersistence: boolean;
   readonly savingDraftPreference: boolean;
   readonly draftPreferenceError: string | null;
   readonly onDraftPersistenceChange: (value: boolean) => void | Promise<void>;
-  readonly notificationProjection: NotificationProjectionState;
-  readonly refreshNotificationProjection: SettingsRefreshAction;
-  readonly notificationListProjection: NotificationListProjectionState;
-  readonly refreshNotificationListProjection: SettingsRefreshAction;
-  readonly accountSettingsProjection: AccountSettingsProjectionState;
-  readonly refreshAccountSettingsProjection: SettingsRefreshAction;
-  readonly humanChatProjection: HumanChatProjectionState;
-  readonly refreshHumanChatProjection: SettingsRefreshAction;
 };
 
 export function SettingsRouteView(props: SettingsRouteViewProps) {
@@ -104,7 +88,7 @@ export function SettingsRouteView(props: SettingsRouteViewProps) {
               }}
             />
           </label>
-          <SettingsRealmRows {...props} />
+          <OpenContacts />
         </Surface>
       </div>
     </div>

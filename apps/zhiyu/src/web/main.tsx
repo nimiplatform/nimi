@@ -101,7 +101,7 @@ function mountZhiyuHostedWeb(title: string) {
               <div className="flex h-full min-h-0 flex-col bg-[var(--nimi-app-background)] text-[var(--nimi-text-primary)]">
                 {webView ? (
                   <div className="min-h-0 flex-1 overflow-hidden">
-                    <ZhiyuNavigationOwner key={webView.viewKey}>
+                    <ZhiyuNavigationOwner key={webView.viewKey} viewKey={webView.viewKey} runtimeSignal={webView.scope?.signal ?? null}>
                       <ZhiyuWebFrame view={webView} host={rendererHost.facade} title={title} />
                     </ZhiyuNavigationOwner>
                   </div>
