@@ -1051,11 +1051,15 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(dock.getAttribute('data-side')).toBe('right');
     expect(trigger.getAttribute('data-status')).toBe('connected');
     expect(trigger.querySelector('svg.dock-nimi-svg')).not.toBeNull();
+    // Flush side-edge docking (0px gap to right viewport edge)
+    const initialLayout = (shadow.adoptedStyleSheets.at(-1)!.cssRules[0] as CSSStyleRule).style;
+    expect(initialLayout.getPropertyValue('--_dock-right').trim()).toBe('0px');
+    expect(initialLayout.getPropertyValue('--_dock-left').trim()).toBe('auto');
     // Unset declared slot displays corner count badge (non-color indicator)
     expect(trigger.querySelector('.dock-corner-badge')?.textContent).toBe('1');
     expect(trigger.getAttribute('aria-label')).toContain('PC Connected · Studio PC');
 
-    // Drag across midpoint to the left edge -> snaps to left, persists, does not open hub
+    // Drag across midpoint to the left edge -> snaps flush to left (0px), persists, does not open hub
     const pointer = (type: string, x: number, y: number) => new PointerEvent(type, {
       bubbles: true, composed: true, pointerId: 1, button: 0, clientX: x, clientY: y,
     });
@@ -1073,11 +1077,33 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
       expect(trigger.getAttribute('aria-label')).toContain(`PC during ${endEvent}`);
     }
     expect(dock.getAttribute('data-side')).toBe('left');
+    const snappedLeftLayout = (shadow.adoptedStyleSheets.at(-1)!.cssRules[0] as CSSStyleRule).style;
+    expect(snappedLeftLayout.getPropertyValue('--_dock-left').trim()).toBe('0px');
     expect(shadow.querySelector('[data-shell-part="control-hub"]')).toBeNull();
     assertNoInlineStylesOrStyleTags(shadow);
 
     const stored = JSON.parse(window.localStorage.getItem('nimi:shell:dock-pos:v1') ?? '{}') as { side?: string };
     expect(stored.side).toBe('left');
+
+    // Drag back past midpoint to right side -> animates leftPx smoothly during snap, then locks flush to right: 0px
+    vi.useFakeTimers();
+    try {
+      trigger.dispatchEvent(pointer('pointerdown', 20, 220));
+      trigger.dispatchEvent(pointer('pointermove', 900, 360));
+      expect(dock.getAttribute('data-dragging')).toBe('true');
+      window.dispatchEvent(pointer('pointerup', 900, 360));
+      expect(dock.getAttribute('data-side')).toBe('right');
+      expect(dock.getAttribute('data-snapping')).toBe('true');
+      const snappingLayout = (shadow.adoptedStyleSheets.at(-1)!.cssRules[0] as CSSStyleRule).style;
+      expect(Number.parseFloat(snappingLayout.getPropertyValue('--_dock-left'))).toBeGreaterThan(0);
+      vi.advanceTimersByTime(260);
+      expect(dock.hasAttribute('data-snapping')).toBe(false);
+      const settledRightLayout = (shadow.adoptedStyleSheets.at(-1)!.cssRules[0] as CSSStyleRule).style;
+      expect(settledRightLayout.getPropertyValue('--_dock-right').trim()).toBe('0px');
+      expect(settledRightLayout.getPropertyValue('--_dock-left').trim()).toBe('auto');
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Transient disconnect switches border status ring to disconnected + '!' corner badge
     mock.setSnapshot({

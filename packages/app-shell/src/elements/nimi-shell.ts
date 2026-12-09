@@ -245,8 +245,11 @@ function hasSlotStateChanged(
 }
 
 const DOCK_STORAGE_KEY = 'nimi:shell:dock-pos:v1';
+const DOCK_DOCKED_WIDTH_PX = 40;
 const DOCK_SIZE_PX = 42;
-const DOCK_EDGE_MARGIN_PX = 12;
+const DOCK_EDGE_MARGIN_PX = 0;
+const DOCK_HUB_VIEWPORT_MARGIN_PX = 12;
+const DOCK_DEFAULT_Y_RATIO = 0.56;
 const DOCK_SAFE_TOP_PX = 56;
 const DOCK_SAFE_BOTTOM_PX = 56;
 const DOCK_DRAG_THRESHOLD_PX = 5;
@@ -340,11 +343,13 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _dockPopoverOpen = false;
   private _hubActiveSlotId: string | null = null;
   private _dockSide: 'left' | 'right' = 'right';
-  private _dockYRatio = 0.78;
+  private _dockYRatio = DOCK_DEFAULT_Y_RATIO;
   private _dockDragging = false;
   private _dockDragX: number | null = null;
   private _dockDragY: number | null = null;
+  private _dockSnapTargetLeftPx: number | null = null;
   private _dockSnapTimer: ReturnType<typeof setTimeout> | null = null;
+  private _detachDockDragListeners: (() => void) | null = null;
   private _externalStatusPillCount = 0;
   private _tunnelTransport: NimiShellTunnelTransport | null = null;
   private _tunnelStatus: NimiShellTunnelStatus | null = null;
@@ -1685,6 +1690,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this.ownerDocument.removeEventListener('pointerdown', this._onDocumentPointerDown, true);
     }
     this._onDocumentPointerDown = null;
+    this._detachDockDragListeners?.();
+    this._detachDockDragListeners = null;
   }
 
   private getViewportMetrics(): { readonly width: number; readonly height: number } {
@@ -1761,12 +1768,23 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const below = height - topPx - DOCK_SIZE_PX;
     const panel = this.container.querySelector('.dock-hub');
     panel?.setAttribute('data-open-dir', topPx >= below ? 'up' : 'down');
+    const hubMaxHeightPx = Math.max(0, Math.max(topPx, below) - DOCK_HUB_VIEWPORT_MARGIN_PX - 10);
+    if (this._dockSnapTargetLeftPx !== null) {
+      this.sheets.updateDockLayout({
+        topPx,
+        leftPx: this._dockSnapTargetLeftPx,
+        rightPx: null,
+        bottomPx: null,
+        hubMaxHeightPx,
+      });
+      return;
+    }
     this.sheets.updateDockLayout({
       topPx,
       leftPx: this._dockSide === 'left' ? DOCK_EDGE_MARGIN_PX : null,
       rightPx: this._dockSide === 'right' ? DOCK_EDGE_MARGIN_PX : null,
       bottomPx: null,
-      hubMaxHeightPx: Math.max(0, Math.max(topPx, below) - DOCK_EDGE_MARGIN_PX - 10),
+      hubMaxHeightPx,
     });
   }
 
@@ -2465,6 +2483,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._dockDragging = false;
     this._dockDragX = null;
     this._dockDragY = null;
+    this._dockSnapTargetLeftPx = null;
+    this._detachDockDragListeners?.();
+    this._detachDockDragListeners = null;
     if (this._dockSnapTimer !== null) {
       clearTimeout(this._dockSnapTimer);
       this._dockSnapTimer = null;
@@ -2503,6 +2524,75 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     let didDrag = false;
     let activePointerId: number | null = null;
     let suppressNextClick = false;
+    const win = doc.defaultView;
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (activePointerId !== event.pointerId) return;
+      const dx = event.clientX - pointerStartX;
+      const dy = event.clientY - pointerStartY;
+      if (!didDrag && Math.hypot(dx, dy) < DOCK_DRAG_THRESHOLD_PX) return;
+      didDrag = true;
+      if (!this._dockDragging) {
+        this._dockDragging = true;
+        this._dockSnapTargetLeftPx = null;
+        if (this._dockSnapTimer !== null) {
+          clearTimeout(this._dockSnapTimer);
+          this._dockSnapTimer = null;
+        }
+        dock.setAttribute('data-dragging', 'true');
+        dock.removeAttribute('data-snapping');
+        if (this._dockPopoverOpen) {
+          this._dockPopoverOpen = false;
+          this._hubActiveSlotId = null;
+          dock.querySelector('.dock-hub')?.remove();
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      }
+      this._dockDragX = originX + dx;
+      this._dockDragY = originY + dy;
+      this.updateDockLayoutSheet();
+    };
+
+    const detachWindowDragListeners = () => {
+      if (!win) return;
+      win.removeEventListener('pointermove', handlePointerMove);
+      win.removeEventListener('pointerup', finishDrag);
+      win.removeEventListener('pointercancel', finishDrag);
+      if (this._detachDockDragListeners === detachWindowDragListeners) {
+        this._detachDockDragListeners = null;
+      }
+    };
+
+    const finishDrag = (event: PointerEvent) => {
+      if (activePointerId !== event.pointerId) return;
+      activePointerId = null;
+      detachWindowDragListeners();
+      if (!didDrag) return;
+      suppressNextClick = event.type === 'pointerup';
+      const { width, height } = this.getViewportMetrics();
+      const finalX = this._dockDragX ?? originX;
+      const finalY = this._dockDragY ?? originY;
+      this._dockSide = finalX + DOCK_SIZE_PX / 2 < width / 2 ? 'left' : 'right';
+      const clampedTop = Math.max(DOCK_SAFE_TOP_PX, Math.min(height - DOCK_SAFE_BOTTOM_PX - DOCK_SIZE_PX, finalY));
+      this._dockYRatio = height > 0 ? clampedTop / height : DOCK_DEFAULT_Y_RATIO;
+      this._dockDragging = false;
+      this._dockDragX = null;
+      this._dockDragY = null;
+      this._dockSnapTargetLeftPx =
+        this._dockSide === 'left' ? DOCK_EDGE_MARGIN_PX : Math.max(0, width - DOCK_DOCKED_WIDTH_PX);
+      this.savePersistedDockPosition();
+      dock.removeAttribute('data-dragging');
+      dock.setAttribute('data-side', this._dockSide);
+      dock.setAttribute('data-snapping', 'true');
+      this.updateDockLayoutSheet();
+      if (this._dockSnapTimer !== null) clearTimeout(this._dockSnapTimer);
+      this._dockSnapTimer = setTimeout(() => {
+        this._dockSnapTimer = null;
+        this._dockSnapTargetLeftPx = null;
+        this.container.querySelector('.floating-dock')?.removeAttribute('data-snapping');
+        this.updateDockLayoutSheet();
+      }, 250);
+    };
 
     trigger.addEventListener('pointerdown', (event) => {
       if (activePointerId !== null || event.button !== 0) return;
@@ -2516,10 +2606,17 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           ? rect.left
           : this._dockSide === 'left'
             ? DOCK_EDGE_MARGIN_PX
-            : width - DOCK_EDGE_MARGIN_PX - DOCK_SIZE_PX;
+            : width - DOCK_DOCKED_WIDTH_PX;
       originY = rect.height > 0 ? rect.top : this.computeClampedDockTop(height);
       didDrag = false;
       activePointerId = event.pointerId;
+      if (win) {
+        this._detachDockDragListeners?.();
+        this._detachDockDragListeners = detachWindowDragListeners;
+        win.addEventListener('pointermove', handlePointerMove);
+        win.addEventListener('pointerup', finishDrag);
+        win.addEventListener('pointercancel', finishDrag);
+      }
       if (typeof trigger.setPointerCapture === 'function' && event.pointerId !== undefined) {
         try {
           trigger.setPointerCapture(event.pointerId);
@@ -2529,54 +2626,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     });
 
-    trigger.addEventListener('pointermove', (event) => {
-      if (activePointerId !== event.pointerId) return;
-      const dx = event.clientX - pointerStartX;
-      const dy = event.clientY - pointerStartY;
-      if (!didDrag && Math.hypot(dx, dy) < DOCK_DRAG_THRESHOLD_PX) return;
-      didDrag = true;
-      if (!this._dockDragging) {
-        this._dockDragging = true;
-        dock.setAttribute('data-dragging', 'true');
-        dock.removeAttribute('data-snapping');
-        if (this._dockPopoverOpen) {
-          this._dockPopoverOpen = false;
-          this._hubActiveSlotId = null;
-          dock.querySelector('.dock-hub')?.remove();
-          trigger.setAttribute('aria-expanded', 'false');
-        }
-      }
-      this._dockDragX = originX + dx;
-      this._dockDragY = originY + dy;
-      this.updateDockLayoutSheet();
-    });
-
-    const finishDrag = (event: PointerEvent) => {
-      if (activePointerId !== event.pointerId) return;
-      activePointerId = null;
-      if (!didDrag) return;
-      suppressNextClick = event.type === 'pointerup';
-      const { width, height } = this.getViewportMetrics();
-      const finalX = this._dockDragX ?? originX;
-      const finalY = this._dockDragY ?? originY;
-      this._dockSide = finalX + DOCK_SIZE_PX / 2 < width / 2 ? 'left' : 'right';
-      const clampedTop = Math.max(DOCK_SAFE_TOP_PX, Math.min(height - DOCK_SAFE_BOTTOM_PX - DOCK_SIZE_PX, finalY));
-      this._dockYRatio = height > 0 ? clampedTop / height : 0.78;
-      this._dockDragging = false;
-      this._dockDragX = null;
-      this._dockDragY = null;
-      this.savePersistedDockPosition();
-      dock.removeAttribute('data-dragging');
-      dock.setAttribute('data-side', this._dockSide);
-      dock.setAttribute('data-snapping', 'true');
-      this.updateDockLayoutSheet();
-      if (this._dockSnapTimer !== null) clearTimeout(this._dockSnapTimer);
-      this._dockSnapTimer = setTimeout(() => {
-        this._dockSnapTimer = null;
-        this.container.querySelector('.floating-dock')?.removeAttribute('data-snapping');
-      }, 240);
-    };
-
+    trigger.addEventListener('pointermove', handlePointerMove);
     trigger.addEventListener('pointerup', finishDrag);
     trigger.addEventListener('pointercancel', finishDrag);
     trigger.addEventListener('lostpointercapture', finishDrag);

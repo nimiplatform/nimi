@@ -379,10 +379,10 @@ export const SHELL_BASE_CSS = /* css */ `
 
 @keyframes nimi-dock-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 2px var(--_status-warning-bg), var(--_shadow-floating);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1), 0 0 0 0 transparent;
   }
   50% {
-    box-shadow: 0 0 0 5px var(--_status-warning-bg), var(--_shadow-floating);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1), 0 0 0 3px var(--_status-warning-bg);
   }
 }
 
@@ -390,8 +390,8 @@ export const SHELL_BASE_CSS = /* css */ `
   position: fixed;
   top: var(--_dock-top, auto);
   left: var(--_dock-left, auto);
-  right: var(--_dock-right, 12px);
-  bottom: var(--_dock-bottom, 16px);
+  right: var(--_dock-right, 0px);
+  bottom: var(--_dock-bottom, auto);
   z-index: var(--_z-index, 2147483000);
   display: flex;
   flex-direction: column;
@@ -409,9 +409,8 @@ export const SHELL_BASE_CSS = /* css */ `
 }
 
 .floating-dock[data-snapping="true"] {
-  transition: left 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    right 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    top 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .floating-dock[data-dragging="true"] {
@@ -423,74 +422,108 @@ export const SHELL_BASE_CSS = /* css */ `
   pointer-events: auto;
   position: relative;
   appearance: none;
-  width: 42px;
+  width: 40px;
   height: 42px;
   padding: 0;
-  border-radius: 13px;
-  border: 2px solid var(--_border-strong);
-  background: var(--_surface-card);
+  border-radius: 999px 0 0 999px;
+  border: 1px solid var(--_border-subtle);
+  background: var(--_surface-overlay);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: var(--_text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: grab;
   touch-action: none;
-  box-shadow: var(--_shadow-floating);
-  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 180ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease,
+    transform 160ms ease;
 }
 
-.dock-icon-btn:hover {
-  transform: scale(1.05);
+.floating-dock[data-side="right"]:not([data-dragging="true"]) .dock-icon-btn {
+  padding-left: 4px;
+  border-radius: 999px 0 0 999px;
+  border-right-width: 0;
+  border-left-width: 1px;
+}
+
+.floating-dock[data-side="left"]:not([data-dragging="true"]) .dock-icon-btn {
+  padding-right: 4px;
+  border-radius: 0 999px 999px 0;
+  border-left-width: 0;
+  border-right-width: 1px;
+}
+
+.floating-dock:not([data-dragging="true"]) .dock-icon-btn:hover,
+.floating-dock:not([data-dragging="true"]) .dock-icon-btn:focus-visible,
+.floating-dock:not([data-dragging="true"]) .dock-icon-btn[aria-expanded="true"] {
+  width: 48px;
   opacity: 1;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
 }
 
 .dock-icon-btn:focus-visible {
   outline: 2px solid var(--_accent-bg);
-  outline-offset: 2px;
+  outline-offset: -2px;
   opacity: 1;
 }
 
 .dock-icon-btn[data-status="connected"] {
-  border-color: var(--_status-success);
-  box-shadow: 0 0 0 3px var(--_status-success-bg), var(--_shadow-floating);
+  border-color: color-mix(in srgb, var(--_status-success) 34%, var(--_border-subtle));
+}
+
+.dock-icon-btn[data-status="connected"]:hover,
+.dock-icon-btn[data-status="connected"][aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--_status-success) 56%, var(--_border-subtle));
 }
 
 .dock-icon-btn[data-status="connecting"],
 .dock-icon-btn[data-status="recovering"] {
-  border-color: var(--_status-warning);
-  box-shadow: 0 0 0 3px var(--_status-warning-bg), var(--_shadow-floating);
-  animation: nimi-dock-pulse 1.6s ease-in-out infinite;
+  border-color: color-mix(in srgb, var(--_status-warning) 58%, var(--_border-subtle));
+  animation: nimi-dock-pulse 1.8s ease-in-out infinite;
 }
 
 .dock-icon-btn[data-status="disconnected"],
 .dock-icon-btn[data-status="unavailable"] {
-  border-color: var(--_status-danger);
-  box-shadow: 0 0 0 3px var(--_status-danger-bg), var(--_shadow-floating);
+  border-color: color-mix(in srgb, var(--_status-danger) 68%, var(--_border-subtle));
 }
 
 .dock-icon-btn[data-idle-tuck="true"] {
-  opacity: 0.9;
+  opacity: 0.86;
 }
 
 .floating-dock[data-dragging="true"] .dock-icon-btn {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+  border-left-width: 1px;
+  border-right-width: 1px;
   cursor: grabbing;
-  transform: scale(1.06);
+  transform: scale(1.04);
   opacity: 1;
+  box-shadow: var(--_shadow-modal);
 }
 
 .dock-nimi-svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   display: block;
   pointer-events: none;
 }
 
 .dock-corner-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 17px;
-  height: 17px;
+  top: -4px;
+  left: -3px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 4px;
   border-radius: 999px;
   font-size: 0.625rem;
@@ -501,6 +534,11 @@ export const SHELL_BASE_CSS = /* css */ `
   justify-content: center;
   border: 1.5px solid var(--_surface-card);
   pointer-events: none;
+}
+
+.floating-dock[data-side="left"] .dock-corner-badge {
+  left: auto;
+  right: -3px;
 }
 
 .dock-corner-badge[data-tone="warning"] {
@@ -594,11 +632,11 @@ export const SHELL_BASE_CSS = /* css */ `
 }
 
 .dock-hub[data-side="right"] {
-  right: 0;
+  right: 10px;
 }
 
 .dock-hub[data-side="left"] {
-  left: 0;
+  left: 10px;
 }
 
 .dock-hub[data-open-dir="up"] {
@@ -644,20 +682,22 @@ export const SHELL_BASE_CSS = /* css */ `
 .hub-body {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--_border-strong) transparent;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .hub-pc-card {
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: 12px;
   border: 1px solid var(--_border-subtle);
   background: var(--_surface-panel);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .hub-pc-top {
@@ -1401,7 +1441,7 @@ export function attachConstructableSheets(
   const baseSheet = getSharedBaseSheet(kind, kind === 'shell' ? SHELL_BASE_CSS : PILL_BASE_CSS);
   const themeSheet = createConstructableSheet(buildThemeVarsCss(initialPalette));
   const layoutSheet = createConstructableSheet(
-    buildDockLayoutCss(initialLayout ?? { topPx: null, leftPx: null, rightPx: 12, bottomPx: 16 }),
+    buildDockLayoutCss(initialLayout ?? { topPx: null, leftPx: null, rightPx: 0, bottomPx: 16 }),
   );
   const sheets = kind === 'shell' ? [baseSheet, themeSheet, layoutSheet] : [baseSheet, themeSheet];
   if ('adoptedStyleSheets' in shadowRoot) {
