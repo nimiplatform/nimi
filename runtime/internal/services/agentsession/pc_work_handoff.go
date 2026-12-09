@@ -69,6 +69,9 @@ func (s *Service) GetPcWorkHandoffReceiver(ctx context.Context, _ *runtimev1.Get
 	if err != nil {
 		return nil, err
 	}
+	if s.pcWorkReceivers == nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
 	receivers, err := s.pcWorkReceivers(ctx, accountID, "")
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
@@ -97,6 +100,9 @@ func (s *Service) SetPcWorkHandoffReceiver(ctx context.Context, req *runtimev1.S
 	if len(req.GetLaunchSelector()) == 0 {
 		_, err = s.store.writeDB.ExecContext(ctx, "DELETE FROM pc_work_handoff_selection WHERE account_id=?", accountID)
 	} else {
+		if s.pcWorkReceivers == nil {
+			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
 		receivers, readErr := s.pcWorkReceivers(ctx, accountID, "")
 		if readErr != nil {
 			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)

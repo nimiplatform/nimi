@@ -238,3 +238,17 @@ func TestDiskStoreOwnerMetadataRoundTrip(t *testing.T) {
 		t.Fatalf("owner after reopen = %#v ok=%v", record.Owner, ok)
 	}
 }
+
+func TestUploadContentMatchesFailsClosedForUnknownMime(t *testing.T) {
+	if !UploadContentMatches("image/png", putArtifactTestPNG(t)) {
+		t.Fatal("expected valid PNG to match")
+	}
+	if !UploadContentMatches("application/pdf", []byte("%PDF-1.7\n%%EOF")) {
+		t.Fatal("expected valid PDF to match")
+	}
+	for _, unknown := range []string{"", "text/plain", "text/html", "image/svg+xml", "application/octet-stream", "video/x-unknown"} {
+		if UploadContentMatches(unknown, []byte("arbitrary-bytes")) {
+			t.Fatalf("expected unknown MIME %q to fail closed", unknown)
+		}
+	}
+}

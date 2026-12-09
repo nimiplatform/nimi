@@ -686,3 +686,20 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 		t.Fatalf("expected only normal session ref recalled, got %v", refs)
 	}
 }
+
+func TestPcWorkHandoffReceiverFailsClosedWithoutProvider(t *testing.T) {
+	svc, err := Open(Options{
+		PCWorkOwner: func(context.Context) (string, bool) { return "acct-1", true },
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer svc.Close()
+
+	if _, err := svc.GetPcWorkHandoffReceiver(context.Background(), &runtimev1.GetPcWorkHandoffReceiverRequest{}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("GetPcWorkHandoffReceiver without provider = %v, want Unavailable", err)
+	}
+	if _, err := svc.SetPcWorkHandoffReceiver(context.Background(), &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: []byte("sel-1")}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("SetPcWorkHandoffReceiver without provider = %v, want Unavailable", err)
+	}
+}
