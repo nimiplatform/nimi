@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { UserConfig } from 'vite';
 
 import type { NimiWebClientConfig } from './web-server.mjs';
 export {
@@ -25,11 +24,5 @@ export function readWebDevelopment(manifest: unknown, options?: { realm?: 'offic
 export function isWebCoordinationPath(method: string, url: string): boolean;
 export function webOriginGuard(site: URL): (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
 export function isSensitiveDevPath(filePath: string, root: string, publicDir?: string, tlsFiles?: readonly string[]): boolean;
-export function nimiWebViteConfig(options: {
-  root: string;
-  env?: Record<string, string | undefined>;
-  serve?: boolean;
-  release?: boolean;
-  credentialMode?: 'same-origin-cookie';
-  outDir?: string;
-}): UserConfig;
+export function readStandaloneWebRelease(appId: string, env: Record<string, string | undefined>): Readonly<NimiWebClientConfig>;
+export function createCoordinationMiddleware(site: URL, realm: URL, config: NimiWebClientConfig, root: string, publicDir: string, tlsFiles: readonly string[]): (request: IncomingMessage, response: ServerResponse, next: () => void) => Promise<void>;

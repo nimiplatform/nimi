@@ -32,15 +32,6 @@ function targetBaselineRank(targetId) {
   return idx === -1 ? TARGET_BASELINE_ORDER.length : idx;
 }
 
-export async function migratePublicStorefrontTables(store) {
-  const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-  for (const stmt of sql.split(/\n(?=CREATE )/u).map((s) => s.trim()).filter(Boolean)) {
-    if (/^CREATE (?:TABLE|INDEX) IF NOT EXISTS storefront_/u.test(stmt)) {
-      await store.query(stmt);
-    }
-  }
-}
-
 async function downloadAsset(asset, max, url, io) {
   if (asset.asset_url !== url || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > max)
     throw new Error('Invalid immutable storefront asset locator');
@@ -86,9 +77,7 @@ async function publishPresentation(detail, store, io) {
     record.app_id !== p.app_id ||
     record.revision !== p.active_revision ||
     record.release?.immutable !== true ||
-    !['storefront-v' + record.revision, 'storefront-' + p.slug + '-v' + record.revision].includes(
-      record.release.tag,
-    )
+    record.release.tag !== 'storefront-' + p.slug + '-v' + record.revision
   ) {
     throw new Error('Inconsistent storefront release for ' + p.app_id);
   }
@@ -342,6 +331,7 @@ export async function syncPublicStorefronts(root, commit, store, io) {
       media,
       license: detail.license,
       repository: detail.repository,
+      ...(detail.web_info ? { web_info: detail.web_info } : {}),
       safety_summary: baseline ? { version: baseline.version, declared: baseline.safety_declared } : null,
     };
     const search = [

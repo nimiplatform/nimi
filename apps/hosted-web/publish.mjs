@@ -1,3 +1,4 @@
+import { normalizeReleaseShellBootstrap } from '../../app-tools/lib/web-shell-bootstrap.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
@@ -12,9 +13,8 @@ import {
   isValidSha256,
   isValidShellVersion,
   isValidSlug,
-  normalizeReleaseShellBootstrap,
 } from './shell-bootstrap.mjs';
-import { migratePublicStorefrontTables, syncPublicStorefronts } from './storefront-publish-v2.mjs';
+import { syncPublicStorefronts } from './storefront-publish-v2.mjs';
 
 export { compareSemverDesc };
 
@@ -22,19 +22,10 @@ const repository = 'nimiplatform/nimi-app-registry';
 const columns = [
   'slug',
   'app_id',
-  'display_name',
-  'publisher',
-  'repository',
-  'license',
-  'summary_en',
-  'summary_zh',
-  'pc_targets',
   'pc_target_versions_json',
-  'capabilities',
   'visible',
   'blocked',
   'origin',
-  'upstream_json',
   'client_id',
   'source_revision',
   'source_active',
@@ -49,15 +40,6 @@ function required(env, name) {
   return env[name];
 }
 const readJson = async (root, file) => JSON.parse(await readFile(path.join(root, file), 'utf8'));
-async function readOptionalCatalogSummary(root, slug) {
-  try {
-    const detail = await readJson(root, 'projections/catalog/v2/apps/' + slug + '.json');
-    const summaries = detail?.product?.summaries;
-    return summaries && typeof summaries === 'object' && !Array.isArray(summaries) ? summaries : {};
-  } catch {
-    return {};
-  }
-}
 async function dir(root, name) {
   try {
     return await readdir(path.join(root, name));
@@ -182,10 +164,6 @@ async function liveHead() {
   return (await result.text()).trim();
 }
 
-function nativeTargets(row) {
-  return row?.visibility === 'public' ? Object.keys(row.latest_admitted_release_by_target).sort() : [];
-}
-
 function nativeTargetVersions(row) {
   if (row?.visibility !== 'public' || !row.latest_admitted_release_by_target) return {};
   const out = {};
@@ -198,14 +176,15 @@ function nativeTargetVersions(row) {
   return out;
 }
 
-export async function reconcilePolicies(root, sha, store, confirmHead = liveHead, { refreshAll = false } = {}) {
+export async function reconcilePolicies(root, sha, store, confirmHead = liveHead) {
   const checkpoint = (await store.query('SELECT revision FROM registry_state WHERE singleton=1')).results[0]
     ?.revision;
   if ((await confirmHead()) !== sha) throw new Error('Registry checkout superseded');
+  if (checkpoint === sha) return;
   const index = await readJson(root, 'index.json');
   let ids;
   if (checkpoint) git(root, 'merge-base', '--is-ancestor', checkpoint, sha);
-  if (!checkpoint || refreshAll) ids = await dir(root, 'products');
+  if (!checkpoint) ids = await dir(root, 'products');
   else {
     // Include intermediate changes that were reverted after a partially applied sync.
     const changes = git(
@@ -217,51 +196,18 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       '--',
       'products',
       'index.json',
-      'projections/catalog/v2/apps',
     )
       .split(/\r?\n/u)
       .filter(Boolean);
     const keys = new Set(changes.filter((p) => p.startsWith('products/')).map((p) => p.split('/')[1]));
-    const changedProjectionSlugs = new Set(
-      changes
-        .map((p) => /^projections\/catalog\/v2\/apps\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.json$/u.exec(p)?.[1])
-        .filter(Boolean),
-    );
-    if (changedProjectionSlugs.size > 0) {
-      const productDirs = new Set(await dir(root, 'products'));
-      for (const slug of changedProjectionSlugs) {
-        let appId = null;
-        try {
-          const detail = await readJson(root, 'projections/catalog/v2/apps/' + slug + '.json');
-          if (typeof detail?.product?.app_id === 'string' && productDirs.has(detail.product.app_id)) {
-            appId = detail.product.app_id;
-          }
-        } catch {
-          // Projection file may be absent or unreadable; fall back to D1 slug lookup without failing policy sync.
-        }
-        if (!appId) {
-          const existing = (await store.query('SELECT app_id FROM products WHERE slug=?', slug)).results[0];
-          if (existing?.app_id && productDirs.has(existing.app_id)) appId = existing.app_id;
-        }
-        if (appId) keys.add(appId);
-      }
-    }
     if (changes.includes('index.json')) {
-      // A native version bump does not change the public target list. Include intermediate
-      // target changes so a partially applied reconciliation can be repaired after a revert.
-      let prior = JSON.parse(git(root, 'show', checkpoint + ':index.json')).apps;
-      const revisions = git(root, 'log', '--first-parent', '--reverse', '--format=%H', checkpoint + '..' + sha, '--', 'index.json');
-      for (const revision of revisions.split('\n').filter(Boolean)) {
-        const next = revision === sha ? index.apps : JSON.parse(git(root, 'show', revision + ':index.json')).apps;
-        for (const id of new Set([...Object.keys(prior), ...Object.keys(next)])) {
-          if (
-            JSON.stringify(nativeTargets(prior[id])) !== JSON.stringify(nativeTargets(next[id])) ||
-            JSON.stringify(nativeTargetVersions(prior[id])) !== JSON.stringify(nativeTargetVersions(next[id]))
-          ) {
-            keys.add(id);
-          }
-        }
-        prior = next;
+      // Compare the applied D1 values with the desired native pointers, including
+      // recovery from an interrupted write whose Registry change was reverted.
+      const { results } = await store.query('SELECT app_id, pc_target_versions_json FROM products');
+      const applied = new Map(results.map(row => [row.app_id, row.pc_target_versions_json]));
+      for (const id of new Set([...applied.keys(), ...Object.keys(index.apps)])) {
+        const versions = JSON.stringify(nativeTargetVersions(index.apps[id]));
+        if ((applied.get(id) ?? '{}') !== versions) keys.add(id);
       }
     }
     ids = [...keys];
@@ -269,40 +215,13 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
   for (const id of ids) {
     const { p, web } = await checkoutProduct(root, id);
     const previous = (await store.query('SELECT * FROM products WHERE app_id=?', id)).results[0];
-    if (!refreshAll && previous?.policy_commit === sha) continue;
+    if (previous?.policy_commit === sha) continue;
     if (previous) git(root, 'merge-base', '--is-ancestor', previous.policy_commit, sha);
-    const targets = nativeTargets(index.apps[id]);
     const targetVersions = nativeTargetVersions(index.apps[id]);
-    const caps = web?.capability_contract_refs ?? [];
-    const reviewedSummary =
-      p.summary ??
-      (p.visibility === 'public' && p.schema_version === 2
-        ? {
-            en: previous?.summary_en ?? '',
-            zh: previous?.summary_zh ?? '',
-            ...await readOptionalCatalogSummary(root, p.slug),
-          }
-        : {});
     const values = [
-      p.slug,
-      id,
-      p.display_name,
-      p.publisher,
-      p.repository,
-      p.license,
-      typeof reviewedSummary?.en === 'string' ? reviewedSummary.en : '',
-      typeof reviewedSummary?.zh === 'string' ? reviewedSummary.zh : '',
-      JSON.stringify(targets),
-      JSON.stringify(targetVersions),
-      JSON.stringify(caps),
-      Number(p.visibility === 'public'),
-      Number(p.kill_switch.active),
-      p.origin ?? null,
-      p.upstream ? JSON.stringify(p.upstream) : null,
-      web?.client_id ?? null,
-      web?.source_revision ?? null,
-      Number(web?.status === 'active'),
-      sha,
+      p.slug, id, JSON.stringify(targetVersions), Number(p.visibility === 'public'),
+      Number(p.kill_switch.active), p.origin ?? null, web?.client_id ?? null,
+      web?.source_revision ?? null, Number(web?.status === 'active'), sha,
     ];
     const newSource = previous && previous.source_revision !== (web?.source_revision ?? null);
     const update = columns
@@ -316,7 +235,7 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       values.map(() => '?').join(',') +
       ',?) ON CONFLICT(app_id) DO UPDATE SET ' +
       update +
-      // A same-revision migration may run while the asset publisher completes a pending upload.
+      // Preserve a concurrent asset publication at the same policy revision.
       ', pending=CASE WHEN products.policy_commit=excluded.policy_commit THEN products.pending ELSE excluded.pending END' +
       ', ready=CASE WHEN ? THEN 0 ELSE products.ready END, active_version=CASE WHEN ? THEN NULL ELSE products.active_version END, active_digest=CASE WHEN ? THEN NULL ELSE products.active_digest END, active_routing_mode=CASE WHEN ? THEN \'static-pages\' ELSE products.active_routing_mode END, active_shell_bootstrap_json=CASE WHEN ? THEN NULL ELSE products.active_shell_bootstrap_json END WHERE products.policy_commit=?';
     const pending = Number(
@@ -456,6 +375,8 @@ export async function publishProduct(
       throw new Error('Hosted Web bundle declares spa routing_mode but contains exported HTML pages');
     }
     routingMode = info.routing_mode ?? (hasExportedPages ? 'static-pages' : 'spa');
+    if (info.shell_bootstrap?.iconUrl && !entries.has(info.shell_bootstrap.iconUrl.slice(1)))
+      throw new Error('Hosted Web release lacks its declared icon asset');
     shellBootstrapJson = normalizeReleaseShellBootstrap(info, {
       product: p,
       web,
@@ -517,46 +438,6 @@ export async function publishProduct(
   if (!marked.meta.changes) throw new Error('Policy changed during public verification');
 }
 
-export async function migrateStorefrontSchema(root, sha, store, confirmHead = liveHead) {
-  if ((await confirmHead()) !== sha) throw new Error('Registry checkout superseded');
-  const { results } = await store.query('PRAGMA table_info(products)');
-  const existingCols = new Set((results || []).map((col) => col.name));
-  if (!existingCols.has('origin')) {
-    await store.query('ALTER TABLE products ADD COLUMN origin TEXT');
-  }
-  if (!existingCols.has('upstream_json')) {
-    await store.query('ALTER TABLE products ADD COLUMN upstream_json TEXT');
-  }
-  if (!existingCols.has('pc_target_versions_json')) {
-    await store.query("ALTER TABLE products ADD COLUMN pc_target_versions_json TEXT NOT NULL DEFAULT '{}'");
-  }
-  if (!existingCols.has('active_routing_mode')) {
-    await store.query("ALTER TABLE products ADD COLUMN active_routing_mode TEXT NOT NULL DEFAULT 'static-pages'");
-  }
-  if (!existingCols.has('active_shell_bootstrap_json')) {
-    await store.query('ALTER TABLE products ADD COLUMN active_shell_bootstrap_json TEXT');
-  }
-  await store.query(
-    "CREATE TABLE IF NOT EXISTS releases (app_id TEXT NOT NULL, version TEXT NOT NULL, source_revision INTEGER NOT NULL, digest TEXT NOT NULL, routing_mode TEXT NOT NULL DEFAULT 'static-pages', shell_bootstrap_json TEXT, PRIMARY KEY (app_id, version))",
-  );
-  const { results: relCols } = await store.query('PRAGMA table_info(releases)');
-  const existingRelCols = new Set((relCols || []).map((col) => col.name));
-  if (!existingRelCols.has('routing_mode')) {
-    await store.query("ALTER TABLE releases ADD COLUMN routing_mode TEXT NOT NULL DEFAULT 'static-pages'");
-  }
-  if (!existingRelCols.has('shell_bootstrap_json')) {
-    await store.query('ALTER TABLE releases ADD COLUMN shell_bootstrap_json TEXT');
-  }
-  await store.query('DROP TRIGGER IF EXISTS activate_release');
-  await store.query(
-    "CREATE TRIGGER activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode, active_shell_bootstrap_json ON products WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode OR OLD.active_shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json) BEGIN SELECT RAISE(ABORT,'Conflicting immutable Web release') WHERE EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode OR shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json)); INSERT INTO releases(app_id,version,source_revision,digest,routing_mode,shell_bootstrap_json) SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode,NEW.active_shell_bootstrap_json WHERE NOT EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version); END",
-  );
-  await store.query(
-    "CREATE TABLE IF NOT EXISTS platform_shell_state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), active_version TEXT NOT NULL, active_shell_digest TEXT NOT NULL, active_preload_digest TEXT NOT NULL, canary_version TEXT, canary_shell_digest TEXT, canary_preload_digest TEXT, canary_slugs_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL)",
-  );
-  await migratePublicStorefrontTables(store);
-  await reconcilePolicies(root, sha, store, confirmHead, { refreshAll: true });
-}
 
 function sha256Buffer(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -799,7 +680,6 @@ async function main() {
   const [mode, ...rest] = process.argv.slice(2);
   if (
     ![
-      'migrate',
       'policy',
       'publish',
       'storefront',
@@ -810,7 +690,7 @@ async function main() {
     ].includes(mode)
   ) {
     throw new Error(
-      'Expected migrate|policy|publish|storefront|shell-publish|shell-promote|shell-rollback|shell-clear-canary',
+      'Expected policy|publish|storefront|shell-publish|shell-promote|shell-rollback|shell-clear-canary',
     );
   }
   const store = cloudflareStore(process.env);
@@ -848,7 +728,6 @@ async function main() {
   if (!target) throw new Error('Expected a trusted Registry checkout');
   const root = path.resolve(target),
     sha = git(root, 'rev-parse', 'HEAD');
-  if (mode === 'migrate') return migrateStorefrontSchema(root, sha, store);
   if (mode === 'policy') return reconcilePolicies(root, sha, store);
   if (mode === 'storefront') {
     return syncPublicStorefronts(root, sha, store, { head: liveHead, download: fetchBundle });

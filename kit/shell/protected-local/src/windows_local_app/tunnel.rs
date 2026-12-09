@@ -1,3 +1,6 @@
+#[path = "tunnel_reserved.rs"]
+mod reserved;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -460,6 +463,24 @@ pub(crate) async fn open_tunnel_with_timeout(
     })
 }
 
+fn valid_tunnel_segments(path: &str) -> bool {
+    let mut api = false;
+    for (index, raw) in path.split('/').skip(1).enumerate() {
+        let Ok(segment) = percent_encoding::percent_decode_str(raw).decode_utf8() else { return false; };
+        if segment.is_empty() || segment == "." || segment == ".." || segment.contains(['%', '/', '\\']) || segment.chars().any(char::is_control) {
+            return false;
+        }
+        if index == 0 { api = segment.eq_ignore_ascii_case("api"); }
+        let matches = |names: &[&str]| names.iter().any(|name| segment.eq_ignore_ascii_case(name));
+        if matches(reserved::ANY_SEGMENTS)
+            || (index == 0 && matches(reserved::FIRST_SEGMENTS))
+            || (index == 1 && api && matches(reserved::API_SECOND_SEGMENTS)) {
+            return false;
+        }
+    }
+    true
+}
+
 fn validate_route_rules(
     routes: &[LocalAppTunnelRouteRule],
     untrusted_on_error: bool,
@@ -483,7 +504,7 @@ fn validate_route_rules(
             || path.trim() != path
             || !path.starts_with('/')
             || path.contains('*')
-            || path.split('/').skip(1).any(|seg| seg == "." || seg == "..")
+            || !valid_tunnel_segments(path)
             || path.contains("//")
             || path.chars().any(|ch| {
                 ch.is_control() || matches!(ch, ' ' | '\t' | '\r' | '\n' | '?' | '#' | '\\')
@@ -746,6 +767,17 @@ mod unit_tests {
                 .reason_code(),
             LocalAppReasonCode::InvalidPayload
         );
+    }
+
+    #[test]
+    fn host_registration_rejects_platform_namespaces() {
+        assert!(validate_local_app_tunnel_routes(&[LocalAppTunnelRouteRule {
+            path: "/User%20Avatars/:file".into(), methods: vec!["GET".into()], websocket: false,
+        }]).is_ok());
+        for path in ["/.well-known/client", "/api/runtime-access", "/api/Runtime-Access"] {
+            let proposed = [LocalAppTunnelRouteRule { path: path.into(), methods: vec!["GET".into()], websocket: false }];
+            assert!(validate_local_app_tunnel_routes(&proposed).is_err());
+        }
     }
 
     #[test]

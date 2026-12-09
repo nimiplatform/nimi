@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/app-tools",
-  "version": "0.16.0-rc.37",
+  "version": "0.16.0-rc.38",
   "description": "Public app-authoring CLI for Nimi App projects.",
   "license": "Apache-2.0",
   "type": "module",
@@ -20,7 +20,7 @@
   "nimiScaffoldVersions": {
     "sdkVersion": "^0.24.0-rc.20",
     "appShellVersion": "^0.24.0-rc.32",
-    "appToolsVersion": "^0.16.0-rc.37",
+    "appToolsVersion": "^0.16.0-rc.38",
     "nimicodingVersion": "0.7.1",
     "kitVersion": "^0.24.0-rc.32",
     "typescriptVersion": "^6.0.3",
@@ -61,7 +61,10 @@
       "types": "./lib/web-development.d.mts",
       "import": "./lib/web-development.mjs",
       "default": "./lib/web-development.mjs"
-    }
+    },
+    "./safety-profile": "./lib/app-safety-profile.mjs",
+    "./payload-links": "./lib/payload-links.mjs",
+    "./web/bootstrap": "./lib/web-shell-bootstrap.mjs"
   },
   "scripts": {
     "build": "node scripts/sync-scaffold-versions.mjs --apply",

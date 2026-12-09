@@ -173,7 +173,7 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
 ### Publishing on GitHub
 
 1. In **Settings → General → Releases**, enable **Release immutability**.
-2. In **Settings → Rules → Rulesets**, create an active tag ruleset for `v*` (and `web-v*` / `storefront-v*` as applicable) with **Restrict updates** and **Restrict deletions**.
+2. In **Settings → Rules → Rulesets**, create an active tag ruleset for `v*` (and `web-v*` / `storefront-*-v*` as applicable) with **Restrict updates** and **Restrict deletions**.
 3. Create a fine-grained PAT scoped only to this repository with **Administration: Read-only** and save it as Actions secret `NIMI_REPOSITORY_ADMIN_TOKEN`.
 4. Tag an annotated commit on the default branch matching `package.json` `version` (`git tag -a v0.1.0 -m "Release 0.1.0" && git push origin v0.1.0`).
 

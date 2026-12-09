@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"github.com/nimiplatform/nimi/runtime/internal/tunnelpath"
 	"io"
 	"net/url"
 	"path/filepath"
@@ -1581,12 +1582,19 @@ func validTunnelPathSegments(rawPath string, allowRoot bool) bool {
 	if rawPath == "/" {
 		return allowRoot
 	}
-	for _, rawSeg := range strings.Split(rawPath[1:], "/") {
+	var first string
+	for index, rawSeg := range strings.Split(rawPath[1:], "/") {
 		if !validTunnelPathSegment(rawSeg) {
 			return false
 		}
 		decodedSeg, err := url.PathUnescape(rawSeg)
-		if err != nil || !validTunnelPathSegment(decodedSeg) || hasASCIIControlChar(decodedSeg) {
+		if err != nil || !validTunnelPathSegment(decodedSeg) || strings.Contains(decodedSeg, "%") || hasASCIIControlChar(decodedSeg) {
+			return false
+		}
+		if index == 0 {
+			first = decodedSeg
+		}
+		if tunnelpath.ReservedSegment(index, first, decodedSeg) {
 			return false
 		}
 	}

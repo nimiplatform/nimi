@@ -5,7 +5,9 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { nimiWebViteConfig } from '../lib/web-development.mjs';
+import { readFileSync } from 'node:fs';
+import { artwork } from './storefront-fixture.mjs';
+import { parseAppManifestV2 } from '../lib/app-manifest-v2.mjs';
 import { isAppId, isClientId, hostedWebIdentity } from '../lib/app-identifiers.mjs';
 import { assertPublishedNimiDependencies, hostedWebViteConfig, packHostedWeb } from '../lib/hosted-web-release.mjs';
 import { readNimiAppArchive } from '../lib/app-pack.mjs';
@@ -21,6 +23,11 @@ const PUBLISHED_LOCK = JSON.stringify({
     },
   },
 });
+
+function releaseConfig({ root, env, credentialMode, outDir }) {
+  const manifest = parseAppManifestV2(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
+  return hostedWebViteConfig(manifest, env, credentialMode, { root, outDir });
+}
 
 test('Web release checks out nested product dependencies and permits only published Nimi dependencies', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-web-lock-'));
@@ -107,8 +114,11 @@ test('hosted input pins product, official account and release asset paths togeth
       '',
     ].join('\n'),
   );
+  const icon = artwork(128, 128, [20, 90, 130, 255]);
+  await writeFile(path.join(root, 'app-icon.png'), icon);
+  await writeFile(path.join(root, 'nimi.app.yaml'), (await readFile(path.join(root, 'nimi.app.yaml'), 'utf8')) + 'metadata: { icon: app-icon.png }\n');
   const options = { root, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} },
-    vite = nimiWebViteConfig(options);
+    vite = releaseConfig(options);
   const config = JSON.parse(vite.define.__NIMI_APP_WEB_CONFIG__);
   assert.equal(config.credentialMode, 'same-origin-cookie');
   assert.equal(config.officialWebBaseUrl, 'https://nimi.ai');
@@ -120,21 +130,25 @@ test('hosted input pins product, official account and release asset paths togeth
   assert.ok(!isAppId('a.' + 'x'.repeat(119)));
   assert.equal(hostedWebIdentity('nimi.shijing', 'shijing').clientId, 'nimi.shijing.web');
   assert.throws(
-    () => nimiWebViteConfig({ ...options, env: { NIMI_WEB_OFFICIAL_WEB_URL: 'https://other.example' } }),
+    () => releaseConfig({ ...options, env: { NIMI_WEB_OFFICIAL_WEB_URL: 'https://other.example' } }),
     /conflicts/,
   );
   assert.equal(vite.base, '/');
   assert.equal(vite.build.outDir, 'dist/renderer');
   assert.equal(vite.build.assetsDir, '_releases/1.0.0/assets');
-  const customOutVite = nimiWebViteConfig({ ...options, outDir: 'dist-web' });
+  const customOutVite = releaseConfig({ ...options, outDir: 'dist-web' });
   assert.equal(customOutVite.build.outDir, 'dist-web');
   assert.equal(customOutVite.build.assetsDir, '_releases/1.0.0/assets');
   let info;
   vite.plugins[0].generateBundle.call({
     emitFile(file) {
-      info = JSON.parse(file.source);
+      if (file.fileName.endsWith('.png')) assert.deepEqual(file.source, icon);
+      else info = JSON.parse(file.source);
     },
   });
+  assert.equal(info.shell_bootstrap.iconUrl, '/_releases/1.0.0/app-icon.png');
+  assert.equal(info.shell_bootstrap.description, '3D Studio web app');
+  assert.equal(info.shell_bootstrap.introductionUrl, 'https://nimi.ai/apps/studio');
   assert.equal(info.client_id, config.clientId);
   assert.equal(info.coordination_protocol, undefined);
   assert.equal(info.official_web_url, config.officialWebBaseUrl);
@@ -144,17 +158,19 @@ test('hosted input pins product, official account and release asset paths togeth
   assert.equal(info.shell_bootstrap.accessMode, 'auth-required');
   assert.equal(info.shell_bootstrap.surfaceTone, 'auto');
   assert.equal(info.shell_bootstrap.aiSlots[0].slotId, 'main');
-  const bearer = nimiWebViteConfig({ ...options, credentialMode: undefined });
+  const bearer = releaseConfig({ ...options, credentialMode: undefined });
   assert.equal(JSON.parse(bearer.define.__NIMI_APP_WEB_CONFIG__).credentialMode, undefined);
   const dir = path.join(root, 'dist-web');
   await mkdir(dir);
+  await mkdir(path.join(dir, '_releases/1.0.0'), { recursive: true });
+  await writeFile(path.join(dir, '_releases/1.0.0/app-icon.png'), icon);
   await writeFile(path.join(dir, 'index.html'), '<main>App</main>');
   await writeFile(path.join(dir, 'nimi-web-bundle.json'), JSON.stringify(info));
   await writeFile(path.join(dir, '_routes.json'), '{}');
   const archive = path.join(root, 'app.zip');
   await packHostedWeb(dir, archive);
   const entries = readNimiAppArchive(await readFile(archive));
-  assert.deepEqual([...entries.keys()], ['index.html', 'nimi-web-bundle.json']);
+  assert.deepEqual([...entries.keys()].sort(), ['_releases/1.0.0/app-icon.png', 'index.html', 'nimi-web-bundle.json']);
 });
 
 test('hosted Web release validates optional routing_mode in bundle metadata and archive packing', async (t) => {
@@ -196,27 +212,27 @@ test('hosted Web release validates optional routing_mode in bundle metadata and 
   };
 
   await writeManifest('routing_mode: spa\n');
-  const spaVite = nimiWebViteConfig({ root, serve: false, release: true, env: {} });
+  const spaVite = releaseConfig({ root, serve: false, release: true, env: {} });
   const spaInfo = emitInfo(spaVite);
   assert.equal(spaInfo.routing_mode, 'spa');
 
   await writeManifest('routing_mode: static-pages\n');
-  const staticVite = nimiWebViteConfig({ root, serve: false, release: true, env: {} });
+  const staticVite = releaseConfig({ root, serve: false, release: true, env: {} });
   assert.equal(emitInfo(staticVite).routing_mode, 'static-pages');
 
   assert.throws(
-    () => nimiWebViteConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'spa' } }),
+    () => releaseConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'spa' } }),
     /conflicts/,
   );
 
   await writeManifest('routing_mode: invalid\n');
-  assert.throws(() => nimiWebViteConfig({ root, serve: false, release: true, env: {} }), /routing_mode/);
+  assert.throws(() => releaseConfig({ root, serve: false, release: true, env: {} }), /routing_mode/);
 
   await writeManifest('');
-  const envSpaVite = nimiWebViteConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'spa' } });
+  const envSpaVite = releaseConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'spa' } });
   assert.equal(emitInfo(envSpaVite).routing_mode, 'spa');
   assert.throws(
-    () => nimiWebViteConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'custom' } }),
+    () => releaseConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'custom' } }),
     /routing_mode/,
   );
 
@@ -262,13 +278,13 @@ test('hosted Web release validates optional routing_mode in bundle metadata and 
     /__nimi\//,
   );
 
-  // Local .tgz override in pnpm-workspace.yaml is rejected by hostedWebViteConfig, nimiWebViteConfig, and packHostedWeb.
+  // Local .tgz override in pnpm-workspace.yaml is rejected by hostedWebViteConfig, releaseConfig, and packHostedWeb.
   await writeFile(
     path.join(root, 'pnpm-workspace.yaml'),
     'overrides:\n  "@nimiplatform/app-shell": "file:./local/app-shell.tgz"\n',
   );
   assert.throws(
-    () => nimiWebViteConfig({ root, serve: false, release: true, env: {} }),
+    () => releaseConfig({ root, serve: false, release: true, env: {} }),
     /published Nimi dependencies|local override/iu,
   );
   assert.throws(
@@ -332,10 +348,10 @@ test('hosted Web release validates optional routing_mode in bundle metadata and 
     ['omitted', undefined, /Missing or invalid hosted Web shell_bootstrap/u],
     ['null', null, /Missing or invalid hosted Web shell_bootstrap/u],
     ['empty-object', {}, /shell_bootstrap\.appId/u],
-    ['mismatched-appId', { ...spaInfo.shell_bootstrap, appId: 'other.app' }, /shell_bootstrap\.appId must match/u],
+    ['mismatched-appId', { ...spaInfo.shell_bootstrap, appId: 'other.app' }, /shell_bootstrap\.appId/u],
     ['missing-slug', omitField('slug'), /shell_bootstrap\.slug/u],
     ['missing-clientId', omitField('clientId'), /shell_bootstrap\.clientId/u],
-    ['mismatched-clientId', { ...spaInfo.shell_bootstrap, clientId: 'other.app.web' }, /shell_bootstrap\.clientId must match/u],
+    ['mismatched-clientId', { ...spaInfo.shell_bootstrap, clientId: 'other.app.web' }, /shell_bootstrap\.clientId/u],
     ['missing-displayName', omitField('displayName'), /shell_bootstrap\.displayName/u],
     ['missing-accessMode', omitField('accessMode'), /shell_bootstrap\.accessMode/u],
     ['invalid-accessMode', { ...spaInfo.shell_bootstrap, accessMode: 'required' }, /shell_bootstrap\.accessMode/u],

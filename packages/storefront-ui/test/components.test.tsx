@@ -355,7 +355,7 @@ describe('ExperienceGallery and StoreImage', () => {
     await act(async () => {
       hit.click();
     });
-    const dialogTitle = document.body.querySelector('.sf-lightbox h2');
+    const dialogTitle = document.body.querySelector('.sf.sf-lightbox h2');
     expect(dialogTitle?.textContent).toBe('Poster one');
 
     await act(async () => {
@@ -625,7 +625,35 @@ describe('StorefrontCatalog', () => {
     expect(container.textContent).not.toContain('The app catalog could not be loaded.');
   });
 
-  it('hides zero-count genres and splits instant Web apps above Desktop-only apps when prioritizeWeb is enabled', async () => {
+  it('clearing a filter keeps the taxonomy and never paginates the new catalog with the old cursor', async () => {
+    const one = makeCard('one'), two = makeCard('two');
+    const home = makeHome([one]);
+    let finish!: (page: StorefrontPage) => void;
+    const list = vi.fn<StorefrontDirectory['list']>()
+      .mockResolvedValueOnce({ schema_version: 2, revision: REV, products: [one], next: 'filtered-cursor' })
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce({ schema_version: 2, revision: REV, products: [two], next: null });
+    const api: StorefrontDirectory = { list, home: async () => home, detail: vi.fn() };
+    const render = (filters: StorefrontFilters) => renderNode(
+      <StorefrontCatalog api={api} initialHome={home} language="en" filters={filters} onFilters={vi.fn()} nav={{onOpen:vi.fn()}} />,
+    );
+    const container = await render({ genre: 'creation' });
+    const loadMore = () => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Load more');
+    await vi.waitFor(() => expect(loadMore()).toBeDefined());
+    await render({});
+    expect(loadMore()).toBeUndefined();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    await act(async () => finish({ schema_version: 2, revision: REV, products: [one], next: 'all-cursor' }));
+    await act(async () => {
+      const button = loadMore()!;
+      button.click();
+      button.click();
+    });
+    expect(list.mock.calls.map(([query]) => query.after)).toEqual([undefined, undefined, 'all-cursor']);
+    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(2);
+  });
+
+  it('retains taxonomy genres and splits instant Web apps above Desktop-only apps when prioritizeWeb is enabled', async () => {
     const webApp = makeCard('web-one', { primary_genre: 'creation' });
     const desktopApp = makeCard('desk-one', {
       primary_genre: 'creation',
@@ -663,8 +691,29 @@ describe('StorefrontCatalog', () => {
     });
 
     const genreButtons = Array.from(container.querySelectorAll('.sf-genres button')).map((b) => b.textContent);
-    expect(genreButtons).toEqual(['All', 'Creation']);
+    expect(genreButtons).toEqual(['All', 'Creation', 'Empty Genre']);
     const sectionHeads = Array.from(container.querySelectorAll('.sf-subsection-head')).map((el) => el.textContent);
     expect(sectionHeads).toEqual(['Instant Web apps1', 'Desktop & bundled apps1']);
   });
+});
+
+it('shows the matching Web safety declaration with the Web release version', async () => {
+  const web = {
+    url: 'https://safety.nimi.xyz/', version: '2.1.0',
+    safety_profile: {
+      intended_audience: 'general', content_descriptors: [], high_impact_decision_uses: [],
+      ai: { direct_interaction: false, interaction_notice: 'none', subject_notice: 'none', risk_features: [], outputs: [] },
+      data_practices: { publisher_direct_external_network: false, sensitive_data_categories: [], telemetry: [],
+        commercial_features: [], third_party_account: 'none', user_content_sharing: 'none' },
+    },
+  };
+  const product = makeDetail('safety', { web, technical: null, safety_summary: { version: web.version, declared: true } });
+  const render = (detail: StorefrontDetail) => renderNode(
+    <StorefrontDetailView product={detail} language="en" onBack={vi.fn()} actions={null} section="specs" />,
+  );
+  const page = await render(product);
+  expect(page.textContent).toContain('Web v2.1.0');
+  expect(page.querySelector('.sf-disclosure summary')?.textContent).toContain(web.version);
+  await render({ ...product, safety_summary: { version: '1.0.0', declared: true } });
+  expect(page.querySelector('.sf-disclosure')).toBeNull();
 });

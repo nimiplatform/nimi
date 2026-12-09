@@ -206,16 +206,17 @@ export function StorefrontCatalog({
 }) {
   const zh = isChinese(language);
   const [home, setHome] = useState<StorefrontHome | null>(initialHome ?? null);
-  const [page, setPage] = useState<StorefrontPage | null>(null);
+  const [listing, setListing] = useState<{ key: string; page: StorefrontPage } | null>(null);
   const [homeError, setHomeError] = useState(false);
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [advanced, setAdvanced] = useState(false);
   const [more, setMore] = useState(false);
-  const knownPopulatedGenres = useRef<Set<string> | null>(null);
   const pageRequest = useRef<AbortController | null>(null);
   const filterKey = JSON.stringify(filters);
+  const currentPage = listing?.key === filterKey ? listing.page : null;
+  const page = currentPage ?? (!listError ? listing?.page : null);
 
   useEffect(() => {
     if (initialHome && refresh === 0) return;
@@ -235,6 +236,7 @@ export function StorefrontCatalog({
   useEffect(() => {
     const abort = new AbortController();
     pageRequest.current?.abort();
+    pageRequest.current = null;
     setMore(false);
     setLoading(true);
     setListError(false);
@@ -243,7 +245,7 @@ export function StorefrontCatalog({
         api
           .list(JSON.parse(filterKey) as StorefrontFilters, abort.signal)
           .then((data) => {
-            if (!abort.signal.aborted) setPage(data);
+            if (!abort.signal.aborted) setListing({ key: filterKey, page: data });
           })
           .catch(() => {
             if (!abort.signal.aborted) setListError(true);
@@ -279,19 +281,7 @@ export function StorefrontCatalog({
   const hasAdvancedFilter = Boolean(filters.os || filters.origin || filters.tag || filters.sort);
   const labels = new Map(home?.taxonomy.genres.map((g) => [g.id, storefrontText(g.label, language, 'en')]));
 
-  if (!filtered && page && !page.next) {
-    const populated = new Set<string>();
-    for (const p of page.products) {
-      populated.add(p.primary_genre);
-      for (const sec of p.secondary_genres) populated.add(sec);
-    }
-    knownPopulatedGenres.current = populated;
-  }
-  const visibleGenres = (home?.taxonomy.genres ?? []).filter((g) => {
-    if (filters.genre === g.id) return true;
-    const populated = knownPopulatedGenres.current;
-    return !populated || populated.has(g.id);
-  });
+  const visibleGenres = home?.taxonomy.genres ?? [];
 
   const tile = (p: StorefrontCard, portrait = false) => {
     const status = cardStatusFor?.(p);
@@ -311,25 +301,28 @@ export function StorefrontCatalog({
   };
 
   const loadMore = async () => {
-    if (!page?.next || more) return;
+    if (loading || !currentPage?.next || pageRequest.current) return;
     const abort = new AbortController();
-    pageRequest.current?.abort();
     pageRequest.current = abort;
     setMore(true);
     setListError(false);
     try {
-      const next = await api.list({ ...filters, after: page.next }, abort.signal);
+      const next = await api.list({ ...filters, after: currentPage.next }, abort.signal);
       if (!abort.signal.aborted) {
-        setPage((current) =>
-          current?.revision === next.revision
-            ? { ...next, products: [...current.products, ...next.products] }
-            : next,
-        );
+        if (next.revision !== currentPage.revision) {
+          setListError(true);
+          setListing({ key: filterKey, page: { ...currentPage, next: null } });
+        } else {
+          setListing({ key: filterKey, page: { ...next, products: [...currentPage.products, ...next.products] } });
+        }
       }
     } catch {
       if (!abort.signal.aborted) setListError(true);
     } finally {
-      if (!abort.signal.aborted) setMore(false);
+      if (pageRequest.current === abort) {
+        pageRequest.current = null;
+        setMore(false);
+      }
     }
   };
 
@@ -537,11 +530,11 @@ export function StorefrontCatalog({
         {page && !page.products.length && !loading && !listError && (
           <p className="sf-status">{zh ? '没有找到符合这些条件的应用。' : 'No apps match these filters.'}</p>
         )}
-        {page?.next && (
+        {currentPage?.next && (
           <button
             type="button"
             className="sf-action sf-secondary"
-            disabled={more}
+            disabled={loading || more}
             onClick={() => void loadMore()}
           >
             {more ? (zh ? '正在加载…' : 'Loading…') : zh ? '加载更多' : 'Load more'}

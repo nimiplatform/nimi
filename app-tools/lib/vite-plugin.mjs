@@ -267,6 +267,7 @@ export function nimiAppVitePlugin(options = {}) {
   let hostedReleaseConfig = null;
   let realmDevState = null;
   let standaloneWebBuild = false;
+  let standaloneConfig;
   let blockAppShellRuntime = false;
 
   function loadContext(userConfig, envInfo) {
@@ -282,6 +283,7 @@ export function nimiAppVitePlugin(options = {}) {
     hostedReleaseConfig = null;
     realmDevState = null;
     standaloneWebBuild = false;
+    standaloneConfig = undefined;
   }
 
   function resolveDevCarrier() {
@@ -341,6 +343,7 @@ export function nimiAppVitePlugin(options = {}) {
       ...(activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID ? { realmEnvironmentId: activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID } : {}),
       ...(activeEnv.NIMI_WEB_ORIGIN ? { realmBaseUrl: activeEnv.NIMI_WEB_ORIGIN } : {}),
       ...(activeEnv.NIMI_WEB_REDIRECT_URI ? { redirectUri: activeEnv.NIMI_WEB_REDIRECT_URI } : {}),
+      ...standaloneConfig,
       ...(credentialMode ? { credentialMode } : {}),
       carrier: 'hosted-web',
     });
@@ -388,9 +391,12 @@ export function nimiAppVitePlugin(options = {}) {
             },
           };
         }
+        const { readStandaloneWebRelease } = await import('./web-development.mjs');
+        standaloneConfig = { ...readStandaloneWebRelease(parsedManifest.app_id, activeEnv), credentialMode };
         return {
           base: userConfig?.base ?? './',
           define: {
+            __NIMI_APP_WEB_CONFIG__: JSON.stringify(standaloneConfig),
             __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(buildStandaloneShellBootstrap()),
           },
           build: {
@@ -441,13 +447,17 @@ export function nimiAppVitePlugin(options = {}) {
             host: activeEnv.NIMI_WEB_BIND_HOST || '127.0.0.1',
             port: Number(site.port || 443),
             strictPort: true,
-            https: { key: readFileSync(tlsFiles[0]), cert: readFileSync(tlsFiles[1]) },
+            ...(userConfig?.server?.middlewareMode ? {} : { https: { key: readFileSync(tlsFiles[0]), cert: readFileSync(tlsFiles[1]) } }),
             fs: { strict: true },
             watch: { ignored: [...PRIVATE_WATCH_PATTERNS] },
           },
         };
       }
 
+      if (standaloneWebBuild && activeEnv.NIMI_DEV_REALM) {
+        const { readWebDevelopment } = await import('./web-development.mjs');
+        standaloneConfig = { ...readWebDevelopment(parsedManifest, { env: activeEnv }).config, credentialMode };
+      }
       const defaultBootstrap = envInfo.command === 'serve'
         ? buildServeShellBootstrap().bootstrap
         : standaloneWebBuild
@@ -466,6 +476,7 @@ export function nimiAppVitePlugin(options = {}) {
         base: userConfig?.base ?? './',
         cacheDir: userConfig?.cacheDir ?? '.vite',
         define: {
+          ...(standaloneConfig ? { __NIMI_APP_WEB_CONFIG__: JSON.stringify(standaloneConfig) } : {}),
           __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(defaultBootstrap),
         },
         build: {

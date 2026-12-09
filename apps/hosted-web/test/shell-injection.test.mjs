@@ -17,8 +17,9 @@ import {
   reconcilePolicies,
   rollbackPlatformShell,
 } from '../publish.mjs';
-import { isValidSlug, normalizeReleaseShellBootstrap } from '../shell-bootstrap.mjs';
-import { injectHtmlStringFallback, serveHostedWeb } from '../worker.mjs';
+import { isValidSlug } from '../shell-bootstrap.mjs';
+import { normalizeReleaseShellBootstrap } from '../../../app-tools/lib/web-shell-bootstrap.mjs';
+import { serveHostedWeb } from '../worker.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -986,7 +987,6 @@ test('publishPlatformShell enforces immutable versions: identical digests are id
 });
 
 test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess routes, and single-track accessMode', async () => {
-  const { normalizeReleaseShellBootstrap } = await import('../shell-bootstrap.mjs');
   const ctx = {
     product: { app_id: 'test.strict', slug: 'strict', display_name: 'Strict App' },
     web: { client_id: 'test.strict.web', source_revision: 1 },
@@ -1077,8 +1077,8 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
     [{ ...withoutField('surfaceTone'), surface_tone: 'auto' }, /shell_bootstrap\.surfaceTone/],
     [{ ...withoutField('aiSlots'), ai_slots: [] }, /shell_bootstrap\.aiSlots/],
     [{ ...withoutField('remoteAccess'), remote_access: { mode: 'direct' } }, /shell_bootstrap\.remoteAccess/],
-    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/__nimi/shell', methods: ['GET'] }] } }, /reserved platform prefix/],
-    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/runtime-access/token', methods: ['POST'] }] } }, /reserved platform prefix/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/__nimi/shell', methods: ['GET'] }] } }, /shell_bootstrap\.remoteAccess\.routes\[0\]\.path/u],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/runtime-access/token', methods: ['POST'] }] } }, /shell_bootstrap\.remoteAccess\.routes\[0\]\.path/u],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspaces' }] } }, /non-empty methods/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspaces', methods: [] }] } }, /routes\[0\]\.methods/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/agent/:id', kind: 'websocket', methods: ['GET'] }] } }, /not allowed for websocket/],
@@ -1102,7 +1102,7 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
   }
 });
 
-test('headless HTML without <head> or <body> prepends shell bootstrap and shell-preload.js BEFORE the first app <script> in both HTMLRewriter and Node fallback', async (t) => {
+test('headless HTML without <head> or <body> prepends shell bootstrap and shell-preload.js BEFORE the first app <script> in workerd', async (t) => {
   const headlessHtml = '<script type="module" src="/_releases/1.0.0/assets/app.js"></script><div id="root"></div>';
 
   // 1. Cloudflare Workers HTMLRewriter path (Miniflare)
@@ -1143,89 +1143,7 @@ test('headless HTML without <head> or <body> prepends shell bootstrap and shell-
   assert.ok(mfBootstrapIdx !== -1 && mfPreloadIdx > mfBootstrapIdx && mfShellIdx > mfPreloadIdx, 'expected bootstrap -> preload -> shell order');
   assert.ok(mfShellIdx < mfAppScriptIdx, `HTMLRewriter must inject shell tags BEFORE app script:\n${mfHtml}`);
 
-  // 2. Node fallback path (serveHostedWeb without globalThis.HTMLRewriter)
-  const mockEnv = {
-    NIMI_REALM_URL: 'https://realm.example',
-    DB: {
-      prepare(sql) {
-        return {
-          bind() {
-            return {
-              async first() {
-                if (sql.includes('FROM platform_shell_state')) {
-                  return {
-                    active_version: '1.5.0',
-                    active_shell_digest: v1.shellDigest,
-                    active_preload_digest: v1.preloadDigest,
-                    canary_version: null,
-                    canary_shell_digest: null,
-                    canary_preload_digest: null,
-                    canary_slugs_json: '[]',
-                  };
-                }
-                if (sql.includes('FROM releases')) {
-                  return {
-                    digest: 'a'.repeat(64),
-                    routing_mode: 'spa',
-                    shell_bootstrap_json: JSON.stringify({
-                      appId: 'test.headless',
-                      slug: 'headless',
-                      displayName: 'Headless App',
-                      clientId: 'test.headless.web',
-                      sourceRevision: 1,
-                      officialWebBaseUrl: 'https://nimi.ai',
-                      realmEnvironmentId: 'production',
-                      accessMode: 'auth-required',
-                      surfaceTone: 'auto',
-                      aiSlots: [],
-                      remoteAccess: {
-                        mode: 'pc-app-tunnel',
-                        routes: [{ path: '/api/items', methods: ['GET'] }],
-                      },
-                    }),
-                  };
-                }
-                return {
-                  slug: 'headless',
-                  app_id: 'test.headless',
-                  client_id: 'test.headless.web',
-                  source_revision: 1,
-                  active_version: '1.0.0',
-                  ready: 1,
-                  visible: 1,
-                  blocked: 0,
-                  source_active: 1,
-                };
-              },
-            };
-          },
-        };
-      },
-    },
-    ASSETS_BUCKET: {
-      async get() {
-        return {
-          httpEtag: '"obj-etag"',
-          body: new ReadableStream({
-            start(controller) {
-              controller.enqueue(new TextEncoder().encode(headlessHtml));
-              controller.close();
-            },
-          }),
-        };
-      },
-      async head() {
-        return { httpEtag: '"obj-etag"' };
-      },
-    },
-  };
-  const nodeRes = await serveHostedWeb(new Request('https://headless.nimi.xyz/'), mockEnv, { waitUntil() {} });
-  assert.equal(nodeRes.status, 200);
-  const nodeHtml = await nodeRes.text();
-  const nodePreloadIdx = nodeHtml.indexOf('<script src="/__nimi/shell/1.5.0/shell-preload.js"></script>');
-  const nodeShellIdx = nodeHtml.indexOf('<script type="module" src="/__nimi/shell/1.5.0/shell.js"></script>');
-  const nodeAppIdx = nodeHtml.indexOf('<script type="module" src="/_releases/1.0.0/assets/app.js"></script>');
-  assert.ok(nodePreloadIdx !== -1 && nodeShellIdx > nodePreloadIdx && nodeShellIdx < nodeAppIdx, `Node fallback must prepend shell tags before app script:\n${nodeHtml}`);
+
 });
 
 test('https://sandbox.nimi.xyz/frame serves isolated preview sandbox with strict CSP, zero DB/R2/cookies, and rejects other methods/paths/queries', async (t) => {
@@ -1313,31 +1231,6 @@ test('https://sandbox.nimi.xyz/frame serves isolated preview sandbox with strict
 
   // Reserved slug `sandbox` is rejected by slug validation and policy reconciliation.
   assert.equal(isValidSlug('sandbox'), false);
-});
-
-test('injectHtmlStringFallback preserves <!DOCTYPE>, BOM, leading comments, and <html> when <head> and <body> are absent', () => {
-  const injected = '<script type="module" src="/__nimi/shell/1.0.0/shell.js"></script>';
-
-  const simpleDoctype = injectHtmlStringFallback('<!doctype html><main>SPA</main>', injected);
-  assert.equal(simpleDoctype, `<!doctype html>${injected}<main>SPA</main>`);
-
-  const bomCommentsAndHtml = injectHtmlStringFallback(
-    '\uFEFF  <!-- lead -->\n<!DOCTYPE html>\n<!-- after -->\n<html lang="en" data-x="a>b"><main>Hi</main></html>',
-    injected,
-  );
-  assert.equal(
-    bomCommentsAndHtml,
-    `\uFEFF  <!-- lead -->\n<!DOCTYPE html>\n<!-- after -->\n<html lang="en" data-x="a>b">${injected}<main>Hi</main></html>`,
-  );
-
-  const htmlOnly = injectHtmlStringFallback('<html lang="en"><main>No doctype</main></html>', injected);
-  assert.equal(htmlOnly, `<html lang="en">${injected}<main>No doctype</main></html>`);
-
-  const customElement = injectHtmlStringFallback('<html-widget>Hello</html-widget>', injected);
-  assert.equal(customElement, `${injected}<html-widget>Hello</html-widget>`);
-
-  const bodyOnly = injectHtmlStringFallback('<!doctype html><body><main>Body</main></body>', injected);
-  assert.equal(bodyOnly, `<!doctype html><head>${injected}</head><body><main>Body</main></body>`);
 });
 
 test('normalizeReleaseShellBootstrap accepts mid-segment colons like /api/items:batchGet while rejecting malformed :param segments', () => {

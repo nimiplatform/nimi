@@ -1,3 +1,4 @@
+import { webPluginConfig } from './vite-config.fixture.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -16,7 +17,6 @@ import { adoptAppProject, checkAppProject } from '../lib/app-project-lifecycle.m
 import { appScaffoldVersions, runAppDevelopment } from '../lib/index.mjs';
 import {
   deterministicLocalWebPort,
-  nimiWebViteConfig,
   normalizeLocalWebHost,
   readLocalWebDevelopment,
   resolveLocalWebDevOrigin,
@@ -1321,7 +1321,7 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   }
 });
 
-test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve builds and never loads web-local-dev.mjs', (t) => {
+test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve builds and never loads web-local-dev.mjs', async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-release-firewall-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'shijing', version: '1.0.0', private: true }));
@@ -1350,8 +1350,8 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
   }));
 
   // 1. release: true + NIMI_WEB_LOCAL_DEV=1 MUST throw immediately
-  assert.throws(
-    () => nimiWebViteConfig({
+  await assert.rejects(
+    () => webPluginConfig({
       root,
       serve: false,
       release: true,
@@ -1362,8 +1362,8 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
   );
 
   // 2. serve: false + NIMI_WEB_LOCAL_DEV=1 MUST throw immediately
-  assert.throws(
-    () => nimiWebViteConfig({
+  await assert.rejects(
+    () => webPluginConfig({
       root,
       serve: false,
       release: false,
@@ -1374,7 +1374,7 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
   );
 
   // 3. Verify in an isolated Node process that release: true NEVER imports web-local-dev.mjs
-  const webDevUrl = new URL('../lib/web-development.mjs', import.meta.url).href;
+  const webDevUrl = new URL('./vite-config.fixture.mjs', import.meta.url).href;
   const script = `
     import { registerHooks } from 'node:module';
     const loaded = [];
@@ -1384,8 +1384,8 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
         return nextResolve(specifier, context);
       },
     });
-    const { nimiWebViteConfig } = await import(${JSON.stringify(webDevUrl)});
-    const cfg = nimiWebViteConfig({ root: ${JSON.stringify(root)}, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} });
+    const { webPluginConfig } = await import(${JSON.stringify(webDevUrl)});
+    const cfg = await webPluginConfig({ root: ${JSON.stringify(root)}, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} });
     const parsed = JSON.parse(cfg.define.__NIMI_APP_WEB_CONFIG__);
     if (parsed.localDev !== undefined) throw new Error('localDev leaked into release config');
     if (loaded.length > 0) throw new Error('web-local-dev was loaded during release: ' + loaded.join(','));
@@ -1394,7 +1394,7 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
   assert.equal(proc.status, 0, proc.stderr || proc.stdout);
 
   // 4. serve: true + NIMI_WEB_LOCAL_DEV=1 returns HTTP loopback Vite config with localDev: true
-  const devCfg = nimiWebViteConfig({
+  const devCfg = await webPluginConfig({
     root,
     serve: true,
     release: false,
@@ -1621,7 +1621,7 @@ test('App-owned Node servers mount the supervised carrier before their framework
   await assert.rejects(createNimiLocalWebDevServer({ root }), /nimi-app dev/);
 });
 
-test('nimiWebViteConfig async configureServer dynamically loads web-local-dev.mjs and serves live HTTP loopback routes', async (t) => {
+test('Vite plugin configureServer dynamically loads web-local-dev.mjs and serves live HTTP loopback routes', async (t) => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-vite-local-live-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'shijing', version: '1.0.0', private: true }));
@@ -1688,7 +1688,7 @@ test('nimiWebViteConfig async configureServer dynamically loads web-local-dev.mj
   t.after(() => new Promise((resolve) => httpServer.close(resolve)));
   const port = httpServer.address().port;
 
-  const cfg = nimiWebViteConfig({
+  const cfg = await webPluginConfig({
     root,
     serve: true,
     release: false,

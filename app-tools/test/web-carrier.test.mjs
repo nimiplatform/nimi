@@ -1,3 +1,4 @@
+import { webPluginConfig } from './vite-config.fixture.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
@@ -11,7 +12,7 @@ import { buildAppProject } from '../lib/app-project-lifecycle.mjs';
 import { buildAppScaffoldSnapshot, hashScaffoldManagedContent } from '../lib/app-scaffold.mjs';
 import { appScaffoldVersions, initAppScaffold, resolveAppCreatePlan } from '../lib/index.mjs';
 import { handleNimiWebCoordination } from '../lib/web-coordination.mjs';
-import { isWebCoordinationPath, nimiWebViteConfig, readWebDevelopment, webOriginGuard } from '../lib/web-development.mjs';
+import { isWebCoordinationPath, readWebDevelopment, webOriginGuard } from '../lib/web-development.mjs';
 
 const versions = appScaffoldVersions();
 const snapshot = () => buildAppScaffoldSnapshot({
@@ -104,7 +105,7 @@ test('Web source config binds HTTPS callback and prevents credential-cookie shar
   assert.equal(next, 0);
 });
 
-test('Web release builds require an explicit deployed source and embed its same-origin coordination URL', () => {
+test('Web release builds require an explicit deployed source and embed its same-origin coordination URL', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-web-release-'));
   try {
     writeFileSync(path.join(root, 'nimi.app.yaml'), snapshot().filesByPath.get('nimi.app.yaml').content);
@@ -131,12 +132,13 @@ test('Web release builds require an explicit deployed source and embed its same-
       NIMI_WEB_REALM_ENVIRONMENT_ID: 'production',
       NIMI_WEB_OFFICIAL_WEB_URL: 'https://account.example',
     };
-    assert.throws(() => nimiWebViteConfig({ ...options, env: {} }), /NIMI_WEB_ORIGIN/u);
-    assert.throws(() => nimiWebViteConfig({ ...options, env, serve: true }), /requires a build/u);
-    assert.throws(() => nimiWebViteConfig({ ...options, env: { ...env, NIMI_WEB_OFFICIAL_WEB_URL: 'http://localhost:3000' } }), /HTTPS/u);
-    assert.throws(() => nimiWebViteConfig({ ...options, env: { ...env, NIMI_WEB_REDIRECT_URI: 'https://other.example/callback' } }), /callback/u);
-    assert.deepEqual(JSON.parse(nimiWebViteConfig({ ...options, env }).define.__NIMI_APP_WEB_CONFIG__), {
+    await assert.rejects(() => webPluginConfig({ ...options, env: {} }), /NIMI_WEB_ORIGIN/u);
+    await assert.rejects(() => webPluginConfig({ ...options, env, serve: true }), /requires a build/u);
+    await assert.rejects(() => webPluginConfig({ ...options, env: { ...env, NIMI_WEB_OFFICIAL_WEB_URL: 'http://localhost:3000' } }), /HTTPS/u);
+    await assert.rejects(() => webPluginConfig({ ...options, env: { ...env, NIMI_WEB_REDIRECT_URI: 'https://other.example/callback' } }), /callback/u);
+    assert.deepEqual(JSON.parse((await webPluginConfig({ ...options, env })).define.__NIMI_APP_WEB_CONFIG__), {
       appId: 'unit.web',
+      credentialMode: 'same-origin-cookie',
       clientId: 'unit.web.release',
       realmEnvironmentId: 'production',
       officialWebBaseUrl: 'https://account.example',
@@ -424,7 +426,7 @@ test('development Vite middleware applies the same cookie protocol before servin
   writeFileSync(path.join(root, 'public/.local/session.txt'), 'private fixture');
   writeFileSync(path.join(root, '.env'), 'PRIVATE_TEST=fixture');
   writeFileSync(path.join(root, 'public/asset.js'), 'static');
-  const config = nimiWebViteConfig({
+  const config = await webPluginConfig({
     root,
     credentialMode: 'same-origin-cookie',
     env: {
@@ -532,7 +534,7 @@ test('Web connection inputs and v2 author fields are editable while App identity
   assert.notEqual(hashScaffoldManagedContent('nimi.app.yaml', stringifyYaml(manifest)), hashScaffoldManagedContent('nimi.app.yaml', source));
 });
 
-test('standalone nimiWebViteConfig injects #nimi-shell-bootstrap and emits standalone shell.js in build and serves /__nimi/shell/dev/shell.js in serve', async (t) => {
+test('standalone Vite plugin injects #nimi-shell-bootstrap and emits standalone shell.js in build and serves /__nimi/shell/dev/shell.js in serve', async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-standalone-web-shell-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -597,7 +599,7 @@ test('standalone nimiWebViteConfig injects #nimi-shell-bootstrap and emits stand
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
 
   // 1. Standalone dev build (`!serve`, `release: false`) with relative `base: './'` (matches Zhiyu).
-  const devBuildCfg = nimiWebViteConfig({
+  const devBuildCfg = await webPluginConfig({
     root,
     serve: false,
     release: false,
@@ -633,7 +635,7 @@ test('standalone nimiWebViteConfig injects #nimi-shell-bootstrap and emits stand
     remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/api/items', methods: ['GET'] }] },
   };
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(tunnelManifest));
-  const releaseCfg = nimiWebViteConfig({
+  const releaseCfg = await webPluginConfig({
     root,
     serve: false,
     release: true,
@@ -668,7 +670,7 @@ test('standalone nimiWebViteConfig injects #nimi-shell-bootstrap and emits stand
   await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => httpServer.close(resolve)));
   const port = httpServer.address().port;
-  const localCfg = nimiWebViteConfig({
+  const localCfg = await webPluginConfig({
     root,
     serve: true,
     release: false,
@@ -747,7 +749,7 @@ test('standalone nimiWebViteConfig injects #nimi-shell-bootstrap and emits stand
       },
     },
   }));
-  const realmDevCfg = nimiWebViteConfig({
+  const realmDevCfg = await webPluginConfig({
     root,
     serve: true,
     release: false,

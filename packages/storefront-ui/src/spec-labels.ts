@@ -1,5 +1,12 @@
 const CAPABILITY_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, string>>>> = {
   zh: {
+    'text.rerank': '文本排序',
+    'image.normal_map': '法线贴图生成',
+    'vision.hand_landmarks': '手部关键点',
+    'document.layout': '文档布局识别',
+    'document.ocr': '文档文字识别',
+    'audio.sound_effect.generate': '音效生成',
+    'world.generate': '世界生成',
     'text.generate': '图文理解与写作',
     'text.embed': '记忆语义检索',
     'text.decide': '多选权衡决策',
@@ -22,6 +29,13 @@ const CAPABILITY_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, st
     'music.transcribe': '录音自动扒谱',
   },
   en: {
+    'text.rerank': 'Text reranking',
+    'image.normal_map': 'Normal map generation',
+    'vision.hand_landmarks': 'Hand landmarks',
+    'document.layout': 'Document layout',
+    'document.ocr': 'Document text recognition',
+    'audio.sound_effect.generate': 'Sound effect generation',
+    'world.generate': 'World generation',
     'text.generate': 'Multimodal text',
     'text.embed': 'Semantic search',
     'text.decide': 'Smart decisions',
@@ -47,6 +61,7 @@ const CAPABILITY_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, st
 
 const APP_ACCESS_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, string>>>> = {
   zh: {
+    'remote.tunnel': '远程连接电脑端应用',
     'realm.data': 'Realm 数据',
     'runtime.consume': 'AI 运行时',
     'agent.local': '本地 Agent',
@@ -65,6 +80,7 @@ const APP_ACCESS_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, st
     'integration.manage': '管理集成服务',
   },
   en: {
+    'remote.tunnel': 'Remote access to the PC App',
     'realm.data': 'Realm data',
     'runtime.consume': 'AI runtime',
     'agent.local': 'Local agents',

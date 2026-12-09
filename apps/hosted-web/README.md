@@ -8,7 +8,7 @@ For an App that uses shared WebAssembly memory, include its exact App ID in the 
 
 ## Publish the v2 storefront
 
-Run **Publish reviewed Web apps** on `main` with `run_migration=true` to apply idempotent D1 migrations (including v2 storefront tables, indexes, and release routing-mode columns). The storefront job reads `projections/catalog/v2/` from the approved Registry commit, verifies the independent presentation releases and technical docs, uploads their images and immutable JSON documents, and then activates the complete catalog revision atomically.
+Run **Publish reviewed Web apps** on `main` after provisioning the D1 schema. The storefront job reads `projections/catalog/v2/` from the approved Registry commit, verifies the independent presentation releases and technical docs, uploads their images and immutable JSON documents, and then activates the complete catalog revision atomically.
 
 The Worker serves the v2 public storefront unconditionally on `catalog.internal`. After deployment, read `/.well-known/nimi-apps/home`, the product list and one detail through the public site. Check the revision and ETag revalidation on the home, list, and detail responses, the hosted launch links on the account page, and an anonymous image request to `media.nimi.ai`.
 
@@ -20,7 +20,7 @@ The Worker serves the v2 public storefront unconditionally on `catalog.internal`
 4. On the official `nimi` Pages project bind the service `nimi-hosted-web` as `APP_HOST` in production and deploy the updated portal. Keep production data out of previews.
 5. In the platform repository's main-only GitHub Environment `hosted-web-production`, set those three variables and secret `CLOUDFLARE_HOSTED_WEB_API_TOKEN` for the dedicated D1 write and R2 object writes. Use an account token. D1 uses its bearer value. R2 object uploads use the S3 endpoint with SigV4 and the credentials derived from that same token. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token). The separate provisioning identity owns DNS, Worker deployment and resource bindings. Set repository variable `HOSTED_WEB_ENABLED=true`. The publisher workflow consumes only artifact bytes, never an App-supplied Worker or build script.
 6. To notify the platform on merge, configure the Registry's main-only `hosted-web-notify` Environment with `HOSTED_WEB_DISPATCH_TOKEN` for dispatch of the platform workflow (Actions write on `nimiplatform/nimi`), and its own repository variable `HOSTED_WEB_ENABLED=true`. The platform also reconciles every 15 minutes, and supports manual dispatch.
-7. When upgrading an existing D1 database for Storefront columns (`origin`, `upstream_json`, `pc_target_versions_json`, `active_routing_mode`), `releases.routing_mode`, and the v2 storefront tables, run the idempotent migration once before policy writes: either trigger `.github/workflows/publish-hosted-web.yml` via `workflow_dispatch` with `run_migration: true` (the `policy` job waits on `migrate`), or run `node apps/hosted-web/publish.mjs migrate <registry-checkout>` with the production Cloudflare environment variables and a full-history checkout of Registry main. The migration refreshes existing product policies from that checkout even when its revision already matches the D1 checkpoint.
+7. Initialize a fresh D1 database with `apps/hosted-web/schema.sql` before enabling policy and asset publication.
 
 ## Publish and recover
 

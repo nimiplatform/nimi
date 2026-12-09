@@ -190,6 +190,8 @@ export const accountCenterCopy = {
   overviewManageHost: ['Remote management', '远程管理'],
   overviewDesktopShort: ['Desktop', '桌面端'],
   overviewDownloadUpdate: ['Download or update desktop', '下载或更新桌面端'],
+  overviewWebAppsLoading: ['Loading Web apps…', '正在读取网页版应用…'],
+  overviewWebAppsUnavailable: ['The Web app catalog could not be loaded.', '暂时无法读取网页版应用目录。'],
   overviewWebAppsTitle: ['Apps ready in your browser', '在浏览器直接使用的应用'],
   overviewWebAppsNote: ['Keep your primary PC running with remote access enabled. Confirm each source in Nimi Home on first use.', '运行 AI 能力时需保持主电脑在线并开启远程接入；首次使用某应用需在电脑端 Nimi Home 确认来源。'],
   overviewOpenInBrowser: ['Open', '打开'],

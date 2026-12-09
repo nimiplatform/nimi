@@ -813,3 +813,10 @@ test('Vue @event and #slot shorthand attributes do not bypass <nimi-model-pill> 
     rmSync(validVueDir, { recursive: true, force: true });
   }
 });
+
+test('provider setting validation distinguishes documentation from literal assignments', async () => {
+  const { hasStaticProviderModelSetting } = await import('../lib/app-ast-checks.mjs');
+  const model = /^example-model$/u;
+  assert.equal(hasStaticProviderModelSetting('// model: "example-model"\nconst note = `model: "example-model"`;', 'ui.ts', model), false);
+  assert.equal(hasStaticProviderModelSetting('const config = { model: "example-model" };', 'ui.ts', model), true);
+});

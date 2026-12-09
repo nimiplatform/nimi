@@ -70,25 +70,14 @@ export function packageLocalizationFromSource(root, manifest, { requireSummary =
         sfEntry,
         'storefront.locales.' + lang,
         [],
-        ['introduction_file', 'tagline', 'highlights'],
+        ['tagline', 'highlights'],
       );
-      if (sfEntry.introduction_file !== undefined) {
-        if (/^nimi_app\.en\.md$/iu.test(sfEntry.introduction_file)) {
-          throw new Error('NIMI_APP.en.md is strictly forbidden; root NIMI_APP.md is always canonical English');
-        }
-        if (lang === 'en' && sfEntry.introduction_file !== 'NIMI_APP.md') {
-          throw new Error('The canonical English (en) introduction must be root NIMI_APP.md');
-        }
-        if (lang !== 'en' && sfEntry.introduction_file === 'NIMI_APP.md') {
-          throw new Error(`Non-English locale "${lang}" must not point to root NIMI_APP.md; use NIMI_APP.${lang}.md`);
-        }
-      }
     }
 
     const conventional = `NIMI_APP.${lang}.md`;
     const file = lang === 'en'
       ? 'NIMI_APP.md'
-      : (sfEntry?.introduction_file ?? (existsSync(path.join(root, conventional)) ? conventional : undefined));
+      : (existsSync(path.join(root, conventional)) ? conventional : undefined);
 
     if ([...baseEntry.display_name].length > 120) {
       throw new Error(
@@ -138,7 +127,7 @@ export function compilePublicStorefront(root, revision) {
       }
       if (entry.introduction_markdown === undefined) {
         throw new Error(
-          `Public storefront locale "${lang}" requires an introduction file (add NIMI_APP.${lang}.md or set metadata.storefront.locales.${lang}.introduction_file)`,
+          `Public storefront locale "${lang}" requires an introduction file (add NIMI_APP.${lang}.md)`,
         );
       }
       if ([...entry.display_name].length > 80) {

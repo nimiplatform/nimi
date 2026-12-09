@@ -19,6 +19,7 @@ windows-source-local-development = []
 base64 = "0.23"
 ed25519-dalek = "3"
 hyper-util = { version = "0.1", features = ["tokio"] }
+percent-encoding = "2"
 prost = "0.14"
 prost-types = "0.14"
 serde = { version = "1", features = ["derive"] }

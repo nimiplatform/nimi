@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { build as viteBuild } from 'vite';
 import YAML from 'yaml';
-import { normalizeReleaseShellBootstrap } from '../../apps/hosted-web/shell-bootstrap.mjs';
+import { normalizeReleaseShellBootstrap } from '../lib/web-shell-bootstrap.mjs';
 import {
   DEV_PREVIEW_SANDBOX_PATH,
   DEV_SHELL_JS_PATH,

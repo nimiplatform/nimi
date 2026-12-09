@@ -15,7 +15,7 @@ import {
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import { readRuntimeClientSource } from '@nimiplatform/sdk/realm/runtime-client';
-import type { GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
+import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   StorefrontCatalog,
   StorefrontDetailPage,
@@ -23,11 +23,10 @@ import {
   type StorefrontDirectory,
 } from '@nimiplatform/storefront-ui';
 import {
-  storefrontFiltersSchema,
   type StorefrontCard,
   type StorefrontDetail,
-  type StorefrontFilters,
 } from '@nimiplatform/storefront-ui/core';
+import { useStorefrontFilters } from '../pages/storefront/use-storefront-filters.js';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { BundledInstallActions, formatDesktopAvailability } from '../pages/storefront/public-storefront-page.js';
 import { InertMarkdownBlocks } from '../pages/inert-markdown-blocks.js';
@@ -37,6 +36,7 @@ import { buildAppLaunchUrl } from './account-center-model.js';
 import { onAccountForeground } from './account-foreground.js';
 import { useAccountManager, type ManagerConnection } from './account-manager-session.js';
 import {
+  appAccessBadgeForCard,
   matchesPublishedSource,
   projectAppAccess,
   type AdmittedSource,
@@ -516,14 +516,7 @@ export function AccountApps() {
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const zh = locale === 'zh';
 
-  const [filters, setFilters] = useState<StorefrontFilters>(() => {
-    const params = new URLSearchParams(location.search);
-    const input = Object.fromEntries(
-      [...params].filter(([key]) => Object.hasOwn(storefrontFiltersSchema.shape, key)),
-    );
-    const parsed = storefrontFiltersSchema.safeParse(input);
-    return parsed.success ? parsed.data : {};
-  });
+  const [filters, setFilters] = useStorefrontFilters();
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [sourceRefreshKey, setSourceRefreshKey] = useState(0);
 
@@ -553,6 +546,16 @@ export function AccountApps() {
   const cardActionFor = useCallback(
     (product: StorefrontCard) => {
       if (!product.web?.url) return null;
+      const row = manager.access?.bindingId === manager.primary?.bindingId
+        ? manager.access?.sources.find((source) => source.clientId === product.web?.client_id && source.appId === product.app_id)
+        : undefined;
+      if (row?.state === RemoteSourceAccessState.PAUSED) {
+        return (
+          <Link className="sf-card-launch" to={withLocaleQuery(`/account/apps/${encodeURIComponent(product.slug)}`, locale)}>
+            {appAccessBadgeForCard('paused', locale).label}
+          </Link>
+        );
+      }
       return (
         <a
           className="sf-card-launch"
@@ -565,7 +568,7 @@ export function AccountApps() {
         </a>
       );
     },
-    [locale, zh],
+    [locale, zh, manager.access, manager.primary?.bindingId],
   );
 
   const openProduct = useCallback(

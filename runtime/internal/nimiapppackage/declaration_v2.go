@@ -10,6 +10,7 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/appaccess"
+	"github.com/nimiplatform/nimi/runtime/internal/tunnelpath"
 	"gopkg.in/yaml.v3"
 )
 
@@ -62,43 +63,6 @@ var (
 		"path":    {},
 		"methods": {},
 		"kind":    {},
-	}
-	forbiddenTunnelFirstSegments = map[string]struct{}{
-		"__nimi":        {},
-		".well-known":   {},
-		"admin":         {},
-		"system":        {},
-		"mcp":           {},
-		"mcp-servers":   {},
-		"internal":      {},
-		"_internal":     {},
-		"debug":         {},
-		"agent-skills":  {},
-		"community-hub": {},
-		"experimental":  {},
-	}
-	forbiddenTunnelAPISecondSegments = map[string]struct{}{
-		"runtime-access": {},
-		"admin":          {},
-		"system":         {},
-		"mcp":            {},
-		"mcp-servers":    {},
-		"internal":       {},
-		"_internal":      {},
-		"debug":          {},
-		"v1":             {},
-		"agent-skills":   {},
-		"community-hub":  {},
-		"experimental":   {},
-	}
-	forbiddenTunnelAnySegments = map[string]struct{}{
-		"admin":       {},
-		"system":      {},
-		"mcp-servers": {},
-		"internal":    {},
-		"_internal":   {},
-		"debug":       {},
-		"upload-link": {},
 	}
 )
 
@@ -517,7 +481,7 @@ func validateDeclaredTunnelRoutePath(routePath string) error {
 		return fmt.Errorf("nimiapp remote_access route path must not be root wildcard %q: %w", routePath, ErrInvalidPackage)
 	}
 	segments := strings.Split(routePath[1:], "/")
-	for _, seg := range segments {
+	for index, seg := range segments {
 		if seg == "" || seg == "." || seg == ".." {
 			return fmt.Errorf("invalid nimiapp remote_access route segment in %q: %w", routePath, ErrInvalidPackage)
 		}
@@ -528,8 +492,12 @@ func validateDeclaredTunnelRoutePath(routePath string) error {
 			return fmt.Errorf("invalid nimiapp remote_access :param segment in %q: %w", routePath, ErrInvalidPackage)
 		}
 		decoded, err := url.PathUnescape(seg)
-		if err != nil || decoded == "" || decoded == "." || decoded == ".." || strings.ContainsAny(decoded, `/\`) || hasControlASCII(decoded) {
+		if err != nil || decoded == "" || decoded == "." || decoded == ".." || strings.ContainsAny(decoded, `/\%`) || hasControlASCII(decoded) {
 			return fmt.Errorf("invalid encoded nimiapp remote_access route segment in %q: %w", routePath, ErrInvalidPackage)
+		}
+		segments[index] = decoded
+		if tunnelpath.ReservedSegment(index, segments[0], decoded) {
+			return fmt.Errorf("nimiapp remote_access route targets a reserved path %q: %w", routePath, ErrInvalidPackage)
 		}
 	}
 	first := strings.ToLower(segments[0])
@@ -537,24 +505,14 @@ func validateDeclaredTunnelRoutePath(routePath string) error {
 	if len(segments) > 1 {
 		second = strings.ToLower(segments[1])
 	}
-	if _, forbidden := forbiddenTunnelFirstSegments[first]; forbidden {
-		return fmt.Errorf("nimiapp remote_access route targets forbidden prefix %q: %w", routePath, ErrInvalidPackage)
-	}
 	if first == "api" {
 		if len(segments) == 1 || strings.HasPrefix(second, ":") {
 			return fmt.Errorf("nimiapp remote_access route must not expose blanket /api wildcard %q: %w", routePath, ErrInvalidPackage)
 		}
-		if _, forbidden := forbiddenTunnelAPISecondSegments[second]; forbidden {
-			return fmt.Errorf("nimiapp remote_access route targets forbidden API prefix %q: %w", routePath, ErrInvalidPackage)
-		}
+
 	}
 	if first == "v1" && (len(segments) == 1 || strings.HasPrefix(second, ":")) {
 		return fmt.Errorf("nimiapp remote_access route must not expose blanket /v1 wildcard %q: %w", routePath, ErrInvalidPackage)
-	}
-	for _, seg := range segments {
-		if _, forbidden := forbiddenTunnelAnySegments[strings.ToLower(seg)]; forbidden {
-			return fmt.Errorf("nimiapp remote_access route targets forbidden segment in %q: %w", routePath, ErrInvalidPackage)
-		}
 	}
 	return nil
 }

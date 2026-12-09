@@ -7,12 +7,10 @@ import {
   StorefrontDetailView,
 } from '@nimiplatform/storefront-ui';
 import {
-  storefrontFiltersSchema,
   storefrontImage,
   storefrontText,
   type StorefrontCard,
   type StorefrontDetail,
-  type StorefrontFilters,
   type StorefrontHome,
 } from '@nimiplatform/storefront-ui/core';
 import { withLocaleQuery } from '../../landing/config/landing-links.js';
@@ -25,6 +23,7 @@ import {
 } from '../public-site-shell.js';
 import { bundledInstallers } from '../download-assets.js';
 import { InertMarkdownBlocks } from '../inert-markdown-blocks.js';
+import { useStorefrontFilters } from './use-storefront-filters.js';
 import { publicStorefrontDirectory as api } from './web-storefront-api.js';
 
 type Props = {
@@ -219,14 +218,7 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
   const navigate = useNavigate();
   const location = useLocation();
   const links = useResolvedPublicLinks(locale);
-  const [filters, setFilters] = useState<StorefrontFilters>(() => {
-    const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
-    const input = Object.fromEntries(
-      [...params].filter(([key]) => Object.hasOwn(storefrontFiltersSchema.shape, key)),
-    );
-    const parsed = storefrontFiltersSchema.safeParse(input);
-    return parsed.success ? parsed.data : {};
-  });
+  const [filters, setFilters] = useStorefrontFilters();
 
   // Catalog metadata runs ONLY on /apps (never on /apps/:slug) so child
   // WebStorefrontDetail is the sole metadata writer for detail pages.
@@ -239,19 +231,6 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
     locale,
     { enabled: !slug },
   );
-
-  const updateFilters = (next: StorefrontFilters) => {
-    setFilters(next);
-    if (typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    for (const key of ['q', 'genre', 'tag', 'carrier', 'os', 'origin', 'sort', 'after', 'limit']) {
-      url.searchParams.delete(key);
-    }
-    for (const [key, value] of Object.entries(next)) {
-      if (value !== undefined) url.searchParams.set(key, String(value));
-    }
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-  };
 
   const openProduct = (product: StorefrontCard) => {
     void navigate(appHref(product.slug, locale), { state: { fromApps: true } });
@@ -297,7 +276,7 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
               language={locale}
               filters={filters}
               initialHome={initialHome}
-              onFilters={updateFilters}
+              onFilters={setFilters}
               nav={{ onOpen: openProduct, hrefFor: (p) => appHref(p.slug, locale) }}
             />
           </section>

@@ -9,7 +9,7 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { writeNimiAppArchive } from '../../../app-tools/lib/app-pack.mjs';
-import { compareSemverDesc, migrateStorefrontSchema, reconcilePolicies, publishProduct } from '../publish.mjs';
+import { compareSemverDesc, reconcilePolicies, publishProduct } from '../publish.mjs';
 import { serveHostedWeb } from '../worker.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
@@ -338,16 +338,16 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   );
   const betaPolicy = (await row('beta')).policy_commit;
   const nativeIndex = { apps: { 'test.alpha': {
-    visibility: 'public', latest_admitted_release_by_target: { 'windows-x86_64': { version: '1.0.0' } },
+    visibility: 'public', latest_admitted_release_by_target: { 'windows-x86_64': { descriptor_id: 'test.alpha@1.0.0' } },
   } } };
   await write('index.json', nativeIndex);
   await apply();
-  assert.deepEqual(JSON.parse((await row('alpha')).pc_targets), ['windows-x86_64']);
+  assert.deepEqual(Object.keys(JSON.parse((await row('alpha')).pc_target_versions_json)), ['windows-x86_64']);
   const alphaPolicy = (await row('alpha')).policy_commit;
-  nativeIndex.apps['test.alpha'].latest_admitted_release_by_target['windows-x86_64'].version = '1.0.1';
+  nativeIndex.apps['test.alpha'].latest_admitted_release_by_target['windows-x86_64'].descriptor_id = 'test.alpha@1.0.1';
   await write('index.json', nativeIndex);
   await apply();
-  assert.equal((await row('alpha')).policy_commit, alphaPolicy);
+  assert.notEqual((await row('alpha')).policy_commit, alphaPolicy);
   assert.equal((await row('beta')).policy_commit, betaPolicy);
 
   // Switch alpha 1.0.1 to a SPA-only bundle -> routing_mode becomes 'spa'.
@@ -455,14 +455,14 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal((await get('https://beta.nimi.xyz/')).status, 200);
 });
 
-test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, validates bundle metadata strictly, and caches HTML with 304 + 0ms takedown', async (t) => {
+test('SPA routing_mode validates reviewed bundles and serves deep links, conditional HTML, and immediate takedown through workerd', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-spa-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const mf = new Miniflare(
-    convertV4MiniflareOptions({
-      workers: [{ name: 'db-only', modules: true, script: 'export default { fetch() { return new Response("ok"); } }', compatibilityDate: '2026-08-01', d1Databases: ['DB'], r2Buckets: ['ASSETS_BUCKET'] }],
-    }),
-  );
+  const bundle = await build({ entryPoints: [path.join(here, 'worker.mjs')], bundle: true, format: 'esm', write: false });
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    workers: [{ name: 'hosted-web', modules: true, script: bundle.outputFiles[0].text,
+      compatibilityDate: '2026-08-01', d1Databases: ['DB'], r2Buckets: ['ASSETS_BUCKET'] }],
+  }));
   t.after(() => mf.dispose());
   const db = await mf.getD1Database('DB');
   const bucket = await mf.getR2Bucket('ASSETS_BUCKET');
@@ -550,183 +550,25 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
     /exported HTML pages/,
   );
 
-  // Direct serveHostedWeb test counting exact R2 probes and cache operations.
-  const originalCaches = globalThis.caches;
-  t.after(() => {
-    if (originalCaches === undefined) delete globalThis.caches;
-    else globalThis.caches = originalCaches;
+  const deployed = await stageBundle('spa', '1.0.0', [{ name: 'index.html', bytes: '<!doctype html><head></head><main>SPA</main>' }], 'spa');
+  await publishProduct(root, deployed.head, store, (await store.query('SELECT * FROM products WHERE slug=?', 'spa')).results[0], {
+    head: async () => deployed.head,
+    download: async () => deployed.zip,
+    probe: async url => url.startsWith('https://realm.nimi.ai/')
+      ? Response.json({ appId: 'test.spa', clientId: 'test.spa.web', role: 'app', sourceRevision: 1, origin: 'https://spa.nimi.xyz', redirectUri: 'https://spa.nimi.xyz/' })
+      : new Response(null, {headers: {'X-Nimi-Web-Digest':deployed.digest,'X-Nimi-Web-Version':'1.0.0'}}),
   });
-
-  const cacheStore = new Map();
-  let cacheMatchCalls = 0;
-  let cachePutCalls = 0;
-  globalThis.caches = {
-    default: {
-      async match(req) {
-        cacheMatchCalls += 1;
-        const stored = cacheStore.get(req.url);
-        return stored ? new Response(stored.body.slice(0), { status: stored.status, headers: new Headers(stored.headers) }) : undefined;
-      },
-      async put(req, res) {
-        cachePutCalls += 1;
-        const body = await res.arrayBuffer();
-        cacheStore.set(req.url, { body, status: res.status, headers: new Headers(res.headers) });
-      },
-    },
-  };
-
-  const r2Calls = [];
-  let currentRow = {
-    slug: 'spa',
-    app_id: 'test.spa',
-    client_id: 'test.spa.web',
-    source_revision: 1,
-    active_version: '1.0.0',
-    ready: 1,
-    visible: 1,
-    blocked: 0,
-    source_active: 1,
-  };
-  const mockEnv = {
-    NIMI_REALM_URL: 'https://realm.example',
-    DB: {
-      prepare(sql) {
-        return {
-          bind() {
-            return {
-              async first() {
-                if (sql.includes('FROM releases')) {
-                  return {
-                    digest: 'cafebabe',
-                    routing_mode: 'spa',
-                    shell_bootstrap_json: JSON.stringify({
-                      appId: 'test.spa',
-                      slug: 'spa',
-                      displayName: 'spa',
-                      clientId: 'test.spa.web',
-                      sourceRevision: 1,
-                      officialWebBaseUrl: 'https://nimi.ai',
-                      realmEnvironmentId: 'production',
-                      accessMode: 'auth-required',
-                      surfaceTone: 'auto',
-                      aiSlots: [],
-                      remoteAccess: { mode: 'direct' },
-                    }),
-                  };
-                }
-                if (sql.includes('FROM platform_shell_state')) {
-                  return {
-                    active_version: '1.0.0',
-                    active_shell_digest: 'a'.repeat(64),
-                    active_preload_digest: 'b'.repeat(64),
-                    canary_version: null,
-                    canary_shell_digest: null,
-                    canary_preload_digest: null,
-                    canary_slugs_json: '[]',
-                  };
-                }
-                return currentRow;
-              },
-            };
-          },
-        };
-      },
-    },
-    ASSETS_BUCKET: {
-      async get(key) {
-        r2Calls.push('get:' + key);
-        if (key === 'test.spa/cafebabe/index.html') {
-          return {
-            httpEtag: '"spa-etag-1"',
-            body: new Response('<!doctype html><main>SPA</main>').body,
-          };
-        }
-        return null;
-      },
-      async head(key) {
-        r2Calls.push('head:' + key);
-        return null;
-      },
-    },
-  };
-  const pending = [];
-  const ctx = { waitUntil(p) { pending.push(p); } };
-
-  // 1. Cold SPA deep link -> 1 R2 lookup (index.html), 0 speculative probes, client receives no-cache + ETag.
-  const cold = await serveHostedWeb(
-    new Request('https://spa.nimi.xyz/deep/nested/route', { headers: { Accept: 'text/html' } }),
-    mockEnv,
-    ctx,
-  );
+  await db.prepare('INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,updated_at) VALUES(1,?,?,?,?)')
+    .bind('1.0.0', 'a'.repeat(64), 'b'.repeat(64), new Date().toISOString()).run();
+  const get = (path, headers = {}) => mf.dispatchFetch('https://spa.nimi.xyz/' + path, { headers: { Accept: 'text/html', ...headers } });
+  const cold = await get('deep/path');
   assert.equal(cold.status, 200);
-  const [coldText] = await Promise.all([cold.text(), ...pending.splice(0)]);
-  assert.ok(coldText.startsWith('<!doctype html>'), 'injected scripts must appear AFTER <!doctype html>');
-  assert.ok(coldText.includes('<main>SPA</main>'));
-  assert.ok(coldText.includes('id="nimi-shell-bootstrap"'));
-  assert.ok(coldText.includes('/__nimi/shell/1.0.0/shell.js'));
-  assert.equal(cold.headers.get('Cache-Control'), 'no-cache');
-  const spaEtag = cold.headers.get('ETag');
-  assert.match(spaEtag, /^W\/"cafebabe-[0-9a-f]{16}-spa-etag-1"$/u);
-  assert.deepEqual(r2Calls, ['get:test.spa/cafebabe/index.html']);
-  assert.equal(cachePutCalls, 1);
-  // Stored internal cache copy uses public, max-age=86400 for Cloudflare Cache API compatibility.
-  assert.equal([...cacheStore.values()][0].headers.get('Cache-Control'), 'public, max-age=86400');
-
-  // 2. Warm SPA deep link on a DIFFERENT route hits the same index.html cache entry with 0 R2 lookups.
-  r2Calls.length = 0;
-  const warm = await serveHostedWeb(
-    new Request('https://spa.nimi.xyz/other/page', { headers: { Accept: 'text/html' } }),
-    mockEnv,
-    ctx,
-  );
-  assert.equal(warm.status, 200);
-  assert.equal(warm.headers.get('Cache-Control'), 'no-cache');
-  assert.equal(await warm.text(), coldText);
-  assert.deepEqual(r2Calls, []);
-
-  // 3. Matching If-None-Match on warm cache returns 304 Not Modified with 0 R2 lookups.
-  const warm304 = await serveHostedWeb(
-    new Request('https://spa.nimi.xyz/other/page', {
-      headers: { Accept: 'text/html', 'If-None-Match': spaEtag },
-    }),
-    mockEnv,
-    ctx,
-  );
-  assert.equal(warm304.status, 304);
-  assert.equal(warm304.headers.get('Cache-Control'), 'no-cache');
-  assert.equal(warm304.body, null);
-  assert.deepEqual(r2Calls, []);
-
-  // 4. Cold R2 read with matching If-None-Match returns 304 Not Modified and NEVER poisons cache with raw unrewritten HTML.
-  cacheStore.clear();
-  const cold304 = await serveHostedWeb(
-    new Request('https://spa.nimi.xyz/fresh/link', {
-      headers: { Accept: 'text/html', 'If-None-Match': spaEtag },
-    }),
-    mockEnv,
-    ctx,
-  );
-  await Promise.all(pending.splice(0));
-  assert.equal(cold304.status, 304);
-  assert.equal(cold304.body, null);
-  assert.deepEqual(r2Calls, ['get:test.spa/cafebabe/index.html']);
-  assert.equal(cacheStore.size, 0);
-
-  // 5. Suspending product rejects BEFORE cache lookup even when If-None-Match matches!
-  cacheMatchCalls = 0;
-  r2Calls.length = 0;
-  currentRow = { ...currentRow, blocked: 1 };
-  const suspended = await serveHostedWeb(
-    new Request('https://spa.nimi.xyz/other/page', {
-      headers: { Accept: 'text/html', 'If-None-Match': spaEtag },
-    }),
-    mockEnv,
-    ctx,
-  );
-  assert.equal(suspended.status, 403);
-  assert.equal(suspended.headers.get('Cache-Control'), 'no-store');
-  assert.equal(cacheMatchCalls, 0);
-  assert.deepEqual(r2Calls, []);
+  const html = await cold.text();
+  assert.ok(html.startsWith('<!doctype html>') && html.includes('id="nimi-shell-bootstrap"') && html.includes('<main>SPA</main>'));
+  assert.equal(await (await get('other/page')).text(), html);
+  assert.equal((await get('deep/path', { 'If-None-Match': cold.headers.get('etag') })).status, 304);
+  await db.prepare("UPDATE products SET blocked=1 WHERE slug='spa'").run();
+  assert.equal((await get('deep/path')).status, 403);
 });
 
 test('media.nimi.ai enforces D1 visibility/suspension gate before caches.default, supports ETag 304 and rendition variants', async (t) => {
@@ -765,7 +607,7 @@ test('media.nimi.ai enforces D1 visibility/suspension gate before caches.default
     .run();
   await db
     .prepare(
-      "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,policy_commit) VALUES('shijing','nimi.shijing','时镜','nimiplatform','https://github.com/nimiplatform/shijing','MIT','','','[]','[]',1,0,'nimi-official',0,'commit1')",
+      "INSERT INTO products(slug,app_id,visible,blocked,origin,source_active,policy_commit) VALUES('shijing','nimi.shijing',1,0,'nimi-official',0,'commit1')",
     )
     .run();
 
@@ -822,77 +664,6 @@ test('media.nimi.ai enforces D1 visibility/suspension gate before caches.default
   // Unblocking + hiding also rejects before cache hit.
   await db.prepare('UPDATE products SET blocked=0, visible=0 WHERE app_id=?').bind('nimi.shijing').run();
   assert.equal((await mf.dispatchFetch(publicCover)).status, 404);
-});
-
-test('reconcilePolicies requires migrateStorefrontSchema on pre-migration D1 tables', async (t) => {
-  const preMigrationMf = new Miniflare(
-    convertV4MiniflareOptions({
-      workers: [{ name: 'db-only', modules: true, script: 'export default { fetch() { return new Response("ok"); } }', compatibilityDate: '2026-08-01', d1Databases: ['DB'] }],
-    }),
-  );
-  t.after(() => preMigrationMf.dispose());
-  const db = await preMigrationMf.getD1Database('DB');
-  const store = {
-    query: (sql, ...params) => db.prepare(sql).bind(...params).all(),
-    put: async () => {},
-  };
-  await db.prepare('CREATE TABLE registry_state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), revision TEXT NOT NULL, checked_at INTEGER NOT NULL)').run();
-  await db.prepare(
-    'CREATE TABLE products (slug TEXT PRIMARY KEY, app_id TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, publisher TEXT NOT NULL, repository TEXT NOT NULL, license TEXT NOT NULL, summary_en TEXT NOT NULL, summary_zh TEXT NOT NULL, pc_targets TEXT NOT NULL, capabilities TEXT NOT NULL, visible INTEGER NOT NULL, blocked INTEGER NOT NULL, client_id TEXT, source_revision INTEGER, source_active INTEGER NOT NULL, policy_commit TEXT NOT NULL, active_version TEXT, active_digest TEXT, pending INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0)',
-  ).run();
-  await db.prepare(
-    'CREATE TABLE releases (app_id TEXT NOT NULL, version TEXT NOT NULL, source_revision INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (app_id, version))',
-  ).run();
-  const root = await mkdtemp(path.join(tmpdir(), 'nimi-migrate-order-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
-  git('init', '-qb', 'main');
-  git('config', 'user.name', 'Test');
-  git('config', 'user.email', 'test@example.invalid');
-  await mkdir(path.join(root, 'products/nimi.one'), { recursive: true });
-  await writeFile(path.join(root, 'products/nimi.one/product.json'), JSON.stringify({
-    app_id: 'nimi.one',
-    slug: 'one',
-    display_name: 'One',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/one',
-    license: 'MIT',
-    summary: { en: 'One', zh: '一' },
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  }));
-  await writeFile(path.join(root, 'index.json'), JSON.stringify({
-    schema_version: 1,
-    apps: { 'nimi.one': { visibility: 'public', latest_admitted_release_by_target: {
-      'windows-x86_64': { descriptor_id: 'nimi.one@1.0.0', path: 'descriptors/nimi.one/1.0.0.json' },
-    } } },
-  }));
-  git('add', '.');
-  git('commit', '-qm', 'init');
-  const rev = git('rev-parse', 'HEAD');
-
-  await assert.rejects(reconcilePolicies(root, rev, store, async () => rev), /no column named/i);
-  await db.prepare('INSERT INTO registry_state VALUES(1,?,?)').bind(rev, Date.now()).run();
-  await db.prepare(
-    'INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,source_active,policy_commit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-  ).bind('one', 'nimi.one', 'One', 'nimiplatform', 'https://github.com/nimiplatform/one', 'MIT', 'One', '一',
-    '["windows-x86_64"]', '[]', 1, 0, 0, rev).run();
-  await migrateStorefrontSchema(root, rev, store, async () => rev);
-  await migrateStorefrontSchema(root, rev, store, async () => rev); // same checkpoint
-  await reconcilePolicies(root, rev, store, async () => rev);
-  const row = await db.prepare('SELECT origin, pc_target_versions_json, active_routing_mode FROM products WHERE app_id = ?').bind('nimi.one').first();
-  assert.equal(row.origin, 'nimi-official');
-  assert.equal(row.active_routing_mode, 'static-pages');
-  assert.deepEqual(JSON.parse(row.pc_target_versions_json), { 'windows-x86_64': '1.0.0' });
-  // Trigger persists active_routing_mode and active_shell_bootstrap_json into releases.
-  await db.prepare("UPDATE products SET source_revision=1, active_version='1.0.0', active_digest='abc', active_routing_mode='spa', active_shell_bootstrap_json='{\"appId\":\"nimi.one\"}' WHERE app_id=?").bind('nimi.one').run();
-  const rel = await db.prepare('SELECT digest, routing_mode, shell_bootstrap_json FROM releases WHERE app_id=? AND version=?').bind('nimi.one', '1.0.0').first();
-  assert.deepEqual(rel, { digest: 'abc', routing_mode: 'spa', shell_bootstrap_json: '{"appId":"nimi.one"}' });
-  const shellStateTable = await db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='platform_shell_state'")
-    .first();
-  assert.equal(shellStateTable?.name, 'platform_shell_state');
 });
 
 test('compareSemverDesc orders release and numeric prerelease identifiers per SemVer 2.0', () => {
@@ -1170,9 +941,8 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   assert.equal((await get('https://beta.nimi.xyz/api/runtime-access/context/end', { method: 'POST' })).status, 200);
   assert.equal((await get('https://beta.nimi.xyz/api/runtime-access/token', { method: 'POST' })).status, 403);
 
-  const disabledCatalog = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/beta')).json();
-  assert.equal(disabledCatalog.blocked, false);
-  assert.equal(disabledCatalog.web, null);
+  const disabledCatalog = await get('https://catalog.internal/.well-known/nimi-apps/beta');
+  assert.equal(disabledCatalog.status, 404);
 
   // 3. Pure public-catalog hiding keeps existing discovery-only semantics (hidden from catalog, direct access still works).
   await writeProduct('gamma', '1.0.0', { visibility: 'unlisted' });

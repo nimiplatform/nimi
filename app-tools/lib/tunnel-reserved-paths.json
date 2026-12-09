@@ -1,0 +1,39 @@
+{
+  "firstSegments": [
+    "__nimi",
+    ".well-known",
+    "admin",
+    "system",
+    "mcp",
+    "mcp-servers",
+    "internal",
+    "_internal",
+    "debug",
+    "agent-skills",
+    "community-hub",
+    "experimental"
+  ],
+  "apiSecondSegments": [
+    "runtime-access",
+    "admin",
+    "system",
+    "mcp",
+    "mcp-servers",
+    "internal",
+    "_internal",
+    "debug",
+    "v1",
+    "agent-skills",
+    "community-hub",
+    "experimental"
+  ],
+  "anySegments": [
+    "admin",
+    "system",
+    "mcp-servers",
+    "internal",
+    "_internal",
+    "debug",
+    "upload-link"
+  ]
+}

@@ -374,10 +374,7 @@ test('the launchpad loads hosted-web apps via v2 list(carrier=hosted-web) + home
     if (url === '/.well-known/nimi-apps/home') {
       return Response.json({ schema_version: 2, revision, taxonomy: { genres: [genre], tags: [tag] }, hero_spotlight: [], shelves: [] });
     }
-    if (url === `/.well-known/nimi-apps?carrier=hosted-web&after=${cursor}`) {
-      return Response.json({ schema_version: 2, revision, products: [{ ...card, blocked: true }, { ...card, web: null }], next: null });
-    }
-    assert.equal(url, '/.well-known/nimi-apps?carrier=hosted-web');
+    assert.equal(url, '/.well-known/nimi-apps?carrier=hosted-web&limit=6');
     return Response.json({ schema_version: 2, revision, products: [card], next: cursor });
   });
   const [app, ...rest] = await loadHostedWebApps(new AbortController().signal);
@@ -391,8 +388,7 @@ test('the launchpad loads hosted-web apps via v2 list(carrier=hosted-web) + home
     urls.sort(),
     [
       '/.well-known/nimi-apps/home',
-      '/.well-known/nimi-apps?carrier=hosted-web',
-      `/.well-known/nimi-apps?carrier=hosted-web&after=${cursor}`,
+      '/.well-known/nimi-apps?carrier=hosted-web&limit=6',
     ],
   );
 

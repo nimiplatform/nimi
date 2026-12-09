@@ -71,7 +71,7 @@ const types = {
   webmanifest: 'application/manifest+json',
 };
 const readProduct =
-  'SELECT p.* FROM products p CROSS JOIN registry_state s WHERE s.singleton = 1 AND p.slug = ?';
+  `SELECT p.*, EXISTS (SELECT 1 FROM storefront_products_v2 c JOIN storefront_active_catalog active ON active.singleton=1 AND active.revision=c.revision WHERE c.app_id=p.app_id AND c.detail_key IS NOT NULL AND p.visible=1 AND p.blocked=0) AS has_storefront FROM products p CROSS JOIN registry_state s WHERE s.singleton = 1 AND p.slug = ?`;
 const readPlatformShellStateSql =
   'SELECT active_version, active_shell_digest, active_preload_digest, canary_version, canary_shell_digest, canary_preload_digest, canary_slugs_json FROM platform_shell_state WHERE singleton = ?';
 
@@ -126,106 +126,42 @@ async function resolveShellForSlug(slug, env) {
   return { version: null, shellDigest: null, preloadDigest: null };
 }
 
-export function injectHtmlStringFallback(html, injectedHtml) {
-  const tokenPattern = /<!--[\s\S]*?-->|<head(?:\s[^>]*)?>|<body(?:\s[^>]*)?>/giu;
-  let bodyStart = -1;
-  let match;
-  while ((match = tokenPattern.exec(html)) !== null) {
-    const token = match[0];
-    if (token.startsWith('<!--')) continue;
-    if (/^<head\b/iu.test(token)) {
-      const insertAt = match.index + token.length;
-      return html.slice(0, insertAt) + injectedHtml + html.slice(insertAt);
-    }
-    if (bodyStart === -1 && /^<body\b/iu.test(token)) {
-      bodyStart = match.index;
-    }
-  }
-  if (bodyStart !== -1) {
-    return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
-  }
-  let pos = html.startsWith('\uFEFF') ? 1 : 0;
-  const skipTrivia = () => {
-    while (pos < html.length) {
-      const rest = html.slice(pos);
-      const ws = /^\s+/u.exec(rest);
-      if (ws) {
-        pos += ws[0].length;
-        continue;
-      }
-      const comment = /^<!--[\s\S]*?-->/u.exec(rest);
-      if (comment) {
-        pos += comment[0].length;
-        continue;
-      }
-      break;
-    }
-  };
-  skipTrivia();
-  const doctype = /^<!doctype\b[^>]*>/iu.exec(html.slice(pos));
-  if (doctype) {
-    pos += doctype[0].length;
-    skipTrivia();
-  }
-  const htmlOpen = /^<html(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?\s*>/iu.exec(html.slice(pos));
-  if (htmlOpen) {
-    pos += htmlOpen[0].length;
-  }
-  return html.slice(0, pos) + injectedHtml + html.slice(pos);
-}
-
 function injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, remoteAccess) {
   const injectedHtml = buildInjectedHeadHtml(bootstrapJson, shellVersion, remoteAccess);
-  if (typeof globalThis.HTMLRewriter === 'function') {
-    let injected = false;
-    const transformed = new globalThis.HTMLRewriter()
-      .on('head', {
-        element(el) {
-          if (injected) return;
-          injected = true;
-          el.prepend(injectedHtml, { html: true });
-        },
-      })
-      .on('body', {
-        element(el) {
-          if (injected) return;
-          injected = true;
-          el.before(`<head>${injectedHtml}</head>`, { html: true });
-        },
-      })
-      .on('*', {
-        element(el) {
-          if (injected || el.tagName === 'html' || el.tagName === 'head' || el.tagName === 'body') return;
-          injected = true;
-          el.before(injectedHtml, { html: true });
-        },
-      })
-      .onDocument({
-        end(end) {
-          if (injected) return;
-          injected = true;
-          end.append(injectedHtml, { html: true });
-        },
-      })
-      .transform(response);
-    const headers = new Headers(transformed.headers);
-    headers.delete('Content-Length');
-    return new Response(transformed.body, { status: transformed.status, headers });
-  }
-  const headers = new Headers(response.headers);
+  let injected = false;
+  const transformed = new globalThis.HTMLRewriter()
+    .on('head', {
+      element(el) {
+        if (injected) return;
+        injected = true;
+        el.prepend(injectedHtml, { html: true });
+      },
+    })
+    .on('body', {
+      element(el) {
+        if (injected) return;
+        injected = true;
+        el.before(`<head>${injectedHtml}</head>`, { html: true });
+      },
+    })
+    .on('*', {
+      element(el) {
+        if (injected || el.tagName === 'html' || el.tagName === 'head' || el.tagName === 'body') return;
+        injected = true;
+        el.before(injectedHtml, { html: true });
+      },
+    })
+    .onDocument({
+      end(end) {
+        if (injected) return;
+        injected = true;
+        end.append(injectedHtml, { html: true });
+      },
+    })
+    .transform(response);
+  const headers = new Headers(transformed.headers);
   headers.delete('Content-Length');
-  const stream = new ReadableStream({
-    async start(controller) {
-      try {
-        const html = await response.text();
-        controller.enqueue(new TextEncoder().encode(injectHtmlStringFallback(html, injectedHtml)));
-        controller.close();
-      } catch (err) {
-        controller.error(err);
-      }
-    },
-  });
-  return new Response(stream, { status: response.status, headers });
+  return new Response(transformed.body, { status: transformed.status, headers });
 }
 
 async function servePlatformShellAsset(file, row, url, request, env, context) {

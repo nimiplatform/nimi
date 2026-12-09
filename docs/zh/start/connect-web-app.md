@@ -56,7 +56,7 @@ pnpm exec nimi-app init --adopt --input ./nimi-adoption.json
 
 ### 已有桌面 App 增加网页入口
 
-沿用桌面工程的 `app_id`、Electron 入口和原生构建配置。先按[安装指南](/zh/start/install)选好支持 Web 的 App Tools、SDK 和 Kit 组合。在 `local_development` 里为 `electron` 并列增加 `web`，让 `web.command` 指向网页开发脚本。浏览器入口使用 Kit 的 Web 会话；为它单独配置 Vite，并提供 `build:web:release` 脚本，以 `web-release` 模式构建。在 Vite 配置中调用 `@nimiplatform/app-tools/web` 的 `nimiWebViteConfig`，传入 `release: mode === 'web-release'`。两端可以共用业务逻辑。缺少模型配置时，用户应能在网页内找到设置并继续原来的任务。
+沿用桌面工程的 `app_id`、Electron 入口和原生构建配置。先按[安装指南](/zh/start/install)选好支持 Web 的 App Tools、SDK 和 Kit 组合。在 `local_development` 里为 `electron` 并列增加 `web`，让 `web.command` 指向网页开发脚本。浏览器入口使用 Kit 的 Web 会话；为它单独配置 Vite，并提供 `build:web:release` 脚本，以 `web-release` 模式构建。在 Vite 配置中调用 `@nimiplatform/app-tools/vite` 的 `nimiAppVitePlugin()`。两端可以共用业务逻辑。缺少模型配置时，用户应能在网页内找到设置并继续原来的任务。
 
 先执行 `pnpm exec nimi-app sync --dry-run --json` 核对变更，再运行 `pnpm exec nimi-app sync`、`pnpm exec nimi-app check`。使用 `pnpm exec nimi-app dev --platform web` 启动网页端。共用逻辑发生变化时，在两个入口各走一次受影响的任务。后续更换平台包，按[已有项目升级指南](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md)更新并锁定依赖。
 

@@ -48,6 +48,8 @@
     "generate:development-realms": "node scripts/generate-development-realms.mjs",
     "check:development-realms": "node scripts/generate-development-realms.mjs --check",
     "generate:sdks": "node sdks/generators/generate.mjs",
+    "generate:tunnel-reserved-paths": "node scripts/generate-tunnel-reserved-paths.mjs",
+    "check:tunnel-reserved-paths": "node scripts/generate-tunnel-reserved-paths.mjs --check",
     "generate:first-party-protected-runtime-profiles": "node scripts/generate-first-party-protected-runtime-profiles.mjs",
     "generate:bundled-avatar-runtime-profile": "node scripts/generate-first-party-protected-runtime-profiles.mjs",
     "generate:runtime-realm-broker-policy": "node scripts/generate-runtime-realm-broker-policy.mjs",

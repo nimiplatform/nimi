@@ -196,6 +196,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check shared tunnel route reservations
+        run: pnpm check:tunnel-reserved-paths
+
       - name: gate.runtime.realm-broker-policy
         run: pnpm check:runtime-broker-operation-policy
       - name: gate.runtime.first-party-protected-profiles

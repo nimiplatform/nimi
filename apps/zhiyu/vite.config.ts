@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv, mergeConfig } from 'vite';
-import { nimiWebViteConfig } from '@nimiplatform/app-tools/web';
+import { nimiAppVitePlugin } from '@nimiplatform/app-tools/vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
@@ -18,7 +18,7 @@ const nativeConfig = {
     watch: { ignored: ['**/dist-web/**', '**/dist-mobile*/**', '**/android/**', '**/.tmp/**'] },
   },
 };
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   if (mode === 'mobile' || mode === 'mobile-release') {
     const { config: mobileConfig, mobileAccess, mobileRelease } = readMobileConfiguration({ ...loadEnv(mode, __dirname, ''), ...process.env });
     if (mobileRelease !== (mode === 'mobile-release')) throw new Error('Use the matching Zhiyu Android build command.');
@@ -29,10 +29,10 @@ export default defineConfig(({ command, mode }) => {
     });
   }
   if (mode !== 'web' && mode !== 'web-release') return nativeConfig;
-  const web = nimiWebViteConfig({ root: __dirname, env: { ...loadEnv(mode, __dirname, ''), ...process.env }, serve: command === 'serve', release: mode === 'web-release', credentialMode: 'same-origin-cookie' });
   return mergeConfig(nativeConfig, {
-    ...web,
-    plugins: [...(web.plugins || []),
+    plugins: [nimiAppVitePlugin({ root: __dirname,
+      env: { ...loadEnv(mode, __dirname, ''), ...process.env, NIMI_APP_CARRIER: 'web' },
+    }),
       { name: 'zhiyu-web-entry', transformIndexHtml: { order: 'pre' as const, handler: (html: string) => html.replace('/src/main.tsx', '/src/web/main.tsx') } }],
     build: { outDir: 'dist-web' },
   });

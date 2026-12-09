@@ -2,6 +2,7 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-005a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042d
+import { validateTunnelRoutePath } from './tunnel-route-policy.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -65,36 +66,6 @@ const ALLOWED_TOP_LEVEL_FIELDS = new Set([
   'metadata',
   SAFETY_PROFILE_FIELD,
   'local_development',
-]);
-
-const FORBIDDEN_TUNNEL_EXACT_OR_PREFIX_SEGMENTS = new Set([
-  '__nimi',
-  '.well-known',
-  'admin',
-  'system',
-  'mcp',
-  'mcp-servers',
-  'internal',
-  '_internal',
-  'debug',
-  'agent-skills',
-  'community-hub',
-  'experimental',
-]);
-
-const FORBIDDEN_TUNNEL_API_SECOND_SEGMENTS = new Set([
-  'runtime-access',
-  'admin',
-  'system',
-  'mcp',
-  'mcp-servers',
-  'internal',
-  '_internal',
-  'debug',
-  'v1',
-  'agent-skills',
-  'community-hub',
-  'experimental',
 ]);
 
 function isPlainObject(value) {
@@ -324,59 +295,10 @@ export function validateRemoteAccessRoute(route, index) {
     }
   }
   const routePath = route.path;
-  if (
-    typeof routePath !== 'string'
-    || !routePath.startsWith('/')
-    || routePath !== routePath.trim()
-    || /[\s\u0000-\u001f\u007f\\?#]/u.test(routePath)
-    || routePath.toLowerCase().includes('%5c')
-    || routePath.length > 256
-  ) {
-    throw new Error(`${prefix}.path must be a clean absolute path starting with /`);
-  }
+  validateTunnelRoutePath(routePath, prefix);
   const kind = route.kind ?? 'http';
   if (!SUPPORTED_TUNNEL_ROUTE_KINDS.includes(kind)) {
     throw new Error(`${prefix}.kind must be http or websocket`);
-  }
-
-  const segments = routePath.split('/').slice(1);
-  if (segments.length === 0 || (segments.length === 1 && segments[0] === '')) {
-    throw new Error(`${prefix}.path must not be a broad root wildcard (${routePath})`);
-  }
-  for (let i = 0; i < segments.length; i += 1) {
-    const seg = segments[i];
-    if (!seg || seg === '.' || seg === '..') {
-      throw new Error(`${prefix}.path contains invalid path segment: ${routePath}`);
-    }
-    if (seg.includes('*')) {
-      throw new Error(`${prefix}.path wildcard "*" is forbidden; declare explicit path segments or :param placeholders (${routePath})`);
-    }
-    if (seg.startsWith(':') && !/^:[A-Za-z_][A-Za-z0-9_-]*$/u.test(seg)) {
-      throw new Error(`${prefix}.path contains invalid :param segment: ${routePath}`);
-    }
-  }
-
-  const first = segments[0].toLowerCase();
-  const second = segments[1]?.toLowerCase() ?? '';
-  if (FORBIDDEN_TUNNEL_EXACT_OR_PREFIX_SEGMENTS.has(first)) {
-    throw new Error(`${prefix}.path targets a forbidden privileged/platform prefix (${routePath})`);
-  }
-  if (first === 'api') {
-    if (segments.length === 1 || second.startsWith(':')) {
-      throw new Error(`${prefix}.path must not expose a blanket /api wildcard (${routePath}); list explicit resource routes`);
-    }
-    if (FORBIDDEN_TUNNEL_API_SECOND_SEGMENTS.has(second)) {
-      throw new Error(`${prefix}.path targets a forbidden privileged API prefix (${routePath})`);
-    }
-  }
-  if (first === 'v1' && (segments.length === 1 || second.startsWith(':'))) {
-    throw new Error(`${prefix}.path must not expose a blanket /v1 wildcard (${routePath})`);
-  }
-  for (const seg of segments) {
-    const lower = seg.toLowerCase();
-    if (['admin', 'system', 'mcp-servers', 'internal', '_internal', 'debug', 'upload-link'].includes(lower)) {
-      throw new Error(`${prefix}.path targets a forbidden admin/system/mcp/internal route (${routePath})`);
-    }
   }
 
   let methods;
@@ -832,6 +754,8 @@ export function projectShellBootstrapFromManifest(manifest, extras = {}) {
     ...(extras.slug ?? manifest.public_slug ? { slug: extras.slug ?? manifest.public_slug } : {}),
     displayName: manifest.display_name,
     ...(description ? { description } : {}),
+    ...(extras.iconUrl ? { iconUrl: extras.iconUrl } : {}),
+    ...(extras.introductionUrl ? { introductionUrl: extras.introductionUrl } : {}),
     ...(extras.clientId ? { clientId: extras.clientId } : {}),
     ...(extras.sourceRevision !== undefined ? { sourceRevision: extras.sourceRevision } : {}),
     ...(extras.officialWebBaseUrl ? { officialWebBaseUrl: extras.officialWebBaseUrl } : {}),

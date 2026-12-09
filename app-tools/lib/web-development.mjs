@@ -1,23 +1,11 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.scaffold-web-carrier
 import { isAppId, isClientId } from './app-identifiers.mjs';
-import { parseAppManifestV2, projectShellBootstrapFromManifest } from './app-manifest-v2.mjs';
-import { assertPublishedNimiDependencies, hostedWebViteConfig } from './hosted-web-release.mjs';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   handleNimiWebCoordination,
   isWebCoordinationPath as isCoordinationPath,
-  validateWebCredentialMode,
 } from './web-coordination.mjs';
 import { resolveDevelopmentRealm } from './development-environment.mjs';
-import { readLocalWebDevelopment } from './web-server.mjs';
-import {
-  buildDevInjectedHeadHtml,
-  buildStandaloneInjectedHeadHtml,
-  createDevShellAssetMiddleware,
-  emitStandaloneShellAssets,
-  injectHeadTagsIntoHtml,
-} from './vite-plugin.mjs';
 export {
   DEV_SHELL_JS_PATH,
   DEV_SHELL_PRELOAD_PATH,
@@ -32,61 +20,6 @@ export {
   createNimiLocalWebDevServer, deterministicLocalWebPort, normalizeLocalWebHost,
   parseLocalWebPort, readLocalWebDevelopment, resolveLocalWebDevOrigin,
 } from './web-server.mjs';
-
-const privateDirectories = ['**/.nimi/local', '**/.local', '**/.tmp'];
-const privateWatchPaths = privateDirectories.flatMap(pattern => [pattern, pattern + '/**']);
-
-function createNimiWebShellPlugin({ root, manifest, config, serve, localDev = false }) {
-  let resolvedBase = '/';
-  const bootstrap = projectShellBootstrapFromManifest(manifest, {
-    ...config,
-    ...(localDev ? { localDev: true } : {}),
-    carrier: 'hosted-web',
-    ...(serve ? { shellVersion: 'dev' } : {}),
-  });
-  return {
-    name: 'nimi-web-shell',
-    configResolved(resolvedConfig) {
-      if (typeof resolvedConfig?.base === 'string' && resolvedConfig.base.length > 0) {
-        resolvedBase = resolvedConfig.base;
-      }
-    },
-    ...(serve
-      ? {
-          configureServer(server) {
-            server.middlewares.use(createDevShellAssetMiddleware(root));
-          },
-        }
-      : {
-          generateBundle() {
-            emitStandaloneShellAssets(this, {
-              root,
-              includePreload: bootstrap.remoteAccess?.mode === 'pc-app-tunnel',
-            });
-          },
-        }),
-    resolveId(source) {
-      if (
-        source === '@nimiplatform/app-shell/runtime'
-        || source.startsWith('@nimiplatform/app-shell/runtime/')
-      ) {
-        throw new Error(
-          `Importing "${source}" is forbidden in Web builds (shell runtime is host-injected; use @nimiplatform/app-shell).`,
-        );
-      }
-      return null;
-    },
-    transformIndexHtml: {
-      order: 'post',
-      handler(html) {
-        const headHtml = serve
-          ? buildDevInjectedHeadHtml(bootstrap, { includeShellModule: true })
-          : buildStandaloneInjectedHeadHtml(bootstrap, resolvedBase);
-        return injectHeadTagsIntoHtml(html, headHtml);
-      },
-    },
-  };
-}
 
 function exactOrigin(value, label, requireHttps = false) {
   let url;
@@ -224,111 +157,17 @@ export function createCoordinationMiddleware(site, realm, config, root, publicDi
   };
 }
 
-/** Vite configuration for a declared source. Release hosting owns the same
- * bounded coordination routes independently of the development server. */
-export function nimiWebViteConfig({ root, env = process.env, serve = true, release = false, credentialMode, outDir }) {
-  validateWebCredentialMode(credentialMode);
-  const mode = credentialMode ? { credentialMode } : {};
-  const manifest = parseAppManifestV2(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
-  if (release) {
-    if (env.NIMI_WEB_LOCAL_DEV === '1') {
-      throw new Error('Local Web development mode (NIMI_WEB_LOCAL_DEV=1) is not allowed in Web release builds.');
-    }
-    if (serve) throw new Error('Web release configuration requires a build.');
-    assertPublishedNimiDependencies(root);
-    if (manifest.public_slug) {
-      return hostedWebViteConfig(manifest, env, credentialMode, {
-        root,
-        ...(outDir !== undefined ? { outDir } : {}),
-      });
-    }
-    const required = key => {
-      const value = env[key];
-      if (typeof value !== 'string' || !value || value !== value.trim()) throw new Error(`Set ${key} for the Web release.`);
-      return value;
-    };
-    const { config } = readWebSource(manifest.app_id, {
-      origin: required('NIMI_WEB_ORIGIN'),
-      redirect_uri: required('NIMI_WEB_REDIRECT_URI'),
-      client_id: required('NIMI_WEB_CLIENT_ID'),
-      realm_environment_id: required('NIMI_WEB_REALM_ENVIRONMENT_ID'),
-      official_web_url: required('NIMI_WEB_OFFICIAL_WEB_URL'),
-    }, true);
-    const mergedConfig = { ...config, ...mode };
-    return {
-      define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify(mergedConfig) },
-      plugins: [createNimiWebShellPlugin({ root, manifest, config: mergedConfig, serve: false })],
-    };
-  }
-  if (env.NIMI_WEB_LOCAL_DEV === '1') {
-    if (!serve) {
-      throw new Error('Local Web development mode (NIMI_WEB_LOCAL_DEV=1) requires Vite serve mode.');
-    }
-    const localWeb = readLocalWebDevelopment(manifest, { root, env });
-    const define = { __NIMI_APP_WEB_CONFIG__: JSON.stringify(localWeb.config) };
-    return {
-      define,
-      server: {
-        host: '127.0.0.1',
-        port: localWeb.port,
-        strictPort: true,
-        allowedHosts: [localWeb.site.hostname, '127.0.0.1'],
-        fs: { strict: true },
-        watch: { ignored: privateWatchPaths, exclude: privateWatchPaths },
-      },
-      plugins: [
-        {
-          name: 'nimi-web-local-dev',
-          enforce: 'pre',
-          async configureServer(server) {
-            const { createLocalWebDevMiddleware, createUnmatchedApiFallbackMiddleware } = await import('./web-local-dev.mjs');
-            server.middlewares.use(createLocalWebDevMiddleware({
-              root,
-              publicDir: server.config?.publicDir,
-              localWeb,
-              manifest,
-              env,
-            }));
-            return () => {
-              server.middlewares.use(createUnmatchedApiFallbackMiddleware());
-            };
-          },
-        },
-        createNimiWebShellPlugin({ root, manifest, config: localWeb.config, serve: true, localDev: true }),
-      ],
-    };
-  }
-  const { site, realm, config: source } = readWebDevelopment(manifest, { env });
-  const config = { ...source, ...mode };
-  const define = { __NIMI_APP_WEB_CONFIG__: JSON.stringify(config) };
-  if (!serve) {
-    return manifest.public_slug
-      ? { define }
-      : {
-          define,
-          plugins: [createNimiWebShellPlugin({ root, manifest, config, serve: false })],
-        };
-  }
-  if (!env.NIMI_WEB_TLS_KEY || !env.NIMI_WEB_TLS_CERT) throw new Error('Set NIMI_WEB_TLS_KEY and NIMI_WEB_TLS_CERT to browser-trusted certificate files.');
-  const tlsFiles = [env.NIMI_WEB_TLS_KEY, env.NIMI_WEB_TLS_CERT].map(file => path.resolve(root, file));
-  return {
-    define,
-    server: {
-      host: env.NIMI_WEB_BIND_HOST || '127.0.0.1', port: Number(site.port || 443), strictPort: true,
-      https: { key: readFileSync(tlsFiles[0]), cert: readFileSync(tlsFiles[1]) },
-      fs: { strict: true },
-      watch: { ignored: privateWatchPaths, exclude: privateWatchPaths },
-    },
-    plugins: [
-      {
-        name: 'nimi-web-origin',
-        enforce: 'pre',
-        configureServer(server) {
-          server.middlewares.use(webOriginGuard(site));
-          server.middlewares.use(createCoordinationMiddleware(site, realm, config, root, server.config?.publicDir, tlsFiles));
-        },
-      },
-      createNimiWebShellPlugin({ root, manifest, config, serve: true }),
-    ],
+export function readStandaloneWebRelease(appId, env) {
+  const required = key => {
+    const value = env[key];
+    if (typeof value !== 'string' || !value || value !== value.trim()) throw new Error(`Set ${key} for the Web release.`);
+    return value;
   };
+  return readWebSource(appId, {
+    origin: required('NIMI_WEB_ORIGIN'),
+    redirect_uri: required('NIMI_WEB_REDIRECT_URI'),
+    client_id: required('NIMI_WEB_CLIENT_ID'),
+    realm_environment_id: required('NIMI_WEB_REALM_ENVIRONMENT_ID'),
+    official_web_url: required('NIMI_WEB_OFFICIAL_WEB_URL'),
+  }, true).config;
 }

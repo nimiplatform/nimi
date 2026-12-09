@@ -303,6 +303,18 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
     handle.uninstall();
   });
 
+  it('leaves reserved namespaces with the platform even when a parameterized route matches', () => {
+    const baseUrl = new URL('https://demo.nimi.app');
+    const routes = [{ path: '/:scope/:item', methods: ['GET'], websocket: true }];
+    for (const path of ['/.well-known/source', '/api/runtime-access', '/api/Runtime-Access']) {
+      expect(matchesTunnelRoute({ url: new URL(path, baseUrl), baseUrl, method: 'GET', kind: 'http', routes })).toBe(false);
+      expect(matchesTunnelRoute({ url: new URL('wss://demo.nimi.app' + path), baseUrl, kind: 'websocket', routes })).toBe(false);
+    }
+    expect(matchesTunnelRoute({ url: new URL('/User%20Avatars/me.png', baseUrl), baseUrl, method: 'GET', kind: 'http',
+      routes: [{ path: '/User%20Avatars/:file', methods: ['GET'] }] })).toBe(true);
+    expect(matchesTunnelRoute({ url: new URL('/api/runtime-accessibility', baseUrl), baseUrl, method: 'GET', kind: 'http', routes })).toBe(true);
+  });
+
   it('tunnel-route-matcher aligns with Go/Host: exact + :param only, rejects wildcards and trailing slash, fails closed on empty methods, and evaluates HTTP methods & websocket independently on one rule', () => {
     const baseUrl = new URL('https://anything.nimi.app/');
     const dualRules: readonly NimiTunnelRouteRule[] = [

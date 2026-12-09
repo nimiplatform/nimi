@@ -1,3 +1,4 @@
+import reserved from './tunnel-reserved-paths.json' with { type: 'json' };
 import type { NimiTunnelRouteRule } from './types.js';
 
 function tunnelPathMatches(pattern: string, actual: string): boolean {
@@ -70,8 +71,6 @@ export function matchesTunnelRoute(options: {
   const rawSearch = options.url.search ?? '';
   const rawHash = options.url.hash ?? '';
   if (!rawPath || !rawPath.startsWith('/')) return false;
-  // Never intercept reserved platform shell routes.
-  if (rawPath.startsWith('/__nimi/')) return false;
   // Reject `#` anywhere in raw path/query/hash input, and fail closed on path traversal or malformed encodings.
   if (
     rawPath.includes('#')
@@ -92,7 +91,8 @@ export function matchesTunnelRoute(options: {
     return false;
   }
   const segments = rawPath.slice(1).split('/');
-  for (const segment of segments) {
+  let first = '';
+  for (const [index, segment] of segments.entries()) {
     if (segment === '.' || segment === '..') return false;
     let decodedSegment: string;
     try {
@@ -103,12 +103,18 @@ export function matchesTunnelRoute(options: {
     if (
       decodedSegment === '.'
       || decodedSegment === '..'
+      || decodedSegment.includes('%')
       || decodedSegment.includes('/')
       || decodedSegment.includes('\\')
       || /[\u0000-\u001f\u007f]/u.test(decodedSegment)
     ) {
       return false;
     }
+    const lower = decodedSegment.toLowerCase();
+    if (index === 0) first = lower;
+    if (reserved.anySegments.includes(lower)
+      || (index === 0 && reserved.firstSegments.includes(lower))
+      || (index === 1 && first === 'api' && reserved.apiSecondSegments.includes(lower))) return false;
   }
 
   const upperMethod = (options.method ?? 'GET').trim().toUpperCase();

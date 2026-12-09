@@ -226,9 +226,9 @@ func TestRemoteWakeLifecycleAndHomeOnlySelectors(t *testing.T) {
 	nonTunnelReqID := "pending-nontunnel-reader"
 	h.remoteSvc.mu.Lock()
 	h.remoteSvc.run = &hostRun{
-		ctx:   runCtx,
+		ctx:    runCtx,
 		cancel: cancelRun,
-		scope: scope,
+		scope:  scope,
 		pending: map[string]pendingOffer{
 			tunnelReqID: {
 				deadline: time.Now().Add(time.Minute),
@@ -942,6 +942,22 @@ func TestServeLocalAppTunnelInvalidationRaceAndSendMuTeardown(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("ServeLocalAppTunnel did not return after Send finished")
+	}
+}
+
+func TestTunnelRoutesKeepPlatformNamespaces(t *testing.T) {
+	routes := []*runtimev1.RemoteTunnelRouteRule{{Path: "/:group/:name", Methods: []string{"GET"}}}
+	for _, path := range []string{"/.well-known/source", "/api/runtime-access", "/api/Runtime-Access"} {
+		if tunnelRoutesMatch(routes, runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP, "GET", path) {
+			t.Errorf("opened reserved path %s", path)
+		}
+	}
+	avatars := []*runtimev1.RemoteTunnelRouteRule{{Path: "/User%20Avatars/:file", Methods: []string{"GET"}}}
+	if !tunnelRoutesMatch(avatars, runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP, "GET", "/User%20Avatars/me.png") {
+		t.Fatal("rejected encoded space in the App's declared route")
+	}
+	if !tunnelRoutesMatch(routes, runtimev1.RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP, "GET", "/api/runtime-accessibility") {
+		t.Fatal("rejected independent App route")
 	}
 }
 

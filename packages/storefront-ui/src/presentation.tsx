@@ -551,7 +551,7 @@ export function ExperienceGallery({
         })}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sf-lightbox" onClose={() => setOpen(false)}>
+        <DialogContent className="sf sf-lightbox" onClose={() => setOpen(false)}>
           <div className="sf-lightbox-inner">
             <header className="sf-lightbox-head">
               <DialogTitle>{title}</DialogTitle>

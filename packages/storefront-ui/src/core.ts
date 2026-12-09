@@ -212,6 +212,7 @@ export const storefrontDetailSchema = z
   .object({
     ...detailProductShape,
     schema_version: z.literal(2),
+    web: storefrontWebEntrySchema.extend({ safety_profile: safetyProfile.nullable().optional() }).nullable(),
     detail_status: z.enum(['published', 'storefront_only', 'product_only', 'pending', 'blocked']),
     publisher: publisher.nullable(),
     storefront: storefront.nullable(),

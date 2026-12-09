@@ -328,7 +328,7 @@ test('third-party storefront release workflow template stays generic and --produ
   const template = readFileSync(templatePath, 'utf8');
   const checkout = parse(template).jobs.build.steps.find(step => step.uses?.startsWith('actions/checkout@'));
   assert.equal(checkout.with.submodules, 'recursive');
-  assert.match(template, /tags: \['storefront-v\*'\]/);
+  assert.match(template, /tags: \['storefront-\*-v\*'\]/);
   assert.doesNotMatch(template, /nimiplatform\/nimi/);
   assert.doesNotMatch(template, /apps\/zhiyu/);
   assert.doesNotMatch(template, /storefront-zhiyu-v/);

@@ -1,3 +1,4 @@
+import { hasStaticProviderModelSetting } from './app-ast-checks.mjs';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -294,11 +295,7 @@ function buildProviderModelHardcodingPattern() {
   const providerAlternation = PROVIDER_MODEL_HARDCODING_PROVIDERS.map(escapeRegExp).join('|');
   const modelAlternation = PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES.join('|');
   const providerOrModelAlternation = `(?:${providerAlternation}|(?:(?:${providerAlternation})\\/)?(?:${modelAlternation}))`;
-  const quote = `['"\`]`;
-  return new RegExp(
-    String.raw`['"]?\b(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)\b['"]?\s*(?:(?::\s*[^;=\r\n]{1,40})?=|:)\s*${quote}${providerOrModelAlternation}${quote}`,
-    'i',
-  );
+  return new RegExp(`^${providerOrModelAlternation}$`, 'iu');
 }
 
 function buildForbiddenPatterns() {
@@ -375,7 +372,7 @@ function scanForbiddenPatterns(targetDir, selectedLabels = null, plannedSources)
       if (label === 'provider/model hardcoding' && (isTestFile || !PROVIDER_MODEL_SOURCE_PATTERN.test(relativePath))) continue;
       if (isTestFile && testFileAllowedLabels.has(label)) continue;
       if (label === 'environment custody of protected material' && isManagedReleaseWorkflow) continue;
-      if (pattern.test(text)) {
+      if (label === 'provider/model hardcoding' ? hasStaticProviderModelSetting(text, relativePath, pattern) : pattern.test(text)) {
         if (label === 'Desktop private import'
           && importsOnlyAppDesktopSources(targetDir, relativePath, text, pattern, relativePaths)) continue;
         findings.push(`${relativePath}: ${label}`);

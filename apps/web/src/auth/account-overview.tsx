@@ -101,25 +101,11 @@ export function hostedWebAppsFromProducts(
 }
 
 export async function loadHostedWebApps(signal: AbortSignal): Promise<HostedWebAppEntry[]> {
-  const cursors = new Set<string>();
-  const products: StorefrontCard[] = [];
-  let after: string | undefined;
-  // Category labels are optional here. A temporary home-page failure must leave valid launch URLs usable.
-  const taxonomyPromise = publicStorefrontDirectory
-    .home(signal)
-    .then((home) => home.taxonomy, () => undefined);
-  do {
-    const page = await publicStorefrontDirectory.list(
-      after ? { carrier: 'hosted-web', after } : { carrier: 'hosted-web' },
-      signal,
-    );
-    products.push(...page.products);
-    after = page.next ?? undefined;
-    if (after && cursors.has(after)) throw Error('Repeated directory cursor');
-    if (after) cursors.add(after);
-  } while (after);
-  const taxonomy = await taxonomyPromise;
-  return hostedWebAppsFromProducts(products, taxonomy);
+  const [page, taxonomy] = await Promise.all([
+    publicStorefrontDirectory.list({ carrier: 'hosted-web', limit: QUICK_LAUNCH_LIMIT }, signal),
+    publicStorefrontDirectory.home(signal).then((home) => home.taxonomy, () => undefined),
+  ]);
+  return hostedWebAppsFromProducts(page.products, taxonomy);
 }
 
 function copyForLocale(locale: 'zh' | 'en') {
@@ -265,6 +251,8 @@ export function AccountOverviewView({
   runtimeStatus,
   onRetryRuntime,
   hostedWebApps = [],
+  catalogStatus = 'ready',
+  onRetryCatalog,
   pendingReceivedCount = null,
   presence = 'unknown',
   connected = false,
@@ -277,6 +265,8 @@ export function AccountOverviewView({
   runtimeStatus: OverviewRuntimeStatus;
   onRetryRuntime?: () => void;
   hostedWebApps?: HostedWebAppEntry[];
+  catalogStatus?: 'ready' | 'loading' | 'error';
+  onRetryCatalog?: () => void;
   pendingReceivedCount?: number | null;
   presence?: PrimaryPresence;
   connected?: boolean;
@@ -297,6 +287,15 @@ export function AccountOverviewView({
   const exploreHref = withLocaleQuery('/account/explore', locale);
   const appsHref = withLocaleQuery('/account/apps', locale);
   const quickApps = hostedWebApps.slice(0, QUICK_LAUNCH_LIMIT);
+
+  const catalogFeedback = catalogStatus === 'loading' ? (
+    <p role="status">{c('overviewWebAppsLoading')}</p>
+  ) : catalogStatus === 'error' ? (
+    <div className="ac-actions" role="alert">
+      <span>{c('overviewWebAppsUnavailable')}</span>
+      {onRetryCatalog && <button className="ac-button ac-button--secondary" onClick={onRetryCatalog}>{c('retry')}</button>}
+    </div>
+  ) : null;
 
   async function copyUsername() {
     if (!handle) return;
@@ -397,11 +396,8 @@ export function AccountOverviewView({
           <div className="ac-home-section-head">
             <div className="ac-home-section-title">
               <h2 id="ac-webapps-title">
-                {quickApps.length > 0 ? c('overviewWebAppsTitle') : c('overviewNoWebAppsTitle')}
+                {catalogStatus !== 'ready' || quickApps.length > 0 ? c('overviewWebAppsTitle') : c('overviewNoWebAppsTitle')}
               </h2>
-              {hostedWebApps.length > 0 ? (
-                <span className="ac-launchpad-count">{hostedWebApps.length}</span>
-              ) : null}
             </div>
             <Link className="ac-launchpad-explore" to={appsHref}>
               <span>{c('overviewExploreApps')}</span>
@@ -409,7 +405,7 @@ export function AccountOverviewView({
             </Link>
           </div>
 
-          {quickApps.length > 0 ? (
+          {catalogFeedback ?? (quickApps.length > 0 ? (
             <div className="ac-quick-apps-grid">
               {quickApps.map((app) => {
                 const badge = resolveAppBadge(app, locale);
@@ -485,7 +481,7 @@ export function AccountOverviewView({
                 </Link>
               </div>
             </HomeRecessedWell>
-          )}
+          ))}
         </section>
 
         <section className="ac-portal-shortcuts" aria-label={zh ? '快捷入口' : 'Quick navigation'}>
@@ -609,6 +605,7 @@ export function AccountOverviewView({
         <InstallNimiPanel platform={platform} locale={locale} variant="hero" />
       </HomeRecessedWell>
 
+      {catalogFeedback}
       {quickApps.length > 0 ? (
         <section className="ac-home-section" aria-labelledby="ac-apps-shelf-title">
           <div className="ac-home-section-head">
@@ -712,7 +709,8 @@ export function AccountOverview({
   const c = useCallback((key: AccountCopyKey) => accountCenterCopy[key][locale === 'zh' ? 1 : 0], [locale]);
   const manager = useAccountManager();
   const platform = useDownloadPlatform();
-  const [hostedWebApps, setHostedWebApps] = useState<HostedWebAppEntry[]>([]);
+  const [catalog, setCatalog] = useState<{ status: 'loading' | 'ready' | 'error'; apps: HostedWebAppEntry[] }>({ status: 'loading', apps: [] });
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
 
 
   const runtimeStatus: OverviewRuntimeStatus = useMemo(() => {
@@ -739,20 +737,25 @@ export function AccountOverview({
     const abort = new AbortController();
     void loadHostedWebApps(abort.signal)
       .then((apps) => {
-        if (!abort.signal.aborted) setHostedWebApps(apps);
+        if (!abort.signal.aborted) setCatalog({ status: 'ready', apps });
       })
       .catch(() => {
-        if (!abort.signal.aborted) setHostedWebApps([]);
+        if (!abort.signal.aborted) setCatalog({ status: 'error', apps: [] });
       });
     return () => abort.abort();
-  }, []);
+  }, [catalogAttempt]);
 
   return (
     <AccountOverviewView
       user={user}
       runtimeStatus={runtimeStatus}
       onRetryRuntime={() => void manager.refreshPrimary().catch(() => undefined)}
-      hostedWebApps={hostedWebApps}
+      hostedWebApps={catalog.apps}
+      catalogStatus={catalog.status}
+      onRetryCatalog={() => {
+        setCatalog({ status: 'loading', apps: [] });
+        setCatalogAttempt((previous) => previous + 1);
+      }}
       pendingReceivedCount={pendingReceivedCount}
       presence={manager.presence}
       connected={manager.connected}

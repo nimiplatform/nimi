@@ -1,3 +1,5 @@
+import { normalizeReleaseShellBootstrap } from './web-shell-bootstrap.mjs';
+import { readAppIcon, validateAppIcon } from './app-icons.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { lstat, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,69 +36,6 @@ export function validateHostedWebRoutingMode(value) {
     throw new Error('Invalid hosted Web routing_mode; expected "spa" or "static-pages".');
   }
   return value;
-}
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function validateHostedWebShellBootstrap(bundleInfo) {
-  const bootstrap = bundleInfo?.shell_bootstrap;
-  if (!isPlainObject(bootstrap)) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap metadata.');
-  }
-  if (Buffer.byteLength(JSON.stringify(bootstrap), 'utf8') > MAX_SHELL_BOOTSTRAP_BYTES) {
-    throw new Error('Hosted Web shell_bootstrap exceeds maximum size (64 KiB).');
-  }
-  if (typeof bootstrap.appId !== 'string' || !bootstrap.appId.trim()) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.appId.');
-  }
-  if (typeof bundleInfo.app_id !== 'string' || !bundleInfo.app_id.trim() || bootstrap.appId !== bundleInfo.app_id) {
-    throw new Error('Hosted Web shell_bootstrap.appId must match bundle app_id.');
-  }
-  if (typeof bootstrap.slug !== 'string' || !bootstrap.slug.trim()) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.slug.');
-  }
-  if (bundleInfo.slug !== undefined && bootstrap.slug !== bundleInfo.slug) {
-    throw new Error('Hosted Web shell_bootstrap.slug must match bundle slug.');
-  }
-  if (typeof bootstrap.clientId !== 'string' || !bootstrap.clientId.trim()) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.clientId.');
-  }
-  if (typeof bundleInfo.client_id !== 'string' || !bundleInfo.client_id.trim() || bootstrap.clientId !== bundleInfo.client_id) {
-    throw new Error('Hosted Web shell_bootstrap.clientId must match bundle client_id.');
-  }
-  if (typeof bootstrap.displayName !== 'string' || !bootstrap.displayName.trim()) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.displayName.');
-  }
-  if (typeof bootstrap.accessMode !== 'string' || !SUPPORTED_ACCESS_MODES.includes(bootstrap.accessMode)) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.accessMode.');
-  }
-  if (typeof bootstrap.surfaceTone !== 'string' || !SUPPORTED_SURFACE_TONES.includes(bootstrap.surfaceTone)) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.surfaceTone.');
-  }
-  if (!Array.isArray(bootstrap.aiSlots)) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.aiSlots.');
-  }
-  if (!isPlainObject(bootstrap.remoteAccess)) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.remoteAccess.');
-  }
-  if (
-    typeof bootstrap.remoteAccess.mode !== 'string'
-    || !SUPPORTED_REMOTE_ACCESS_MODES.includes(bootstrap.remoteAccess.mode)
-  ) {
-    throw new Error('Missing or invalid hosted Web shell_bootstrap.remoteAccess.mode.');
-  }
-  if (bootstrap.remoteAccess.mode === 'direct') {
-    if (
-      bootstrap.remoteAccess.routes !== undefined
-      && (!Array.isArray(bootstrap.remoteAccess.routes) || bootstrap.remoteAccess.routes.length > 0)
-    ) {
-      throw new Error('Direct hosted Web shell_bootstrap.remoteAccess must not declare tunnel routes.');
-    }
-  } else if (!Array.isArray(bootstrap.remoteAccess.routes)) {
-    throw new Error('Hosted Web shell_bootstrap.remoteAccess.routes must be an array for pc-app-tunnel.');
-  }
 }
 
 function hasExportedHtmlPages(entryNames) {
@@ -182,8 +121,12 @@ export function hostedWebViteConfig(manifestInput, env = {}, credentialMode, opt
     throw new Error('NIMI_WEB_ROUTING_MODE conflicts with manifest routing_mode.');
   }
   const routingMode = envRoutingMode ?? manifestRoutingMode;
+  const icon = manifest.metadata?.icon ? readAppIcon(resolvedRoot) : null;
+  const iconPath = '_releases/' + version + '/app-icon.png';
   const shellBootstrap = projectShellBootstrapFromManifest(manifest, {
     slug: identity.slug,
+    ...(icon ? { iconUrl: '/' + iconPath } : {}),
+    introductionUrl: official.webOrigin + '/apps/' + identity.slug,
     clientId: config.clientId,
     officialWebBaseUrl: config.officialWebBaseUrl,
     realmEnvironmentId: config.realmEnvironmentId,
@@ -208,6 +151,7 @@ export function hostedWebViteConfig(manifestInput, env = {}, credentialMode, opt
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
     app_access: [...manifest.app_access],
+    ...(manifest.safety_profile ? { safety_profile: manifest.safety_profile } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,
       capability_contract: slot.capability_contract,
@@ -259,6 +203,7 @@ export function hostedWebViteConfig(manifestInput, env = {}, credentialMode, opt
           }
         },
         generateBundle() {
+          if (icon) this.emitFile({ type: 'asset', fileName: iconPath, source: icon });
           this.emitFile({
             type: 'asset',
             fileName: 'nimi-web-bundle.json',
@@ -345,7 +290,16 @@ export async function packHostedWeb(directory, outputFile, options = {}) {
   if (bundleRoutingMode === 'spa' && hasExportedHtmlPages(entries.map((e) => e.name))) {
     throw new Error('Hosted Web bundle declares spa routing_mode but contains exported HTML pages.');
   }
-  validateHostedWebShellBootstrap(bundleInfo);
+  normalizeReleaseShellBootstrap(bundleInfo, {
+    product: { app_id: bundleInfo.app_id, slug: bundleInfo.slug },
+    web: { client_id: bundleInfo.client_id, source_revision: bundleInfo.shell_bootstrap?.sourceRevision },
+    officialRealm: resolveDevelopmentRealm('official'),
+  });
+  if (bundleInfo.shell_bootstrap.iconUrl) {
+    const icon = entries.find(entry => entry.name === bundleInfo.shell_bootstrap.iconUrl.slice(1));
+    if (!icon) throw new Error('Hosted Web release lacks its declared icon asset');
+    validateAppIcon(icon.bytes);
+  }
   const archive = writeNimiAppArchive(entries, {
     compress: true,
     maxArchiveBytes: HOSTED_WEB_MAX_ARCHIVE_BYTES,

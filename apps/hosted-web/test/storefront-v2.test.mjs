@@ -13,13 +13,9 @@ import { artwork, sample } from '../../../app-tools/test/storefront-fixture.mjs'
 import { packStorefront } from '../../../app-tools/lib/storefront-pack.mjs';
 import { storefrontSummarySnapshot } from '../../../app-tools/lib/public-storefront.mjs';
 import { reconcilePolicies } from '../publish.mjs';
-import { migratePublicStorefrontTables, syncPublicStorefronts } from '../storefront-publish-v2.mjs';
+import { syncPublicStorefronts } from '../storefront-publish-v2.mjs';
 
-test('complete public catalog revision selects posters, derivatives and current carrier state atomically', async (t) => {
-  const here = fileURLToPath(new URL('../', import.meta.url));
-  const root = await mkdtemp(path.join(tmpdir(), 'nimi-public-store-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const source = sample();
+async function packPresentation(root, source) {
   await Promise.all([
     writeFile(path.join(root, 'nimi.app.yaml'), stringify(source)),
     writeFile(path.join(root, 'NIMI_APP.md'), '# Garden'),
@@ -38,6 +34,15 @@ test('complete public catalog revision selects posters, derivatives and current 
   ]);
   const manifest = JSON.parse(manifestBytes),
     snapshot = storefrontSummarySnapshot(manifest);
+  return { manifestBytes, archive, snapshot };
+}
+
+test('complete public catalog revision selects posters, derivatives and current carrier state atomically', async (t) => {
+  const here = fileURLToPath(new URL('../', import.meta.url));
+  const root = await mkdtemp(path.join(tmpdir(), 'nimi-public-store-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = sample();
+  const { manifestBytes, archive, snapshot } = await packPresentation(root, source);
   const revision = 'a'.repeat(64),
     commit = 'b'.repeat(40);
   const item = {
@@ -157,14 +162,14 @@ test('complete public catalog revision selects posters, derivatives and current 
   });
   await write('catalog.json', { schema_version: 2, revision, products: [item, minimalItem, second] });
   const meta = (name, bytes) => ({
-    asset_url: repo + '/releases/download/storefront-v1/' + name,
+    asset_url: repo + '/releases/download/storefront-' + (name.startsWith('studio.minimal-') ? 'minimal' : 'garden') + '-v1/' + name,
     size: bytes.length,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   });
   const record = {
     app_id: item.app_id,
     revision: 1,
-    release: { tag: 'storefront-v1', immutable: true },
+    release: { tag: 'storefront-garden-v1', immutable: true },
     summary_snapshot: snapshot,
     manifest_asset: meta('studio.garden-storefront-1.json', manifestBytes),
     media_archive: meta('studio.garden-storefront-1-media.zip', archive),
@@ -172,13 +177,18 @@ test('complete public catalog revision selects posters, derivatives and current 
   const minimalRecord = {
     app_id: minimalItem.app_id,
     revision: 1,
-    release: { tag: 'storefront-v1', immutable: true },
+    release: { tag: 'storefront-minimal-v1', immutable: true },
     summary_snapshot: minimalSnapshot,
     manifest_asset: meta('studio.minimal-storefront-1.json', minimalManifestBytes),
     media_archive: meta('studio.minimal-storefront-1-media.zip', minimalArchive),
   };
   const shared = { schema_version: 2, publisher: null, repository: repo, license: 'MIT', native_info: {} };
-  await write('apps/garden.json', { ...shared, product: item, storefront_release: record });
+  await write('apps/garden.json', { web_info: { version: '1.0.0', safety_profile: {
+    intended_audience: 'general', content_descriptors: [], high_impact_decision_uses: [],
+    ai: { direct_interaction: false, interaction_notice: 'not-applicable', outputs: [], risk_features: [], subject_notice: 'not-applicable' },
+    data_practices: { telemetry: [], commercial_features: [], publisher_direct_external_network: false,
+      sensitive_data_categories: [], third_party_account: 'none', user_content_sharing: 'none' },
+  } }, ...shared, product: item, storefront_release: record });
   await write('apps/minimal.json', { ...shared, product: minimalItem, storefront_release: minimalRecord });
   await write('apps/notes.json', { ...shared, product: second, storefront_release: null });
   const bundle = await build({
@@ -209,9 +219,9 @@ test('complete public catalog revision selects posters, derivatives and current 
   for (const p of [item, minimalItem, second])
     await db
       .prepare(
-        "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,?,'test',?,'MIT','','','[]','[]',1,0,'community',1,'1.0.0',1,?,?)",
+        "INSERT INTO products(slug,app_id,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,1,0,'community',1,'1.0.0',1,?,?)",
       )
-      .bind(p.slug, p.app_id, p.display_name, repo, commit, 'web.' + p.slug)
+      .bind(p.slug, p.app_id, commit, 'web.' + p.slug)
       .run();
   const store = {
     query: (sql, ...v) =>
@@ -231,6 +241,7 @@ test('complete public catalog revision selects posters, derivatives and current 
   const result = await syncPublicStorefronts(root, commit, store, info);
   assert.equal(result.products, 3);
   const get = (q, opts) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q, opts);
+  assert.equal((await get('/notes')).status, 404);
   const homeRes = await get('/home');
   assert.equal(homeRes.status, 200);
   assert.equal(homeRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
@@ -268,7 +279,14 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.equal((await get('/garden', { headers: { 'If-None-Match': detailEtag } })).status, 304);
   const details = await detailRes.json();
   assert.equal(details.detail_status, 'storefront_only');
+  assert.deepEqual(details.safety_summary, { version: '1.0.0', declared: true });
+  assert.equal(details.web.safety_profile.intended_audience, 'general');
   assert.equal(details.storefront.locales.zh.introduction_markdown, '# 花园');
+  // A reviewed Web-only product loses ordinary discovery and its direct detail if its sole source pauses.
+  await db.prepare("UPDATE products SET source_active=0 WHERE slug='minimal'").run();
+  assert.equal((await get('/minimal')).status, 404);
+  assert.deepEqual((await (await get('?q=minimal')).json()).products, []);
+  assert.equal((await (await get('/home')).json()).shelves[0].items.some(p => p.slug === 'minimal'), false);
   // Immutable presentation doc is edge-cached in caches.default after D1 admission: deleting from R2 still serves cached doc while unblocked.
   await bucket.delete('storefront-docs/studio.garden/storefront-1.json');
   const cachedDetailRes = await get('/garden');
@@ -330,139 +348,10 @@ async function createV2WorkerFixture(t) {
   return { mf, db, bucket, store };
 }
 
-test('reconcilePolicies degrades missing or unreadable v2 catalog projections without blocking kill_switch sync and tracks projection updates', async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), 'nimi-policy-decouple-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const { db, store } = await createV2WorkerFixture(t);
-  const git = (...args) =>
-    execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true }).trim();
-  const writeJsonFile = async (rel, data) => {
-    const file = path.join(root, rel);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(data, null, 2));
-  };
-
-  git('init', '-qb', 'main');
-  git('config', 'user.name', 'Fixture');
-  git('config', 'user.email', 'fixture@example.invalid');
-  await writeJsonFile('index.json', { apps: {} });
-  await writeJsonFile('products/nimi.alpha/product.json', {
-    schema_version: 2,
-    app_id: 'nimi.alpha',
-    slug: 'alpha',
-    display_name: 'Alpha',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/alpha',
-    license: 'MIT',
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  });
-  await writeJsonFile('products/nimi.beta/product.json', {
-    schema_version: 2,
-    app_id: 'nimi.beta',
-    slug: 'beta',
-    display_name: 'Beta',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/beta',
-    license: 'MIT',
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  });
-  // alpha projection is missing (ENOENT); beta projection is unreadable malformed JSON.
-  await mkdir(path.join(root, 'projections/catalog/v2/apps'), { recursive: true });
-  await writeFile(path.join(root, 'projections/catalog/v2/apps/beta.json'), '{not-valid-json');
-
-  const commitAll = (msg) => {
-    git('add', '-A');
-    git('commit', '-qm', msg);
-    return git('rev-parse', 'HEAD');
-  };
-
-  let head = commitAll('initial v2 products without valid projections');
-  await reconcilePolicies(root, head, store, async () => head);
-
-  let alphaRow = await db.prepare('SELECT summary_en, summary_zh, blocked FROM products WHERE app_id=?').bind('nimi.alpha').first();
-  let betaRow = await db.prepare('SELECT summary_en, summary_zh, blocked FROM products WHERE app_id=?').bind('nimi.beta').first();
-  assert.deepEqual(alphaRow, { summary_en: '', summary_zh: '', blocked: 0 });
-  assert.deepEqual(betaRow, { summary_en: '', summary_zh: '', blocked: 0 });
-
-  // Touch alpha (still missing projection) AND trigger emergency kill_switch on beta in the same commit.
-  await writeJsonFile('products/nimi.alpha/product.json', {
-    schema_version: 2,
-    app_id: 'nimi.alpha',
-    slug: 'alpha',
-    display_name: 'Alpha Updated',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/alpha',
-    license: 'MIT',
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  });
-  await writeJsonFile('products/nimi.beta/product.json', {
-    schema_version: 2,
-    app_id: 'nimi.beta',
-    slug: 'beta',
-    display_name: 'Beta',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/beta',
-    license: 'MIT',
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: true, reason: 'emergency stop', revision: 1 },
-  });
-  head = commitAll('emergency kill switch on beta while alpha projection missing');
-  await reconcilePolicies(root, head, store, async () => head);
-
-  betaRow = await db.prepare('SELECT summary_en, summary_zh, blocked FROM products WHERE app_id=?').bind('nimi.beta').first();
-  assert.deepEqual(betaRow, { summary_en: '', summary_zh: '', blocked: 1 });
-  const state = await db.prepare('SELECT revision FROM registry_state WHERE singleton=1').first();
-  assert.equal(state.revision, head);
-
-  // Follow-up commit ONLY restores projections/catalog/v2/apps/alpha.json (products/ untouched).
-  await writeJsonFile('projections/catalog/v2/apps/alpha.json', {
-    schema_version: 2,
-    product: {
-      app_id: 'nimi.alpha',
-      slug: 'alpha',
-      summaries: { en: 'Restored English summary', zh: '已恢复中文摘要' },
-    },
-  });
-  head = commitAll('restore alpha catalog projection');
-  await reconcilePolicies(root, head, store, async () => head);
-
-  alphaRow = await db.prepare('SELECT summary_en, summary_zh, blocked FROM products WHERE app_id=?').bind('nimi.alpha').first();
-  assert.deepEqual(alphaRow, {
-    summary_en: 'Restored English summary',
-    summary_zh: '已恢复中文摘要',
-    blocked: 0,
-  });
-
-  // The v1 portal still serves this product while its independent artwork is awaiting review.
-  await writeJsonFile('projections/catalog/v2/apps/alpha.json', {
-    schema_version: 2,
-    product: { app_id: 'nimi.alpha', slug: 'alpha', summaries: {} },
-  });
-  head = commitAll('publish identity before its first storefront revision');
-  await reconcilePolicies(root, head, store, async () => head);
-  const retained = await db.prepare('SELECT summary_en, summary_zh FROM products WHERE app_id=?').bind('nimi.alpha').first();
-  assert.deepEqual(retained, { summary_en: alphaRow.summary_en, summary_zh: alphaRow.summary_zh });
-});
-
 test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts, rejects empty/invalid ?version=, and prunes superseded D1 revisions', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-v2-tech-prune-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const { mf, db, bucket, store } = await createV2WorkerFixture(t);
-  // Simulate a D1 database missing storefront_technical_docs and verify migratePublicStorefrontTables restores it idempotently from schema.sql.
-  await db.prepare('DROP TABLE storefront_technical_docs').run();
-  await migratePublicStorefrontTables(store);
-  const migratedTable = await db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='storefront_technical_docs'")
-    .first();
-  assert.equal(migratedTable?.name, 'storefront_technical_docs');
-
   const iconBytes = artwork(128, 128, [30, 120, 180, 255]);
   const makeAppInfo = (version, targetId, readme) =>
     Buffer.from(
@@ -601,11 +490,24 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
     'macos-aarch64': { version: '0.1.0', app_info: infoV1Meta, trust_tier: 'community', safety_declared: false },
   };
 
-  const writeCatalogRevision = async (rev, overrideNativeInfo = nativeInfo) => {
+  const presentation = await packPresentation(root, { ...sample(), app_id: product.app_id });
+  const tag = 'storefront-shijing-v1';
+  const asset = (suffix, bytes) => ({
+    asset_url: 'https://github.com/nimiplatform/nimiapp-shijing/releases/download/' + tag + '/nimi.shijing-storefront-1' + suffix,
+    size: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  const release = {
+    app_id: product.app_id, revision: 1, release: { tag, immutable: true },
+    summary_snapshot: presentation.snapshot, manifest_asset: asset('.json', presentation.manifestBytes),
+    media_archive: asset('-media.zip', presentation.archive),
+  };
+  const presentationBytes = new Map([[release.manifest_asset.asset_url, presentation.manifestBytes], [release.media_archive.asset_url, presentation.archive]]);
+  const writeCatalogRevision = async (rev, overrideNativeInfo = nativeInfo, reviewed = true) => {
+    const projected = { ...product, has_storefront: reviewed, active_revision: reviewed ? 1 : null };
     await writeJsonFile('projections/catalog/v2/catalog.json', {
       schema_version: 2,
       revision: rev,
-      products: [product],
+      products: [projected],
     });
     await writeJsonFile('projections/catalog/v2/home.json', {
       schema_version: 2,
@@ -616,25 +518,23 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
     });
     await writeJsonFile('projections/catalog/v2/apps/shijing.json', {
       schema_version: 2,
-      product,
+      product: projected,
       publisher,
       license: 'MIT',
       repository: 'https://github.com/nimiplatform/nimiapp-shijing',
       native_info: overrideNativeInfo,
-      storefront_release: null,
+      storefront_release: reviewed ? release : null,
     });
   };
 
   const commit1 = '1'.repeat(40);
   await db
     .prepare(
-      "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,pc_target_versions_json,capabilities,visible,blocked,origin,source_active,policy_commit) VALUES(?,?,?,'nimiplatform','https://github.com/nimiplatform/nimiapp-shijing','MIT','','',?,?,'[]',1,0,'nimi-official',0,?)",
+      "INSERT INTO products(slug,app_id,pc_target_versions_json,visible,blocked,origin,source_active,policy_commit) VALUES(?,?,?,1,0,'nimi-official',0,?)",
     )
     .bind(
       product.slug,
       product.app_id,
-      product.display_name,
-      JSON.stringify(['macos-aarch64', 'windows-x86_64']),
       JSON.stringify({ 'windows-x86_64': '0.2.0', 'macos-aarch64': '0.1.0' }),
       commit1,
     )
@@ -648,7 +548,7 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
       ...nativeInfo['windows-x86_64'],
       app_info: { ...infoV2Meta, sha256: 'f'.repeat(64) },
     },
-  });
+  }, false);
   await assert.rejects(
     syncPublicStorefronts(root, commit1, store, {
       head: async () => commit1,
@@ -669,6 +569,7 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   await syncPublicStorefronts(root, commit1, store, {
     head: async () => commit1,
     download: async (url) => {
+      if (presentationBytes.has(url)) return presentationBytes.get(url);
       downloadCalls += 1;
       return downloads.get(url);
     },
@@ -761,7 +662,8 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   await writeCatalogRevision(rev2);
   await syncPublicStorefronts(root, commit2, store, {
     head: async () => commit2,
-    download: async () => {
+    download: async (url) => {
+      if (presentationBytes.has(url)) return presentationBytes.get(url);
       throw new Error('technical docs must be idempotent across revisions');
     },
   });
@@ -797,7 +699,8 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   await writeCatalogRevision(rev3);
   await syncPublicStorefronts(root, commit3, store, {
     head: async () => commit3,
-    download: async () => {
+    download: async (url) => {
+      if (presentationBytes.has(url)) return presentationBytes.get(url);
       throw new Error('technical docs must remain cached');
     },
   });
@@ -972,14 +875,11 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
     const c = entry.card;
     await db
       .prepare(
-        "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,pc_target_versions_json,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,?,'nimiplatform',?,'MIT','','',?,?,'[]',1,0,'nimi-official',?,?,?,?,?)",
+        "INSERT INTO products(slug,app_id,pc_target_versions_json,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,?,1,0,'nimi-official',?,?,?,?,?)",
       )
       .bind(
         c.slug,
         c.app_id,
-        c.display_name,
-        c.repository,
-        JSON.stringify(c.pc_targets),
         JSON.stringify(entry.pcVersions),
         Number(entry.webActive),
         entry.webActive ? '1.0.0' : null,

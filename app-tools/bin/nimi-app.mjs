@@ -174,7 +174,7 @@ function printUsage() {
       'Publishing on GitHub:',
       '  Before the first native/managed-web release, configure NIMI_REPOSITORY_ADMIN_TOKEN (Administration: Read-only).',
       '  Hosted Web: protect web-v* tags, enable immutable Releases, and submit the exact bundle to the Registry.',
-      '  Storefront: protect storefront-v* tags and use nimi-app check/pack --storefront --production.',
+      '  Storefront: protect storefront-*-v* tags and use nimi-app check/pack --storefront --production.',
       '',
       'Required order:',
       '  create -> pnpm install -> init -> sync -> check -> dev/test/build -> pack',

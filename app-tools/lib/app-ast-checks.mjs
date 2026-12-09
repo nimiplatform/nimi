@@ -257,7 +257,7 @@ function isNimiPluginOptionsObject(objectNode) {
     : ts.isPropertyAccessExpression(callee)
       ? callee.name.text
       : null;
-  return calleeName === 'nimiAppVitePlugin' || calleeName === 'nimiWebViteConfig';
+  return calleeName === 'nimiAppVitePlugin';
 }
 
 function extractStaticViteSubRoot(configText, configFile, fileSet) {
@@ -684,6 +684,32 @@ function extractScriptBlocks(text, relativePath) {
         ? ts.ScriptKind.JSX
         : ts.ScriptKind.JS;
   return [{ code: text, kind }];
+}
+
+// Limit provider/model checks to actual assignments. Comments, examples in strings
+// and ordinary prose do not choose a provider or model.
+export function hasStaticProviderModelSetting(text, relativePath, modelValue) {
+  for (const { code, kind } of extractScriptBlocks(text, relativePath)) {
+    const source = ts.createSourceFile(relativePath, code, ts.ScriptTarget.Latest, false, kind);
+    function matches(node) {
+      let name;
+      let value;
+      if (ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node) || ts.isJsxAttribute(node)) {
+        name = propertyNameText(node.name);
+        value = node.initializer;
+      } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        name = ts.isPropertyAccessExpression(node.left) ? node.left.name.text : propertyNameText(node.left);
+        value = node.right;
+      }
+      if (name && /^(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)$/iu.test(name)) {
+        const literal = value && stringLiteralText(value);
+        if (typeof literal === 'string' && modelValue.test(literal)) return true;
+      }
+      return ts.forEachChild(node, matches);
+    }
+    if (matches(source)) return true;
+  }
+  return false;
 }
 
 function extractBindingSymbols(pattern) {

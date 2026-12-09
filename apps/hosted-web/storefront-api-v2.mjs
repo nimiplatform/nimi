@@ -7,6 +7,9 @@ const validVersion =
 const select =
   'SELECT c.*,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id';
 const publishedWeb = 'p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL AND p.client_id IS NOT NULL';
+const admittedDesktop = "EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json))";
+const admittedBundle = "EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled')";
+const availableCarrier = `(${publishedWeb} OR ${admittedDesktop} OR ${admittedBundle})`;
 const orderColumns = {
   featured: ['featured_rank', 'ASC'],
   updated: ['updated_at', 'DESC'],
@@ -81,8 +84,8 @@ async function readCachedR2Json(bucket, objectKey, context, cacheVersion = null)
   }
   return parsed;
 }
-function card(row) {
-  const p = JSON.parse(row.card_json),
+function card(row, includeWebDeclaration = false) {
+  const { web_info: webInfo, ...p } = JSON.parse(row.card_json),
     blocked = Boolean(row.live_blocked);
   const policyVersions = blocked ? {} : JSON.parse(row.pc_target_versions_json || '{}');
   const releases = {};
@@ -95,16 +98,18 @@ function card(row) {
     !blocked && row.source_active && row.ready && row.active_version && row.client_id
       ? { url: 'https://' + p.slug + '.nimi.xyz/', version: row.active_version, client_id: row.client_id }
       : null;
+  const reviewedWeb = web && webInfo?.version === web.version ? webInfo : null;
   return {
     ...p,
     blocked,
     pc_targets: Object.keys(releases),
     pc_target_releases: releases,
     displayed_version: displayed,
-    web,
+    web: web && includeWebDeclaration === true && reviewedWeb ? { ...web, safety_profile: reviewedWeb.safety_profile } : web,
     media: blocked ? null : p.media,
     has_storefront: !blocked && p.has_storefront,
-    safety_summary: !blocked && p.safety_summary?.version === displayed ? p.safety_summary : null,
+    safety_summary: !blocked && displayed && p.safety_summary?.version === displayed
+      ? p.safety_summary : !displayed && reviewedWeb ? { version: reviewedWeb.version, declared: Boolean(reviewedWeb.safety_profile) } : null,
   };
 }
 const cursorEncode = (obj) =>
@@ -153,7 +158,7 @@ async function list(url, rev, db, method, ifNoneMatch) {
   const f = requestFilter(url);
   if (!f) return json({ error: 'invalid_filter' }, 400, method);
   const [column, direction] = orderColumns[f.sort];
-  const conditions = ['c.revision=?', 'p.visible=1', 'p.blocked=0', 'c.detail_key IS NOT NULL'],
+  const conditions = ['c.revision=?', 'p.visible=1', 'p.blocked=0', 'c.detail_key IS NOT NULL', availableCarrier],
     args = [rev];
   if (f.q) {
     conditions.push('instr(c.search_text,?)>0');
@@ -173,6 +178,7 @@ async function list(url, rev, db, method, ifNoneMatch) {
       args.push(value);
     }
   }
+  if (f.carrier === 'desktop') conditions.push(admittedDesktop);
   if (f.carrier === 'hosted-web')
     conditions.push(publishedWeb);
   if (f.os) {
@@ -223,7 +229,7 @@ async function home(rev, db, method, ifNoneMatch) {
   if (!h || !t) return json({ error: 'catalog_unavailable' }, 503, method);
   const editorial = JSON.parse(h.document_json),
     now = Date.now();
-  const publicWhere = ' WHERE c.revision=? AND p.visible=1 AND p.blocked=0 AND c.detail_key IS NOT NULL';
+  const publicWhere = ` WHERE c.revision=? AND p.visible=1 AND p.blocked=0 AND c.detail_key IS NOT NULL AND ${availableCarrier}`;
   async function pinned(ids) {
     if (!ids.length) return [];
     const { results } = await db
@@ -295,11 +301,11 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
   if (!url.pathname.startsWith(root + '/') || !validSlug.test(key))
     return json({ error: 'not_found' }, 404, method);
   const row = await db
-    .prepare(select + ' WHERE c.revision=? AND p.visible=1 AND c.slug=?')
+    .prepare(select + ` WHERE c.revision=? AND p.visible=1 AND c.detail_key IS NOT NULL AND (p.blocked=1 OR ${availableCarrier}) AND c.slug=?`)
     .bind(rev, key)
     .first();
   if (!row) return json({ error: 'product_not_found' }, 404, method);
-  const p = card(row);
+  const p = card(row, true);
   if (p.blocked)
     return json(
       {

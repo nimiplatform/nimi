@@ -691,6 +691,7 @@ dependencies = [
  "ed25519-dalek",
  "hyper-util",
  "libc",
+ "percent-encoding",
  "prost",
  "prost-types",
  "protoc-bin-vendored",

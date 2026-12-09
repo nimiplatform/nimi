@@ -100,6 +100,9 @@ export function StorefrontDetailView({
     renderIntroduction ? renderIntroduction(md) : <p className="sf-plain-text">{md}</p>;
 
   const heroArt = p.media?.hero_banner ?? p.media?.capsule_wide;
+  const safetyVersion = p.technical?.version ?? p.web?.version;
+  const safetyProfile = p.technical ? p.technical.safety_profile : p.web?.safety_profile;
+  const declared = Boolean(safetyVersion && p.safety_summary?.version === safetyVersion && p.safety_summary.declared);
   const highlights = text?.highlights ?? [];
 
   return (
@@ -324,10 +327,10 @@ export function StorefrontDetailView({
             <div>
               <dt>{zh ? '安全声明' : 'Safety declaration'}</dt>
               <dd>
-                {p.safety_summary?.declared
+                {declared
                   ? zh
-                    ? '发布者已为此桌面版本提供声明。'
-                    : 'The publisher supplied a declaration for this desktop version.'
+                    ? `发布者已为${p.technical ? '桌面版' : '网页版'} v${safetyVersion} 提供声明。`
+                    : `The publisher supplied a declaration for ${p.technical ? 'Desktop' : 'Web'} v${safetyVersion}.`
                   : zh
                     ? '当前入口未提供版本安全声明。'
                     : 'No version-specific declaration is available for this entry.'}
@@ -335,11 +338,11 @@ export function StorefrontDetailView({
             </div>
           </dl>
           {specifications}
-          {p.technical?.safety_profile && (
+          {declared && safetyProfile && safetyVersion && (
             <StorefrontSafety
-              profile={p.technical.safety_profile}
+              profile={safetyProfile}
               language={language}
-              version={p.technical.version}
+              version={safetyVersion}
             />
           )}
           {p.technical?.release_notes_markdown && (
