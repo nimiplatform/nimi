@@ -310,6 +310,23 @@ func (s *Store) changedLocked() {
 	}
 }
 
+// UnconfirmedOperationIDs returns the bounded set of operations whose current
+// execution posture still needs an authoritative owner observation.
+func (s *Store) UnconfirmedOperationIDs() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	seen := make(map[string]bool)
+	var ids []string
+	for _, record := range s.active {
+		if record.ObservationUnknown && !seen[record.OperationID] {
+			seen[record.OperationID] = true
+			ids = append(ids, record.OperationID)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
 // FinishOperation settles only outstanding dispatches of this exact owner
 // operation. An aggregate Job usage cannot be assigned to several attempts.
 func (s *Store) FinishOperation(operationID string, usage *runtimev1.UsageStats) {

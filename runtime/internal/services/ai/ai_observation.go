@@ -9,6 +9,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // @nimi-authority: rule.nimi.runtime.rpc-foundations.home-ai-execution
@@ -22,6 +23,24 @@ func (s *Service) SetAIObservationStore(owner *aitelemetry.Store) {
 	// Realtime response boundaries; unknown response association records a gap.
 	for _, source := range []string{"home", "app", "direct-runtime", "local-agent", "agent-background", "realtime"} {
 		owner.SetSourceCoverage(source, true, true)
+	}
+	if s.scenarioJobs == nil {
+		return
+	}
+	for _, id := range owner.UnconfirmedOperationIDs() {
+		s.scenarioJobs.mu.RLock()
+		record := s.scenarioJobs.jobs[id]
+		terminal := record != nil && isTerminalScenarioJobStatus(record.job.GetStatus())
+		var usage *runtimev1.UsageStats
+		if terminal {
+			usage = proto.CloneOf(record.job.GetUsage())
+		}
+		s.scenarioJobs.mu.RUnlock()
+		if terminal {
+			// The Job ended, but the status of any provider dispatch and its
+			// unreported usage may still be unknown after a crash.
+			owner.FinishOperation(id, usage)
+		}
 	}
 }
 
