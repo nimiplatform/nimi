@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import {
+  NIMI_PRESENTATION_ASSET_MAX_BYTES,
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   isNimiLocalAppByteView,
   validateAppAIConfigSelection,
@@ -47,7 +48,6 @@ const AIC_COMMANDS = {
 } as const;
 
 const MAX_IDENTIFIER_LENGTH = 512;
-const LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES = 32 * 1024 * 1024;
 const FORBIDDEN_PORTABLE_APP_AI_CONFIG_FIELDS = new Set([
   ...FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   'owner', 'appid',
@@ -1731,7 +1731,6 @@ function presentationAssetsPayload(
   if (!Array.isArray(value) || value.length > 2) {
     throw invalidPayload(command, 'importedAssets is invalid');
   }
-  let totalImportedBytes = 0;
   return value.map((entry, index) => {
     if (!isPlainRecord(entry)) {
       throw invalidPayload(command, `importedAssets[${index}] is invalid`);
@@ -1740,15 +1739,11 @@ function presentationAssetsPayload(
     if (entry.role !== 'avatar' && entry.role !== 'background' && entry.role !== 'resource-pack') {
       throw invalidPayload(command, `importedAssets[${index}].role is invalid`);
     }
-    const contentLimit = entry.role === 'resource-pack' ? 2 * 1024 * 1024 : 64 * 1024 * 1024;
+    const contentLimit = NIMI_PRESENTATION_ASSET_MAX_BYTES[entry.role];
     if (!isNimiLocalAppByteView(entry.content)
       || entry.content.byteLength === 0
       || entry.content.byteLength > contentLimit) {
       throw invalidPayload(command, `importedAssets[${index}].content is invalid`);
-    }
-    totalImportedBytes += entry.content.byteLength;
-    if (totalImportedBytes > LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES) {
-      throw invalidPayload(command, 'importedAssets exceed the protected carrier byte limit');
     }
     return {
       role: entry.role,

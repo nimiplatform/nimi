@@ -67,7 +67,7 @@ func TestLocalAppConfigureWireCarriesNoCallerAssertionOrOwnerIdentity(t *testing
 		"UpdateLocalAppAgentAutonomy":               (&runtimev1.UpdateLocalAppAgentAutonomyRequest{}).ProtoReflect().Descriptor(),
 		"UpdateLocalAppAgentConversationContext":    (&runtimev1.UpdateLocalAppAgentConversationContextRequest{}).ProtoReflect().Descriptor(),
 		"GetLocalAppAgentPresentationSnapshot":      (&runtimev1.GetLocalAppAgentPresentationSnapshotRequest{}).ProtoReflect().Descriptor(),
-		"CommitLocalAppAgentPresentation":           (&runtimev1.CommitLocalAppAgentPresentationRequest{}).ProtoReflect().Descriptor(),
+		"CommitLocalAppAgentPresentation":           (&runtimev1.CommitLocalAppAgentPresentationMetadata{}).ProtoReflect().Descriptor(),
 	}
 	for _, forbidden := range []string{
 		"agent_id", "local_agent_id", "local_agent_ref", "runtime_source_ref",
@@ -413,12 +413,12 @@ func TestLocalAppPresentationCommitKeepsPreviousProfileRestoreCarrier(t *testing
 		t.Fatalf("fresh presentation projection = %+v, want revision zero without profile", before.GetProjection())
 	}
 	_, commitCtx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x61, accountID)
-	first, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	first, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 0,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 			BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
 		}},
-		ImportedAssets: []*runtimev1.AgentPresentationAssetMaterial{testPresentationVRMMaterial()},
+		ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
 	})
 	if err != nil || first.GetProjection().GetPresentationRevision() != 1 {
 		t.Fatalf("initial presentation commit = (%+v, %v)", first, err)
@@ -427,7 +427,7 @@ func TestLocalAppPresentationCommitKeepsPreviousProfileRestoreCarrier(t *testing
 		t.Fatalf("initial commit projection = %+v, want imported avatar without previous profile", first.GetProjection())
 	}
 
-	second, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	second, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 1,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 			BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
@@ -443,7 +443,7 @@ func TestLocalAppPresentationCommitKeepsPreviousProfileRestoreCarrier(t *testing
 		t.Fatalf("previous profile restore carrier = %+v, want first committed profile", restored)
 	}
 
-	_, err = svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	_, err = commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 1,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 			BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
@@ -462,7 +462,7 @@ func TestLocalAppPresentationVoiceOnlyPatchUsesCanonicalProfileWithoutAvatarProj
 	decision, commitCtx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x62, accountID)
 	handle := mintLocalAppAgentHandle(decision, localAgentRef)
 
-	voiceOnly, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	voiceOnly, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 0,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 			DefaultVoiceReference: proto.String("preset_voice_id:serena"),
@@ -483,7 +483,7 @@ func TestLocalAppPresentationVoiceOnlyPatchUsesCanonicalProfileWithoutAvatarProj
 		t.Fatalf("voice-only Runtime profile = (%+v, %v)", stored.Agent.GetPresentationProfile(), err)
 	}
 
-	autoplay, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	autoplay, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 1,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 			AvatarAutoplay: proto.Bool(true),

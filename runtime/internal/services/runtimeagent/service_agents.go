@@ -51,19 +51,6 @@ func (s *Service) UpdateAgentState(ctx context.Context, req *runtimev1.UpdateAge
 	return s.agentAdminRuntime().updateState(req)
 }
 
-func (s *Service) SetAgentPresentationProfile(ctx context.Context, req *runtimev1.SetAgentPresentationProfileRequest) (*runtimev1.SetAgentPresentationProfileResponse, error) {
-	if req != nil {
-		identity, err := localAgentIdentityFromContext(req.GetContext())
-		if err != nil {
-			return nil, err
-		}
-		if err := s.authorizeBundledAvatarIdentity(ctx, req.GetContext(), identity, "runtime.agent.write"); err != nil {
-			return nil, err
-		}
-	}
-	return s.agentAdminRuntime().setPresentationProfile(ctx, req)
-}
-
 func (s *Service) EnableAutonomy(ctx context.Context, req *runtimev1.EnableAutonomyRequest) (*runtimev1.EnableAutonomyResponse, error) {
 	if _, err := s.authorizeProtectedAccountAgent(ctx, req.GetContext(), req.GetAgentId(), "runtime.agent.write"); err != nil {
 		return nil, err

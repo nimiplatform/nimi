@@ -10,7 +10,8 @@ use super::{
     NativeFirstPartyProductClientStreamInput,
 };
 
-const WRITE_LOCAL_APP_ASSET_METHOD: &str = "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset";
+const PRESENTATION_COMMIT: &str =
+    "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation";
 
 #[napi(js_name = "desktopAccountProductClientStream")]
 pub async fn desktop_account_product_client_stream(
@@ -20,7 +21,7 @@ pub async fn desktop_account_product_client_stream(
     else {
         return NativeBytesOutcome::error("runtime-service-untrusted", false);
     };
-    if method.method_id() != WRITE_LOCAL_APP_ASSET_METHOD {
+    if !method.is_client_stream() {
         return NativeBytesOutcome::error("runtime-service-untrusted", false);
     }
     let Some((frames, timeout)) = validated_input(input) else {
@@ -63,7 +64,10 @@ pub async fn desktop_bundled_app_client_stream(
     let Some(app) = nimi_shell_protected_local::BundledApp::from_app_id(&input.app_id) else {
         return NativeBytesOutcome::error("runtime-service-untrusted", false);
     };
-    if input.method_id.trim() != WRITE_LOCAL_APP_ASSET_METHOD {
+    let method_id = input.method_id.trim().to_owned();
+    if !DesktopAccountProductStreamMethod::from_method_id(&method_id)
+        .is_some_and(|method| method.is_client_stream())
+    {
         return NativeBytesOutcome::error("runtime-service-untrusted", false);
     }
     let Some((frames, timeout)) = validated_input(NativeFirstPartyProductClientStreamInput {
@@ -80,7 +84,7 @@ pub async fn desktop_bundled_app_client_stream(
     match control
         .invoke_bundled_app_client_stream(BundledAppRuntimeClientStreamRequest {
             app,
-            method_id: WRITE_LOCAL_APP_ASSET_METHOD.to_string(),
+            method_id,
             request_frames: frames,
             timeout,
         })
@@ -111,9 +115,24 @@ fn validated_input(
         .timeout_ms
         .map(u64::from)
         .map(std::time::Duration::from_millis);
+    let presentation = input.method_id.trim() == PRESENTATION_COMMIT;
+    let (min_frames, max_frames, max_mib) = if presentation {
+        (1, 96, 82)
+    } else {
+        (2, 65, 65)
+    };
     if timeout.is_some_and(|value| value.is_zero() || value > std::time::Duration::from_secs(300))
-        || input.request_frames.len() < 2
-        || input.request_frames.len() > 65
+        || input.request_frames.len() < min_frames
+        || input.request_frames.len() > max_frames
+    {
+        return None;
+    }
+    let total: usize = input.request_frames.iter().map(|frame| frame.len()).sum();
+    if total > max_mib * 1024 * 1024
+        || input
+            .request_frames
+            .iter()
+            .any(|frame| frame.is_empty() || frame.len() > 1024 * 1024 + 1024)
     {
         return None;
     }
@@ -122,11 +141,5 @@ fn validated_input(
         .into_iter()
         .map(|frame| frame.to_vec())
         .collect::<Vec<_>>();
-    let total = frames
-        .iter()
-        .try_fold(0usize, |total, frame| total.checked_add(frame.len()))?;
-    if frames.iter().any(Vec::is_empty) || total > 65 * 1024 * 1024 {
-        return None;
-    }
     Some((frames, timeout))
 }

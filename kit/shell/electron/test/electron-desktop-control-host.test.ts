@@ -27,7 +27,6 @@ const SCENARIO_STREAM_METHOD = '/nimi.runtime.v1.RuntimeAiService/StreamScenario
 const FORMAL_AGENT_METHOD = '/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory';
 const AVATAR_TARGET_RESOLVE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget';
 const AVATAR_TARGET_REVALIDATE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget';
-const AVATAR_METHOD = '/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset';
 
 function binding(overrides: Partial<NimiElectronDesktopControlBinding> = {}): NimiElectronDesktopControlBinding {
   const bytesError = async () => ({
@@ -560,7 +559,7 @@ describe('Electron verified Desktop control host', () => {
     // Formal App methods retain this exact private carrier; the renderer raw
     // bridge no longer provides a second route around the formal scope owner.
     const operation = host.bundledAppUnary({ appId: 'nimi.avatar',
-      methodId: AVATAR_METHOD,
+      methodId: AVATAR_TARGET_RESOLVE_METHOD,
       requestBytes: new Uint8Array(),
       requestId: 'runtime-client-avatar-unary-1',
       signal: controller.signal,

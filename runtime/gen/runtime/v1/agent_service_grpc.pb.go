@@ -66,7 +66,6 @@ const (
 	RuntimeAgentService_ListAgentConversationSummaries_FullMethodName              = "/nimi.runtime.v1.RuntimeAgentService/ListAgentConversationSummaries"
 	RuntimeAgentService_GetAgentState_FullMethodName                               = "/nimi.runtime.v1.RuntimeAgentService/GetAgentState"
 	RuntimeAgentService_UpdateAgentState_FullMethodName                            = "/nimi.runtime.v1.RuntimeAgentService/UpdateAgentState"
-	RuntimeAgentService_SetAgentPresentationProfile_FullMethodName                 = "/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile"
 	RuntimeAgentService_GetAgentPresentationAsset_FullMethodName                   = "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset"
 	RuntimeAgentService_EnableAutonomy_FullMethodName                              = "/nimi.runtime.v1.RuntimeAgentService/EnableAutonomy"
 	RuntimeAgentService_DisableAutonomy_FullMethodName                             = "/nimi.runtime.v1.RuntimeAgentService/DisableAutonomy"
@@ -150,8 +149,7 @@ type RuntimeAgentServiceClient interface {
 	ListAgentConversationSummaries(ctx context.Context, in *ListAgentConversationSummariesRequest, opts ...grpc.CallOption) (*ListAgentConversationSummariesResponse, error)
 	GetAgentState(ctx context.Context, in *GetAgentStateRequest, opts ...grpc.CallOption) (*GetAgentStateResponse, error)
 	UpdateAgentState(ctx context.Context, in *UpdateAgentStateRequest, opts ...grpc.CallOption) (*UpdateAgentStateResponse, error)
-	SetAgentPresentationProfile(ctx context.Context, in *SetAgentPresentationProfileRequest, opts ...grpc.CallOption) (*SetAgentPresentationProfileResponse, error)
-	GetAgentPresentationAsset(ctx context.Context, in *GetAgentPresentationAssetRequest, opts ...grpc.CallOption) (*GetAgentPresentationAssetResponse, error)
+	GetAgentPresentationAsset(ctx context.Context, in *GetAgentPresentationAssetRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetAgentPresentationAssetChunk], error)
 	EnableAutonomy(ctx context.Context, in *EnableAutonomyRequest, opts ...grpc.CallOption) (*EnableAutonomyResponse, error)
 	DisableAutonomy(ctx context.Context, in *DisableAutonomyRequest, opts ...grpc.CallOption) (*DisableAutonomyResponse, error)
 	SetAutonomyConfig(ctx context.Context, in *SetAutonomyConfigRequest, opts ...grpc.CallOption) (*SetAutonomyConfigResponse, error)
@@ -176,7 +174,7 @@ type RuntimeAgentServiceClient interface {
 	GetLocalAppAgentAutonomySnapshot(ctx context.Context, in *GetLocalAppAgentAutonomySnapshotRequest, opts ...grpc.CallOption) (*LocalAppAgentAutonomySnapshotResponse, error)
 	UpdateLocalAppAgentAutonomy(ctx context.Context, in *UpdateLocalAppAgentAutonomyRequest, opts ...grpc.CallOption) (*LocalAppAgentUpdateAutonomyResponse, error)
 	GetLocalAppAgentPresentationSnapshot(ctx context.Context, in *GetLocalAppAgentPresentationSnapshotRequest, opts ...grpc.CallOption) (*LocalAppAgentPresentationSnapshotResponse, error)
-	CommitLocalAppAgentPresentation(ctx context.Context, in *CommitLocalAppAgentPresentationRequest, opts ...grpc.CallOption) (*LocalAppAgentCommitPresentationResponse, error)
+	CommitLocalAppAgentPresentation(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse], error)
 	InspectLocalAppAgentMemory(ctx context.Context, in *InspectLocalAppAgentMemoryRequest, opts ...grpc.CallOption) (*InspectLocalAppAgentMemoryResponse, error)
 	CorrectLocalAppAgentMemory(ctx context.Context, in *CorrectLocalAppAgentMemoryRequest, opts ...grpc.CallOption) (*CorrectLocalAppAgentMemoryResponse, error)
 	ForgetLocalAppAgentMemory(ctx context.Context, in *ForgetLocalAppAgentMemoryRequest, opts ...grpc.CallOption) (*ForgetLocalAppAgentMemoryResponse, error)
@@ -698,25 +696,24 @@ func (c *runtimeAgentServiceClient) UpdateAgentState(ctx context.Context, in *Up
 	return out, nil
 }
 
-func (c *runtimeAgentServiceClient) SetAgentPresentationProfile(ctx context.Context, in *SetAgentPresentationProfileRequest, opts ...grpc.CallOption) (*SetAgentPresentationProfileResponse, error) {
+func (c *runtimeAgentServiceClient) GetAgentPresentationAsset(ctx context.Context, in *GetAgentPresentationAssetRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetAgentPresentationAssetChunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetAgentPresentationProfileResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_SetAgentPresentationProfile_FullMethodName, in, out, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAgentService_ServiceDesc.Streams[4], RuntimeAgentService_GetAgentPresentationAsset_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	x := &grpc.GenericClientStream[GetAgentPresentationAssetRequest, GetAgentPresentationAssetChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
 }
 
-func (c *runtimeAgentServiceClient) GetAgentPresentationAsset(ctx context.Context, in *GetAgentPresentationAssetRequest, opts ...grpc.CallOption) (*GetAgentPresentationAssetResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetAgentPresentationAssetResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_GetAgentPresentationAsset_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAgentService_GetAgentPresentationAssetClient = grpc.ServerStreamingClient[GetAgentPresentationAssetChunk]
 
 func (c *runtimeAgentServiceClient) EnableAutonomy(ctx context.Context, in *EnableAutonomyRequest, opts ...grpc.CallOption) (*EnableAutonomyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -918,15 +915,18 @@ func (c *runtimeAgentServiceClient) GetLocalAppAgentPresentationSnapshot(ctx con
 	return out, nil
 }
 
-func (c *runtimeAgentServiceClient) CommitLocalAppAgentPresentation(ctx context.Context, in *CommitLocalAppAgentPresentationRequest, opts ...grpc.CallOption) (*LocalAppAgentCommitPresentationResponse, error) {
+func (c *runtimeAgentServiceClient) CommitLocalAppAgentPresentation(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(LocalAppAgentCommitPresentationResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_CommitLocalAppAgentPresentation_FullMethodName, in, out, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAgentService_ServiceDesc.Streams[5], RuntimeAgentService_CommitLocalAppAgentPresentation_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	x := &grpc.GenericClientStream[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse]{ClientStream: stream}
+	return x, nil
 }
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAgentService_CommitLocalAppAgentPresentationClient = grpc.ClientStreamingClient[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse]
 
 func (c *runtimeAgentServiceClient) InspectLocalAppAgentMemory(ctx context.Context, in *InspectLocalAppAgentMemoryRequest, opts ...grpc.CallOption) (*InspectLocalAppAgentMemoryResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -1032,8 +1032,7 @@ type RuntimeAgentServiceServer interface {
 	ListAgentConversationSummaries(context.Context, *ListAgentConversationSummariesRequest) (*ListAgentConversationSummariesResponse, error)
 	GetAgentState(context.Context, *GetAgentStateRequest) (*GetAgentStateResponse, error)
 	UpdateAgentState(context.Context, *UpdateAgentStateRequest) (*UpdateAgentStateResponse, error)
-	SetAgentPresentationProfile(context.Context, *SetAgentPresentationProfileRequest) (*SetAgentPresentationProfileResponse, error)
-	GetAgentPresentationAsset(context.Context, *GetAgentPresentationAssetRequest) (*GetAgentPresentationAssetResponse, error)
+	GetAgentPresentationAsset(*GetAgentPresentationAssetRequest, grpc.ServerStreamingServer[GetAgentPresentationAssetChunk]) error
 	EnableAutonomy(context.Context, *EnableAutonomyRequest) (*EnableAutonomyResponse, error)
 	DisableAutonomy(context.Context, *DisableAutonomyRequest) (*DisableAutonomyResponse, error)
 	SetAutonomyConfig(context.Context, *SetAutonomyConfigRequest) (*SetAutonomyConfigResponse, error)
@@ -1058,7 +1057,7 @@ type RuntimeAgentServiceServer interface {
 	GetLocalAppAgentAutonomySnapshot(context.Context, *GetLocalAppAgentAutonomySnapshotRequest) (*LocalAppAgentAutonomySnapshotResponse, error)
 	UpdateLocalAppAgentAutonomy(context.Context, *UpdateLocalAppAgentAutonomyRequest) (*LocalAppAgentUpdateAutonomyResponse, error)
 	GetLocalAppAgentPresentationSnapshot(context.Context, *GetLocalAppAgentPresentationSnapshotRequest) (*LocalAppAgentPresentationSnapshotResponse, error)
-	CommitLocalAppAgentPresentation(context.Context, *CommitLocalAppAgentPresentationRequest) (*LocalAppAgentCommitPresentationResponse, error)
+	CommitLocalAppAgentPresentation(grpc.ClientStreamingServer[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse]) error
 	InspectLocalAppAgentMemory(context.Context, *InspectLocalAppAgentMemoryRequest) (*InspectLocalAppAgentMemoryResponse, error)
 	CorrectLocalAppAgentMemory(context.Context, *CorrectLocalAppAgentMemoryRequest) (*CorrectLocalAppAgentMemoryResponse, error)
 	ForgetLocalAppAgentMemory(context.Context, *ForgetLocalAppAgentMemoryRequest) (*ForgetLocalAppAgentMemoryResponse, error)
@@ -1214,11 +1213,8 @@ func (UnimplementedRuntimeAgentServiceServer) GetAgentState(context.Context, *Ge
 func (UnimplementedRuntimeAgentServiceServer) UpdateAgentState(context.Context, *UpdateAgentStateRequest) (*UpdateAgentStateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateAgentState not implemented")
 }
-func (UnimplementedRuntimeAgentServiceServer) SetAgentPresentationProfile(context.Context, *SetAgentPresentationProfileRequest) (*SetAgentPresentationProfileResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SetAgentPresentationProfile not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) GetAgentPresentationAsset(context.Context, *GetAgentPresentationAssetRequest) (*GetAgentPresentationAssetResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetAgentPresentationAsset not implemented")
+func (UnimplementedRuntimeAgentServiceServer) GetAgentPresentationAsset(*GetAgentPresentationAssetRequest, grpc.ServerStreamingServer[GetAgentPresentationAssetChunk]) error {
+	return status.Error(codes.Unimplemented, "method GetAgentPresentationAsset not implemented")
 }
 func (UnimplementedRuntimeAgentServiceServer) EnableAutonomy(context.Context, *EnableAutonomyRequest) (*EnableAutonomyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method EnableAutonomy not implemented")
@@ -1280,8 +1276,8 @@ func (UnimplementedRuntimeAgentServiceServer) UpdateLocalAppAgentAutonomy(contex
 func (UnimplementedRuntimeAgentServiceServer) GetLocalAppAgentPresentationSnapshot(context.Context, *GetLocalAppAgentPresentationSnapshotRequest) (*LocalAppAgentPresentationSnapshotResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLocalAppAgentPresentationSnapshot not implemented")
 }
-func (UnimplementedRuntimeAgentServiceServer) CommitLocalAppAgentPresentation(context.Context, *CommitLocalAppAgentPresentationRequest) (*LocalAppAgentCommitPresentationResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method CommitLocalAppAgentPresentation not implemented")
+func (UnimplementedRuntimeAgentServiceServer) CommitLocalAppAgentPresentation(grpc.ClientStreamingServer[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse]) error {
+	return status.Error(codes.Unimplemented, "method CommitLocalAppAgentPresentation not implemented")
 }
 func (UnimplementedRuntimeAgentServiceServer) InspectLocalAppAgentMemory(context.Context, *InspectLocalAppAgentMemoryRequest) (*InspectLocalAppAgentMemoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method InspectLocalAppAgentMemory not implemented")
@@ -2136,41 +2132,16 @@ func _RuntimeAgentService_UpdateAgentState_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAgentService_SetAgentPresentationProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SetAgentPresentationProfileRequest)
-	if err := dec(in); err != nil {
-		return nil, err
+func _RuntimeAgentService_GetAgentPresentationAsset_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(GetAgentPresentationAssetRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
 	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).SetAgentPresentationProfile(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_SetAgentPresentationProfile_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).SetAgentPresentationProfile(ctx, req.(*SetAgentPresentationProfileRequest))
-	}
-	return interceptor(ctx, in, info, handler)
+	return srv.(RuntimeAgentServiceServer).GetAgentPresentationAsset(m, &grpc.GenericServerStream[GetAgentPresentationAssetRequest, GetAgentPresentationAssetChunk]{ServerStream: stream})
 }
 
-func _RuntimeAgentService_GetAgentPresentationAsset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetAgentPresentationAssetRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).GetAgentPresentationAsset(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_GetAgentPresentationAsset_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).GetAgentPresentationAsset(ctx, req.(*GetAgentPresentationAssetRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAgentService_GetAgentPresentationAssetServer = grpc.ServerStreamingServer[GetAgentPresentationAssetChunk]
 
 func _RuntimeAgentService_EnableAutonomy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(EnableAutonomyRequest)
@@ -2532,23 +2503,12 @@ func _RuntimeAgentService_GetLocalAppAgentPresentationSnapshot_Handler(srv inter
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAgentService_CommitLocalAppAgentPresentation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CommitLocalAppAgentPresentationRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).CommitLocalAppAgentPresentation(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_CommitLocalAppAgentPresentation_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).CommitLocalAppAgentPresentation(ctx, req.(*CommitLocalAppAgentPresentationRequest))
-	}
-	return interceptor(ctx, in, info, handler)
+func _RuntimeAgentService_CommitLocalAppAgentPresentation_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(RuntimeAgentServiceServer).CommitLocalAppAgentPresentation(&grpc.GenericServerStream[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse]{ServerStream: stream})
 }
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAgentService_CommitLocalAppAgentPresentationServer = grpc.ClientStreamingServer[CommitLocalAppAgentPresentationRequest, LocalAppAgentCommitPresentationResponse]
 
 func _RuntimeAgentService_InspectLocalAppAgentMemory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(InspectLocalAppAgentMemoryRequest)
@@ -2820,14 +2780,6 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeAgentService_UpdateAgentState_Handler,
 		},
 		{
-			MethodName: "SetAgentPresentationProfile",
-			Handler:    _RuntimeAgentService_SetAgentPresentationProfile_Handler,
-		},
-		{
-			MethodName: "GetAgentPresentationAsset",
-			Handler:    _RuntimeAgentService_GetAgentPresentationAsset_Handler,
-		},
-		{
 			MethodName: "EnableAutonomy",
 			Handler:    _RuntimeAgentService_EnableAutonomy_Handler,
 		},
@@ -2908,10 +2860,6 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeAgentService_GetLocalAppAgentPresentationSnapshot_Handler,
 		},
 		{
-			MethodName: "CommitLocalAppAgentPresentation",
-			Handler:    _RuntimeAgentService_CommitLocalAppAgentPresentation_Handler,
-		},
-		{
 			MethodName: "InspectLocalAppAgentMemory",
 			Handler:    _RuntimeAgentService_InspectLocalAppAgentMemory_Handler,
 		},
@@ -2952,6 +2900,16 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "SubscribeLocalAppEmbodimentEvents",
 			Handler:       _RuntimeAgentService_SubscribeLocalAppEmbodimentEvents_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "GetAgentPresentationAsset",
+			Handler:       _RuntimeAgentService_GetAgentPresentationAsset_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "CommitLocalAppAgentPresentation",
+			Handler:       _RuntimeAgentService_CommitLocalAppAgentPresentation_Handler,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "runtime/v1/agent_service.proto",

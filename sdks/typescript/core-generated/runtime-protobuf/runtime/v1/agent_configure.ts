@@ -11,7 +11,8 @@ import { UnknownFieldHandler } from "@protobuf-ts/runtime";
 import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
-import { AgentPresentationAssetMaterial } from "./agent_presentation";
+import { AgentPresentationAssetChunk } from "./agent_presentation";
+import { AgentPresentationAssetDescriptor } from "./agent_presentation";
 import { AgentPresentationProfilePatch } from "./agent_presentation";
 import { AgentResourcePackSelection } from "./agent_presentation";
 import { AgentPresentationProfile } from "./agent_presentation";
@@ -556,9 +557,9 @@ export interface LocalAppAgentPresentationSnapshotResponse {
     projection?: LocalAppAgentPresentationProjection;
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
+ * @generated from protobuf message nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata
  */
-export interface CommitLocalAppAgentPresentationRequest {
+export interface CommitLocalAppAgentPresentationMetadata {
     /**
      * @generated from protobuf field: string agent_handle = 1
      */
@@ -572,9 +573,32 @@ export interface CommitLocalAppAgentPresentationRequest {
      */
     intent?: LocalAppAgentPresentationIntent;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.AgentPresentationAssetMaterial imported_assets = 4
+     * @generated from protobuf field: repeated nimi.runtime.v1.AgentPresentationAssetDescriptor imported_assets = 4
      */
-    importedAssets: AgentPresentationAssetMaterial[];
+    importedAssets: AgentPresentationAssetDescriptor[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
+ */
+export interface CommitLocalAppAgentPresentationRequest {
+    /**
+     * @generated from protobuf oneof: payload
+     */
+    payload: {
+        oneofKind: "metadata";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata metadata = 1
+         */
+        metadata: CommitLocalAppAgentPresentationMetadata;
+    } | {
+        oneofKind: "chunk";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AgentPresentationAssetChunk chunk = 2
+         */
+        chunk: AgentPresentationAssetChunk;
+    } | {
+        oneofKind: undefined;
+    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
@@ -2457,25 +2481,25 @@ class LocalAppAgentPresentationSnapshotResponse$Type extends MessageType<LocalAp
  */
 export const LocalAppAgentPresentationSnapshotResponse = new LocalAppAgentPresentationSnapshotResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class CommitLocalAppAgentPresentationRequest$Type extends MessageType<CommitLocalAppAgentPresentationRequest> {
+class CommitLocalAppAgentPresentationMetadata$Type extends MessageType<CommitLocalAppAgentPresentationMetadata> {
     constructor() {
-        super("nimi.runtime.v1.CommitLocalAppAgentPresentationRequest", [
+        super("nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata", [
             { no: 1, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "expected_presentation_revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
             { no: 3, name: "intent", kind: "message", T: () => LocalAppAgentPresentationIntent },
-            { no: 4, name: "imported_assets", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => AgentPresentationAssetMaterial }
+            { no: 4, name: "imported_assets", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => AgentPresentationAssetDescriptor }
         ]);
     }
-    create(value?: PartialMessage<CommitLocalAppAgentPresentationRequest>): CommitLocalAppAgentPresentationRequest {
+    create(value?: PartialMessage<CommitLocalAppAgentPresentationMetadata>): CommitLocalAppAgentPresentationMetadata {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.agentHandle = "";
         message.expectedPresentationRevision = "0";
         message.importedAssets = [];
         if (value !== undefined)
-            reflectionMergePartial<CommitLocalAppAgentPresentationRequest>(this, message, value);
+            reflectionMergePartial<CommitLocalAppAgentPresentationMetadata>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CommitLocalAppAgentPresentationRequest): CommitLocalAppAgentPresentationRequest {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CommitLocalAppAgentPresentationMetadata): CommitLocalAppAgentPresentationMetadata {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
@@ -2489,8 +2513,74 @@ class CommitLocalAppAgentPresentationRequest$Type extends MessageType<CommitLoca
                 case /* nimi.runtime.v1.LocalAppAgentPresentationIntent intent */ 3:
                     message.intent = LocalAppAgentPresentationIntent.internalBinaryRead(reader, reader.uint32(), options, message.intent);
                     break;
-                case /* repeated nimi.runtime.v1.AgentPresentationAssetMaterial imported_assets */ 4:
-                    message.importedAssets.push(AgentPresentationAssetMaterial.internalBinaryRead(reader, reader.uint32(), options));
+                case /* repeated nimi.runtime.v1.AgentPresentationAssetDescriptor imported_assets */ 4:
+                    message.importedAssets.push(AgentPresentationAssetDescriptor.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CommitLocalAppAgentPresentationMetadata, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string agent_handle = 1; */
+        if (message.agentHandle !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.agentHandle);
+        /* uint64 expected_presentation_revision = 2; */
+        if (message.expectedPresentationRevision !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.expectedPresentationRevision);
+        /* nimi.runtime.v1.LocalAppAgentPresentationIntent intent = 3; */
+        if (message.intent)
+            LocalAppAgentPresentationIntent.internalBinaryWrite(message.intent, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.AgentPresentationAssetDescriptor imported_assets = 4; */
+        for (let i = 0; i < message.importedAssets.length; i++)
+            AgentPresentationAssetDescriptor.internalBinaryWrite(message.importedAssets[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata
+ */
+export const CommitLocalAppAgentPresentationMetadata = new CommitLocalAppAgentPresentationMetadata$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CommitLocalAppAgentPresentationRequest$Type extends MessageType<CommitLocalAppAgentPresentationRequest> {
+    constructor() {
+        super("nimi.runtime.v1.CommitLocalAppAgentPresentationRequest", [
+            { no: 1, name: "metadata", kind: "message", oneof: "payload", T: () => CommitLocalAppAgentPresentationMetadata },
+            { no: 2, name: "chunk", kind: "message", oneof: "payload", T: () => AgentPresentationAssetChunk }
+        ]);
+    }
+    create(value?: PartialMessage<CommitLocalAppAgentPresentationRequest>): CommitLocalAppAgentPresentationRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.payload = { oneofKind: undefined };
+        if (value !== undefined)
+            reflectionMergePartial<CommitLocalAppAgentPresentationRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CommitLocalAppAgentPresentationRequest): CommitLocalAppAgentPresentationRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata metadata */ 1:
+                    message.payload = {
+                        oneofKind: "metadata",
+                        metadata: CommitLocalAppAgentPresentationMetadata.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).metadata)
+                    };
+                    break;
+                case /* nimi.runtime.v1.AgentPresentationAssetChunk chunk */ 2:
+                    message.payload = {
+                        oneofKind: "chunk",
+                        chunk: AgentPresentationAssetChunk.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).chunk)
+                    };
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2504,18 +2594,12 @@ class CommitLocalAppAgentPresentationRequest$Type extends MessageType<CommitLoca
         return message;
     }
     internalBinaryWrite(message: CommitLocalAppAgentPresentationRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string agent_handle = 1; */
-        if (message.agentHandle !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.agentHandle);
-        /* uint64 expected_presentation_revision = 2; */
-        if (message.expectedPresentationRevision !== "0")
-            writer.tag(2, WireType.Varint).uint64(message.expectedPresentationRevision);
-        /* nimi.runtime.v1.LocalAppAgentPresentationIntent intent = 3; */
-        if (message.intent)
-            LocalAppAgentPresentationIntent.internalBinaryWrite(message.intent, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.AgentPresentationAssetMaterial imported_assets = 4; */
-        for (let i = 0; i < message.importedAssets.length; i++)
-            AgentPresentationAssetMaterial.internalBinaryWrite(message.importedAssets[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata metadata = 1; */
+        if (message.payload.oneofKind === "metadata")
+            CommitLocalAppAgentPresentationMetadata.internalBinaryWrite(message.payload.metadata, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AgentPresentationAssetChunk chunk = 2; */
+        if (message.payload.oneofKind === "chunk")
+            AgentPresentationAssetChunk.internalBinaryWrite(message.payload.chunk, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

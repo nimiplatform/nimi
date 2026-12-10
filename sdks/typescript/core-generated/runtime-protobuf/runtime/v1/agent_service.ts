@@ -97,11 +97,7 @@ import { AgentContextProjectionReasonCode } from "./agent_source_materialization
 import { AgentLocalSourceContextState } from "./agent_source_materialization";
 import { CharacterSourceRefV3 } from "./agent_source_materialization";
 import { AgentTurnContextSummary } from "./agent_source_materialization";
-import { AgentPresentationBackendKind } from "./agent_presentation";
-import { AgentPresentationAssetRole } from "./agent_presentation";
-import { AgentPresentationAssetMaterial } from "./agent_presentation";
-import { AgentPresentationProfilePatch } from "./agent_presentation";
-import { ClearAgentPresentationProfile } from "./agent_presentation";
+import { AgentPresentationAssetMetadata } from "./agent_presentation";
 import { Ack } from "./common";
 import { AgentRequestContext } from "./agent_common";
 import { AgentResourcePackSelection } from "./agent_presentation";
@@ -779,68 +775,6 @@ export interface SetAutonomyConfigResponse {
     autonomy?: AgentAutonomyState;
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.SetAgentPresentationProfileRequest
- */
-export interface SetAgentPresentationProfileRequest {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentRequestContext context = 1
-     */
-    context?: AgentRequestContext;
-    /**
-     * @generated from protobuf field: string agent_id = 2
-     */
-    agentId: string;
-    /**
-     * @generated from protobuf oneof: mutation
-     */
-    mutation: {
-        oneofKind: "profile";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentPresentationProfile profile = 3
-         */
-        profile: AgentPresentationProfile;
-    } | {
-        oneofKind: "clear";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.ClearAgentPresentationProfile clear = 4
-         */
-        clear: ClearAgentPresentationProfile;
-    } | {
-        oneofKind: "patch";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentPresentationProfilePatch patch = 5
-         */
-        patch: AgentPresentationProfilePatch;
-    } | {
-        oneofKind: undefined;
-    };
-    /**
-     * @generated from protobuf field: optional uint64 expected_revision = 6
-     */
-    expectedRevision?: string;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.AgentPresentationAssetMaterial imported_assets = 7
-     */
-    importedAssets: AgentPresentationAssetMaterial[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.SetAgentPresentationProfileResponse
- */
-export interface SetAgentPresentationProfileResponse {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationProfile profile = 1
-     */
-    profile?: AgentPresentationProfile;
-    /**
-     * @generated from protobuf field: uint64 committed_revision = 2
-     */
-    committedRevision: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationProfile previous_profile = 3
-     */
-    previousProfile?: AgentPresentationProfile;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.GetAgentPresentationAssetRequest
  */
 export interface GetAgentPresentationAssetRequest {
@@ -854,37 +788,27 @@ export interface GetAgentPresentationAssetRequest {
     agentHandle: string;
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.GetAgentPresentationAssetResponse
+ * @generated from protobuf message nimi.runtime.v1.GetAgentPresentationAssetChunk
  */
-export interface GetAgentPresentationAssetResponse {
+export interface GetAgentPresentationAssetChunk {
     /**
-     * @generated from protobuf field: string asset_ref = 1
+     * @generated from protobuf oneof: payload
      */
-    assetRef: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationAssetRole role = 2
-     */
-    role: AgentPresentationAssetRole;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 3
-     */
-    backendKind: AgentPresentationBackendKind;
-    /**
-     * @generated from protobuf field: string file_name = 4
-     */
-    fileName: string;
-    /**
-     * @generated from protobuf field: string media_type = 5
-     */
-    mediaType: string;
-    /**
-     * @generated from protobuf field: bytes content = 6
-     */
-    content: Uint8Array;
-    /**
-     * @generated from protobuf field: string sha256 = 7
-     */
-    sha256: string;
+    payload: {
+        oneofKind: "metadata";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AgentPresentationAssetMetadata metadata = 1
+         */
+        metadata: AgentPresentationAssetMetadata;
+    } | {
+        oneofKind: "chunk";
+        /**
+         * @generated from protobuf field: bytes chunk = 2
+         */
+        chunk: Uint8Array;
+    } | {
+        oneofKind: undefined;
+    };
 }
 /**
  * First-party recorded voice ingress. Runtime validates the selected
@@ -6326,167 +6250,6 @@ class SetAutonomyConfigResponse$Type extends MessageType<SetAutonomyConfigRespon
  */
 export const SetAutonomyConfigResponse = new SetAutonomyConfigResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class SetAgentPresentationProfileRequest$Type extends MessageType<SetAgentPresentationProfileRequest> {
-    constructor() {
-        super("nimi.runtime.v1.SetAgentPresentationProfileRequest", [
-            { no: 1, name: "context", kind: "message", T: () => AgentRequestContext },
-            { no: 2, name: "agent_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "profile", kind: "message", oneof: "mutation", T: () => AgentPresentationProfile },
-            { no: 4, name: "clear", kind: "message", oneof: "mutation", T: () => ClearAgentPresentationProfile },
-            { no: 5, name: "patch", kind: "message", oneof: "mutation", T: () => AgentPresentationProfilePatch },
-            { no: 6, name: "expected_revision", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
-            { no: 7, name: "imported_assets", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => AgentPresentationAssetMaterial }
-        ]);
-    }
-    create(value?: PartialMessage<SetAgentPresentationProfileRequest>): SetAgentPresentationProfileRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.agentId = "";
-        message.mutation = { oneofKind: undefined };
-        message.importedAssets = [];
-        if (value !== undefined)
-            reflectionMergePartial<SetAgentPresentationProfileRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetAgentPresentationProfileRequest): SetAgentPresentationProfileRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.AgentRequestContext context */ 1:
-                    message.context = AgentRequestContext.internalBinaryRead(reader, reader.uint32(), options, message.context);
-                    break;
-                case /* string agent_id */ 2:
-                    message.agentId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.AgentPresentationProfile profile */ 3:
-                    message.mutation = {
-                        oneofKind: "profile",
-                        profile: AgentPresentationProfile.internalBinaryRead(reader, reader.uint32(), options, (message.mutation as any).profile)
-                    };
-                    break;
-                case /* nimi.runtime.v1.ClearAgentPresentationProfile clear */ 4:
-                    message.mutation = {
-                        oneofKind: "clear",
-                        clear: ClearAgentPresentationProfile.internalBinaryRead(reader, reader.uint32(), options, (message.mutation as any).clear)
-                    };
-                    break;
-                case /* nimi.runtime.v1.AgentPresentationProfilePatch patch */ 5:
-                    message.mutation = {
-                        oneofKind: "patch",
-                        patch: AgentPresentationProfilePatch.internalBinaryRead(reader, reader.uint32(), options, (message.mutation as any).patch)
-                    };
-                    break;
-                case /* optional uint64 expected_revision */ 6:
-                    message.expectedRevision = reader.uint64().toString();
-                    break;
-                case /* repeated nimi.runtime.v1.AgentPresentationAssetMaterial imported_assets */ 7:
-                    message.importedAssets.push(AgentPresentationAssetMaterial.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: SetAgentPresentationProfileRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.AgentRequestContext context = 1; */
-        if (message.context)
-            AgentRequestContext.internalBinaryWrite(message.context, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* string agent_id = 2; */
-        if (message.agentId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.agentId);
-        /* nimi.runtime.v1.AgentPresentationProfile profile = 3; */
-        if (message.mutation.oneofKind === "profile")
-            AgentPresentationProfile.internalBinaryWrite(message.mutation.profile, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ClearAgentPresentationProfile clear = 4; */
-        if (message.mutation.oneofKind === "clear")
-            ClearAgentPresentationProfile.internalBinaryWrite(message.mutation.clear, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentPresentationProfilePatch patch = 5; */
-        if (message.mutation.oneofKind === "patch")
-            AgentPresentationProfilePatch.internalBinaryWrite(message.mutation.patch, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* optional uint64 expected_revision = 6; */
-        if (message.expectedRevision !== undefined)
-            writer.tag(6, WireType.Varint).uint64(message.expectedRevision);
-        /* repeated nimi.runtime.v1.AgentPresentationAssetMaterial imported_assets = 7; */
-        for (let i = 0; i < message.importedAssets.length; i++)
-            AgentPresentationAssetMaterial.internalBinaryWrite(message.importedAssets[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SetAgentPresentationProfileRequest
- */
-export const SetAgentPresentationProfileRequest = new SetAgentPresentationProfileRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class SetAgentPresentationProfileResponse$Type extends MessageType<SetAgentPresentationProfileResponse> {
-    constructor() {
-        super("nimi.runtime.v1.SetAgentPresentationProfileResponse", [
-            { no: 1, name: "profile", kind: "message", T: () => AgentPresentationProfile },
-            { no: 2, name: "committed_revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 3, name: "previous_profile", kind: "message", T: () => AgentPresentationProfile }
-        ]);
-    }
-    create(value?: PartialMessage<SetAgentPresentationProfileResponse>): SetAgentPresentationProfileResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.committedRevision = "0";
-        if (value !== undefined)
-            reflectionMergePartial<SetAgentPresentationProfileResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetAgentPresentationProfileResponse): SetAgentPresentationProfileResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.AgentPresentationProfile profile */ 1:
-                    message.profile = AgentPresentationProfile.internalBinaryRead(reader, reader.uint32(), options, message.profile);
-                    break;
-                case /* uint64 committed_revision */ 2:
-                    message.committedRevision = reader.uint64().toString();
-                    break;
-                case /* nimi.runtime.v1.AgentPresentationProfile previous_profile */ 3:
-                    message.previousProfile = AgentPresentationProfile.internalBinaryRead(reader, reader.uint32(), options, message.previousProfile);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: SetAgentPresentationProfileResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.AgentPresentationProfile profile = 1; */
-        if (message.profile)
-            AgentPresentationProfile.internalBinaryWrite(message.profile, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* uint64 committed_revision = 2; */
-        if (message.committedRevision !== "0")
-            writer.tag(2, WireType.Varint).uint64(message.committedRevision);
-        /* nimi.runtime.v1.AgentPresentationProfile previous_profile = 3; */
-        if (message.previousProfile)
-            AgentPresentationProfile.internalBinaryWrite(message.previousProfile, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SetAgentPresentationProfileResponse
- */
-export const SetAgentPresentationProfileResponse = new SetAgentPresentationProfileResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class GetAgentPresentationAssetRequest$Type extends MessageType<GetAgentPresentationAssetRequest> {
     constructor() {
         super("nimi.runtime.v1.GetAgentPresentationAssetRequest", [
@@ -6542,56 +6305,36 @@ class GetAgentPresentationAssetRequest$Type extends MessageType<GetAgentPresenta
  */
 export const GetAgentPresentationAssetRequest = new GetAgentPresentationAssetRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class GetAgentPresentationAssetResponse$Type extends MessageType<GetAgentPresentationAssetResponse> {
+class GetAgentPresentationAssetChunk$Type extends MessageType<GetAgentPresentationAssetChunk> {
     constructor() {
-        super("nimi.runtime.v1.GetAgentPresentationAssetResponse", [
-            { no: 1, name: "asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationAssetRole", AgentPresentationAssetRole, "AGENT_PRESENTATION_ASSET_ROLE_"] },
-            { no: 3, name: "backend_kind", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationBackendKind", AgentPresentationBackendKind, "AGENT_PRESENTATION_BACKEND_KIND_"] },
-            { no: 4, name: "file_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "content", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
-            { no: 7, name: "sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        super("nimi.runtime.v1.GetAgentPresentationAssetChunk", [
+            { no: 1, name: "metadata", kind: "message", oneof: "payload", T: () => AgentPresentationAssetMetadata },
+            { no: 2, name: "chunk", kind: "scalar", oneof: "payload", T: 12 /*ScalarType.BYTES*/ }
         ]);
     }
-    create(value?: PartialMessage<GetAgentPresentationAssetResponse>): GetAgentPresentationAssetResponse {
+    create(value?: PartialMessage<GetAgentPresentationAssetChunk>): GetAgentPresentationAssetChunk {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.assetRef = "";
-        message.role = 0;
-        message.backendKind = 0;
-        message.fileName = "";
-        message.mediaType = "";
-        message.content = new Uint8Array(0);
-        message.sha256 = "";
+        message.payload = { oneofKind: undefined };
         if (value !== undefined)
-            reflectionMergePartial<GetAgentPresentationAssetResponse>(this, message, value);
+            reflectionMergePartial<GetAgentPresentationAssetChunk>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetAgentPresentationAssetResponse): GetAgentPresentationAssetResponse {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetAgentPresentationAssetChunk): GetAgentPresentationAssetChunk {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string asset_ref */ 1:
-                    message.assetRef = reader.string();
+                case /* nimi.runtime.v1.AgentPresentationAssetMetadata metadata */ 1:
+                    message.payload = {
+                        oneofKind: "metadata",
+                        metadata: AgentPresentationAssetMetadata.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).metadata)
+                    };
                     break;
-                case /* nimi.runtime.v1.AgentPresentationAssetRole role */ 2:
-                    message.role = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.AgentPresentationBackendKind backend_kind */ 3:
-                    message.backendKind = reader.int32();
-                    break;
-                case /* string file_name */ 4:
-                    message.fileName = reader.string();
-                    break;
-                case /* string media_type */ 5:
-                    message.mediaType = reader.string();
-                    break;
-                case /* bytes content */ 6:
-                    message.content = reader.bytes();
-                    break;
-                case /* string sha256 */ 7:
-                    message.sha256 = reader.string();
+                case /* bytes chunk */ 2:
+                    message.payload = {
+                        oneofKind: "chunk",
+                        chunk: reader.bytes()
+                    };
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6604,28 +6347,13 @@ class GetAgentPresentationAssetResponse$Type extends MessageType<GetAgentPresent
         }
         return message;
     }
-    internalBinaryWrite(message: GetAgentPresentationAssetResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string asset_ref = 1; */
-        if (message.assetRef !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.assetRef);
-        /* nimi.runtime.v1.AgentPresentationAssetRole role = 2; */
-        if (message.role !== 0)
-            writer.tag(2, WireType.Varint).int32(message.role);
-        /* nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 3; */
-        if (message.backendKind !== 0)
-            writer.tag(3, WireType.Varint).int32(message.backendKind);
-        /* string file_name = 4; */
-        if (message.fileName !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.fileName);
-        /* string media_type = 5; */
-        if (message.mediaType !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.mediaType);
-        /* bytes content = 6; */
-        if (message.content.length)
-            writer.tag(6, WireType.LengthDelimited).bytes(message.content);
-        /* string sha256 = 7; */
-        if (message.sha256 !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.sha256);
+    internalBinaryWrite(message: GetAgentPresentationAssetChunk, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.AgentPresentationAssetMetadata metadata = 1; */
+        if (message.payload.oneofKind === "metadata")
+            AgentPresentationAssetMetadata.internalBinaryWrite(message.payload.metadata, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* bytes chunk = 2; */
+        if (message.payload.oneofKind === "chunk")
+            writer.tag(2, WireType.LengthDelimited).bytes(message.payload.chunk);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6633,9 +6361,9 @@ class GetAgentPresentationAssetResponse$Type extends MessageType<GetAgentPresent
     }
 }
 /**
- * @generated MessageType for protobuf message nimi.runtime.v1.GetAgentPresentationAssetResponse
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetAgentPresentationAssetChunk
  */
-export const GetAgentPresentationAssetResponse = new GetAgentPresentationAssetResponse$Type();
+export const GetAgentPresentationAssetChunk = new GetAgentPresentationAssetChunk$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class TranscribeAgentVoiceInputRequest$Type extends MessageType<TranscribeAgentVoiceInputRequest> {
     constructor() {

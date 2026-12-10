@@ -1,4 +1,5 @@
 import {
+  NIMI_PRESENTATION_ASSET_MAX_BYTES,
   validateNimiAppActivityShellListInput,
   validateNimiAppActivityShellPutInput,
   type NimiAIConfigOverwriteInput,
@@ -34,8 +35,6 @@ import {
 } from './local-app-validation.js';
 import { assertRecord } from './types.js';
 import type { JsonObject, JsonValue } from './types.js';
-
-const LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES = 32 * 1024 * 1024;
 
 export type NimiLocalAppAgentReference = {
   readonly agentBinding: string;
@@ -226,21 +225,16 @@ export async function commitNimiLocalAppAgentPresentation(input: {
     throw invalidInput(command, 'importedAssets is invalid');
   }
   const seenRoles = new Set<string>();
-  let totalImportedBytes = 0;
-  const importedAssets = input.importedAssets.map((asset, index) => {
+  const importedAssets = input.importedAssets.map((asset: NimiLocalAppPresentationMaterialInput, index) => {
     assertExactInput(asset, ['role', 'fileName', 'mediaType', 'content', 'sha256'], command);
     if (asset.role !== 'avatar' && asset.role !== 'background' && asset.role !== 'resource-pack') {
       throw invalidInput(command, `importedAssets[${index}].role is invalid`);
     }
     if (seenRoles.has(asset.role)) throw invalidInput(command, `importedAssets[${index}].role is duplicated`);
     seenRoles.add(asset.role);
-    const contentLimit = asset.role === 'resource-pack' ? 2 * 1024 * 1024 : 64 * 1024 * 1024;
+    const contentLimit = NIMI_PRESENTATION_ASSET_MAX_BYTES[asset.role];
     if (!(asset.content instanceof Uint8Array) || asset.content.byteLength === 0 || asset.content.byteLength > contentLimit) {
       throw invalidInput(command, `importedAssets[${index}].content is invalid`);
-    }
-    totalImportedBytes += asset.content.byteLength;
-    if (totalImportedBytes > LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES) {
-      throw invalidInput(command, 'importedAssets exceed the protected carrier byte limit');
     }
     if (asset.role === 'resource-pack'
       && (asset.mediaType !== 'application/vnd.nimi.resource-pack+zip' || !asset.fileName.toLowerCase().endsWith('.nimipack'))) {

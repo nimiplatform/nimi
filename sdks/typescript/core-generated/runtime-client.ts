@@ -290,7 +290,7 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation",
     "service": "RuntimeAgentService",
     "method": "CommitLocalAppAgentPresentation",
-    "kind": "unary",
+    "kind": "client_stream",
     "requestType": "CommitLocalAppAgentPresentationRequest",
     "responseType": "LocalAppAgentCommitPresentationResponse"
   },
@@ -362,9 +362,9 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset",
     "service": "RuntimeAgentService",
     "method": "GetAgentPresentationAsset",
-    "kind": "unary",
+    "kind": "server_stream",
     "requestType": "GetAgentPresentationAssetRequest",
-    "responseType": "GetAgentPresentationAssetResponse"
+    "responseType": "GetAgentPresentationAssetChunk"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetAgentState",
@@ -709,14 +709,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "SendLocalAppConversationTurnRequest",
     "responseType": "SendLocalAppConversationTurnResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile",
-    "service": "RuntimeAgentService",
-    "method": "SetAgentPresentationProfile",
-    "kind": "unary",
-    "requestType": "SetAgentPresentationProfileRequest",
-    "responseType": "SetAgentPresentationProfileResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig",

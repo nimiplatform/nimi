@@ -170,10 +170,16 @@ message GetLocalAppAgentPresentationSnapshotRequest { string agent_handle = 1; }
 message LocalAppAgentPresentationSnapshotResponse {
   LocalAppAgentPresentationProjection projection = 1;
 }
-message CommitLocalAppAgentPresentationRequest {
+message CommitLocalAppAgentPresentationMetadata {
   string agent_handle = 1;
   uint64 expected_presentation_revision = 2;
   LocalAppAgentPresentationIntent intent = 3;
-  repeated AgentPresentationAssetMaterial imported_assets = 4;
+  repeated AgentPresentationAssetDescriptor imported_assets = 4;
+}
+message CommitLocalAppAgentPresentationRequest {
+  oneof payload {
+    CommitLocalAppAgentPresentationMetadata metadata = 1;
+    AgentPresentationAssetChunk chunk = 2;
+  }
 }
 message LocalAppAgentCommitPresentationResponse { LocalAppAgentPresentationProjection projection = 1; }

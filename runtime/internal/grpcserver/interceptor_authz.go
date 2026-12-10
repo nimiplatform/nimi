@@ -44,11 +44,6 @@ func newUnaryAuthzInterceptor(authorizer protectedCapabilityAuthorizer) grpc.Una
 		if !required {
 			return handler(ctx, req)
 		}
-		if info.FullMethod == "/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile" {
-			if err := validateAgentPresentationRealmIdentity(ctx, req); err != nil {
-				return nil, err
-			}
-		}
 		if authorizer == nil {
 			return nil, protectedCapabilityAuthorizerUnavailableError()
 		}
@@ -81,20 +76,6 @@ func newUnaryAuthzInterceptor(authorizer protectedCapabilityAuthorizer) grpc.Una
 
 func isSourceMaterializationMethod(methodID string) bool {
 	return methodID == "/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource"
-}
-
-func validateAgentPresentationRealmIdentity(ctx context.Context, req any) error {
-	request, ok := req.(*runtimev1.SetAgentPresentationProfileRequest)
-	identity := authn.IdentityFromContext(ctx)
-	if !ok || request.GetContext() == nil || identity == nil {
-		return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_AUTH_TOKEN_INVALID)
-	}
-	ownerUserID := strings.TrimSpace(request.GetContext().GetOwnerUserId())
-	subjectUserID := strings.TrimSpace(identity.SubjectUserID)
-	if ownerUserID == "" || subjectUserID == "" || subjectUserID != ownerUserID {
-		return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_AUTH_TOKEN_INVALID)
-	}
-	return nil
 }
 
 func newStreamAuthzInterceptor(authorizer protectedCapabilityAuthorizer) grpc.StreamServerInterceptor {
@@ -193,8 +174,6 @@ func protectedCapabilityForUnary(fullMethod string, req any) (string, bool) {
 		return "runtime.agent.read", true
 	case "/nimi.runtime.v1.RuntimeAgentService/ListAgents":
 		return "runtime.agent.read", true
-	case "/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile":
-		return "runtime.agent.write", true
 	case "/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor":
 		return "runtime.agent.write", true
 	case "/nimi.runtime.v1.RuntimeAgentService/GetConversationAnchorSnapshot":

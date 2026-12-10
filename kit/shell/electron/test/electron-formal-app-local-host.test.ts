@@ -8,7 +8,7 @@ import {
 import { OpenLocalAppSessionResponse } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/auth.js';
 import {
   GetAgentPresentationAssetRequest,
-  GetAgentPresentationAssetResponse,
+  GetAgentPresentationAssetChunk,
   OpenLocalAppConversationResponse,
   AppendLocalAppAgentRealtimeInputRequest,
   AppendLocalAppAgentRealtimeInputResponse,
@@ -670,21 +670,28 @@ describe('Electron formal App local host', () => {
   ] as const)('reads committed presentation assets through the same %s formal operation', async (profile, appId) => {
     const methodId = '/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset';
     const handle = `agent_ref_${'A'.repeat(43)}`;
-    const unary = vi.fn(async (input: { methodId: string; requestBytes: Uint8Array }) => {
+    const serverStream = vi.fn((input: { methodId: string; requestBytes: Uint8Array }) => {
       expect(input.methodId).toBe(methodId);
       expect(GetAgentPresentationAssetRequest.fromBinary(input.requestBytes)).toEqual({
-        agentHandle: handle,
-        assetRef: 'vrm_0123456789ab',
+        agentHandle: handle, assetRef: 'vrm_0123456789ab',
       });
-      return GetAgentPresentationAssetResponse.toBinary(GetAgentPresentationAssetResponse.create({
-        assetRef: 'vrm_0123456789ab', role: 1, backendKind: 1,
-        fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
-        content: Uint8Array.from([1, 2, 3]), sha256: 'a'.repeat(64),
-      }));
+      return {
+        closed: Promise.resolve(), cancel() {},
+        start(handlers: { onData(bytes: Uint8Array): void; onEnd(): void }) {
+          const frames = [
+            GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'metadata', metadata: {
+              assetRef: 'vrm_0123456789ab', role: 1, backendKind: 1, fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
+              byteLength: '3', sha256: '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
+            } } }),
+            GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'chunk', chunk: Uint8Array.of(1,2,3) } }),
+          ];
+          for (const frame of frames) handlers.onData(GetAgentPresentationAssetChunk.toBinary(frame));
+          handlers.onEnd();
+        },
+      };
     });
     const controlHost = {
-      accountProductUnary: profile === 'desktop' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
-      bundledAppUnary: profile === 'avatar' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
+      [profile === 'desktop' ? 'accountProductServerStream' : 'bundledAppServerStream']: serverStream,
     } as unknown as NimiElectronDesktopControlHost;
     const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: controlHost });
 
@@ -694,7 +701,7 @@ describe('Electron formal App local host', () => {
     })).resolves.toMatchObject({
       assetRef: 'vrm_0123456789ab', role: 'avatar', backendKind: 'vrm',
     });
-    expect(unary).toHaveBeenCalledOnce();
+    expect(serverStream).toHaveBeenCalledOnce();
   });
 
   it.each([

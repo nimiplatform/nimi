@@ -7624,6 +7624,216 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 Runtime local audit writers"
       }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Previously present field \"3\" with name \"intent\" on message \"CommitLocalAppAgentPresentationRequest\" was deleted.",
+      "reason": "CommitLocalAppAgentPresentation moved to client streaming with CommitLocalAppAgentPresentationMetadata and chunk payload frames to carry presentation assets up to 64 MiB.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Previously present field \"4\" with name \"imported_assets\" on message \"CommitLocalAppAgentPresentationRequest\" was deleted.",
+      "reason": "CommitLocalAppAgentPresentation moved to client streaming with CommitLocalAppAgentPresentationMetadata and chunk payload frames to carry presentation assets up to 64 MiB.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_CARDINALITY",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" changed cardinality from \"optional with implicit presence\" to \"optional with explicit presence\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_JSON_NAME",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" changed option \"json_name\" from \"agentHandle\" to \"metadata\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_ONEOF",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" moved from outside to inside a oneof.",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_TYPE",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" changed type from \"string\" to \"message\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_NAME",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"1\" on message \"CommitLocalAppAgentPresentationRequest\" changed name from \"agent_handle\" to \"metadata\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_CARDINALITY",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" changed cardinality from \"optional with implicit presence\" to \"optional with explicit presence\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_JSON_NAME",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" changed option \"json_name\" from \"expectedPresentationRevision\" to \"chunk\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_ONEOF",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" moved from outside to inside a oneof.",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_TYPE",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" changed type from \"uint64\" to \"message\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "FIELD_SAME_NAME",
+      "path": "runtime/v1/agent_configure.proto",
+      "message": "Field \"2\" on message \"CommitLocalAppAgentPresentationRequest\" changed name from \"expected_presentation_revision\" to \"chunk\".",
+      "reason": "CommitLocalAppAgentPresentationRequest now carries a payload oneof (metadata or chunk) for client-streaming presentation commits.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"GetAgentPresentationAssetResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "GetAgentPresentationAsset moved to server streaming with GetAgentPresentationAssetChunk (metadata followed by <= 1 MiB byte chunks).",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"SetAgentPresentationProfileRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "SetAgentPresentationProfile had zero production callers and is retired in favor of streaming CommitLocalAppAgentPresentation.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"SetAgentPresentationProfileResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "SetAgentPresentationProfile had zero production callers and is retired in favor of streaming CommitLocalAppAgentPresentation.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"SetAgentPresentationProfile\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "SetAgentPresentationProfile had zero production callers and is retired in favor of streaming CommitLocalAppAgentPresentation.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "RPC_SAME_SERVER_STREAMING",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "RPC \"GetAgentPresentationAsset\" on service \"RuntimeAgentService\" changed from server unary to server streaming.",
+      "reason": "GetAgentPresentationAsset streams presentation assets up to 64 MiB symmetrically with CommitLocalAppAgentPresentation.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "RPC_SAME_RESPONSE_TYPE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "RPC \"GetAgentPresentationAsset\" on service \"RuntimeAgentService\" changed response type from \"nimi.runtime.v1.GetAgentPresentationAssetResponse\" to \"nimi.runtime.v1.GetAgentPresentationAssetChunk\".",
+      "reason": "GetAgentPresentationAsset streams GetAgentPresentationAssetChunk frames (metadata followed by <= 1 MiB byte chunks).",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "RPC_SAME_CLIENT_STREAMING",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "RPC \"CommitLocalAppAgentPresentation\" on service \"RuntimeAgentService\" changed from client unary to client streaming.",
+      "reason": "CommitLocalAppAgentPresentation streams metadata and <= 1 MiB asset chunks to carry presentation assets up to 64 MiB.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_presentation.proto",
+      "message": "Previously present message \"ClearAgentPresentationProfile\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The streaming presentation contract retires the unary-only mutation and inline material wire types.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_presentation.proto",
+      "message": "Previously present message \"AgentPresentationAssetMaterial\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "The streaming presentation contract retires the unary-only mutation and inline material wire types.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Streaming presentation assets"
+      }
     }
   ]
 }

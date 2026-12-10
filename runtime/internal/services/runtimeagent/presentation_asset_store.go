@@ -28,7 +28,22 @@ const (
 	maxPresentationBackgroundAssetBytes = 16 << 20
 	maxPresentationLive2DExpandedBytes  = 128 << 20
 	maxPresentationLive2DEntries        = 512
+	presentationAssetStreamChunkBytes   = 1 << 20
+	maxPresentationImportedAssets       = 2
 )
+
+func presentationAssetSizeLimit(role runtimev1.AgentPresentationAssetRole) (int, bool) {
+	switch role {
+	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR:
+		return maxPresentationAvatarAssetBytes, true
+	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND:
+		return maxPresentationBackgroundAssetBytes, true
+	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK:
+		return maxResourcePackArchiveBytes, true
+	default:
+		return 0, false
+	}
+}
 
 type validatedPresentationAsset struct {
 	ref           string
@@ -73,57 +88,26 @@ func presentationValidationError(reason runtimev1.ReasonCode, category, role, me
 	})
 }
 
-func validatePresentationAssetMaterials(localAgentRef string, materials []*runtimev1.AgentPresentationAssetMaterial) (map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset, error) {
-	validated := make(map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset, len(materials))
-	for _, material := range materials {
-		if material == nil {
-			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID, "structure", "", "", "", "Presentation asset material is missing.", "select_presentation_asset_again")
-		}
-		role := material.GetRole()
-		roleLabel := presentationAssetRoleLabel(role)
-		if roleLabel == "" || validated[role] != nil {
-			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID, "structure", roleLabel, material.GetMediaType(), "", "Presentation asset role is missing or duplicated.", "select_presentation_asset_again")
-		}
-		fileName := strings.TrimSpace(material.GetFileName())
-		mediaType := strings.ToLower(strings.TrimSpace(material.GetMediaType()))
-		content := material.GetContent()
-		if fileName == "" || fileName != path.Base(fileName) || strings.ContainsAny(fileName, `/\\`) || len(fileName) > 255 || len(content) == 0 {
-			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID, "structure", roleLabel, mediaType, "", "Presentation asset material has an invalid file name or empty content.", "select_presentation_asset_again")
-		}
-		limit := maxPresentationAvatarAssetBytes
-		if role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND {
-			limit = maxPresentationBackgroundAssetBytes
-		} else if role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK {
-			limit = maxResourcePackArchiveBytes
-		}
-		if len(content) > limit {
-			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_TOO_LARGE, "size", roleLabel, mediaType, "", "Presentation asset exceeds the Runtime intake size limit.", "select_smaller_presentation_asset")
-		}
-		digest := sha256.Sum256(content)
-		digestHex := hex.EncodeToString(digest[:])
-		if material.GetSha256() == "" || material.GetSha256() != digestHex {
-			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_INTEGRITY_MISMATCH, "integrity", roleLabel, mediaType, "", "Presentation asset integrity does not match the imported material.", "select_presentation_asset_again")
-		}
-		kind, packEnvelope, err := validatePresentationAssetStructure(role, fileName, mediaType, content)
-		if err != nil {
-			return nil, err
-		}
-		refSuffix := digestHex[:12]
-		if role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND {
-			refDigest := sha256.Sum256(append([]byte(localAgentRef+"\x00"+roleLabel+"\x00"), content...))
-			refSuffix = hex.EncodeToString(refDigest[:])[:12]
-		}
-		validated[role] = &validatedPresentationAsset{
-			ref:  presentationOfficialAssetRef(role, kind, refSuffix),
-			role: role, fileName: fileName, mediaType: mediaType, sha256: digestHex,
-			content: append([]byte(nil), content...), kind: kind,
-		}
-		if packEnvelope != nil {
-			validated[role].targetID = packEnvelope.targetID
-			validated[role].targetVersion = packEnvelope.targetVersion
-		}
+func validateCompletedPresentationAsset(localAgentRef string, role runtimev1.AgentPresentationAssetRole, fileName, mediaType, digestHex string, content []byte) (*validatedPresentationAsset, error) {
+	kind, packEnvelope, err := validatePresentationAssetStructure(role, fileName, mediaType, content)
+	if err != nil {
+		return nil, err
 	}
-	return validated, nil
+	refSuffix := digestHex[:12]
+	if role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND {
+		refDigest := sha256.Sum256(append([]byte(localAgentRef+"\x00"+presentationAssetRoleLabel(role)+"\x00"), content...))
+		refSuffix = hex.EncodeToString(refDigest[:])[:12]
+	}
+	asset := &validatedPresentationAsset{
+		ref:  presentationOfficialAssetRef(role, kind, refSuffix),
+		role: role, fileName: fileName, mediaType: mediaType, sha256: digestHex,
+		content: content, kind: kind,
+	}
+	if packEnvelope != nil {
+		asset.targetID = packEnvelope.targetID
+		asset.targetVersion = packEnvelope.targetVersion
+	}
+	return asset, nil
 }
 
 func validatePresentationAssetStructure(role runtimev1.AgentPresentationAssetRole, fileName, mediaType string, content []byte) (string, *validatedResourcePackEnvelope, error) {

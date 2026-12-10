@@ -9,7 +9,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/grpc"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -130,24 +129,17 @@ func setPublicChatTestPresentationProfile(t *testing.T, svc *Service, agentID st
 	t.Helper()
 	ctx := testLocalAgentContext(subjectUserID, agentID)
 	ctx.AppId = callerAppID
-	_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          ctx,
-		AgentId:          ctx.GetLocalAgentRef(),
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef:        "runtime-presentation-avatar:test-vrm",
-				ExpressionProfileRef:  "expression:test/calm",
-				IdlePreset:            "idle-soft",
-				InteractionPolicyRef:  "policy:test/ambient",
-				DefaultVoiceReference: "preset_voice_id:nimi-default",
-				AvatarAutoplay:        avatarAutoplay,
-			},
-		},
-	})
+	_, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef:        "runtime-presentation-avatar:test-vrm",
+		ExpressionProfileRef:  "expression:test/calm",
+		IdlePreset:            "idle-soft",
+		InteractionPolicyRef:  "policy:test/ambient",
+		DefaultVoiceReference: "preset_voice_id:nimi-default",
+		AvatarAutoplay:        avatarAutoplay,
+	}})
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile: %v", err)
+		t.Fatalf("CommitAgentPresentation: %v", err)
 	}
 }
 

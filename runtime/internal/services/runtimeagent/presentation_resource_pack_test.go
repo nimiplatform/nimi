@@ -28,12 +28,12 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 	handle := mintLocalAppAgentHandle(snapshotDecision, localAgentRef)
 	_, commitCtx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x81, accountID)
 
-	appearance, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	appearance, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 0,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 			BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
 		}},
-		ImportedAssets: []*runtimev1.AgentPresentationAssetMaterial{testPresentationVRMMaterial()},
+		ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
 	})
 	if err != nil {
 		t.Fatalf("commit appearance baseline: %v", err)
@@ -44,7 +44,7 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 	}
 
 	packA := testResourcePackMaterial(t, "pack-a", "[data-nimi-pack-zone=\"surface\"]{color:#123456}")
-	appliedA, err := svc.CommitLocalAppAgentPresentation(commitCtx, resourcePackCommitRequest(handle, 1, packA))
+	appliedA, err := commitStreamFixture(t, svc, commitCtx, resourcePackCommitRequest(handle, 1, packA))
 	if err != nil {
 		t.Fatalf("apply Resource Pack A: %v", err)
 	}
@@ -59,12 +59,12 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 	if err != nil || snapshot.GetProjection().GetResourcePackSelection().GetAssetRef() != selectionA.GetAssetRef() {
 		t.Fatalf("snapshot after Pack A = (%+v, %v)", snapshot, err)
 	}
-	readA, err := svc.GetAgentPresentationAsset(snapshotCtx, &runtimev1.GetAgentPresentationAssetRequest{
+	readA, err := readStreamFixture(t, svc, snapshotCtx, &runtimev1.GetAgentPresentationAssetRequest{
 		AgentHandle: handle, AssetRef: selectionA.GetAssetRef(),
 	})
 	if err != nil || readA.GetRole() != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK ||
 		readA.GetBackendKind() != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED ||
-		!bytes.Equal(readA.GetContent(), packA.GetContent()) {
+		!bytes.Equal(readA.content, packA.Content) {
 		t.Fatalf("selected Pack A read = (%+v, %v)", readA, err)
 	}
 
@@ -74,14 +74,14 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 		t.Fatalf("materialize foreign Agent: %v", err)
 	}
 	foreignHandle := mintLocalAppAgentHandle(snapshotDecision, testRuntimeAgentLocalRef("agent-configure-pack-foreign"))
-	if _, err := svc.GetAgentPresentationAsset(snapshotCtx, &runtimev1.GetAgentPresentationAssetRequest{
+	if _, err := readStreamFixture(t, svc, snapshotCtx, &runtimev1.GetAgentPresentationAssetRequest{
 		AgentHandle: foreignHandle, AssetRef: selectionA.GetAssetRef(),
 	}); status.Code(err) != codes.NotFound {
 		t.Fatalf("cross-Agent Pack read code = %s, err=%v", status.Code(err), err)
 	}
 
 	packB := testResourcePackMaterial(t, "pack-b", "[data-nimi-pack-zone=\"surface\"]{color:#654321}")
-	if _, err := svc.CommitLocalAppAgentPresentation(commitCtx, resourcePackCommitRequest(handle, 1, packB)); status.Code(err) != codes.Aborted {
+	if _, err := commitStreamFixture(t, svc, commitCtx, resourcePackCommitRequest(handle, 1, packB)); status.Code(err) != codes.Aborted {
 		t.Fatalf("stale Pack replace code = %s, err=%v", status.Code(err), err)
 	}
 	afterStale, err := svc.GetLocalAppAgentPresentationSnapshot(snapshotCtx, &runtimev1.GetLocalAppAgentPresentationSnapshotRequest{AgentHandle: handle})
@@ -90,7 +90,7 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 		t.Fatalf("snapshot after stale Pack replace = (%+v, %v)", afterStale, err)
 	}
 
-	appliedB, err := svc.CommitLocalAppAgentPresentation(commitCtx, resourcePackCommitRequest(handle, 2, packB))
+	appliedB, err := commitStreamFixture(t, svc, commitCtx, resourcePackCommitRequest(handle, 2, packB))
 	if err != nil {
 		t.Fatalf("replace with Resource Pack B: %v", err)
 	}
@@ -102,13 +102,13 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 	if record, exists, err := svc.presentationAssetByRef(context.Background(), localAgentRef, selectionA.GetAssetRef()); err != nil || exists || record != nil {
 		t.Fatalf("replaced Pack A row = (%+v, %v, %v)", record, exists, err)
 	}
-	if _, err := svc.GetAgentPresentationAsset(snapshotCtx, &runtimev1.GetAgentPresentationAssetRequest{
+	if _, err := readStreamFixture(t, svc, snapshotCtx, &runtimev1.GetAgentPresentationAssetRequest{
 		AgentHandle: handle, AssetRef: selectionA.GetAssetRef(),
 	}); status.Code(err) != codes.NotFound {
 		t.Fatalf("replaced Pack A read code = %s, err=%v", status.Code(err), err)
 	}
 
-	cleared, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+	cleared, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 3,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{ClearResourcePackSelection: true},
 	})
@@ -142,7 +142,7 @@ func TestResourcePackStoreRecoveryRetainsSelectionAndRemovesOrphan(t *testing.T)
 	decision, commitCtx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x91, accountID)
 	handle := mintLocalAppAgentHandle(decision, localAgentRef)
 	selectedMaterial := testResourcePackMaterial(t, "selected", "[data-nimi-pack-zone=\"surface\"]{color:#abcdef}")
-	selected, err := svc.CommitLocalAppAgentPresentation(commitCtx, resourcePackCommitRequest(handle, 0, selectedMaterial))
+	selected, err := commitStreamFixture(t, svc, commitCtx, resourcePackCommitRequest(handle, 0, selectedMaterial))
 	if err != nil {
 		closeFirst()
 		t.Fatalf("commit selected recovery Pack: %v", err)
@@ -150,12 +150,11 @@ func TestResourcePackStoreRecoveryRetainsSelectionAndRemovesOrphan(t *testing.T)
 	selectedRef := selected.GetProjection().GetResourcePackSelection().GetAssetRef()
 
 	orphanMaterial := testResourcePackMaterial(t, "orphan", "[data-nimi-pack-zone=\"surface\"]{color:#fedcba}")
-	validated, err := validatePresentationAssetMaterials(localAgentRef, []*runtimev1.AgentPresentationAssetMaterial{orphanMaterial})
+	orphan, err := validateCompletedPresentationAsset(localAgentRef, orphanMaterial.Role, orphanMaterial.FileName, orphanMaterial.MediaType, orphanMaterial.Sha256, orphanMaterial.Content)
 	if err != nil {
 		closeFirst()
 		t.Fatalf("validate orphan material: %v", err)
 	}
-	orphan := validated[runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK]
 	if err := svc.backend.WriteTx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO runtime_agent_presentation_asset(asset_ref, local_agent_ref, asset_role, backend_kind, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			orphan.ref, localAgentRef, int32(orphan.role), int32(orphan.backendKind), orphan.fileName, orphan.mediaType,
@@ -216,7 +215,7 @@ func TestResourcePackValidationRejectsUnsupportedEnvelopeAndEntries(t *testing.T
 		t.Run(testCase.name, func(t *testing.T) {
 			content := buildTestResourcePack(t, testCase.manifest, "[data-nimi-pack-zone=\"surface\"]{}", testCase.entries)
 			material := resourcePackMaterial("invalid", content)
-			if _, err := validatePresentationAssetMaterials("local-agent:user-1:invalid", []*runtimev1.AgentPresentationAssetMaterial{material}); err == nil {
+			if _, err := validateCompletedPresentationAsset("local-agent:user-1:invalid", material.Role, material.FileName, material.MediaType, material.Sha256, material.Content); err == nil {
 				t.Fatal("invalid Resource Pack validation succeeded")
 			}
 		})
@@ -380,22 +379,22 @@ func validResourcePackTestPNG(t *testing.T) []byte {
 	return output.Bytes()
 }
 
-func resourcePackCommitRequest(handle string, expectedRevision uint64, material *runtimev1.AgentPresentationAssetMaterial) *runtimev1.CommitLocalAppAgentPresentationRequest {
-	return &runtimev1.CommitLocalAppAgentPresentationRequest{
+func resourcePackCommitRequest(handle string, expectedRevision uint64, material *presentationTestMaterial) *presentationCommitFixture {
+	return &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: expectedRevision,
 		Intent:         &runtimev1.LocalAppAgentPresentationIntent{SelectImportedResourcePack: true},
-		ImportedAssets: []*runtimev1.AgentPresentationAssetMaterial{material},
+		ImportedAssets: []*presentationTestMaterial{material},
 	}
 }
 
-func testResourcePackMaterial(t *testing.T, name, style string) *runtimev1.AgentPresentationAssetMaterial {
+func testResourcePackMaterial(t *testing.T, name, style string) *presentationTestMaterial {
 	t.Helper()
 	return resourcePackMaterial(name, buildTestResourcePack(t, testResourcePackManifest(nil), style, nil))
 }
 
-func resourcePackMaterial(name string, content []byte) *runtimev1.AgentPresentationAssetMaterial {
+func resourcePackMaterial(name string, content []byte) *presentationTestMaterial {
 	digest := sha256.Sum256(content)
-	return &runtimev1.AgentPresentationAssetMaterial{
+	return &presentationTestMaterial{
 		Role:     runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK,
 		FileName: name + ".nimipack", MediaType: resourcePackMediaType,
 		Content: content, Sha256: hex.EncodeToString(digest[:]),

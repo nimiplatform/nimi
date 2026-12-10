@@ -250,8 +250,6 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedConversationFollowUpMethod:           localAppSessionMethodPolicy(),
 	protectedUpdateConversationContextMethod:      localAppSessionMethodPolicy(),
 	protectedPresentationSnapshotMethod:           localAppSessionMethodPolicy(),
-	protectedPresentationAssetMethod:              localAppSessionMethodPolicy(),
-	protectedCommitPresentationMethod:             localAppSessionMethodPolicy(),
 	protectedInspectAgentMemoryMethod:             localAppSessionMethodPolicy(),
 	protectedCorrectAgentMemoryMethod:             localAppSessionMethodPolicy(),
 	protectedForgetAgentMemoryMethod:              localAppSessionMethodPolicy(),
@@ -319,6 +317,8 @@ var protectedLocalAppStreamMethodPolicies = map[string]protectedLocalAppMethodPo
 	protectedSubscribeScenarioJobMethod:         localAppSessionMethodPolicy(),
 	protectedWriteLocalAppAssetMethod:           localAppSessionMethodPolicy(),
 	protectedReadLocalAppAssetMethod:            localAppSessionMethodPolicy(),
+	protectedPresentationAssetMethod:            localAppSessionMethodPolicy(),
+	protectedCommitPresentationMethod:           localAppSessionMethodPolicy(),
 	protectedSubscribeRealmRealtimeEventsMethod: localAppSessionMethodPolicy(),
 	protectedReadAIRealtimeEventsMethod:         localAppSessionMethodPolicy(),
 	protectedSubscribeAgentRealtimeEventsMethod: localAppSessionMethodPolicy(),
@@ -876,10 +876,8 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressConversationFollowUpCancel
 	case protectedUpdateConversationContextMethod:
 		return localappop.IngressAgentConversationContextUpdate
-	case protectedPresentationSnapshotMethod, protectedPresentationAssetMethod:
+	case protectedPresentationSnapshotMethod:
 		return localappop.IngressAgentPresentationSnapshotGet
-	case protectedCommitPresentationMethod:
-		return localappop.IngressAgentPresentationCommit
 	case protectedInspectAgentMemoryMethod:
 		return localappop.IngressAgentMemoryInspect
 	case protectedCorrectAgentMemoryMethod:
@@ -933,7 +931,7 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedAgentManagerSnapshotMethod, protectedAgentUtopiaSnapshotMethod, protectedAgentUtopiaUpdateMethod,
 		protectedAutonomySnapshotMethod, protectedUpdateAutonomyMethod, protectedUpdateConversationContextMethod,
 		protectedConversationFollowUpMethod,
-		protectedPresentationSnapshotMethod, protectedPresentationAssetMethod, protectedCommitPresentationMethod,
+		protectedPresentationSnapshotMethod,
 		protectedInspectAgentMemoryMethod, protectedCorrectAgentMemoryMethod, protectedForgetAgentMemoryMethod,
 		protectedSwitchAgentMemoryMethod, protectedDeleteAgentMemoryMethod:
 		return true
@@ -1028,6 +1026,10 @@ func protectedLocalAppStreamIngress(method string) localappop.Ingress {
 		return localappop.IngressStorageAssetWrite
 	case protectedReadLocalAppAssetMethod:
 		return localappop.IngressStorageAssetRead
+	case protectedPresentationAssetMethod:
+		return localappop.IngressAgentPresentationSnapshotGet
+	case protectedCommitPresentationMethod:
+		return localappop.IngressAgentPresentationCommit
 	case protectedSubscribeRealmRealtimeEventsMethod:
 		return localappop.IngressRealmRealtimeEventsSubscribe
 	case protectedReadAIRealtimeEventsMethod:

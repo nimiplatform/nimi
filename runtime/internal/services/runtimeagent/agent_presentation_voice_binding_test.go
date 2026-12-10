@@ -111,14 +111,10 @@ func initializePresentationVoiceTestAgent(t *testing.T, svc *Service, runtimeSou
 	return requestContext
 }
 
-func setPresentationVoiceReference(ctx context.Context, svc *Service, requestContext *runtimev1.AgentRequestContext, expectedRevision uint64, voiceReference string) (*runtimev1.SetAgentPresentationProfileResponse, error) {
-	return setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          requestContext,
-		ExpectedRevision: proto.Uint64(expectedRevision),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			DefaultVoiceReference: proto.String(voiceReference),
-		}},
-	})
+func setPresentationVoiceReference(ctx context.Context, svc *Service, requestContext *runtimev1.AgentRequestContext, expectedRevision uint64, voiceReference string) (*runtimev1.LocalAppAgentPresentationProjection, error) {
+	return commitTestPresentation(svc, ctx, requestContext, expectedRevision, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		DefaultVoiceReference: proto.String(voiceReference),
+	}})
 }
 
 func assertPresentationVoiceNotCommitted(t *testing.T, svc *Service, requestContext *runtimev1.AgentRequestContext, wantRevision uint64) {
@@ -132,7 +128,7 @@ func assertPresentationVoiceNotCommitted(t *testing.T, svc *Service, requestCont
 	}
 }
 
-func TestSetAgentPresentationProfileVoiceAssetFailsClosedWithoutResolver(t *testing.T) {
+func TestCommitAgentPresentationVoiceAssetFailsClosedWithoutResolver(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -141,13 +137,9 @@ func TestSetAgentPresentationProfileVoiceAssetFailsClosedWithoutResolver(t *test
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 
-	_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          requestContext,
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			DefaultVoiceReference: proto.String("voice_asset_id:asset-missing-resolver"),
-		}},
-	})
+	_, err := commitTestPresentation(svc, context.Background(), requestContext, 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		DefaultVoiceReference: proto.String("voice_asset_id:asset-missing-resolver"),
+	}})
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("code = %s, want FailedPrecondition: %v", status.Code(err), err)
 	}
@@ -164,7 +156,7 @@ func TestSetAgentPresentationProfileVoiceAssetFailsClosedWithoutResolver(t *test
 	}
 }
 
-func TestSetAgentPresentationProfilePresetVoiceSkipsAssetResolver(t *testing.T) {
+func TestCommitAgentPresentationPresetVoiceSkipsAssetResolver(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -177,17 +169,17 @@ func TestSetAgentPresentationProfilePresetVoiceSkipsAssetResolver(t *testing.T) 
 
 	response, err := setPresentationVoiceReference(context.Background(), svc, requestContext, 0, "preset_voice_id:nimi-stable-preset")
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile: %v", err)
+		t.Fatalf("CommitAgentPresentation: %v", err)
 	}
 	if resolverCalls != 0 {
 		t.Fatalf("resolver calls = %d, want 0", resolverCalls)
 	}
-	if response.GetProfile().GetDefaultVoiceReference() != "preset_voice_id:nimi-stable-preset" || response.GetCommittedRevision() != 1 {
+	if response.GetProfile().GetDefaultVoiceReference() != "preset_voice_id:nimi-stable-preset" || response.GetPresentationRevision() != 1 {
 		t.Fatalf("unexpected preset profile response: %#v", response)
 	}
 }
 
-func TestSetAgentPresentationProfileValidatesResolvedVoiceAsset(t *testing.T) {
+func TestCommitAgentPresentationValidatesResolvedVoiceAsset(t *testing.T) {
 	t.Parallel()
 
 	notFoundErr := grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_VOICE_ASSET_NOT_FOUND)
@@ -383,7 +375,7 @@ func TestSetAgentPresentationProfileValidatesResolvedVoiceAsset(t *testing.T) {
 	}
 }
 
-func TestSetAgentPresentationProfileFailsClosedOnEffectiveVoiceAssetAppScope(t *testing.T) {
+func TestCommitAgentPresentationFailsClosedOnEffectiveVoiceAssetAppScope(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -432,7 +424,7 @@ func TestSetAgentPresentationProfileFailsClosedOnEffectiveVoiceAssetAppScope(t *
 	}
 }
 
-func TestSetAgentPresentationProfileAcceptsOwnerScopedDurableVoiceAssetAndPreservesContext(t *testing.T) {
+func TestCommitAgentPresentationAcceptsOwnerScopedDurableVoiceAssetAndPreservesContext(t *testing.T) {
 	t.Parallel()
 
 	type contextKey struct{}
@@ -448,14 +440,14 @@ func TestSetAgentPresentationProfileAcceptsOwnerScopedDurableVoiceAssetAndPreser
 
 	response, err := setPresentationVoiceReference(context.WithValue(context.Background(), contextKey{}, sentinel), svc, requestContext, 0, "voice_asset_id:asset-valid")
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile: %v", err)
+		t.Fatalf("CommitAgentPresentation: %v", err)
 	}
-	if response.GetCommittedRevision() != 1 || response.GetProfile().GetDefaultVoiceReference() != "voice_asset_id:asset-valid" {
+	if response.GetPresentationRevision() != 1 || response.GetProfile().GetDefaultVoiceReference() != "voice_asset_id:asset-valid" {
 		t.Fatalf("unexpected committed profile: %#v", response)
 	}
 }
 
-func TestSetAgentPresentationProfileAcceptsCanonicalLocalDurableVoiceAssetTargets(t *testing.T) {
+func TestCommitAgentPresentationAcceptsCanonicalLocalDurableVoiceAssetTargets(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -469,14 +461,14 @@ func TestSetAgentPresentationProfileAcceptsCanonicalLocalDurableVoiceAssetTarget
 
 	response, err := setPresentationVoiceReference(context.Background(), svc, requestContext, 0, "voice_asset_id:asset-local")
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile: %v", err)
+		t.Fatalf("CommitAgentPresentation: %v", err)
 	}
-	if response.GetCommittedRevision() != 1 {
-		t.Fatalf("committed revision = %d, want 1", response.GetCommittedRevision())
+	if response.GetPresentationRevision() != 1 {
+		t.Fatalf("committed revision = %d, want 1", response.GetPresentationRevision())
 	}
 }
 
-func TestSetAgentPresentationProfileRevalidatesMergedVoiceAndClearSkipsResolver(t *testing.T) {
+func TestCommitAgentPresentationRevalidatesMergedVoiceAndClearSkipsResolver(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -496,13 +488,9 @@ func TestSetAgentPresentationProfileRevalidatesMergedVoiceAndClearSkipsResolver(
 		asset.Status = runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED
 		return asset, nil
 	}))
-	_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          requestContext,
-		ExpectedRevision: proto.Uint64(1),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackgroundAssetRef: proto.String("background-after-voice"),
-		}},
-	})
+	_, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		BackgroundAssetRef: proto.String("background-after-voice"),
+	}})
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("unchanged voice revalidation code = %s, want FailedPrecondition: %v", status.Code(err), err)
 	}
@@ -519,12 +507,12 @@ func TestSetAgentPresentationProfileRevalidatesMergedVoiceAndClearSkipsResolver(
 	if resolverCalls != 2 {
 		t.Fatalf("resolver calls = %d, want 2 (set + failed revalidation only)", resolverCalls)
 	}
-	if response.GetCommittedRevision() != 2 || response.GetProfile() != nil {
+	if response.GetPresentationRevision() != 2 || response.GetProfile() != nil {
 		t.Fatalf("clear response = %#v, want absent profile at revision 2", response)
 	}
 }
 
-func TestSetAgentPresentationProfileKeepsCrossAppUnchangedVoiceButRejectsChangedBinding(t *testing.T) {
+func TestCommitAgentPresentationKeepsCrossAppUnchangedVoiceButRejectsChangedBinding(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -552,13 +540,9 @@ func TestSetAgentPresentationProfileKeepsCrossAppUnchangedVoiceButRejectsChanged
 		asset.Status = runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED
 		return asset, nil
 	}))
-	_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          requestContext,
-		ExpectedRevision: proto.Uint64(1),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			AvatarAutoplay: proto.Bool(true),
-		}},
-	})
+	_, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		AvatarAutoplay: proto.Bool(true),
+	}})
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("cross-App unchanged expired voice code = %s, want FailedPrecondition: %v", status.Code(err), err)
 	}
@@ -568,17 +552,13 @@ func TestSetAgentPresentationProfileKeepsCrossAppUnchangedVoiceButRejectsChanged
 		resolverCalls++
 		return bindableVoiceAsset(id), nil
 	}))
-	response, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          requestContext,
-		ExpectedRevision: proto.Uint64(1),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			AvatarAutoplay: proto.Bool(true),
-		}},
-	})
+	response, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		AvatarAutoplay: proto.Bool(true),
+	}})
 	if err != nil {
 		t.Fatalf("other App unrelated presentation update: %v", err)
 	}
-	if response.GetCommittedRevision() != 2 ||
+	if response.GetPresentationRevision() != 2 ||
 		response.GetProfile().GetDefaultVoiceReference() != "voice_asset_id:asset-original-app" ||
 		!response.GetProfile().GetAvatarAutoplay() {
 		t.Fatalf("unrelated update response = %#v", response)
@@ -603,7 +583,7 @@ func TestSetAgentPresentationProfileKeepsCrossAppUnchangedVoiceButRejectsChanged
 	assertPresentationVoiceNotCommitted(t, svc, requestContext, 2)
 }
 
-func TestSetAgentPresentationProfileResolvesOutsideStateLockAndRechecksCAS(t *testing.T) {
+func TestCommitAgentPresentationResolvesOutsideStateLockAndRechecksCAS(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -634,13 +614,9 @@ func TestSetAgentPresentationProfileResolvesOutsideStateLockAndRechecksCAS(t *te
 
 	secondDone := make(chan error, 1)
 	go func() {
-		_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-			Context:          requestContext,
-			ExpectedRevision: proto.Uint64(1),
-			Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-				BackgroundAssetRef: proto.String("background-winner"),
-			}},
-		})
+		_, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+			BackgroundAssetRef: proto.String("background-winner"),
+		}})
 		secondDone <- err
 	}()
 	select {

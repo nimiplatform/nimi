@@ -21,7 +21,7 @@ type agentPresentationMutation struct {
 	clear              bool
 	selectResourcePack bool
 	clearResourcePack  bool
-	importedAssets     []*runtimev1.AgentPresentationAssetMaterial
+	importedAssets     map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset
 }
 
 type preparedAgentPresentationMutation struct {
@@ -46,10 +46,7 @@ func (s *Service) commitAgentPresentation(
 	expectedRevision uint64,
 	mutation agentPresentationMutation,
 ) (*runtimev1.AgentPresentationProfile, *runtimev1.AgentPresentationProfile, *runtimev1.AgentResourcePackSelection, uint64, error) {
-	imported, err := validatePresentationAssetMaterials(identity.LocalAgentRef, mutation.importedAssets)
-	if err != nil {
-		return nil, nil, nil, 0, err
-	}
+	imported := mutation.importedAssets
 	if mutation.clear && len(imported) != 0 {
 		return nil, nil, nil, 0, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID, "structure", "", "", "", "A clear presentation commit cannot import assets.", "remove_imported_asset_material")
 	}

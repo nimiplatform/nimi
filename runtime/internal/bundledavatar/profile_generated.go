@@ -16,6 +16,7 @@ type MethodKind string
 const (
 	MethodUnary        MethodKind = "unary"
 	MethodServerStream MethodKind = "server_stream"
+	MethodClientStream MethodKind = "client_stream"
 )
 
 type MethodProfile struct {
@@ -34,7 +35,7 @@ func Method(methodID string) (MethodProfile, bool) {
 	case "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary":
 		return MethodProfile{Kind: MethodUnary, Capability: "realm.data"}, true
 	case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-		return MethodProfile{Kind: MethodUnary, Capability: "agent.configure"}, true
+		return MethodProfile{Kind: MethodServerStream, Capability: "agent.configure"}, true
 	case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson":
 		return MethodProfile{Kind: MethodUnary, Capability: "realm.data"}, true
 	case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson":
@@ -46,7 +47,7 @@ func Method(methodID string) (MethodProfile, bool) {
 	case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
 		return MethodProfile{Kind: MethodUnary, Capability: "realm.data"}, true
 	case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-		return MethodProfile{Kind: MethodServerStream, Capability: "realm.data"}, true
+		return MethodProfile{Kind: MethodClientStream, Capability: "realm.data"}, true
 	case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
 		return MethodProfile{Kind: MethodServerStream, Capability: "realm.data"}, true
 	case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
@@ -104,7 +105,7 @@ func Method(methodID string) (MethodProfile, bool) {
 	case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
 		return MethodProfile{Kind: MethodUnary, Capability: "agent.configure"}, true
 	case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-		return MethodProfile{Kind: MethodUnary, Capability: "agent.configure"}, true
+		return MethodProfile{Kind: MethodClientStream, Capability: "agent.configure"}, true
 	case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
 		return MethodProfile{Kind: MethodUnary, Capability: "agent.configure"}, true
 	case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":

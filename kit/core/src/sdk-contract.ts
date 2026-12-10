@@ -1,4 +1,5 @@
 export { parseRealmMediaDelivery } from '@nimiplatform/sdk/realm';
+export { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/sdk/app';
 export type {
   HabitatSpecV1,
   NimiLocalAppUtopiaShell,

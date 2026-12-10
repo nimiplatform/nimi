@@ -414,7 +414,7 @@ describe('renderer local-app standard-shell surface', () => {
     expect(invocations).toHaveLength(1);
   });
 
-  it('rejects presentation bytes above the protected carrier aggregate limit', async () => {
+  it('rejects avatars above the 64 MiB role limit', async () => {
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => {
         throw new Error('oversized presentation input reached the Host');
@@ -430,10 +430,10 @@ describe('renderer local-app standard-shell surface', () => {
         role: 'avatar',
         fileName: 'oversized.vrm',
         mediaType: 'model/gltf-binary',
-        content: new Uint8Array((32 * 1024 * 1024) + 1),
+        content: new Uint8Array((64 * 1024 * 1024) + 1),
         sha256: 'a'.repeat(64),
       }],
-    })).rejects.toThrow(/protected carrier byte limit/u);
+    })).rejects.toThrow(/importedAssets\[0\]\.content is invalid/u);
   });
 
   it('carries one exact Resource Pack Apply and selection-only Clear', async () => {

@@ -259,12 +259,12 @@ describe('Electron local-app standard-shell operations', () => {
         ...payload,
         importedAssets: [{
           ...payload.importedAssets[0],
-          content: new Uint8Array((32 * 1024 * 1024) + 1),
+          content: new Uint8Array((16 * 1024 * 1024) + 1),
         }],
       },
     })).rejects.toMatchObject({
       reasonCode: 'invalid-payload',
-      message: expect.stringContaining('protected carrier byte limit'),
+      message: expect.stringContaining('importedAssets[0].content is invalid'),
     });
     await expect(dispatchElectronLocalAppCommand({
       host,

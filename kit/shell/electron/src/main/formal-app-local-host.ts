@@ -2060,6 +2060,19 @@ function profileTransport(
       onSessionActive();
       return decoded as never;
     },
+    async clientStream(request) {
+      const codec = getHostRuntimeWireCodec(request.methodId);
+      const response = await trackOperation(async () => {
+        const requestFrames: Uint8Array[] = [];
+        for await (const frame of request.body) requestFrames.push(codec.encodeRequest(frame));
+        request.signal?.throwIfAborted();
+        const input = { methodId: request.methodId, requestFrames, timeoutMs: request.timeoutMs ?? 120_000 };
+        return profile === 'desktop' ? control.accountProductClientStream(input)
+          : control.bundledAppClientStream({ ...input, appId: bundledAppIdForProfile(profile) });
+      });
+      onSessionActive();
+      return codec.decodeResponse(response) as never;
+    },
     serverStream(request) {
       const codec = getHostRuntimeWireCodec(request.methodId);
       const stream = serverStream({

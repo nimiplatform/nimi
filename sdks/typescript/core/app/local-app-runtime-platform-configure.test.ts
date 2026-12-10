@@ -747,20 +747,20 @@ test('Runtime presentation adapter projects selected Resource Pack and carries e
         },
       };
     },
-    async getAgentPresentationAsset(request: unknown) {
+    async *getAgentPresentationAsset(request: unknown) {
       calls.push(['read', request]);
-      return {
-        assetRef: 'pack_0123456789ab',
-        role: AgentPresentationAssetRole.RESOURCE_PACK,
-        backendKind: AgentPresentationBackendKind.UNSPECIFIED,
-        fileName: 'technical-a.nimipack',
-        mediaType: 'application/vnd.nimi.resource-pack+zip',
-        content: new Uint8Array([80, 75, 3, 4]),
-        sha256: 'a'.repeat(64),
-      };
+      yield { payload: { oneofKind: 'metadata', metadata: {
+        assetRef: 'pack_0123456789ab', role: AgentPresentationAssetRole.RESOURCE_PACK,
+        backendKind: AgentPresentationBackendKind.UNSPECIFIED, fileName: 'technical-a.nimipack',
+        mediaType: 'application/vnd.nimi.resource-pack+zip', byteLength: '4',
+        sha256: '8dcc7e601606217f3b754766511182a916b17e9a26a94c9d887104eba92e9bb2',
+      } } };
+      yield { payload: { oneofKind: 'chunk', chunk: new Uint8Array([80,75,3,4]) } };
     },
-    async commitLocalAppAgentPresentation(request: unknown) {
-      calls.push(['commit', request]);
+    async commitLocalAppAgentPresentation(request: AsyncIterable<unknown>) {
+      const frames = [];
+      for await (const frame of request) frames.push(frame);
+      calls.push(['commit', frames]);
       return {
         projection: {
           defaultVoiceReference: '',
@@ -804,26 +804,18 @@ test('Runtime presentation adapter projects selected Resource Pack and carries e
     importedAssets: [],
   });
 
-  const applyRequest = calls[2]?.[1] as {
-    intent: { selectImportedResourcePack: boolean; clearResourcePackSelection: boolean };
-    importedAssets: Array<{ role: AgentPresentationAssetRole; content: Uint8Array }>;
-  };
-  assert.deepEqual(applyRequest.intent, {
-    selectImportedResourcePack: true,
-    clearResourcePackSelection: false,
-  });
-  assert.equal(applyRequest.importedAssets[0]?.role, AgentPresentationAssetRole.RESOURCE_PACK);
-  assert.notEqual(applyRequest.importedAssets[0]?.content, reviewedBytes);
-  assert.deepEqual([...(applyRequest.importedAssets[0]?.content ?? [])], [...reviewedBytes]);
-  const clearRequest = calls[3]?.[1] as {
-    intent: { selectImportedResourcePack: boolean; clearResourcePackSelection: boolean };
-    importedAssets: unknown[];
-  };
-  assert.deepEqual(clearRequest.intent, {
-    selectImportedResourcePack: false,
-    clearResourcePackSelection: true,
-  });
-  assert.deepEqual(clearRequest.importedAssets, []);
+  assert.deepEqual(calls[2]?.[1], [
+    { payload: { oneofKind: 'metadata', metadata: { agentHandle: HANDLE, expectedPresentationRevision: '4',
+      intent: { selectImportedResourcePack: true, clearResourcePackSelection: false },
+      importedAssets: [{ role: AgentPresentationAssetRole.RESOURCE_PACK, fileName: 'technical-a.nimipack',
+        mediaType: 'application/vnd.nimi.resource-pack+zip', sha256: 'b'.repeat(64), byteLength: '5' }],
+    } } },
+    { payload: { oneofKind: 'chunk', chunk: { assetIndex: 0, data: reviewedBytes } } },
+  ]);
+  assert.deepEqual(calls[3]?.[1], [{ payload: { oneofKind: 'metadata', metadata: {
+    agentHandle: HANDLE, expectedPresentationRevision: '5', importedAssets: [],
+    intent: { selectImportedResourcePack: false, clearResourcePackSelection: true },
+  } } }]);
 });
 
 test('autonomy update enforces handle, revision, and intent shape before the carrier', async () => {

@@ -1,5 +1,6 @@
 # Non-authoritative machine configuration.
 # Normative authority: .nimi/spec/runtime/security-core.authority.yaml
+# Each method inherits its RPC direction from runtime-rpc-methods.yaml.
 version: 1
 profiles:
   - profile_id: desktop_machine_product_v1

@@ -2014,19 +2014,88 @@ func (x *LocalAppAgentPresentationSnapshotResponse) GetProjection() *LocalAppAge
 	return nil
 }
 
-type CommitLocalAppAgentPresentationRequest struct {
-	state                        protoimpl.MessageState            `protogen:"open.v1"`
-	AgentHandle                  string                            `protobuf:"bytes,1,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
-	ExpectedPresentationRevision uint64                            `protobuf:"varint,2,opt,name=expected_presentation_revision,json=expectedPresentationRevision,proto3" json:"expected_presentation_revision,omitempty"`
-	Intent                       *LocalAppAgentPresentationIntent  `protobuf:"bytes,3,opt,name=intent,proto3" json:"intent,omitempty"`
-	ImportedAssets               []*AgentPresentationAssetMaterial `protobuf:"bytes,4,rep,name=imported_assets,json=importedAssets,proto3" json:"imported_assets,omitempty"`
+type CommitLocalAppAgentPresentationMetadata struct {
+	state                        protoimpl.MessageState              `protogen:"open.v1"`
+	AgentHandle                  string                              `protobuf:"bytes,1,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
+	ExpectedPresentationRevision uint64                              `protobuf:"varint,2,opt,name=expected_presentation_revision,json=expectedPresentationRevision,proto3" json:"expected_presentation_revision,omitempty"`
+	Intent                       *LocalAppAgentPresentationIntent    `protobuf:"bytes,3,opt,name=intent,proto3" json:"intent,omitempty"`
+	ImportedAssets               []*AgentPresentationAssetDescriptor `protobuf:"bytes,4,rep,name=imported_assets,json=importedAssets,proto3" json:"imported_assets,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
 
+func (x *CommitLocalAppAgentPresentationMetadata) Reset() {
+	*x = CommitLocalAppAgentPresentationMetadata{}
+	mi := &file_runtime_v1_agent_configure_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitLocalAppAgentPresentationMetadata) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitLocalAppAgentPresentationMetadata) ProtoMessage() {}
+
+func (x *CommitLocalAppAgentPresentationMetadata) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_configure_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitLocalAppAgentPresentationMetadata.ProtoReflect.Descriptor instead.
+func (*CommitLocalAppAgentPresentationMetadata) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_configure_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *CommitLocalAppAgentPresentationMetadata) GetAgentHandle() string {
+	if x != nil {
+		return x.AgentHandle
+	}
+	return ""
+}
+
+func (x *CommitLocalAppAgentPresentationMetadata) GetExpectedPresentationRevision() uint64 {
+	if x != nil {
+		return x.ExpectedPresentationRevision
+	}
+	return 0
+}
+
+func (x *CommitLocalAppAgentPresentationMetadata) GetIntent() *LocalAppAgentPresentationIntent {
+	if x != nil {
+		return x.Intent
+	}
+	return nil
+}
+
+func (x *CommitLocalAppAgentPresentationMetadata) GetImportedAssets() []*AgentPresentationAssetDescriptor {
+	if x != nil {
+		return x.ImportedAssets
+	}
+	return nil
+}
+
+type CommitLocalAppAgentPresentationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Payload:
+	//
+	//	*CommitLocalAppAgentPresentationRequest_Metadata
+	//	*CommitLocalAppAgentPresentationRequest_Chunk
+	Payload       isCommitLocalAppAgentPresentationRequest_Payload `protobuf_oneof:"payload"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
 func (x *CommitLocalAppAgentPresentationRequest) Reset() {
 	*x = CommitLocalAppAgentPresentationRequest{}
-	mi := &file_runtime_v1_agent_configure_proto_msgTypes[29]
+	mi := &file_runtime_v1_agent_configure_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2107,7 @@ func (x *CommitLocalAppAgentPresentationRequest) String() string {
 func (*CommitLocalAppAgentPresentationRequest) ProtoMessage() {}
 
 func (x *CommitLocalAppAgentPresentationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_configure_proto_msgTypes[29]
+	mi := &file_runtime_v1_agent_configure_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,35 +2120,50 @@ func (x *CommitLocalAppAgentPresentationRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CommitLocalAppAgentPresentationRequest.ProtoReflect.Descriptor instead.
 func (*CommitLocalAppAgentPresentationRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_configure_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_agent_configure_proto_rawDescGZIP(), []int{30}
 }
 
-func (x *CommitLocalAppAgentPresentationRequest) GetAgentHandle() string {
+func (x *CommitLocalAppAgentPresentationRequest) GetPayload() isCommitLocalAppAgentPresentationRequest_Payload {
 	if x != nil {
-		return x.AgentHandle
-	}
-	return ""
-}
-
-func (x *CommitLocalAppAgentPresentationRequest) GetExpectedPresentationRevision() uint64 {
-	if x != nil {
-		return x.ExpectedPresentationRevision
-	}
-	return 0
-}
-
-func (x *CommitLocalAppAgentPresentationRequest) GetIntent() *LocalAppAgentPresentationIntent {
-	if x != nil {
-		return x.Intent
+		return x.Payload
 	}
 	return nil
 }
 
-func (x *CommitLocalAppAgentPresentationRequest) GetImportedAssets() []*AgentPresentationAssetMaterial {
+func (x *CommitLocalAppAgentPresentationRequest) GetMetadata() *CommitLocalAppAgentPresentationMetadata {
 	if x != nil {
-		return x.ImportedAssets
+		if x, ok := x.Payload.(*CommitLocalAppAgentPresentationRequest_Metadata); ok {
+			return x.Metadata
+		}
 	}
 	return nil
+}
+
+func (x *CommitLocalAppAgentPresentationRequest) GetChunk() *AgentPresentationAssetChunk {
+	if x != nil {
+		if x, ok := x.Payload.(*CommitLocalAppAgentPresentationRequest_Chunk); ok {
+			return x.Chunk
+		}
+	}
+	return nil
+}
+
+type isCommitLocalAppAgentPresentationRequest_Payload interface {
+	isCommitLocalAppAgentPresentationRequest_Payload()
+}
+
+type CommitLocalAppAgentPresentationRequest_Metadata struct {
+	Metadata *CommitLocalAppAgentPresentationMetadata `protobuf:"bytes,1,opt,name=metadata,proto3,oneof"`
+}
+
+type CommitLocalAppAgentPresentationRequest_Chunk struct {
+	Chunk *AgentPresentationAssetChunk `protobuf:"bytes,2,opt,name=chunk,proto3,oneof"`
+}
+
+func (*CommitLocalAppAgentPresentationRequest_Metadata) isCommitLocalAppAgentPresentationRequest_Payload() {
+}
+
+func (*CommitLocalAppAgentPresentationRequest_Chunk) isCommitLocalAppAgentPresentationRequest_Payload() {
 }
 
 type LocalAppAgentCommitPresentationResponse struct {
@@ -2091,7 +2175,7 @@ type LocalAppAgentCommitPresentationResponse struct {
 
 func (x *LocalAppAgentCommitPresentationResponse) Reset() {
 	*x = LocalAppAgentCommitPresentationResponse{}
-	mi := &file_runtime_v1_agent_configure_proto_msgTypes[30]
+	mi := &file_runtime_v1_agent_configure_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2103,7 +2187,7 @@ func (x *LocalAppAgentCommitPresentationResponse) String() string {
 func (*LocalAppAgentCommitPresentationResponse) ProtoMessage() {}
 
 func (x *LocalAppAgentCommitPresentationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_configure_proto_msgTypes[30]
+	mi := &file_runtime_v1_agent_configure_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2116,7 +2200,7 @@ func (x *LocalAppAgentCommitPresentationResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use LocalAppAgentCommitPresentationResponse.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentCommitPresentationResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_configure_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_agent_configure_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LocalAppAgentCommitPresentationResponse) GetProjection() *LocalAppAgentPresentationProjection {
@@ -2265,12 +2349,16 @@ const file_runtime_v1_agent_configure_proto_rawDesc = "" +
 	")LocalAppAgentPresentationSnapshotResponse\x12T\n" +
 	"\n" +
 	"projection\x18\x01 \x01(\v24.nimi.runtime.v1.LocalAppAgentPresentationProjectionR\n" +
-	"projection\"\xb5\x02\n" +
-	"&CommitLocalAppAgentPresentationRequest\x12!\n" +
+	"projection\"\xb8\x02\n" +
+	"'CommitLocalAppAgentPresentationMetadata\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x12D\n" +
 	"\x1eexpected_presentation_revision\x18\x02 \x01(\x04R\x1cexpectedPresentationRevision\x12H\n" +
-	"\x06intent\x18\x03 \x01(\v20.nimi.runtime.v1.LocalAppAgentPresentationIntentR\x06intent\x12X\n" +
-	"\x0fimported_assets\x18\x04 \x03(\v2/.nimi.runtime.v1.AgentPresentationAssetMaterialR\x0eimportedAssets\"\x7f\n" +
+	"\x06intent\x18\x03 \x01(\v20.nimi.runtime.v1.LocalAppAgentPresentationIntentR\x06intent\x12Z\n" +
+	"\x0fimported_assets\x18\x04 \x03(\v21.nimi.runtime.v1.AgentPresentationAssetDescriptorR\x0eimportedAssets\"\xd1\x01\n" +
+	"&CommitLocalAppAgentPresentationRequest\x12V\n" +
+	"\bmetadata\x18\x01 \x01(\v28.nimi.runtime.v1.CommitLocalAppAgentPresentationMetadataH\x00R\bmetadata\x12D\n" +
+	"\x05chunk\x18\x02 \x01(\v2,.nimi.runtime.v1.AgentPresentationAssetChunkH\x00R\x05chunkB\t\n" +
+	"\apayload\"\x7f\n" +
 	"'LocalAppAgentCommitPresentationResponse\x12T\n" +
 	"\n" +
 	"projection\x18\x01 \x01(\v24.nimi.runtime.v1.LocalAppAgentPresentationProjectionR\n" +
@@ -2303,7 +2391,7 @@ func file_runtime_v1_agent_configure_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_agent_configure_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_agent_configure_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_runtime_v1_agent_configure_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_runtime_v1_agent_configure_proto_goTypes = []any{
 	(LocalAgentCapabilityParticipationRole)(0),                  // 0: nimi.runtime.v1.LocalAgentCapabilityParticipationRole
 	(LocalAppAgentAutonomyMode)(0),                              // 1: nimi.runtime.v1.LocalAppAgentAutonomyMode
@@ -2336,79 +2424,83 @@ var file_runtime_v1_agent_configure_proto_goTypes = []any{
 	(*LocalAppAgentPresentationIntent)(nil),                     // 28: nimi.runtime.v1.LocalAppAgentPresentationIntent
 	(*GetLocalAppAgentPresentationSnapshotRequest)(nil),         // 29: nimi.runtime.v1.GetLocalAppAgentPresentationSnapshotRequest
 	(*LocalAppAgentPresentationSnapshotResponse)(nil),           // 30: nimi.runtime.v1.LocalAppAgentPresentationSnapshotResponse
-	(*CommitLocalAppAgentPresentationRequest)(nil),              // 31: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
-	(*LocalAppAgentCommitPresentationResponse)(nil),             // 32: nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
-	(*AIConfig)(nil),                             // 33: nimi.runtime.v1.AIConfig
-	(*AIConfigEffectiveSelection)(nil),           // 34: nimi.runtime.v1.AIConfigEffectiveSelection
-	(*AIConfigCapabilityIntent)(nil),             // 35: nimi.runtime.v1.AIConfigCapabilityIntent
-	(ReasonCode)(0),                              // 36: nimi.runtime.v1.ReasonCode
-	(*AIConfigLocalLoadoutOptionsQuery)(nil),     // 37: nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	(*AIConfigCloudConnectorOptionsQuery)(nil),   // 38: nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	(*AIConfigCloudTargetOptionsQuery)(nil),      // 39: nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
-	(*AIConfigExternalExecutorOptionsQuery)(nil), // 40: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
-	(*AIConfigExternalTargetOptionsQuery)(nil),   // 41: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
-	(*AIConfigLocalLoadoutOptions)(nil),          // 42: nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	(*AIConfigCloudConnectorOptions)(nil),        // 43: nimi.runtime.v1.AIConfigCloudConnectorOptions
-	(*AIConfigCloudTargetOptions)(nil),           // 44: nimi.runtime.v1.AIConfigCloudTargetOptions
-	(*AIConfigExternalExecutorOptions)(nil),      // 45: nimi.runtime.v1.AIConfigExternalExecutorOptions
-	(*AIConfigExternalTargetOptions)(nil),        // 46: nimi.runtime.v1.AIConfigExternalTargetOptions
-	(*durationpb.Duration)(nil),                  // 47: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),                // 48: google.protobuf.Timestamp
-	(*AgentPresentationProfile)(nil),             // 49: nimi.runtime.v1.AgentPresentationProfile
-	(*AgentResourcePackSelection)(nil),           // 50: nimi.runtime.v1.AgentResourcePackSelection
-	(*AgentPresentationProfilePatch)(nil),        // 51: nimi.runtime.v1.AgentPresentationProfilePatch
-	(*AgentPresentationAssetMaterial)(nil),       // 52: nimi.runtime.v1.AgentPresentationAssetMaterial
+	(*CommitLocalAppAgentPresentationMetadata)(nil),             // 31: nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata
+	(*CommitLocalAppAgentPresentationRequest)(nil),              // 32: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
+	(*LocalAppAgentCommitPresentationResponse)(nil),             // 33: nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
+	(*AIConfig)(nil),                             // 34: nimi.runtime.v1.AIConfig
+	(*AIConfigEffectiveSelection)(nil),           // 35: nimi.runtime.v1.AIConfigEffectiveSelection
+	(*AIConfigCapabilityIntent)(nil),             // 36: nimi.runtime.v1.AIConfigCapabilityIntent
+	(ReasonCode)(0),                              // 37: nimi.runtime.v1.ReasonCode
+	(*AIConfigLocalLoadoutOptionsQuery)(nil),     // 38: nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	(*AIConfigCloudConnectorOptionsQuery)(nil),   // 39: nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	(*AIConfigCloudTargetOptionsQuery)(nil),      // 40: nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	(*AIConfigExternalExecutorOptionsQuery)(nil), // 41: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	(*AIConfigExternalTargetOptionsQuery)(nil),   // 42: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	(*AIConfigLocalLoadoutOptions)(nil),          // 43: nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	(*AIConfigCloudConnectorOptions)(nil),        // 44: nimi.runtime.v1.AIConfigCloudConnectorOptions
+	(*AIConfigCloudTargetOptions)(nil),           // 45: nimi.runtime.v1.AIConfigCloudTargetOptions
+	(*AIConfigExternalExecutorOptions)(nil),      // 46: nimi.runtime.v1.AIConfigExternalExecutorOptions
+	(*AIConfigExternalTargetOptions)(nil),        // 47: nimi.runtime.v1.AIConfigExternalTargetOptions
+	(*durationpb.Duration)(nil),                  // 48: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),                // 49: google.protobuf.Timestamp
+	(*AgentPresentationProfile)(nil),             // 50: nimi.runtime.v1.AgentPresentationProfile
+	(*AgentResourcePackSelection)(nil),           // 51: nimi.runtime.v1.AgentResourcePackSelection
+	(*AgentPresentationProfilePatch)(nil),        // 52: nimi.runtime.v1.AgentPresentationProfilePatch
+	(*AgentPresentationAssetDescriptor)(nil),     // 53: nimi.runtime.v1.AgentPresentationAssetDescriptor
+	(*AgentPresentationAssetChunk)(nil),          // 54: nimi.runtime.v1.AgentPresentationAssetChunk
 }
 var file_runtime_v1_agent_configure_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.LocalAgentCapabilityParticipation.role:type_name -> nimi.runtime.v1.LocalAgentCapabilityParticipationRole
-	33, // 1: nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection.config:type_name -> nimi.runtime.v1.AIConfig
-	34, // 2: nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
+	34, // 1: nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection.config:type_name -> nimi.runtime.v1.AIConfig
+	35, // 2: nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
 	2,  // 3: nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection.participation:type_name -> nimi.runtime.v1.LocalAgentCapabilityParticipation
 	3,  // 4: nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigResponse.projection:type_name -> nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection
-	35, // 5: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigRequest.capabilities:type_name -> nimi.runtime.v1.AIConfigCapabilityIntent
+	36, // 5: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigRequest.capabilities:type_name -> nimi.runtime.v1.AIConfigCapabilityIntent
 	3,  // 6: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse.projection:type_name -> nimi.runtime.v1.LocalAppSharedLocalAgentAIConfigProjection
-	36, // 7: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	37, // 7: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	9,  // 8: nimi.runtime.v1.SharedLocalAgentPresetVoiceOptions.options:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOption
 	12, // 9: nimi.runtime.v1.SharedLocalAgentVoiceAssetOptions.options:type_name -> nimi.runtime.v1.SharedLocalAgentVoiceAssetOption
-	37, // 10: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	38, // 11: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	39, // 12: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	38, // 10: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	39, // 11: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	40, // 12: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
 	8,  // 13: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOptionsQuery
 	11, // 14: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.voice_assets:type_name -> nimi.runtime.v1.SharedLocalAgentVoiceAssetOptionsQuery
-	40, // 15: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
-	41, // 16: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
-	42, // 17: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	43, // 18: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
-	44, // 19: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
+	41, // 15: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	42, // 16: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	43, // 17: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	44, // 18: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
+	45, // 19: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
 	10, // 20: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOptions
 	13, // 21: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.voice_assets:type_name -> nimi.runtime.v1.SharedLocalAgentVoiceAssetOptions
-	45, // 22: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
-	46, // 23: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
-	47, // 24: nimi.runtime.v1.LocalAppAgentAutonomyConfig.min_planning_interval:type_name -> google.protobuf.Duration
-	48, // 25: nimi.runtime.v1.LocalAppAgentAutonomyConfig.suspend_until:type_name -> google.protobuf.Timestamp
+	46, // 22: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
+	47, // 23: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
+	48, // 24: nimi.runtime.v1.LocalAppAgentAutonomyConfig.min_planning_interval:type_name -> google.protobuf.Duration
+	49, // 25: nimi.runtime.v1.LocalAppAgentAutonomyConfig.suspend_until:type_name -> google.protobuf.Timestamp
 	1,  // 26: nimi.runtime.v1.LocalAppAgentAutonomyConfig.mode:type_name -> nimi.runtime.v1.LocalAppAgentAutonomyMode
 	17, // 27: nimi.runtime.v1.LocalAppAgentAutonomyConfig.quiet_hours:type_name -> nimi.runtime.v1.AgentContactQuietHours
 	16, // 28: nimi.runtime.v1.LocalAppAgentAutonomyProjection.config:type_name -> nimi.runtime.v1.LocalAppAgentAutonomyConfig
-	48, // 29: nimi.runtime.v1.LocalAppAgentAutonomyProjection.window_started_at:type_name -> google.protobuf.Timestamp
-	48, // 30: nimi.runtime.v1.LocalAppAgentAutonomyProjection.suspended_until:type_name -> google.protobuf.Timestamp
+	49, // 29: nimi.runtime.v1.LocalAppAgentAutonomyProjection.window_started_at:type_name -> google.protobuf.Timestamp
+	49, // 30: nimi.runtime.v1.LocalAppAgentAutonomyProjection.suspended_until:type_name -> google.protobuf.Timestamp
 	16, // 31: nimi.runtime.v1.LocalAppAgentAutonomyIntent.config:type_name -> nimi.runtime.v1.LocalAppAgentAutonomyConfig
 	18, // 32: nimi.runtime.v1.LocalAppAgentAutonomySnapshotResponse.projection:type_name -> nimi.runtime.v1.LocalAppAgentAutonomyProjection
 	19, // 33: nimi.runtime.v1.UpdateLocalAppAgentAutonomyRequest.intent:type_name -> nimi.runtime.v1.LocalAppAgentAutonomyIntent
 	18, // 34: nimi.runtime.v1.LocalAppAgentUpdateAutonomyResponse.projection:type_name -> nimi.runtime.v1.LocalAppAgentAutonomyProjection
 	24, // 35: nimi.runtime.v1.UpdateLocalAppAgentConversationContextResponse.projection:type_name -> nimi.runtime.v1.LocalAppAgentConversationContextProjection
-	49, // 36: nimi.runtime.v1.LocalAppAgentPresentationProjection.profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	49, // 37: nimi.runtime.v1.LocalAppAgentPresentationProjection.previous_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	50, // 38: nimi.runtime.v1.LocalAppAgentPresentationProjection.resource_pack_selection:type_name -> nimi.runtime.v1.AgentResourcePackSelection
-	51, // 39: nimi.runtime.v1.LocalAppAgentPresentationIntent.patch:type_name -> nimi.runtime.v1.AgentPresentationProfilePatch
+	50, // 36: nimi.runtime.v1.LocalAppAgentPresentationProjection.profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	50, // 37: nimi.runtime.v1.LocalAppAgentPresentationProjection.previous_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	51, // 38: nimi.runtime.v1.LocalAppAgentPresentationProjection.resource_pack_selection:type_name -> nimi.runtime.v1.AgentResourcePackSelection
+	52, // 39: nimi.runtime.v1.LocalAppAgentPresentationIntent.patch:type_name -> nimi.runtime.v1.AgentPresentationProfilePatch
 	27, // 40: nimi.runtime.v1.LocalAppAgentPresentationSnapshotResponse.projection:type_name -> nimi.runtime.v1.LocalAppAgentPresentationProjection
-	28, // 41: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest.intent:type_name -> nimi.runtime.v1.LocalAppAgentPresentationIntent
-	52, // 42: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest.imported_assets:type_name -> nimi.runtime.v1.AgentPresentationAssetMaterial
-	27, // 43: nimi.runtime.v1.LocalAppAgentCommitPresentationResponse.projection:type_name -> nimi.runtime.v1.LocalAppAgentPresentationProjection
-	44, // [44:44] is the sub-list for method output_type
-	44, // [44:44] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	28, // 41: nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata.intent:type_name -> nimi.runtime.v1.LocalAppAgentPresentationIntent
+	53, // 42: nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata.imported_assets:type_name -> nimi.runtime.v1.AgentPresentationAssetDescriptor
+	31, // 43: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest.metadata:type_name -> nimi.runtime.v1.CommitLocalAppAgentPresentationMetadata
+	54, // 44: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest.chunk:type_name -> nimi.runtime.v1.AgentPresentationAssetChunk
+	27, // 45: nimi.runtime.v1.LocalAppAgentCommitPresentationResponse.projection:type_name -> nimi.runtime.v1.LocalAppAgentPresentationProjection
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_configure_proto_init() }
@@ -2439,13 +2531,17 @@ func file_runtime_v1_agent_configure_proto_init() {
 	}
 	file_runtime_v1_agent_configure_proto_msgTypes[17].OneofWrappers = []any{}
 	file_runtime_v1_agent_configure_proto_msgTypes[22].OneofWrappers = []any{}
+	file_runtime_v1_agent_configure_proto_msgTypes[30].OneofWrappers = []any{
+		(*CommitLocalAppAgentPresentationRequest_Metadata)(nil),
+		(*CommitLocalAppAgentPresentationRequest_Chunk)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_configure_proto_rawDesc), len(file_runtime_v1_agent_configure_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

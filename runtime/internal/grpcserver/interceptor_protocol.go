@@ -208,7 +208,6 @@ func isWriteMethod(fullMethod string) bool {
 		"/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled",
 		"/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory",
 		"/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor",
-		"/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile",
 		"/nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig",
 		"/nimi.runtime.v1.RuntimeAgentService/TerminateAgent",
 		"/nimi.runtime.v1.RuntimeAgentService/UpdateAgentState",

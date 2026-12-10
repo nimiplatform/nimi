@@ -1,7 +1,6 @@
 package runtimeagent
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -14,55 +13,84 @@ import (
 )
 
 func (s *Service) GetAgentPresentationAsset(
-	ctx context.Context,
 	req *runtimev1.GetAgentPresentationAssetRequest,
-) (*runtimev1.GetAgentPresentationAssetResponse, error) {
-	if req == nil || strings.TrimSpace(req.GetAgentHandle()) == "" || strings.TrimSpace(req.GetAssetRef()) == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	stream runtimev1.RuntimeAgentService_GetAgentPresentationAssetServer,
+) error {
+	if stream == nil || req == nil || strings.TrimSpace(req.GetAgentHandle()) == "" || strings.TrimSpace(req.GetAssetRef()) == "" {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
+	ctx := stream.Context()
 	resolved, _, err := s.resolveLocalAppAgent(
 		ctx,
 		accountservice.LocalAppOperationPresentationSnapshot,
 		req.GetAgentHandle(),
 	)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	assetRef := strings.TrimSpace(req.GetAssetRef())
 	profile := resolved.entry.GetPresentationProfile()
 	resourcePack := resolved.entry.GetResourcePackSelection()
 	isAvatar := profile != nil && strings.TrimSpace(profile.GetAvatarAssetRef()) == assetRef
+	isBackground := profile != nil && profile.GetBackgroundAssetRef() == assetRef
 	isResourcePack := resourcePack != nil && strings.TrimSpace(resourcePack.GetAssetRef()) == assetRef
-	if !isAvatar && !isResourcePack {
-		return nil, status.Error(codes.NotFound, "presentation asset not found")
+	if !isAvatar && !isBackground && !isResourcePack {
+		return status.Error(codes.NotFound, "presentation asset not found")
 	}
 
 	localAgentRef := resolved.identity.LocalAgentRef
 	record, exists, err := s.presentationAssetByRef(ctx, localAgentRef, assetRef)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "read presentation asset")
+		return status.Error(codes.Internal, "read presentation asset")
 	}
 	if !exists {
-		return nil, status.Error(codes.NotFound, "presentation asset not found")
+		return status.Error(codes.NotFound, "presentation asset not found")
 	}
-	valid := isAvatar && validCommittedAvatarAssetRecord(record, localAgentRef, assetRef, profile.GetBackendKind())
+	valid := false
+	if isAvatar || isBackground {
+		role := runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR
+		if isBackground {
+			role = runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND
+		}
+		valid = validCommittedAppearanceAsset(record, localAgentRef, assetRef, role) && (!isAvatar || record.BackendKind == profile.GetBackendKind())
+	}
 	if isResourcePack {
 		valid = validCommittedResourcePackRecord(record, localAgentRef, assetRef, resourcePack)
 	}
 	if !valid {
-		return nil, status.Error(codes.DataLoss, "committed presentation asset integrity mismatch")
+		return status.Error(codes.DataLoss, "committed presentation asset integrity mismatch")
 	}
 
-	return &runtimev1.GetAgentPresentationAssetResponse{
-		AssetRef:    record.Ref,
-		Role:        record.Role,
-		BackendKind: record.BackendKind,
-		FileName:    record.FileName,
-		MediaType:   record.MediaType,
-		Content:     append([]byte(nil), record.Content...),
-		Sha256:      record.SHA256,
-	}, nil
+	if err := stream.Send(&runtimev1.GetAgentPresentationAssetChunk{
+		Payload: &runtimev1.GetAgentPresentationAssetChunk_Metadata{
+			Metadata: &runtimev1.AgentPresentationAssetMetadata{
+				AssetRef:    record.Ref,
+				Role:        record.Role,
+				BackendKind: record.BackendKind,
+				FileName:    record.FileName,
+				MediaType:   record.MediaType,
+				Sha256:      record.SHA256,
+				ByteLength:  uint64(record.ByteLength),
+			},
+		},
+	}); err != nil {
+		return err
+	}
+	for offset := 0; offset < len(record.Content); offset += presentationAssetStreamChunkBytes {
+		end := offset + presentationAssetStreamChunkBytes
+		if end > len(record.Content) {
+			end = len(record.Content)
+		}
+		if err := stream.Send(&runtimev1.GetAgentPresentationAssetChunk{
+			Payload: &runtimev1.GetAgentPresentationAssetChunk_Chunk{
+				Chunk: record.Content[offset:end],
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func validCommittedResourcePackRecord(
@@ -87,20 +115,20 @@ func validCommittedResourcePackRecord(
 	return err == nil
 }
 
-func validCommittedAvatarAssetRecord(
+func validCommittedAppearanceAsset(
 	record *presentationAssetRecord,
 	localAgentRef string,
 	assetRef string,
-	backendKind runtimev1.AgentPresentationBackendKind,
+	role runtimev1.AgentPresentationAssetRole,
 ) bool {
+	limit, _ := presentationAssetSizeLimit(role)
 	if record == nil ||
 		record.Ref != assetRef ||
 		record.LocalAgentRef != localAgentRef ||
-		record.Role != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR ||
-		record.BackendKind != backendKind ||
+		record.Role != role ||
 		record.ByteLength != len(record.Content) ||
 		record.ByteLength <= 0 ||
-		record.ByteLength > maxPresentationAvatarAssetBytes {
+		record.ByteLength > limit {
 		return false
 	}
 	digest := sha256.Sum256(record.Content)

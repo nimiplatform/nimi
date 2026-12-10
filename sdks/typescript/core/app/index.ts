@@ -192,6 +192,7 @@ export {
   type NimiAppActivityViewStatus,
 } from './local-app-runtime-platform-activity-view.js';
 export {
+  NIMI_PRESENTATION_ASSET_MAX_BYTES,
   createNimiLocalAppAgentConfigureClient,
 } from './local-app-runtime-platform-configure.js';
 export type {

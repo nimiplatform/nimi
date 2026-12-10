@@ -584,11 +584,15 @@ func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedloc
 		if info == nil {
 			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
 		}
-		bundledProfile, bundled, bundledErr := resolveProtectedBundledAppProfile(stream.Context(), info.FullMethod, protectedlocal.FirstPartyMethodServerStream)
+		kind := protectedlocal.FirstPartyMethodServerStream
+		if info.IsClientStream && !info.IsServerStream {
+			kind = protectedlocal.FirstPartyMethodClientStream
+		}
+		bundledProfile, bundled, bundledErr := resolveProtectedBundledAppProfile(stream.Context(), info.FullMethod, kind)
 		if bundledErr != nil {
 			return bundledErr
 		}
-		firstPartyProfile, firstParty, firstPartyErr := resolveProtectedFirstPartyProfile(stream.Context(), info.FullMethod, protectedlocal.FirstPartyMethodServerStream)
+		firstPartyProfile, firstParty, firstPartyErr := resolveProtectedFirstPartyProfile(stream.Context(), info.FullMethod, kind)
 		if firstPartyErr != nil || (bundled && firstParty) {
 			if firstPartyErr != nil {
 				return firstPartyErr

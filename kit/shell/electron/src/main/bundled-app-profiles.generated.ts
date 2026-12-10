@@ -2,19 +2,19 @@
 // Source: config/runtime-first-party-protected-runtime-profiles.yaml
 
 export type NimiElectronBundledAppId = 'nimi.avatar' | 'nimi.zhiyu';
-const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' | 'server_stream'>>> = {
+const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' | 'server_stream' | 'client_stream'>>> = {
 "nimi.avatar": {
 "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession": "unary",
 "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession": "unary",
 "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession": "unary",
 "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary": "unary",
-"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": "unary",
+"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": "server_stream",
 "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson": "unary",
 "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson": "unary",
 "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson": "unary",
 "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset": "unary",
 "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets": "unary",
-"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": "server_stream",
+"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": "client_stream",
 "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset": "server_stream",
 "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset": "unary",
 "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset": "unary",
@@ -43,7 +43,7 @@ const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' 
 "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot": "unary",
-"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": "unary",
+"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": "client_stream",
 "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory": "unary",
@@ -88,7 +88,7 @@ const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' 
 "/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel": "unary",
 },
 "nimi.zhiyu": {
-"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": "unary",
+"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": "server_stream",
 "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession": "unary",
 "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession": "unary",
 "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession": "unary",
@@ -97,7 +97,7 @@ const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' 
 "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson": "unary",
 "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset": "unary",
 "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets": "unary",
-"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": "server_stream",
+"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": "client_stream",
 "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset": "server_stream",
 "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset": "unary",
 "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset": "unary",
@@ -110,7 +110,7 @@ const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' 
 "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot": "unary",
-"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": "unary",
+"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": "client_stream",
 "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory": "unary",
 "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory": "unary",
@@ -151,6 +151,6 @@ const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' 
 "/nimi.runtime.v1.AgentSessionService/ListSessions": "unary",
 },
 };
-export function isNimiElectronBundledAppMethod(appId: NimiElectronBundledAppId, methodId: string, kind: 'unary' | 'server_stream'): boolean {
+export function isNimiElectronBundledAppMethod(appId: NimiElectronBundledAppId, methodId: string, kind: 'unary' | 'server_stream' | 'client_stream'): boolean {
   return methods[appId]?.[methodId] === kind;
 }

@@ -284,7 +284,7 @@ services:
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/ImportModelAsset
       - name: ImportSelectedModelFile
-        type: server_stream
+        type: client_stream
         protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile
       - name: ListModelAssets
         type: unary
@@ -560,7 +560,7 @@ services:
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets
       - name: WriteLocalAppAsset
-        type: server_stream
+        type: client_stream
         protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset
       - name: ReadLocalAppAsset
         type: server_stream
@@ -737,10 +737,8 @@ services:
         type: unary
       - name: UpdateAgentState
         type: unary
-      - name: SetAgentPresentationProfile
-        type: unary
       - name: GetAgentPresentationAsset
-        type: unary
+        type: server_stream
       - name: EnableAutonomy
         type: unary
       - name: DisableAutonomy
@@ -820,7 +818,7 @@ services:
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot
       - name: CommitLocalAppAgentPresentation
-        type: unary
+        type: client_stream
         protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation
       - name: InspectLocalAppAgentMemory
         type: unary

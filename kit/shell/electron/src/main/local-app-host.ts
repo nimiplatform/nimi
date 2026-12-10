@@ -1,4 +1,5 @@
 import {
+  NIMI_PRESENTATION_ASSET_MAX_BYTES,
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS,
   exactNimiLocalAppBytes,
@@ -2390,8 +2391,9 @@ async function invokePresentationAssetRead(
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
   const record = validateProjection(value);
-  const limit = record.role === 'resource-pack' ? 2 * 1024 * 1024 : 64 * 1024 * 1024;
-  const content = decodeNativeBytes(record.content, limit);
+  const role = record.role;
+  if (role !== 'resource-pack' && role !== 'avatar' && role !== 'background') throw untrustedRuntimeError();
+  const content = decodeNativeBytes(record.content, NIMI_PRESENTATION_ASSET_MAX_BYTES[role]);
   if (content.byteLength === 0) throw untrustedRuntimeError();
   return Object.freeze({ ...record, content });
 }

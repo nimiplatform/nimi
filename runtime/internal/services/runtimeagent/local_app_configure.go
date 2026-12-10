@@ -271,30 +271,6 @@ func (s *Service) GetLocalAppAgentPresentationSnapshot(ctx context.Context, req 
 	}, nil
 }
 
-func (s *Service) CommitLocalAppAgentPresentation(ctx context.Context, req *runtimev1.CommitLocalAppAgentPresentationRequest) (*runtimev1.LocalAppAgentCommitPresentationResponse, error) {
-	if req == nil || req.GetIntent() == nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	resolved, _, err := s.resolveLocalAppAgent(ctx, accountservice.LocalAppOperationCommitPresentation, req.GetAgentHandle())
-	if err != nil {
-		return nil, err
-	}
-	intent := req.GetIntent()
-	profile, previous, resourcePack, revision, err := s.commitAgentPresentation(ctx, resolved.identity, resolved.decision.AppID, req.GetExpectedPresentationRevision(), agentPresentationMutation{
-		patch:              localAppPresentationIntentPatch(intent),
-		selectResourcePack: intent.GetSelectImportedResourcePack(),
-		clearResourcePack:  intent.GetClearResourcePackSelection(),
-		importedAssets:     req.GetImportedAssets(),
-	})
-	if err != nil {
-		if status.Code(err) == codes.NotFound {
-			return nil, localAppAgentAccessDenied()
-		}
-		return nil, err
-	}
-	return &runtimev1.LocalAppAgentCommitPresentationResponse{Projection: localAppPresentationProjection(profile, previous, resourcePack, revision)}, nil
-}
-
 func localAppPresentationIntentPatch(input *runtimev1.LocalAppAgentPresentationIntent) *runtimev1.AgentPresentationProfilePatch {
 	if input == nil || input.GetPatch() == nil {
 		return nil

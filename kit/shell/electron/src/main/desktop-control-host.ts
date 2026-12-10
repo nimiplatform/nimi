@@ -220,8 +220,7 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
     input: NimiElectronDesktopControlClientStreamInput,
   ): Promise<Uint8Array> {
     validateClientStreamInput(input);
-    if (input.methodId !== '/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset'
-      || !isNimiElectronDesktopAccountProductMethod(input.methodId, 'server_stream')) throw untrusted();
+    if (!isNimiElectronDesktopAccountProductMethod(input.methodId, 'client_stream')) throw untrusted();
     return this.invokeNative(() => this.binding.desktopAccountProductClientStream(input));
   }
 
@@ -244,8 +243,7 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
     input: NimiElectronDesktopControlClientStreamInput & { readonly appId: NimiElectronBundledAppId },
   ): Promise<Uint8Array> {
     validateClientStreamInput(input);
-    if (input.methodId !== '/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset'
-      || !isNimiElectronBundledAppMethod(input.appId, input.methodId, 'server_stream')) throw untrusted();
+    if (!isNimiElectronBundledAppMethod(input.appId, input.methodId, 'client_stream')) throw untrusted();
     return this.invokeNative(() => this.binding.desktopBundledAppClientStream(input));
   }
 
@@ -517,13 +515,14 @@ function validateBinding(value: unknown): NimiElectronDesktopControlBinding {
 }
 
 function validateClientStreamInput(input: NimiElectronDesktopControlClientStreamInput): void {
-  if (!Array.isArray(input.requestFrames) || input.requestFrames.length < 2
-    || input.requestFrames.length > 65
-    || input.requestFrames.some((frame) => !(frame instanceof Uint8Array) || frame.byteLength === 0)) {
+  const presentation = input.methodId === '/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation';
+  if (!Array.isArray(input.requestFrames) || input.requestFrames.length < (presentation ? 1 : 2)
+    || input.requestFrames.length > (presentation ? 96 : 65)
+    || input.requestFrames.some((frame) => !(frame instanceof Uint8Array) || frame.byteLength === 0 || frame.byteLength > 1024 * 1024 + 1024)) {
     throw untrusted();
   }
   const size = input.requestFrames.reduce((total, frame) => total + frame.byteLength, 0);
-  if (!Number.isSafeInteger(size) || size > 65 * 1024 * 1024) throw untrusted();
+  if (!Number.isSafeInteger(size) || size > (presentation ? 82 : 65) * 1024 * 1024) throw untrusted();
 }
 
 function nativeError(value: {

@@ -52,7 +52,8 @@ import {
   type ForgetLocalAppAgentMemoryRequest,
   type ForgetLocalAppAgentMemoryResponse,
   type GetAgentPresentationAssetRequest,
-  type GetAgentPresentationAssetResponse,
+  type GetAgentPresentationAssetChunk,
+  type AgentPresentationAssetMetadata,
   type GetLocalAppAgentAutonomySnapshotRequest,
   type GetLocalAppAgentManagerSnapshotRequest,
   type GetLocalAppAgentManagerSnapshotResponse,
@@ -189,6 +190,10 @@ type NimiLocalAppAgentPresentationAssetBase = {
 };
 
 export type NimiLocalAppAgentPresentationAsset =
+  | (NimiLocalAppAgentPresentationAssetBase & {
+    readonly role: 'background';
+    readonly mediaType: string;
+  })
   | (NimiLocalAppAgentPresentationAssetBase & {
     readonly role: 'avatar';
     readonly backendKind: NimiLocalAppAgentPresentationBackendKind;
@@ -594,12 +599,9 @@ export interface NimiLocalAppAgentConfigureRuntime {
     GetLocalAppAgentPresentationSnapshotRequest,
     LocalAppAgentPresentationSnapshotResponse
   >;
-  readonly getAgentPresentationAsset: AgentConfigureRuntimeUnary<
-    GetAgentPresentationAssetRequest,
-    GetAgentPresentationAssetResponse
-  >;
+  readonly getAgentPresentationAsset: (request: GetAgentPresentationAssetRequest) => AsyncIterable<GetAgentPresentationAssetChunk>;
   readonly commitLocalAppAgentPresentation: AgentConfigureRuntimeUnary<
-    CommitLocalAppAgentPresentationRequest,
+    AsyncIterable<CommitLocalAppAgentPresentationRequest>,
     LocalAppAgentCommitPresentationResponse
   >;
   readonly inspectLocalAppAgentMemory: AgentConfigureRuntimeUnary<
@@ -668,8 +670,11 @@ const MAX_AGENT_CONFIGURE_TEXT_BYTES = 512;
 const MAX_AGENT_MEMORY_PAGE_SIZE = 100;
 const MAX_AGENT_MEMORY_PAGE_TOKEN_BYTES = 1024;
 const MAX_PRESENTATION_IMPORTED_ASSETS = 2;
-const MAX_PRESENTATION_ASSET_CONTENT_BYTES = 64 * 1024 * 1024;
-const MAX_RESOURCE_PACK_CONTENT_BYTES = 2 * 1024 * 1024;
+export const NIMI_PRESENTATION_ASSET_MAX_BYTES = Object.freeze({
+  avatar: 64 * 1024 * 1024,
+  background: 16 * 1024 * 1024,
+  'resource-pack': 2 * 1024 * 1024,
+});
 const RESOURCE_PACK_MEDIA_TYPE = 'application/vnd.nimi.resource-pack+zip' as const;
 const SHARED_VOICE_ASSET_OPTIONS_LIMIT = 100;
 const SHARED_VOICE_ASSET_ID_MAX_SCALARS = 128;
@@ -809,22 +814,11 @@ export function createNimiLocalAppAgentConfigureRuntimeShell(
         ),
       ),
       readAsset: async (input: Parameters<NimiLocalAppAgentConfigureShell['presentation']['readAsset']>[0]) => (
-        projectRuntimePresentationAsset(await runtime.getAgentPresentationAsset(input))
+        readPresentationAsset(runtime.getAgentPresentationAsset(input), input.assetRef)
       ),
       commit: async (input: Parameters<NimiLocalAppAgentConfigureShell['presentation']['commit']>[0]) => projectRuntimePresentation(
         requireWireProjection(
-          (await runtime.commitLocalAppAgentPresentation({
-            agentHandle: input.agentHandle,
-            expectedPresentationRevision: input.expectedPresentationRevision,
-            intent: runtimePresentationIntent(input.intent),
-            importedAssets: input.importedAssets.map((asset: NimiLocalAppAgentPresentationAssetMaterial) => ({
-              role: runtimePresentationAssetRole(asset.role),
-              fileName: asset.fileName,
-              mediaType: asset.mediaType,
-              content: asset.content,
-              sha256: asset.sha256,
-            })),
-          })).projection,
+          (await runtime.commitLocalAppAgentPresentation(presentationCommitFrames(input))).projection,
           'agent presentation commit projection',
         ),
       ),
@@ -1260,9 +1254,7 @@ function validatePresentationAssets(
     if (seenRoles.has(asset.role)) return invalidPresentationInput(`importedAssets[${index}].role duplicate`);
     seenRoles.add(asset.role);
     const content = asset.content;
-    const contentLimit = asset.role === 'resource-pack'
-      ? MAX_RESOURCE_PACK_CONTENT_BYTES
-      : MAX_PRESENTATION_ASSET_CONTENT_BYTES;
+    const contentLimit = NIMI_PRESENTATION_ASSET_MAX_BYTES[asset.role];
     if (!isNimiLocalAppByteView(content)
       || content.byteLength === 0
       || content.byteLength > contentLimit) {
@@ -2766,10 +2758,66 @@ function projectResourcePackSelection(value: unknown): NimiLocalAppAgentResource
   });
 }
 
+const PRESENTATION_CHUNK_BYTES = 1024 * 1024;
+
+async function* presentationCommitFrames(
+  input: Parameters<NimiLocalAppAgentConfigureShell['presentation']['commit']>[0],
+): AsyncIterable<CommitLocalAppAgentPresentationRequest> {
+  yield { payload: { oneofKind: 'metadata', metadata: {
+    agentHandle: input.agentHandle,
+    expectedPresentationRevision: input.expectedPresentationRevision,
+    intent: runtimePresentationIntent(input.intent),
+    importedAssets: input.importedAssets.map(({ role, fileName, mediaType, sha256, content }) => ({
+      role: runtimePresentationAssetRole(role), fileName, mediaType, sha256, byteLength: String(content.byteLength),
+    })),
+  } } };
+  for (const [assetIndex, asset] of input.importedAssets.entries()) {
+    for (let offset = 0; offset < asset.content.length; offset += PRESENTATION_CHUNK_BYTES) {
+      const data = asset.content.subarray(offset, offset + PRESENTATION_CHUNK_BYTES);
+      yield { payload: { oneofKind: 'chunk', chunk: { assetIndex, data } } };
+    }
+  }
+}
+
+async function readPresentationAsset(frames: AsyncIterable<GetAgentPresentationAssetChunk>, assetRef: string) {
+  let metadata: AgentPresentationAssetMetadata | undefined;
+  let content: Uint8Array<ArrayBuffer> | undefined;
+  let offset = 0;
+  for await (const { payload } of frames) {
+    if (!metadata && payload.oneofKind === 'metadata') {
+      metadata = payload.metadata;
+      const size = Number(metadata.byteLength);
+      const limit = metadata.role === AgentPresentationAssetRole.RESOURCE_PACK ? NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack']
+        : metadata.role === AgentPresentationAssetRole.BACKGROUND ? NIMI_PRESENTATION_ASSET_MAX_BYTES.background
+        : metadata.role === AgentPresentationAssetRole.AVATAR ? NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar : 0;
+      if (metadata.assetRef !== assetRef || !Number.isSafeInteger(size) || size <= 0 || size > limit) {
+        return localAppProjectionError('agent presentation asset metadata');
+      }
+      content = new Uint8Array(size);
+    } else if (content && payload.oneofKind === 'chunk' && payload.chunk.length > 0
+      && payload.chunk.length <= PRESENTATION_CHUNK_BYTES && offset + payload.chunk.length <= content.length) {
+      content.set(payload.chunk, offset);
+      offset += payload.chunk.length;
+    } else {
+      return localAppProjectionError('agent presentation asset frame');
+    }
+  }
+  if (!metadata || !content || offset !== content.length) return localAppProjectionError('agent presentation asset length');
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', content));
+  if (Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== metadata.sha256) {
+    return localAppProjectionError('agent presentation asset sha256');
+  }
+  return projectRuntimePresentationAsset({ ...metadata, content });
+}
+
 function projectRuntimePresentationAsset(
-  value: GetAgentPresentationAssetResponse,
+  value: AgentPresentationAssetMetadata & { content: Uint8Array },
 ): NimiLocalAppAgentPresentationAsset {
   const backendKind = projectRuntimePresentationBackend(value.backendKind);
+  if (value.role === AgentPresentationAssetRole.BACKGROUND) {
+    return projectPresentationAsset({ assetRef: value.assetRef, role: 'background', fileName: value.fileName,
+      mediaType: value.mediaType, content: value.content, sha256: value.sha256 });
+  }
   if (value.role === AgentPresentationAssetRole.RESOURCE_PACK) {
     if (backendKind !== null || value.mediaType !== RESOURCE_PACK_MEDIA_TYPE) {
       return localAppProjectionError('agent Resource Pack asset role, backendKind, or mediaType');
@@ -2800,16 +2848,17 @@ function projectRuntimePresentationAsset(
 function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentationAsset {
   const record = asRecord(value);
   if (!record) return localAppProjectionError('agent presentation asset');
+  const background = record.role === 'background';
   const resourcePack = record.role === 'resource-pack';
   assertExactProjectionKeys(
     record,
-    resourcePack
+    resourcePack || background
       ? ['assetRef', 'role', 'fileName', 'mediaType', 'content', 'sha256']
       : ['assetRef', 'role', 'backendKind', 'fileName', 'mediaType', 'content', 'sha256'],
     'agent presentation asset',
   );
   assertSafeProjection(record);
-  if (!resourcePack && (record.role !== 'avatar'
+  if (!resourcePack && !background && (record.role !== 'avatar'
     || typeof record.backendKind !== 'string'
     || !PRESENTATION_BACKENDS.has(record.backendKind as NimiLocalAppAgentPresentationBackendKind))) {
     return localAppProjectionError('agent presentation asset role or backendKind');
@@ -2817,7 +2866,7 @@ function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentation
   const content = isNimiLocalAppByteView(record.content)
     ? copyNimiLocalAppBytes(record.content)
     : localAppProjectionError('agent presentation asset content');
-  const contentLimit = resourcePack ? MAX_RESOURCE_PACK_CONTENT_BYTES : MAX_PRESENTATION_ASSET_CONTENT_BYTES;
+  const contentLimit = resourcePack ? NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack'] : background ? NIMI_PRESENTATION_ASSET_MAX_BYTES.background : NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar;
   if (content.byteLength === 0 || content.byteLength > contentLimit) {
     return localAppProjectionError('agent presentation asset content');
   }
@@ -2830,6 +2879,10 @@ function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentation
   const mediaType = projectedConfigureText(record.mediaType, 'presentation asset mediaType');
   if (!assetRef || !fileName || !mediaType) {
     return localAppProjectionError('agent presentation asset identity');
+  }
+  if (background) {
+    if (mediaType !== 'image/png' && mediaType !== 'image/jpeg') return localAppProjectionError('background mediaType');
+    return Object.freeze({ assetRef, role: 'background', fileName, mediaType, content, sha256 });
   }
   if (resourcePack) {
     if (mediaType !== RESOURCE_PACK_MEDIA_TYPE) return localAppProjectionError('agent Resource Pack asset mediaType');

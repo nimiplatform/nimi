@@ -26,7 +26,7 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 		case "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "realm.data"}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "agent.configure"}, true
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodServerStream, Capability: "agent.configure"}, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "realm.data"}, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson":
@@ -38,7 +38,7 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 		case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "realm.data"}, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodServerStream, Capability: "realm.data"}, true
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodClientStream, Capability: "realm.data"}, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodServerStream, Capability: "realm.data"}, true
 		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
@@ -96,7 +96,7 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "agent.configure"}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "agent.configure"}, true
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodClientStream, Capability: "agent.configure"}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "agent.configure"}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":
@@ -188,7 +188,7 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 		}
 		switch methodID {
 		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodUnary, Capability: ""}, true
+			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodServerStream, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession":
 			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodUnary, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession":
@@ -206,7 +206,7 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 		case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
 			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodUnary, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodServerStream, Capability: ""}, true
+			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodClientStream, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
 			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodServerStream, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
@@ -232,7 +232,7 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
 			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodUnary, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodUnary, Capability: ""}, true
+			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodClientStream, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
 			return BundledAppMethodProfile{AppID: "nimi.zhiyu", ProfileID: "bundled_zhiyu_v1", Kind: FirstPartyMethodUnary, Capability: ""}, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":

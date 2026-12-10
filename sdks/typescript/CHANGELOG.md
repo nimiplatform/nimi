@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 Streaming presentation assets
+
+`RuntimeAgentService/CommitLocalAppAgentPresentation` is now a client-streaming RPC carrying a `CommitLocalAppAgentPresentationMetadata` frame (with `AgentPresentationAssetDescriptor` items) followed by <= 1 MiB `AgentPresentationAssetChunk` frames, and `RuntimeAgentService/GetAgentPresentationAsset` is now a server-streaming RPC returning an `AgentPresentationAssetMetadata` frame followed by <= 1 MiB byte chunks. The unused unary `SetAgentPresentationProfile` RPC and its `SetAgentPresentationProfileRequest`/`SetAgentPresentationProfileResponse` messages, together with unary `GetAgentPresentationAssetResponse`, are retired. Send configuration-only edits as one metadata frame. Replace wire imports of `AgentPresentationAssetMaterial` and `ClearAgentPresentationProfile` with the streaming intent and descriptors. The Agent Center business API accepts the same inputs. Upgrade Runtime, the native carrier, Kit, and SDK together.
+
 ## Unreleased — 0.25 Runtime local audit writers
 
 Runtime produces local audit events at the operation that owns them. Use ListLocalAudits to read those events. The public AppendInferenceAudit and AppendRuntimeAudit operations and request types are retired.

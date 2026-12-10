@@ -1,3 +1,4 @@
+import { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import { NimiElectronShellHostError } from './types.js';
 
@@ -6,9 +7,9 @@ export type AvatarBackendKind = 'live2d' | 'vrm';
 export const MAX_AVATAR_ASSET_BYTES = 524_288_000;
 export const MAX_AVATAR_ASSET_FILE_BYTES = 104_857_600;
 export const MAX_AVATAR_ASSET_FILE_COUNT = 2_048;
-export const MAX_BACKGROUND_BYTES = 20_971_520;
+export const MAX_BACKGROUND_BYTES = NIMI_PRESENTATION_ASSET_MAX_BYTES.background;
 export const MAX_BACKGROUND_PIXELS = 8_192;
-export const MAX_RESOURCE_PACK_BYTES = 2_097_152;
+export const MAX_RESOURCE_PACK_BYTES = NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack'];
 
 export type AgentCenterDispatchCommand =
   typeof NIMI_STANDARD_SHELL_COMMANDS[keyof Pick<typeof NIMI_STANDARD_SHELL_COMMANDS,

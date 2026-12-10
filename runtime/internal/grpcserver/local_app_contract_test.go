@@ -112,8 +112,6 @@ func TestLocalAppMethodsHaveClosedFinalTransportPosture(t *testing.T) {
 		protectedAutonomySnapshotMethod,
 		protectedUpdateAutonomyMethod,
 		protectedPresentationSnapshotMethod,
-		protectedPresentationAssetMethod,
-		protectedCommitPresentationMethod,
 		protectedInspectAgentMemoryMethod,
 		protectedCorrectAgentMemoryMethod,
 		protectedForgetAgentMemoryMethod,
@@ -125,15 +123,20 @@ func TestLocalAppMethodsHaveClosedFinalTransportPosture(t *testing.T) {
 			t.Fatalf("host local-app method %s is reachable from public transport", method)
 		}
 	}
-	if ingress := protectedLocalAppUnaryIngress(protectedPresentationAssetMethod, &runtimev1.GetAgentPresentationAssetRequest{}); !protectedLocalAppOwnerEnabled(protectedPresentationAssetMethod, &runtimev1.GetAgentPresentationAssetRequest{}, ingress) {
-		t.Fatal("presentation asset read is not enabled on the common local-App owner path")
+	if ingress := protectedLocalAppStreamIngress(protectedPresentationAssetMethod); ingress != localappop.IngressAgentPresentationSnapshotGet {
+		t.Fatalf("presentation asset stream ingress = %v, want IngressAgentPresentationSnapshotGet", ingress)
+	}
+	if ingress := protectedLocalAppStreamIngress(protectedCommitPresentationMethod); ingress != localappop.IngressAgentPresentationCommit {
+		t.Fatalf("presentation commit stream ingress = %v, want IngressAgentPresentationCommit", ingress)
 	}
 	assertProtectedLocalAppStreamMethodPolicy(t, protectedSubscribeConversationMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
 	assertProtectedLocalAppStreamMethodPolicy(t, protectedStreamTextTurnMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
 	assertProtectedLocalAppStreamMethodPolicy(t, protectedSubscribeScenarioJobMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
 	assertProtectedLocalAppStreamMethodPolicy(t, protectedWriteLocalAppAssetMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
 	assertProtectedLocalAppStreamMethodPolicy(t, protectedReadLocalAppAssetMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
-	for _, method := range []string{protectedWriteLocalAppAssetMethod, protectedReadLocalAppAssetMethod} {
+	assertProtectedLocalAppStreamMethodPolicy(t, protectedPresentationAssetMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
+	assertProtectedLocalAppStreamMethodPolicy(t, protectedCommitPresentationMethod, protectedlocal.TransportLocalAppHost, protectedlocal.RoleLocalAppSession)
+	for _, method := range []string{protectedWriteLocalAppAssetMethod, protectedReadLocalAppAssetMethod, protectedPresentationAssetMethod, protectedCommitPresentationMethod} {
 		if _, blocked := publicTransportDenial(method); !blocked {
 			t.Fatalf("host local-app stream %s is reachable from public transport", method)
 		}

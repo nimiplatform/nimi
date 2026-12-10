@@ -24,13 +24,13 @@ func TestPresentationAssetContentRefRemainsStrictlyHandleAndAgentScoped(t *testi
 	commitCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), commitDecision)
 	commit := func(agentRef string) *runtimev1.LocalAppAgentCommitPresentationResponse {
 		t.Helper()
-		response, err := svc.CommitLocalAppAgentPresentation(commitCtx, &runtimev1.CommitLocalAppAgentPresentationRequest{
+		response, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 			AgentHandle:                  mintLocalAppAgentHandle(commitDecision, agentRef),
 			ExpectedPresentationRevision: 0,
 			Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
 				BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
 			}},
-			ImportedAssets: []*runtimev1.AgentPresentationAssetMaterial{testPresentationVRMMaterial()},
+			ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
 		})
 		if err != nil {
 			t.Fatalf("commit %s: %v", agentRef, err)
@@ -54,9 +54,9 @@ func TestPresentationAssetContentRefRemainsStrictlyHandleAndAgentScoped(t *testi
 		t.Fatalf("foreign scoped lookup leaked existence: record=%+v exists=%v err=%v", record, exists, err)
 	}
 
-	read := func(decision accountservice.LocalAppCallerDecision, agentRef string) *runtimev1.GetAgentPresentationAssetResponse {
+	read := func(decision accountservice.LocalAppCallerDecision, agentRef string) *readAssetFixture {
 		t.Helper()
-		response, err := svc.GetAgentPresentationAsset(
+		response, err := readStreamFixture(t, svc,
 			accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision),
 			&runtimev1.GetAgentPresentationAssetRequest{
 				AgentHandle: mintLocalAppAgentHandle(decision, agentRef),
@@ -75,13 +75,13 @@ func TestPresentationAssetContentRefRemainsStrictlyHandleAndAgentScoped(t *testi
 	for _, decision := range appDecisions {
 		firstRead := read(decision, firstAgentRef)
 		secondRead := read(decision, secondAgentRef)
-		if !bytes.Equal(firstRead.GetContent(), secondRead.GetContent()) || len(firstRead.GetContent()) == 0 {
+		if !bytes.Equal(firstRead.content, secondRead.content) || len(firstRead.content) == 0 {
 			t.Fatalf("same-content scoped reads differ or are empty for app %s", decision.AppID)
 		}
 	}
 
 	staleDecision := localAppConfigureDecision(accountservice.LocalAppOperationPresentationSnapshot, 0x73, accountID)
-	_, err := svc.GetAgentPresentationAsset(
+	_, err := readStreamFixture(t, svc,
 		accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), staleDecision),
 		&runtimev1.GetAgentPresentationAssetRequest{
 			AgentHandle: mintLocalAppAgentHandle(appDecisions[0], firstAgentRef),
@@ -93,7 +93,7 @@ func TestPresentationAssetContentRefRemainsStrictlyHandleAndAgentScoped(t *testi
 
 	foreignDecision := localAppConfigureDecision(accountservice.LocalAppOperationPresentationSnapshot, 0x74, "user-2")
 	foreignDecision.AppID = "nimi.foreign.presentation"
-	_, err = svc.GetAgentPresentationAsset(
+	_, err = readStreamFixture(t, svc,
 		accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), foreignDecision),
 		&runtimev1.GetAgentPresentationAssetRequest{
 			AgentHandle: mintLocalAppAgentHandle(foreignDecision, firstAgentRef),

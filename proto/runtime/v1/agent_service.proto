@@ -214,34 +214,15 @@ message SetAutonomyConfigRequest {
 message SetAutonomyConfigResponse {
   AgentAutonomyState autonomy = 1;
 }
-message SetAgentPresentationProfileRequest {
-  AgentRequestContext context = 1;
-  string agent_id = 2;
-  oneof mutation {
-    AgentPresentationProfile profile = 3;
-    ClearAgentPresentationProfile clear = 4;
-    AgentPresentationProfilePatch patch = 5;
-  }
-  optional uint64 expected_revision = 6;
-  repeated AgentPresentationAssetMaterial imported_assets = 7;
-}
-message SetAgentPresentationProfileResponse {
-  AgentPresentationProfile profile = 1;
-  uint64 committed_revision = 2;
-  AgentPresentationProfile previous_profile = 3;
-}
 message GetAgentPresentationAssetRequest {
   string asset_ref = 1;
   string agent_handle = 2;
 }
-message GetAgentPresentationAssetResponse {
-  string asset_ref = 1;
-  AgentPresentationAssetRole role = 2;
-  AgentPresentationBackendKind backend_kind = 3;
-  string file_name = 4;
-  string media_type = 5;
-  bytes content = 6;
-  string sha256 = 7;
+message GetAgentPresentationAssetChunk {
+  oneof payload {
+    AgentPresentationAssetMetadata metadata = 1;
+    bytes chunk = 2;
+  }
 }
 // First-party recorded voice ingress. Runtime validates the selected
 // LocalAgent Conversation and executes audio.transcribe through the singular
@@ -1143,8 +1124,7 @@ service RuntimeAgentService {
   rpc ListAgentConversationSummaries(ListAgentConversationSummariesRequest) returns (ListAgentConversationSummariesResponse);
   rpc GetAgentState(GetAgentStateRequest) returns (GetAgentStateResponse);
   rpc UpdateAgentState(UpdateAgentStateRequest) returns (UpdateAgentStateResponse);
-  rpc SetAgentPresentationProfile(SetAgentPresentationProfileRequest) returns (SetAgentPresentationProfileResponse);
-  rpc GetAgentPresentationAsset(GetAgentPresentationAssetRequest) returns (GetAgentPresentationAssetResponse);
+  rpc GetAgentPresentationAsset(GetAgentPresentationAssetRequest) returns (stream GetAgentPresentationAssetChunk);
   rpc EnableAutonomy(EnableAutonomyRequest) returns (EnableAutonomyResponse);
   rpc DisableAutonomy(DisableAutonomyRequest) returns (DisableAutonomyResponse);
   rpc SetAutonomyConfig(SetAutonomyConfigRequest) returns (SetAutonomyConfigResponse);
@@ -1169,7 +1149,7 @@ service RuntimeAgentService {
   rpc GetLocalAppAgentAutonomySnapshot(GetLocalAppAgentAutonomySnapshotRequest) returns (LocalAppAgentAutonomySnapshotResponse);
   rpc UpdateLocalAppAgentAutonomy(UpdateLocalAppAgentAutonomyRequest) returns (LocalAppAgentUpdateAutonomyResponse);
   rpc GetLocalAppAgentPresentationSnapshot(GetLocalAppAgentPresentationSnapshotRequest) returns (LocalAppAgentPresentationSnapshotResponse);
-  rpc CommitLocalAppAgentPresentation(CommitLocalAppAgentPresentationRequest) returns (LocalAppAgentCommitPresentationResponse);
+  rpc CommitLocalAppAgentPresentation(stream CommitLocalAppAgentPresentationRequest) returns (LocalAppAgentCommitPresentationResponse);
   rpc InspectLocalAppAgentMemory(InspectLocalAppAgentMemoryRequest) returns (InspectLocalAppAgentMemoryResponse);
   rpc CorrectLocalAppAgentMemory(CorrectLocalAppAgentMemoryRequest) returns (CorrectLocalAppAgentMemoryResponse);
   rpc ForgetLocalAppAgentMemory(ForgetLocalAppAgentMemoryRequest) returns (ForgetLocalAppAgentMemoryResponse);

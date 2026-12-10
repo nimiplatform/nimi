@@ -11,6 +11,7 @@ export type {
 
 import type {
   AgentContactQuietHours,
+  CommitLocalAppAgentPresentationMetadata,
   CommitLocalAppAgentPresentationRequest,
   GetLocalAppAgentAutonomySnapshotRequest,
   GetLocalAppAgentPresentationSnapshotRequest,
@@ -45,6 +46,7 @@ import type {
 
 export type {
   AgentContactQuietHours,
+  CommitLocalAppAgentPresentationMetadata,
   CommitLocalAppAgentPresentationRequest,
   GetLocalAppAgentAutonomySnapshotRequest,
   GetLocalAppAgentPresentationSnapshotRequest,
@@ -114,19 +116,21 @@ export type {
 };
 
 import type {
-  AgentPresentationAssetMaterial,
+  AgentPresentationAssetChunk,
+  AgentPresentationAssetDescriptor,
+  AgentPresentationAssetMetadata,
   AgentPresentationProfile,
   AgentPresentationProfilePatch,
   AgentResourcePackSelection,
-  ClearAgentPresentationProfile,
 } from "../../core-generated/runtime-protobuf/runtime/v1/agent_presentation";
 
 export type {
-  AgentPresentationAssetMaterial,
+  AgentPresentationAssetChunk,
+  AgentPresentationAssetDescriptor,
+  AgentPresentationAssetMetadata,
   AgentPresentationProfile,
   AgentPresentationProfilePatch,
   AgentResourcePackSelection,
-  ClearAgentPresentationProfile,
 };
 
 import type {
@@ -162,8 +166,8 @@ import type {
   DisableAutonomyResponse,
   EnableAutonomyRequest,
   EnableAutonomyResponse,
+  GetAgentPresentationAssetChunk,
   GetAgentPresentationAssetRequest,
-  GetAgentPresentationAssetResponse,
   GetAgentRequest,
   GetAgentResponse,
   GetAgentStateRequest,
@@ -272,8 +276,6 @@ import type {
   ResolveDesktopAgentReferenceResponse,
   SendLocalAppConversationTurnRequest,
   SendLocalAppConversationTurnResponse,
-  SetAgentPresentationProfileRequest,
-  SetAgentPresentationProfileResponse,
   SetAutonomyConfigRequest,
   SetAutonomyConfigResponse,
   SubscribeLocalAppAgentRealtimeEventsRequest,
@@ -323,8 +325,8 @@ export type {
   DisableAutonomyResponse,
   EnableAutonomyRequest,
   EnableAutonomyResponse,
+  GetAgentPresentationAssetChunk,
   GetAgentPresentationAssetRequest,
-  GetAgentPresentationAssetResponse,
   GetAgentRequest,
   GetAgentResponse,
   GetAgentStateRequest,
@@ -433,8 +435,6 @@ export type {
   ResolveDesktopAgentReferenceResponse,
   SendLocalAppConversationTurnRequest,
   SendLocalAppConversationTurnResponse,
-  SetAgentPresentationProfileRequest,
-  SetAgentPresentationProfileResponse,
   SetAutonomyConfigRequest,
   SetAutonomyConfigResponse,
   SubscribeLocalAppAgentRealtimeEventsRequest,

@@ -1,3 +1,4 @@
+import { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/kit/core/sdk-contract';
 import path from 'node:path';
 import { lstat, readFile, stat } from 'node:fs/promises';
 import { createElectronCapabilityUnavailableError } from './errors.js';
@@ -47,7 +48,7 @@ export async function importAvatarAsset(
   } finally {
     clearTimeout(timeout);
   }
-  if (content.byteLength === 0 || content.byteLength > 64 * 1024 * 1024) {
+  if (content.byteLength === 0 || content.byteLength > NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar) {
     throw invalidPayload(command, 'Avatar material is outside the bounded Runtime intake size.');
   }
   const digest = sha256(content);

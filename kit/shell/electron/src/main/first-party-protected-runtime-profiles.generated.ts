@@ -24,7 +24,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile": { kind: "server_stream" },
+      "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeLocalService/ListLoadoutRecipes": { kind: "unary" },
@@ -150,7 +150,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": { kind: "server_stream" },
+      "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset": { kind: "server_stream" },
       "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset": { kind: "unary" },
@@ -175,8 +175,8 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppConversationFollowUp": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": { kind: "unary" },
+      "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": { kind: "server_stream" },
+      "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory": { kind: "unary" },
@@ -270,13 +270,13 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": { kind: "unary" },
+      "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": { kind: "server_stream" },
       "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": { kind: "server_stream" },
+      "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset": { kind: "server_stream" },
       "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset": { kind: "unary" },
@@ -305,7 +305,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": { kind: "unary" },
+      "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory": { kind: "unary" },
@@ -354,7 +354,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
     identityClass: "app",
     nativeProfileMarker: "zhiyu-v1",
     methods: {
-      "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": { kind: "unary" },
+      "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset": { kind: "server_stream" },
       "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession": { kind: "unary" },
@@ -363,7 +363,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": { kind: "server_stream" },
+      "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset": { kind: "server_stream" },
       "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset": { kind: "unary" },
@@ -376,7 +376,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot": { kind: "unary" },
-      "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": { kind: "unary" },
+      "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation": { kind: "client_stream" },
       "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory": { kind: "unary" },
@@ -422,10 +422,10 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
 export type NimiElectronDesktopMachineProductMethodId = keyof typeof NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES.desktop_machine_product_v1.methods;
 export type NimiElectronDesktopAccountProductMethodId = keyof typeof NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES.desktop_account_product_v1.methods;
 
-export function isNimiElectronDesktopMachineProductMethod(methodId: string, kind: 'unary' | 'server_stream'): methodId is NimiElectronDesktopMachineProductMethodId {
+export function isNimiElectronDesktopMachineProductMethod(methodId: string, kind: 'unary' | 'server_stream' | 'client_stream'): methodId is NimiElectronDesktopMachineProductMethodId {
   return NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES.desktop_machine_product_v1.methods[methodId as NimiElectronDesktopMachineProductMethodId]?.kind === kind;
 }
 
-export function isNimiElectronDesktopAccountProductMethod(methodId: string, kind: 'unary' | 'server_stream'): methodId is NimiElectronDesktopAccountProductMethodId {
+export function isNimiElectronDesktopAccountProductMethod(methodId: string, kind: 'unary' | 'server_stream' | 'client_stream'): methodId is NimiElectronDesktopAccountProductMethodId {
   return NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES.desktop_account_product_v1.methods[methodId as NimiElectronDesktopAccountProductMethodId]?.kind === kind;
 }

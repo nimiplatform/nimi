@@ -10,7 +10,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -48,17 +47,13 @@ func TestCBDBAgentChatIgnoresForgedAnchorMetadataForModelContext(t *testing.T) {
 		t.Fatalf("expected CBDB owner_user_id %q, got %q", cbdbChainVerifierOwnerID, got)
 	}
 	upsertPublicChatTestAgentAIConfigForContext(t, svc, ctx, publicChatTestAudioSynthesizeBinding())
-	if _, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          ctx,
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{Profile: &runtimev1.AgentPresentationProfile{
-			BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-			AvatarAssetRef:        "cbdb-su-zhe-avatar",
-			DefaultVoiceReference: "preset_voice_id:zh_narrator",
-			AvatarAutoplay:        true,
-		}},
-	}); err != nil {
-		t.Fatalf("SetAgentPresentationProfile(CBDB Su Zhe): %v", err)
+	if _, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef:        "cbdb-su-zhe-avatar",
+		DefaultVoiceReference: "preset_voice_id:zh_narrator",
+		AvatarAutoplay:        true,
+	}}); err != nil {
+		t.Fatalf("CommitAgentPresentation(CBDB Su Zhe): %v", err)
 	}
 
 	anchorMetadata, err := structpb.NewStruct(map[string]any{

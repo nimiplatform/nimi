@@ -153,8 +153,7 @@ pub(crate) async fn invoke_client_stream(
             false,
         ));
     };
-    if profile.method_id != "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset"
-        || profile.kind != BundledAvatarMethodKind::ServerStream
+    if profile.kind != BundledAvatarMethodKind::ClientStream
         || !timeout_allowed(profile.method_id, request.timeout)
     {
         return Err(BundledAppRuntimeError::new(

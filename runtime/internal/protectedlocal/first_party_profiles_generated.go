@@ -8,6 +8,7 @@ type FirstPartyMethodKind string
 const (
 	FirstPartyMethodUnary             FirstPartyMethodKind = "unary"
 	FirstPartyMethodServerStream      FirstPartyMethodKind = "server_stream"
+	FirstPartyMethodClientStream      FirstPartyMethodKind = "client_stream"
 	DesktopMachineProductProfileID                         = "desktop_machine_product_v1"
 	DesktopMachineProductNativeMarker                      = "desktop-machine-product-v1"
 	DesktopAccountProductProfileID                         = "desktop_account_product_v1"
@@ -60,7 +61,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile":
-			return FirstPartyMethodServerStream, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset":
@@ -303,7 +304,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-			return FirstPartyMethodServerStream, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
 			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
@@ -353,9 +354,9 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-			return FirstPartyMethodUnary, true
+			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-			return FirstPartyMethodUnary, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":
@@ -534,7 +535,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-			return FirstPartyMethodUnary, true
+			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson":
@@ -546,7 +547,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-			return FirstPartyMethodServerStream, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
 			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
@@ -604,7 +605,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-			return FirstPartyMethodUnary, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":
@@ -693,7 +694,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 	case "bundled_zhiyu_v1":
 		switch methodID {
 		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-			return FirstPartyMethodUnary, true
+			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession":
@@ -711,7 +712,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-			return FirstPartyMethodServerStream, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
 			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
@@ -737,7 +738,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-			return FirstPartyMethodUnary, true
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":
@@ -841,7 +842,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile", Kind: FirstPartyMethodServerStream},
+			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ListLoadoutRecipes", Kind: FirstPartyMethodUnary},
@@ -964,7 +965,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodServerStream},
+			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset", Kind: FirstPartyMethodUnary},
@@ -989,8 +990,8 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppConversationFollowUp", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodServerStream},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
@@ -1081,13 +1082,13 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodServerStream},
+			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset", Kind: FirstPartyMethodUnary},
@@ -1116,7 +1117,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
@@ -1162,7 +1163,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 		}
 	case "bundled_zhiyu_v1":
 		return []FirstPartyProfileMethodEntry{
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession", Kind: FirstPartyMethodUnary},
@@ -1171,7 +1172,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodServerStream},
+			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset", Kind: FirstPartyMethodUnary},
@@ -1184,7 +1185,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory", Kind: FirstPartyMethodUnary},

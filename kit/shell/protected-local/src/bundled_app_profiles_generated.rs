@@ -34,7 +34,7 @@ impl BundledApp {
         match self {
 Self::Avatar => bundled_avatar_method_profile(method_id),
 Self::Zhiyu => match method_id {
-"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", kind: BundledAvatarMethodKind::Unary, capability: "" }),
+"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", kind: BundledAvatarMethodKind::ServerStream, capability: "" }),
 "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession", kind: BundledAvatarMethodKind::Unary, capability: "" }),
@@ -43,7 +43,7 @@ Self::Zhiyu => match method_id {
 "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets", kind: BundledAvatarMethodKind::Unary, capability: "" }),
-"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", kind: BundledAvatarMethodKind::ServerStream, capability: "" }),
+"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", kind: BundledAvatarMethodKind::ClientStream, capability: "" }),
 "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset", kind: BundledAvatarMethodKind::ServerStream, capability: "" }),
 "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset", kind: BundledAvatarMethodKind::Unary, capability: "" }),
@@ -56,7 +56,7 @@ Self::Zhiyu => match method_id {
 "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot", kind: BundledAvatarMethodKind::Unary, capability: "" }),
-"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", kind: BundledAvatarMethodKind::Unary, capability: "" }),
+"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", kind: BundledAvatarMethodKind::ClientStream, capability: "" }),
 "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory", kind: BundledAvatarMethodKind::Unary, capability: "" }),
 "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory", kind: BundledAvatarMethodKind::Unary, capability: "" }),

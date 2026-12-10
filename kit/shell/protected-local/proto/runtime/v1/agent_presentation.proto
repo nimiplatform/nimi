@@ -11,12 +11,27 @@ enum AgentPresentationAssetRole {
   AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK = 3;
 }
 
-message AgentPresentationAssetMaterial {
+message AgentPresentationAssetDescriptor {
   AgentPresentationAssetRole role = 1;
   string file_name = 2;
   string media_type = 3;
-  bytes content = 4;
-  string sha256 = 5;
+  string sha256 = 4;
+  uint64 byte_length = 5;
+}
+
+message AgentPresentationAssetChunk {
+  uint32 asset_index = 1;
+  bytes data = 2;
+}
+
+message AgentPresentationAssetMetadata {
+  string asset_ref = 1;
+  AgentPresentationAssetRole role = 2;
+  AgentPresentationBackendKind backend_kind = 3;
+  string file_name = 4;
+  string media_type = 5;
+  string sha256 = 6;
+  uint64 byte_length = 7;
 }
 
 // One Runtime-owned selected Resource Pack for the fixed Zhiyu presentation
@@ -63,5 +78,3 @@ message AgentPresentationProfilePatch {
   optional bool avatar_autoplay = 7;
   optional string background_asset_ref = 8;
 }
-
-message ClearAgentPresentationProfile {}

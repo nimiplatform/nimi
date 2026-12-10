@@ -29,7 +29,7 @@ func setupVoiceRetry(t *testing.T, svc *Service) (context.Context, *runtimev1.Re
 	anchor := openPublicChatTestAnchorWithMetadata(t, svc, "agent-alpha", "desktop.app", "user-1", publicChatVoicePolicyMetadata(t, false))
 	presentationContext := testLocalAgentContext("user-1", "agent-alpha")
 	presentationContext.AppId = "desktop.app"
-	if _, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{Context: presentationContext, ExpectedRevision: proto.Uint64(0), AgentId: presentationContext.GetLocalAgentRef(), Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{DefaultVoiceReference: proto.String("preset_voice_id:nimi-default")}}}); err != nil {
+	if _, err := commitTestPresentation(svc, context.Background(), presentationContext, 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{DefaultVoiceReference: proto.String("preset_voice_id:nimi-default")}}); err != nil {
 		t.Fatal(err)
 	}
 	const turnID = "turn-retry-voice"

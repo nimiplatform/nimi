@@ -186,31 +186,24 @@ func TestRuntimeAgentSetPresentationProfilePersistsAndClearsTypedFields(t *testi
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 
-	resp, err := setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile"),
-		AgentId:          "agent-presentation-profile",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D,
-				AvatarAssetRef:        "agent-center-avatar",
-				ExpressionProfileRef:  "expression:airi/default",
-				IdlePreset:            "idle.soft",
-				InteractionPolicyRef:  "interaction:airi/v1",
-				DefaultVoiceReference: "preset_voice_id:airi-default",
-				AvatarAutoplay:        true,
-				BackgroundAssetRef:    "agent-center-background",
-			},
-		},
-	})
+	resp, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D,
+		AvatarAssetRef:        "agent-center-avatar",
+		ExpressionProfileRef:  "expression:airi/default",
+		IdlePreset:            "idle.soft",
+		InteractionPolicyRef:  "interaction:airi/v1",
+		DefaultVoiceReference: "preset_voice_id:airi-default",
+		AvatarAutoplay:        true,
+		BackgroundAssetRef:    "agent-center-background",
+	}})
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile(set): %v", err)
+		t.Fatalf("CommitAgentPresentation(set): %v", err)
 	}
 	if got := resp.GetProfile().GetAvatarAssetRef(); got != "agent-center-avatar" {
 		t.Fatalf("unexpected avatar_asset_ref: %q", got)
 	}
-	if resp.GetCommittedRevision() != 1 || resp.GetProfile().GetRevision() != 1 {
-		t.Fatalf("unexpected committed revisions: response=%d profile=%d", resp.GetCommittedRevision(), resp.GetProfile().GetRevision())
+	if resp.GetPresentationRevision() != 1 || resp.GetProfile().GetRevision() != 1 {
+		t.Fatalf("unexpected committed revisions: response=%d profile=%d", resp.GetPresentationRevision(), resp.GetProfile().GetRevision())
 	}
 
 	agentResp, err := svc.GetAgent(ctx, &runtimev1.GetAgentRequest{
@@ -238,22 +231,15 @@ func TestRuntimeAgentSetPresentationProfilePersistsAndClearsTypedFields(t *testi
 		t.Fatalf("unexpected typed record revision: %d", agentResp.GetAgent().GetPresentationProfileRevision())
 	}
 
-	clearResp, err := setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile"),
-		AgentId:          "agent-presentation-profile",
-		ExpectedRevision: proto.Uint64(1),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Clear{
-			Clear: &runtimev1.ClearAgentPresentationProfile{},
-		},
-	})
+	clearResp, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile"), 1, agentPresentationMutation{clear: true})
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile(clear): %v", err)
+		t.Fatalf("CommitAgentPresentation(clear): %v", err)
 	}
 	if clearResp.GetProfile() != nil {
 		t.Fatalf("expected cleared profile response, got %#v", clearResp.GetProfile())
 	}
-	if clearResp.GetCommittedRevision() != 2 {
-		t.Fatalf("clear committed revision = %d, want 2", clearResp.GetCommittedRevision())
+	if clearResp.GetPresentationRevision() != 2 {
+		t.Fatalf("clear committed revision = %d, want 2", clearResp.GetPresentationRevision())
 	}
 
 	clearedAgentResp, err := svc.GetAgent(ctx, &runtimev1.GetAgentRequest{
@@ -277,20 +263,13 @@ func TestRuntimeAgentPatchPresentationProfileAllowsNonAvatarFields(t *testing.T)
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 
-	resp, err := setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-patch"),
-		AgentId:          "agent-presentation-profile-patch",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{
-			Patch: &runtimev1.AgentPresentationProfilePatch{
-				DefaultVoiceReference: proto.String("preset_voice_id:airi-default"),
-				AvatarAutoplay:        proto.Bool(true),
-				BackgroundAssetRef:    proto.String("agent-center-background"),
-			},
-		},
-	})
+	resp, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-patch"), 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		DefaultVoiceReference: proto.String("preset_voice_id:airi-default"),
+		AvatarAutoplay:        proto.Bool(true),
+		BackgroundAssetRef:    proto.String("agent-center-background"),
+	}})
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile(patch): %v", err)
+		t.Fatalf("CommitAgentPresentation(patch): %v", err)
 	}
 	if got := resp.GetProfile().GetAvatarAssetRef(); got != "" {
 		t.Fatalf("patch without avatar must not invent avatar ref, got %q", got)
@@ -326,20 +305,13 @@ func TestRuntimeAgentPatchPresentationProfileAllowsNonAvatarFields(t *testing.T)
 		t.Fatal("expected typed avatar autoplay")
 	}
 
-	clearResp, err := setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-patch"),
-		AgentId:          "agent-presentation-profile-patch",
-		ExpectedRevision: proto.Uint64(1),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{
-			Patch: &runtimev1.AgentPresentationProfilePatch{
-				DefaultVoiceReference: proto.String(""),
-				AvatarAutoplay:        proto.Bool(false),
-				BackgroundAssetRef:    proto.String(""),
-			},
-		},
-	})
+	clearResp, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-patch"), 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		DefaultVoiceReference: proto.String(""),
+		AvatarAutoplay:        proto.Bool(false),
+		BackgroundAssetRef:    proto.String(""),
+	}})
 	if err != nil {
-		t.Fatalf("SetAgentPresentationProfile(clear patch): %v", err)
+		t.Fatalf("CommitAgentPresentation(clear patch): %v", err)
 	}
 	if clearResp.GetProfile() != nil {
 		t.Fatalf("expected empty patch result to remove presentationProfile, got %#v", clearResp.GetProfile())
@@ -357,80 +329,45 @@ func TestRuntimeAgentSetPresentationProfileRejectsInvalidProfiles(t *testing.T) 
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 
-	_, err := setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"),
-		AgentId:          "agent-presentation-profile-invalid",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED,
-				AvatarAssetRef: "avatar-invalid",
-			},
-		},
-	})
+	_, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED,
+		AvatarAssetRef: "avatar-invalid",
+	}})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected invalid backend to fail with InvalidArgument, got %v", err)
 	}
 
-	_, err = setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"),
-		AgentId:          "agent-presentation-profile-invalid",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef: "   ",
-			},
-		},
-	})
+	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef: "   ",
+	}})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected empty avatar_asset_ref to fail with InvalidArgument, got %v", err)
 	}
 
-	_, err = setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"),
-		AgentId:          "agent-presentation-profile-invalid",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef:        "avatar-valid",
-				DefaultVoiceReference: "voice://airi/default",
-			},
-		},
-	})
+	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef:        "avatar-valid",
+		DefaultVoiceReference: "voice://airi/default",
+	}})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected non-VoiceReference default voice to fail with InvalidArgument, got %v", err)
 	}
 
-	_, err = setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"),
-		AgentId:          "agent-presentation-profile-invalid",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef:        "avatar-valid",
-				DefaultVoiceReference: "voice_asset_id:   ",
-			},
-		},
-	})
+	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef:        "avatar-valid",
+		DefaultVoiceReference: "voice_asset_id:   ",
+	}})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected empty VoiceReference id to fail with InvalidArgument, got %v", err)
 	}
 
-	_, err = setTestAgentPresentationProfile(svc, ctx, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"),
-		AgentId:          "agent-presentation-profile-invalid",
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef:        "avatar-valid",
-				DefaultVoiceReference: "provider_voice_ref:dashscope/raw-voice-handle",
-			},
-		},
-	})
+	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef:        "avatar-valid",
+		DefaultVoiceReference: "provider_voice_ref:dashscope/raw-voice-handle",
+	}})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected provider voice reference profile binding to fail with InvalidArgument, got %v", err)
 	}

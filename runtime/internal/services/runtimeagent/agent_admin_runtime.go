@@ -306,36 +306,6 @@ func (r agentAdminRuntime) get(req *runtimev1.GetAgentRequest) (*runtimev1.GetAg
 	return &runtimev1.GetAgentResponse{Agent: cloneLocalAgentRecord(entry.Agent)}, nil
 }
 
-func (r agentAdminRuntime) setPresentationProfile(ctx context.Context, req *runtimev1.SetAgentPresentationProfileRequest) (*runtimev1.SetAgentPresentationProfileResponse, error) {
-	if req == nil || req.ExpectedRevision == nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	identity, err := localAgentIdentityFromContext(req.GetContext())
-	if err != nil {
-		return nil, err
-	}
-	mutation := agentPresentationMutation{importedAssets: req.GetImportedAssets()}
-	switch input := req.GetMutation().(type) {
-	case *runtimev1.SetAgentPresentationProfileRequest_Profile:
-		mutation.profile = input.Profile
-	case *runtimev1.SetAgentPresentationProfileRequest_Clear:
-		mutation.clear = true
-	case *runtimev1.SetAgentPresentationProfileRequest_Patch:
-		mutation.patch = input.Patch
-	default:
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	profile, previous, _, committedRevision, err := r.svc.commitAgentPresentation(
-		ctx, identity, req.GetContext().GetAppId(), req.GetExpectedRevision(), mutation,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &runtimev1.SetAgentPresentationProfileResponse{
-		Profile: profile, PreviousProfile: previous, CommittedRevision: committedRevision,
-	}, nil
-}
-
 func (r agentAdminRuntime) list(req *runtimev1.ListAgentsRequest, ownerUserID string) (*runtimev1.ListAgentsResponse, error) {
 	r.svc.mu.RLock()
 	items := make([]*runtimev1.LocalAgentRecord, 0, len(r.svc.agents))

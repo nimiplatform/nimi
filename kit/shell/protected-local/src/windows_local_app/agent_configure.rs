@@ -4,23 +4,26 @@ use serde_json::{json, Map as JsonMap, Value as JsonValue};
 use tonic::transport::Channel;
 
 use crate::generated::{
-    AgentContextProjectionReasonCode, AgentConversationSummaryStatus, AgentExecutionState,
-    AgentLifecycleStatus, AgentLocalSourceContextState, AgentLocalSourceCoverageSection,
-    AgentLocalSourceCoverageState, AgentPresentationAssetMaterial, AgentPresentationAssetRole,
-    AgentPresentationBackendKind, AgentPresentationProfile, AgentPresentationProfilePatch,
-    AgentResourcePackSelection, AgentSourceCognitionStatus, AgentTurnContextLaneId,
-    AgentTurnContextLaneState, AgentTurnContextState, AgentTurnContextTruncationReason,
-    CognitionMemoryEpistemicStatus, CognitionMemoryLifecycle, CognitionMemoryOutcome,
+    commit_local_app_agent_presentation_request::Payload as CommitPayload,
+    get_agent_presentation_asset_chunk::Payload as ReadPayload, AgentContextProjectionReasonCode,
+    AgentConversationSummaryStatus, AgentExecutionState, AgentLifecycleStatus,
+    AgentLocalSourceContextState, AgentLocalSourceCoverageSection, AgentLocalSourceCoverageState,
+    AgentPresentationAssetChunk, AgentPresentationAssetDescriptor, AgentPresentationAssetMetadata,
+    AgentPresentationAssetRole, AgentPresentationBackendKind, AgentPresentationProfile,
+    AgentPresentationProfilePatch, AgentResourcePackSelection, AgentSourceCognitionStatus,
+    AgentTurnContextLaneId, AgentTurnContextLaneState, AgentTurnContextState,
+    AgentTurnContextTruncationReason, CognitionMemoryEpistemicStatus, CognitionMemoryLifecycle,
+    CognitionMemoryOutcome, CommitLocalAppAgentPresentationMetadata,
     CommitLocalAppAgentPresentationRequest, CorrectLocalAppAgentMemoryRequest,
     DeleteAllLocalAppAgentMemoryRequest, ForgetLocalAppAgentMemoryRequest,
-    GetAgentPresentationAssetRequest, GetAgentPresentationAssetResponse,
-    GetLocalAppAgentAutonomySnapshotRequest, GetLocalAppAgentManagerSnapshotRequest,
-    GetLocalAppAgentPresentationSnapshotRequest, InspectLocalAppAgentMemoryRequest,
-    LocalAppAgentAutonomyConfig, LocalAppAgentAutonomyIntent, LocalAppAgentAutonomyMode,
-    LocalAppAgentAutonomyProjection, LocalAppAgentManagerActionAvailabilityState,
-    LocalAppAgentManagerActionUnavailableReason, LocalAppAgentManagerProductAction,
-    LocalAppAgentPresentationIntent, LocalAppAgentPresentationProjection,
-    SetLocalAppAgentMemoryEnabledRequest, UpdateLocalAppAgentAutonomyRequest,
+    GetAgentPresentationAssetRequest, GetLocalAppAgentAutonomySnapshotRequest,
+    GetLocalAppAgentManagerSnapshotRequest, GetLocalAppAgentPresentationSnapshotRequest,
+    InspectLocalAppAgentMemoryRequest, LocalAppAgentAutonomyConfig, LocalAppAgentAutonomyIntent,
+    LocalAppAgentAutonomyMode, LocalAppAgentAutonomyProjection,
+    LocalAppAgentManagerActionAvailabilityState, LocalAppAgentManagerActionUnavailableReason,
+    LocalAppAgentManagerProductAction, LocalAppAgentPresentationIntent,
+    LocalAppAgentPresentationProjection, SetLocalAppAgentMemoryEnabledRequest,
+    UpdateLocalAppAgentAutonomyRequest,
 };
 use crate::grpc_status::local_app_error_from_status;
 use crate::{
@@ -553,40 +556,86 @@ pub(super) async fn presentation_read_asset(
     {
         return Err(invalid_payload());
     }
-    let response = crate::grpc_limits::runtime_agent_client(channel)
+    let mut frames = crate::grpc_limits::runtime_agent_client(channel)
         .get_agent_presentation_asset(GetAgentPresentationAssetRequest {
-            asset_ref: request.asset_ref,
+            asset_ref: request.asset_ref.clone(),
             agent_handle: request.agent_handle,
         })
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
-    project_presentation_asset(response)
+    let Some(ReadPayload::Metadata(metadata)) = frames
+        .message()
+        .await
+        .map_err(local_app_error_from_status)?
+        .and_then(|frame| frame.payload)
+    else {
+        return Err(untrusted());
+    };
+    let role = AgentPresentationAssetRole::try_from(metadata.role).map_err(|_| untrusted())?;
+    if !matches!(
+        role,
+        AgentPresentationAssetRole::Avatar
+            | AgentPresentationAssetRole::Background
+            | AgentPresentationAssetRole::ResourcePack
+    ) || metadata.asset_ref != request.asset_ref
+        || metadata.byte_length == 0
+        || metadata.byte_length > asset_limit(role) as u64
+    {
+        return Err(untrusted());
+    }
+    let mut content = Vec::with_capacity(metadata.byte_length as usize);
+    while let Some(frame) = frames
+        .message()
+        .await
+        .map_err(local_app_error_from_status)?
+    {
+        let Some(ReadPayload::Chunk(chunk)) = frame.payload else {
+            return Err(untrusted());
+        };
+        if chunk.is_empty()
+            || chunk.len() > CHUNK_BYTES
+            || content.len() + chunk.len() > metadata.byte_length as usize
+        {
+            return Err(untrusted());
+        }
+        content.extend_from_slice(&chunk);
+    }
+    if content.len() != metadata.byte_length as usize
+        || crate::harness_security::sha256_hex(&content) != metadata.sha256
+    {
+        return Err(untrusted());
+    }
+    project_presentation_asset(metadata, role, &content)
+}
+
+const CHUNK_BYTES: usize = 1024 * 1024;
+
+fn asset_limit(role: AgentPresentationAssetRole) -> usize {
+    match role {
+        AgentPresentationAssetRole::Avatar => 64 * CHUNK_BYTES,
+        AgentPresentationAssetRole::Background => 16 * CHUNK_BYTES,
+        AgentPresentationAssetRole::ResourcePack => 2 * CHUNK_BYTES,
+        _ => 0,
+    }
 }
 
 fn project_presentation_asset(
-    response: GetAgentPresentationAssetResponse,
+    response: AgentPresentationAssetMetadata,
+    role: AgentPresentationAssetRole,
+    content: &[u8],
 ) -> Result<JsonValue, LocalAppOperationError> {
-    let role = AgentPresentationAssetRole::try_from(response.role).map_err(|_| untrusted())?;
-    let content_limit = if role == AgentPresentationAssetRole::ResourcePack {
-        2 * 1024 * 1024
-    } else {
-        64 * 1024 * 1024
-    };
-    if (role != AgentPresentationAssetRole::Avatar
-        && role != AgentPresentationAssetRole::ResourcePack)
-        || response.content.is_empty()
-        || response.content.len() > content_limit
-        || response.asset_ref.is_empty()
-        || response.file_name.is_empty()
-        || response.media_type.is_empty()
-        || response.sha256.len() != 64
-        || !response
-            .sha256
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
+    if response.file_name.is_empty() || response.media_type.is_empty() {
         return Err(untrusted());
+    }
+    if role == AgentPresentationAssetRole::Background {
+        if !matches!(response.media_type.as_str(), "image/png" | "image/jpeg") {
+            return Err(untrusted());
+        }
+        return Ok(
+            json!({ "assetRef": response.asset_ref, "role": "background", "fileName": response.file_name,
+            "mediaType": response.media_type, "content": base64_bytes_output(content), "sha256": response.sha256 }),
+        );
     }
     if role == AgentPresentationAssetRole::ResourcePack {
         if response.backend_kind != AgentPresentationBackendKind::Unspecified as i32
@@ -603,7 +652,7 @@ fn project_presentation_asset(
             "role": "resource-pack",
             "fileName": response.file_name,
             "mediaType": response.media_type,
-            "content": base64_bytes_output(&response.content),
+            "content": base64_bytes_output(content),
             "sha256": response.sha256,
         }));
     }
@@ -613,7 +662,7 @@ fn project_presentation_asset(
         "backendKind": project_backend_kind(response.backend_kind)?,
         "fileName": response.file_name,
         "mediaType": response.media_type,
-        "content": base64_bytes_output(&response.content),
+        "content": base64_bytes_output(content),
         "sha256": response.sha256,
     }))
 }
@@ -625,13 +674,36 @@ pub(super) async fn commit_presentation(
     require_agent_handle(&request.agent_handle)?;
     let imported_assets = parse_presentation_assets(request.imported_assets)?;
     let intent = parse_presentation_intent(request.intent, &imported_assets)?;
+    let metadata = CommitLocalAppAgentPresentationMetadata {
+        agent_handle: request.agent_handle,
+        expected_presentation_revision: request.expected_presentation_revision,
+        intent: Some(intent),
+        imported_assets: imported_assets
+            .iter()
+            .map(|asset| asset.descriptor.clone())
+            .collect(),
+    };
+    let chunks = imported_assets
+        .into_iter()
+        .enumerate()
+        .flat_map(|(index, asset)| {
+            (0..asset.content.len())
+                .step_by(CHUNK_BYTES)
+                .map(move |offset| {
+                    let end = (offset + CHUNK_BYTES).min(asset.content.len());
+                    CommitPayload::Chunk(AgentPresentationAssetChunk {
+                        asset_index: index as u32,
+                        data: asset.content[offset..end].to_vec(),
+                    })
+                })
+        });
+    let frames = std::iter::once(CommitPayload::Metadata(metadata))
+        .chain(chunks)
+        .map(|payload| CommitLocalAppAgentPresentationRequest {
+            payload: Some(payload),
+        });
     let response = crate::grpc_limits::runtime_agent_client(channel)
-        .commit_local_app_agent_presentation(CommitLocalAppAgentPresentationRequest {
-            agent_handle: request.agent_handle,
-            expected_presentation_revision: request.expected_presentation_revision,
-            intent: Some(intent),
-            imported_assets,
-        })
+        .commit_local_app_agent_presentation(tokio_stream::iter(frames))
         .await;
     let response = response.map_err(local_app_error_from_status)?.into_inner();
     project_presentation(
@@ -1039,7 +1111,7 @@ fn parse_quiet_hours(value:Option<&JsonValue>)->Result<Option<crate::generated::
 
 fn parse_presentation_intent(
     value: JsonValue,
-    imported_assets: &[AgentPresentationAssetMaterial],
+    imported_assets: &[PresentationImport],
 ) -> Result<LocalAppAgentPresentationIntent, LocalAppOperationError> {
     let object = value.as_object().ok_or_else(invalid_payload)?;
     if object.contains_key("selectImportedResourcePack") {
@@ -1049,7 +1121,7 @@ fn parse_presentation_intent(
                 .and_then(JsonValue::as_bool)
                 != Some(true)
             || imported_assets.len() != 1
-            || imported_assets[0].role != AgentPresentationAssetRole::ResourcePack as i32
+            || imported_assets[0].descriptor.role != AgentPresentationAssetRole::ResourcePack as i32
         {
             return Err(invalid_payload());
         }
@@ -1089,7 +1161,7 @@ fn parse_presentation_intent(
         || object.keys().any(|key| !allowed.contains(&key.as_str()))
         || imported_assets
             .iter()
-            .any(|asset| asset.role == AgentPresentationAssetRole::ResourcePack as i32)
+            .any(|asset| asset.descriptor.role == AgentPresentationAssetRole::ResourcePack as i32)
     {
         return Err(invalid_payload());
     }
@@ -1140,18 +1212,15 @@ fn optional_patch_text(
     }
 }
 
+struct PresentationImport {
+    descriptor: AgentPresentationAssetDescriptor,
+    content: Vec<u8>,
+}
+
 fn parse_presentation_assets(
     values: Vec<LocalAppAgentPresentationAssetInput>,
-) -> Result<Vec<AgentPresentationAssetMaterial>, LocalAppOperationError> {
+) -> Result<Vec<PresentationImport>, LocalAppOperationError> {
     if values.len() > 2 {
-        return Err(invalid_payload());
-    }
-    let total_bytes = values.iter().try_fold(0usize, |total, asset| {
-        total
-            .checked_add(asset.content.len())
-            .ok_or_else(invalid_payload)
-    })?;
-    if total_bytes > crate::RUNTIME_MAX_INLINE_PAYLOAD_BYTES {
         return Err(invalid_payload());
     }
     values
@@ -1163,20 +1232,19 @@ fn parse_presentation_assets(
                 "resource-pack" => AgentPresentationAssetRole::ResourcePack,
                 _ => return Err(invalid_payload()),
             };
-            let content_limit = if role == AgentPresentationAssetRole::ResourcePack {
-                2 * 1024 * 1024
-            } else {
-                64 * 1024 * 1024
-            };
+            let content_limit = asset_limit(role);
             if asset.content.is_empty() || asset.content.len() > content_limit {
                 return Err(invalid_payload());
             }
-            Ok(AgentPresentationAssetMaterial {
-                role: role as i32,
-                file_name: presentation_asset_text(asset.file_name)?,
-                media_type: presentation_asset_text(asset.media_type)?,
+            Ok(PresentationImport {
+                descriptor: AgentPresentationAssetDescriptor {
+                    role: role as i32,
+                    file_name: presentation_asset_text(asset.file_name)?,
+                    media_type: presentation_asset_text(asset.media_type)?,
+                    byte_length: asset.content.len() as u64,
+                    sha256: presentation_asset_text(asset.sha256)?,
+                },
                 content: asset.content,
-                sha256: presentation_asset_text(asset.sha256)?,
             })
         })
         .collect()
@@ -1423,7 +1491,10 @@ mod tests {
     #[test]
     fn manager_snapshot_projects_only_bounded_camel_case_status() {
         let projected = project_manager_snapshot(crate::generated::LocalAppAgentManagerSnapshot {
-            life: Some(crate::generated::LocalAppAgentLifeProjection { revision:1, ..Default::default() }),
+            life: Some(crate::generated::LocalAppAgentLifeProjection {
+                revision: 1,
+                ..Default::default()
+            }),
             conversation_context: None,
             lifecycle_status: AgentLifecycleStatus::Active as i32,
             execution_state: AgentExecutionState::ChatActive as i32,
@@ -1564,15 +1635,19 @@ mod tests {
             RESOURCE_PACK_TARGET_ID
         );
 
-        let asset = project_presentation_asset(GetAgentPresentationAssetResponse {
-            asset_ref: "pack_0123456789ab".to_string(),
-            role: AgentPresentationAssetRole::ResourcePack as i32,
-            backend_kind: AgentPresentationBackendKind::Unspecified as i32,
-            file_name: "technical-a.nimipack".to_string(),
-            media_type: RESOURCE_PACK_MEDIA_TYPE.to_string(),
-            content: vec![0x50, 0x4b, 0x03, 0x04],
-            sha256: "a".repeat(64),
-        })
+        let asset = project_presentation_asset(
+            AgentPresentationAssetMetadata {
+                asset_ref: "pack_0123456789ab".to_string(),
+                role: AgentPresentationAssetRole::ResourcePack as i32,
+                backend_kind: AgentPresentationBackendKind::Unspecified as i32,
+                file_name: "technical-a.nimipack".to_string(),
+                media_type: RESOURCE_PACK_MEDIA_TYPE.to_string(),
+                byte_length: 4,
+                sha256: "a".repeat(64),
+            },
+            AgentPresentationAssetRole::ResourcePack,
+            &[0x50, 0x4b, 0x03, 0x04],
+        )
         .expect("Resource Pack asset projection");
         assert_eq!(asset["role"], "resource-pack");
         assert!(asset.get("backendKind").is_none());
@@ -1638,7 +1713,10 @@ mod tests {
             .expect("asset-only presentation intent");
         assert!(parse_presentation_intent(serde_json::json!({}), &[]).is_err());
         assert_eq!(assets.len(), 1);
-        assert_eq!(assets[0].role, AgentPresentationAssetRole::Avatar as i32);
+        assert_eq!(
+            assets[0].descriptor.role,
+            AgentPresentationAssetRole::Avatar as i32
+        );
         assert_eq!(assets[0].content, vec![1, 2, 255]);
 
         let resource_pack = parse_presentation_assets(vec![LocalAppAgentPresentationAssetInput {
@@ -1650,7 +1728,7 @@ mod tests {
         }])
         .expect("imported Resource Pack asset");
         assert_eq!(
-            resource_pack[0].role,
+            resource_pack[0].descriptor.role,
             AgentPresentationAssetRole::ResourcePack as i32
         );
         assert_eq!(resource_pack[0].content, vec![0x50, 0x4b, 0x03, 0x04]);
@@ -1679,7 +1757,7 @@ mod tests {
                 role: "avatar".to_string(),
                 file_name: "oversized.vrm".to_string(),
                 media_type: "model/gltf-binary".to_string(),
-                content: vec![0; crate::RUNTIME_MAX_INLINE_PAYLOAD_BYTES + 1],
+                content: vec![0; asset_limit(AgentPresentationAssetRole::Avatar) + 1],
                 sha256: "abc123".to_string(),
             }])
             .is_err()

@@ -338,11 +338,26 @@ pub(crate) async fn open_machine_stream(
     .await
 }
 
+impl DesktopAccountProductStreamMethod {
+    pub fn is_client_stream(self) -> bool {
+        matches!(
+            self,
+            Self::WriteLocalAppAsset | Self::CommitLocalAppAgentPresentation
+        )
+    }
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) async fn open_account_stream(
     channel: tonic::transport::Channel,
     request: DesktopAccountProductStreamRequest,
 ) -> Result<DesktopFirstPartyProductStreamReceiver, DesktopFirstPartyProductError> {
+    if request.method.is_client_stream() {
+        return Err(DesktopFirstPartyProductError::new(
+            "runtime-service-untrusted",
+            false,
+        ));
+    }
     crate::desktop_stream::open_first_party(
         channel,
         DesktopFirstPartyProfile::Account,
@@ -358,7 +373,7 @@ pub(crate) async fn invoke_account_client_stream(
     channel: tonic::transport::Channel,
     request: DesktopAccountProductClientStreamRequest,
 ) -> Result<DesktopFirstPartyProductUnaryResponse, DesktopFirstPartyProductError> {
-    if request.method != DesktopAccountProductStreamMethod::WriteLocalAppAsset {
+    if !request.method.is_client_stream() {
         return Err(DesktopFirstPartyProductError::new(
             "runtime-service-untrusted",
             false,

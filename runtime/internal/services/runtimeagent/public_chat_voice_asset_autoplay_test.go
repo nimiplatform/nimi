@@ -114,17 +114,10 @@ func TestPublicChatVoiceAssetPreservesVoiceDemoOwnerAndDashScopeTarget(t *testin
 		authn.WithIdentity(context.Background(), &authn.Identity{SubjectUserID: ownerUserID}),
 		metadata.Pairs("x-nimi-app-id", voiceDemoAppID),
 	)
-	if _, err := setTestAgentPresentationProfile(svc, commitContext, &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          presentationContext,
-		AgentId:          presentationContext.GetLocalAgentRef(),
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{
-			Patch: &runtimev1.AgentPresentationProfilePatch{
-				DefaultVoiceReference: proto.String("voice_asset_id:" + voiceAssetID),
-				AvatarAutoplay:        proto.Bool(false),
-			},
-		},
-	}); err != nil {
+	if _, err := commitTestPresentation(svc, commitContext, presentationContext, 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		DefaultVoiceReference: proto.String("voice_asset_id:" + voiceAssetID),
+		AvatarAutoplay:        proto.Bool(false),
+	}}); err != nil {
 		t.Fatalf("commit Voice Demo-owned presentation voice: %v", err)
 	}
 

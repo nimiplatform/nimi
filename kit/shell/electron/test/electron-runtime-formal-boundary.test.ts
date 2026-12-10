@@ -56,7 +56,6 @@ const formalUnaryMethods = [
     .map(name => `/nimi.runtime.v1.RuntimeAppActivityService/${name}`),
   ...['OpenVideoSession', 'SubmitVideoSessionFrame', 'ReadVideoSessionResult', 'CloseVideoSession']
     .map(name => `/nimi.runtime.v1.RuntimeAiVideoSessionService/${name}`),
-  '/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset',
   '/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference',
 ];
 const formalRealmMethods = [
@@ -82,10 +81,10 @@ describe('raw Runtime bridge formal App boundary', () => {
     }
   });
 
-  it.each(['OpenAppActivity', 'SubscribeAppActivityChanges', 'SubscribeAppActivityOpenRequests'])('blocks %s before native stream Open', async method => {
+  it.each(['/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset', ...['OpenAppActivity', 'SubscribeAppActivityChanges', 'SubscribeAppActivityOpenRequests'].map(name => '/nimi.runtime.v1.RuntimeAppActivityService/' + name)])('blocks %s before native stream Open', async method => {
     for (const avatar of [false, true]) {
       const f = fixture(avatar);
-      await expect(f.stream(`/nimi.runtime.v1.RuntimeAppActivityService/${method}`)).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-stream-not-admitted' });
+      await expect(f.stream(method)).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-stream-not-admitted' });
       f.assertNoNative();
     }
   });

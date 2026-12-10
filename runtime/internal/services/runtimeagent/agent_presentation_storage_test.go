@@ -24,28 +24,20 @@ func TestAgentPresentationProfileRevisionIsMonotonicAcrossSetPatchAndClear(t *te
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 
-	setResp, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext(agentID),
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{Profile: &runtimev1.AgentPresentationProfile{
-			BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-			AvatarAssetRef: "avatar-one",
-		}},
-	})
+	setResp, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef: "avatar-one",
+	}})
 	if err != nil {
 		t.Fatalf("set: %v", err)
 	}
-	if setResp.GetCommittedRevision() != 1 || setResp.GetProfile().GetRevision() != 1 {
-		t.Fatalf("set revisions = response:%d profile:%d, want 1/1", setResp.GetCommittedRevision(), setResp.GetProfile().GetRevision())
+	if setResp.GetPresentationRevision() != 1 || setResp.GetProfile().GetRevision() != 1 {
+		t.Fatalf("set revisions = response:%d profile:%d, want 1/1", setResp.GetPresentationRevision(), setResp.GetProfile().GetRevision())
 	}
 
-	_, staleErr := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext(agentID),
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackgroundAssetRef: proto.String("stale-background"),
-		}},
-	})
+	_, staleErr := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		BackgroundAssetRef: proto.String("stale-background"),
+	}})
 	if status.Code(staleErr) != codes.Aborted {
 		t.Fatalf("stale mutation code = %s, want Aborted", status.Code(staleErr))
 	}
@@ -53,33 +45,25 @@ func TestAgentPresentationProfileRevisionIsMonotonicAcrossSetPatchAndClear(t *te
 		t.Fatalf("stale mutation reason = %s, %v; want AGENT_PRESENTATION_REVISION_CONFLICT", reason, ok)
 	}
 
-	patchResp, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext(agentID),
-		ExpectedRevision: proto.Uint64(1),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackgroundAssetRef: proto.String("background-one"),
-		}},
-	})
+	patchResp, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+		BackgroundAssetRef: proto.String("background-one"),
+	}})
 	if err != nil {
 		t.Fatalf("patch: %v", err)
 	}
-	if patchResp.GetCommittedRevision() != 2 || patchResp.GetProfile().GetRevision() != 2 {
-		t.Fatalf("patch revisions = response:%d profile:%d, want 2/2", patchResp.GetCommittedRevision(), patchResp.GetProfile().GetRevision())
+	if patchResp.GetPresentationRevision() != 2 || patchResp.GetProfile().GetRevision() != 2 {
+		t.Fatalf("patch revisions = response:%d profile:%d, want 2/2", patchResp.GetPresentationRevision(), patchResp.GetProfile().GetRevision())
 	}
 	if got := patchResp.GetProfile().GetAvatarAssetRef(); got != "avatar-one" {
 		t.Fatalf("patch lost committed avatar ref: %q", got)
 	}
 
-	clearResp, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext(agentID),
-		ExpectedRevision: proto.Uint64(2),
-		Mutation:         &runtimev1.SetAgentPresentationProfileRequest_Clear{Clear: &runtimev1.ClearAgentPresentationProfile{}},
-	})
+	clearResp, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 2, agentPresentationMutation{clear: true})
 	if err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if clearResp.GetProfile() != nil || clearResp.GetCommittedRevision() != 3 {
-		t.Fatalf("clear response = profile:%v revision:%d, want nil/3", clearResp.GetProfile(), clearResp.GetCommittedRevision())
+	if clearResp.GetProfile() != nil || clearResp.GetPresentationRevision() != 3 {
+		t.Fatalf("clear response = profile:%v revision:%d, want nil/3", clearResp.GetProfile(), clearResp.GetPresentationRevision())
 	}
 
 	agentResp, err := svc.GetAgent(context.Background(), &runtimev1.GetAgentRequest{
@@ -108,14 +92,10 @@ func TestAgentPresentationProfileConcurrentPatchesUseSingleCASBoundary(t *testin
 	}); err != nil {
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
-	if _, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext(agentID),
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{Profile: &runtimev1.AgentPresentationProfile{
-			BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-			AvatarAssetRef: "avatar-committed",
-		}},
-	}); err != nil {
+	if _, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef: "avatar-committed",
+	}}); err != nil {
 		t.Fatalf("initial set: %v", err)
 	}
 
@@ -129,11 +109,7 @@ func TestAgentPresentationProfileConcurrentPatchesUseSingleCASBoundary(t *testin
 		patch := patch
 		go func() {
 			<-start
-			_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-				Context:          testRuntimeAgentIdentityContext(agentID),
-				ExpectedRevision: proto.Uint64(1),
-				Mutation:         &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: patch},
-			})
+			_, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 1, agentPresentationMutation{patch: patch})
 			results <- err
 		}()
 	}
@@ -172,48 +148,6 @@ func TestAgentPresentationProfileConcurrentPatchesUseSingleCASBoundary(t *testin
 	}
 	if (profile.GetExpressionProfileRef() == "expression-one") == (profile.GetIdlePreset() == "idle-one") {
 		t.Fatalf("committed profile must contain exactly one winning patch: %#v", profile)
-	}
-}
-
-func TestSetAgentPresentationProfileRequiresExpectedRevision(t *testing.T) {
-	t.Parallel()
-
-	svc := newRuntimeAgentTestService(t)
-	agentID := "presentation-cas-required"
-	if _, err := materializeRealmSourceTestAgent(t, svc, context.Background(), &realmSourceTestAgentInput{
-		Context: testRuntimeAgentIdentityContext(agentID),
-	}); err != nil {
-		t.Fatalf("RealmSourceMaterialization: %v", err)
-	}
-
-	_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context: testRuntimeAgentIdentityContext(agentID),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef: "avatar-one",
-			},
-		},
-	})
-	if status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("omitted expected_revision code = %s, want InvalidArgument", status.Code(err))
-	}
-
-	resp, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          testRuntimeAgentIdentityContext(agentID),
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{
-			Profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-				AvatarAssetRef: "avatar-one",
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("initial expected_revision=0: %v", err)
-	}
-	if got := resp.GetCommittedRevision(); got != 1 {
-		t.Fatalf("committed_revision = %d, want 1", got)
 	}
 }
 
@@ -279,14 +213,10 @@ func TestAgentPresentationOpaqueRefGrammarRejectsInvalidRefsAtEveryRuntimeBounda
 				if _, err := materializeRealmSourceTestAgent(t, svc, context.Background(), &realmSourceTestAgentInput{Context: ctx}); err != nil {
 					t.Fatalf("RealmSourceMaterialization: %v", err)
 				}
-				_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-					Context:          ctx,
-					ExpectedRevision: proto.Uint64(0),
-					Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{Profile: &runtimev1.AgentPresentationProfile{
-						BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-						AvatarAssetRef: invalidRef,
-					}},
-				})
+				_, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+					BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+					AvatarAssetRef: invalidRef,
+				}})
 				assertInvalid(t, err, "full profile")
 			})
 
@@ -295,13 +225,9 @@ func TestAgentPresentationOpaqueRefGrammarRejectsInvalidRefsAtEveryRuntimeBounda
 				if _, err := materializeRealmSourceTestAgent(t, svc, context.Background(), &realmSourceTestAgentInput{Context: ctx}); err != nil {
 					t.Fatalf("RealmSourceMaterialization: %v", err)
 				}
-				_, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-					Context:          ctx,
-					ExpectedRevision: proto.Uint64(0),
-					Mutation: &runtimev1.SetAgentPresentationProfileRequest_Patch{Patch: &runtimev1.AgentPresentationProfilePatch{
-						BackgroundAssetRef: proto.String(invalidRef),
-					}},
-				})
+				_, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
+					BackgroundAssetRef: proto.String(invalidRef),
+				}})
 				assertInvalid(t, err, "merged patch")
 			})
 
@@ -354,17 +280,13 @@ func TestAgentPresentationOpaqueRefGrammarAcceptsKitAndProfileMediaRefs(t *testi
 			if _, err := materializeRealmSourceTestAgent(t, svc, context.Background(), &realmSourceTestAgentInput{Context: ctx}); err != nil {
 				t.Fatalf("RealmSourceMaterialization: %v", err)
 			}
-			resp, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-				Context:          ctx,
-				ExpectedRevision: proto.Uint64(0),
-				Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{Profile: &runtimev1.AgentPresentationProfile{
-					BackendKind:        runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-					AvatarAssetRef:     validRef,
-					BackgroundAssetRef: "profile_media_url:https://cdn.example.com/background.webp",
-				}},
-			})
+			resp, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+				BackendKind:        runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+				AvatarAssetRef:     validRef,
+				BackgroundAssetRef: "profile_media_url:https://cdn.example.com/background.webp",
+			}})
 			if err != nil {
-				t.Fatalf("SetAgentPresentationProfile(%q): %v", validRef, err)
+				t.Fatalf("CommitAgentPresentation(%q): %v", validRef, err)
 			}
 			if resp.GetProfile().GetAvatarAssetRef() != validRef {
 				t.Fatalf("avatar_asset_ref = %q, want %q", resp.GetProfile().GetAvatarAssetRef(), validRef)
@@ -386,23 +308,15 @@ func TestClearedAgentPresentationProfileDoesNotFallbackToAnchorMetadataPolicy(t 
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 	anchorID := openPublicChatTestAnchorWithMetadata(t, svc, agentID, "desktop.app", "user-1", publicChatVoicePolicyMetadata(t, true))
-	if _, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          ctx,
-		ExpectedRevision: proto.Uint64(0),
-		Mutation: &runtimev1.SetAgentPresentationProfileRequest_Profile{Profile: &runtimev1.AgentPresentationProfile{
-			BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
-			AvatarAssetRef:        "agent-center-avatar",
-			DefaultVoiceReference: "preset_voice_id:nimi-default",
-			AvatarAutoplay:        true,
-		}},
-	}); err != nil {
+	if _, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
+		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		AvatarAssetRef:        "agent-center-avatar",
+		DefaultVoiceReference: "preset_voice_id:nimi-default",
+		AvatarAutoplay:        true,
+	}}); err != nil {
 		t.Fatalf("set profile: %v", err)
 	}
-	if _, err := setTestAgentPresentationProfile(svc, context.Background(), &runtimev1.SetAgentPresentationProfileRequest{
-		Context:          ctx,
-		ExpectedRevision: proto.Uint64(1),
-		Mutation:         &runtimev1.SetAgentPresentationProfileRequest_Clear{Clear: &runtimev1.ClearAgentPresentationProfile{}},
-	}); err != nil {
+	if _, err := commitTestPresentation(svc, context.Background(), ctx, 1, agentPresentationMutation{clear: true}); err != nil {
 		t.Fatalf("clear profile: %v", err)
 	}
 

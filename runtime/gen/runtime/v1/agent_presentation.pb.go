@@ -133,31 +133,31 @@ func (AgentPresentationBackendKind) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{1}
 }
 
-type AgentPresentationAssetMaterial struct {
+type AgentPresentationAssetDescriptor struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	Role          AgentPresentationAssetRole `protobuf:"varint,1,opt,name=role,proto3,enum=nimi.runtime.v1.AgentPresentationAssetRole" json:"role,omitempty"`
 	FileName      string                     `protobuf:"bytes,2,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
 	MediaType     string                     `protobuf:"bytes,3,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
-	Content       []byte                     `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
-	Sha256        string                     `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Sha256        string                     `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	ByteLength    uint64                     `protobuf:"varint,5,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AgentPresentationAssetMaterial) Reset() {
-	*x = AgentPresentationAssetMaterial{}
+func (x *AgentPresentationAssetDescriptor) Reset() {
+	*x = AgentPresentationAssetDescriptor{}
 	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AgentPresentationAssetMaterial) String() string {
+func (x *AgentPresentationAssetDescriptor) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AgentPresentationAssetMaterial) ProtoMessage() {}
+func (*AgentPresentationAssetDescriptor) ProtoMessage() {}
 
-func (x *AgentPresentationAssetMaterial) ProtoReflect() protoreflect.Message {
+func (x *AgentPresentationAssetDescriptor) ProtoReflect() protoreflect.Message {
 	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -169,44 +169,188 @@ func (x *AgentPresentationAssetMaterial) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AgentPresentationAssetMaterial.ProtoReflect.Descriptor instead.
-func (*AgentPresentationAssetMaterial) Descriptor() ([]byte, []int) {
+// Deprecated: Use AgentPresentationAssetDescriptor.ProtoReflect.Descriptor instead.
+func (*AgentPresentationAssetDescriptor) Descriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *AgentPresentationAssetMaterial) GetRole() AgentPresentationAssetRole {
+func (x *AgentPresentationAssetDescriptor) GetRole() AgentPresentationAssetRole {
 	if x != nil {
 		return x.Role
 	}
 	return AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED
 }
 
-func (x *AgentPresentationAssetMaterial) GetFileName() string {
+func (x *AgentPresentationAssetDescriptor) GetFileName() string {
 	if x != nil {
 		return x.FileName
 	}
 	return ""
 }
 
-func (x *AgentPresentationAssetMaterial) GetMediaType() string {
+func (x *AgentPresentationAssetDescriptor) GetMediaType() string {
 	if x != nil {
 		return x.MediaType
 	}
 	return ""
 }
 
-func (x *AgentPresentationAssetMaterial) GetContent() []byte {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
-func (x *AgentPresentationAssetMaterial) GetSha256() string {
+func (x *AgentPresentationAssetDescriptor) GetSha256() string {
 	if x != nil {
 		return x.Sha256
 	}
 	return ""
+}
+
+func (x *AgentPresentationAssetDescriptor) GetByteLength() uint64 {
+	if x != nil {
+		return x.ByteLength
+	}
+	return 0
+}
+
+type AgentPresentationAssetChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AssetIndex    uint32                 `protobuf:"varint,1,opt,name=asset_index,json=assetIndex,proto3" json:"asset_index,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentPresentationAssetChunk) Reset() {
+	*x = AgentPresentationAssetChunk{}
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentPresentationAssetChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentPresentationAssetChunk) ProtoMessage() {}
+
+func (x *AgentPresentationAssetChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentPresentationAssetChunk.ProtoReflect.Descriptor instead.
+func (*AgentPresentationAssetChunk) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AgentPresentationAssetChunk) GetAssetIndex() uint32 {
+	if x != nil {
+		return x.AssetIndex
+	}
+	return 0
+}
+
+func (x *AgentPresentationAssetChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type AgentPresentationAssetMetadata struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	AssetRef      string                       `protobuf:"bytes,1,opt,name=asset_ref,json=assetRef,proto3" json:"asset_ref,omitempty"`
+	Role          AgentPresentationAssetRole   `protobuf:"varint,2,opt,name=role,proto3,enum=nimi.runtime.v1.AgentPresentationAssetRole" json:"role,omitempty"`
+	BackendKind   AgentPresentationBackendKind `protobuf:"varint,3,opt,name=backend_kind,json=backendKind,proto3,enum=nimi.runtime.v1.AgentPresentationBackendKind" json:"backend_kind,omitempty"`
+	FileName      string                       `protobuf:"bytes,4,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	MediaType     string                       `protobuf:"bytes,5,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	Sha256        string                       `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	ByteLength    uint64                       `protobuf:"varint,7,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentPresentationAssetMetadata) Reset() {
+	*x = AgentPresentationAssetMetadata{}
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentPresentationAssetMetadata) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentPresentationAssetMetadata) ProtoMessage() {}
+
+func (x *AgentPresentationAssetMetadata) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentPresentationAssetMetadata.ProtoReflect.Descriptor instead.
+func (*AgentPresentationAssetMetadata) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AgentPresentationAssetMetadata) GetAssetRef() string {
+	if x != nil {
+		return x.AssetRef
+	}
+	return ""
+}
+
+func (x *AgentPresentationAssetMetadata) GetRole() AgentPresentationAssetRole {
+	if x != nil {
+		return x.Role
+	}
+	return AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED
+}
+
+func (x *AgentPresentationAssetMetadata) GetBackendKind() AgentPresentationBackendKind {
+	if x != nil {
+		return x.BackendKind
+	}
+	return AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED
+}
+
+func (x *AgentPresentationAssetMetadata) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+func (x *AgentPresentationAssetMetadata) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *AgentPresentationAssetMetadata) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *AgentPresentationAssetMetadata) GetByteLength() uint64 {
+	if x != nil {
+		return x.ByteLength
+	}
+	return 0
 }
 
 // One Runtime-owned selected Resource Pack for the fixed Zhiyu presentation
@@ -223,7 +367,7 @@ type AgentResourcePackSelection struct {
 
 func (x *AgentResourcePackSelection) Reset() {
 	*x = AgentResourcePackSelection{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[1]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -235,7 +379,7 @@ func (x *AgentResourcePackSelection) String() string {
 func (*AgentResourcePackSelection) ProtoMessage() {}
 
 func (x *AgentResourcePackSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[1]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -248,7 +392,7 @@ func (x *AgentResourcePackSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentResourcePackSelection.ProtoReflect.Descriptor instead.
 func (*AgentResourcePackSelection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{1}
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AgentResourcePackSelection) GetAssetRef() string {
@@ -292,7 +436,7 @@ type AgentPresentationProfile struct {
 
 func (x *AgentPresentationProfile) Reset() {
 	*x = AgentPresentationProfile{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[2]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -304,7 +448,7 @@ func (x *AgentPresentationProfile) String() string {
 func (*AgentPresentationProfile) ProtoMessage() {}
 
 func (x *AgentPresentationProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[2]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -317,7 +461,7 @@ func (x *AgentPresentationProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentPresentationProfile.ProtoReflect.Descriptor instead.
 func (*AgentPresentationProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AgentPresentationProfile) GetBackendKind() AgentPresentationBackendKind {
@@ -399,7 +543,7 @@ type AgentPresentationProfilePatch struct {
 
 func (x *AgentPresentationProfilePatch) Reset() {
 	*x = AgentPresentationProfilePatch{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[3]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -411,7 +555,7 @@ func (x *AgentPresentationProfilePatch) String() string {
 func (*AgentPresentationProfilePatch) ProtoMessage() {}
 
 func (x *AgentPresentationProfilePatch) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[3]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -424,7 +568,7 @@ func (x *AgentPresentationProfilePatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentPresentationProfilePatch.ProtoReflect.Descriptor instead.
 func (*AgentPresentationProfilePatch) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AgentPresentationProfilePatch) GetBackendKind() AgentPresentationBackendKind {
@@ -483,54 +627,33 @@ func (x *AgentPresentationProfilePatch) GetBackgroundAssetRef() string {
 	return ""
 }
 
-type ClearAgentPresentationProfile struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ClearAgentPresentationProfile) Reset() {
-	*x = ClearAgentPresentationProfile{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ClearAgentPresentationProfile) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ClearAgentPresentationProfile) ProtoMessage() {}
-
-func (x *ClearAgentPresentationProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ClearAgentPresentationProfile.ProtoReflect.Descriptor instead.
-func (*ClearAgentPresentationProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{4}
-}
-
 var File_runtime_v1_agent_presentation_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\n" +
-	"#runtime/v1/agent_presentation.proto\x12\x0fnimi.runtime.v1\"\xcf\x01\n" +
-	"\x1eAgentPresentationAssetMaterial\x12?\n" +
+	"#runtime/v1/agent_presentation.proto\x12\x0fnimi.runtime.v1\"\xd8\x01\n" +
+	" AgentPresentationAssetDescriptor\x12?\n" +
 	"\x04role\x18\x01 \x01(\x0e2+.nimi.runtime.v1.AgentPresentationAssetRoleR\x04role\x12\x1b\n" +
 	"\tfile_name\x18\x02 \x01(\tR\bfileName\x12\x1d\n" +
 	"\n" +
-	"media_type\x18\x03 \x01(\tR\tmediaType\x12\x18\n" +
-	"\acontent\x18\x04 \x01(\fR\acontent\x12\x16\n" +
-	"\x06sha256\x18\x05 \x01(\tR\x06sha256\"}\n" +
+	"media_type\x18\x03 \x01(\tR\tmediaType\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12\x1f\n" +
+	"\vbyte_length\x18\x05 \x01(\x04R\n" +
+	"byteLength\"R\n" +
+	"\x1bAgentPresentationAssetChunk\x12\x1f\n" +
+	"\vasset_index\x18\x01 \x01(\rR\n" +
+	"assetIndex\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\xc5\x02\n" +
+	"\x1eAgentPresentationAssetMetadata\x12\x1b\n" +
+	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12?\n" +
+	"\x04role\x18\x02 \x01(\x0e2+.nimi.runtime.v1.AgentPresentationAssetRoleR\x04role\x12P\n" +
+	"\fbackend_kind\x18\x03 \x01(\x0e2-.nimi.runtime.v1.AgentPresentationBackendKindR\vbackendKind\x12\x1b\n" +
+	"\tfile_name\x18\x04 \x01(\tR\bfileName\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\x05 \x01(\tR\tmediaType\x12\x16\n" +
+	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12\x1f\n" +
+	"\vbyte_length\x18\a \x01(\x04R\n" +
+	"byteLength\"}\n" +
 	"\x1aAgentResourcePackSelection\x12\x1b\n" +
 	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12%\n" +
@@ -565,8 +688,7 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x17_interaction_policy_refB\x1a\n" +
 	"\x18_default_voice_referenceB\x12\n" +
 	"\x10_avatar_autoplayB\x17\n" +
-	"\x15_background_asset_ref\"\x1f\n" +
-	"\x1dClearAgentPresentationProfile*\xd4\x01\n" +
+	"\x15_background_asset_ref*\xd4\x01\n" +
 	"\x1aAgentPresentationAssetRole\x12-\n" +
 	")AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$AGENT_PRESENTATION_ASSET_ROLE_AVATAR\x10\x01\x12,\n" +
@@ -593,25 +715,28 @@ func file_runtime_v1_agent_presentation_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_agent_presentation_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_runtime_v1_agent_presentation_proto_goTypes = []any{
-	(AgentPresentationAssetRole)(0),        // 0: nimi.runtime.v1.AgentPresentationAssetRole
-	(AgentPresentationBackendKind)(0),      // 1: nimi.runtime.v1.AgentPresentationBackendKind
-	(*AgentPresentationAssetMaterial)(nil), // 2: nimi.runtime.v1.AgentPresentationAssetMaterial
-	(*AgentResourcePackSelection)(nil),     // 3: nimi.runtime.v1.AgentResourcePackSelection
-	(*AgentPresentationProfile)(nil),       // 4: nimi.runtime.v1.AgentPresentationProfile
-	(*AgentPresentationProfilePatch)(nil),  // 5: nimi.runtime.v1.AgentPresentationProfilePatch
-	(*ClearAgentPresentationProfile)(nil),  // 6: nimi.runtime.v1.ClearAgentPresentationProfile
+	(AgentPresentationAssetRole)(0),          // 0: nimi.runtime.v1.AgentPresentationAssetRole
+	(AgentPresentationBackendKind)(0),        // 1: nimi.runtime.v1.AgentPresentationBackendKind
+	(*AgentPresentationAssetDescriptor)(nil), // 2: nimi.runtime.v1.AgentPresentationAssetDescriptor
+	(*AgentPresentationAssetChunk)(nil),      // 3: nimi.runtime.v1.AgentPresentationAssetChunk
+	(*AgentPresentationAssetMetadata)(nil),   // 4: nimi.runtime.v1.AgentPresentationAssetMetadata
+	(*AgentResourcePackSelection)(nil),       // 5: nimi.runtime.v1.AgentResourcePackSelection
+	(*AgentPresentationProfile)(nil),         // 6: nimi.runtime.v1.AgentPresentationProfile
+	(*AgentPresentationProfilePatch)(nil),    // 7: nimi.runtime.v1.AgentPresentationProfilePatch
 }
 var file_runtime_v1_agent_presentation_proto_depIdxs = []int32{
-	0, // 0: nimi.runtime.v1.AgentPresentationAssetMaterial.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
-	1, // 1: nimi.runtime.v1.AgentPresentationProfile.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	1, // 2: nimi.runtime.v1.AgentPresentationProfilePatch.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	0, // 0: nimi.runtime.v1.AgentPresentationAssetDescriptor.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
+	0, // 1: nimi.runtime.v1.AgentPresentationAssetMetadata.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
+	1, // 2: nimi.runtime.v1.AgentPresentationAssetMetadata.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	1, // 3: nimi.runtime.v1.AgentPresentationProfile.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	1, // 4: nimi.runtime.v1.AgentPresentationProfilePatch.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_presentation_proto_init() }
@@ -619,14 +744,14 @@ func file_runtime_v1_agent_presentation_proto_init() {
 	if File_runtime_v1_agent_presentation_proto != nil {
 		return
 	}
-	file_runtime_v1_agent_presentation_proto_msgTypes[3].OneofWrappers = []any{}
+	file_runtime_v1_agent_presentation_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_presentation_proto_rawDesc), len(file_runtime_v1_agent_presentation_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
