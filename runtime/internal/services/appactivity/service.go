@@ -19,6 +19,7 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -359,8 +360,11 @@ func (s *Service) ListAppActivities(ctx context.Context, req *runtimev1.ListAppA
 }
 
 func revokedSubscriptionError(ctx context.Context) error {
-	if ctx.Err() != nil {
-		return nil
+	if err := ctx.Err(); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return status.FromContextError(err).Err()
 	}
 	return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
 }
@@ -447,7 +451,7 @@ func (s *Service) SubscribeAppActivityChanges(req *runtimev1.SubscribeAppActivit
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return revokedSubscriptionError(ctx)
 		case <-s.lifecycleCtx.Done():
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_ACTIVITY_UNAVAILABLE)
 		case <-decision.SessionInvalidated:

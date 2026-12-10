@@ -617,3 +617,18 @@ func TestPublicationIsRejectedForFencedAccount(t *testing.T) {
 		t.Fatalf("fenced account must reject publication, got %v", err)
 	}
 }
+
+func TestRevokedSubscriptionTermination(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	expired, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer stop()
+	for _, tc := range []struct {
+		ctx  context.Context
+		want codes.Code
+	}{{canceled, codes.OK}, {expired, codes.DeadlineExceeded}, {context.Background(), codes.Unauthenticated}} {
+		if got := status.Code(revokedSubscriptionError(tc.ctx)); got != tc.want {
+			t.Errorf("stream status = %v, want %v", got, tc.want)
+		}
+	}
+}

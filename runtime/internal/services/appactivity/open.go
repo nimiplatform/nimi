@@ -408,7 +408,7 @@ func (s *Service) SubscribeAppActivityOpenRequests(req *runtimev1.SubscribeAppAc
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return revokedSubscriptionError(ctx)
 		case <-s.lifecycleCtx.Done():
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_ACTIVITY_UNAVAILABLE)
 		case <-decision.SessionInvalidated:
