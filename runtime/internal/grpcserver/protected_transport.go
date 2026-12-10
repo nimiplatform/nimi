@@ -260,7 +260,7 @@ func newProtectedDesktopRPCServer(
 	server := grpc.NewServer(
 		grpc.Creds(newProtectedDesktopTransportCredentials(refusals)),
 		grpc.KeepaliveEnforcementPolicy(protectedGRPCKeepalivePolicy()),
-		grpc.MaxRecvMsgSize(maxGRPCRecvMessageBytes),
+		grpc.MaxRecvMsgSize(maxProtectedLocalAppRecvMessageBytes),
 		grpc.MaxSendMsgSize(maxGRPCSendMessageBytes),
 		grpc.MaxConcurrentStreams(maxGRPCConcurrentStreams),
 		grpc.ReadBufferSize(grpcIOBufferBytes),

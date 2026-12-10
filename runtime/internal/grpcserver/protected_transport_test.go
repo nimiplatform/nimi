@@ -1378,3 +1378,87 @@ func TestProtectedServerWithoutHealthOwnerSyncsCleanly(t *testing.T) {
 	// SyncServingState on nil healthServer must not panic.
 	srv.SyncServingState()
 }
+
+type protectedDesktopLargeInlineTestService struct {
+	runtimev1.UnimplementedRuntimeAiServiceServer
+	receivedBytes int
+}
+
+func (s *protectedDesktopLargeInlineTestService) UploadLocalAppArtifact(
+	_ context.Context,
+	req *runtimev1.UploadLocalAppArtifactRequest,
+) (*runtimev1.UploadLocalAppArtifactResponse, error) {
+	s.receivedBytes = len(req.GetBytes())
+	return &runtimev1.UploadLocalAppArtifactResponse{ArtifactId: "art_12mib_ok"}, nil
+}
+
+func TestProtectedDesktopTransportReceives12MiBInlineMessage(t *testing.T) {
+	manager, connection := newProtectedRPCFixture(t)
+	if _, err := manager.Open(protectedlocal.ContextWithDesktopConnection(context.Background(), connection)); err != nil {
+		t.Fatalf("open Desktop session: %v", err)
+	}
+	aiService := &protectedDesktopLargeInlineTestService{}
+	formalAdmission := &recordingFormalAppAdmission{}
+	server := newProtectedDesktopRPCServer(
+		&runtimev1.UnimplementedRuntimeServiceControlServiceServer{},
+		&runtimev1.UnimplementedRuntimeAuthServiceServer{},
+		&runtimev1.UnimplementedRuntimeAccountServiceServer{},
+		&runtimev1.UnimplementedRuntimeRealmRealtimeServiceServer{},
+		&runtimev1.UnimplementedRuntimeAuditServiceServer{},
+		&runtimev1.UnimplementedRuntimeLocalServiceServer{},
+		aiService,
+		&runtimev1.UnimplementedRuntimeAgentServiceServer{},
+		&runtimev1.UnimplementedRuntimeConnectorServiceServer{},
+		&runtimev1.UnimplementedRuntimeAppServiceServer{},
+		&runtimev1.UnimplementedRuntimeDevelopmentServiceServer{},
+		&runtimev1.UnimplementedRuntimeArtifactServiceServer{},
+		manager,
+		&protectedAccountPrincipalTestProvider{invalidated: make(chan struct{})},
+		nil,
+		formalAdmission,
+		newActiveRPCRegistry(nil),
+		nil,
+	)
+	baseListener := bufconn.Listen(2 * 1024 * 1024)
+	listener := &protectedDesktopTestListener{Listener: baseListener, connection: connection}
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		_ = baseListener.Close()
+		if err := <-serveDone; err != nil {
+			t.Errorf("server shutdown: %v", err)
+		}
+	})
+
+	clientConn, err := grpc.DialContext(
+		context.Background(),
+		"passthrough:///protected-desktop-12mib",
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return baseListener.Dial() }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallSendMsgSize(maxProtectedLocalAppRecvMessageBytes),
+			grpc.MaxCallRecvMsgSize(maxGRPCSendMessageBytes),
+		),
+	)
+	if err != nil {
+		t.Fatalf("dial protected Desktop transport: %v", err)
+	}
+	t.Cleanup(func() { _ = clientConn.Close() })
+
+	payload := bytes.Repeat([]byte{0x5A}, 12<<20)
+	accountCtx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(
+		protectedFirstPartyProfileMetadata, protectedlocal.DesktopAccountProductNativeMarker,
+		"x-nimi-app-id", envelope.ProtectedDesktopAppID,
+	))
+	resp, err := runtimev1.NewRuntimeAiServiceClient(clientConn).UploadLocalAppArtifact(accountCtx, &runtimev1.UploadLocalAppArtifactRequest{
+		MimeType: "application/octet-stream",
+		Bytes:    payload,
+	})
+	if err != nil {
+		t.Fatalf("12 MiB inline unary on protected Desktop transport failed: %v", err)
+	}
+	if resp.GetArtifactId() != "art_12mib_ok" || aiService.receivedBytes != len(payload) {
+		t.Fatalf("got artifact=%q bytes=%d, want art_12mib_ok and %d", resp.GetArtifactId(), aiService.receivedBytes, len(payload))
+	}
+}
