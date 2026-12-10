@@ -8,7 +8,6 @@ packages:
   - 'examples'
   - 'examples/remote-runtime-web'
   - 'app-tools'
-  - 'gateways/*'
   - 'nimi-cognition'
   - 'sdks/typescript'
   - 'sdks/typescript/adapters/*'

@@ -1,6 +1,5 @@
 import { OpenAICompatibleGatewayError } from './errors.js';
 import {
-  audioMimeType,
   encodeBase64Bytes,
   isRecord,
   normalizeMediaMimeType,
@@ -15,8 +14,6 @@ import {
   optionalBoolean,
   optionalNumber,
   requireBodyText,
-  responseUsage,
-  unixSeconds,
 } from './utils.js';
 
 export type NormalizedImageGenerationInput = {
@@ -235,112 +232,6 @@ export function inferImageUploadMimeType(
     'NIMI_GATEWAY_REQUEST_INVALID',
     `Unsupported image MIME type (${contentType || filename || '<empty>'}). Expected png, jpeg, webp, or gif.`,
     400,
-  );
-}
-
-export function responseApiResponse(
-  runtimeResult: Record<string, unknown> | null | undefined,
-  normalized: { readonly requestId: string; readonly model: { readonly id: string } },
-): Record<string, unknown> {
-  const outputText = normalizeText(runtimeResult?.outputText ?? runtimeResult?.text);
-  return {
-    id: normalizeText(runtimeResult?.id) || `resp-${normalized.requestId}`,
-    object: 'response',
-    created_at: unixSeconds(runtimeResult),
-    status: normalizeText(runtimeResult?.status) || 'completed',
-    model: normalized.model.id,
-    output: Array.isArray(runtimeResult?.output)
-      ? runtimeResult.output
-      : [
-        {
-          id: `msg-${normalized.requestId}`,
-          type: 'message',
-          status: 'completed',
-          role: 'assistant',
-          content: [{ type: 'output_text', text: outputText, annotations: [] }],
-        },
-      ],
-    usage: responseUsage(runtimeResult?.usage),
-  };
-}
-
-export async function resolveGatewayArtifactBytes(
-  artifact: Record<string, unknown>,
-  runtime: {
-    readonly readArtifactBytes?: (request: {
-      readonly artifactId: string;
-      readonly signal?: AbortSignal;
-    }) => Promise<unknown>;
-  },
-  index: number,
-  signal?: AbortSignal,
-): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string }> {
-  signal?.throwIfAborted();
-  const bytes = artifact.bytes;
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
-    const artifactId = normalizeText(artifact.artifactId || artifact.artifact_id || artifact.id);
-    if (artifactId && typeof runtime.readArtifactBytes === 'function') {
-      const resolved = await runtime.readArtifactBytes({
-        artifactId,
-        ...(signal ? { signal } : {}),
-      });
-      signal?.throwIfAborted();
-      if (isRecord(resolved) && resolved.bytes instanceof Uint8Array && resolved.bytes.length > 0) {
-        return {
-          bytes: resolved.bytes,
-          mimeType: normalizeText(resolved.mimeType || resolved.mime_type || artifact.mimeType || artifact.mime_type)
-            || 'application/octet-stream',
-        };
-      }
-    }
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_IMAGE_BYTES_UNAVAILABLE',
-      `Runtime image artifact at index ${index} did not include readable bytes.`,
-      502,
-    );
-  }
-  return {
-    bytes,
-    mimeType: normalizeText(artifact.mimeType || artifact.mime_type) || 'application/octet-stream',
-  };
-}
-
-export async function resolveAudioBytes(
-  runtimeResult: unknown,
-  config: {
-    readonly runtime: {
-      readonly readArtifactBytes?: (request: {
-        readonly artifactId: string;
-        readonly signal?: AbortSignal;
-      }) => Promise<unknown>;
-    };
-  },
-  signal?: AbortSignal,
-): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string }> {
-  signal?.throwIfAborted();
-  if (isRecord(runtimeResult)) {
-    if (runtimeResult.bytes instanceof Uint8Array && runtimeResult.bytes.length > 0) {
-      return {
-        bytes: runtimeResult.bytes,
-        mimeType: normalizeText(runtimeResult.mimeType || runtimeResult.mime_type)
-          || audioMimeType(runtimeResult.responseFormat),
-      };
-    }
-    if (Array.isArray(runtimeResult.artifacts) && runtimeResult.artifacts.length > 0) {
-      const artifact = (runtimeResult.artifacts.find(
-        (item) => isRecord(item) && normalizeText(item.mimeType || item.mime_type).startsWith('audio/'),
-      ) || runtimeResult.artifacts[0]) as Record<string, unknown>;
-      const resolved = await resolveGatewayArtifactBytes(artifact, config.runtime, 0, signal);
-      return {
-        bytes: resolved.bytes,
-        mimeType: normalizeText(resolved.mimeType) || 'application/octet-stream',
-      };
-    }
-  }
-  throw new OpenAICompatibleGatewayError(
-    'NIMI_GATEWAY_RUNTIME_RESPONSE_INVALID',
-    'Runtime speech synthesis returned no readable audio bytes.',
-    502,
   );
 }
 

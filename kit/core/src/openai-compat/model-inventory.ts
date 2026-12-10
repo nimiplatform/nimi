@@ -1,27 +1,11 @@
-import { OpenAICompatibleGatewayError } from './errors.js';
 import {
   isRecord,
-  normalizeCapabilityList,
   normalizeOptionalText,
   normalizeText,
 } from './utils.js';
-
-export const IMAGE_GENERATE_CAPABILITY = 'image.generate';
 export const TEXT_GENERATE_CAPABILITY = 'text.generate';
 export const TEXT_EMBED_CAPABILITY = 'text.embed';
 export const AUDIO_SYNTHESIZE_CAPABILITY = 'audio.synthesize';
-
-const OPENAI_GATEWAY_MODEL_CAPABILITIES = new Set([
-  IMAGE_GENERATE_CAPABILITY,
-  TEXT_GENERATE_CAPABILITY,
-  TEXT_EMBED_CAPABILITY,
-  AUDIO_SYNTHESIZE_CAPABILITY,
-]);
-
-export type OpenAIGatewayModelEntry = {
-  readonly id: string;
-  readonly capabilities: readonly string[];
-};
 
 export type OpenAIModelObject = {
   readonly id: string;
@@ -51,104 +35,6 @@ export type OpenAIModelListResponse = {
   readonly object: 'list';
   readonly data: readonly OpenAIModelObject[];
 };
-
-export type RuntimeModelInventorySource = {
-  readonly listModels?: () => Promise<unknown> | unknown;
-  readonly listImageGenerationModels?: () => Promise<unknown> | unknown;
-};
-
-export async function listSupportedImageGenerationModels(config: {
-  readonly runtime: RuntimeModelInventorySource;
-}): Promise<OpenAIGatewayModelEntry[]> {
-  const models = await listSupportedOpenAIModels(config);
-  return models.filter((model) => model.capabilities.includes(IMAGE_GENERATE_CAPABILITY));
-}
-
-export async function listSupportedOpenAIModels(config: {
-  readonly runtime: RuntimeModelInventorySource;
-}): Promise<OpenAIGatewayModelEntry[]> {
-  if (typeof config.runtime.listModels === 'function') {
-    return normalizeRuntimeModelInventory(await config.runtime.listModels());
-  }
-  if (typeof config.runtime.listImageGenerationModels === 'function') {
-    return normalizeRuntimeModelInventory(await config.runtime.listImageGenerationModels());
-  }
-  throw new OpenAICompatibleGatewayError(
-    'NIMI_GATEWAY_MODEL_CATALOG_UNAVAILABLE',
-    'OpenAI-compatible gateway requires a compatibility model catalog for /v1/models.',
-    502,
-  );
-}
-
-export function normalizeRuntimeModelInventory(value: unknown): OpenAIGatewayModelEntry[] {
-  if (!Array.isArray(value)) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_MODEL_CATALOG_INVALID',
-      'Runtime compatibility model projection must return an array.',
-      502,
-    );
-  }
-  const seen = new Set<string>();
-  const capabilityOwners = new Map<string, string>();
-  const supported: OpenAIGatewayModelEntry[] = [];
-  for (const [index, model] of value.entries()) {
-    if (!isRecord(model)) {
-      throw new OpenAICompatibleGatewayError(
-        'NIMI_GATEWAY_MODEL_CATALOG_INVALID',
-        `Runtime compatibility model projection at index ${index} must be an object.`,
-        502,
-      );
-    }
-    const id = normalizeText(model.id);
-    const capabilities = normalizeCapabilityList(model.capabilities);
-    if (!id || capabilities.length === 0) {
-      throw new OpenAICompatibleGatewayError(
-        'NIMI_GATEWAY_MODEL_CATALOG_INVALID',
-        'Runtime compatibility model projection entries require id and capabilities.',
-        502,
-      );
-    }
-    if (seen.has(id)) {
-      throw new OpenAICompatibleGatewayError(
-        'NIMI_GATEWAY_MODEL_CATALOG_INVALID',
-        `Runtime compatibility model projection contains duplicate id: ${id}`,
-        502,
-      );
-    }
-    seen.add(id);
-    if (!isRuntimeSupportedOpenAIModel(model, capabilities)) {
-      continue;
-    }
-    for (const capability of capabilities) {
-      if (!OPENAI_GATEWAY_MODEL_CAPABILITIES.has(capability)) continue;
-      if (capabilityOwners.has(capability)) {
-        throw new OpenAICompatibleGatewayError(
-          'NIMI_GATEWAY_MODEL_CATALOG_AMBIGUOUS',
-          `Runtime compatibility catalog exposes multiple targets for ${capability}; project only the configured execution target.`,
-          502,
-        );
-      }
-      capabilityOwners.set(capability, id);
-    }
-    supported.push({ id, capabilities });
-  }
-  return supported;
-}
-
-export function projectOpenAIModelList(
-  models: readonly OpenAIGatewayModelEntry[],
-  created: number,
-): OpenAIModelListResponse {
-  return {
-    object: 'list',
-    data: models.map((model) => ({
-      id: model.id,
-      object: 'model',
-      created,
-      owned_by: 'nimi-runtime',
-    })),
-  };
-}
 
 export type LocalAppAIConfigSlotSnapshotLike = {
   readonly record?: { readonly slotId: string; readonly revision: string };
@@ -408,13 +294,4 @@ function unwrapProtobufValue(value: unknown): unknown {
     }
   }
   return unwrapStructLike(value);
-}
-
-function isRuntimeSupportedOpenAIModel(
-  model: Record<string, unknown>,
-  capabilities: readonly string[],
-): boolean {
-  const productState = normalizeText(model.productState || model.product_state);
-  const supported = model.supported === true || productState === 'supported';
-  return supported && capabilities.some((capability) => OPENAI_GATEWAY_MODEL_CAPABILITIES.has(capability));
 }

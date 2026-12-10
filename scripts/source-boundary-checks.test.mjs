@@ -13,7 +13,6 @@ for (const gate of [
       'apps/example/src/dist-mobile/authored.js',
       'apps/example/android/app/src/main/assets/authored.js',
       'apps/example/android/app/src/main/assets/public-extra/authored.js',
-      'gateways/example/src/bypass.tsx',
     ],
     bundles: ['dist-web', 'dist-electron', 'dist-mobile', 'dist-mobile-release', 'android/app/src/main/assets/public'],
     bypass: "fetch('/api/unadmitted-route');" },

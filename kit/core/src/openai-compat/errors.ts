@@ -25,8 +25,6 @@ export class OpenAICompatibleGatewayError extends Error {
   }
 }
 
-const JSON_HEADERS = Object.freeze({ 'content-type': 'application/json; charset=utf-8' });
-
 export function unsupportedFeature(
   feature: string,
   detail?: string,
@@ -37,24 +35,6 @@ export function unsupportedFeature(
     400,
     'invalid_request_error',
   );
-}
-
-export function modelNotFound(modelId: string): OpenAICompatibleGatewayError {
-  return new OpenAICompatibleGatewayError(
-    'NIMI_GATEWAY_MODEL_NOT_FOUND',
-    `OpenAI-compatible model alias is not configured: ${modelId || '<empty>'}`,
-    404,
-    'invalid_request_error',
-  );
-}
-
-export function jsonResponse(
-  status: number,
-  body: unknown,
-  extraHeaders?: Readonly<Record<string, string>>,
-): Response {
-  const headers = extraHeaders ? { ...JSON_HEADERS, ...extraHeaders } : JSON_HEADERS;
-  return new Response(JSON.stringify(body), { status, headers });
 }
 
 export function openAIErrorEnvelope(error: unknown): {
@@ -83,11 +63,6 @@ export function openAIErrorEnvelope(error: unknown): {
       },
     },
   };
-}
-
-export function errorResponse(error: unknown): Response {
-  const envelope = openAIErrorEnvelope(error);
-  return jsonResponse(envelope.status, envelope.body);
 }
 
 const UNCONFIGURED_REASON_CODES = new Set([

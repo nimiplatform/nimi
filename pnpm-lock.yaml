@@ -809,12 +809,6 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  gateways/openai-compatible:
-    dependencies:
-      '@nimiplatform/kit':
-        specifier: workspace:*
-        version: link:../../kit
-
   kit:
     dependencies:
       '@grpc/grpc-js':

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
-const SCANNED_ROOTS = ['apps', 'gateways'];
+const SCANNED_ROOTS = ['apps'];
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
 // Vite mobile outputs and Capacitor's copied WebView payload are derived

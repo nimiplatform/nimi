@@ -109,8 +109,6 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     if (/\.(?:md|mdx)$/u.test(file)) continue;
     const app = file.match(/^(apps\/[^/]+)\//u);
     if (app) filters.add(`./${app[1]}`);
-    const gateway = file.match(/^(gateways\/[^/]+)\//u);
-    if (gateway) filters.add(`./${gateway[1]}`);
     if (file.startsWith('apps/lab/')) filters.add('@nimiplatform/app-tools');
     if (file.startsWith('app-tools/')) filters.add('@nimiplatform/app-tools');
   }

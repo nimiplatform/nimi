@@ -1,6 +1,5 @@
 import {
   OpenAICompatibleGatewayError,
-  unsupportedFeature,
 } from './errors.js';
 
 export const OPENAI_PREFIX = '/v1';
@@ -161,11 +160,6 @@ export function normalizeOptionalText(value: unknown): string | undefined {
   return text || undefined;
 }
 
-export function normalizeCapabilityList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value.map((item) => normalizeText(item).toLowerCase()).filter(Boolean))];
-}
-
 export function omitUndefined<T extends Record<string, unknown>>(value: T): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, nestedValue] of Object.entries(value)) {
@@ -210,39 +204,6 @@ export function optionalBoolean(value: unknown, label: string): boolean | undefi
   return value;
 }
 
-export function optionalRecord(value: unknown, label: string): Record<string, unknown> | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!isRecord(value)) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_REQUEST_INVALID',
-      `${label} must be an object.`,
-    );
-  }
-  return value;
-}
-
-export function optionalRecordArray(
-  value: unknown,
-  label: string,
-): Record<string, unknown>[] | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!Array.isArray(value)) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_REQUEST_INVALID',
-      `${label} must be an array.`,
-    );
-  }
-  for (const [index, item] of value.entries()) {
-    if (!isRecord(item)) {
-      throw new OpenAICompatibleGatewayError(
-        'NIMI_GATEWAY_REQUEST_INVALID',
-        `${label}[${index}] must be an object.`,
-      );
-    }
-  }
-  return value as Record<string, unknown>[];
-}
-
 export function optionalStringArray(value: unknown, label: string): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value)) {
@@ -261,12 +222,6 @@ export function optionalStringArray(value: unknown, label: string): string[] | u
     }
     return text;
   });
-}
-
-export function unixSeconds(value?: { readonly createdUnixSeconds?: unknown } | null): number {
-  return typeof value?.createdUnixSeconds === 'number'
-    ? value.createdUnixSeconds
-    : Math.floor(Date.now() / 1000);
 }
 
 export function normalizeFinishReason(value: unknown): string {
@@ -292,21 +247,6 @@ export function chatUsage(value: unknown): OpenAIChatUsage | undefined {
     prompt_tokens: promptTokens,
     completion_tokens: completionTokens,
     total_tokens: totalTokens,
-  };
-}
-
-export type OpenAIResponseUsage = {
-  readonly input_tokens: number;
-  readonly output_tokens: number;
-  readonly total_tokens: number;
-};
-
-export function responseUsage(value: unknown): OpenAIResponseUsage | undefined {
-  if (!isRecord(value)) return undefined;
-  return {
-    input_tokens: Number(value.inputTokens ?? value.input_tokens ?? value.promptTokens ?? 0),
-    output_tokens: Number(value.outputTokens ?? value.output_tokens ?? value.completionTokens ?? 0),
-    total_tokens: Number(value.totalTokens ?? value.total_tokens ?? 0),
   };
 }
 
@@ -341,21 +281,6 @@ export function normalizeOpenAIPath(pathname: string): string {
     return pathname.slice(OPENAI_PREFIX.length);
   }
   return pathname;
-}
-
-export function validateAllowedKeys(
-  value: Record<string, unknown>,
-  keys: ReadonlySet<string>,
-  path: string,
-): void {
-  for (const key of Object.keys(value)) {
-    if (!keys.has(key)) {
-      throw new OpenAICompatibleGatewayError(
-        'NIMI_GATEWAY_UNSUPPORTED_FEATURE',
-        `${path}.${key} is not supported by this gateway.`,
-      );
-    }
-  }
 }
 
 export function normalizeResponseFormat(
@@ -433,129 +358,8 @@ export function normalizeOptionalPositiveInteger(value: unknown, label: string):
   return normalizePositiveInteger(value, label);
 }
 
-export function callRequiredRuntimeMethod<TResult = unknown>(
-  runtime: Record<string, unknown>,
-  method: string,
-  feature: string,
-  request: unknown,
-): TResult {
-  const fn = runtime[method];
-  if (typeof fn !== 'function') {
-    throw unsupportedFeature(feature, `Runtime method ${method} is not wired for this gateway.`);
-  }
-  return (fn as (req: unknown) => TResult).call(runtime, request);
-}
-
-export function assertLoopbackRemoteAddress(context: { readonly remoteAddress?: unknown }): void {
-  const remoteAddress = normalizeText(context.remoteAddress);
-  if (!isLoopbackRemoteAddress(remoteAddress)) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_LOOPBACK_REQUIRED',
-      'OpenAI-compatible gateway v1 requires verified loopback client evidence.',
-      403,
-    );
-  }
-}
-
-export function assertAuthorized(
-  request: Request,
-  config: { readonly apiKeys: ReadonlySet<string> },
-): void {
-  const header = request.headers.get('authorization') || '';
-  const match = /^Bearer\s+(.+)$/iu.exec(header.trim());
-  const token = match ? match[1]!.trim() : '';
-  if (!token || !config.apiKeys.has(token)) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_AUTH_REQUIRED',
-      'OpenAI-compatible gateway requires a valid local API key.',
-      401,
-    );
-  }
-}
-
-export function resolveGatewayArtifactOrigin(
-  config: { readonly publicBaseUrl?: string },
-  requestUrl: string,
-  context: { readonly gatewayOrigin?: unknown; readonly publicBaseUrl?: unknown },
-): string | undefined {
-  if (config.publicBaseUrl) {
-    return config.publicBaseUrl;
-  }
-  const contextOrigin = normalizeOptionalText(context.gatewayOrigin || context.publicBaseUrl);
-  if (contextOrigin) {
-    return normalizePublicBaseUrl(contextOrigin);
-  }
-  return normalizePublicBaseUrl(originFromUrl(requestUrl));
-}
-
-export function normalizePublicBaseUrl(value: unknown): string | undefined {
-  const text = normalizeOptionalText(value);
-  if (!text) return undefined;
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    throw invalidPublicBaseUrl();
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw invalidPublicBaseUrl();
-  }
-  if (!isLoopbackOriginHostname(url.hostname)) {
-    throw invalidPublicBaseUrl();
-  }
-  return url.origin;
-}
-
-export function assertMethod(request: Request, expected: string): void {
-  if (request.method.toUpperCase() !== expected) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_METHOD_NOT_ALLOWED',
-      `Expected ${expected} for this OpenAI-compatible gateway route.`,
-      405,
-    );
-  }
-}
-
-export async function readJsonBody(request: Request): Promise<unknown> {
-  const contentType = request.headers.get('content-type') || '';
-  if (contentType && !contentType.toLowerCase().includes('application/json')) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_CONTENT_TYPE_INVALID',
-      'OpenAI-compatible gateway requests must use application/json.',
-    );
-  }
-  try {
-    return await request.json();
-  } catch {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_JSON_INVALID',
-      'OpenAI-compatible gateway request body must be valid JSON.',
-    );
-  }
-}
-
 export function isLoopbackRemoteAddress(remoteAddress: string): boolean {
   return remoteAddress === '127.0.0.1'
     || remoteAddress === '::1'
     || remoteAddress === '::ffff:127.0.0.1';
-}
-
-function originFromUrl(value: string): string {
-  try {
-    return new URL(value).origin;
-  } catch {
-    throw invalidPublicBaseUrl();
-  }
-}
-
-function invalidPublicBaseUrl(): OpenAICompatibleGatewayError {
-  return new OpenAICompatibleGatewayError(
-    'NIMI_GATEWAY_PUBLIC_BASE_URL_INVALID',
-    'OpenAI-compatible gateway v1 artifact URLs require a numeric loopback origin.',
-  );
-}
-
-function isLoopbackOriginHostname(value: string): boolean {
-  const hostname = normalizeText(value).replace(/^\[|\]$/gu, '');
-  return hostname === '127.0.0.1' || hostname === '::1';
 }
