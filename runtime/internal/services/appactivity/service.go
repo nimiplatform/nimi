@@ -358,6 +358,13 @@ func (s *Service) ListAppActivities(ctx context.Context, req *runtimev1.ListAppA
 	return response, nil
 }
 
+func revokedSubscriptionError(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+}
+
 // @nimi-authority: rule.nimi.platform.core-protocol.p-actv-003
 // @nimi-authority: rule.nimi.runtime.app-surface.r101
 func (s *Service) SubscribeAppActivityChanges(req *runtimev1.SubscribeAppActivityChangesRequest, stream runtimev1.RuntimeAppActivityService_SubscribeAppActivityChangesServer) error {
@@ -383,7 +390,7 @@ func (s *Service) SubscribeAppActivityChanges(req *runtimev1.SubscribeAppActivit
 	for {
 		if !s.sessionLive(ctx, localappop.IngressAppActivitySubscribe, decision.AccountID, sessionKey(decision),
 			decision.ExpiresAt, decision.SessionInvalidated) {
-			return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+			return revokedSubscriptionError(ctx)
 		}
 		wake := s.waker(decision.AccountID)
 		last, floor, err := accountSequence(ctx, s.backend.DB(), decision.AccountID)
@@ -428,7 +435,7 @@ func (s *Service) SubscribeAppActivityChanges(req *runtimev1.SubscribeAppActivit
 			}
 			if !s.sessionLive(ctx, localappop.IngressAppActivitySubscribe, decision.AccountID, sessionKey(decision),
 				decision.ExpiresAt, decision.SessionInvalidated) {
-				return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+				return revokedSubscriptionError(ctx)
 			}
 			if err := stream.Send(response); err != nil {
 				return err
@@ -444,7 +451,7 @@ func (s *Service) SubscribeAppActivityChanges(req *runtimev1.SubscribeAppActivit
 		case <-s.lifecycleCtx.Done():
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_ACTIVITY_UNAVAILABLE)
 		case <-decision.SessionInvalidated:
-			return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+			return revokedSubscriptionError(ctx)
 		case <-wake:
 		case <-revalidate.C:
 			sources = newSourceCache()

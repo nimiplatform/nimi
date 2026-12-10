@@ -412,7 +412,7 @@ func (s *Service) SubscribeAppActivityOpenRequests(req *runtimev1.SubscribeAppAc
 		case <-s.lifecycleCtx.Done():
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_ACTIVITY_UNAVAILABLE)
 		case <-decision.SessionInvalidated:
-			return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+			return revokedSubscriptionError(ctx)
 		case request := <-subscriber.deliveries:
 			s.opens.mu.Lock()
 			deliveryID := request.deliveryID
@@ -424,7 +424,7 @@ func (s *Service) SubscribeAppActivityOpenRequests(req *runtimev1.SubscribeAppAc
 			// Losing the source session cancels this delivery through unsubscribe.
 			if !s.sessionLive(ctx, localappop.IngressAppActivityOpenRequestSubscribe, decision.AccountID, subscriber.session,
 				decision.ExpiresAt, decision.SessionInvalidated) {
-				return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+				return revokedSubscriptionError(ctx)
 			}
 			if failure := s.openRequestFailure(ctx, request); failure != nil {
 				s.opens.resolve(request, failure)
@@ -438,7 +438,7 @@ func (s *Service) SubscribeAppActivityOpenRequests(req *runtimev1.SubscribeAppAc
 		case <-revalidate.C:
 			if !s.sessionLive(ctx, localappop.IngressAppActivityOpenRequestSubscribe, decision.AccountID, subscriber.session,
 				decision.ExpiresAt, decision.SessionInvalidated) {
-				return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+				return revokedSubscriptionError(ctx)
 			}
 		}
 	}

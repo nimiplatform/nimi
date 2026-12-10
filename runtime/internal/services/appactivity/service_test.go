@@ -243,6 +243,7 @@ type fakeChangeStream struct {
 	events      []*runtimev1.SubscribeAppActivityChangesResponse
 	notify      chan struct{}
 	established chan struct{}
+	onHeader    func()
 }
 
 func newFakeChangeStream(ctx context.Context) *fakeChangeStream {
@@ -252,6 +253,9 @@ func newFakeChangeStream(ctx context.Context) *fakeChangeStream {
 func (stream *fakeChangeStream) Context() context.Context { return stream.ctx }
 
 func (stream *fakeChangeStream) SendHeader(metadata.MD) error {
+	if stream.onHeader != nil {
+		stream.onHeader()
+	}
 	stream.established <- struct{}{}
 	return nil
 }
@@ -446,6 +450,17 @@ func TestIdleSubscriptionsAreEstablishedBeforeTheirFirstEvent(t *testing.T) {
 	cancelChanges()
 	if err := <-done; err != nil {
 		t.Fatalf("a cancelled idle subscription must end cleanly: %v", err)
+	}
+}
+
+func TestChangeSubscriptionCanceledAtHeaderReturnsCleanly(t *testing.T) {
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(h.ctx(localappop.OperationAppActivitySubscribe, "acct-1", "subject-b", 2))
+	defer cancel()
+	stream := newFakeChangeStream(ctx)
+	stream.onHeader = cancel
+	if err := h.service.SubscribeAppActivityChanges(&runtimev1.SubscribeAppActivityChangesRequest{}, stream); err != nil {
+		t.Fatalf("client cancellation after headers: %v", err)
 	}
 }
 
