@@ -245,29 +245,38 @@ func TestFormalAppStreamAdmissionPrecedesAccountProductPrincipal(t *testing.T) {
 		{name: "bundled Avatar", appID: bundledavatar.AppID, ctx: bundledAvatarProfileTestContext(connection)},
 		{name: "bundled Zhiyu", appID: "nimi.zhiyu", ctx: bundledZhiyuProfileTestContext(connection)},
 	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			admission := &recordingFormalAppAdmission{}
-			reached := false
-			err := newStreamProtectedDesktopTransportInterceptor(
-				manager, unavailableProtectedAccountPrincipalTestProvider{}, admission,
-			)(nil, &recordingServerStream{ctx: testCase.ctx}, &grpc.StreamServerInfo{
-				FullMethod:     "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppEmbodimentEvents",
-				IsServerStream: true,
-			}, func(_ any, protectedStream grpc.ServerStream) error {
-				reached = true
-				decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(protectedStream.Context())
-				if !ok || decision.AppID != testCase.appID || decision.Operation != accountservice.LocalAppOperationEmbodimentEventsSubscribe {
-					t.Fatalf("formal App stream decision = %+v ok=%v", decision, ok)
+		for _, rpc := range []struct {
+			method       string
+			clientStream bool
+			operation    accountservice.LocalAppOperation
+		}{
+			{"/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppEmbodimentEvents", false, accountservice.LocalAppOperationEmbodimentEventsSubscribe},
+			{protectedPresentationAssetMethod, false, accountservice.LocalAppOperationPresentationSnapshot},
+			{protectedCommitPresentationMethod, true, accountservice.LocalAppOperationCommitPresentation},
+		} {
+			t.Run(testCase.name+rpc.method, func(t *testing.T) {
+				admission := &recordingFormalAppAdmission{}
+				reached := false
+				err := newStreamProtectedDesktopTransportInterceptor(
+					manager, unavailableProtectedAccountPrincipalTestProvider{}, admission,
+				)(nil, &recordingServerStream{ctx: testCase.ctx}, &grpc.StreamServerInfo{
+					FullMethod: rpc.method, IsClientStream: rpc.clientStream, IsServerStream: !rpc.clientStream,
+				}, func(_ any, protectedStream grpc.ServerStream) error {
+					reached = true
+					decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(protectedStream.Context())
+					if !ok || decision.AppID != testCase.appID || decision.Operation != rpc.operation {
+						t.Fatalf("formal App stream decision = %+v ok=%v", decision, ok)
+					}
+					if _, ok := protectedprincipal.FromContext(protectedStream.Context()); ok {
+						t.Fatal("formal App stream retained a separate account-product principal")
+					}
+					return nil
+				})
+				if err != nil || !reached || len(admission.calls) != 1 {
+					t.Fatalf("formal App stream admission reached=%v calls=%v err=%v", reached, admission.calls, err)
 				}
-				if _, ok := protectedprincipal.FromContext(protectedStream.Context()); ok {
-					t.Fatal("formal App stream retained a separate account-product principal")
-				}
-				return nil
 			})
-			if err != nil || !reached || len(admission.calls) != 1 {
-				t.Fatalf("formal App stream admission reached=%v calls=%v err=%v", reached, admission.calls, err)
-			}
-		})
+		}
 	}
 }
 

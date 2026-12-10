@@ -1365,6 +1365,119 @@ fn parse_seconds_nanos(value: &JsonValue) -> Result<(i64, i32), LocalAppOperatio
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    #[ignore = "scripts/test-presentation-stream-interop.mjs supplies the Go peer"]
+    async fn presentation_interop_roundtrip() {
+        use crate::desktop_unary::{invoke_first_party, DesktopFirstPartyProfile};
+        use base64::Engine;
+        use prost::Message;
+        let channel = tonic::transport::Endpoint::from_shared(format!(
+            "http://{}",
+            std::env::var("NIMI_TEST_PRESENTATION_ADDRESS").unwrap()
+        ))
+        .unwrap()
+        .connect()
+        .await
+        .unwrap();
+        let handle = std::env::var("NIMI_TEST_PRESENTATION_HANDLE").unwrap();
+        let snapshot_method =
+            "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot";
+        let too_large = GetLocalAppAgentPresentationSnapshotRequest {
+            agent_handle: "x".repeat(2 * CHUNK_BYTES),
+        }
+        .encode_to_vec();
+        let error = invoke_first_party(
+            channel.clone(),
+            DesktopFirstPartyProfile::Account,
+            snapshot_method,
+            too_large,
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.reason_code(), "resource-exhausted");
+        assert!(!error.retryable());
+        let snapshot = invoke_first_party(
+            channel.clone(),
+            DesktopFirstPartyProfile::Account,
+            snapshot_method,
+            GetLocalAppAgentPresentationSnapshotRequest {
+                agent_handle: handle.clone(),
+            }
+            .encode_to_vec(),
+            None,
+        )
+        .await
+        .unwrap();
+        let mut revision = crate::generated::LocalAppAgentPresentationSnapshotResponse::decode(
+            snapshot.as_slice(),
+        )
+        .unwrap()
+        .projection
+        .unwrap()
+        .presentation_revision;
+        for mib in [12, 40] {
+            let content = std::fs::read(
+                std::path::Path::new(&std::env::var("NIMI_TEST_PRESENTATION_DIR").unwrap())
+                    .join(format!("{mib}.vrm")),
+            )
+            .unwrap();
+            let sha = crate::harness_security::sha256_hex(&content);
+            let written = commit_presentation(
+                channel.clone(),
+                LocalAppAgentCommitPresentationRequest {
+                    agent_handle: handle.clone(),
+                    expected_presentation_revision: revision,
+                    intent: json!({"backendKind":"vrm"}),
+                    imported_assets: vec![LocalAppAgentPresentationAssetInput {
+                        role: "avatar".into(),
+                        file_name: "avatar.vrm".into(),
+                        media_type: "model/gltf-binary".into(),
+                        sha256: sha.clone(),
+                        content: content.clone(),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            revision += 1;
+            let read = presentation_read_asset(
+                channel.clone(),
+                LocalAppAgentPresentationAssetReadRequest {
+                    agent_handle: handle.clone(),
+                    asset_ref: written["profile"]["avatarAssetRef"]
+                        .as_str()
+                        .unwrap()
+                        .into(),
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(read["sha256"], sha);
+            assert!(
+                base64::engine::general_purpose::STANDARD
+                    .decode(read["content"].as_str().unwrap())
+                    .unwrap()
+                    == content
+            );
+        }
+        let configured = commit_presentation(
+            channel,
+            LocalAppAgentCommitPresentationRequest {
+                agent_handle: handle,
+                expected_presentation_revision: revision,
+                intent: json!({"avatarAutoplay":true}),
+                imported_assets: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            configured["presentationRevision"],
+            (revision + 1).to_string()
+        );
+    }
+
     fn manager_action_availability() -> Vec<crate::generated::LocalAppAgentManagerActionAvailability>
     {
         [

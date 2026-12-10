@@ -46,6 +46,7 @@ declare module 'three/examples/jsm/loaders/GLTFLoader.js' {
     constructor(manager?: unknown);
     crossOrigin: string;
     register(callback: (parser: unknown) => GLTFLoaderPlugin): GLTFLoader;
+    parseAsync(data: ArrayBuffer, path: string): Promise<GLTF>;
     loadAsync(url: string, onProgress?: (event: ProgressEvent) => void): Promise<GLTF>;
     load(
       url: string,
