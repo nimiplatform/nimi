@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/app-tools",
-  "version": "0.16.0-rc.41",
+  "version": "0.16.0-rc.42",
   "description": "Public app-authoring CLI for Nimi App projects.",
   "license": "Apache-2.0",
   "type": "module",
@@ -20,7 +20,7 @@
   "nimiScaffoldVersions": {
     "sdkVersion": "^0.24.0-rc.20",
     "appShellVersion": "^0.24.0-rc.32",
-    "appToolsVersion": "^0.16.0-rc.41",
+    "appToolsVersion": "^0.16.0-rc.42",
     "nimicodingVersion": "0.7.1",
     "kitVersion": "^0.24.0-rc.32",
     "typescriptVersion": "^6.0.3",
@@ -37,6 +37,7 @@
     "nimi-app": "./bin/nimi-app.mjs"
   },
   "exports": {
+    "./tunnel-reserved-paths": "./lib/tunnel-reserved-paths.json",
     "./storefront/manifest": "./lib/public-storefront.mjs",
     "./storefront/verify": "./lib/storefront-release-verification.mjs",
     "./storefront/source": "./lib/storefront-source.mjs",
