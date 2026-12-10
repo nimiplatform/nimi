@@ -822,7 +822,11 @@ func TestStableDiffusionCPPDriverWaitsForGenerationBeforeReplacingOrFreeingResid
 				t.Fatal(err)
 			}
 			driver := raw.(*stableDiffusionCPPDriver)
-			defer driver.Shutdown()
+			defer func() {
+				if err := driver.Shutdown(); err != nil {
+					t.Errorf("driver.Shutdown: %v", err)
+				}
+			}()
 			commands := &fakeManagedImageCommandFactoryState{}
 			driver.commandFactory = commands.factory
 			driver.readinessProbe = func(context.Context, *http.Client, string) error { return nil }
@@ -859,8 +863,8 @@ func TestStableDiffusionCPPDriverWaitsForGenerationBeforeReplacingOrFreeingResid
 			select {
 			case err := <-changed:
 				close(finish)
-				<-generated
-				t.Fatalf("resident mutation completed during generation: %v", err)
+				generationErr := <-generated
+				t.Fatalf("resident mutation completed during generation: mutation=%v generation=%v", err, generationErr)
 			case <-time.After(30 * time.Millisecond):
 			}
 			close(finish)
@@ -1715,7 +1719,7 @@ func (d *waitingHTTPDriver) GenerateImage(ctx context.Context, _ loadModelState,
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if resp != nil {
-		resp.Body.Close()
+		err = errors.Join(err, resp.Body.Close())
 	}
 	return nil, err
 }
@@ -1729,7 +1733,9 @@ func TestServeCancelsActiveResidentRequestOnShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	address := probe.Addr().String()
-	probe.Close()
+	if err := probe.Close(); err != nil {
+		t.Fatal(err)
+	}
 	server := &Server{driver: &waitingHTTPDriver{endpoint: resident.URL}, loaded: &loadModelState{}}
 	lifetime, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -1753,7 +1759,10 @@ func TestServeCancelsActiveResidentRequestOnShutdown(t *testing.T) {
 		t.Fatal("server shutdown left resident request active")
 	}
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatalf("worker shutdown: %v", err)
+		}
 	case <-time.After(time.Second):
 		t.Fatal("worker did not finish shutdown")
 	}

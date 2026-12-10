@@ -494,24 +494,29 @@ test('the full list groups All under category headings and the companion list ex
 
 /** Renders into jsdom inside React's act environment and restores the globals afterwards. */
 async function withDom(run: (document: Document, mount: (node: React.ReactElement) => Promise<void>) => Promise<void>) {
-  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
+  // jsdom gives top-level windows a fixed 1024px screen. Mount in an explicitly
+  // sized frame so matchMedia and the three-column desktop layout agree.
+  const dom = new JSDOM('<iframe width="1440" height="900"></iframe>', { url: 'http://localhost', pretendToBeVisual: true });
+  const viewport = dom.window.document.querySelector('iframe')!.contentWindow! as Window & typeof globalThis;
+  const container = viewport.document.createElement('div');
+  viewport.document.body.appendChild(container);
   const values: Record<string, unknown> = {
-    window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
-    Element: dom.window.Element, Node: dom.window.Node,
-    getComputedStyle: dom.window.getComputedStyle,
+    window: viewport, document: viewport.document, navigator: viewport.navigator,
+    Element: viewport.Element, Node: viewport.Node,
+    getComputedStyle: viewport.getComputedStyle,
     React, IS_REACT_ACT_ENVIRONMENT: true,
   };
-  for (const name of Object.getOwnPropertyNames(dom.window)) {
+  for (const name of Object.getOwnPropertyNames(viewport)) {
     if (/^(?:HTML|SVG)\w*Element$|Event$/u.test(name) && !(name in values)) {
-      values[name] = (dom.window as unknown as Record<string, unknown>)[name];
+      values[name] = (viewport as unknown as Record<string, unknown>)[name];
     }
   }
   const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   try {
     const { createRoot } = await import('react-dom/client');
-    const root = createRoot(dom.window.document.getElementById('root')!);
-    await run(dom.window.document, async (node) => {
+    const root = createRoot(container);
+    await run(viewport.document, async (node) => {
       await act(async () => root.render(node));
     });
     await act(async () => root.unmount());
@@ -520,6 +525,7 @@ async function withDom(run: (document: Document, mount: (node: React.ReactElemen
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
     }
+    dom.window.close();
   }
 }
 

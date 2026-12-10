@@ -147,6 +147,7 @@ test('createApp defaults to managed-web with a lean <10-file @nimiplatform/app-s
     assert.equal(pkg.version, '0.1.0');
     assert.equal(pkg.author, 'Acme Studio');
     assert.equal(pkg.packageManager, versions.packageManager);
+    assert.equal(pkg.engines.node, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.node);
     assert.equal(pkg.dependencies['@nimiplatform/sdk'], versions.sdkVersion);
     assert.equal(pkg.dependencies['@nimiplatform/app-shell'], versions.appShellVersion);
     assert.equal(pkg.dependencies['@nimiplatform/kit'], undefined);

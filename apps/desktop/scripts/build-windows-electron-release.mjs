@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
 import {
   cp,
   mkdir,
@@ -15,6 +14,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
+import { spawnSyncCommand } from '../../../scripts/lib/command-runner.mjs';
 import { createWindowsProductIdentity, windowsNsisScript, verifyWindowsUnsignedInstaller } from '../../../scripts/lib/windows-product-release.mjs';
 import { hashProductFile, hashProductTree } from '../../../scripts/lib/product-update-manifest.mjs';
 
@@ -47,7 +47,6 @@ const repoRoot = path.resolve(desktopRoot, '../..');
 const avatarRoot = path.join(repoRoot, 'apps', 'avatar');
 const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
 const localRoot = path.join(repoRoot, '.nimi', 'local');
-const corepackCli = path.join(path.dirname(process.execPath), 'node_modules', 'corepack', 'dist', 'corepack.js');
 
 const args = process.argv.slice(2);
 const production = args[0] === '--production' && args[1] === '--identity-signing-key' && args.length === 3;
@@ -175,7 +174,6 @@ try {
 }
 
 async function buildLayoutInputs() {
-  await requireFile(corepackCli);
   runPnpm(['--filter', '@nimiplatform/sdk', 'build']);
   runPnpm(['--filter', '@nimiplatform/kit', 'build']);
   runPnpm(['--filter', '@nimiplatform/app-shell', 'build']);
@@ -201,7 +199,7 @@ async function buildLayoutInputs() {
 }
 
 function runPnpm(args) {
-  runLayoutCommand(process.execPath, [corepackCli, 'pnpm', ...args], { cwd: repoRoot, inherit: true });
+  runLayoutCommand('pnpm', args, { cwd: repoRoot, inherit: true });
 }
 
 async function stageApplicationSource(sourceRoot, packageVersion) {
@@ -326,7 +324,7 @@ async function requireFile(candidate) {
 }
 
 function runLayoutCommand(command, args, options = {}) {
-  const result = spawnSync(command, args, {
+  const result = spawnSyncCommand(command, args, {
     cwd: options.cwd,
     encoding: 'utf8',
     env: options.env ?? process.env,

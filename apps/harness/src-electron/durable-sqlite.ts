@@ -1,4 +1,4 @@
-// Durable WAL + synchronous=FULL SQLite opener for apps/harness (pi-durable@1.6.0).
+// Durable WAL + synchronous=FULL SQLite opener for apps/harness (pi-durable).
 // Explicitly verifies PRAGMA journal_mode == 'wal' and PRAGMA synchronous == 2 (FULL)
 // by readback before handing the database to SqliteStorage.open().
 // @nimi-authority: rule.nimi.harness.assistant.symbiosis-and-durability
@@ -26,7 +26,7 @@ export type OutboxReceiptsDocState = {
 
 /**
  * Persisted inside the EXACT SAME pi-durable WAL+FULL commit transaction as
- * conversation.submit(tx, ...) (which runs first). Guarantees that re-delivered
+ * conversation.admit(tx, ...) (which runs first). Guarantees that re-delivered
  * NEW_INTENT envelopes for withdrawn or already-settled outbox_ids return their
  * idempotent receipt instead of HARNESS_REQUEST_CONFLICT or re-running the task.
  */

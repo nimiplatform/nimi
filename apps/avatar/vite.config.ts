@@ -97,6 +97,7 @@ export default defineConfig(() => {
         output: {
           codeSplitting: {
             groups: [{
+              debugName: 'avatar-manual-chunks',
               name(id) {
                 const normalizedId = id.split(path.sep).join('/');
 

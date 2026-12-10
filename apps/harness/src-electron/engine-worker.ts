@@ -1,5 +1,5 @@
 // Dedicated Electron utilityProcess engine host for Nimi Harness (Fork A / Gate 7).
-// Isolates openHarness, pi-durable@1.6.0 (SQLite WAL+FULL), SecureWorkspaceExecutionEnv,
+// Isolates openHarness, pi-durable (SQLite WAL+FULL), SecureWorkspaceExecutionEnv,
 // HarnessBodySymbiosisClient, and serveSessions off the Electron main UI thread.
 // @nimi-authority: rule.nimi.harness.assistant.security-gates
 import { createHash, randomUUID } from 'node:crypto';

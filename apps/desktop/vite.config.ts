@@ -262,6 +262,7 @@ export default defineConfig(({ mode }) => {
             // SDK and shared Kit dependencies into the app's runtime bridge.
             includeDependenciesRecursively: false,
             groups: [{
+              debugName: 'desktop-manual-chunks',
               name(id) {
                 const normalizedId = id.split(path.sep).join('/');
                 if (normalizedId.includes('/sdks/typescript/dist/core-generated/')) {

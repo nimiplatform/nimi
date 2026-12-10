@@ -786,8 +786,8 @@ export async function openSession(opts: OpenSessionOptions) {
             throw createSubmissionError('HARNESS_MODEL_CHANGED', 'The session no longer has its confirmed partner. Reconnect to Nimi and try again.');
           }
           signal.throwIfAborted();
-          // pi-durable ordering invariant: submit(tx, ...) runs BEFORE persisting our companion receipt doc.
-          const submissionId = await conversation.submit(tx, {
+          // pi-durable ordering invariant: admit(tx, ...) runs BEFORE persisting our companion receipt doc.
+          const submissionId = await conversation.admit(tx, {
             type: 'input',
             content: text,
             requestId,
@@ -800,7 +800,7 @@ export async function openSession(opts: OpenSessionOptions) {
             ...(outboxId ? { outboxId } : {}),
             ...(localRequestId ? { localRequestId } : {}),
             payloadHash,
-            submissionId: typeof submissionId === 'number' ? submissionId : null,
+            submissionId,
             withdrawState: 'active',
             createdAt: now,
             updatedAt: now,

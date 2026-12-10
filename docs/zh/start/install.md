@@ -6,8 +6,8 @@
 
 ## 基础要求
 
-- **Node.js**：`>=24.22.3 <25`
-- **pnpm**：`10.34.7`
+- **Node.js**：`>=24.24.0 <25`
+- **pnpm**：`10.34.9`
 - **桌面宿主**：安装 [Nimi Beta `nimi/v0.2.4`](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.2.4)（macOS arm64 或 Windows x86_64）并在 Nimi Home 完成登录；使用 `pnpm dev` 调试本地 App 前，先在 Home 设置中开启开发者模式。
 
 ## 已发布制品（外部 App 开发者）

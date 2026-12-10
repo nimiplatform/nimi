@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -86,9 +88,22 @@ func openScenarioJobDatabase(path string, create, initialFenced bool) (*sql.DB, 
 	return db, nil
 }
 
+// A cleanup failure after Commit cannot change the outcome of the transaction.
+func closeScenarioDatabaseResource(resource io.Closer) {
+	if err := resource.Close(); err != nil {
+		slog.Warn("close ScenarioJob database resource", "error", err)
+	}
+}
+
+func rollbackScenarioTransaction(tx *sql.Tx) {
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		slog.Error("roll back ScenarioJob transaction", "error", err)
+	}
+}
+
 // Publish a closed, checkpointed database. Linking without replacement also
 // preserves any database published by another writer during initialization.
-func initializeScenarioJobDatabase(path string, initialFenced bool) error {
+func initializeScenarioJobDatabase(path string, initialFenced bool) (returnErr error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -98,7 +113,11 @@ func initializeScenarioJobDatabase(path string, initialFenced bool) error {
 		return err
 	}
 	name := f.Name()
-	defer os.Remove(name)
+	defer func() {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			returnErr = errors.Join(returnErr, err)
+		}
+	}()
 	if err := f.Close(); err != nil {
 		return err
 	}
@@ -164,12 +183,12 @@ func readScenarioJobDatabase(path string) (scenarioJobDatabaseRows, error) {
 	if err != nil {
 		return out, err
 	}
-	defer db.Close()
+	defer closeScenarioDatabaseResource(db)
 	tx, err := db.Begin()
 	if err != nil {
 		return out, err
 	}
-	defer tx.Rollback()
+	defer rollbackScenarioTransaction(tx)
 	var version int
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return out, err
@@ -184,7 +203,7 @@ func readScenarioJobDatabase(path string) (scenarioJobDatabaseRows, error) {
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
+	defer closeScenarioDatabaseResource(rows)
 	for rows.Next() {
 		var k scenarioRowKey
 		var rev int64
@@ -235,12 +254,12 @@ func AcknowledgeScenarioJobIsolation(databasePath string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeScenarioDatabaseResource(db)
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollbackScenarioTransaction(tx)
 	var version int
 	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
@@ -299,7 +318,7 @@ func (s *scenarioJobStore) reclaimScenarioWAL() error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeScenarioDatabaseResource(db)
 	var busy, logFrames, checkpointed int
 	if err = db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
 		return err
@@ -396,12 +415,12 @@ func (s *scenarioJobStore) persistDurableJobsLocked(attempt scenarioJobPersisten
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeScenarioDatabaseResource(db)
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollbackScenarioTransaction(tx)
 	var fenced bool
 	if err := tx.QueryRow("SELECT recovery_incomplete FROM scenario_state WHERE singleton=1").Scan(&fenced); err != nil {
 		return err

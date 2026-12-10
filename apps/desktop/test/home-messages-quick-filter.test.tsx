@@ -80,7 +80,7 @@ function messages(all: HomeMessage[]): HomeMessages {
   };
 }
 
-test('the quick filter menu applies one preset and names it under the toolbar', async () => {
+test('the quick filter menu applies one preset and names it under the toolbar', async (t) => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
   const values: Record<string, unknown> = {
@@ -135,8 +135,12 @@ test('the quick filter menu applies one preset and names it under the toolbar', 
   const menuItem = (label: string) => [...dom.window.document.querySelectorAll('[role="menuitem"]')]
     .find((item) => item.textContent === label);
   const cardShown = (key: string) => Boolean(dom.window.document.querySelector(`[data-testid="home-message:${key}"]`));
-  // Kit popovers unmount through an exit motion; wait it out before judging.
-  const settle = async (ms = 600) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+  const waitForMenuClose = () => t.waitFor(async () => {
+    await act(async () => {
+      await new Promise<void>(resolve => dom.window.requestAnimationFrame(() => resolve()));
+    });
+    assert.ok(!dom.window.document.querySelector('[role="menuitem"]'), 'choosing a preset closes the menu');
+  }, { timeout: 3000 });
   try {
     await act(async () => {
       root.render(
@@ -165,19 +169,18 @@ test('the quick filter menu applies one preset and names it under the toolbar', 
     assert.equal(menuItem('Activity only'), undefined, 'the deferred Post filter is absent');
     assert.ok(document.querySelector('[role="status"]')?.textContent?.includes('Unread'), 'the active preset is named under the toolbar');
     assert.ok(document.querySelector('[data-testid="home-messages-filter"]')?.getAttribute('aria-label')?.includes('active'), 'the trigger marks the active filter');
-    await settle();
-    assert.ok(!document.querySelector('[role="menuitem"]'), 'choosing a preset closes the menu');
+    await waitForMenuClose();
     await openMenu();
     assert.ok(menuItem('Unread')?.querySelector('svg'), 'the check follows the active preset');
     await act(async () => { (menuItem('All') as HTMLElement).click(); });
     assert.ok(cardShown(growthOpen.key) && cardShown(turn.key), 'all messages restores every source');
     assert.ok(!document.querySelector('[role="status"]'), 'no preset label once the filter is cleared');
-    await settle();
+    await waitForMenuClose();
     await openMenu();
     await act(async () => { (menuItem('Messages only') as HTMLElement).click(); });
     assert.ok(cardShown(turn.key));
     assert.ok(!cardShown(growthOpen.key));
-    await settle();
+    await waitForMenuClose();
   } finally {
     await act(async () => { root.unmount(); });
     // Radix focus scopes dispatch their unmount events on a timer; let them

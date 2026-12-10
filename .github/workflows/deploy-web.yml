@@ -59,9 +59,9 @@ jobs:
           git merge-base --is-ancestor "$SOURCE_SHA" origin/main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.3
+          node-version: 24.24.0
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -119,9 +119,9 @@ jobs:
             scripts/release/web-promotion.mjs
             scripts/lib/ci-scope.mjs
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.3
+          node-version: 24.24.0
           package-manager-cache: false
       - name: Download this run's built Web
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -194,9 +194,9 @@ jobs:
         run: |
           test -z "$REQUESTED_SHA"
           git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.3
+          node-version: 24.24.0
           package-manager-cache: false
       - name: Roll back an existing production deployment
         env:

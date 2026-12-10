@@ -10,8 +10,8 @@ Whether you're fixing a bug, adding a new SDK capability, improving documentatio
 
 Ensure your development workstation meets these minimum requirements:
 
-- **Node.js**: `>= 24.22.3 < 25.0.0`
-- **pnpm**: `>= 10.34.7`
+- **Node.js**: `>= 24.24.0 < 25.0.0`
+- **pnpm**: `>= 10.34.9`
 - **Go**: Required for Runtime and gRPC service development (see `runtime/go.mod`)
 - **Rust**: Required for Kit native addons (`kit/shell/protected-local*` crates)
 - **Buf CLI**: Required if modifying Protocol Buffer schemas under `proto/`

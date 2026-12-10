@@ -51,11 +51,11 @@ func (p *FilePins) Observe(path string, info os.FileInfo) (string, error) {
 	}
 	pinned, err := f.Stat()
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return "", err
 	}
 	if !pinned.Mode().IsRegular() || !os.SameFile(info, pinned) {
-		f.Close()
+		_ = f.Close()
 		return "", fmt.Errorf("model file changed before pinning")
 	}
 	if len(p.byPath) >= maxPinnedFiles {

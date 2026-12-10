@@ -44,7 +44,11 @@ func TestMemoryPagesOrderSameSecondAtNanosecondPrecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer core.Close()
+	defer func() {
+		if err := core.Close(); err != nil {
+			t.Errorf("core.Close: %v", err)
+		}
+	}()
 	ctx := t.Context()
 	bank := ensureTestBank(t, core, "binding-nanoseconds")
 	contents := []string{"I prefer cedar forests", "I prefer jasmine tea", "I prefer quiet mornings"}
@@ -72,7 +76,11 @@ func TestFixedWidthMemoryDatesUseLifecycleIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("rows.Close: %v", err)
+		}
+	}()
 	var detail string
 	for rows.Next() {
 		var id, parent, unused int

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
   LocalAppSessionState,
@@ -678,12 +679,13 @@ describe('Electron formal App local host', () => {
       return {
         closed: Promise.resolve(), cancel() {},
         start(handlers: { onData(bytes: Uint8Array): void; onEnd(): void }) {
+          const bytes = Uint8Array.of(1, 2, 3);
           const frames = [
             GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'metadata', metadata: {
               assetRef: 'vrm_0123456789ab', role: 1, backendKind: 1, fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
-              byteLength: '3', sha256: '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
+              byteLength: String(bytes.byteLength), sha256: createHash('sha256').update(bytes).digest('hex'),
             } } }),
-            GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'chunk', chunk: Uint8Array.of(1,2,3) } }),
+            GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'chunk', chunk: bytes } }),
           ];
           for (const frame of frames) handlers.onData(GetAgentPresentationAssetChunk.toBinary(frame));
           handlers.onEnd();

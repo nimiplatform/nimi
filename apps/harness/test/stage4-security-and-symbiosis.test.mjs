@@ -35,6 +35,24 @@ import {
   logicalAgentModelId,
 } from '../dist-electron/body-symbiosis.js';
 import { handleEngineWorkerRequest } from '../dist-electron/engine-worker.js';
+import { createApprovalsExtension } from '../dist-electron/harness-extensions.js';
+
+test('an expired durable approval blocks a workspace write before authorization', async () => {
+  const grants = new Map();
+  const extension = createApprovalsExtension({
+    getWorkspace: tmpdir,
+    getPermissionMode: () => 'strict',
+    sessionAllowlist: new Set(),
+    authorizedGrants: grants,
+    getSymbiosis: () => assert.fail('expired approval reached side-effect authorization'),
+  });
+  const { beforeTool } = extension.hooks.find(hook => hook.handlers.beforeTool).handlers;
+  const result = await beforeTool({ name: 'write', arguments: { path: 'note.txt' } }, {
+    readSignal: async () => ({ kind: 'expired' }),
+  }, context);
+  assert.deepEqual(result, { block: 'The decision expired before approval.' });
+  assert.equal(grants.size, 0);
+});
 
 test('FT-10: openDurableFullStorage verifies WAL + synchronous=FULL (2) via readback', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'nimi-harness-wal-'));
@@ -153,6 +171,7 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/del
     // Seed .env (root + nested subdir) with secret canaries, short (<16) values, and normal benign vars.
     const canarySecret = 'sk_live_canary_998877665544332211';
     const nestedSecret = 'ghp_nested_subdir_secret_77665544';
+    const unrelatedCanary = 'unrelated-directory-test-value';
     const shortSecretVal = 'short_15_chars!';
     const canaryB64 = Buffer.from(canarySecret, 'utf8').toString('base64');
     await mkdir(join(workspace, 'services', 'api'), { recursive: true });
@@ -160,7 +179,7 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/del
     virtualCanaryFiles(t, new Map([
       [join(workspace, '.env'), `NODE_ENV=production\nAPP_URL=http://localhost:3000\nAPI_SECRET_KEY=${canarySecret}\nSHORT_API_KEY=${shortSecretVal}\nTOKEN_TTL=3600\n`],
       [join(workspace, 'services', 'api', '.env.local'), 'GITHUB_TOKEN=' + nestedSecret],
-      [join(workspace, 'unrelated', 'deep', '.env'), 'OTHER_SECRET_TOKEN=sk_unrelated_deep_secret_12345678'],
+      [join(workspace, 'unrelated', 'deep', '.env'), `OTHER_SECRET_TOKEN=${unrelatedCanary}`],
     ]));
     await writeFile(join(workspace, 'hello.txt'), 'original-v1', 'utf8');
 
@@ -176,7 +195,7 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/del
     const nestedExtracted = await extractWorkspaceEnvCanarySecrets(workspace, join(workspace, 'services', 'api'));
     assert.ok(nestedExtracted.includes(canarySecret));
     assert.ok(nestedExtracted.includes(nestedSecret));
-    assert.ok(!nestedExtracted.includes('sk_unrelated_deep_secret_12345678'));
+    assert.ok(!nestedExtracted.includes(unrelatedCanary));
 
     const env = new SecureWorkspaceExecutionEnv({
       sessionId: 'sess-sec-1',

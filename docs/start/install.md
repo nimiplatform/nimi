@@ -6,8 +6,8 @@ Install **Nimi Home** on your machine, make sure your Node.js and pnpm toolchain
 
 ## Prerequisites
 
-- **Node.js**: `>=24.22.3 <25`
-- **pnpm**: `10.34.7`
+- **Node.js**: `>=24.24.0 <25`
+- **pnpm**: `10.34.9`
 - **Host**: Install [Nimi Beta `nimi/v0.2.4`](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.2.4) (macOS arm64 or Windows x86_64) and sign in via Nimi Home. Enable Developer Mode in Home Settings before launching a local App with `pnpm dev`.
 
 ## Published Packages (External App Developers)

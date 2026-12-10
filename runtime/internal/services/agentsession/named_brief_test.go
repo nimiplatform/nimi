@@ -694,7 +694,11 @@ func TestPcWorkHandoffReceiverFailsClosedWithoutProvider(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	defer svc.Close()
+	defer func() {
+		if err := svc.Close(); err != nil {
+			t.Errorf("svc.Close: %v", err)
+		}
+	}()
 
 	if _, err := svc.GetPcWorkHandoffReceiver(context.Background(), &runtimev1.GetPcWorkHandoffReceiverRequest{}); status.Code(err) != codes.Unavailable {
 		t.Fatalf("GetPcWorkHandoffReceiver without provider = %v, want Unavailable", err)

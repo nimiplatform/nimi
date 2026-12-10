@@ -46,6 +46,10 @@ function chunkName(id: string) {
     // Video playback loads independently from the shared workbench UI.
     return 'vendor-hls';
   }
+  if (normalized.includes('/node_modules/@nimiplatform/app-shell/')
+    || normalized.startsWith(`${repoRootNormalized}/packages/app-shell/`)) {
+    return 'vendor-nimi-app-shell';
+  }
   if (isNimiSdk && normalized.includes('/dist/core-generated/runtime-protobuf/google/')) {
     return 'vendor-nimi-sdk-protobuf-google';
   }
@@ -205,7 +209,7 @@ export default defineConfig(({ command, mode }) => {
         strictExecutionOrder: true,
         codeSplitting: {
           includeDependenciesRecursively: false,
-          groups: [{ name: chunkName }],
+          groups: [{ debugName: 'lab-manual-chunks', name: chunkName }],
         },
       },
     },

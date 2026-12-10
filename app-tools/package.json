@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=24.22.3 <25.0.0"
+    "node": ">=24.24.0 <25.0.0"
   },
   "private": false,
   "repository": {
@@ -24,14 +24,14 @@
     "nimicodingVersion": "0.7.1",
     "kitVersion": "^0.24.0-rc.32",
     "typescriptVersion": "^6.0.3",
-    "nodeTypesVersion": "^24.19.2",
-    "viteVersion": "^8.3.8",
+    "nodeTypesVersion": "^24.19.5",
+    "viteVersion": "^8.4.2",
     "yamlVersion": "^2.9.1",
     "pngjsVersion": "^7.0.0",
-    "electronPackagerVersion": "^20.3.0",
-    "electronVersion": "^45.4.1",
+    "electronPackagerVersion": "^20.3.1",
+    "electronVersion": "^45.7.0",
     "esbuildVersion": "^0.28.2",
-    "packageManager": "pnpm@10.34.7"
+    "packageManager": "pnpm@10.34.9"
   },
   "bin": {
     "nimi-app": "./bin/nimi-app.mjs"
@@ -85,7 +85,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@napi-rs/image": "1.16.0",
+    "@napi-rs/image": "1.16.1",
     "pngjs": "7.0.0",
     "semver": "^7.8.6",
     "typescript": "6.0.3",
@@ -100,8 +100,8 @@
     }
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "vite": "8.3.8",
+    "@types/node": "24.19.5",
+    "vite": "8.4.2",
     "i18next": "26.7.2"
   }
 }

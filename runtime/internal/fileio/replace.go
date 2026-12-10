@@ -18,6 +18,7 @@ func Replace(source, target string) error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	// Closing the directory handle cannot undo a completed rename.
+	defer func() { _ = root.Close() }()
 	return root.Rename(filepath.Base(source), filepath.Base(target))
 }

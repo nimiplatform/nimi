@@ -1,6 +1,7 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-009b
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import appToolsPackage from '../package.json' with { type: 'json' };
 import YAML from 'yaml';
 import { normalizeAppAccessItems } from './app-access-declaration.mjs';
 import { validateAppScaffoldNpmRegistryVersion } from './app-dependency-combinations.mjs';
@@ -100,9 +101,9 @@ const APP_RELEASE_WORKFLOW = [
   '          fetch-depth: 0',
   '          persist-credentials: false',
   '          submodules: recursive',
-  '      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0',
+  '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
   '        with:',
-  '          node-version: 24.22.3',
+  '          node-version: 24.24.0',
   '          package-manager-cache: false',
   '      - run: corepack enable',
   '      - run: pnpm install --frozen-lockfile',
@@ -191,9 +192,9 @@ const APP_RELEASE_WORKFLOW = [
   '        with:',
   '          persist-credentials: false',
   '          submodules: recursive',
-  '      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0',
+  '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
   '        with:',
-  '          node-version: 24.22.3',
+  '          node-version: 24.24.0',
   '          package-manager-cache: false',
   '      - run: corepack enable',
   '      - run: pnpm install --frozen-lockfile',
@@ -263,9 +264,9 @@ const APP_RELEASE_WORKFLOW = [
   '        with:',
   '          persist-credentials: false',
   '          submodules: recursive',
-  '      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0',
+  '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
   '        with:',
-  '          node-version: 24.22.3',
+  '          node-version: 24.24.0',
   '          package-manager-cache: false',
   '      - run: corepack enable',
   '      - run: pnpm install --frozen-lockfile',
@@ -693,6 +694,7 @@ function buildPackageJson(versions, identity) {
     type: 'module',
     ...(identity.hasNative ? { main: 'dist-electron/main.js' } : {}),
     packageManager: versions.packageManager,
+    engines: { node: appToolsPackage.engines.node },
     pnpm: {
       onlyBuiltDependencies: identity.hasNative ? ['electron', 'esbuild', 'protobufjs'] : ['esbuild'],
     },
@@ -713,7 +715,7 @@ function buildDependencyMatrix(versions, identity) {
       ...buildDevDependencies(versions, identity),
     },
     toolchain: {
-      node: '>=24',
+      node: appToolsPackage.engines.node,
       pnpm: versions.packageManager.replace(/^pnpm@/u, ''),
     },
   };

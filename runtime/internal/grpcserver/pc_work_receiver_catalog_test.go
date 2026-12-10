@@ -24,7 +24,11 @@ func TestBrokenReceiverPackageDoesNotFailCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer kernel.Close()
+	defer func() {
+		if err := kernel.Close(); err != nil {
+			t.Errorf("kernel.Close: %v", err)
+		}
+	}()
 	store := kernel.PackageLifecycle()
 	job, err := store.Begin(ctx, k.BeginPackageJobInput{AppID: "example.broken", SourceClass: k.SourceClassVerified, Kind: k.PackageJobInstall, TargetRef: "descriptor:broken:1.0.0", ProgressBasis: k.PackageProgressIndeterminate})
 	if err != nil {

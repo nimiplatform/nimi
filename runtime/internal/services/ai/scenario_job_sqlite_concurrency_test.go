@@ -120,7 +120,11 @@ func TestScenarioSQLiteKilledWriterRecoversCommittedWAL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer func() {
+			if err := db.Close(); err != nil {
+				t.Errorf("close writer database: %v", err)
+			}
+		}()
 		var version int
 		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 			t.Fatal(err)
@@ -131,7 +135,11 @@ func TestScenarioSQLiteKilledWriterRecoversCommittedWAL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback()
+		defer func() {
+			if err := tx.Rollback(); err != nil {
+				t.Errorf("roll back uncommitted writer: %v", err)
+			}
+		}()
 		if _, err = tx.Exec("DELETE FROM scenario_rows"); err != nil {
 			t.Fatal(err)
 		}

@@ -1,5 +1,5 @@
 // Thin Electron main UI / dialog / shell / Runtime-bridge supervisor for Nimi Harness.
-// All heavy engine work (openHarness, pi-durable@1.6.0 SQLite WAL+FULL,
+// All heavy engine work (openHarness, pi-durable SQLite WAL+FULL,
 // SecureWorkspaceExecutionEnv, HarnessBodySymbiosisClient, serveSessions)
 // executes strictly inside the dedicated Electron utilityProcess (engine-worker.ts).
 // @nimi-authority: rule.nimi.harness.assistant.security-gates

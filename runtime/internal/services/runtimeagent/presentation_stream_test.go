@@ -42,12 +42,23 @@ func presentationStreamClient(t *testing.T, svc *Service, ctx context.Context) r
 		return handler(srv, authorizedFixtureStream{stream, accountservice.ContextWithAuthorizedLocalAppDecision(stream.Context(), decision)})
 	}))
 	runtimev1.RegisterRuntimeAgentServiceServer(server, svc)
-	go server.Serve(listener)
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		if err := <-serveDone; err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve fixture: %v", err)
+		}
+	})
 	conn, err := grpc.NewClient("passthrough:///presentation", grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close(); server.Stop(); listener.Close() })
+	t.Cleanup(func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("close fixture connection: %v", err)
+		}
+	})
 	return runtimev1.NewRuntimeAgentServiceClient(conn)
 }
 

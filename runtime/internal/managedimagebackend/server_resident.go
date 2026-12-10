@@ -388,7 +388,7 @@ func defaultManagedImageCommandFactory(ctx context.Context, executablePath strin
 	return &execManagedImageCommand{cmd: command}, stdoutPipe, stderrPipe, nil
 }
 
-func (d *stableDiffusionCPPDriver) startResidentLocked(config stableDiffusionCPPResidentConfig, fingerprint string) (*stableDiffusionCPPResident, error) {
+func (d *stableDiffusionCPPDriver) startResidentLocked(config stableDiffusionCPPResidentConfig, fingerprint string) (result *stableDiffusionCPPResident, returnErr error) {
 	if d == nil {
 		return nil, fmt.Errorf("managed image backend driver unavailable")
 	}
@@ -413,7 +413,15 @@ func (d *stableDiffusionCPPDriver) startResidentLocked(config stableDiffusionCPP
 	if err != nil {
 		return nil, fmt.Errorf("prepare image resident authentication: %w", err)
 	}
-	defer os.Remove(keyFile.Name())
+	defer func() {
+		if err := os.Remove(keyFile.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			returnErr = errors.Join(returnErr, fmt.Errorf("remove image resident authentication file: %w", err))
+			if result != nil {
+				returnErr = errors.Join(returnErr, result.stop(5*time.Second))
+				result = nil
+			}
+		}
+	}()
 	_, writeErr := keyFile.WriteString(token + "\n")
 	closeErr := keyFile.Close()
 	if err := errors.Join(writeErr, closeErr); err != nil {

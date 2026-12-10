@@ -22,7 +22,11 @@ func TestRecoveredTerminalScenarioJobSettlesUnconfirmedObservation(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer backend.Close()
+	defer func() {
+		if err := backend.Close(); err != nil {
+			t.Errorf("backend.Close: %v", err)
+		}
+	}()
 
 	store, err := newScenarioJobStoreForLocalStatePath(statePath)
 	if err != nil {
@@ -56,7 +60,11 @@ func TestRecoveredTerminalScenarioJobSettlesUnconfirmedObservation(t *testing.T)
 		t.Fatalf("expected a recovered terminal job, got %v", interrupted)
 	}
 	owner = aitelemetry.Open(backend, logger)
-	defer owner.Close()
+	defer func() {
+		if err := owner.Close(); err != nil {
+			t.Errorf("owner.Close: %v", err)
+		}
+	}()
 	if got := len(owner.UnconfirmedOperationIDs()); got != 2 {
 		t.Fatalf("expected two unconfirmed attempts on restart, got %d", got)
 	}

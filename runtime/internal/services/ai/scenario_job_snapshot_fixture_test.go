@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 )
@@ -37,7 +38,7 @@ func inspectScenarioJobRowsForTest(path string) ([]byte, error) {
 }
 
 // Direct SQL is intentional: corruption fixtures must bypass the validated writer.
-func seedScenarioJobRowsForTest(path string, payload []byte) error {
+func seedScenarioJobRowsForTest(path string, payload []byte) (returnErr error) {
 	var doc scenarioJobDiskRawSnapshot
 	if err := json.Unmarshal(payload, &doc); err != nil {
 		return os.WriteFile(path, payload, 0600)
@@ -46,12 +47,12 @@ func seedScenarioJobRowsForTest(path string, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { returnErr = errors.Join(returnErr, db.Close()) }()
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollbackScenarioTransaction(tx)
 	if _, err = tx.Exec(scenarioDBSchema); err != nil {
 		return err
 	}

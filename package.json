@@ -1,10 +1,10 @@
 {
   "name": "@nimiplatform/nimi",
   "private": true,
-  "packageManager": "pnpm@10.34.7",
+  "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=24.22.3 <25.0.0",
-    "pnpm": ">=10.34.7"
+    "node": ">=24.24.0 <25.0.0",
+    "pnpm": ">=10.34.9"
   },
   "scripts": {
     "build": "node scripts/with-workspace-surfaces.mjs -- pnpm run build:prepared",
@@ -177,10 +177,10 @@
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",
-    "@electron/packager": "^20.3.0",
+    "@electron/packager": "^20.3.1",
     "@nimiplatform/nimi-coding": "0.7.1",
     "@protobuf-ts/plugin": "2.11.1",
     "email-validator": "2.0.4",
-    "resedit": "3.1.0"
+    "resedit": "3.1.1"
   }
 }

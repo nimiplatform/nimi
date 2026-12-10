@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import {
@@ -749,13 +750,14 @@ test('Runtime presentation adapter projects selected Resource Pack and carries e
     },
     async *getAgentPresentationAsset(request: unknown) {
       calls.push(['read', request]);
+      const bytes = Uint8Array.of(80, 75, 3, 4);
       yield { payload: { oneofKind: 'metadata', metadata: {
         assetRef: 'pack_0123456789ab', role: AgentPresentationAssetRole.RESOURCE_PACK,
         backendKind: AgentPresentationBackendKind.UNSPECIFIED, fileName: 'technical-a.nimipack',
-        mediaType: 'application/vnd.nimi.resource-pack+zip', byteLength: '4',
-        sha256: '8dcc7e601606217f3b754766511182a916b17e9a26a94c9d887104eba92e9bb2',
+        mediaType: 'application/vnd.nimi.resource-pack+zip', byteLength: String(bytes.byteLength),
+        sha256: createHash('sha256').update(bytes).digest('hex'),
       } } };
-      yield { payload: { oneofKind: 'chunk', chunk: new Uint8Array([80,75,3,4]) } };
+      yield { payload: { oneofKind: 'chunk', chunk: bytes } };
     },
     async commitLocalAppAgentPresentation(request: AsyncIterable<unknown>) {
       const frames = [];

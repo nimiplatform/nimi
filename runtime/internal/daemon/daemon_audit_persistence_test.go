@@ -24,7 +24,11 @@ func TestIncompleteShutdownAuditSurvivesAnExpiredShutdownContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer backend.Close()
+	defer func() {
+		if err := backend.Close(); err != nil {
+			t.Errorf("backend.Close: %v", err)
+		}
+	}()
 	store, err := auditlog.Open(backend, nil, 16)
 	if err != nil {
 		t.Fatal(err)

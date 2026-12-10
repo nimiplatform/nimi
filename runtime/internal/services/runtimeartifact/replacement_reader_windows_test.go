@@ -22,7 +22,11 @@ func TestAtomicReplacementPreservesAnOpenMetadataReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	defer func() {
+		if err := reader.Close(); err != nil {
+			t.Errorf("reader.Close: %v", err)
+		}
+	}()
 	if err := replaceJobBodyRecord(next, path); err != nil {
 		t.Fatalf("replace with an open reader: %v", err)
 	}

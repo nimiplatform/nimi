@@ -5,6 +5,7 @@
 // streaming inference via StreamLocalAgentBodyStep (purpose=INFERENCE) with transient
 // toolCallActivity keepalive, and beforeCompact compaction step with 2 bounded retries.
 // @nimi-authority: rule.nimi.runtime.agent-participation.body-step-symbiosis
+import durablePackage from '@earendil-works/pi-durable/package.json' with { type: 'json' };
 import { createHash, randomUUID } from 'node:crypto';
 import type { NimiLocalAppAgentSessionClient } from '@nimiplatform/sdk/app';
 import { ReasonCode } from '@nimiplatform/sdk/runtime/generated';
@@ -319,7 +320,7 @@ export class HarnessBodySymbiosisClient {
       deviceId: this.deviceId,
       capabilityNamespace: HARNESS_PC_CAPABILITY_NAMESPACE,
       instanceId: this.instanceId,
-      capabilitiesJson: JSON.stringify({ engine: 'pi-durable@1.6.0', gates: 7 }),
+      capabilitiesJson: JSON.stringify({ engine: `pi-durable@${durablePackage.version}`, gates: 7 }),
     } as never) as unknown as {
       leaseEpoch?: string | number | bigint;
       pendingTombstones?: readonly Record<string, unknown>[];

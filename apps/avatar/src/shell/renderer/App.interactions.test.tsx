@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
 import { useAvatarStore } from './app-shell/app-store.js';
 import type { BootstrapHandle } from './app-shell/app-bootstrap.js';
@@ -260,10 +260,6 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe('App body interaction and partner menu', () => {
   async function openPartnerMenuFromLongPress() {
     await waitFor(() => {
@@ -271,7 +267,6 @@ describe('App body interaction and partner menu', () => {
         .toBe('ready');
     });
     const stage = await readyEmbodimentStage();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.pointerDown(stage, {
       button: 0,
       buttons: 1,
@@ -283,12 +278,10 @@ describe('App body interaction and partner menu', () => {
     });
     expect(screen.getByTestId('avatar-long-press-indicator')).toBeTruthy();
     await act(async () => {
-      vi.advanceTimersByTime(480);
+      await new Promise((resolve) => setTimeout(resolve, 480));
     });
     expect(screen.queryByTestId('avatar-long-press-indicator')).toBeNull();
-    const menu = screen.getByTestId('avatar-context-menu');
-    vi.useRealTimers();
-    return menu;
+    return screen.getByTestId('avatar-context-menu');
   }
 
   it('single click applies local presentation and does not create a Runtime text turn', async () => {
@@ -361,7 +354,6 @@ describe('App body interaction and partner menu', () => {
     });
 
     const stage = await readyEmbodimentStage();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     fireEvent.pointerDown(stage, {
       button: 0,
       buttons: 1,
@@ -383,9 +375,8 @@ describe('App body interaction and partner menu', () => {
     });
     expect(screen.queryByTestId('avatar-long-press-indicator')).toBeNull();
     await act(async () => {
-      vi.advanceTimersByTime(480);
+      await new Promise((resolve) => setTimeout(resolve, 480));
     });
-    vi.useRealTimers();
     fireEvent.pointerUp(stage, {
       button: 0,
       pointerId: 42,

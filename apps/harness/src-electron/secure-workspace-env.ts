@@ -1281,6 +1281,12 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     }
   }
 
+  async flushDir(path: string, _context: Context): Promise<Result<void, FileError>> {
+    // pi-durable's JSONL store needs a directory durability barrier. Harness
+    // uses SQLite WAL and its guarded workspace host exposes no such operation.
+    return err(new FileError('not_supported', 'Workspace directory flush is unavailable.', path));
+  }
+
   async renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>> {
     try {
       const src = this.resolveGuardedPath(sourcePath);

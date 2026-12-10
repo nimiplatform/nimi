@@ -136,6 +136,7 @@ export function createApprovalsExtension(options: {
     name: 'nimi-harness.approvals',
     wraps: [
       ...['write', 'edit', process.platform === 'win32' ? 'powershell' : 'bash'].map((name) => ({
+        kind: 'tool' as const,
         tool: name,
         wrap: (tool: ToolRegistration): ToolRegistration => ({
           ...tool,
@@ -149,6 +150,7 @@ export function createApprovalsExtension(options: {
         }),
       })),
       {
+        kind: 'tool',
         tool: 'web_fetch',
         wrap: (tool: ToolRegistration): ToolRegistration => ({
           ...tool,
@@ -241,7 +243,7 @@ export function createApprovalsExtension(options: {
         if (!autoApprovedByWorkspaceEdit && !autoApprovedBySession) {
           const answer = await api.readSignal(decision, 'decision', ctx);
           if (!answer) return { sleep: { signals: [decision.key('decision')] } };
-          if ('expired' in answer) return { block: 'The decision expired before approval.' };
+          if (answer.kind === 'expired') return { block: 'The decision expired before approval.' };
           if (!answer.value.allow) {
             return {
               block: answer.value.feedback
@@ -353,7 +355,7 @@ export function createCompactionExtension(options: {
         const activeSymbiosis = options.getSymbiosis();
         if (!activeSymbiosis || !activeSymbiosis.isReadyForProjections()) {
           // Never fall back to pi-durable's built-in system-prompt summarizer in symbiosis mode!
-          return { decline: true as const };
+          return { kind: 'decline' as const };
         }
         const summarizedNonSystem: BodyStepMessage[] = [];
         for (const msg of compaction.messages) {
@@ -366,14 +368,14 @@ export function createCompactionExtension(options: {
         const view = await options.readContext(api.conversationId, ctx);
         const cut = view.entries.findIndex((entry) => entry.id === compaction.firstKept);
         if (cut !== compaction.entries.length || compaction.entries.some((entry, i) => entry.id !== view.entries[i]?.id)) {
-          return { decline: true as const };
+          return { kind: 'decline' as const };
         }
         const workingMessages = view.messages.flatMap((message) => {
           const converted = toBodyStepWorkingMessage(message as RawTranscriptMessage);
           return converted ? [converted] : [];
         });
         if (summarizedNonSystem.some((msg, i) => JSON.stringify(msg) !== JSON.stringify(workingMessages[i]))) {
-          return { decline: true as const };
+          return { kind: 'decline' as const };
         }
         const resolveInput = await options.readInputResolver(view);
         let index = 0;
@@ -397,7 +399,7 @@ export function createCompactionExtension(options: {
         if (result.effectiveContextBudgetTokens > 0) {
           options.onBudgetUpdated?.(result.effectiveContextBudgetTokens);
         }
-        return { summary: result.summary };
+        return { kind: 'summary' as const, summary: result.summary };
       },
     })],
   });

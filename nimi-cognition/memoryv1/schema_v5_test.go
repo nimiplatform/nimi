@@ -67,7 +67,9 @@ func TestRetiredSchemaRejectedAndCurrentSingleSlotRecall(t *testing.T) {
 	_ = seedDB.Close()
 
 	if old, err := Open(dir); err == nil {
-		old.Close()
+		if err := old.Close(); err != nil {
+			t.Error(err)
+		}
 		t.Fatal("retired memory schema was accepted")
 	}
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)

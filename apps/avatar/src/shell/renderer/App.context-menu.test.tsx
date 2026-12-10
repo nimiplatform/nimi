@@ -548,8 +548,10 @@ describe('App context menu overlay', () => {
     fireEvent.pointerDown(stage, { button: 2, buttons: 2, pointerId: 246, clientX: 140, clientY: 180 });
     expect(await screen.findByTestId('avatar-context-menu-item-quiet')).toBeTruthy();
     act(() => hostSuspendHandler?.());
-    await waitFor(() => expect(screen.queryByTestId('avatar-companion-surface')).toBeNull());
-    expect(screen.queryByTestId('avatar-context-menu-item-quiet')).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByTestId('avatar-companion-surface')).toBeNull();
+      expect(screen.queryByTestId('avatar-context-menu-item-quiet')).toBeNull();
+    });
     expect(handle.startVoiceCapture).not.toHaveBeenCalled();
     expect(handle.interruptConversationTurn).not.toHaveBeenCalled();
   });

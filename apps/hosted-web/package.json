@@ -7,10 +7,10 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "miniflare": "5.20260828.0-alpha"
+    "miniflare": "5.20261207.1"
   },
   "dependencies": {
-    "@napi-rs/image": "1.16.0",
+    "@napi-rs/image": "1.16.1",
     "aws4fetch": "1.0.20"
   }
 }

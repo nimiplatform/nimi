@@ -13,7 +13,7 @@ try {
   copyFileSync(kitTarball, path.join(root, 'kit.tgz'));
   copyFileSync(sdkTarball, path.join(root, 'sdk.tgz'));
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({
-    name: 'packed-auth-consumer', private: true, packageManager: 'pnpm@10.34.7',
+    name: 'packed-auth-consumer', private: true, packageManager: 'pnpm@10.34.9',
     dependencies: {
       '@nimiplatform/kit': 'file:kit.tgz', react: '19.3.1', 'react-dom': '19.3.1',
       i18next: '26.7.2', 'react-i18next': '17.1.13',

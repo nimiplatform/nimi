@@ -6,7 +6,7 @@ import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/provid
 import { AssistantEntry, CompactionTask, createRegistry, defineExtension, Harness, hook, MemoryStorage, UserEntry } from '@earendil-works/pi-durable';
 import { needsCompaction } from '../dist-electron/request-budget.js';
 
-test('unpatched pi-durable@1.6.0 runs official beforeCompact hook with backgroundTokens=0', async () => {
+test('pi-durable runs official beforeCompact hook with backgroundTokens=0', async () => {
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
@@ -19,8 +19,8 @@ test('unpatched pi-durable@1.6.0 runs official beforeCompact hook with backgroun
         beforeCompactCalls += 1;
         assert.ok(messages.length > 0);
         return {
+          kind: 'summary',
           summary: 'Earlier exchanges retained. User goal remains the same.',
-          usage: { input: 120, output: 24, cacheRead: 0, cacheWrite: 0, totalTokens: 144, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
         };
       },
     })],

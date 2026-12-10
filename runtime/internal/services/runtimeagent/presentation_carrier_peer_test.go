@@ -46,8 +46,14 @@ func TestPresentationInteropPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go server.Serve(listener)
-	defer server.Stop()
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		if err := <-serveDone; err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve fixture: %v", err)
+		}
+	})
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{"address": listener.Addr().String(), "handle": mintLocalAppAgentHandle(decision, agent)}); err != nil {
 		t.Fatal(err)
 	}
