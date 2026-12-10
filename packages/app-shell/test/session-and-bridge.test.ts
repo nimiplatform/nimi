@@ -83,8 +83,12 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__ = { invoke };
     const surface = createNimiLocalAppStandardShellSurface();
     expect(() => surface.agentConfigure.sharedAIConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: '' })).toThrow();
-    expect(() => surface.ai.scenario.execute({ type: 'text-generate', input: 'hi' } as never, { caller: 'outside' } as never)).toThrow();
+    const spec = { type: 'text-rerank' as const, query: 'find', imageArtifactIds: ['art'] };
+    expect(() => surface.ai.scenario.execute(spec, { caller: 'outside' } as never)).toThrow(/unknown scenario option/);
     expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValue({ kind: 'local-loadouts', items: [{ baseUrl: 'https://example.invalid' }] });
+    await expect(surface.agentConfigure.sharedAIConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'text.generate' }))
+      .rejects.toThrow(/forbidden/);
     invoke.mockResolvedValue({ canCreateWorld: 'true' });
     await expect(surface.realm.worldCore.getCreationEligibility()).rejects.toThrow();
     invoke.mockResolvedValue({ id: 'world', unexpected: true });
