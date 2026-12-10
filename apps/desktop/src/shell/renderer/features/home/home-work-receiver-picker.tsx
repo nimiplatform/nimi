@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
 import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import { useTranslation } from 'react-i18next';
+import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../../../shared/local-development-events.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { resolvePcWorkReceiverEntry } from './use-home-session-overview.js';
@@ -43,7 +44,7 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
   });
   useEffect(() => {
     if (!hasElectronInvoke()) return;
-    const subscription = listenShell('home://development-registrations-changed', () => {
+    const subscription = listenShell(LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT, () => {
       void client.invalidateQueries({ queryKey: ['desktop', 'apps-overview'] });
     });
     return () => { void subscription.then(stop => stop()); };

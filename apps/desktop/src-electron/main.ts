@@ -1,5 +1,6 @@
 import { SOURCE_DATA_ROOT_RESTART_REQUIRED } from './data-root-operation-gate.js';
 import { DESKTOP_FORMAL_SESSION_INVALIDATED_EVENT } from '../src/shell/shared/formal-session.js';
+import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../src/shell/shared/local-development-events.js';
 import { parseZhiyuConversationOpenTarget, zhiyuAppVersion } from '@nimiplatform/zhiyu/home';
 import { createDesktopExecutionNoticesHost } from './execution-notices-host.js';
 import { writeDesktopStderr } from './stderr-log.js';
@@ -635,7 +636,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       authorizeSystemEntryFocus,
       operationGate: appLaunchGate,
       onExecutorChanged: executionNotices.observe,
-      onRegistrationsChanged: () => mainWindowController.sendRuntimeEvent('home://development-registrations-changed', null),
+      onRegistrationsChanged: () => mainWindowController.sendRuntimeEvent(LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT, null),
       localAssetProtocolHost,
       webHost: {
         readDeveloperModeStatus: () => developerModeStatusProbe.probe(),
