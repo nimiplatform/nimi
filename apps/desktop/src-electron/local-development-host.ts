@@ -1351,7 +1351,7 @@ export class ElectronLocalDevelopmentHost {
     }
     return {
       selector: selectorValue,
-      launchSelector: `rar_v1_${Buffer.from(registration.registrationHandle, 'hex').toString('base64url')}`,
+      launchSelector: runtimeRegistrationHandle(registration.registrationHandle),
     };
   }
 
@@ -2609,6 +2609,10 @@ function projectRun(status: RunStatus, selectorValue: string) {
   };
 }
 
+function runtimeRegistrationHandle(hexHandle: string): string {
+  return `rar_v1_${Buffer.from(hexHandle, 'hex').toString('base64url')}`;
+}
+
 export function projectRegistration(
   selectorValue: string,
   registration: NimiElectronLocalDevelopmentRegistration,
@@ -2620,7 +2624,9 @@ export function projectRegistration(
   }
   return {
     selector: selectorValue,
-    ...(registration.project.appAccess.includes('agent.body.pc') && { receiverSelectorDigest: createHash('sha256').update(registration.registrationHandle).digest('hex') }),
+    ...(registration.project.appAccess.includes('agent.body.pc') && {
+      receiverSelectorDigest: createHash('sha256').update(runtimeRegistrationHandle(registration.registrationHandle)).digest('hex'),
+    }),
     appId: registration.project.appId,
     displayName: registration.project.displayName,
     canonicalProjectRoot: registration.project.canonicalProjectRoot,

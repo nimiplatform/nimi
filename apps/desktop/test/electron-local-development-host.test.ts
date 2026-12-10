@@ -67,6 +67,10 @@ it('round-trips native registrations through the renderer including the optional
       ...reg, project: { ...reg.project, appAccess },
     }, ['local'], []);
     assert.equal('receiverSelectorDigest' in projected, appAccess.includes('agent.body.pc'));
+    if (appAccess.includes('agent.body.pc')) {
+      // Runtime hashes the canonical rar_v1_ identifier for the 32 bytes in HANDLE.
+      assert.equal(projected.receiverSelectorDigest, '0dbd6c57b5b2e2759cd720ab2d134093e2c1f2276e1a672481ac79964cc43a32'); // pragma: allowlist secret -- fixture digest
+    }
     assert.deepEqual(parseRegistration(projected), projected);
   }
 });
