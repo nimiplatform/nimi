@@ -1051,10 +1051,17 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(dock.getAttribute('data-side')).toBe('right');
     expect(trigger.getAttribute('data-status')).toBe('connected');
     expect(trigger.querySelector('svg.dock-nimi-svg')).not.toBeNull();
-    // Flush side-edge docking (0px gap to right viewport edge)
+    // Flush side-edge docking (0px gap to right viewport edge) and tucked resting ridge (<=10px, icon hidden until hover/open)
     const initialLayout = (shadow.adoptedStyleSheets.at(-1)!.cssRules[0] as CSSStyleRule).style;
     expect(initialLayout.getPropertyValue('--_dock-right').trim()).toBe('0px');
     expect(initialLayout.getPropertyValue('--_dock-left').trim()).toBe('auto');
+    const baseRules = Array.from(shadow.adoptedStyleSheets[0]!.cssRules).filter(
+      (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule,
+    );
+    const restingTriggerRule = baseRules.find((rule) => rule.selectorText === '.dock-icon-btn')!;
+    const restingIconRule = baseRules.find((rule) => rule.selectorText === '.dock-nimi-svg')!;
+    expect(Number.parseFloat(restingTriggerRule.style.width)).toBeLessThanOrEqual(10);
+    expect(restingIconRule.style.opacity).toBe('0');
     // Unset declared slot displays corner count badge (non-color indicator)
     expect(trigger.querySelector('.dock-corner-badge')?.textContent).toBe('1');
     expect(trigger.getAttribute('aria-label')).toContain('PC Connected · Studio PC');

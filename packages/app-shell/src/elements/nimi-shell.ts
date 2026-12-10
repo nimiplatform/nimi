@@ -245,8 +245,8 @@ function hasSlotStateChanged(
 }
 
 const DOCK_STORAGE_KEY = 'nimi:shell:dock-pos:v1';
-const DOCK_DOCKED_WIDTH_PX = 40;
-const DOCK_SIZE_PX = 42;
+const DOCK_EXPANDED_WIDTH_PX = 44;
+const DOCK_SIZE_PX = 46;
 const DOCK_EDGE_MARGIN_PX = 0;
 const DOCK_HUB_VIEWPORT_MARGIN_PX = 12;
 const DOCK_DEFAULT_Y_RATIO = 0.56;
@@ -2582,7 +2582,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this._dockDragX = null;
       this._dockDragY = null;
       this._dockSnapTargetLeftPx =
-        this._dockSide === 'left' ? DOCK_EDGE_MARGIN_PX : Math.max(0, width - DOCK_DOCKED_WIDTH_PX);
+        this._dockSide === 'left' ? DOCK_EDGE_MARGIN_PX : Math.max(0, width - DOCK_EXPANDED_WIDTH_PX);
       this.savePersistedDockPosition();
       dock.removeAttribute('data-dragging');
       dock.setAttribute('data-side', this._dockSide);
@@ -2609,7 +2609,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           ? rect.left
           : this._dockSide === 'left'
             ? DOCK_EDGE_MARGIN_PX
-            : width - DOCK_DOCKED_WIDTH_PX;
+            : width - DOCK_EXPANDED_WIDTH_PX;
       originY = rect.height > 0 ? rect.top : this.computeClampedDockTop(height);
       didDrag = false;
       activePointerId = event.pointerId;
@@ -2682,6 +2682,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
     trigger.setAttribute('data-status', status);
     trigger.setAttribute('aria-expanded', String(this._dockPopoverOpen));
+    if (isAttentionNeeded) {
+      trigger.setAttribute('data-has-attention', 'true');
+    } else {
+      trigger.removeAttribute('data-has-attention');
+    }
     const ariaParts = [copy.statusPillAriaLabel(statusLabel)];
     if (unsetSlotCount > 0) {
       ariaParts.push(copy.unsetSlotsBadgeLabel(unsetSlotCount));

@@ -422,50 +422,125 @@ export const SHELL_BASE_CSS = /* css */ `
   pointer-events: auto;
   position: relative;
   appearance: none;
-  width: 40px;
-  height: 42px;
+  width: 8px;
+  height: 46px;
   padding: 0;
-  border-radius: 999px 0 0 999px;
-  border: 1px solid var(--_border-subtle);
-  background: var(--_surface-overlay);
+  border-radius: 8px 0 0 8px;
+  border: 1px solid var(--_border-strong);
+  background: color-mix(in srgb, var(--_surface-panel) 84%, var(--_border-strong));
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   color: var(--_text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: grab;
+  cursor: pointer;
   touch-action: none;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
-  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 180ms ease,
-    border-color 160ms ease,
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    opacity 160ms ease,
-    transform 160ms ease;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.08);
+  overflow: visible;
+  transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+/* Invisible inward hover/touch cushion so the subtle edge swell wakes effortlessly */
+.dock-icon-btn::before {
+  content: '';
+  position: absolute;
+  inset: -8px -2px -8px -16px;
+  border-radius: 999px;
+}
+
+.floating-dock[data-side="left"] .dock-icon-btn::before {
+  inset: -8px -16px -8px -2px;
+}
+
+/* Subtle vertical ridge spine shown only while tucked at the edge */
+.dock-icon-btn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.5px;
+  height: 18px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--_text-muted) 45%, transparent);
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 140ms ease, background-color 160ms ease;
+}
+
+.dock-icon-btn[data-status="connected"]::after {
+  background: color-mix(in srgb, var(--_status-success) 52%, var(--_text-muted));
+}
+
+.dock-icon-btn[data-status="connected"][data-has-attention="true"]::after {
+  background: color-mix(in srgb, var(--_status-warning) 78%, var(--_text-muted));
+  opacity: 0.9;
+}
+
+.dock-icon-btn[data-status="connecting"]::after,
+.dock-icon-btn[data-status="recovering"]::after {
+  background: var(--_status-warning);
+  opacity: 0.9;
+}
+
+.dock-icon-btn[data-status="disconnected"]::after,
+.dock-icon-btn[data-status="unavailable"]::after {
+  background: var(--_status-danger);
+  opacity: 0.92;
 }
 
 .floating-dock[data-side="right"]:not([data-dragging="true"]) .dock-icon-btn {
-  padding-left: 4px;
-  border-radius: 999px 0 0 999px;
+  border-radius: 8px 0 0 8px;
   border-right-width: 0;
   border-left-width: 1px;
 }
 
 .floating-dock[data-side="left"]:not([data-dragging="true"]) .dock-icon-btn {
-  padding-right: 4px;
-  border-radius: 0 999px 999px 0;
+  border-radius: 0 8px 8px 0;
   border-left-width: 0;
   border-right-width: 1px;
 }
 
 .floating-dock:not([data-dragging="true"]) .dock-icon-btn:hover,
 .floating-dock:not([data-dragging="true"]) .dock-icon-btn:focus-visible,
-.floating-dock:not([data-dragging="true"]) .dock-icon-btn[aria-expanded="true"] {
-  width: 48px;
+.floating-dock:not([data-dragging="true"]) .dock-icon-btn[aria-expanded="true"],
+.floating-dock[data-snapping="true"] .dock-icon-btn {
+  width: 44px;
+  background: var(--_surface-overlay);
   opacity: 1;
+  cursor: grab;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+}
+
+.floating-dock[data-side="right"]:not([data-dragging="true"]) .dock-icon-btn:hover,
+.floating-dock[data-side="right"]:not([data-dragging="true"]) .dock-icon-btn:focus-visible,
+.floating-dock[data-side="right"]:not([data-dragging="true"]) .dock-icon-btn[aria-expanded="true"],
+.floating-dock[data-side="right"][data-snapping="true"] .dock-icon-btn {
+  padding-left: 4px;
+  border-radius: 999px 0 0 999px;
+}
+
+.floating-dock[data-side="left"]:not([data-dragging="true"]) .dock-icon-btn:hover,
+.floating-dock[data-side="left"]:not([data-dragging="true"]) .dock-icon-btn:focus-visible,
+.floating-dock[data-side="left"]:not([data-dragging="true"]) .dock-icon-btn[aria-expanded="true"],
+.floating-dock[data-side="left"][data-snapping="true"] .dock-icon-btn {
+  padding-right: 4px;
+  border-radius: 0 999px 999px 0;
+}
+
+.dock-icon-btn:hover::after,
+.dock-icon-btn:focus-visible::after,
+.dock-icon-btn[aria-expanded="true"]::after,
+.floating-dock[data-dragging="true"] .dock-icon-btn::after,
+.floating-dock[data-snapping="true"] .dock-icon-btn::after {
+  opacity: 0;
 }
 
 .dock-icon-btn:focus-visible {
@@ -475,27 +550,29 @@ export const SHELL_BASE_CSS = /* css */ `
 }
 
 .dock-icon-btn[data-status="connected"] {
-  border-color: color-mix(in srgb, var(--_status-success) 34%, var(--_border-subtle));
+  border-color: color-mix(in srgb, var(--_border-strong) 88%, var(--_status-success));
 }
 
 .dock-icon-btn[data-status="connected"]:hover,
-.dock-icon-btn[data-status="connected"][aria-expanded="true"] {
-  border-color: color-mix(in srgb, var(--_status-success) 56%, var(--_border-subtle));
+.dock-icon-btn[data-status="connected"]:focus-visible,
+.dock-icon-btn[data-status="connected"][aria-expanded="true"],
+.floating-dock[data-dragging="true"] .dock-icon-btn[data-status="connected"] {
+  border-color: color-mix(in srgb, var(--_status-success) 42%, var(--_border-subtle));
 }
 
 .dock-icon-btn[data-status="connecting"],
 .dock-icon-btn[data-status="recovering"] {
-  border-color: color-mix(in srgb, var(--_status-warning) 58%, var(--_border-subtle));
+  border-color: color-mix(in srgb, var(--_status-warning) 56%, var(--_border-subtle));
   animation: nimi-dock-pulse 1.8s ease-in-out infinite;
 }
 
 .dock-icon-btn[data-status="disconnected"],
 .dock-icon-btn[data-status="unavailable"] {
-  border-color: color-mix(in srgb, var(--_status-danger) 68%, var(--_border-subtle));
+  border-color: color-mix(in srgb, var(--_status-danger) 64%, var(--_border-subtle));
 }
 
 .dock-icon-btn[data-idle-tuck="true"] {
-  opacity: 0.86;
+  opacity: 0.78;
 }
 
 .floating-dock[data-dragging="true"] .dock-icon-btn {
@@ -505,6 +582,7 @@ export const SHELL_BASE_CSS = /* css */ `
   border-radius: 999px;
   border-left-width: 1px;
   border-right-width: 1px;
+  background: var(--_surface-overlay);
   cursor: grabbing;
   transform: scale(1.04);
   opacity: 1;
@@ -515,7 +593,24 @@ export const SHELL_BASE_CSS = /* css */ `
   width: 22px;
   height: 22px;
   display: block;
+  flex-shrink: 0;
   pointer-events: none;
+  opacity: 0;
+  transform: translateX(10px) scale(0.65);
+  transition: opacity 110ms ease, transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.floating-dock[data-side="left"] .dock-nimi-svg {
+  transform: translateX(-10px) scale(0.65);
+}
+
+.dock-icon-btn:hover .dock-nimi-svg,
+.dock-icon-btn:focus-visible .dock-nimi-svg,
+.dock-icon-btn[aria-expanded="true"] .dock-nimi-svg,
+.floating-dock[data-dragging="true"] .dock-nimi-svg,
+.floating-dock[data-snapping="true"] .dock-nimi-svg {
+  opacity: 1;
+  transform: translateX(0) scale(1);
 }
 
 .dock-corner-badge {
@@ -534,6 +629,18 @@ export const SHELL_BASE_CSS = /* css */ `
   justify-content: center;
   border: 1.5px solid var(--_surface-card);
   pointer-events: none;
+  opacity: 0;
+  transform: scale(0.72);
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dock-icon-btn:hover .dock-corner-badge,
+.dock-icon-btn:focus-visible .dock-corner-badge,
+.dock-icon-btn[aria-expanded="true"] .dock-corner-badge,
+.floating-dock[data-dragging="true"] .dock-corner-badge,
+.floating-dock[data-snapping="true"] .dock-corner-badge {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .floating-dock[data-side="left"] .dock-corner-badge {
