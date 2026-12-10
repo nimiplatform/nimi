@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { compareProductVersions, ProductUpdateError } from '../../../../config/product-update-contract.mjs';
-import publishedAssets from './published-installers.json';
+import publishedAssets from '../../../../config/published-installers.json';
 
 export const NIMI_REPOSITORY_URL = 'https://github.com/nimiplatform/nimi';
 export const NIMI_RELEASES_URL = `${NIMI_REPOSITORY_URL}/releases`;
@@ -19,16 +18,6 @@ const installers: PublishedInstaller[] = publishedAssets;
 // read from each of those exact packages. A source tag alone is insufficient.
 export const windowsInstaller = installers.find((item) => item.target === 'windows-amd64');
 export const macosInstaller = installers.find((item) => item.target === 'macos-arm64');
-
-export function bundledInstallers(appId: string, minimum: string, assets = installers) {
-  try {
-    return assets.filter((item) =>
-      item.bundledApps.includes(appId) && compareProductVersions(item.version, minimum) >= 0);
-  } catch (error) {
-    if (error instanceof ProductUpdateError && error.code === 'UPDATE_VERSION_INVALID') return [];
-    throw error;
-  }
-}
 
 export type DetectedPlatform = 'windows' | 'macos' | 'mobile' | 'linux' | null;
 

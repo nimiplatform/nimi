@@ -21,6 +21,16 @@ import {
   type DetectedPlatform,
 } from './download-assets.js';
 
+function installerSummary(locale: LandingLocale): string {
+  return [macosInstaller, windowsInstaller].flatMap(asset => {
+    if (!asset) return [];
+    const name = new URL(asset.url).pathname.split('/').at(-1);
+    const os = asset.target === 'macos-arm64' ? 'macOS' : 'Windows';
+    return [locale === 'zh' ? `${name} 需要 ${os} ${asset.minimumOsVersion} 或更高版本。` :
+      `${name} requires ${os} ${asset.minimumOsVersion} or later.`];
+  }).join(' ');
+}
+
 // @nimi-authority: rule.nimi.platform.core-protocol.p-arch-001a
 // @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-positioning
 // @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-owner-boundary
@@ -171,15 +181,15 @@ const EN_COPY: PublicPageCopy = {
     kicker: 'Trust and release integrity',
     title: 'Code signing policy',
     intro:
-      "This policy defines the code-signing and release-verification boundaries for artifacts built from the Nimi open-source repository. It explains how the October public Beta (nimi/v0.2.4) established trust and distinguishes current controls from planned Windows Authenticode signing via SignPath.",
+      "This policy explains how to verify Nimi release artifacts and the scope of the planned Windows Authenticode signing workflow.",
     statusTitle: "Public Beta verification and Windows signing status",
     statusBody:
       "The current Beta provides signed update manifests for macOS arm64 and Windows x86_64. Windows installers are published without Authenticode signing; they carry no SignPath signature.",
     status: {
       title: 'Status',
       paragraphs: [
-        "On October 14, 2026, Nimi published the immutable public Beta prerelease nimi/v0.2.4 on GitHub Releases for macOS arm64 (Nimi-0.2.4-macos-arm64.pkg) and Windows x86_64 (Nimi-0.2.4-windows-amd64.exe). Both platforms publish build metadata and update manifests signed by Nimi; you can verify them with the Ed25519 platform public key in the repository (channel=beta, minimum OS versions macOS 13.0 and Windows 10 10.0.19041). Formal SignPath Windows code-signing integration is not yet active.",
-        "Platform-signed metadata (Ed25519) binds the exact artifact SHA-256, size, and cohort, but it is not Windows Authenticode. The Windows x86_64 Beta installer in nimi/v0.2.4 is published without Windows Authenticode signing and never uses or requires any development self-signed certificate. Instead, the Windows Beta establishes protected-local trust by verifying the Ed25519-signed release metadata, the complete Windows installed inventory JSON, and protected Program Files ownership and locked bytes.",
+        `The published Beta installers use channel=beta. ${installerSummary('en')} Verify the signed update manifest for each platform.`,
+        "Nimi publishes the Windows Beta without Windows Authenticode signing. The installer verifies Ed25519 release metadata and the complete inventory of installed files in the protected Program Files directory.",
         "For macOS arm64, the platform release workflow requires Apple Developer ID signing, notarization, and stapling for admitted PKG installers. On Windows, Authenticode-signed RC and Stable releases remain gated on connecting a formal production Authenticode signer. The beta channel remains independent from Stable, and arbitrary unsigned files never grant protected-local permissions.",
         'Until approval and production workflow integration are complete, Nimi does not claim or imply that SignPath or SignPath Foundation has signed any artifact.',
       ],
@@ -189,7 +199,7 @@ const EN_COPY: PublicPageCopy = {
       'If the application is approved and the production signing workflow is enabled, Nimi plans to use the following attribution:',
     attribution: 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.',
     attributionPending:
-      "This attribution applies only after formal SignPath approval and production signing workflow integration. Windows Beta artifacts in nimi/v0.2.4 carry no Authenticode or SignPath signature.",
+      "This attribution applies only after formal SignPath approval and production signing workflow integration.",
     scope: {
       title: 'Scope of signed artifacts',
       paragraphs: [
@@ -212,7 +222,7 @@ const EN_COPY: PublicPageCopy = {
       title: 'Build origin and release process',
       paragraphs: [
         'The source repository is https://github.com/nimiplatform/nimi. GitHub Actions is the only production build system. Production signing does not accept arbitrary binaries uploaded from a developer workstation.',
-        "Each release freezes the declared product or component version. Tags retain their owner prefix: nimi/v<version> for the complete Desktop + Runtime + Avatar product (such as nimi/v0.2.4), desktop/v<version> for Desktop, runtime/v<version> for Runtime, or the governed library prefix. Release stage is defined by the prerelease marker and signed metadata.channel (for example, channel=beta), not by tag suffix alone. Unsigned Windows Beta binaries are never promoted into Authenticode-signed RC or Stable releases.",
+        "Product releases use nimi/v<version>, Desktop uses desktop/v<version>, and Runtime uses runtime/v<version>. Read the prerelease marker and metadata.channel in the signed manifest to identify the release stage. RC and Stable Windows releases require their own reviewed artifacts.",
         "In the current Public Beta workflow, GitHub Actions builds the macOS arm64 PKG and Windows x86_64 installer, generates the platform build metadata and Windows installed inventory JSON, and signs the update manifests with the platform Ed25519 key. Unsigned Windows binaries are never retroactively signed or promoted into Stable.",
         'Every future SignPath signing request requires explicit human approval. Any production signing workflow and all build scripts live with the source and are reviewed through the repository contribution process.',
       ],
@@ -248,7 +258,7 @@ const EN_COPY: PublicPageCopy = {
       "Formal SignPath Windows Authenticode signing is not yet integrated. Until that workflow is active, Windows Beta installers remain unsigned for Authenticode and are verified through Ed25519-signed release metadata and the installed file inventory.",
     verificationTitle: 'Verification instructions',
     verificationIntro:
-      "Verify any downloaded Nimi installer before running it. For the October Public Beta (nimi/v0.2.4), Nimi-0.2.4-windows-amd64.exe has no Windows Authenticode signature; verify its SHA-256 digest and byte size against the Ed25519-signed Windows update manifest from the same release. Once Windows Authenticode signing is enabled for future production releases, also require the Authenticode checks below.",
+      "Before running the Windows installer, compare its SHA-256 digest and byte size with the Ed25519-signed update manifest for the same release. For an Authenticode-signed release, also perform the certificate checks below.",
     verificationChecks: [
       "Current Beta: Ed25519 signature on the update manifest verifies against the repository's platform public key, with channel=beta.",
       "Future Authenticode-signed releases: Authenticode Status is Valid and Publisher is SignPath Foundation (applicable only after formal SignPath enablement; current Windows Beta installers are unsigned).",
@@ -266,7 +276,7 @@ const EN_COPY: PublicPageCopy = {
     system: {
       title: 'System changes',
       paragraphs: [
-        "October Public Beta (nimi/v0.2.4): The Windows x86_64 installer (Nimi-0.2.4-windows-amd64.exe) and macOS arm64 package (Nimi-0.2.4-macos-arm64.pkg) are full product installers rather than portable ZIPs. They install Desktop, Runtime, Avatar, and required system services/helpers into protected system locations (including Program Files on Windows).",
+        "The Windows x86_64 and macOS arm64 installers install Nimi Desktop, Runtime, Avatar and required system services in protected system locations, including Program Files on Windows.",
         "Windows Beta verification: The Windows Beta establishes protected-local trust using Ed25519-signed release metadata, the complete Windows installed inventory JSON, and protected Program Files permissions. It never installs a development self-signed certificate into LocalMachine Root or TrustedPublisher and never requires disabling OS security controls.",
         "User data separation: Models, dependencies, environments, app/account data, and scoped caches are stored under the user-selected nimi_data folder, separate from installed program files. Protected Runtime writes standard logs to stdout and best-effort failure events to the OS log (such as Windows Event Log).",
         "Historical preview/dev builds: Earlier withdrawn portable ZIPs and a retired Windows local-development service prototype used separate paths (%ProgramFiles%\\Nimi\\Runtime, %ProgramData%\\Nimi\\Runtime\\Protected, and a local-dev self-signed certificate). Those paths and certificates apply only to retired development builds and never to public releases.",
@@ -284,7 +294,7 @@ const EN_COPY: PublicPageCopy = {
     historical: {
       title: 'Historical unsigned releases',
       paragraphs: [
-        "Earlier mixed repository-wide preview releases were withdrawn. Current public Beta releases use explicit product tags (such as nimi/v0.2.4) and signed platform metadata (channel=beta) to declare their exact scope and assets. Unsigned Windows Beta binaries are never described retroactively as Authenticode-signed and never become RC or Stable assets.",
+        "Earlier mixed repository-wide previews were withdrawn. Check the product release tag and signed platform metadata for the scope and signing status of a specific artifact.",
         "Windows Authenticode status is determined per file through Authenticode verification, while release manifest integrity and channel assignment are verified through the release's Ed25519-signed metadata—never inferred from version strings, filenames, or publication dates alone.",
       ],
     },
@@ -358,14 +368,14 @@ const ZH_COPY: PublicPageCopy = {
     },
     kicker: '信任与发布完整性',
     title: '代码签名政策',
-    intro: "本政策定义由 Nimi 开源仓库构建的发布制品的代码签名与校验边界，说明2026 年 10 月公开 Beta（nimi/v0.2.4）的信任建立方式，并将现行机制与计划接入的 SignPath Windows Authenticode 签名明确区分。",
+    intro: "本政策说明如何校验 Nimi 发行制品，以及计划中的 Windows Authenticode 签名流程覆盖哪些文件。",
     statusTitle: "公开 Beta 校验与 Windows 签名状态",
     statusBody: "当前 Beta 为 macOS arm64 与 Windows x86_64 提供签名更新清单。Windows 安装包尚无 Authenticode 签名，也没有 SignPath 签名。",
     status: {
       title: '当前状态',
       paragraphs: [
-        "2026 年 10 月 14 日，Nimi 在官方 GitHub Releases 发布了不可变公开 Beta 预发布版 nimi/v0.2.4，提供 macOS arm64（Nimi-0.2.4-macos-arm64.pkg）与 Windows x86_64（Nimi-0.2.4-windows-amd64.exe）安装包。双平台均随附构建元数据，以及经仓库平台 Ed25519 公钥验签的更新清单（channel=beta，最低系统版本分别为 macOS 13.0 与 Windows 10 10.0.19041）。正式的 SignPath Windows 代码签名尚未启用。",
-        "平台签名元数据（Ed25519）严格绑定制品的精确 SHA-256 哈希、文件大小与版本组合，但不等同于 Windows Authenticode 签名。nimi/v0.2.4 的 Windows x86_64 Beta 安装程序未进行 Authenticode 签名，也绝不使用或要求任何本地开发自签证书；它通过校验平台 Ed25519 签名元数据、完整 Windows 安装文件清单，以及受保护 Program Files 目录权限与只读锁定文件来建立受保护本地信任。",
+        `公开 Beta 安装包使用 channel=beta。${installerSummary('zh')} 请按平台校验签名更新清单。`,
+        "Windows Beta 安装包未进行 Authenticode 签名。安装程序核对 Ed25519 签名发行元数据和安装文件清单，并将文件置于受保护的 Program Files 目录。",
         "在 macOS arm64 平台，发行流程要求准入的 PKG 安装包完成 Apple Developer ID 签名、公证与钉合（staple）。在 Windows 平台，具备 Authenticode 签名的 RC 与 Stable 正式版仍以接入正式生产签名服务为前提。beta 通道与 Stable 稳定通道相互独立，任意未签名文件绝不会获得受保护本地权限。",
         '在获批并接通生产签名流程前，Nimi 不会声称或暗示任何制品已由 SignPath 或 SignPath Foundation 签名。',
       ],
@@ -373,7 +383,7 @@ const ZH_COPY: PublicPageCopy = {
     attributionTitle: '计划中的归属声明',
     attributionIntro: '如果申请获批并正式启用生产签名工作流，Nimi 计划使用以下归属语句：',
     attribution: 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.',
-    attributionPending: "上述归属声明仅在正式获批并接通 SignPath 生产签名工作流后适用。nimi/v0.2.4 中的 Windows Beta 制品不包含 Authenticode 或 SignPath 签名。",
+    attributionPending: "上述归属声明仅在正式获批并接通 SignPath 生产签名工作流后适用。",
     scope: {
       title: '签名制品范围',
       paragraphs: [
@@ -394,7 +404,7 @@ const ZH_COPY: PublicPageCopy = {
       title: '构建来源与发布流程',
       paragraphs: [
         '源代码仓库是 https://github.com/nimiplatform/nimi。GitHub Actions 是唯一的生产构建系统，生产签名不接受开发者工作站上传的任意二进制文件。',
-        "每次发布均冻结所声明产品或组件的版本。标签保留归属前缀：完整 Desktop + Runtime + Avatar 产品为 nimi/v<version>（如 nimi/v0.2.4），Desktop 为 desktop/v<version>，Runtime 为 runtime/v<version>，各库使用各自受治理的组件前缀。发布阶段由预发布标记与签名元数据中的 metadata.channel（如 channel=beta）决定，而非仅看标签后缀。未进行 Authenticode 签名的 Windows Beta 二进制文件绝不会直接晋升为已签名的 RC 或 Stable 版本。",
+        "完整产品使用 nimi/v<version>，Desktop 使用 desktop/v<version>，Runtime 使用 runtime/v<version>。请通过预发布标记与签名清单中的 metadata.channel 确认发布阶段。Windows RC 和 Stable 均须提供经过对应审核的制品。",
         "在当前公开 Beta 发布流程中，GitHub Actions 构建 macOS arm64 PKG 与 Windows x86_64 安装程序，生成平台构建元数据与 Windows 安装文件清单，并使用平台 Ed25519 密钥签署更新清单。未签名的 Windows 二进制文件绝不会被追溯补签或直接晋升为稳定版。",
         '未来每次 SignPath 签名请求都必须由人工明确批准。任何生产签名工作流与全部构建脚本均随源码一起接受仓库代码审查。',
       ],
@@ -426,7 +436,7 @@ const ZH_COPY: PublicPageCopy = {
     },
     metadataBlocker: "正式的 SignPath Windows Authenticode 签名工作流尚未接入。在该流程启用前，Windows Beta 安装包保持未签名状态，通过 Ed25519 签名元数据与安装文件清单校验建立信任。",
     verificationTitle: '安装包校验说明',
-    verificationIntro: "运行下载的 Nimi 安装包前请先完成校验。2026 年 10 月公开 Beta（nimi/v0.2.4）中的 Nimi-0.2.4-windows-amd64.exe 尚无 Windows Authenticode 签名，请对照同一 Release 中经 Ed25519 签名的 Windows 更新清单核验其 SHA-256 摘要与字节大小。未来正式启用 Windows Authenticode 签名后，还需满足下列 Authenticode 校验项。",
+    verificationIntro: "运行 Windows 安装包前，请对照同一 Release 的 Ed25519 签名更新清单核验 SHA-256 摘要和字节大小。对于带有 Authenticode 签名的发行版本，还需完成以下证书检查。",
     verificationChecks: [
       "当前 Beta：更新清单的 Ed25519 签名可通过仓库平台公钥验证，且 channel=beta。",
       "未来 Authenticode 签名版本：Authenticode 状态为有效（Valid），且仅在正式启用 SignPath 后发布者为 SignPath Foundation（当前 Windows Beta 安装包未签名）。",
@@ -444,7 +454,7 @@ const ZH_COPY: PublicPageCopy = {
     system: {
       title: '系统变更与目录说明',
       paragraphs: [
-        "2026 年 10 月公开 Beta（nimi/v0.2.4）：Windows x86_64 安装程序（Nimi-0.2.4-windows-amd64.exe）与 macOS arm64 安装包（Nimi-0.2.4-macos-arm64.pkg）均为完整产品安装程序，而非便携式 ZIP。它们会将 Desktop、Runtime、Avatar 及所需系统服务/辅助程序安装至受保护的系统位置（包括 Windows 的 Program Files）。",
+        "Windows x86_64 与 macOS arm64 安装包将 Nimi Desktop、Runtime、Avatar 及所需系统服务安装到受保护的系统位置，包括 Windows 的 Program Files。",
         "Windows Beta 校验机制：Windows Beta 通过校验平台 Ed25519 签名元数据、完整 Windows 安装文件清单以及受保护 Program Files 目录权限建立受保护本地信任。它绝不会向 LocalMachine Root 或 TrustedPublisher 导入任何本地开发自签证书，也不要求关闭系统安全防护。",
         "用户数据分离：模型、依赖、运行环境、应用/账号数据及范围缓存均存放在用户选定的 nimi_data 文件夹下，与已安装的程序文件分离。受保护的 Runtime 将常规日志输出到标准输出，并尽力将失败事件写入系统日志（如 Windows Event Log）。",
         "历史预览与开发原型说明：早期已撤回的便携式解压包与退役的 Windows 本地开发服务原型曾使用单独路径（%ProgramFiles%\\Nimi\\Runtime、%ProgramData%\\Nimi\\Runtime\\Protected 及本地开发自签证书）。这些路径与证书仅适用于历史开发原型，绝不出现在公开版本中。",
@@ -462,7 +472,7 @@ const ZH_COPY: PublicPageCopy = {
     historical: {
       title: '历史未签名版本说明',
       paragraphs: [
-        "早期混装的仓库整体预览版本均已撤回。当前公开 Beta 使用明确的产品标签（如 nimi/v0.2.4）与平台签名元数据（channel=beta）声明其交付范围与资产。未进行 Authenticode 签名的 Windows Beta 二进制文件绝不会被追溯描述为已签名，也不会直接成为 RC 或 Stable 制品。",
+        "早期混装的预览版本已撤回。请查看产品发行标签与签名的平台元数据，核实每份制品的交付范围与签名状态。",
         "Windows 文件的 Authenticode 签名状态须对单文件执行 Authenticode 验证判断，发布清单完整性与所属通道则通过版本随附的 Ed25519 签名元数据核验，均不能仅凭版本号字符串、文件名或发布日期推断。",
       ],
     },

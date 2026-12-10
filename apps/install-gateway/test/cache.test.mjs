@@ -68,6 +68,25 @@ test('a successful GET miss stores a clone and leaves the response readable', as
   assert.deepEqual(writes, [[url, { ok: true }]]);
 });
 
+test('missing or nonfinite manifest expiry returns an uncacheable upstream failure', () => {
+  for (const expiresAt of [undefined, NaN, Infinity]) {
+    const response = productManifestResponse({ envelope: {}, expiresAt }, 300);
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+});
+
+test('an expired cached response releases its body before refetch', async t => {
+  let cancelled = false;
+  installCache(t, { match: async () => new Response(new ReadableStream({
+    cancel() { cancelled = true; },
+  }), { headers: { expires: new Date(0).toUTCString() } }) });
+  const res = await handleInstallGatewayRequest(new Request('https://install.nimi.ai/nimi/beta/macos-arm64/latest.json'), {}, {}, {
+    fetchImpl: async () => { assert.equal(cancelled, true); return new Response('[]'); },
+  });
+  assert.equal(res.status, 404);
+});
+
 test('signed manifests remain fresh for at most their remaining lifetime on both cache paths', async (t) => {
   const now = Date.UTC(2026, 11, 9);
   t.mock.method(Date, 'now', () => now);

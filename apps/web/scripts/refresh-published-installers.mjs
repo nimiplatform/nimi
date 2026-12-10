@@ -62,7 +62,7 @@ try {
       bundledApps: await readBundledApps(file, target, temp),
     });
   }
-  const destination = fileURLToPath(new URL('../src/pages/published-installers.json', import.meta.url));
+  const destination = fileURLToPath(new URL('../../../config/published-installers.json', import.meta.url));
   const staged = destination + `.${process.pid}.tmp`;
   await writeFile(staged, JSON.stringify(installers, null, 2) + '\n', { flag: 'wx' });
   await rename(staged, destination);

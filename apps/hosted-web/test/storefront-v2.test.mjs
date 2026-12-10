@@ -781,7 +781,7 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
         slug: 'zhiyu',
         display_name: '织羽',
         modes: ['bundled'],
-        bundled: { bundled_in: 'nimi-home-desktop', min_host_version: '0.3.0' },
+        bundled: { bundled_in: 'nimi-home-desktop', min_host_version: '0.0.1' },
       }),
       pcVersions: {},
       webActive: false,
@@ -920,6 +920,13 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
   assert.deepEqual(slugs(await getJson('?os=windows')), ['winonly', 'zhiyu']);
   assert.deepEqual(slugs(await getJson('?os=macos')), ['maconly', 'zhiyu']);
   assert.deepEqual(slugs(await getJson('?carrier=desktop&os=windows')), ['winonly']);
+
+  const verified = (await getJson('?carrier=bundled')).products[0];
+  assert.deepEqual(verified.bundled_target.installer_targets.sort(), ['macos-arm64', 'windows-amd64']);
+  await db.prepare("UPDATE storefront_products_v2 SET card_json=json_set(card_json, '$.bundled_target.min_host_version', '999.0.0') WHERE revision=? AND slug='zhiyu'").bind(rev).run();
+  assert.deepEqual(slugs(await getJson('?carrier=bundled')), []);
+  assert.deepEqual(slugs(await getJson('?os=windows')), ['winonly']);
+  assert.equal((await mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps/zhiyu')).status, 404);
 
   // Before blocking maconly: handpicked-empty is omitted (NOT filled dynamically); returned shelves never leak app_ids.
   const homeBefore = await getJson('/home');

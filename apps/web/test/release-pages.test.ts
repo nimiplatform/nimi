@@ -33,10 +33,11 @@ test('the Beta identifies its actual platform assets and independent channel', (
     assert.match(release, /stable/i);
     const status = policy.status.paragraphs.join('\n');
     assert.match(status, /channel=beta/);
-    assert.match(status, /Nimi-0\.2\.4-windows-amd64\.exe/);
-    assert.match(status, /10\.0\.19041/);
-    assert.match(status, /Nimi-0\.2\.4-macos-arm64\.pkg/);
-    assert.match(status, /13\.0/);
+    for (const asset of [macosInstaller, windowsInstaller]) {
+      assert.ok(asset);
+      assert.ok(status.includes(new URL(asset.url).pathname.split('/').at(-1)!));
+      assert.ok(status.includes(asset.minimumOsVersion));
+    }
     assert.match(download.requirements.linux, /No installer|暂无安装包/u);
   }
 });

@@ -1,5 +1,5 @@
 import { isAiRuntimeAccessDomain } from '@nimiplatform/storefront-ui/core';
-import { bundledInstallers } from '../src/pages/download-assets.js';
+import { bundledInstallers } from '../../../config/bundled-installers.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,7 +92,7 @@ function makeSampleDetail(overrides: Partial<StorefrontDetail> = {}): Storefront
     origin: 'nimi-official',
     upstream: null,
     distribution_modes: ['bundled', 'hosted-web', 'desktop'],
-    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.5.0' },
+    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.5.0', installer_targets: ['windows-amd64'] },
     pc_targets: ['windows-x86_64'],
     pc_target_releases: { 'windows-x86_64': { version: '0.3.2', size: 24_000_000 } },
     displayed_version: '0.3.2',
@@ -229,8 +229,8 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'en', onBack: () => {} }),
     ),
   );
-  assert.ok(!enHtml.includes('#installer-'));
-  assert.ok(enHtml.includes('0.5.0'));
+  assert.ok(enHtml.includes('#installer-windows'));
+  assert.ok(!enHtml.includes('#installer-macos'));
   assert.ok(!enHtml.includes('Zhiyu'), 'Bundled CTA must interpolate the real product name, never hardcode Zhiyu');
   assert.ok(enHtml.includes('Desktop v0.3.2 · Windows x64 only'));
   assert.ok(enHtml.includes('primary PC to be online and reachable'));
@@ -245,7 +245,8 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'zh', onBack: () => {} }),
     ),
   );
-  assert.ok(!zhHtml.includes('#installer-'));
+  assert.ok(zhHtml.includes('#installer-windows'));
+  assert.ok(!zhHtml.includes('#installer-macos'));
   assert.ok(!zhHtml.includes('织羽'));
   assert.ok(zhHtml.includes('桌面版 v0.3.2 · 仅支持 Windows x64'));
   assert.ok(zhHtml.includes('主电脑在线并可直连'));
@@ -510,7 +511,7 @@ test('only assets containing the App and meeting its declared minimum can be off
 test('a registered product without a published storefront has no bundled download action', () => {
   const product = makeSampleDetail({
     app_id: 'nimi.zhiyu', storefront: null, active_revision: null, detail_status: 'product_only',
-    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.2.5-rc.15' },
+    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.2.5-rc.15', installer_targets: ['windows-amd64'] },
   });
   const html = renderToStaticMarkup(createElement(MemoryRouter, {},
     createElement(WebStorefrontDetail, { product, locale: 'en', onBack() {} })));

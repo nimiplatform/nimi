@@ -1205,11 +1205,8 @@ export class ElectronLocalDevelopmentHost {
             .filter((item) => item.title.length > 0 && item.description.length > 0)
             .slice(0, 4)
           : [];
-        const introFile = entry.introduction_file;
-        const previewIntro = preview?.locales[locale]?.introduction_markdown;
-        const introductionMarkdown = (previewIntro && previewIntro.length > 0 ? previewIntro : undefined) ?? (locale !== defaultLocale && introFile !== undefined
-          ? await this.readProjectLocalizedMarkdown(projectRealRoot, introFile)
-          : undefined);
+        const introductionMarkdown = preview?.locales[locale]?.introduction_markdown ??
+          (locale === 'en' ? undefined : await this.readProjectLocalizedMarkdown(projectRealRoot, 'NIMI_APP.' + locale + '.md'));
         const topLocaleRaw = manifestLocales?.[locale];
         const topLocale = topLocaleRaw && typeof topLocaleRaw === 'object' && !Array.isArray(topLocaleRaw)
           ? topLocaleRaw as Record<string, unknown>

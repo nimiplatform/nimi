@@ -236,6 +236,7 @@ describe('CapsuleCard and carrier badges', () => {
   it('derives carrier badges cleanly and renders them in .sf-meta without overlaying artwork', async () => {
     const card = makeCard('alpha', {
       distribution_modes: ['bundled', 'hosted-web', 'desktop'],
+      bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '1.0.0', installer_targets: ['macos-arm64'] },
       pc_targets: ['macos-aarch64'],
     });
     expect(deriveCarrierBadges(card, 'en').map((b) => b.label)).toEqual([
@@ -306,7 +307,8 @@ describe('CapsuleCard and carrier badges', () => {
 
   it('omits Web badge when product.web is null even if hosted-web is listed in distribution_modes', () => {
     const inactiveWeb = {
-      distribution_modes: ['hosted-web', 'desktop'] as StorefrontCard['distribution_modes'],
+      distribution_modes: ['hosted-web', 'desktop', 'bundled'] as StorefrontCard['distribution_modes'],
+      bundled_target: null,
       web: null,
       pc_targets: ['windows-x86_64'],
     };

@@ -22,7 +22,6 @@ import {
   usePublicDocumentMetadata,
   useResolvedPublicLinks,
 } from '../public-site-shell.js';
-import { bundledInstallers } from '../download-assets.js';
 import { InertMarkdownBlocks } from '../inert-markdown-blocks.js';
 import { useStorefrontFilters } from './use-storefront-filters.js';
 import { publicStorefrontDirectory as api } from './web-storefront-api.js';
@@ -82,21 +81,12 @@ export function BundledInstallActions({ product, locale, downloadPage }: {
     return <p>{locale === 'zh' ? '此应用尚未发布商店介绍。' : 'This App has no published storefront yet.'}</p>;
   }
   const name = storefrontText(product.names, locale, product.default_locale) || product.display_name;
-  const minimum = product.bundled_target.min_host_version;
-  const assets = bundledInstallers(product.app_id, minimum);
-  if (!assets.length) {
-    return (
-      <p>{locale === 'zh'
-        ? `暂时没有包含${name}的安装包。所需 Nimi Home 版本为 ${minimum} 或更高。`
-        : `No published installer includes ${name} for Nimi Home ${minimum} or later.`}</p>
-    );
-  }
-  return assets.map((asset) => {
-    const mac = asset.target === 'macos-arm64';
+  return product.bundled_target.installer_targets.map(installerTarget => {
+    const mac = installerTarget === 'macos-arm64';
     const target = mac ? 'macOS · Apple Silicon' : 'Windows · x64';
     return (
       <PublicSiteLink
-        key={asset.target}
+        key={installerTarget}
         className={'sf-action ' + (product.web ? 'sf-secondary' : 'sf-primary')}
         to={withLocaleQuery(downloadPage, locale) + '#installer-' + (mac ? 'macos' : 'windows')}
       >

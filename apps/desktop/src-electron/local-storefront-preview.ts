@@ -30,7 +30,6 @@ const topLevelLocale = z.object({
 });
 const localized = z.object({
   tagline: z.string(),
-  introduction_file: z.string().optional(),
   highlights: z
     .array(
       z.object({
@@ -131,19 +130,8 @@ export async function localStorefrontPreview(
     }
     const baseEntry = baseParsed.data;
     const isEnglish = lang.toLowerCase() === 'en';
-    if (entry.introduction_file && entry.introduction_file.toLowerCase() === 'nimi_app.en.md') {
-      throw new Error('NIMI_APP.en.md is forbidden; use root NIMI_APP.md for the canonical English introduction');
-    }
-    if (isEnglish && entry.introduction_file && entry.introduction_file !== 'NIMI_APP.md') {
-      throw new Error('Invalid English introduction: canonical English introduction must use NIMI_APP.md');
-    }
-    if (!isEnglish && entry.introduction_file === 'NIMI_APP.md') {
-      throw new Error('Invalid localized introduction: NIMI_APP.md is reserved for English');
-    }
-    const file = entry.introduction_file ?? (isEnglish ? 'NIMI_APP.md' : 'NIMI_APP.' + lang + '.md');
+    const file = isEnglish ? 'NIMI_APP.md' : 'NIMI_APP.' + lang + '.md';
     const content = isEnglish ? englishText : await reader.introduction(file);
-    if (!content && entry.introduction_file)
-      throw new Error('Declared storefront introduction is unavailable: ' + file);
     if (!content && !isEnglish) {
       missingIntroductions.push({ locale: lang, file });
     }

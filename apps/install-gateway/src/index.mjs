@@ -20,7 +20,7 @@ function jsonResponse(payload, maxAgeSeconds, expiresAt) {
 
 export function productManifestResponse({ envelope, expiresAt }, maxAgeSeconds) {
   const remaining = expiresAt - Date.now();
-  if (remaining <= 0) return errorResponse('UPDATE_METADATA_EXPIRED', 502);
+  if (!Number.isFinite(remaining) || remaining <= 0) return errorResponse('UPDATE_METADATA_EXPIRED', 502);
   return jsonResponse(envelope, Math.min(cacheMaxAgeSeconds(), maxAgeSeconds, Math.floor(remaining / 1000)), expiresAt);
 }
 
@@ -52,6 +52,7 @@ function errorResponse(message, status = 500) {
   return new Response(JSON.stringify({ error: message }), {
     status,
     headers: {
+      'cache-control': 'no-store',
       'content-type': 'application/json; charset=utf-8',
     },
   });
@@ -111,6 +112,8 @@ export async function handleInstallGatewayRequest(request, env, ctx, options = {
         response.headers.set('cache-control', `public, max-age=${Math.min(cacheMaxAgeSeconds(), cacheMaxAgeSeconds(env), Math.floor(remaining / 1000))}`);
         return response;
       }
+      const cancelled = cached.body?.cancel();
+      if (cancelled) ctx.waitUntil?.(cancelled);
     }
   }
 

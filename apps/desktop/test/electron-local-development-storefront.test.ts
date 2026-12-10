@@ -349,7 +349,7 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
           brand: { accent_color: '#257050', surface_tone: 'light' },
           locales: {
             en: { tagline: 'Temporal mirror', highlights: [] },
-            zh: { tagline: '时间镜', introduction_file: 'NIMI_APP.zh.md', highlights: [] },
+            zh: { tagline: '时间镜', introduction_file: 'retired-name.md', highlights: [] },
           },
           media: {
             capsule_wide: { default: 'assets/storefront/cover-en.webp', alt: labels },

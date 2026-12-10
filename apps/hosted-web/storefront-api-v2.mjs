@@ -1,3 +1,5 @@
+import publishedInstallers from '../../config/published-installers.json' with { type: 'json' };
+import { bundledInstallers } from '../../config/bundled-installers.mjs';
 import { compareSemverDesc } from './semver.mjs';
 
 const root = '/.well-known/nimi-apps';
@@ -5,10 +7,27 @@ const validSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const validVersion =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 const select =
-  'SELECT c.*,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id';
+  'SELECT c.*,b.value AS installer_targets,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id LEFT JOIN json_each(?) b ON b.key=c.app_id';
 const publishedWeb = 'p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL AND p.client_id IS NOT NULL';
 const admittedDesktop = "EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json))";
-const admittedBundle = "EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled')";
+const admittedBundle = 'b.key IS NOT NULL';
+const bundledAppIds = JSON.stringify([...new Set(publishedInstallers.flatMap(asset => asset.bundledApps))]);
+
+async function verifiedBundleTargets(db, revision) {
+  const { results } = await db.prepare(`
+    SELECT app_id, json_extract(card_json, '$.bundled_target.min_host_version') AS minimum
+    FROM storefront_products_v2
+    WHERE revision=? AND app_id IN (SELECT value FROM json_each(?))
+      AND json_extract(card_json, '$.bundled_target.bundled_in')='nimi-home-desktop'
+      AND EXISTS(SELECT 1 FROM json_each(modes_json) WHERE value='bundled')
+  `).bind(revision, bundledAppIds).all();
+  const bundles = {};
+  for (const row of results) {
+    const targets = bundledInstallers(row.app_id, row.minimum, publishedInstallers).map(asset => asset.target);
+    if (targets.length) bundles[row.app_id] = targets;
+  }
+  return JSON.stringify(bundles);
+}
 const availableCarrier = `(${publishedWeb} OR ${admittedDesktop} OR ${admittedBundle})`;
 const orderColumns = {
   featured: ['featured_rank', 'ASC'],
@@ -93,6 +112,7 @@ function card(row, includeWebDeclaration = false) {
     releases[target] =
       p.pc_target_releases[target]?.version === version ? p.pc_target_releases[target] : { version };
   }
+  const targets = !blocked && row.installer_targets ? JSON.parse(row.installer_targets) : [];
   const displayed = Object.values(policyVersions).sort(compareSemverDesc)[0] ?? null;
   const web =
     !blocked && row.source_active && row.ready && row.active_version && row.client_id
@@ -102,6 +122,8 @@ function card(row, includeWebDeclaration = false) {
   return {
     ...p,
     blocked,
+    bundled_target: targets.length ? { ...p.bundled_target, installer_targets: targets } : null,
+    distribution_modes: targets.length ? p.distribution_modes : p.distribution_modes.filter(mode => mode !== 'bundled'),
     pc_targets: Object.keys(releases),
     pc_target_releases: releases,
     displayed_version: displayed,
@@ -154,12 +176,12 @@ function requestFilter(url) {
     return null;
   return { sort, carrier, os, origin, genre, tag, q, limit };
 }
-async function list(url, rev, db, method, ifNoneMatch) {
+async function list(url, rev, db, method, ifNoneMatch, bundles) {
   const f = requestFilter(url);
   if (!f) return json({ error: 'invalid_filter' }, 400, method);
   const [column, direction] = orderColumns[f.sort];
   const conditions = ['c.revision=?', 'p.visible=1', 'p.blocked=0', 'c.detail_key IS NOT NULL', availableCarrier],
-    args = [rev];
+    args = [bundles, rev];
   if (f.q) {
     conditions.push('instr(c.search_text,?)>0');
     args.push(f.q);
@@ -178,14 +200,21 @@ async function list(url, rev, db, method, ifNoneMatch) {
       args.push(value);
     }
   }
+  if (f.carrier === 'bundled') conditions.push(admittedBundle);
   if (f.carrier === 'desktop') conditions.push(admittedDesktop);
   if (f.carrier === 'hosted-web')
     conditions.push(publishedWeb);
   if (f.os) {
-    conditions.push(
-      "(EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json) WHERE key='desktop-universal' OR key=?) OR EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled'))",
-    );
-    args.push(f.os === 'windows' ? 'windows-x86_64' : 'macos-aarch64');
+    const osConditions = [];
+    if (f.carrier !== 'bundled') {
+      osConditions.push("EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json) WHERE key='desktop-universal' OR key=?)");
+      args.push(f.os === 'windows' ? 'windows-x86_64' : 'macos-aarch64');
+    }
+    if (f.carrier !== 'desktop') {
+      osConditions.push('EXISTS(SELECT 1 FROM json_each(b.value) WHERE value=?)');
+      args.push(f.os === 'windows' ? 'windows-amd64' : 'macos-arm64');
+    }
+    conditions.push('(' + osConditions.join(' OR ') + ')');
   }
   const scope = [rev, f.sort, f.carrier, f.os, f.origin, f.genre, f.tag, f.q];
   if (url.searchParams.has('after')) {
@@ -221,7 +250,7 @@ async function list(url, rev, db, method, ifNoneMatch) {
     results.length > f.limit ? cursorEncode({ scope, value: last[column], slug: last.slug }) : null;
   return cacheableJson({ schema_version: 2, revision: rev, products: rows.map(card), next }, method, ifNoneMatch);
 }
-async function home(rev, db, method, ifNoneMatch) {
+async function home(rev, db, method, ifNoneMatch, bundles) {
   const [h, t] = await Promise.all([
     db.prepare('SELECT document_json FROM storefront_home WHERE revision=?').bind(rev).first(),
     db.prepare('SELECT document_json FROM storefront_taxonomy WHERE revision=?').bind(rev).first(),
@@ -234,7 +263,7 @@ async function home(rev, db, method, ifNoneMatch) {
     if (!ids.length) return [];
     const { results } = await db
       .prepare(select + publicWhere + ' AND c.app_id IN (SELECT value FROM json_each(?))')
-      .bind(rev, JSON.stringify(ids))
+      .bind(bundles, rev, JSON.stringify(ids))
       .all();
     const byId = new Map(results.map((r) => [r.app_id, card(r)]));
     return ids.map((id) => byId.get(id)).filter(Boolean);
@@ -258,11 +287,11 @@ async function home(rev, db, method, ifNoneMatch) {
       if (shelf.kind === 'instant-web-play')
         where += ' AND ' + publishedWeb;
       if (shelf.kind === 'bundled-core')
-        where += " AND EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled')";
+        where += ' AND ' + admittedBundle;
       if (shelf.kind === 'new-releases') order = "json_extract(c.card_json,'$.published_at') DESC,c.slug";
       const { results } = await db
         .prepare(select + where + ' ORDER BY ' + order + ' LIMIT ?')
-        .bind(...args, shelf.max_items)
+        .bind(bundles, ...args, shelf.max_items)
         .all();
       items = results.map(card);
     }
@@ -295,14 +324,15 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
   const state = await db.prepare('SELECT revision FROM storefront_active_catalog WHERE singleton=1').first();
   if (!state) return json({ error: 'catalog_pending' }, 503, method);
   const rev = state.revision;
-  if (url.pathname === root) return list(url, rev, db, method, ifNoneMatch);
-  if (url.pathname === root + '/home') return home(rev, db, method, ifNoneMatch);
+  const bundles = await verifiedBundleTargets(db, rev);
+  if (url.pathname === root) return list(url, rev, db, method, ifNoneMatch, bundles);
+  if (url.pathname === root + '/home') return home(rev, db, method, ifNoneMatch, bundles);
   const key = url.pathname.slice(root.length + 1);
   if (!url.pathname.startsWith(root + '/') || !validSlug.test(key))
     return json({ error: 'not_found' }, 404, method);
   const row = await db
     .prepare(select + ` WHERE c.revision=? AND p.visible=1 AND c.detail_key IS NOT NULL AND (p.blocked=1 OR ${availableCarrier}) AND c.slug=?`)
-    .bind(rev, key)
+    .bind(bundles, rev, key)
     .first();
   if (!row) return json({ error: 'product_not_found' }, 404, method);
   const p = card(row, true);
