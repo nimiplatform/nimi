@@ -1,6 +1,8 @@
 import { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/kit/core/sdk-contract';
 import path from 'node:path';
-import { lstat, readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { lstat, stat } from 'node:fs/promises';
+import { buffer } from 'node:stream/consumers';
 import { createElectronCapabilityUnavailableError } from './errors.js';
 import { canonicalElectronPathCandidate } from './paths.js';
 import {
@@ -11,9 +13,20 @@ import {
   type AvatarBackendKind,
 } from './agent-center-contract.js';
 import { sha256 } from './agent-center-paths.js';
-import type { NimiElectronStandardShellHost } from './types.js';
+import { NimiElectronShellHostError, type NimiElectronStandardShellHost } from './types.js';
 
 const AVATAR_MATERIAL_READ_TIMEOUT_MS = 30_000;
+
+function avatarTooLarge(command: string) {
+  const limitMiB = NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar / (1024 * 1024);
+  return new NimiElectronShellHostError({
+    code: 'resource-exhausted',
+    reasonCode: 'agent-presentation-asset-too-large',
+    message: `Choose an avatar file of ${limitMiB} MiB or smaller.`,
+    actionHint: 'repair_agent_presentation_material',
+    details: { command },
+  });
+}
 
 export async function importAvatarAsset(
   host: NimiElectronStandardShellHost | undefined,
@@ -30,13 +43,16 @@ export async function importAvatarAsset(
       ? 'VRM material must be a selected .vrm file.'
       : 'Live2D material must be a selected .zip package.');
   }
+  const limit = NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar;
+  if (metadata.size > limit) throw avatarTooLarge(command);
   const controller = new AbortController();
   const timeout = setTimeout(() => {
     controller.abort(new DOMException('Avatar material read timed out', 'TimeoutError'));
   }, AVATAR_MATERIAL_READ_TIMEOUT_MS);
   let content: Buffer;
   try {
-    content = await readFile(source, { signal: controller.signal });
+    // The file can grow after stat. The inclusive end exposes one byte past the limit.
+    content = await buffer(createReadStream(source, { end: limit, signal: controller.signal }));
   } catch (error) {
     if (controller.signal.aborted) {
       throw operationTimedOut(
@@ -48,9 +64,8 @@ export async function importAvatarAsset(
   } finally {
     clearTimeout(timeout);
   }
-  if (content.byteLength === 0 || content.byteLength > NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar) {
-    throw invalidPayload(command, 'Avatar material is outside the bounded Runtime intake size.');
-  }
+  if (content.byteLength > limit) throw avatarTooLarge(command);
+  if (content.byteLength === 0) throw invalidPayload(command, 'The selected avatar file is empty.');
   const digest = sha256(content);
   return {
     role: 'avatar',

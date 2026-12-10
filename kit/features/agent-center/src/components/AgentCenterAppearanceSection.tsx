@@ -1,5 +1,6 @@
 import { AgentCenterReferenceVoiceSection } from './AgentCenterReferenceVoiceSection.js';
 import { ArrowUpRight, Box, FolderOpen, Image as ImageIcon, RotateCcw } from 'lucide-react';
+import { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/kit/core/sdk-contract';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -435,10 +436,14 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
         setOperation({ state: 'idle', message: '' });
         return;
       }
+      const detail = kind !== 'background' && failure.reasonCode === 'agent-presentation-asset-too-large'
+        ? translateAgentCenter(i18n, 'AgentCenter.appearance.avatarSizeLimit', agentCenterEnCatalog['AgentCenter.appearance.avatarSizeLimit'],
+          { limitMiB: NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar / (1024 * 1024) })
+        : failure.message;
       setOperation({
         state: 'validation-failed',
         reasonCode: failure.reasonCode,
-        message: `${copy.validationFailed} ${failure.message}`,
+        message: `${copy.validationFailed} ${detail}`,
       });
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;

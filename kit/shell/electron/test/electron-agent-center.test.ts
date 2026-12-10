@@ -115,6 +115,24 @@ describe('Electron standard Agent Center host', () => {
     });
   });
 
+  it('reports an oversized avatar selection as resource exhaustion at the shell boundary', async () => {
+    await withTempDir('agent-center-avatar-limit', async (root) => {
+      const file = path.join(root, 'oversized.vrm');
+      await writeFile(file, '');
+      await truncate(file, 64 * 1024 * 1024 + 1);
+      const ipcMain = registerAgentCenterBridge({
+        openFileDialog: () => ({ canceled: false, paths: [file] }),
+      });
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
+        payload: { backendKind: 'vrm' },
+      })).rejects.toMatchObject({
+        code: 'resource-exhausted',
+        reasonCode: 'agent-presentation-asset-too-large',
+      });
+    });
+  });
+
   it('returns bounded background bytes without creating Agent-scoped Shell state', async () => {
     await withTempDir('agent-center-background-selection', async (root) => {
       const sourcePath = path.join(root, 'space.png');
