@@ -2352,6 +2352,9 @@ function standardCode(reasonCode: string) {
     case 'agent-presentation-asset-too-large': return 'resource-exhausted' as const;
     case 'agent-presentation-asset-integrity-mismatch': return 'invalid-payload' as const;
     case 'agent-presentation-backend-incompatible': return 'contract-invalid' as const;
+    case 'ai-audio-input-too-large':
+    case 'ai-job-capacity-exceeded':
+    case 'ai-provider-rate-limited':
     case 'resource-exhausted': return 'resource-exhausted' as const;
     default: return 'runtime-permission-denied' as const;
   }

@@ -217,6 +217,7 @@ export const agentCenterZhCatalog = {
   "AgentCenter.appearance.autoSave.savedRenderFailed": "已保存，但当前无法预览。",
   "AgentCenter.appearance.autoSave.saving": "正在保存…",
   "AgentCenter.appearance.autoSave.title": "外观",
+  "AgentCenter.appearance.autoSave.resourceLimit": "这次更改超出了可用资源限制。如果正在导入素材，请选择较小的文件。",
   "AgentCenter.appearance.autoSave.validationFailed": "文件验证失败；当前形象未改变。",
   "AgentCenter.appearance.autoSave.warning": "文件验证通过后立即替换形象并自动保存。验证失败时保留原形象。",
   "AgentCenter.appearance.autoSave.warningTitle": "替换当前形象？",

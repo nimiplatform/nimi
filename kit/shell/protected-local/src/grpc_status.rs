@@ -299,7 +299,15 @@ pub(crate) fn host_error_from_status(status: Status) -> NimiHostError {
     let diagnostic = execution_diagnostic_from_status(&status);
     let mapped = info
         .as_ref()
-        .and_then(|value| host_reason_from_runtime_reason(&value.reason));
+        .and_then(|value| {
+            host_reason_from_runtime_reason(&value.reason).or_else(|| {
+                if status.code() != Code::ResourceExhausted {
+                    return None;
+                }
+                ReasonCode::from_str_name(&value.reason)
+                    .map(|code| NimiHostErrorReasonCode::RuntimeResourceLimit(code.as_str_name()))
+            })
+        });
     let mut metadata = public_reason_metadata(info.as_ref());
     let (reason, retryable) = match mapped {
         Some(reason) => (reason, runtime_status_retryable(&status)),
@@ -472,6 +480,8 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "AI_PROVIDER_AUTH_FAILED" => LocalAppReasonCode::AiProviderAuthFailed,
         "AI_PROVIDER_INTERNAL" => LocalAppReasonCode::AiProviderInternal,
         "AI_PROVIDER_RATE_LIMITED" => LocalAppReasonCode::AiProviderRateLimited,
+        "AI_AUDIO_INPUT_TOO_LARGE" => LocalAppReasonCode::AiAudioInputTooLarge,
+        "AI_JOB_CAPACITY_EXCEEDED" => LocalAppReasonCode::AiJobCapacityExceeded,
         "AI_PROVIDER_TIMEOUT" => LocalAppReasonCode::AiProviderTimeout,
         "AI_REALTIME_SESSION_NOT_FOUND" => LocalAppReasonCode::AiRealtimeSessionNotFound,
         "AI_REALTIME_SESSION_CLOSED" => LocalAppReasonCode::AiRealtimeSessionClosed,
@@ -1541,6 +1551,16 @@ mod tests {
             Status::with_details(Code::ResourceExhausted, "", details.encode_to_vec().into())
         };
 
+        for (name, retryable) in [
+            ("AI_PROVIDER_RATE_LIMITED", true),
+            ("AI_AUDIO_INPUT_TOO_LARGE", false),
+            ("AI_JOB_CAPACITY_EXCEEDED", true),
+        ] {
+            let declared = if retryable { "true" } else { "false" };
+            let error = host_error_from_status(make_typed(name, Some(declared)));
+            assert_eq!(error.reason_code().as_str(), name);
+            assert_eq!(error.retryable(), retryable);
+        }
         let rate_limited = local_app_error_from_status(make_typed("AI_PROVIDER_RATE_LIMITED", None));
         assert_eq!(rate_limited.reason_code(), LocalAppReasonCode::AiProviderRateLimited);
         assert!(rate_limited.retryable());

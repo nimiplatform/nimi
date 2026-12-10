@@ -2321,6 +2321,9 @@ function formalScenarioExecuteError(error: unknown): unknown {
 function formalLocalAppReasonCode(reasonCode: string): string {
   switch (reasonCode) {
     case 'RESOURCE_EXHAUSTED': return 'resource-exhausted';
+    case 'AI_AUDIO_INPUT_TOO_LARGE': return 'ai-audio-input-too-large';
+    case 'AI_JOB_CAPACITY_EXCEEDED': return 'ai-job-capacity-exceeded';
+    case 'AI_PROVIDER_RATE_LIMITED': return 'ai-provider-rate-limited';
     case 'AGENT_PRESENTATION_REVISION_CONFLICT': return 'agent-presentation-revision-conflict';
     case 'AGENT_PRESENTATION_ASSET_TYPE_INVALID': return 'agent-presentation-asset-type-invalid';
     case 'AGENT_PRESENTATION_ASSET_TOO_LARGE': return 'agent-presentation-asset-too-large';

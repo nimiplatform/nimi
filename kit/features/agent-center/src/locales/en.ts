@@ -216,6 +216,7 @@ export const agentCenterEnCatalog = {
   "AgentCenter.appearance.autoSave.savedRenderFailed": "Appearance saved, but the preview cannot be rendered right now.",
   "AgentCenter.appearance.autoSave.saving": "Saving…",
   "AgentCenter.appearance.autoSave.title": "Appearance",
+  "AgentCenter.appearance.autoSave.resourceLimit": "This change exceeded a resource limit. For file imports, choose a smaller file.",
   "AgentCenter.appearance.autoSave.validationFailed": "The file was rejected; the current appearance was not changed.",
   "AgentCenter.appearance.autoSave.warning": "A valid file replaces your avatar and saves automatically. If validation fails, your current avatar is kept.",
   "AgentCenter.appearance.autoSave.warningTitle": "Replace current appearance?",

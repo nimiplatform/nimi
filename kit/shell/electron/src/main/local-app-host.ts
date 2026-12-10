@@ -248,6 +248,8 @@ const ADMITTED_REASON_CODES: ReadonlySet<string> = new Set([
   'ai-provider-auth-failed',
   'ai-provider-internal',
   'ai-provider-rate-limited',
+  'ai-audio-input-too-large',
+  'ai-job-capacity-exceeded',
   'ai-provider-timeout',
   'ai-realtime-session-not-found',
   'ai-realtime-session-closed',

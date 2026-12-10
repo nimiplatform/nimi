@@ -59,9 +59,12 @@ const AUTOSAVE_COPY_DEFAULTS = getAgentCenterCatalogRecord(
   'AgentCenter.appearance.autoSave.',
 ) as AutoSaveCopy;
 
-function message(error: unknown): { message: string; reasonCode: string } {
+function message(error: unknown, resourceLimit: string): { message: string; reasonCode: string } {
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
+    if (record.reasonCode === 'resource-exhausted' || record.reasonCode === 'agent-presentation-asset-too-large') {
+      return { message: resourceLimit, reasonCode: record.reasonCode };
+    }
     return {
       message: typeof record.message === 'string' && record.message.trim() ? record.message : String(error),
       reasonCode: typeof record.reasonCode === 'string' && record.reasonCode.trim()
@@ -142,7 +145,8 @@ function AgentCenterResourcePackCard({
     try {
       await task();
     } catch (error) {
-      if (activeSessionRef.current === operationSession) setLocalError(message(error).message);
+      if (activeSessionRef.current === operationSession) setLocalError(message(error, translateAgentCenter(i18n,
+        'AgentCenter.appearance.autoSave.resourceLimit', AUTOSAVE_COPY_DEFAULTS.resourceLimit)).message);
     } finally {
       if (activeSessionRef.current === operationSession) {
         setPending(false);
@@ -426,7 +430,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
         : { state: 'saved', message: copy.saved });
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return;
-      const failure = message(error);
+      const failure = message(error, copy.resourceLimit);
       if (failure.reasonCode === 'selection-canceled') {
         setOperation({ state: 'idle', message: '' });
         return;
@@ -452,7 +456,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
       setOperation({ state: 'restored', message: copy.restored });
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return;
-      const failure = message(error);
+      const failure = message(error, copy.resourceLimit);
       setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
@@ -470,7 +474,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
       setOperation({ state: 'saved', message: copy.saved });
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return;
-      const failure = message(error);
+      const failure = message(error, copy.resourceLimit);
       setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
@@ -489,7 +493,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
       return true;
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return false;
-      const failure = message(error);
+      const failure = message(error, copy.resourceLimit);
       setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
       return false;
     } finally {
