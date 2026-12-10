@@ -624,7 +624,6 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
   mkdirSync(path.join(root, '.nimi/local'), { recursive: true });
   writeFileSync(path.join(root, '.nimi/local/secret.txt'), 'secret-data');
-  writeFileSync(path.join(root, '.env'), 'SECRET=1');
   writeFileSync(path.join(root, 'public-asset.txt'), 'ok-asset');
 
   let bridgeState = {

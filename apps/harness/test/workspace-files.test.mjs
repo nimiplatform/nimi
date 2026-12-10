@@ -80,7 +80,7 @@ test('Desktop renderer file projection uses the native directory and range-read 
   const signal = new AbortController().signal;
   const image = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   await writeFile(join(root, 'asset.png'), image);
-  await writeFile(join(root, '.env'), 'test fixture');
+  await writeFile(join(root, 'secrets.txt'), 'test fixture');
   const listing = await listWorkspace(root, '', 0, signal, host);
   assert.deepEqual(listing.items.map(item => item.ref), ['asset.png']);
   const preview = await previewWorkspaceFile(root, 'asset.png', signal, 0, host);

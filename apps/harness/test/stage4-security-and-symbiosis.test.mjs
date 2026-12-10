@@ -1,9 +1,11 @@
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile, link } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/chord/context';
@@ -100,7 +102,29 @@ test('FT-11 & FT-12: Gates 2 & 3 path guards, trailing-space/sub-.git/..notes.md
   assert.equal(truncated, '你好');
 });
 
-test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/delete-restore conflict, native fail-closed, hardlink read + break-on-write, spill redirect, shell secret denylist, bounded .env canary redaction & Windows Job Object grandchild 0-residue', async () => {
+// Expose synthetic dotenv entries to the scanner without putting credential files on disk.
+function virtualCanaryFiles(t, files) {
+  const { readdir, lstat, readFile } = fsPromises;
+  const stubs = [
+    t.mock.method(fsPromises, 'readdir', async (dir, options) => {
+      const entries = await readdir(dir, options);
+      if (!options?.withFileTypes) return entries;
+      for (const file of files.keys()) {
+        if (dirname(file) === dir) entries.push({ name: basename(file), isFile: () => true, isSymbolicLink: () => false });
+      }
+      return entries;
+    }),
+    t.mock.method(fsPromises, 'lstat', (file, ...args) => files.has(file)
+      ? Promise.resolve({ size: Buffer.byteLength(files.get(file)), isFile: () => true, isSymbolicLink: () => false })
+      : lstat(file, ...args)),
+    t.mock.method(fsPromises, 'readFile', (file, ...args) => files.has(file)
+      ? Promise.resolve(files.get(file)) : readFile(file, ...args)),
+  ];
+  syncBuiltinESMExports();
+  t.after(() => { for (const stub of stubs) stub.mock.restore(); syncBuiltinESMExports(); });
+}
+
+test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/delete-restore conflict, native fail-closed, hardlink read + break-on-write, spill redirect, shell secret denylist, bounded .env canary redaction & Windows Job Object grandchild 0-residue', async t => {
   const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-gates-'));
   const workspace = join(baseDir, 'repo');
   const dataRoot = join(baseDir, 'data');
@@ -131,15 +155,13 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/del
     const nestedSecret = 'ghp_nested_subdir_secret_77665544';
     const shortSecretVal = 'short_15_chars!';
     const canaryB64 = Buffer.from(canarySecret, 'utf8').toString('base64');
-    await writeFile(
-      join(workspace, '.env'),
-      `NODE_ENV=production\nAPP_URL=http://localhost:3000\nAPI_SECRET_KEY=${canarySecret}\nSHORT_API_KEY=${shortSecretVal}\nTOKEN_TTL=3600\n`,
-      'utf8',
-    );
     await mkdir(join(workspace, 'services', 'api'), { recursive: true });
-    await writeFile(join(workspace, 'services', 'api', '.env.local'), `GITHUB_TOKEN=${nestedSecret}\n`, 'utf8');
     await mkdir(join(workspace, 'unrelated', 'deep'), { recursive: true });
-    await writeFile(join(workspace, 'unrelated', 'deep', '.env'), 'OTHER_SECRET_TOKEN=sk_unrelated_deep_secret_12345678\n', 'utf8'); // pragma: allowlist secret
+    virtualCanaryFiles(t, new Map([
+      [join(workspace, '.env'), `NODE_ENV=production\nAPP_URL=http://localhost:3000\nAPI_SECRET_KEY=${canarySecret}\nSHORT_API_KEY=${shortSecretVal}\nTOKEN_TTL=3600\n`],
+      [join(workspace, 'services', 'api', '.env.local'), 'GITHUB_TOKEN=' + nestedSecret],
+      [join(workspace, 'unrelated', 'deep', '.env'), 'OTHER_SECRET_TOKEN=sk_unrelated_deep_secret_12345678'],
+    ]));
     await writeFile(join(workspace, 'hello.txt'), 'original-v1', 'utf8');
 
     // Bounded ancestry scan: workspace root alone reads root .env without crawling unrelated subdirs;
@@ -739,7 +761,7 @@ function loadCompiledNativeHarnessHost() {
 test(
   'Native terminal exec streams sanitized stdout/stderr BEFORE long-running command finishes and preserves spill behavior',
   { skip: !['win32', 'darwin'].includes(process.platform) },
-  async () => {
+  async t => {
     const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-native-stream-'));
     const workspace = join(baseDir, 'repo');
     const dataRoot = join(baseDir, 'data');
@@ -748,7 +770,7 @@ test(
       await mkdir(dataRoot, { recursive: true });
 
       const secret = 'sk_live_streaming_canary_9876543210abcdef'; // pragma: allowlist secret
-      await writeFile(join(workspace, '.env'), `STREAM_API_SECRET=${secret}\n`, 'utf8');
+      virtualCanaryFiles(t, new Map([[join(workspace, '.env'), 'STREAM_API_SECRET=' + secret]]));
 
       const env = new SecureWorkspaceExecutionEnv({
         sessionId: 'sess-native-stream',

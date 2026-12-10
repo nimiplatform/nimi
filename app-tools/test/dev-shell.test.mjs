@@ -1,3 +1,5 @@
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -252,15 +254,23 @@ test('official dev launcher requests automatic loopback CDP by default', {
   }
 });
 
+function mockProjectPort(t, project) {
+  const read = fsPromises.readFile;
+  const stub = t.mock.method(fsPromises, 'readFile', (file, ...options) =>
+    file === path.join(project, '.env') ? Promise.resolve('NIMI_APP_DEV_CDP_PORT=19482\n') : read(file, ...options));
+  syncBuiltinESMExports();
+  t.after(() => { stub.mock.restore(); syncBuiltinESMExports(); });
+}
+
 test('official dev launcher forwards one validated loopback CDP observation port', {
   skip: !['win32', 'darwin'].includes(process.platform),
-}, async () => {
+}, async t => {
   const input = fixture();
+  mockProjectPort(t, input.project);
   const requests = [];
   const controller = new AbortController();
   controller.abort();
   try {
-    writeFileSync(path.join(input.project, '.env'), 'NIMI_APP_DEV_CDP_PORT=19482\n');
     const fetch = async (url, init) => {
       if (url.endsWith('/v1/registrations')) return response({ status: 'ok', registrations: [] });
       requests.push({ url, body: JSON.parse(init.body) });
@@ -292,14 +302,14 @@ test('official dev launcher forwards one validated loopback CDP observation port
 
 test('official dev launcher reads a stable CDP override from the project .env', {
   skip: !['win32', 'darwin'].includes(process.platform),
-}, async () => {
+}, async t => {
   const input = fixture();
+  mockProjectPort(t, input.project);
   const requests = [];
   const output = [];
   const controller = new AbortController();
   controller.abort();
   try {
-    writeFileSync(path.join(input.project, '.env'), 'NIMI_APP_DEV_CDP_PORT=19482\n');
     const fetch = async (url, init) => {
       if (url.endsWith('/v1/registrations')) return response({ status: 'ok', registrations: [] });
       requests.push({ url, body: JSON.parse(init.body) });
@@ -325,13 +335,13 @@ test('official dev launcher reads a stable CDP override from the project .env', 
 
 test('official dev launcher supports an explicit no-CDP run', {
   skip: !['win32', 'darwin'].includes(process.platform),
-}, async () => {
+}, async t => {
   const input = fixture();
+  mockProjectPort(t, input.project);
   const requests = [];
   const controller = new AbortController();
   controller.abort();
   try {
-    writeFileSync(path.join(input.project, '.env'), 'NIMI_APP_DEV_CDP_PORT=19482\n');
     const fetch = async (url, init) => {
       if (url.endsWith('/v1/registrations')) return response({ status: 'ok', registrations: [] });
       requests.push({ url, body: JSON.parse(init.body) });

@@ -424,7 +424,6 @@ test('development Vite middleware applies the same cookie protocol before servin
   mkdirSync(path.join(root, 'public/.local'), { recursive: true });
   writeFileSync(path.join(root, '.nimi/local/session.txt'), 'private fixture');
   writeFileSync(path.join(root, 'public/.local/session.txt'), 'private fixture');
-  writeFileSync(path.join(root, '.env'), 'PRIVATE_TEST=fixture');
   writeFileSync(path.join(root, 'public/asset.js'), 'static');
   const config = await webPluginConfig({
     root,

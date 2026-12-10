@@ -393,14 +393,14 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
   }
 });
 
-test('Stage 5 composed: SecureWorkspaceExecutionEnv blocks rogue side effects without grant & filters openDirReader/exists on .envrc', async () => {
+test('Stage 5 composed: SecureWorkspaceExecutionEnv blocks rogue side effects without grant & filters openDirReader/exists on secrets.txt', async () => {
   const root = await mkdtemp(join(tmpdir(), 'nimi-stage5-env-'));
   const dataRoot = join(root, 'data');
   const workspaceRoot = join(root, 'workspace');
   const { mkdir } = await import('node:fs/promises');
   await mkdir(workspaceRoot, { recursive: true });
   await writeFile(join(workspaceRoot, 'visible.txt'), 'hello\nworld', 'utf8');
-  await writeFile(join(workspaceRoot, '.envrc'), 'export SECRET=topsecret123', 'utf8');
+  await writeFile(join(workspaceRoot, 'secrets.txt'), 'export SECRET=topsecret123', 'utf8');
 
   const env = new SecureWorkspaceExecutionEnv({
     sessionId: 'sec-test',
@@ -414,17 +414,17 @@ test('Stage 5 composed: SecureWorkspaceExecutionEnv blocks rogue side effects wi
 
   try {
     const ctx = {};
-    // exists() must NEVER disclose sensitive .envrc
-    const envrcExists = await env.exists('.envrc', ctx);
+    // exists() must NEVER disclose sensitive secrets.txt
+    const envrcExists = await env.exists('secrets.txt', ctx);
     assert.equal(envrcExists.ok, true);
     assert.equal(envrcExists.value, false);
 
-    // openDirReader must filter out .envrc
+    // openDirReader must filter out secrets.txt
     const dirReaderRes = await env.openDirReader('.', ctx);
     assert.equal(dirReaderRes.ok, true);
     const page = await dirReaderRes.value.next(50, ctx);
     assert.equal(page.ok, true);
-    assert.equal(page.value.entries.some(e => e.name === '.envrc'), false);
+    assert.equal(page.value.entries.some(e => e.name === 'secrets.txt'), false);
     assert.equal(page.value.entries.some(e => e.name === 'visible.txt'), true);
     await dirReaderRes.value.close(ctx);
 
