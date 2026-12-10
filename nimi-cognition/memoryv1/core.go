@@ -555,9 +555,10 @@ func validContent(value string) bool {
 	return strings.TrimSpace(value) == value && value != "" && len([]byte(value)) <= 16*1024 && utf8.ValidString(value)
 }
 
-const sortableTimeLayout = "2006-01-02T15:04:05.000000000Z"
+// SortableTimeLayout is the fixed-width UTC timestamp used in Memory seek cursors.
+const SortableTimeLayout = "2006-01-02T15:04:05.000000000Z"
 
-func formatTime(value time.Time) string { return value.UTC().Format(sortableTimeLayout) }
+func formatTime(value time.Time) string { return value.UTC().Format(SortableTimeLayout) }
 
 func parseTime(value string) (time.Time, error) {
 	parsed, err := time.Parse(time.RFC3339Nano, value)

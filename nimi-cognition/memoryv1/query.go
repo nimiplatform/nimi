@@ -197,7 +197,7 @@ func (c *Core) ListMemoriesPage(ctx context.Context, request MemoryPageRequest) 
 		if err != nil || formatTime(parsed) != request.AfterUpdatedAt || !validOpaqueRef(request.AfterMemoryRef) {
 			return MemoryPage{}, contractError(OutcomeInvalid, "memory_page_cursor")
 		}
-		cursorTime = parsed.UTC().Format(sortableTimeLayout)
+		cursorTime = parsed.UTC().Format(SortableTimeLayout)
 	}
 	var bankState string
 	if err := c.db.QueryRowContext(ctx, `SELECT state FROM memory_banks WHERE bank_ref = ?`, request.BankRef).Scan(&bankState); err != nil {

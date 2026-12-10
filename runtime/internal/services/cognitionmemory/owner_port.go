@@ -694,7 +694,7 @@ type ownerInspectCursor struct {
 }
 
 func encodeOwnerInspectCursor(item memoryv1.Memory) (string, error) {
-	raw, err := json.Marshal(ownerInspectCursor{UpdatedAt: item.UpdatedAt.UTC().Format(time.RFC3339Nano), MemoryRef: item.MemoryRef})
+	raw, err := json.Marshal(ownerInspectCursor{UpdatedAt: item.UpdatedAt.UTC().Format(memoryv1.SortableTimeLayout), MemoryRef: item.MemoryRef})
 	if err != nil {
 		return "", fmt.Errorf("encode owner inspect cursor: %w", err)
 	}
@@ -721,7 +721,7 @@ func decodeOwnerInspectCursor(token string) (*ownerInspectCursor, error) {
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return nil, ownerContractError(memoryv1.OutcomeInvalid, "page_token")
 	}
-	if _, err := time.Parse(time.RFC3339Nano, cursor.UpdatedAt); err != nil {
+	if _, err := time.Parse(memoryv1.SortableTimeLayout, cursor.UpdatedAt); err != nil {
 		return nil, ownerContractError(memoryv1.OutcomeInvalid, "page_token")
 	}
 	return &cursor, nil
