@@ -19,7 +19,6 @@ import {
   AuthViewEmailSetPassword,
   AuthViewEmail2Fa,
 } from './auth-view-email.js';
-import { AuthVisualBackground } from './auth-visual-background.js';
 
 function renderLogo(
   logo: ReactNode | string,
@@ -81,11 +80,9 @@ export function WebAccountAuthPage(props: WebAccountAuthPageProps) {
 
   const rootStyle = appearance.rootStyle || {};
   const footerPlacement = appearance.footerPlacement || 'outside-content';
-  const renderedBackground = background === undefined
-    ? <AuthVisualBackground isLogoHovered={isLogoHovered} profile="web" />
-    : typeof background === 'function'
-      ? background({ isLogoHovered, mode: session.mode })
-      : background;
+  const renderedBackground = typeof background === 'function'
+    ? background({ isLogoHovered, mode: session.mode })
+    : background;
   const isLogoStage = flow.view === 'main' && flow.embeddedStage === 'logo';
   const logoInteractive = isLogoStage || props.initialStage !== 'email';
   const actionableLogoReady = !flow.pending && isLogoStage;

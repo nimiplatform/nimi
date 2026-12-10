@@ -5,12 +5,12 @@ import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { isDesktopBrowserAuthWaitEnded, performDesktopBrowserAuth } from '../logic/desktop-browser-auth.js';
 import { toDesktopBrowserAuthErrorMessage } from '../logic/oauth-helpers.js';
 import type { DesktopBrowserAuthRuntimeBroker } from '../types/auth-types.js';
-import { AuthVisualBackground } from './auth-visual-background.js';
 
 export type DesktopBrowserAuthGateProps = {
   bridge: ShellOAuthCodeBridge;
   runtimeAccountBroker: DesktopBrowserAuthRuntimeBroker;
   logo?: ReactNode;
+  background?: (input: { isLogoHovered: boolean }) => ReactNode;
   title?: string;
   description?: string;
   continueLabel?: string;
@@ -119,7 +119,7 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
       onPointerDown={props.onRootPointerDown}
     >
       <div aria-hidden className="nimi-shell-auth-background">
-        <AuthVisualBackground isLogoHovered={isLogoHovered} profile="desktop" />
+        {props.background?.({ isLogoHovered })}
       </div>
       <div className="nimi-shell-auth-shell absolute inset-0 z-10 !p-0">
         <section className="nimi-shell-auth-content">

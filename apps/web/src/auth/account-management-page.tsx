@@ -1,3 +1,4 @@
+import { AuthParticleBackground } from '@nimiplatform/kit/auth/particle-background';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -336,6 +337,7 @@ export function AccountManagementPage() {
   if (verifyingOwner)
     return (
       <WebAccountAuthPage
+        background={({ isLogoHovered }) => <AuthParticleBackground isLogoHovered={isLogoHovered} profile="web" />}
         initialStage="email"
         passwordRecoveryLink={<Link to="/account/recovery">{t('Auth.forgotPassword')}</Link>}
         adapter={adapter}

@@ -20,6 +20,7 @@
     "test": "pnpm run test:dev && pnpm run test:hosting && pnpm run test:interaction && node ../../scripts/with-workspace-surfaces.mjs -- tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts"
   },
   "dependencies": {
+    "simplex-noise": "^4.0.3",
     "@nimiplatform/home-shell-ui": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",

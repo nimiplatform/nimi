@@ -1,3 +1,4 @@
+import { AuthParticleBackground } from '@nimiplatform/kit/auth/particle-background';
 import { useCallback, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import authLogoImage from '../../assets/logo.png';
@@ -24,6 +25,7 @@ export function DesktopBrowserAuthGateSurface(props: { notice?: string | null; a
 
   return (
     <DesktopBrowserAuthGate
+      background={({ isLogoHovered }) => <AuthParticleBackground isLogoHovered={isLogoHovered} profile="desktop" />}
       bridge={auth.oauthBridge}
       runtimeAccountBroker={auth.runtimeAccountBroker}
       logo={<img src={authLogoImage} alt="Nimi Logo" className="h-full w-full object-contain" />}

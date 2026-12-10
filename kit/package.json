@@ -86,6 +86,11 @@
       "import": "./dist/auth/index.js",
       "default": "./dist/auth/index.js"
     },
+    "./auth/particle-background": {
+      "types": "./dist/auth/particle-background.d.ts",
+      "import": "./dist/auth/particle-background.js",
+      "default": "./dist/auth/particle-background.js"
+    },
     "./auth/shell": {
       "types": "./dist/auth/shell/index.d.ts",
       "import": "./dist/auth/shell/index.js",
@@ -416,14 +421,15 @@
     "motion": "14.10.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "simplex-noise": "^4.0.3",
     "tailwind-merge": "3.7.0"
   },
   "optionalDependencies": {
+    "react-i18next": "^17.0.0",
     "@nimiplatform/kit-protected-local-darwin-arm64": "workspace:*",
     "@nimiplatform/kit-protected-local-win32-x64": "workspace:*"
   },
   "peerDependencies": {
+    "simplex-noise": "^4.0.3",
     "electron": "^45.4.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -434,6 +440,7 @@
     "hls.js": "1.7.4"
   },
   "peerDependenciesMeta": {
+    "simplex-noise": { "optional": true },
     "react": {
       "optional": true
     },
@@ -460,6 +467,7 @@
     }
   },
   "devDependencies": {
+    "simplex-noise": "^4.0.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
