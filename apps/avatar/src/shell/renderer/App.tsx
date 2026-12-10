@@ -131,7 +131,12 @@ export function App() {
   const [bodyHovered, setBodyHovered] = useState(false);
   const [bodyPointerContact, setBodyPointerContact] = useState(false);
   const [focusVisibleWithinStage, setFocusVisibleWithinStage] = useState(false);
-  const [quietLatched, setQuietLatched] = useState(false);
+  const [quietLatched, setQuietState] = useState(false);
+  const quietLatchedRef = useRef(false);
+  const setQuietLatched = useCallback((quiet: boolean) => {
+    quietLatchedRef.current = quiet;
+    setQuietState(quiet);
+  }, []);
 
   const voiceCaptureSessionRef = useRef<AvatarVoiceCaptureSession | null>(null);
   const voiceSubmitAbortRef = useRef<AbortController | null>(null);
@@ -536,7 +541,7 @@ export function App() {
     setAvatarLocalQuiet(false);
     setQuietLatched(false);
     voiceCaptionsSuppressedRef.current = false;
-  }, []);
+  }, [setQuietLatched]);
   const engageCompanion = useCallback((): void => {
     reengageCompanion();
     setVoice((current) => openVoiceCompanion(bindVoiceCompanionState(current, companionBinding)));
@@ -555,7 +560,7 @@ export function App() {
     } catch (error: unknown) {
       console.warn('[avatar:shell] Quiet idle presentation failed after local cleanup', error);
     }
-  }, [bootstrapHandle, cancelLocalVoice, companionBinding]);
+  }, [bootstrapHandle, cancelLocalVoice, companionBinding, setQuietLatched]);
 
 
   useEffect(() => {
@@ -750,7 +755,7 @@ export function App() {
     let mounted = true;
     const quiet = () => {
       if (!mounted) return;
-      if (!quietLatched) resumeOnVisible.current = true;
+      if (!quietLatchedRef.current) resumeOnVisible.current = true;
       enterLocalQuiet();
       dismissTransientSurfaces('composition_change');
     };
@@ -775,7 +780,7 @@ export function App() {
       document.removeEventListener('visibilitychange', visibilityChanged);
       release?.();
     };
-  }, [dismissTransientSurfaces, enterLocalQuiet, quietLatched, reengageCompanion]);
+  }, [dismissTransientSurfaces, enterLocalQuiet, reengageCompanion]);
 
   // Defensive hover/contact reset when no longer ready.
   useEffect(() => {
@@ -845,7 +850,7 @@ export function App() {
       presentationKey,
       epoch: current?.presentationKey === presentationKey ? current.epoch + 1 : 1,
     }));
-  }, [cancelLocalVoice, dismissTransientSurfaces]);
+  }, [cancelLocalVoice, dismissTransientSurfaces, setQuietLatched]);
 
   const restartBootstrap = useCallback((): void => {
     if (bootstrapRestartInFlightRef.current) return;
@@ -900,7 +905,7 @@ export function App() {
         bootstrapRestartInFlightRef.current = false;
       }
     })();
-  }, [cancelLocalVoice, dismissTransientSurfaces]);
+  }, [cancelLocalVoice, dismissTransientSurfaces, setQuietLatched]);
 
   const ambient = presentationReady
     ? quietLatched
