@@ -1,14 +1,22 @@
 import path from 'node:path';
-import { lstat, readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { lstat } from 'node:fs/promises';
+import { buffer } from 'node:stream/consumers';
 import { createElectronCapabilityUnavailableError } from './errors.js';
 import { canonicalElectronPathCandidate } from './paths.js';
 import {
   MAX_RESOURCE_PACK_BYTES,
+  assetTooLarge,
   invalidPath,
   invalidPayload,
 } from './agent-center-contract.js';
 import { sha256 } from './agent-center-paths.js';
 import type { NimiElectronStandardShellHost } from './types.js';
+
+function resourcePackTooLarge(command: string) {
+  const limitMiB = MAX_RESOURCE_PACK_BYTES / (1024 * 1024);
+  return assetTooLarge(command, `Choose a Resource Pack archive of ${limitMiB} MiB or smaller.`);
+}
 
 export async function importResourcePack(
   host: NimiElectronStandardShellHost | undefined,
@@ -22,12 +30,18 @@ export async function importResourcePack(
     throw invalidPayload(command, 'Resource Pack source must use the .nimipack extension');
   }
   const metadata = await lstat(source).catch(() => undefined);
-  if (!metadata || !metadata.isFile() || metadata.size <= 0 || metadata.size > MAX_RESOURCE_PACK_BYTES) {
-    throw invalidPayload(command, 'Resource Pack archive is outside the 2 MiB compressed byte cap');
+  if (!metadata || !metadata.isFile()) {
+    throw invalidPath(command, 'Selected Resource Pack is missing or is not a regular file.');
   }
-  const sourceBytes = await readFile(source);
-  if (sourceBytes.byteLength === 0 || sourceBytes.byteLength > MAX_RESOURCE_PACK_BYTES) {
-    throw invalidPayload(command, 'Resource Pack archive is outside the 2 MiB compressed byte cap');
+  if (metadata.size > MAX_RESOURCE_PACK_BYTES) throw resourcePackTooLarge(command);
+  if (metadata.size <= 0) {
+    throw invalidPayload(command, 'The selected Resource Pack archive is empty.');
+  }
+  // The file can grow after stat. The inclusive end exposes one byte past the limit.
+  const sourceBytes = await buffer(createReadStream(source, { end: MAX_RESOURCE_PACK_BYTES }));
+  if (sourceBytes.byteLength > MAX_RESOURCE_PACK_BYTES) throw resourcePackTooLarge(command);
+  if (sourceBytes.byteLength === 0) {
+    throw invalidPayload(command, 'The selected Resource Pack archive is empty.');
   }
 
   const digest = sha256(sourceBytes);

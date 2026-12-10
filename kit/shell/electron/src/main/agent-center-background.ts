@@ -1,16 +1,24 @@
 import path from 'node:path';
-import { lstat, readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { lstat, stat } from 'node:fs/promises';
+import { buffer } from 'node:stream/consumers';
 import { createElectronCapabilityUnavailableError } from './errors.js';
 import { canonicalElectronPathCandidate } from './paths.js';
 import {
   MAX_BACKGROUND_BYTES,
   MAX_BACKGROUND_PIXELS,
+  assetTooLarge,
   invalidPath,
   invalidPayload,
 } from './agent-center-contract.js';
 import { backgroundMimeForPath, decodeImageDimensions } from './agent-center-content.js';
 import { sha256 } from './agent-center-paths.js';
 import type { NimiElectronStandardShellHost } from './types.js';
+
+function backgroundTooLarge(command: string) {
+  const limitMiB = MAX_BACKGROUND_BYTES / (1024 * 1024);
+  return assetTooLarge(command, `Choose a background image of ${limitMiB} MiB or smaller.`);
+}
 
 export async function importBackground(
   host: NimiElectronStandardShellHost | undefined,
@@ -22,9 +30,16 @@ export async function importBackground(
   if (!source) return null;
   const mime = backgroundMimeForPath(source);
   if (!mime) throw invalidPayload(command, 'Background source must be png, jpeg, or webp');
-  const sourceBytes = await readFile(source);
-  if (sourceBytes.byteLength === 0 || sourceBytes.byteLength > MAX_BACKGROUND_BYTES) {
-    throw invalidPayload(command, 'Background image is outside the fixed byte cap');
+  const metadata = await stat(source).catch(() => undefined);
+  if (!metadata || !metadata.isFile()) {
+    throw invalidPath(command, 'Selected background material is missing or is not a regular file.');
+  }
+  if (metadata.size > MAX_BACKGROUND_BYTES) throw backgroundTooLarge(command);
+  // The file can grow after stat. The inclusive end exposes one byte past the limit.
+  const sourceBytes = await buffer(createReadStream(source, { end: MAX_BACKGROUND_BYTES }));
+  if (sourceBytes.byteLength > MAX_BACKGROUND_BYTES) throw backgroundTooLarge(command);
+  if (sourceBytes.byteLength === 0) {
+    throw invalidPayload(command, 'The selected background image is empty.');
   }
   const dimensions = await decodeImageDimensions(sourceBytes, mime, MAX_BACKGROUND_PIXELS);
   if (!dimensions) {

@@ -325,9 +325,9 @@ export const NIMI_STANDARD_SHELL_CAPABILITIES = [
   {
     id: 'agent-center',
     operations: [
-      { id: 'avatarAssetImport', command: 'nimi.shell.agentCenter.avatarAssetImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'forbidden-renderer-access', 'host-internal-error'] },
-      { id: 'backgroundImport', command: 'nimi.shell.agentCenter.backgroundImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'forbidden-renderer-access', 'host-internal-error'] },
-      { id: 'resourcePackImport', command: 'nimi.shell.agentCenter.resourcePackImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'forbidden-renderer-access', 'host-internal-error'] },
+      { id: 'avatarAssetImport', command: 'nimi.shell.agentCenter.avatarAssetImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'resource-exhausted', 'forbidden-renderer-access', 'host-internal-error'] },
+      { id: 'backgroundImport', command: 'nimi.shell.agentCenter.backgroundImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'resource-exhausted', 'forbidden-renderer-access', 'host-internal-error'] },
+      { id: 'resourcePackImport', command: 'nimi.shell.agentCenter.resourcePackImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'resource-exhausted', 'forbidden-renderer-access', 'host-internal-error'] },
       { id: 'resourcePackOpenConversation', command: 'nimi.shell.agentCenter.resourcePackOpenConversation', negativeStates: ['capability-unavailable', 'invalid-payload', 'forbidden-renderer-access', 'host-internal-error'] },
     ],
   },

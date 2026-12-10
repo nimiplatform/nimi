@@ -168,6 +168,24 @@ describe('Electron standard Agent Center host', () => {
     });
   });
 
+  it('reports an oversized background selection as resource exhaustion at the shell boundary', async () => {
+    await withTempDir('agent-center-background-limit', async (root) => {
+      const file = path.join(root, 'oversized.png');
+      await writeFile(file, '');
+      await truncate(file, 16 * 1024 * 1024 + 1);
+      const ipcMain = registerAgentCenterBridge({
+        openFileDialog: () => ({ canceled: false, paths: [file] }),
+      });
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport'],
+        payload: {},
+      })).rejects.toMatchObject({
+        code: 'resource-exhausted',
+        reasonCode: 'agent-presentation-asset-too-large',
+      });
+    });
+  });
+
   it('returns one bounded .nimipack byte snapshot without parsing or retaining candidate state', async () => {
     await withTempDir('agent-center-resource-pack-selection', async (root) => {
       const sourcePath = path.join(root, 'technical-pack-a.nimipack');
@@ -230,13 +248,15 @@ describe('Electron standard Agent Center host', () => {
   it('rejects Resource Pack input outside the .nimipack and 2 MiB compressed archive boundary', async () => {
     await withTempDir('agent-center-resource-pack-invalid', async (root) => {
       const wrongExtension = path.join(root, 'technical-pack-a.zip');
+      const empty = path.join(root, 'empty.nimipack');
       const oversize = path.join(root, 'technical-pack-a.nimipack');
       await writeFile(wrongExtension, Buffer.from('PK\u0003\u0004archive'));
+      await writeFile(empty, Buffer.alloc(0));
       await writeFile(oversize, Buffer.alloc(0));
       await truncate(oversize, 2_097_153);
       const { event } = createInvokeEvent();
 
-      for (const sourcePath of [wrongExtension, oversize]) {
+      for (const sourcePath of [wrongExtension, empty]) {
         const ipcMain = registerAgentCenterBridge({
           allowResourcePackImport: true,
           openFileDialog: () => ({ canceled: false, paths: [sourcePath] }),
@@ -249,6 +269,18 @@ describe('Electron standard Agent Center host', () => {
           reasonCode: 'electron-agent-center-payload-invalid',
         });
       }
+
+      const oversizeIpcMain = registerAgentCenterBridge({
+        allowResourcePackImport: true,
+        openFileDialog: () => ({ canceled: false, paths: [oversize] }),
+      });
+      await expect(invokeBridge(oversizeIpcMain, event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackImport'],
+        payload: {},
+      })).rejects.toMatchObject({
+        code: 'resource-exhausted',
+        reasonCode: 'agent-presentation-asset-too-large',
+      });
     });
   });
 

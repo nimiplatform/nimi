@@ -119,6 +119,16 @@ export function invalidAsset(command: string, message: string): NimiElectronShel
   });
 }
 
+export function assetTooLarge(command: string, message: string): NimiElectronShellHostError {
+  return new NimiElectronShellHostError({
+    code: 'resource-exhausted',
+    message,
+    reasonCode: 'agent-presentation-asset-too-large',
+    actionHint: 'repair_agent_presentation_material',
+    details: { command },
+  });
+}
+
 export function operationTimedOut(command: string, message: string): NimiElectronShellHostError {
   return new NimiElectronShellHostError({
     code: 'resource-exhausted',

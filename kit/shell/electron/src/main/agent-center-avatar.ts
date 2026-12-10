@@ -6,6 +6,7 @@ import { buffer } from 'node:stream/consumers';
 import { createElectronCapabilityUnavailableError } from './errors.js';
 import { canonicalElectronPathCandidate } from './paths.js';
 import {
+  assetTooLarge,
   invalidPath,
   invalidPayload,
   operationTimedOut,
@@ -13,19 +14,13 @@ import {
   type AvatarBackendKind,
 } from './agent-center-contract.js';
 import { sha256 } from './agent-center-paths.js';
-import { NimiElectronShellHostError, type NimiElectronStandardShellHost } from './types.js';
+import type { NimiElectronStandardShellHost } from './types.js';
 
 const AVATAR_MATERIAL_READ_TIMEOUT_MS = 30_000;
 
 function avatarTooLarge(command: string) {
   const limitMiB = NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar / (1024 * 1024);
-  return new NimiElectronShellHostError({
-    code: 'resource-exhausted',
-    reasonCode: 'agent-presentation-asset-too-large',
-    message: `Choose an avatar file of ${limitMiB} MiB or smaller.`,
-    actionHint: 'repair_agent_presentation_material',
-    details: { command },
-  });
+  return assetTooLarge(command, `Choose an avatar file of ${limitMiB} MiB or smaller.`);
 }
 
 export async function importAvatarAsset(
