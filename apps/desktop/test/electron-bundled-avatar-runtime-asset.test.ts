@@ -72,6 +72,8 @@ const electronMockUrl = `data:text/javascript,${encodeURIComponent(`
     isDestroyed() { return this.destroyed; }
     isVisible() { return this.visible; }
     isMinimized() { return Boolean(this.minimized); }
+    minimize() { this.minimized = true; }
+    restore() { this.minimized = false; browserWindowOps.push(['restore']); }
     isFocused() { return this.focused; }
     show() { this.visible = true; browserWindowOps.push(['show']); }
     hide() { this.visible = false; browserWindowOps.push(['hide']); }
@@ -386,9 +388,10 @@ test('same-target presence, launch, and focus converge without rebinding caller 
     return { avatarAssetRef: AVATAR_ASSET_REF, backendKind: 'vrm', presentationRevision: 'revision-current' };
   } });
   const avatarHostTargetRef = `avatar_target_${'f'.repeat(43)}`;
-  await launchBundledAvatarHostForLifecycleTest(host, 'instance-current');
+  const currentWindow = await launchBundledAvatarHostForLifecycleTest(host, 'instance-current');
 
   for (const command of ['presence', 'launch', 'focus'] as const) {
+    if (command === 'focus') currentWindow.minimize();
     electron.resetBrowserWindowOps();
     const result = await host.hostHandoff({
       sourceApp: 'nimi.zhiyu',
@@ -411,7 +414,7 @@ test('same-target presence, launch, and focus converge without rebinding caller 
     assert.equal(result.temporaryCustodyRef, null);
     assert.deepEqual(
       electron.browserWindowOps,
-      command === 'presence' ? [] : [['show'], ['moveTop'], ['focus']],
+      command === 'presence' ? [] : [...(command === 'focus' ? [['restore']] : []), ['show'], ['moveTop'], ['focus']],
     );
   }
   assert.deepEqual(presentationReads, [{ avatarHostTargetRef, agentHandle: AGENT_HANDLE, conversationAnchorId: 'anchor-instance-current' }]);
@@ -1165,8 +1168,7 @@ test('scoped abort rejects a pending switch once, preserves the old companion, a
     assert.equal(old.isDestroyed(), false);
     assert.equal(pending.window.isDestroyed(), true);
 
-    const freshIntent = await confirmation();
-    const replacement = await pendingAvatarForAbortTest(host, 'abort-fresh-switch', nextTarget, freshIntent.switchIntentRef);
+    const replacement = await pendingAvatarForAbortTest(host, 'abort-fresh-switch', nextTarget, intent.switchIntentRef);
     await commitAbortTestLease(replacement, await resolveAbortTestLease(replacement));
     await replacement.launch;
     assert.equal(replacement.window.isVisible(), true);

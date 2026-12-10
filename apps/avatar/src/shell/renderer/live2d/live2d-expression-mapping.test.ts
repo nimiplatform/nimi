@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Live2DCompatibilityReport } from '@nimiplatform/kit/features/avatar/headless';
+import type { Live2DCompatibilityReport } from './live2d-compatibility.js';
 import { createCommandBus, type Live2DCommandEvent } from './plugin-api.js';
 import { createLive2DProjectionAdapter } from './live2d-projection-adapter.js';
 

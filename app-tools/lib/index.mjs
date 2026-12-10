@@ -24,6 +24,8 @@ import { readMobileDevelopment } from './mobile-development.mjs';
 import { checkStorefront, packStorefront } from './storefront-pack.mjs';
 import { readWebDevelopment } from './web-development.mjs';
 
+import { writeElectronHostProjection } from './electron-host-projection.mjs';
+
 export { runDevShell };
 export {
   nimiAppVitePlugin,
@@ -252,6 +254,7 @@ export async function runAppDevelopment(cwd, options = {}) {
     if (options.port !== undefined && options.port !== '') {
       throw new Error('--port applies only to local Web development; use --cdp-port for Electron CDP.');
     }
+    if (manifest.hasNative && !options.listRegistrations) writeElectronHostProjection(root, manifest);
     return runDevShell(cwd, options);
   }
   if (options.shell || options.cdpPort !== undefined || options.noCdp || options.resume || options.newRegistration || options.listRegistrations) {

@@ -19,8 +19,8 @@ import type {
   BackendBranch,
   Live2DBackendExtension,
 } from '../carrier/backend-branch.js';
-import type { Live2DAdapterManifestV1 } from '@nimiplatform/kit/features/avatar/headless';
-import { parseLive2DAdapterManifest } from '@nimiplatform/kit/features/avatar/headless';
+import type { Live2DAdapterManifestV1 } from './live2d-compatibility.js';
+import { parseLive2DAdapterManifest } from './live2d-compatibility.js';
 import { waitForCubismCore } from './cubism-bootstrap.js';
 import { loadOfficialCubismFrameworkRuntime } from './cubism-framework-runtime.js';
 import {
@@ -36,8 +36,8 @@ import {
   type ModelManifest as Live2DHostManifest,
 } from './model-loader.js';
 import { summarizeLive2DExpressionInventory } from './live2d-expression-stack.js';
-import { computeLive2DNominalBounds } from '@nimiplatform/kit/features/avatar/headless';
-import { computeLive2DHitRegion } from '@nimiplatform/kit/features/avatar/headless';
+import { computeLive2DNominalBounds } from './live2d-nominal-bounds.js';
+import { computeLive2DHitRegion } from './live2d-hit-region.js';
 import { createLive2DAudioConsumer } from './live2d-audio-consumer.js';
 import { createLive2DProjectionAdapter } from './live2d-projection-adapter.js';
 import { createLive2DCarrierSurface } from './live2d-carrier-surface.js';

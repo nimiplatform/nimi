@@ -22,6 +22,7 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 const r3fScene = vi.hoisted(() => ({
   onAfterRender: undefined as ((...args: unknown[]) => void) | undefined,
   invalidate: vi.fn(),
+  render: vi.fn(),
   tick: undefined as ((state: unknown, delta: number) => void) | undefined,
 }));
 
@@ -50,7 +51,7 @@ vi.mock('@react-three/fiber', () => ({
   ),
   useFrame: (callback: (state: unknown, delta: number) => void) => { r3fScene.tick = callback; },
   useThree: () => ({
-    gl: {},
+    gl: { render: r3fScene.render },
     scene: r3fScene,
     camera: {
       position: { set() {} },
@@ -244,6 +245,21 @@ describe('createVrmCarrierSurface', () => {
     expect(r3fScene.invalidate).toHaveBeenCalledTimes(5);
     component.unmount();
     handle.shutdown();
+  });
+
+  it('draws a hidden candidate after the first-frame observer is attached', async () => {
+    const { createVrmCarrierSurface } = await import('./vrm-carrier-surface.js');
+    const vrm = stubVrm();
+    vi.spyOn(document,'hidden','get').mockReturnValue(true);
+    r3fScene.render.mockImplementationOnce(() => renderVisibleFrame());
+    const onPresentation = vi.fn();
+    const handle = createVrmCarrierSurface({
+      ...commonExtras(),manifest:manifest(), audioConsumer:audioConsumer(),
+      runtimeOptions:{loaderOverride:async()=>vrm},
+    });
+    render(<handle.Component width={400} height={720} embodied onPresentationStateChange={onPresentation} />);
+    await vi.waitFor(()=>expect(onPresentation).toHaveBeenCalledWith({kind:'ready'}));
+    expect(r3fScene.render).toHaveBeenCalled();
   });
 
   it('requires semantic renderable scene output and positive renderer work for first-frame readiness', async () => {

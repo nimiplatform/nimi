@@ -234,15 +234,14 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     assert.ok(shellEl.shadowRoot?.querySelector('[data-shell-part="floating-dock"]'), '<nimi-shell> floating dock renders');
     assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]')?.getAttribute('data-connected'), 'true');
 
-    // Transient disconnect: keeps same instance alive (no dispose, no inert), updates connected=false.
+    // A scope loss immediately disposes the previous account's workbench.
     await transition({
       ...snapshot,
       runtime: { status: 'recovering' },
       webView: { viewKey: 'web-view-1', scope: null },
     });
-    assert.equal(createdInstances - disposedInstances, 1, 'transient disconnect keeps active instance mounted');
-    assert.equal(dom.window.document.querySelector('[inert]'), null, 'workbench must not set inert while disconnected');
-    assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]')?.getAttribute('data-connected'), 'false');
+    assert.equal(createdInstances - disposedInstances, 0, 'disconnect disposes the scoped workbench');
+    assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]'), null);
 
     // Reconnect: creates new instance and disposes previous instance cleanly.
     const scope2 = { viewKey: 'conn-2', client: {}, signal: new AbortController().signal };

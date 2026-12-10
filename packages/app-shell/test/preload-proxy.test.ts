@@ -48,12 +48,12 @@ function createFakeWindow(routes: readonly NimiTunnelRouteRule[]) {
     close() {}
   }
 
-  const fakeWindow = {
+  const fakeWindow = Object.assign(new EventTarget(), {
     location: { href: 'https://anything.nimi.app/workspace', origin: 'https://anything.nimi.app' },
     fetch: nativeFetch as unknown as typeof fetch,
     EventSource: FakeNativeEventSource as unknown as typeof EventSource,
     WebSocket: FakeNativeWebSocket as unknown as typeof WebSocket,
-  };
+  });
 
   const bridge = installNimiShellPreload(fakeWindow as unknown as Parameters<typeof installNimiShellPreload>[0], {
     routes,
@@ -79,7 +79,7 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
 
   it('releases an open socket on transport replacement and a connecting socket on uninstall', async () => {
     const { fakeWindow, bridge } = createFakeWindow(routes);
-    const close = vi.fn();
+    const close = vi.fn(() => { throw new Error('channel was already disposed'); });
     const off = vi.fn();
     const channel: NimiShellTunnelWebSocketChannel = {
       readyState: 'open', protocol: '', extensions: '', send: () => {}, close,
@@ -165,7 +165,7 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
     expect(dc2Signals.at(-1)?.aborted).toBe(true);
 
     bridge.uninstall();
-    expect((fakeWindow as Record<string, unknown>)[NIMI_PRELOAD_BRIDGE_KEY]).toBeUndefined();
+    expect(Reflect.get(fakeWindow, NIMI_PRELOAD_BRIDGE_KEY)).toBeUndefined();
   });
 
   it('routes matched EventSource over DC2 SSE stream, aborts on close(), and delegates unmatched EventSource untouched', async () => {
@@ -219,6 +219,19 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
     es.close();
     expect(es.readyState).toBe(2);
     expect(capturedSignal?.aborted).toBe(true);
+    bridge.uninstall();
+  });
+
+  it('ends matched SSE on pagehide without document.defaultView and on transport replacement', async () => {
+    const {fakeWindow,bridge}=createFakeWindow(routes);
+    const open = () => ({fetch: async () => new Response(new ReadableStream(),{headers:{'content-type':'text/event-stream'}})});
+    bridge.attachTransport(open());
+    const first = new fakeWindow.EventSource('/api/workspace/a/stream-chat');
+    fakeWindow.dispatchEvent(new Event('pagehide'));
+    expect(first.readyState).toBe(2);
+    const second=new fakeWindow.EventSource('/api/workspace/a/stream-chat');
+    bridge.attachTransport(open());
+    expect(second.readyState).toBe(2);
     bridge.uninstall();
   });
 

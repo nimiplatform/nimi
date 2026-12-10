@@ -323,6 +323,23 @@ afterEach(() => {
 });
 
 describe('App composition state machine', () => {
+  it('resumes presentation after a hidden window becomes visible while capture remains closed', async () => {
+    hostRuntime=true;
+    bootstrapAvatarMock.mockResolvedValue(createBootstrapHandle({projection:createBackendProjection()}));
+    render(<App />);
+    act(()=>seedReadyState());
+    await waitFor(()=>expect(isAvatarLocalQuiet()).toBe(false));
+    const hidden=vi.spyOn(document,'hidden','get');
+    hidden.mockReturnValue(true);
+    act(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(()=>expect(isAvatarLocalQuiet()).toBe(true));
+    hidden.mockReturnValue(false);
+    act(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(()=>expect(isAvatarLocalQuiet()).toBe(false));
+    expect(screen.queryByTestId('avatar-companion-surface')).toBeNull();
+    hidden.mockRestore();
+  });
+
   it('keeps the local audio gate quiet when a latched composition recovers', async () => {
     bootstrapAvatarMock.mockResolvedValue(createBootstrapHandle({ projection: createBackendProjection() }));
     render(<App />);

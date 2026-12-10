@@ -6,7 +6,7 @@ import {
   validateLive2DCompatibility,
   assertLive2DCompatibilitySupported,
   type Live2DAdapterManifestV1,
-} from '../src/live2d-compatibility.js';
+} from './live2d-compatibility.js';
 
 const model = {
   runtimeDir: '/models/ren/runtime',
@@ -114,7 +114,7 @@ function createBasicManifest(overrides: Partial<Live2DAdapterManifestV1> = {}): 
 
 function loadCommittedFixture(): Live2DAdapterManifestV1 {
   return parseLive2DAdapterManifest(readFileSync(
-    resolve(process.cwd(), 'features/avatar/fixtures/live2d-adapter/semantic-basic.live2d-adapter.json'),
+    resolve(process.cwd(), 'test/fixtures/live2d-adapter/semantic-basic.live2d-adapter.json'),
     'utf8',
   ));
 }

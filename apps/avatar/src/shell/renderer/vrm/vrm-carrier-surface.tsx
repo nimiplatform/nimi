@@ -745,7 +745,7 @@ function VrmFirstFrameObserver({
   vrm: VRM;
   onFirstFrame: (vrm: VRM) => void;
 }): null {
-  const { scene } = useThree();
+  const { scene, camera, gl, invalidate } = useThree();
   const callbackRef = useRef(onFirstFrame);
   callbackRef.current = onFirstFrame;
   useEffect(() => {
@@ -767,12 +767,15 @@ function VrmFirstFrameObserver({
       callbackRef.current(vrm);
     };
     renderScene.onAfterRender = handleAfterRender;
+    // Arm the observer before asking the demand canvas for its first draw.
+    if (document.hidden) gl.render(scene, camera);
+    invalidate();
     return () => {
       if (renderScene.onAfterRender === handleAfterRender) {
         renderScene.onAfterRender = previous;
       }
     };
-  }, [scene, vrm]);
+  }, [scene, camera, gl, invalidate, vrm]);
   return null;
 }
 

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import forge from 'node-forge';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -42,37 +41,23 @@ function startServer(server) {
   });
 }
 
-function resolveOpenSslBin() {
-  if (process.env.OPENSSL_BIN) return process.env.OPENSSL_BIN;
-  if (process.platform === 'win32') {
-    for (const candidate of [
-      'C:\\Program Files\\Git\\usr\\bin\\openssl.exe',
-      'C:\\Program Files (x86)\\Git\\usr\\bin\\openssl.exe',
-    ]) {
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  return 'openssl';
-}
-
 function generateSelfSignedCert(commonName, sanEntry = `DNS:${commonName}`) {
-  const dir = mkdtempSync(join(tmpdir(), 'harness-tls-test-'));
-  const keyPath = join(dir, 'key.pem');
-  const certPath = join(dir, 'cert.pem');
-  try {
-    execFileSync(resolveOpenSslBin(), [
-      'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
-      '-nodes', '-keyout', keyPath, '-out', certPath, '-days', '1',
-      '-subj', `/CN=${commonName}`,
-      '-addext', `subjectAltName=${sanEntry}`,
-    ], { stdio: 'ignore' });
-    return {
-      key: readFileSync(keyPath),
-      cert: readFileSync(certPath),
-    };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const {privateKey, publicKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
+  const key = privateKey.export({type:'pkcs8',format:'pem'});
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = forge.pki.publicKeyFromPem(publicKey.export({ type:'spki', format:'pem' }));
+  cert.serialNumber = '01' + randomUUID().replaceAll('-', '');
+  cert.validity.notBefore = new Date(Date.now() - 60_000);
+  cert.validity.notAfter = new Date(Date.now() + 86_400_000);
+  const subject = [{name:'commonName', value:commonName}];
+  cert.setSubject(subject);
+  cert.setIssuer(subject);
+  cert.setExtensions([
+    {name:'basicConstraints', cA:true},
+    {name:'subjectAltName', altNames:[sanEntry.startsWith('IP:') ? {type:7, ip:sanEntry.slice(3)} : {type:2,value:sanEntry.slice(4)}]},
+  ]);
+  cert.sign(forge.pki.privateKeyFromPem(key), forge.md.sha256.create());
+  return {key,cert:forge.pki.certificateToPem(cert)};
 }
 
 test('classifyFetchIP and classifyFetchHost allow Fake-IP & Tailscale, gate loopback & LAN, block metadata', () => {

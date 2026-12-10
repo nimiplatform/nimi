@@ -5,7 +5,8 @@ import {
   type Live2DCarrierVisualHost,
 } from './carrier-visual-host.js';
 import { getCachedDeviceTier } from '../app-shell/device-tier-detector.js';
-import { createLive2DHitRegion, type BackendHitRegion, type BackendAudioConsumer } from '@nimiplatform/kit/features/avatar/headless';
+import { createLive2DHitRegion } from './live2d-hit-region.js';
+import { type BackendHitRegion, type BackendAudioConsumer } from '@nimiplatform/kit/features/avatar/headless';
 import { createLive2DLipsyncDriver } from './live2d-lipsync-driver.js';
 import { PresentationUnavailableSurface } from '../presentation-unavailable/presentation-unavailable-surface.js';
 import type { BackendPresentationState } from '../carrier/backend-branch.js';
@@ -189,7 +190,7 @@ export function Live2DCarrierVisualSurface({
     };
 
     const scheduleNextFrame = (attempt: number): void => {
-      if (cancelled || attempt !== attemptGeneration || !visualHost) return;
+      if (document.hidden || cancelled || attempt !== attemptGeneration || !visualHost) return;
       if (reducedMotionRef.current) {
         reducedMotionTimer = window.setTimeout(() => {
           reducedMotionTimer = null;
@@ -345,7 +346,13 @@ export function Live2DCarrierVisualSurface({
 
     void startAttempt('loading');
 
+    const visibilityChanged = () => {
+      stopFrameScheduling();
+      if (!document.hidden) scheduleNextFrame(attemptGeneration);
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
+      document.removeEventListener('visibilitychange', visibilityChanged);
       cancelled = true;
       attemptGeneration += 1;
       stopFrameScheduling();

@@ -42,6 +42,7 @@
     "@vitejs/plugin-react": "6.2.1",
     "electron": "45.4.1",
     "esbuild": "^0.28.2",
+    "node-forge": "1.4.4",
     "pngjs": "^7.0.0",
     "tailwindcss": "^4.3.5",
     "tsx": "4.23.15",

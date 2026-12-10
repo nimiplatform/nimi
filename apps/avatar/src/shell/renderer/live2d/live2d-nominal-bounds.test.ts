@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeLive2DNominalBounds,
   LIVE2D_FALLBACK_NOMINAL_BOUNDS,
-} from '../src/live2d-nominal-bounds.js';
+} from './live2d-nominal-bounds.js';
 
 describe('Live2D nominal bounds', () => {
   it('uses the admitted fallback when no model is loaded', () => {

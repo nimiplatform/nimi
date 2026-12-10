@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { isAbsolute, join } from 'node:path';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -73,8 +76,8 @@ export type NimiElectronLocalAiBridgeEnv = Readonly<{
 
 export type NimiElectronLocalAiBridgeOptions = Readonly<{
   enabled?: boolean;
-  /** Slot IDs from this App's ai_slots declaration. An omitted or empty list admits no slots. */
-  slotIds?: readonly string[];
+  /** Explicit project root for a standalone host. Electron uses app.getAppPath(). */
+  appRoot?: string;
   /** Optional max HTTP request body bytes (default 32 MiB). */
   maxBodyBytes?: number;
   /** Optional route policy constraint enforced on all AI calls through this bridge. */
@@ -111,6 +114,7 @@ export type NimiElectronLocalAiBridge = Readonly<{
 }>;
 
 export type CreateNimiElectronLocalAiBridgeInput = {
+  readonly appId: string;
   readonly getServices: () => NimiElectronLocalAiBridgeServices | undefined;
   readonly options?: NimiElectronLocalAiBridgeOptions;
 };
@@ -130,7 +134,7 @@ export function createNimiElectronLocalAiBridge(
   const options = input.options ?? {};
   const maxBodyBytes = validateMaxBodyBytes(options.maxBodyBytes);
   const routePolicy = options.routePolicy;
-  const declaredSlotIds = validateDeclaredSlotIds(options.slotIds);
+  const declaredSlotIds = readDeclaredSlotIds(options.appRoot, input.appId);
   const createdUnixSeconds = typeof options.createdUnixSeconds === 'function'
     ? options.createdUnixSeconds
     : () => Math.floor(Date.now() / 1000);
@@ -1542,13 +1546,18 @@ function validateMaxBodyBytes(value: number | undefined): number {
   return value;
 }
 
-function validateDeclaredSlotIds(slotIds: readonly string[] | undefined): ReadonlySet<string> {
-  const validated = new Set<string>();
-  for (const id of slotIds ?? []) {
-    if (typeof id !== 'string' || !SLOT_ID_PATTERN.test(id)) {
-      throw new Error(`localAiBridge.slotIds contains invalid slotId: ${String(id)}`);
-    }
-    validated.add(id);
+function readDeclaredSlotIds(appRoot: string | undefined, appId: string): ReadonlySet<string> {
+  if (appRoot === undefined && process.versions.electron) {
+    appRoot = (createRequire(import.meta.url)('electron') as { app: { getAppPath(): string } }).app.getAppPath();
   }
-  return validated;
+  if (!appRoot || !isAbsolute(appRoot)) throw new Error('Local AI bridge requires the Electron application root.');
+  const manifest = JSON.parse(readFileSync(join(appRoot, '.nimi/local/electron-host.json'), 'utf8'));
+  if (manifest?.appId !== appId || !Array.isArray(manifest.aiSlots)) throw new Error('Invalid Electron host manifest projection.');
+  const slots = new Set<string>();
+  for (const slot of manifest.aiSlots) {
+    const id = slot?.slotId;
+    if (typeof id !== 'string' || !SLOT_ID_PATTERN.test(id) || slots.has(id)) throw new Error('Invalid slot in Electron host manifest projection.');
+    slots.add(id);
+  }
+  return slots;
 }

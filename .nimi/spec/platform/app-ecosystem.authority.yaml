@@ -642,9 +642,19 @@ units:
     kind: rule
     title: P-NAPP-005 requirement and ai_slots reference closure
     modality: must
-    statement: App capability declarations in nimi.app.yaml schema_version 2 resolve through ai_slots (keyed by deterministic semantic slot_id slugs matching ^[a-z][a-z0-9_-]{0,31}$, admitted CapabilityContract identities, and optional local_only or allowed_routes constraints; retired required_standardized_feature_refs is removed across manifest, package declaration, app-info, and registry projections) for the one App AIConfig owner; App admission and manifests declare no module or feature AIConfig owner, Loadout, local model, ModelAsset binding, machine selection, Driver, engine, local compute pack, or Runtime-private pack or source as an admission input, execution truth, or non-binding hint.
+    statement: App capability declarations in nimi.app.yaml schema_version 2 resolve through ai_slots (keyed by deterministic semantic slot_id slugs matching ^[a-z][a-z0-9_-]{0,31}$, admitted CapabilityContract identities, and optional local_only or allowed_routes constraints; retired required_standardized_feature_refs is removed across manifest, package declaration, app-info, and registry projections) for the one App AIConfig owner; the Electron host consumes the validated manifest's slot projection for Local AI bridge admission. App admission and manifests declare no module or feature AIConfig owner, Loadout, local model, ModelAsset binding, machine selection, Driver, engine, local compute pack, or Runtime-private pack or source as an admission input, execution truth, or non-binding hint.
     condition: Whenever app capability or compute requirements are admitted.
     failure: Fail admission on an unknown contract or feature and reject every App-local or engine-specific configuration authority.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.app-ecosystem.registry-row
+  - id: rule.nimi.platform.app-ecosystem.pc-work-handoff-declaration
+    kind: rule
+    title: Declare PC work receiver eligibility
+    modality: must
+    statement: The App manifest may declare accepts_pc_work_handoff as a boolean. An accepting App declares agent.body.pc and a native or managed-web carrier. Its package declaration, immutable App information and reviewed target declarations agree on eligibility across all PC targets. An absent flag leaves the App ineligible.
+    condition: When a PC carrier declares or projects handoff eligibility.
+    failure: Reject a malformed or inconsistent declaration and exclude ineligible carriers from receiver selection.
     relations:
       - type: applies_to
         target: definition.nimi.platform.app-ecosystem.registry-row

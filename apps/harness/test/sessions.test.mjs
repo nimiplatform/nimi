@@ -1,11 +1,35 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
+import { openSession } from '../dist-electron/harness-session.js';
 import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
+
+test('opening a new bound session notifies its first view before another input', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'harness-first-view-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  let viewChanges = 0;
+  const session = await openSession({
+    folder,
+    sessionId: 'main',
+    agentBinding: 'test-partner',
+    services: { storage: {} },
+    signal: new AbortController().signal,
+    symbiosis: { getEffectiveContextBudgetTokens: () => 8192 },
+    permissionMode: 'strict',
+    allowInsecureTestFallback: true,
+    onProgress: () => { viewChanges++; },
+  });
+  try {
+    assert.ok(viewChanges > 0, 'binding the first partner must notify the view');
+    assert.equal((await session.snapshot()).model, 'test-partner');
+  } finally {
+    await session.close();
+  }
+});
 
 test('reopening and running another session preserves a parked write', async () => {
   const namespace = randomUUID();
@@ -48,7 +72,8 @@ test('reopening and running another session preserves a parked write', async () 
   };
   try {
     let viewChanges = 0;
-    harness = await openBodyHarness(services, new AbortController().signal, () => { viewChanges++; });
+    let observeFirstInput = () => {};
+    harness = await openBodyHarness(services, new AbortController().signal, () => { viewChanges++; observeFirstInput(); });
     await harness.create();
     const first = await harness.snapshot();
     const beforeRename = viewChanges;
@@ -59,7 +84,20 @@ test('reopening and running another session preserves a parked write', async () 
     assert.equal(viewChanges, afterRename, 'reading an idle snapshot must not invalidate it again');
     await harness.setInstructions(first.sessionId, 'Keep unknown dates pending.');
     const firstRequest = randomUUID();
+    const visible = Promise.withResolvers();
+    observeFirstInput = () => {
+      void harness.snapshot().then(view => {
+        if (view.entries.some(entry => entry.role === 'user' && entry.text === 'first.txt')) visible.resolve();
+      }, visible.reject);
+    };
     await harness.submit(first.sessionId, 'first.txt', firstRequest);
+    const timer = setTimeout(() => visible.reject(new Error('First input never reached a view notification')), 5_000);
+    try {
+      await visible.promise;
+    } finally {
+      clearTimeout(timer);
+      observeFirstInput = () => {};
+    }
     const pending = await waitFor(view => view.decisions.length === 1);
     const followup = randomUUID();
     await assert.rejects(harness.submit(first.sessionId, 'remote.txt', randomUUID()), /current task/);

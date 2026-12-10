@@ -15,8 +15,8 @@ import {
   LIVE2D_DEFAULT_HIT_REGION,
   computeLive2DHitRegion,
   createLive2DHitRegion,
-} from '../src/live2d-hit-region.js';
-import type { Live2DCompatibilityReport } from '../src/live2d-compatibility.js';
+} from './live2d-hit-region.js';
+import type { Live2DCompatibilityReport } from './live2d-compatibility.js';
 
 const VIEWPORT = { left: 100, top: 50, width: 400, height: 600 };
 

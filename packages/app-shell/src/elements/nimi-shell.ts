@@ -637,6 +637,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const declared = this.getDeclaredSlots();
     if (declared.length === 0) return;
     const targetSlot = slotId || this._activeDrawerSlotId || declared[0]!.slotId;
+    if (!this._drawerOpen || targetSlot !== this._activeDrawerSlotId) this._drawerSearch = '';
     if (!this._drawerOpen) {
       this._drawerReturnFocus = this.captureFocusTarget();
     }
@@ -655,6 +656,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const returnFocus = this._drawerReturnFocus;
     this._drawerReturnFocus = null;
     this._drawerOpen = false;
+    this._drawerSearch = '';
     this._drawerError = null;
     this._drawerNotice = null;
     this.render();
@@ -2055,6 +2057,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       if (current !== drawer) {
         drawer?.remove();
         this.container.appendChild(current);
+        (current.querySelector<HTMLElement>('.search-input') ?? current.querySelector<HTMLElement>('button'))?.focus();
       }
     }
   }
@@ -2626,7 +2629,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     });
 
-    trigger.addEventListener('pointermove', handlePointerMove);
     trigger.addEventListener('pointerup', finishDrag);
     trigger.addEventListener('pointercancel', finishDrag);
     trigger.addEventListener('lostpointercapture', finishDrag);

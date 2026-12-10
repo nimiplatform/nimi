@@ -139,6 +139,7 @@ export function App() {
   const voiceOperationRef = useRef<{ id: number; anchorKey: string | null } | null>(null);
   const compositionWasReadyRef = useRef(false);
   const voiceCaptionsSuppressedRef = useRef(false);
+  const resumeOnVisible = useRef(false);
   const activeVoiceCaptionIdRef = useRef<string | null>(null);
   const backendPresentationRef = useRef<BackendPresentationState>(backendPresentation);
   const backendWasReadyRef = useRef(false);
@@ -752,7 +753,15 @@ export function App() {
       enterLocalQuiet();
       dismissTransientSurfaces('composition_change');
     };
-    const visibilityChanged = () => { if (document.hidden) quiet(); };
+    const visibilityChanged = () => {
+      if (document.hidden) {
+        resumeOnVisible.current = true;
+        quiet();
+      } else if (resumeOnVisible.current) {
+        resumeOnVisible.current = false;
+        reengageCompanion();
+      }
+    };
     document.addEventListener('visibilitychange', visibilityChanged);
     let release: (() => void) | undefined;
     void onHostSuspend(quiet).then(unlisten => {
@@ -766,7 +775,7 @@ export function App() {
       document.removeEventListener('visibilitychange', visibilityChanged);
       release?.();
     };
-  }, [dismissTransientSurfaces, enterLocalQuiet]);
+  }, [dismissTransientSurfaces, enterLocalQuiet, reengageCompanion]);
 
   // Defensive hover/contact reset when no longer ready.
   useEffect(() => {

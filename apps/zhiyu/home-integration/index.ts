@@ -1,5 +1,7 @@
+import zhiyuPackage from '../package.json' with { type: 'json' };
+export const zhiyuAppVersion = zhiyuPackage.version;
 export {
-  ZHIYU_CONVERSATION_OPEN_EVENT, ZHIYU_CONVERSATION_OPEN_READ, ZHIYU_CONVERSATION_OPEN_ACK,
+  parseZhiyuConversationOpenTarget, ZHIYU_CONVERSATION_OPEN_EVENT, ZHIYU_CONVERSATION_OPEN_READ, ZHIYU_CONVERSATION_OPEN_ACK,
   type ZhiyuConversationOpenRequest, type ZhiyuConversationOpenTarget,
 } from '../src/shell/app/conversation-open.js';
 export { registerZhiyuWorkHandoffIpc } from '../src-electron/work-handoff-ipc.js';

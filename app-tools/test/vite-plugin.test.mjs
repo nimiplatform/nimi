@@ -548,20 +548,16 @@ test('multi-carrier --platform web (NIMI_APP_CARRIER=web) enables realmDevState,
         },
       },
     },
-    {
-      'dev.key': 'dummy-key',
-      'dev.crt': 'dummy-cert',
-    },
   );
   try {
-    // With NIMI_APP_CARRIER=web + TLS files, realmDevState activates even on native+web multi-carrier apps
+    // Carrier selection uses the presence of configured files. This test does not perform a TLS handshake.
     const realmPlugin = nimiAppVitePlugin({
       root: hybridRoot,
       env: {
         NIMI_APP_CARRIER: 'web',
         NIMI_DEV_REALM: 'local',
-        NIMI_WEB_TLS_KEY: 'dev.key',
-        NIMI_WEB_TLS_CERT: 'dev.crt',
+        NIMI_WEB_TLS_KEY: 'nimi.app.yaml',
+        NIMI_WEB_TLS_CERT: 'nimi.app.yaml',
       },
     });
     const realmCfg = await realmPlugin.config({}, { command: 'serve', mode: 'development' });
@@ -595,8 +591,8 @@ test('multi-carrier --platform web (NIMI_APP_CARRIER=web) enables realmDevState,
       env: {
         NIMI_APP_CARRIER: '',
         NIMI_DEV_REALM: 'local',
-        NIMI_WEB_TLS_KEY: 'dev.key',
-        NIMI_WEB_TLS_CERT: 'dev.crt',
+        NIMI_WEB_TLS_KEY: 'nimi.app.yaml',
+        NIMI_WEB_TLS_CERT: 'nimi.app.yaml',
       },
     });
     const desktopCfg = await desktopPlugin.config({}, { command: 'serve', mode: 'development' });

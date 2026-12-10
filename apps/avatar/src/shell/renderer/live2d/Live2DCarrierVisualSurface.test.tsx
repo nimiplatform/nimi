@@ -172,6 +172,25 @@ describe('Live2DCarrierVisualSurface', () => {
     expect(visualHost.drawFrame).toHaveBeenCalledTimes(4);
   });
 
+  it('stops reduced-motion ticks while hidden and resumes one clock when visible', async () => {
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+    const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false);
+    const { Live2DCarrierVisualSurface }=await import('./Live2DCarrierVisualSurface.js');
+    const visualHost=createVisualHost();
+    createLive2DCarrierVisualHostMock.mockResolvedValue(visualHost);
+    try {
+      render(<Live2DCarrierVisualSurface session={createSession()} audioConsumer={createAudioConsumer()} paramMouthFormSupported={false} reducedMotion />);
+      await act(async()=>{await Promise.resolve(); await Promise.resolve();});
+      const before=rafCallbacks.length;
+      hidden.mockReturnValue(true);
+      act(()=>{document.dispatchEvent(new Event('visibilitychange')); vi.advanceTimersByTime(350);});
+      expect(rafCallbacks).toHaveLength(before);
+      hidden.mockReturnValue(false);
+      act(()=>{document.dispatchEvent(new Event('visibilitychange')); vi.advanceTimersByTime(100);});
+      expect(rafCallbacks).toHaveLength(before+1);
+    } finally { hidden.mockRestore(); vi.useRealTimers(); }
+  });
+
   it('retains the first-frame host when a staged surface is promoted to the active callback', async () => {
     const { Live2DCarrierVisualSurface } = await import('./Live2DCarrierVisualSurface.js');
     const visualHost = createVisualHost();

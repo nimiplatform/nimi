@@ -705,6 +705,8 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
             if ((event.type === 'delta' || event.type === 'reasoning-summary') && typeof event.text === 'string') {
               deltaBytes += new TextEncoder().encode(event.text).byteLength;
             }
+            if (event.type === 'tool-call') deltaBytes += new TextEncoder().encode(JSON.stringify(event.toolCall)).byteLength;
+            if (event.type === 'reasoning-continuity') deltaBytes += event.carrier.payload.length;
             if (deltaBytes > MAX_TEXT_CANDIDATE_RESULT_BYTES) {
               throw new Error(`${commands['local-app.textTurnStream']}: text-turn output is too large`);
             }
@@ -733,10 +735,10 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
             error.name = 'AbortError';
             return Promise.reject(error);
           }
-          const timeoutMs =
-            options?.timeoutMs !== undefined
-              ? Math.max(1, Math.min(MAX_SCENARIO_EXECUTE_TIMEOUT_MS, Math.floor(options.timeoutMs)))
-              : undefined;
+          const timeoutMs = options?.timeoutMs;
+          if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_SCENARIO_EXECUTE_TIMEOUT_MS)) {
+            throw new Error(`${commands['local-app.scenarioExecute']}: timeoutMs is invalid`);
+          }
           const selection =
             options?.selection !== undefined ? validateAppAIConfigSelection(options.selection) : undefined;
           const routePolicy =
@@ -758,7 +760,9 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               if (canonical.type !== 'text-decide' && canonical.type !== 'text-generate') {
                 validateProjectionValue(res, commands['local-app.scenarioExecute']);
               }
+              const rerankItems = canonical.documents ?? canonical.imageArtifactIds;
               return projectNimiLocalAppScenarioExecuteResult(res, {
+                ...(canonical.type === 'text-rerank' && Array.isArray(rerankItems) ? { rerankCount: rerankItems.length } : {}),
                 ...(canonical.type === 'text-decide' ? { decide: canonical as unknown as NimiLocalAppTextDecideShellSpec } : {}),
               });
             },
@@ -779,6 +783,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               finish(() => reject(error));
             };
             signal.addEventListener('abort', onAbort, { once: true });
+            if (signal.aborted) onAbort();
             operation.then(
               (v) => finish(() => resolve(v)),
               (e) => finish(() => reject(e)),
@@ -1105,22 +1110,22 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       },
       worldCore: {
         getCreationEligibility: () => invokeChecked(commands['local-app.realmWorldCreationEligibilityGet'], {}, (v) => parseSafeProjection(v, commands['local-app.realmWorldCreationEligibilityGet'])),
-        list: (input = {}) => invokeChecked(commands['local-app.realmWorldCoreList'], { payload: input }, (v) => v as readonly JsonObject[]),
+        list: (input = {}) => listRealmRecords('realmWorldCoreList', input),
         create: (input) => invokeLocalAppRecord(commands['local-app.realmWorldCoreCreate'], input as JsonObject),
         get: (worldId) => invokeLocalAppRecord(commands['local-app.realmWorldCoreGet'], { worldId }),
         replace: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCoreReplace'], { worldId, body: input }),
-        listCharacters: (worldId, input = {}) => invokeChecked(commands['local-app.realmWorldCharacterList'], { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
+        listCharacters: (worldId, input = {}) => listRealmRecords('realmWorldCharacterList', input, worldId),
         getCharacter: (characterId) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterGet'], { characterId }),
         createCharacter: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterCreate'], { worldId, body: input }),
         replaceCharacter: (characterId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterReplace'], { characterId, body: input }),
-        listEntities: (worldId, input = {}) => invokeChecked(commands['local-app.realmWorldEntityList'], { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
+        listEntities: (worldId, input = {}) => listRealmRecords('realmWorldEntityList', input, worldId),
         getEntity: (entityId) => invokeLocalAppRecord(commands['local-app.realmWorldEntityGet'], { entityId }),
         createEntity: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldEntityCreate'], { worldId, body: input }),
-        listRelationships: (worldId, input = {}) => invokeChecked(commands['local-app.realmWorldRelationshipList'], { payload: { worldId, ...input } }, (v) => v as readonly JsonObject[]),
+        listRelationships: (worldId, input = {}) => listRealmRecords('realmWorldRelationshipList', input, worldId),
         getRelationship: (relationshipId) => invokeLocalAppRecord(commands['local-app.realmWorldRelationshipGet'], { relationshipId }),
       },
       personaCharacter: {
-        listOwned: (input = {}) => invokeChecked(commands['local-app.realmPersonaCharacterListOwned'], { payload: input }, (v) => v as readonly JsonObject[]),
+        listOwned: (input = {}) => listRealmRecords('realmPersonaCharacterListOwned', input),
         getOwned: (personaCharacterId) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterGetOwned'], { personaCharacterId }),
         create: (input) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterCreate'], input as unknown as JsonObject),
         replace: (input) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterReplace'], input as unknown as JsonObject),
@@ -1345,4 +1350,88 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       close: (input) => invokeLocalAppRecord(commands['local-app.agentRealtimeClose'], input as JsonObject),
     },
   };
+}
+
+function validateStorageJsonValue(
+  value: unknown,
+  command: string,
+  depth = 0,
+  nodes = { value: 0 },
+): void {
+  nodes.value += 1;
+  if (depth > 32 || nodes.value > 100_000) throw new Error(`${command}: value exceeds structural bounds`);
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number' && Number.isFinite(value)) return;
+  if (Array.isArray(value)) {
+    for (const entry of value) validateStorageJsonValue(entry, command, depth + 1, nodes);
+    return;
+  }
+  if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
+    throw new Error(`${command}: value is not JSON-compatible`);
+  }
+  for (const entry of Object.values(value as Record<string, unknown>)) {
+    validateStorageJsonValue(entry, command, depth + 1, nodes);
+  }
+}
+
+function parseWorldCreatorProjection(value: unknown, command: string): JsonObject {
+  const record = assertRecord(value, `${command}: expected a Realm source record`);
+  validateStorageJsonValue(record, command);
+  const { core, profile, ...frame } = record;
+  const frameKeys = ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'createdAt', 'updatedAt',
+    'creatorId', 'worldId', 'visibility', 'lorebookDeclaration', 'worldEntityRef', 'validity', 'materializationReadiness', 'sourceHash',
+    'kind', 'sourceEntityId', 'targetEntityId', 'type'];
+  if (Object.keys(frame).some((key) => !frameKeys.includes(key))) throw new Error(`${command}: invalid Realm source frame`);
+  validateProjectionValue(frame, command);
+  const source = profile ?? core;
+  if (source !== undefined) {
+    const assets = assertRecord(source, `${command}: source must be an object`).assets;
+    if (assets !== undefined) {
+      const refs = assertRecord(assets, `${command}: assets must be an object`).externalRefs;
+      if (refs !== undefined) validateProjectionValue(refs, command);
+    }
+  }
+  return Object.freeze(record);
+}
+const realmListFields = {
+  realmWorldCoreList: ['visibility', 'take'],
+  realmWorldCharacterList: ['visibility', 'afterId', 'take'],
+  realmWorldEntityList: ['kind', 'afterId', 'take'],
+  realmWorldRelationshipList: ['entityId', 'sourceEntityId', 'targetEntityId', 'type', 'afterId', 'take'],
+  realmPersonaCharacterListOwned: ['worldId', 'visibility', 'afterId', 'take'],
+} satisfies Record<string, string[]>;
+
+function listRealmRecords(kind: keyof typeof realmListFields, input: unknown, worldId?: string): Promise<readonly JsonObject[]> {
+  const command = commands[`local-app.${kind}`];
+  const fields: readonly string[] = realmListFields[kind];
+  const persona = kind === 'realmPersonaCharacterListOwned';
+  const bounded = kind !== 'realmWorldCoreList';
+  const query = assertRecord(input, `${command}: invalid list query`);
+  const payload: JsonObject = bounded && !persona ? { worldId: requiredText(worldId, 'worldId', command) } : {};
+  for (const [key, value] of Object.entries(query)) {
+    if (!fields.includes(key)) throw invalidInput(command, `unknown field ${key}`);
+    if (value === undefined) continue;
+    if (key === 'take') {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < (bounded ? 1 : 0) || (bounded && value > 500)) {
+        throw invalidInput(command, 'take is invalid');
+      }
+      payload.take = value;
+    } else if (key === 'visibility') {
+      if (value !== 'public' && value !== 'private' && value !== 'unlisted' && !(value === 'system' && !persona)) {
+        throw invalidInput(command, 'visibility is invalid');
+      }
+      payload.visibility = value;
+    } else {
+      payload[key] = requiredText(value, key, command);
+    }
+  }
+  return invokeChecked(command, { payload }, value => {
+    if (!Array.isArray(value) || (bounded && value.length > 500)) throw new Error(`${command}: invalid Realm list array`);
+    return Object.freeze(value.map(item => {
+      if (!persona) return parseWorldCreatorProjection(item, command);
+      const record = assertRecord(item, `${command}: invalid PersonaCharacter record`);
+      validateStorageJsonValue(record, command);
+      return Object.freeze(record);
+    }));
+  });
 }

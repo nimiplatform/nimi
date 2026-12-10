@@ -20,7 +20,10 @@ function LabWebFrame({ rendererHost, view }: {
   committedRef.current = canonical;
 
   useEffect(() => {
-    if (!view.scope) return;
+    if (!view.scope) {
+      setCanonical(null);
+      return;
+    }
     const bindings = createLabProductionBindings(rendererHost.facade, view.scope);
     const instance = labCanonicalRendererFactory.createInstance(bindings);
     setCanonical(instance);

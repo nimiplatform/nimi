@@ -26,6 +26,8 @@ export interface NimiShellPreloadBridgeHandle {
 interface PreloadTargetWindow {
   location: { readonly href: string; readonly origin: string };
   document?: Document;
+  addEventListener?: EventTarget['addEventListener'];
+  removeEventListener?: EventTarget['removeEventListener'];
   fetch: typeof fetch;
   EventSource?: typeof EventSource;
   WebSocket?: typeof WebSocket;
@@ -694,6 +696,8 @@ function createTunnelWebSocketInstance(
       this._readyState = this.CLOSING;
       try {
         this._channel?.close(1001, 'Going away');
+      } catch {
+        // The transport may already have disposed this channel.
       } finally {
         this._controller.abort();
         this.finishClose(1001, 'Going away', false);
@@ -813,8 +817,8 @@ export function installNimiShellPreload(
     socketGeneration.abort();
     socketGeneration = new AbortController();
   };
-  const page = targetWindow.document?.defaultView;
-  page?.addEventListener('pagehide', endSocketGeneration);
+  const page = targetWindow.document?.defaultView ?? targetWindow;
+  page.addEventListener?.('pagehide', endSocketGeneration);
   const waiters = new Set<PendingTransportWaiter>();
 
   function acquireTransport(signal?: AbortSignal | null): Promise<NimiShellTunnelTransport> {
@@ -914,7 +918,7 @@ export function installNimiShellPreload(
         resolvedUrl.href,
         Boolean(eventSourceInitDict?.withCredentials),
         acquireTransport,
-        uninstallController.signal,
+        socketGeneration.signal,
       );
     } as unknown as typeof EventSource;
 
@@ -994,7 +998,7 @@ export function installNimiShellPreload(
     uninstall() {
       if (!installed) return;
       installed = false;
-      page?.removeEventListener('pagehide', endSocketGeneration);
+      page.removeEventListener?.('pagehide', endSocketGeneration);
       endSocketGeneration();
       activeTransport = null;
       unavailableReason = null;

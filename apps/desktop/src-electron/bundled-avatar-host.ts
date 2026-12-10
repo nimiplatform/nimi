@@ -495,9 +495,14 @@ export async function createDesktopElectronBundledAvatarHost(
       throw new Error('desktop-avatar-instance-hint-conflict');
     }
     const canonicalContext = { ...launchContext, avatarInstanceId };
+    const windowOptions = createBundledAvatarWindowOptions(input.preloadPath);
     const window = new BrowserWindow({
-      ...createBundledAvatarWindowOptions(input.preloadPath),
-      ...(pendingCandidate ? { show: false } : {}),
+      ...windowOptions,
+      ...(pendingCandidate ? {
+        show: false,
+        paintWhenInitiallyHidden: true,
+        webPreferences: { ...windowOptions.webPreferences, backgroundThrottling: false },
+      } : {}),
     });
     if (pendingCandidate) {
       window.webContents.setAudioMuted(true);
@@ -693,6 +698,7 @@ export async function createDesktopElectronBundledAvatarHost(
     if (record.window.isDestroyed() || !record.window.isVisible()) {
       throw new Error('desktop-avatar-pending-candidate-activation-failed');
     }
+    record.window.webContents.backgroundThrottling = true;
   };
 
   const commitPendingCandidatePromotion = (
@@ -1426,7 +1432,6 @@ export async function createDesktopElectronBundledAvatarHost(
         || revalidatedCurrentTargetRef !== record.avatarHostTargetRef) {
         throw new Error('desktop-avatar-current-target-revalidation-failed');
       }
-      switchIntents.delete(target.switchIntentRef);
       const currentRecord = record;
       record = await runDesktopAvatarCandidatePromotion({
         createCandidate: createHandoffCandidate,
@@ -1442,10 +1447,12 @@ export async function createDesktopElectronBundledAvatarHost(
         discardCandidate: discardPendingCandidate,
         assertOpen: assertAvatarHostOpen,
       });
+      switchIntents.delete(target.switchIntentRef);
     }
 
     if (request.command === 'launch' || request.command === 'focus') {
       assertAvatarHostOpen();
+      if (record.window.isMinimized()) record.window.restore();
       record.window.show();
       record.window.moveTop();
       record.window.focus();

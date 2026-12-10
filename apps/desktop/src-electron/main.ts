@@ -1,11 +1,10 @@
 import { SOURCE_DATA_ROOT_RESTART_REQUIRED } from './data-root-operation-gate.js';
 import { DESKTOP_FORMAL_SESSION_INVALIDATED_EVENT } from '../src/shell/shared/formal-session.js';
-import { parseZhiyuConversationOpenTarget } from '../../zhiyu/src/shell/app/conversation-open.js';
+import { parseZhiyuConversationOpenTarget, zhiyuAppVersion } from '@nimiplatform/zhiyu/home';
 import { createDesktopExecutionNoticesHost } from './execution-notices-host.js';
 import { writeDesktopStderr } from './stderr-log.js';
 import { showSourceDataRootRepair } from './source-data-root-repair.js';
 import desktopPackage from '../package.json' with { type: 'json' };
-import zhiyuPackage from '../../zhiyu/package.json' with { type: 'json' };
 import { createDesktopBundledZhiyuHost } from './bundled-zhiyu-host.js';
 import { getRuntimeWireCodec } from '@nimiplatform/sdk/runtime/generated';
 import { createDesktopFinalExit } from './desktop-final-exit.js';
@@ -960,7 +959,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         ? path.resolve(appRoot, '../zhiyu/dist/index.html')
         : path.join(appRoot, 'zhiyu/dist/index.html'),
       preloadPath: path.join(currentDir, 'zhiyu-preload.cjs'),
-      version: zhiyuPackage.version,
+      version: zhiyuAppVersion,
       canOpen: () => normalHomeWorkAllowed() && !desktopQuitCoordinator.isLaunchBlocked(),
       onFocus: systemEntryBridge.clearPartnerChatNotices,
       reportError: (error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`),

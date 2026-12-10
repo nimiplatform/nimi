@@ -1326,6 +1326,9 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       await new Promise((r) => setTimeout(r, 20));
       const searchInput = shell.shadowRoot!.querySelector('input.search-input') as HTMLInputElement;
       expect(searchInput).not.toBeNull();
+      expect(shell.shadowRoot!.activeElement).toBe(searchInput);
+      searchInput.value = 'previous filter';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
       searchInput.focus();
 
       const escFromShadow = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
@@ -1346,6 +1349,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       await new Promise((r) => setTimeout(r, 20));
       expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).not.toBeNull();
 
+      expect((shell.shadowRoot!.querySelector('input.search-input') as HTMLInputElement).value).toBe('');
       const escFromLight = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
       document.body.dispatchEvent(escFromLight);
 

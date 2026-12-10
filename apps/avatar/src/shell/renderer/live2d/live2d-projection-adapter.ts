@@ -1,4 +1,4 @@
-import type { Live2DCompatibilityReport } from '@nimiplatform/kit/features/avatar/headless';
+import type { Live2DCompatibilityReport } from './live2d-compatibility.js';
 import type { BackendProjection } from '../carrier/backend-branch.js';
 import type { PlayMotionOptions } from './plugin-api.js';
 

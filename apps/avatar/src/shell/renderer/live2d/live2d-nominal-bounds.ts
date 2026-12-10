@@ -8,7 +8,7 @@
 //
 // Authority: rule.nimi.avatar.embodiment.r003.
 
-import type { BackendNominalBounds } from './backend-branch.js';
+import type { BackendNominalBounds } from '@nimiplatform/kit/features/avatar/headless';
 
 /** Live2D fallback nominal viewport (logical px). Used when the loaded
  *  model exposes no usable canvas information; preserves baseline

@@ -460,6 +460,11 @@ test('adoptAppProject supports native apps with optional build.targets and build
         return { status: 0, stdout: '', stderr: '' };
       });
       const built = await buildAppProject(tempRoot, { dir: targetDir, json: true }, buildRunners);
+      const projectionPath = path.join(targetDir, '.nimi/local/electron-host.json');
+      const projected = JSON.parse(readFileSync(projectionPath, 'utf8'));
+      const declaration = YAML.parse(readFileSync(path.join(targetDir, 'nimi.app.yaml'), 'utf8'));
+      assert.equal(projected.appId, declaration.app_id);
+      assert.deepEqual(projected.aiSlots.map(slot => slot.slotId), (declaration.ai_slots ?? []).map(slot => slot.slot_id));
       assert.equal(built.ok, true);
       assert.equal(built.target, expectedTarget);
     }

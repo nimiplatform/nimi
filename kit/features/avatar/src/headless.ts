@@ -88,46 +88,6 @@ export {
   fromLive2DLocalModelManifest,
   fromHostAvatarModelManifest,
 } from './avatar-model-manifest.js';
-export {
-  assertLive2DCompatibilitySupported,
-  DEFAULT_MOUTH_OPEN_PARAMETER,
-  LIVE2D_ADAPTER_MANIFEST_KIND,
-  parseLive2DAdapterManifest,
-  validateLive2DCompatibility,
-} from './live2d-compatibility.js';
-export type {
-  Live2DAdapterManifestV1,
-  Live2DCompatibilityDiagnostic,
-  Live2DCompatibilityDiagnosticCode,
-  Live2DCompatibilityInput,
-  Live2DCompatibilityModelManifest,
-  Live2DCompatibilityModelSettings,
-  Live2DCompatibilityReport,
-  Live2DCompatibilityResources,
-  Live2DCompatibilityTier,
-  Live2DFeatureDisposition,
-} from './live2d-compatibility.js';
-export {
-  computeLive2DHitRegion,
-  createLive2DHitRegion,
-  LIVE2D_ALPHA_MASK_THRESHOLD,
-  LIVE2D_ALPHA_MASK_THRESHOLD_BYTE,
-  LIVE2D_DEFAULT_HIT_REGION,
-} from './live2d-hit-region.js';
-export type {
-  CreateLive2DHitRegionInputs,
-  Live2DHitRegionDegradedDetail,
-  Live2DHitRegionDeviceTier,
-  Live2DHitRegionInput,
-} from './live2d-hit-region.js';
-export {
-  computeLive2DNominalBounds,
-  LIVE2D_FALLBACK_NOMINAL_BOUNDS,
-} from './live2d-nominal-bounds.js';
-export type {
-  Live2DNominalBoundsInput,
-  Live2DNominalBoundsModel,
-} from './live2d-nominal-bounds.js';
 import type {
   AvatarBackendKind,
   AvatarInteractionState,

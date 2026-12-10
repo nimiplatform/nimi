@@ -19,6 +19,65 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     vi.restoreAllMocks();
   });
 
+  it('rejects invalid timeouts before IPC and checks the rerank result against the actual input count', async () => {
+    const invoke=vi.fn(async () => ({ output:{ type:'text-rerank',results:[{index:0,relevanceScore:0.9}] },traceId:'trace' }));
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__={invoke};
+    const surface=createNimiLocalAppStandardShellSurface();
+    const spec={type:'text-rerank' as const,query:'find',imageArtifactIds:['art-a','art-b']};
+    for(const timeoutMs of [NaN, Infinity, 0, 1.5]) expect(()=>surface.ai.scenario.execute(spec,{timeoutMs})).toThrow(/timeoutMs/);
+    expect(invoke).not.toHaveBeenCalled();
+    await expect(surface.ai.scenario.execute(spec)).rejects.toThrow();
+  });
+
+  it.each(['tool-call', 'reasoning-continuity'] as const)('accounts for %s bytes across stream events', async kind => {
+    let emit!: (event: { payload: unknown }) => void;
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__ = {
+      invoke: async () => ({ subscriptionId: 'sub', eventName: 'tokens' }),
+      listen: (_name: string, listener: typeof emit) => { emit=listener; return () => {}; },
+    };
+    const stream = await createNimiLocalAppStandardShellSurface().ai.text.streamTurn({ messages: [{role:'user',text:'hello'}] });
+    const it = stream.events[Symbol.asyncIterator]();
+    const payload = kind === 'tool-call' ? { toolCall:{id:'call',name:'search',arguments:{text:'x'.repeat(4096)}} } :
+      {carrier:{kind:'test.encrypted',version:1,payload:Array(4096).fill(1)}};
+    let accepted = 0;
+    for (let n=0;n<66;n++) {
+      emit({ payload:{subscriptionId:'sub',eventType:'next',event:{
+        type:kind, sequence:String(n+1),traceId:'trace',itemIndex:n,...payload,
+      }} });
+      try { await it.next(); accepted++; }
+      catch (err) { expect(String(err)).toContain('too large'); break; }
+    }
+    expect(accepted).toBeGreaterThan(0);
+    expect(accepted).toBeLessThan(66);
+    await stream.cancel();
+  });
+
+  it('checks cancellation after listener registration, including a change during IPC submission', async () => {
+    const ctl = new AbortController();
+    const invoke = vi.fn(async (_cmd: string, args: {payload: {action?:string}}) => {
+      if (args.payload.action==='cancel') return {};
+      ctl.abort();
+      return {output:{type:'text-rerank',results:[{index:0,relevanceScore:1}]},traceId:'trace'};
+    });
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__={invoke};
+    const surface=createNimiLocalAppStandardShellSurface();
+    await expect(surface.ai.scenario.execute({type:'text-rerank',query:'find',imageArtifactIds:['art']},{signal:ctl.signal})).rejects.toMatchObject({name:'AbortError'});
+  });
+
+  it('validates Realm world lists and their records at the bridge', async () => {
+    const invoke=vi.fn().mockResolvedValue({unexpected:true});
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__={invoke};
+    const surface=createNimiLocalAppStandardShellSurface();
+    await expect(surface.realm.worldCore.list()).rejects.toThrow(/array/);
+    expect(() => surface.realm.worldCore.list({take:-1})).toThrow(/take/);
+    invoke.mockResolvedValue([{ id:'world-a', accessToken:'private-field' }]);
+    await expect(surface.realm.worldCore.list()).rejects.toThrow(/frame/);
+    invoke.mockResolvedValue([{ id:'world-a', core:{ title:'Test' } }]);
+    await expect(surface.realm.worldCore.list()).resolves.toEqual([{ id:'world-a',core:{title:'Test'} }]);
+    invoke.mockResolvedValue([null]);
+    await expect(surface.realm.worldCore.list()).rejects.toThrow(/record/);
+  });
+
   it('round-trips application-owned chat identifiers inside a storage document', async () => {
     const value = { threads: [{ sessionId: 'chat-1', title: 'Field notes' }] };
     const document = { value, sizeBytes: new TextEncoder().encode(JSON.stringify(value)).length };

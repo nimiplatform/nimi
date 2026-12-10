@@ -12,7 +12,7 @@ import {
   validateLive2DCompatibility,
   type Live2DAdapterManifestV1,
   type Live2DCompatibilityReport,
-} from '@nimiplatform/kit/features/avatar/headless';
+} from './live2d-compatibility.js';
 import {
   parseLive2DExpressionInventory,
   type Live2DExpressionInventory,

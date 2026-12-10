@@ -235,6 +235,8 @@ function renderDefaultElectronProductionPackager(identity) {
     '  }',
     '',
     "  await mkdir(path.join(productionSourceRoot, 'dist-electron'), { recursive: true });",
+    "  const { stageElectronHostManifest } = await import('@nimiplatform/app-tools/electron/host-manifest');",
+    "  stageElectronHostManifest(appRoot, productionSourceRoot);",
     '  const productionManifest = {',
     '    name: appPackage.name,',
     '    version: APP_VERSION,',

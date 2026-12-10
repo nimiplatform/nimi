@@ -4,7 +4,7 @@
 // geometry for coarse capture, and a readable one-pixel alpha sample for
 // precise pointer decisions.
 
-import type { BackendHitRegion } from './backend-branch.js';
+import type { BackendHitRegion } from '@nimiplatform/kit/features/avatar/headless';
 import type { Live2DCompatibilityReport } from './live2d-compatibility.js';
 
 /** Local alpha-mask threshold: pixels with alpha < 10/255 are transparent for

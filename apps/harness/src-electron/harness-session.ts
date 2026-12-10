@@ -207,27 +207,10 @@ export async function openSession(opts: OpenSessionOptions) {
   };
   // A queued input has no transcript entry yet. Resolve IDs from placed entries so equal
   // text, withdrawals and compaction retain the original Runtime delivery identity.
-  const legacyEntries = new Map<number, string>();
   async function readInputResolver(view: ActiveContext): Promise<InputResolver> {
-    const unknownLegacy = new Set(view.entries.filter((entry) => entry.kind === 'pi.user' && !legacyEntries.has(entry.id)).map((entry) => entry.id));
-    if (unknownLegacy.size) {
-      const placed = await harness.commit(async (tx) => {
-        const result: [number, string][] = [];
-        const receipts = await tx.doc(OutboxReceiptsDoc, ROOT_CONVERSATION_ID);
-        for (const rec of Object.values(receipts.byRequestId)) {
-          if (!rec.outboxId || rec.withdrawState === 'withdrawn') continue;
-          const submission = await tx.submissionByRequest(ROOT_CONVERSATION_ID, rec.requestId);
-          if (submission?.type === 'input' && submission.entry !== undefined && unknownLegacy.has(submission.entry)) {
-            result.push([submission.entry, rec.outboxId]);
-          }
-        }
-        return result;
-      }, context);
-      for (const [entry, id] of placed) legacyEntries.set(entry, id);
-    }
     const ids = new Map<string, (string | undefined)[]>();
     view.entries.forEach((entry, i) => {
-      const id = entry.kind === 'nimi.body-input' && typeof entry.data === 'string' ? entry.data : legacyEntries.get(entry.id);
+      const id = entry.kind === 'nimi.body-input' && typeof entry.data === 'string' ? entry.data : undefined;
       for (const msg of view.contributions[i] ?? []) {
         if (msg.role !== 'user') continue;
         const key = JSON.stringify([msg.timestamp, msg.content]);
@@ -348,7 +331,7 @@ export async function openSession(opts: OpenSessionOptions) {
       },
     });
     const watch = await conversation.watch(context);
-    watch.start(async () => {});
+    watch.start(async () => { if (!signal.aborted) onProgress(); });
     const storedAgent = await harness.snapshot(AgentDoc, conversation.id, context);
     let instructions = storedAgent?.instructions ?? defaultInstructions;
     let needsResume = Boolean((await harness.snapshot(LiveDoc, conversation.id, context))?.run);

@@ -1065,7 +1065,11 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     });
     for (const endEvent of ['pointercancel', 'pointerup']) {
       trigger.dispatchEvent(pointer('pointerdown', 1000, 600));
-      trigger.dispatchEvent(pointer('pointermove', 120, 220));
+      const move = pointer('pointermove', 120, 220);
+      let reads = 0;
+      Object.defineProperty(move, 'clientX', {get: () => { reads++; return 120; }});
+      trigger.dispatchEvent(move);
+      expect(reads).toBe(1);
       expect(dock.getAttribute('data-dragging')).toBe('true');
       await Promise.resolve().then(() => mock.setSnapshot({
         ...mock.session.getSnapshot(),

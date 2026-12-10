@@ -1,16 +1,16 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { allowsParticleMotion } from './particle-background-policy.js';
 
-const ParticleBackground = lazy(() =>
-  import('./desktop-particle-background-light.js').then((module) => ({
-    default: module.DesktopParticleBackgroundLight,
-  })),
-);
+type BackgroundProps = { isLogoHovered: boolean; profile: 'desktop' | 'web' };
 
-export function AuthVisualBackground(props: {
-  isLogoHovered: boolean;
-  profile: 'desktop' | 'web';
-}) {
+const ParticleBackground = lazy<ComponentType<BackgroundProps>>(async () => {
+  const three = await import('three').catch(() => null);
+  if (typeof three?.WebGLRenderer !== 'function') return { default: () => null };
+  const { DesktopParticleBackgroundLight } = await import('./desktop-particle-background-light.js');
+  return { default: DesktopParticleBackgroundLight };
+});
+
+export function AuthVisualBackground(props: BackgroundProps) {
   const [enabled, setEnabled] = useState(() => typeof window !== 'undefined' && allowsParticleMotion(window));
   useEffect(() => {
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
