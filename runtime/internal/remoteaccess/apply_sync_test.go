@@ -18,7 +18,6 @@ import (
 
 	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -225,10 +224,6 @@ func newApplySyncTestHarness(t *testing.T, bindingID string) (*applySyncTestHarn
 		AccessTokenExpires: time.Now().UTC().Add(10 * time.Minute),
 		RefreshToken:       "refresh-1",
 	}
-	registry := appregistry.New()
-	if err := registry.UpsertInstance(h.desktopCaller.AppId, h.desktopCaller.AppInstanceId, h.desktopCaller.DeviceId, []string{"account.session.read"}); err != nil {
-		t.Fatal(err)
-	}
 	auditStore := auditlog.New(128)
 	h.accountSvc = accountservice.New(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -238,7 +233,6 @@ func newApplySyncTestHarness(t *testing.T, bindingID string) (*applySyncTestHarn
 		accountservice.WithLoginExchanger(staticLoginExchanger{material: loginMaterial}),
 		accountservice.WithRealmBaseURL(h.server.URL),
 		accountservice.WithRealmHTTPClient(h.server.Client()),
-		accountservice.WithAppRegistry(registry),
 		accountservice.WithAuditStore(auditStore),
 		accountservice.WithPrimaryHostSecrets(h.secrets, "install-apply-sync\x00os-user"),
 	)

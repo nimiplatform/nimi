@@ -15,7 +15,6 @@ import (
 
 	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -212,10 +211,6 @@ func newRemoteAccessTestHarness(t *testing.T, opts ...accountservice.Option) *re
 		AccessTokenExpires: time.Now().UTC().Add(10 * time.Minute),
 		RefreshToken:       "refresh-1",
 	}
-	registry := appregistry.New()
-	if err := registry.UpsertInstance(h.desktopCaller.AppId, h.desktopCaller.AppInstanceId, h.desktopCaller.DeviceId, []string{"account.session.read"}); err != nil {
-		t.Fatal(err)
-	}
 	auditStore := auditlog.New(128)
 	baseOpts := []accountservice.Option{
 		accountservice.WithNonProductionHarnessMode(),
@@ -224,7 +219,6 @@ func newRemoteAccessTestHarness(t *testing.T, opts ...accountservice.Option) *re
 		accountservice.WithLoginExchanger(staticLoginExchanger{material: loginMaterial}),
 		accountservice.WithRealmBaseURL(h.server.URL),
 		accountservice.WithRealmHTTPClient(h.server.Client()),
-		accountservice.WithAppRegistry(registry),
 		accountservice.WithAuditStore(auditStore),
 		accountservice.WithPrimaryHostSecrets(h.secrets, "install-remote\x00os-user"),
 	}
@@ -680,10 +674,6 @@ func TestRemoteAccessLeavesListeningAndSleepsOnAccessTokenExpiryThenResumesOnRef
 		RefreshToken:       "refresh-1",
 	}
 	// Re-create accountSvc & remoteSvc bound to the inspecting HTTP client and clock-relative login material.
-	registry := appregistry.New()
-	if err := registry.UpsertInstance(h.desktopCaller.AppId, h.desktopCaller.AppInstanceId, h.desktopCaller.DeviceId, []string{"account.session.read"}); err != nil {
-		t.Fatal(err)
-	}
 	auditStore := auditlog.New(128)
 	h.accountSvc = accountservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)),
 		accountservice.WithNonProductionHarnessMode(),
@@ -693,7 +683,6 @@ func TestRemoteAccessLeavesListeningAndSleepsOnAccessTokenExpiryThenResumesOnRef
 		accountservice.WithRefresher(refresher),
 		accountservice.WithRealmBaseURL(h.server.URL),
 		accountservice.WithRealmHTTPClient(inspectClient),
-		accountservice.WithAppRegistry(registry),
 		accountservice.WithAuditStore(auditStore),
 		accountservice.WithPrimaryHostSecrets(h.secrets, "install-remote\x00os-user"),
 		accountservice.WithClock(clock.Now),

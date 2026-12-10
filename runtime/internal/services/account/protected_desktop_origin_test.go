@@ -146,7 +146,6 @@ func TestProtectedDesktopAccountStatusDoesNotDependOnGenericAppRegistry(t *testi
 		has:      true,
 	}
 	svc := newProductionHarnessService(t, custody)
-	svc.registry = nil
 	caller := desktopAccountControlCaller()
 	caller.AppInstanceId = "nimi.desktop.local-first-party"
 	caller.DeviceId = "desktop-shell"
@@ -179,7 +178,6 @@ func TestProtectedDesktopAccountStatusDoesNotDependOnGenericAppRegistry(t *testi
 
 func TestProtectedDesktopAccountControlDoesNotDependOnGenericAppRegistry(t *testing.T) {
 	svc := newProductionHarnessService(t, &memoryCustody{})
-	svc.registry = nil
 	caller := desktopAccountControlCaller()
 
 	begin, err := svc.BeginLogin(

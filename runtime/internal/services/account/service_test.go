@@ -11,7 +11,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
 	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
@@ -57,7 +56,6 @@ func newProductionHarnessService(t *testing.T, custody *memoryCustody, opts ...O
 		WithProductionActivation(),
 		WithCustody(custody),
 		WithLoginExchanger(staticExchanger{material: testMaterial("acct-1", "access-1", "refresh-1")}),
-		WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller())),
 	}
 	allOpts = append(allOpts, opts...)
 	return New(slog.New(slog.NewTextHandler(io.Discard, nil)), allOpts...)
@@ -155,7 +153,6 @@ func newHarnessService(t *testing.T, custody *memoryCustody, opts ...Option) *Se
 		WithNonProductionHarnessMode(),
 		WithCustody(custody),
 		WithLoginExchanger(staticExchanger{material: testMaterial("acct-1", "access-1", "refresh-1")}),
-		WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller())),
 	}
 	allOpts = append(allOpts, opts...)
 	return New(slog.New(slog.NewTextHandler(io.Discard, nil)), allOpts...)
@@ -207,24 +204,6 @@ func explicitLocalAppAccountCaller() *runtimev1.AccountCaller {
 func desktopAccountControlContext(t *testing.T) context.Context {
 	t.Helper()
 	return protectedDesktopAccountContext(t)
-}
-
-func testAppRegistry(t *testing.T, callers ...*runtimev1.AccountCaller) *appregistry.Registry {
-	t.Helper()
-	registry := appregistry.New()
-	for _, caller := range callers {
-		if caller == nil {
-			continue
-		}
-		capabilities := []string{"account.session.read"}
-		if caller.GetAppId() == firstPartyCaller().GetAppId() {
-			capabilities = append(capabilities, "account.raw-token")
-		}
-		if err := registry.UpsertInstance(caller.GetAppId(), caller.GetAppInstanceId(), caller.GetDeviceId(), capabilities); err != nil {
-			t.Fatalf("register test app caller: %v", err)
-		}
-	}
-	return registry
 }
 
 func completeLogin(t *testing.T, svc *Service) {
@@ -704,7 +683,6 @@ func TestSubscribeAccountSessionEventsRequiresAdmittedCallerAndProtectsBundledAv
 	eventCount := len(svc.events)
 
 	unregistered := &accountSessionEventStream{ctx: context.Background()}
-	svc.registry = appregistry.New()
 	if err := svc.SubscribeAccountSessionEvents(&runtimev1.SubscribeAccountSessionEventsRequest{Caller: explicitLocalAppAccountCaller()}, unregistered); err != nil {
 		t.Fatalf("unregistered SubscribeAccountSessionEvents: %v", err)
 	}
@@ -770,7 +748,6 @@ func TestLifecycleRPCsRejectUnregisteredCallerWithoutMutation(t *testing.T) {
 			eventCount := len(svc.events)
 			material := svc.material
 			projection := cloneProjection(svc.projection)
-			svc.registry = appregistry.New()
 
 			accepted, reason, err := tc.act(svc)
 			if err != nil {

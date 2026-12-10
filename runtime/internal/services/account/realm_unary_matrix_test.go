@@ -160,7 +160,6 @@ func TestInvokeRealmUnaryTransportAndResponseReadFailuresAreUnavailable(t *testi
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			svc := newHarnessService(t, nil,
-				WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 				WithRealmBaseURL("https://realm.test"),
 				WithRealmHTTPClient(&http.Client{Transport: test.transport}),
 			)
@@ -213,7 +212,6 @@ func TestLocalAppWorldCoreCreateSanitizesBusinessTransportRefreshAndMalformedFai
 	})
 	t.Run("transport", func(t *testing.T) {
 		svc := newHarnessService(t, nil,
-			WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 			WithRealmBaseURL("https://realm.private.test"),
 			WithRealmHTTPClient(&http.Client{Transport: accountRoundTripFunc(func(*http.Request) (*http.Response, error) {
 				return nil, errors.New("private transport endpoint and credential")
@@ -238,7 +236,6 @@ func TestLocalAppWorldCoreCreateSanitizesBusinessTransportRefreshAndMalformedFai
 		defer server.Close()
 		refresher := &countingAccountRefresher{material: testMaterial("acct-1", "access-refreshed", "refresh-refreshed")}
 		svc := newHarnessService(t, nil,
-			WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 			WithRealmBaseURL(server.URL), WithRealmHTTPClient(server.Client()), WithRefresher(refresher),
 		)
 		completeLogin(t, svc)
@@ -274,7 +271,6 @@ func TestInvokeRealmUnaryOwnsTimeoutClassificationBeforeCarrierDeadline(t *testi
 		return nil, request.Context().Err()
 	})
 	svc := newHarnessService(t, nil,
-		WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 		WithRealmBaseURL("https://realm.test"),
 		WithRealmHTTPClient(&http.Client{Transport: transport}),
 	)
@@ -304,7 +300,6 @@ func TestInvokeRealmUnaryPreservesCallerCancellation(t *testing.T) {
 		return nil, request.Context().Err()
 	})
 	svc := newHarnessService(t, nil,
-		WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 		WithRealmBaseURL("https://realm.test"),
 		WithRealmHTTPClient(&http.Client{Transport: transport}),
 	)
@@ -335,7 +330,6 @@ func TestInvokeRealmUnaryPreservesCallerDeadline(t *testing.T) {
 		return nil, request.Context().Err()
 	})
 	svc := newHarnessService(t, nil,
-		WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 		WithRealmBaseURL("https://realm.test"),
 		WithRealmHTTPClient(&http.Client{Transport: transport}),
 	)
@@ -436,7 +430,6 @@ func TestInvokeRealmUnaryConcurrentUnauthorizedRefreshesExactlyOnce(t *testing.T
 	defer server.Close()
 	refresher := &countingAccountRefresher{material: testMaterial("acct-1", "access-refreshed", "refresh-refreshed")}
 	svc := newHarnessService(t, nil,
-		WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 		WithRealmBaseURL(server.URL),
 		WithRealmHTTPClient(server.Client()),
 		WithRefresher(refresher),
@@ -523,7 +516,6 @@ func TestInvokeRealmUnaryRetriesUnauthorizedOnceThenRequiresReauthentication(t *
 	defer server.Close()
 	refresher := &countingAccountRefresher{material: testMaterial("acct-1", "access-refreshed", "refresh-refreshed")}
 	svc := newHarnessService(t, nil,
-		WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 		WithRealmBaseURL(server.URL),
 		WithRealmHTTPClient(server.Client()),
 		WithRefresher(refresher),

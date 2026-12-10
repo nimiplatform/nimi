@@ -17,7 +17,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aiprofile"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
@@ -570,7 +569,6 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	s.aiObservation = aiObservation
 	desktopRefusals := newTransportRefusalAudit(auditStore, transportDesktop)
 	localAppRefusals := newTransportRefusalAudit(auditStore, transportLocalApp)
-	appRegistry := appregistry.New()
 	var localDevelopmentStore *appservice.LocalDevelopmentStore
 	var localAppKernel *localappkernel.Kernel
 	if protected != nil {
@@ -640,7 +638,6 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			Custody:          protected.AccountCustody,
 			PrimarySecrets:   protected.PrimarySecrets,
 			PrimaryKeyScope:  primaryKeyScope,
-			AppRegistry:      appRegistry,
 			AuditStore:       auditStore,
 		})
 	} else {

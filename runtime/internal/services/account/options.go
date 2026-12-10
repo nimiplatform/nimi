@@ -9,7 +9,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 )
@@ -24,7 +23,6 @@ func New(logger *slog.Logger, opts ...Option) *Service {
 		custody:                      unavailableCustody{},
 		exchanger:                    inertExchanger{},
 		refresher:                    inertRefresher{},
-		registry:                     appregistry.New(),
 		realmHTTP:                    &http.Client{Timeout: 30 * time.Second},
 		realmBaseURL:                 "",
 		presenceVerifier:             inertPresenceVerifier{},
@@ -90,14 +88,6 @@ func WithPresenceVerifier(verifier PresenceVerifier) Option {
 	return func(s *Service) {
 		if verifier != nil {
 			s.presenceVerifier = verifier
-		}
-	}
-}
-
-func WithAppRegistry(registry *appregistry.Registry) Option {
-	return func(s *Service) {
-		if registry != nil {
-			s.registry = registry
 		}
 	}
 }

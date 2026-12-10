@@ -27,7 +27,6 @@ import (
 
 	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
@@ -522,10 +521,6 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 		DeviceId:      "device-1",
 		Mode:          runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL,
 	}
-	registry := appregistry.New()
-	if err := registry.UpsertInstance(desktopCaller.GetAppId(), desktopCaller.GetAppInstanceId(), desktopCaller.GetDeviceId(), []string{"account.session.read", "account.raw-token"}); err != nil {
-		t.Fatal(err)
-	}
 
 	accountSvc := accountservice.NewProduction(nil, accountservice.ProductionConfig{
 		PrimarySecrets:   secrets,
@@ -535,7 +530,6 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 		CustodyPartition: partition,
 		Custody:          custody,
 		HTTPClient:       realmHTTPClient,
-		AppRegistry:      registry,
 		AuditStore:       auditlog.New(64),
 	})
 

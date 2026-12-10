@@ -24,7 +24,6 @@ import (
 
 	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/jsonstrict"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -45,7 +44,6 @@ type ProductionConfig struct {
 	CustodyPartition string
 	Custody          Custody
 	HTTPClient       *http.Client
-	AppRegistry      *appregistry.Registry
 	AuditStore       *auditlog.Store
 }
 
@@ -128,7 +126,6 @@ func NewProduction(logger *slog.Logger, cfg ProductionConfig) *Service {
 		WithRealmHTTPClient(resolved.HTTPClient),
 		WithRealmBaseURL(resolved.RealmBaseURL),
 		WithRealmRealtimeURL(resolved.RealmRealtimeURL),
-		WithAppRegistry(resolved.AppRegistry),
 		WithAuditStore(resolved.AuditStore),
 	)
 }
@@ -183,7 +180,6 @@ func resolveProductionConfig(cfg ProductionConfig) ProductionConfig {
 		CustodyPartition: strings.TrimSpace(custodyPartition),
 		Custody:          cfg.Custody,
 		HTTPClient:       httpClient,
-		AppRegistry:      cfg.AppRegistry,
 		AuditStore:       cfg.AuditStore,
 	}
 }

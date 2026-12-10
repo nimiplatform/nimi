@@ -12,7 +12,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/appregistry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 )
@@ -287,7 +286,6 @@ type Service struct {
 	custody                     Custody
 	exchanger                   LoginExchanger
 	refresher                   Refresher
-	registry                    *appregistry.Registry
 	primarySecrets              protectedlocal.BinarySecretStore
 	primaryKeyScope             string
 	primaryMu                   sync.Mutex

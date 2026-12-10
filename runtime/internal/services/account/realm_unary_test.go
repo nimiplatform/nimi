@@ -436,7 +436,6 @@ func newRealmUnaryHarnessService(t *testing.T, realmBaseURL string) *Service {
 	return newHarnessService(
 		t,
 		nil,
-		WithAppRegistry(testAppRegistry(t, realmWorldStudioCaller())),
 		WithRealmBaseURL(realmBaseURL),
 	)
 }

@@ -25,7 +25,7 @@ func TestAccountRPCPermissionMatrixKeepsAccountControlDesktopOwned(t *testing.T)
 		{name: "local_first_party", caller: localApp},
 	} {
 		t.Run("begin_login_denies_"+tc.name, func(t *testing.T) {
-			svc := newHarnessService(t, &memoryCustody{err: ErrNoStoredAccount}, WithAppRegistry(testAppRegistry(t, desktop, localApp)))
+			svc := newHarnessService(t, &memoryCustody{err: ErrNoStoredAccount})
 			response, err := svc.BeginLogin(context.Background(), &runtimev1.BeginLoginRequest{Caller: tc.caller})
 			if err != nil {
 				t.Fatalf("BeginLogin: %v", err)
@@ -36,7 +36,7 @@ func TestAccountRPCPermissionMatrixKeepsAccountControlDesktopOwned(t *testing.T)
 		})
 	}
 
-	svc := newHarnessService(t, nil, WithAppRegistry(testAppRegistry(t, desktop, localApp)), WithRefresher(staticRefresher{material: testMaterial("acct-1", "access-2", "refresh-2")}))
+	svc := newHarnessService(t, nil, WithRefresher(staticRefresher{material: testMaterial("acct-1", "access-2", "refresh-2")}))
 	completeLoginAs(t, svc, desktop)
 }
 

@@ -121,7 +121,6 @@ func TestOfflineColdStartWithExpiredAccessTokenPreservesLocalIdentityAndBlocksOn
 		WithRealmRealtimeURL("wss://realm.offline.test/realtime"),
 		WithRealmHTTPClient(httpClient),
 		WithRefresher(newRealmTokenRefresher(cfg)),
-		WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 		WithClock(clock.Now),
 		func(s *Service) {
 			s.primarySecrets = newAccountBinarySecretStore()
@@ -255,7 +254,6 @@ func TestOfflineAccessExpiryDuringSessionSurvivesAndReconnectRevalidates(t *test
 		WithRefresher(refresher),
 		WithRealmBaseURL(realmBaseURL),
 		WithRealmHTTPClient(httpClient),
-		WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 		WithClock(clock.Now),
 	)
 	stopAccountRefreshTimer(t, svc)
@@ -372,7 +370,6 @@ func TestReconnectKnownRevocationAndDeletionBlockImmediately(t *testing.T) {
 				WithRefresher(newRealmTokenRefresher(cfg)),
 				WithRealmBaseURL(realmBaseURL),
 				WithRealmHTTPClient(httpClient),
-				WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 				WithClock(clock.Now),
 			)
 			stopAccountRefreshTimer(t, svc)
@@ -825,7 +822,6 @@ func TestAmbiguousRefreshPreservesLocalIdentityAcrossRestartAndBlocksOnlineUntil
 			WithLoginExchanger(exchanger),
 			WithRefresher(refresher),
 			WithPresenceVerifier(presenceProvider),
-			WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 			WithClock(clock.Now),
 			func(s *Service) {
 				s.primarySecrets = newAccountBinarySecretStore()
@@ -1097,7 +1093,6 @@ func TestAmbiguousRefreshPreservesLocalIdentityAcrossRestartAndBlocksOnlineUntil
 				WithRealmHTTPClient(httpClient),
 				WithLoginExchanger(staticExchanger{material: reauthMaterial}),
 				WithRefresher(newRealmTokenRefresher(cfg)),
-				WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 				WithClock(clock.Now),
 			)
 			stopAccountRefreshTimer(t, s)
@@ -1313,7 +1308,6 @@ func TestCompleteLoginCustodyClearFailureFromAmbiguousStateFencesRestartRecovery
 				WithRealmHTTPClient(httpClient),
 				WithLoginExchanger(staticExchanger{err: tc.exchangeErr, material: testMaterial("acct-clear-fail", "access-new", "refresh-new")}),
 				WithRefresher(newRealmTokenRefresher(cfg)),
-				WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller())),
 				WithClock(clock.Now),
 			)
 			stopAccountRefreshTimer(t, svc)
@@ -1425,7 +1419,6 @@ func TestInvokeRealmUnary401RetryNeverDispatchesExpiredOnlineToken(t *testing.T)
 			WithRealmBaseURL("https://realm.offline.test"),
 			WithRealmHTTPClient(client),
 			WithRefresher(refresher),
-			WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 			WithClock(clock.Now),
 		)
 		stopAccountRefreshTimer(t, svc)
@@ -1520,7 +1513,6 @@ func TestInvokeRealmUnary401RetryNeverDispatchesExpiredOnlineToken(t *testing.T)
 			WithRealmBaseURL("https://realm.offline.test"),
 			WithRealmHTTPClient(client),
 			WithRefresher(refresher),
-			WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 			WithClock(clock.Now),
 		)
 		stopAccountRefreshTimer(t, svc)
@@ -1780,7 +1772,6 @@ func TestTransientOnlineReauthFailurePreservesLocalIdentityAndRecoversOnRetry(t 
 					WithRealmHTTPClient(httpClient),
 					WithLoginExchanger(exchanger),
 					WithRefresher(refresher),
-					WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 					WithClock(clock.Now),
 					func(s *Service) {
 						s.primarySecrets = newAccountBinarySecretStore()
@@ -2079,7 +2070,6 @@ func TestPostRestartAmbiguousOnlineReauthFailsClosedOnNonTransientRejectionAndIn
 					WithRealmHTTPClient(server.Client()),
 					WithLoginExchanger(newRealmOAuthExchanger(cfg)),
 					WithRefresher(refresher),
-					WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 					WithClock(clock.Now),
 				)
 				stopAccountRefreshTimer(t, svc)
@@ -2333,7 +2323,6 @@ func TestOnlineReauthInvalidGrantPreservesLocalIdentityAndRecoversOnRetry(t *tes
 					WithRealmHTTPClient(server.Client()),
 					WithLoginExchanger(newRealmOAuthExchanger(cfg)),
 					WithRefresher(refresher),
-					WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 					WithClock(clock.Now),
 				)
 				stopAccountRefreshTimer(t, svc)
@@ -2614,7 +2603,6 @@ func TestOnlineReauthConfirmedRevocationAndMalformedPayloadClearLocalIdentity(t 
 					WithRealmHTTPClient(server.Client()),
 					WithLoginExchanger(newRealmOAuthExchanger(cfg)),
 					WithRefresher(refresher),
-					WithAppRegistry(testAppRegistry(t, firstPartyCaller(), desktopAccountControlCaller(), realmDesktopShellCaller())),
 					WithClock(clock.Now),
 				)
 				stopAccountRefreshTimer(t, svc)

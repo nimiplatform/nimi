@@ -264,7 +264,6 @@ func TestDesktopPersonaSuccessKeepsOpaqueProfileAndTopLevelCredentialBoundary(t 
 
 	caller := realmDesktopShellCaller()
 	svc := newHarnessService(t, nil,
-		WithAppRegistry(testAppRegistry(t, caller)),
 		WithRealmBaseURL(server.URL),
 	)
 	completeLoginAs(t, svc, caller)
