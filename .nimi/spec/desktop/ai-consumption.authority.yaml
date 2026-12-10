@@ -288,7 +288,7 @@ units:
     kind: rule
     title: Home App and LocalAgent AIConfig owners remain distinct
     modality: must
-    statement: Desktop App-owned capability consumption uses the Desktop App AIConfig, while Home Omni-Composer light Q&A, Nimi Harness PC sessions, and Zhiyu companion interaction consume Runtime LocalAgent operations using the one shared LocalAgent subsystem AIConfig; none creates a per-Agent owner, Profile Apply produces only portable non-committing prefill, and the later canonical Save requires an explicit route and, for Cloud, exact current-environment references plus expected owner revision without waiting for execution readiness.
+    statement: Desktop App-owned capability consumption uses the Desktop App AIConfig, while Home Omni-Composer light Q&A, PC work sessions executed by the account-selected eligible receiver, and Zhiyu companion interaction consume Runtime LocalAgent operations using the one shared LocalAgent subsystem AIConfig; none creates a per-Agent owner, Profile Apply produces only portable non-committing prefill, and the later canonical Save requires an explicit route and, for Cloud, exact current-environment references plus expected owner revision without waiting for execution readiness.
     condition: Whenever Desktop App or Runtime LocalAgent AIConfig is initialized or reconfigured.
     failure: Reject owner conflation, per-Agent AIConfig, Profile Apply commit, guessed resource references, and implicit execution materialization without changing Product Control readiness.
     relations:
