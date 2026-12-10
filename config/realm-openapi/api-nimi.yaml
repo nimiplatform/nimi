@@ -8839,7 +8839,15 @@ paths:
   /api/auth/logout:
     post:
       operationId: logout
-      parameters: []
+      parameters:
+        - description: >-
+            Required with browser-session cookies. Account ID captured when the
+            form was opened.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -8861,6 +8869,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication credential rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication state conflict
         '429':
           content:
             application/json:

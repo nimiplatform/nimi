@@ -195,7 +195,7 @@ export function WebAccountPage() {
         return false;
       }
       if (user && freshAccountSelection) {
-        await clearWebBrowserSessionForFreshAccountSelection();
+        await clearWebBrowserSessionForFreshAccountSelection(String(user.id));
         if (!active) return false;
         if (!continueOauthNext(search)) {
           setSessionFailure({ error: new Error(i18n.t('Account.switchContinuationExpired')) });

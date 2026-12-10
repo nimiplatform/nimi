@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createWebBrowserRealm } from './browser-realm.js';
+import { createWebAccountRealm } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountFeedback } from './account-center-layout.js';
 import {
@@ -67,7 +67,7 @@ export function AccountExport({ expectedAccountId }: { expectedAccountId: string
     setResult(null);
     try {
       if (attempt !== request.current) return;
-      const data = await createWebBrowserRealm().generated.exportMyAccount({
+      const data = await createWebAccountRealm(expectedAccountId).generated.exportMyAccount({
         path: {},
         body: { expectedAccountId },
       });

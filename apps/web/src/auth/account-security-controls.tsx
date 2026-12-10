@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { AccountFeedback } from './account-center-layout.js';
 import {
   clearAccountTerminationIntent,
@@ -81,7 +81,7 @@ export function AccountSecurityControls({
     setFeedback(null);
     try {
       if (!alive.current) return;
-      const realm = createWebBrowserRealm();
+      const realm = createWebAccountRealm(accountId);
       const result =
         revoke === 'others'
           ? await realm.generated.revokeMyOtherAccountSessions({
@@ -123,7 +123,7 @@ export function AccountSecurityControls({
         throw new Error(t('AccountSecurity.storageUnavailable'));
       }
       try {
-        const result = await createWebBrowserRealm().generated.terminateCurrentAccount({
+        const result = await createWebAccountRealm(accountId).generated.terminateCurrentAccount({
           path: {},
           body: intent,
         });

@@ -167,7 +167,7 @@ export function AccountManagementPage() {
   const [deleted, setDeleted] = useState<AccountTerminationReceipt | null>(null);
   const [verifyingOwner, setVerifyingOwner] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [pendingSignOut, setPendingSignOut] = useState<{ verify: boolean } | null>(null);
+  const [pendingSignOut, setPendingSignOut] = useState<{ owner: string; verify: boolean } | null>(null);
   const [receivedRequests, setReceivedRequests] = useState<{ owner: string; total: number } | null>(null);
   const [friendsRevision, setFriendsRevision] = useState(0);
   const request = useRef(0);
@@ -289,13 +289,12 @@ export function AccountManagementPage() {
       .querySelector<HTMLHeadingElement>('.ac-page-heading h1, .ac-hero-header h1, .ac-portal-greeting h1, .download-hero h1')
       ?.focus({ preventScroll: true });
   }, [location.pathname, i18n.language]);
-  async function performSignOut(verify = false) {
+  async function performSignOut(owner: string, verify: boolean) {
     if (working || !user) return;
-    const owner = String(user.id);
     setWorking(true);
     setError(null);
     try {
-      await createWebBrowserRealm('').auth.logout({ path: {}, body: {} });
+      await createWebBrowserRealm('', owner).auth.logout({ path: {}, body: {} });
       if (!mounted.current) return;
       confirmedOnEntry.current = false;
       request.current += 1;
@@ -319,10 +318,10 @@ export function AccountManagementPage() {
   function signOut(verify = false) {
     if (working || !user) return;
     if (dirty) {
-      setPendingSignOut({ verify });
+      setPendingSignOut({ owner: String(user.id), verify });
       return;
     }
-    void performSignOut(verify);
+    void performSignOut(String(user.id), verify);
   }
   if (deleted)
     return (
@@ -445,7 +444,7 @@ export function AccountManagementPage() {
         onConfirm={() => {
           const target = pendingSignOut;
           if (!target) return;
-          void performSignOut(target.verify);
+          void performSignOut(target.owner, target.verify);
         }}
       />
     </>

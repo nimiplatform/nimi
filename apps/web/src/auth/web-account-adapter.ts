@@ -50,8 +50,8 @@ export async function loadWebCurrentAccount(
 }
 
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r047
-export async function clearWebBrowserSessionForFreshAccountSelection(): Promise<void> {
-  await createWebBrowserRealm('').auth.logout({ path: {}, body: {} });
+export async function clearWebBrowserSessionForFreshAccountSelection(expectedAccountId: string): Promise<void> {
+  await createWebBrowserRealm('', expectedAccountId).auth.logout({ path: {}, body: {} });
 }
 
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r046

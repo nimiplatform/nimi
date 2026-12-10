@@ -3,7 +3,7 @@ import { Globe2, ShieldCheck } from 'lucide-react';
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
-import { createWebBrowserRealm } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm } from './browser-realm.js';
 import { accountReadProblem, useAccountCopy } from './account-center-copy.js';
 
 export function AccountRuntimeDisclosures({ accountId }: { accountId: string }) {
@@ -41,7 +41,7 @@ export function AccountRuntimeDisclosures({ accountId }: { accountId: string }) 
     setBusy(true);
     setError(null);
     try {
-      await createWebBrowserRealm().generated.revokeMyRuntimeClientDisclosure({
+      await createWebAccountRealm(accountId).generated.revokeMyRuntimeClientDisclosure({
         path: { disclosureId: id },
         query: { expectedAccountId: accountId },
       });

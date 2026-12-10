@@ -184,7 +184,7 @@ export async function completeTikTokAccountOAuth(search: string, invalidAccountM
   } as const;
   if (pending.mode === 'link') {
     if (typeof pending.expectedAccountId !== 'string' || !pending.expectedAccountId) throw new Error(invalidAccountMessage);
-    await linkNimiRealmOAuth(createWebBrowserRealm(''), { ...input, expectedAccountId: pending.expectedAccountId });
+    await linkNimiRealmOAuth(createWebBrowserRealm('', pending.expectedAccountId), { ...input, expectedAccountId: pending.expectedAccountId });
     return { mode: pending.mode };
   }
   const loginResult = await runWebBrowserSessionLogin(async realm => {

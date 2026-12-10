@@ -12,7 +12,7 @@ import {
   type NimiRealmTwoFactorPrepareOutput,
 } from '@nimiplatform/sdk/realm';
 import { requestGoogleIdToken } from '@nimiplatform/kit/auth';
-import { createWebAccountRealm, createWebBrowserRealm } from './browser-realm.js';
+import { createWebAccountRealm } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { beginTikTokAccountLink, getWebGoogleClientId } from './web-provider-link.js';
 import { AccountFeedback, AccountHeading } from './account-center-layout.js';
@@ -315,7 +315,7 @@ export function AccountCredentials({
                         const clientId = getWebGoogleClientId();
                         if (!clientId) throw new Error(t('Account.googleNotConfigured'));
                         const idToken = await requestGoogleIdToken(clientId);
-                        await linkNimiRealmOAuth(createWebBrowserRealm(), {
+                        await linkNimiRealmOAuth(createWebAccountRealm(String(user.id)), {
                           provider: 'GOOGLE', expectedAccountId: String(user.id),
                           idToken,
                         });

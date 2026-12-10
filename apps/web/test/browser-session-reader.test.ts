@@ -52,7 +52,7 @@ test('expiry clears the attempt and reload cannot submit an uncertain cookie unt
   const renewal = createBrowserSessionRenewal(input);
   await renewal.confirmLogin(async () => 'signed in');
   await assert.rejects(renewal.renew(), TypeError);
-  t.mock.timers.tick(59_999);
+  t.mock.timers.tick(49_999);
   await assert.rejects(renewal.renew(), TypeError);
   assert.equal(ids[0], ids[1]);
   t.mock.timers.tick(1);
@@ -102,7 +102,7 @@ test('an in-flight retry uses only the remaining recovery time and releases sing
   });
   await renewal.confirmLogin(async () => undefined);
   await assert.rejects(read(), TypeError);
-  t.mock.timers.tick(59_990);
+  t.mock.timers.tick(49_990);
   const pending = read();
   await waiting;
   assert.deepEqual(timeout.mock.calls[1]?.arguments, [10]);

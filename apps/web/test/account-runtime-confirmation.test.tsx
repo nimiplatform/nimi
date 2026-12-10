@@ -10,7 +10,13 @@ const api = vi.hoisted(() => ({
   getMyPrimaryRuntimeIntent: vi.fn(),
   confirmMyPrimaryRuntime: vi.fn(),
 }));
-vi.mock('../src/auth/browser-realm.js', () => ({ createWebBrowserRealm: () => ({ generated: api }) }));
+vi.mock('../src/auth/browser-realm.js', () => ({
+  createWebBrowserRealm: () => ({ generated: api }),
+  createWebAccountRealm: (owner: string) => {
+    expect(owner).toBe(accountId);
+    return { generated: api };
+  },
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
 vi.mock('../src/auth/account-runtime-manager.js', () => ({ AccountRuntimeManager: () => null }));
 

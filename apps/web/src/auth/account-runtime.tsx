@@ -12,7 +12,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebBrowserRealm } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm } from './browser-realm.js';
 import { AccountFeedback, AccountHeading } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { InstallNimiPanel } from './account-overview.js';
@@ -507,7 +507,7 @@ export function AccountRuntime({
     setError(null);
     setVerifyAgain(false);
     try {
-      const result = await createWebBrowserRealm().generated.confirmMyPrimaryRuntime({
+      const result = await createWebAccountRealm(accountId).generated.confirmMyPrimaryRuntime({
         path: {},
         body: { intentId: intent.intentId, expectedAccountId: accountId },
       });

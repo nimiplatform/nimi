@@ -3900,7 +3900,7 @@ export interface RealmLogoutOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: LogoutSessionDto;
 }

@@ -5,6 +5,7 @@ const rejectedRefreshReasons = new Set(['AUTH_INVALID_REFRESH_TOKEN', 'AUTH_REFR
   'AUTH_INVALID_CREDENTIALS', 'AUTH_INVALID_TOKEN_TYPE', 'AUTH_ACCOUNT_RESTRICTED', 'AUTH_ACCOUNT_NOT_FOUND']);
 
 const RECOVERY_WINDOW_MS = 60_000;
+const NETWORK_MARGIN_MS = 10_000;
 
 function signInRequired() {
   return createNimiError({ reasonCode: 'AUTH_REQUIRED', source: 'sdk', message: 'Sign in again to continue.' });
@@ -29,7 +30,7 @@ export function createBrowserSessionRenewal(input: {
   return {
     async renew(): Promise<void> {
       let attemptId: string;
-      let remaining = RECOVERY_WINDOW_MS;
+      let remaining = RECOVERY_WINDOW_MS - NETWORK_MARGIN_MS;
       try {
         const stored = input.storage.getItem(input.key);
         if (stored === 'ready') {
@@ -42,8 +43,8 @@ export function createBrowserSessionRenewal(input: {
               || !Number.isSafeInteger(attempt.expiresAt)) {
             throw signInRequired();
           }
-          remaining = attempt.expiresAt - Date.now();
-          if (remaining <= 0 || remaining > RECOVERY_WINDOW_MS) throw signInRequired();
+          remaining = attempt.expiresAt - Date.now() - NETWORK_MARGIN_MS;
+          if (remaining <= 0 || remaining > RECOVERY_WINDOW_MS - NETWORK_MARGIN_MS) throw signInRequired();
           attemptId = attempt.attemptId;
         }
       } catch {
