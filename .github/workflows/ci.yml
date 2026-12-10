@@ -123,8 +123,7 @@ jobs:
       - name: Build SDK and App Shell for remote client checks
         if: needs.changes.outputs.remote_clients_changed == 'true'
         run: |
-          pnpm --filter @nimiplatform/sdk build
-          pnpm --filter @nimiplatform/app-shell build
+          pnpm --filter @nimiplatform/app-shell... build
 
       - name: Check remote website reference
         if: needs.changes.outputs.remote_clients_changed == 'true'

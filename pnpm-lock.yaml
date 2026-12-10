@@ -955,6 +955,9 @@ importers:
       '@capacitor/core':
         specifier: 8.6.2
         version: 8.6.2
+      '@nimiplatform/kit':
+        specifier: workspace:*
+        version: link:../../kit
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2

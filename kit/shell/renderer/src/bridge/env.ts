@@ -1,8 +1,6 @@
-import { hasElectronRuntime, hasNimiShellRuntime } from './shell-api.js';
+import { hasNimiShellRuntime } from './shell-api.js';
 
-export function hasElectronInvoke() {
-  return hasElectronRuntime();
-}
+export { hasElectronInvoke } from './shell-api.js';
 
 export function hasShellHostInvoke() {
   return hasNimiShellRuntime();

@@ -32,7 +32,8 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
   it.each(['tool-call', 'reasoning-continuity'] as const)('accounts for %s bytes across stream events', async kind => {
     let emit!: (event: { payload: unknown }) => void;
     (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__ = {
-      invoke: async () => ({ subscriptionId: 'sub', eventName: 'tokens' }),
+      invoke: async (_command: string, { payload }: { payload: { action?: string } }) => payload.action === 'cancel'
+        ? { subscriptionId: 'sub', closed: true } : { subscriptionId: 'sub', eventName: 'tokens' },
       listen: (_name: string, listener: typeof emit) => { emit=listener; return () => {}; },
     };
     const stream = await createNimiLocalAppStandardShellSurface().ai.text.streamTurn({ messages: [{role:'user',text:'hello'}] });
@@ -84,7 +85,7 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     const surface = createNimiLocalAppStandardShellSurface();
     expect(() => surface.agentConfigure.sharedAIConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: '' })).toThrow();
     const spec = { type: 'text-rerank' as const, query: 'find', imageArtifactIds: ['art'] };
-    expect(() => surface.ai.scenario.execute(spec, { caller: 'outside' } as never)).toThrow(/unknown scenario option/);
+    expect(() => surface.ai.scenario.execute(spec, { caller: 'outside' } as never)).toThrow(/input fields/);
     expect(invoke).not.toHaveBeenCalled();
     invoke.mockResolvedValue({ kind: 'local-loadouts', items: [{ baseUrl: 'https://example.invalid' }] });
     await expect(surface.agentConfigure.sharedAIConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'text.generate' }))

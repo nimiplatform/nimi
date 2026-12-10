@@ -26,8 +26,8 @@ export async function withWorkspaceSurfaces({ repoRoot, label }, callback) {
 
   return withSdkDistLock(label, async () => {
     runChecked('pnpm', ['--filter', '@nimiplatform/sdk', 'build'], { cwd: repoRoot });
-    runChecked('pnpm', ['--filter', '@nimiplatform/app-shell', 'build'], { cwd: repoRoot });
     runChecked('pnpm', ['--filter', '@nimiplatform/kit', 'build'], { cwd: repoRoot });
+    runChecked('pnpm', ['--filter', '@nimiplatform/app-shell', 'build'], { cwd: repoRoot });
 
     const previousWorkspacePrepared = process.env[WORKSPACE_SURFACES_PREPARED_ENV];
     const previousSdkPrepared = process.env[SDK_DIST_PREPARED_ENV];

@@ -237,8 +237,7 @@ function buildAppShell(outputDir) {
   const version = packageVersion('packages/app-shell/package.json');
   const sdkVersion = packageVersion('sdks/typescript/package.json');
   const sdkRange = `^${sdkVersion}`;
-  run('pnpm', ['--filter', '@nimiplatform/sdk', 'build']);
-  run('pnpm', ['--filter', '@nimiplatform/app-shell', 'build']);
+  run('pnpm', ['--filter', '@nimiplatform/app-shell...', 'build']);
   const tarball = stageAndPack(path.join(repoRoot, 'packages', 'app-shell'), outputDir, (manifest) => {
     manifest.version = version;
     manifest.dependencies['@nimiplatform/sdk'] = sdkRange;

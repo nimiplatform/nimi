@@ -94,8 +94,7 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
       - name: Build SDK, build and test App Shell
         run: |
-          pnpm --filter @nimiplatform/sdk build
-          pnpm --filter @nimiplatform/app-shell build
+          pnpm --filter @nimiplatform/app-shell... build
           pnpm --filter @nimiplatform/app-shell typecheck
           pnpm --filter @nimiplatform/app-shell test
       - name: Build deterministic App Shell package

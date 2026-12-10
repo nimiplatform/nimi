@@ -91,7 +91,8 @@ async function buildBrowserBundles() {
 
   // 1. Standalone ESM shell bundle (`dist/browser/shell.js`)
   // Uses splitting: false + inline dynamic imports so shell.js is a single immutable file.
-  await esbuild.build({
+  const browser = await esbuild.build({
+    metafile: true,
     entryPoints: [path.join(pkgRoot, 'src/browser/shell-entry.ts')],
     outfile: path.join(browserDir, 'shell.js'),
     bundle: true,
@@ -105,6 +106,12 @@ async function buildBrowserBundles() {
     plugins: [sdkAliasPlugin()],
     external: ['@grpc/grpc-js', 'node:*'],
   });
+
+  for (const file of Object.values(browser.metafile.outputs).flatMap(output => Object.keys(output.inputs))) {
+    if (/(?:^|\/)node_modules\/(?:react|react-dom)(?:\/|$)/u.test(file)) {
+      throw new Error('React entered the standalone browser shell through ' + file);
+    }
+  }
 
   // 2. Standalone classic blocking preload script (`dist/browser/shell-preload.js`)
   await esbuild.build({
@@ -201,6 +208,15 @@ function verifyBuildInvariants() {
 
 fs.rmSync(distDir, { recursive: true, force: true });
 runTsc();
+await esbuild.build({
+  entryPoints: [path.join(pkgRoot, 'src/core/renderer-bridge.ts')],
+  outfile: path.join(distDir, 'core/renderer-bridge.js'),
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  external: ['@nimiplatform/sdk', '@nimiplatform/sdk/*'],
+});
 const { shellInfo, preloadInfo } = await buildBrowserBundles();
 const rootBytes = verifyBuildInvariants();
 
