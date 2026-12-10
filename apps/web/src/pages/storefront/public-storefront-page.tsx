@@ -81,7 +81,7 @@ export function BundledInstallActions({ product, locale, downloadPage }: {
     return <p>{locale === 'zh' ? '此应用尚未发布商店介绍。' : 'This App has no published storefront yet.'}</p>;
   }
   const name = storefrontText(product.names, locale, product.default_locale) || product.display_name;
-  return product.bundled_target.installer_targets.map(installerTarget => {
+  return product.bundled_target.installer_targets?.map(installerTarget => {
     const mac = installerTarget === 'macos-arm64';
     const target = mac ? 'macOS · Apple Silicon' : 'Windows · x64';
     return (

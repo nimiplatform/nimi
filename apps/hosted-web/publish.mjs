@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { AwsClient } from 'aws4fetch';
 import { readNimiAppArchive } from '../../app-tools/lib/app-pack.mjs';
 import { REALM_PROFILES } from '../../app-tools/lib/realm-environments.generated.mjs';
-import { compareSemverDesc } from './semver.mjs';
+import { compareSemverDesc } from '../../config/semver.mjs';
 import {
   isForbiddenBundleEntry,
   isValidSha256,

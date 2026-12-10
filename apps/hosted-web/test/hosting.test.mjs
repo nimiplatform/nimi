@@ -1053,3 +1053,12 @@ test('serveHostedWeb never consults caches.default when product is suspended or 
   assert.equal(cacheMatchCalls, 0);
   assert.equal(bucketCalls, 0);
 });
+
+test('bundled availability compares full SemVer precedence and ignores build metadata', async () => {
+  const { bundledInstallers } = await import('../../../config/bundled-installers.mjs');
+  const asset = { target: 'windows-amd64', bundledApps: ['nimi.avatar'], version: '0.2.5-rc.15+build.1' };
+  for (const minimum of ['0.2.5-rc.15+build.2', '0.2.5-rc.0']) {
+    assert.deepEqual(bundledInstallers('nimi.avatar', minimum, [asset]), [asset]);
+  }
+  assert.deepEqual(bundledInstallers('nimi.avatar', '0.2.5-rc.01', [asset]), []);
+});

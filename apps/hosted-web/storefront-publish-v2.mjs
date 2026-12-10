@@ -10,7 +10,7 @@ import {
   storefrontSummarySnapshot,
 } from '../../app-tools/lib/public-storefront.mjs';
 import { verifyPublicStorefrontArchive } from '../../app-tools/lib/storefront-release-verification.mjs';
-import { compareSemverDesc } from './semver.mjs';
+import { compareSemverDesc } from '../../config/semver.mjs';
 
 const digest = (b) => createHash('sha256').update(b).digest('hex');
 const baseUrl = 'https://media.nimi.ai/';

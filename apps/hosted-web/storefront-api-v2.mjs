@@ -1,11 +1,9 @@
 import publishedInstallers from '../../config/published-installers.json' with { type: 'json' };
 import { bundledInstallers } from '../../config/bundled-installers.mjs';
-import { compareSemverDesc } from './semver.mjs';
+import { compareSemverDesc, validVersion } from '../../config/semver.mjs';
 
 const root = '/.well-known/nimi-apps';
 const validSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
-const validVersion =
-  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 const select =
   'SELECT c.*,b.value AS installer_targets,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id LEFT JOIN json_each(?) b ON b.key=c.app_id';
 const publishedWeb = 'p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL AND p.client_id IS NOT NULL';

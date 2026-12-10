@@ -1,12 +1,9 @@
-import { compareProductVersions, ProductUpdateError } from './product-update-contract.mjs';
+import { compareSemverDesc, validVersion } from './semver.mjs';
 
 export function bundledInstallers(appId, minimum, assets) {
-  try {
-    return assets.filter(asset =>
-      (asset.target === 'windows-amd64' || asset.target === 'macos-arm64') &&
-      asset.bundledApps.includes(appId) && compareProductVersions(asset.version, minimum) >= 0);
-  } catch (error) {
-    if (error instanceof ProductUpdateError && error.code === 'UPDATE_VERSION_INVALID') return [];
-    throw error;
-  }
+  if (typeof minimum !== 'string' || !validVersion.test(minimum)) return [];
+  return assets.filter(asset =>
+    (asset.target === 'windows-amd64' || asset.target === 'macos-arm64') &&
+    asset.bundledApps.includes(appId) && validVersion.test(asset.version) &&
+    compareSemverDesc(asset.version, minimum) <= 0);
 }
