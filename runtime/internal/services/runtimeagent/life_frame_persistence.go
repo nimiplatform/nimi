@@ -84,6 +84,9 @@ func validateLifeState(l *agentLifeState) error {
 		if f.ID == "" || f.Title == "" || len([]rune(f.Title)) > 160 || seen[f.ID] || !f.Interaction && l.Activities[f.ActivityRef] == nil || !f.EndsAt.After(f.StartsAt) || f.EndProgress < 0 || f.EndProgress > 100 {
 			return fmt.Errorf("invalid persisted life frame")
 		}
+		if !f.Interaction && f.Place != "" && (f.HabitatActivationID == "" || f.HabitatID == "" || f.HabitatTitle == "" || f.PlaceLabel == "" || f.UtopiaActivity != "" && f.ActivityLabel == "") {
+			return fmt.Errorf("persisted life frame %s has incomplete frozen habitat details", f.ID)
+		}
 		seen[f.ID] = true
 	}
 	for ref, a := range l.Activities {

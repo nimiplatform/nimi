@@ -568,3 +568,29 @@ func TestSharedActivityRejectsMissingHabitatActivationAtReadBoundary(t *testing.
 		t.Fatal("record with missing activation entered the current habitat")
 	}
 }
+
+func TestPersonalLocatedFramesRequireFrozenHabitatOnReload(t *testing.T) {
+	svc, ref, _, now := prepareSharedLifeTest(t)
+	life := newAgentLifeState()
+	life.Activities["walk"] = &lifeActivity{Ref: "walk", Title: "Walk", Phase: lifeCompleted}
+	frame := lifeFrame{ID: "finished", Title: "Walk", ActivityRef: "walk", Phase: lifeCompleted,
+		StartsAt: now.Add(-time.Hour), EndsAt: now, Place: "terrace"}
+	reload := func(frame lifeFrame) error {
+		life.Recent = []lifeFrame{frame}
+		if err := svc.backend.WriteTx(t.Context(), func(tx *sql.Tx) error { return persistAgentLifeTx(tx, ref, life) }); err != nil {
+			t.Fatal(err)
+		}
+		return reloadLifeStateForTest(svc)
+	}
+	if err := reload(frame); err == nil {
+		t.Fatal("located history without frozen habitat was accepted")
+	}
+	frame.HabitatActivationID, frame.HabitatID, frame.HabitatTitle, frame.PlaceLabel = "activation", "garden", "Garden", "Terrace"
+	if err := reload(frame); err != nil {
+		t.Fatal(err)
+	}
+	frame.Interaction, frame.HabitatActivationID, frame.HabitatTitle = true, "", ""
+	if err := reload(frame); err != nil {
+		t.Fatalf("interaction frame: %v", err)
+	}
+}

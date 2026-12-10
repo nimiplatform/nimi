@@ -94,18 +94,18 @@ func (s *Service) GetLocalAppAgentUtopiaSnapshot(ctx context.Context, req *runti
 			(l.Current.SharedRef == "" || activeShared[l.Current.SharedRef]) &&
 			!now.Before(l.Current.StartsAt) && now.Before(l.Current.EndsAt) &&
 			(l.Current.Place == "" || (utopia.allowsPlaceAndParameters(l.Current.Place, l.Current.UtopiaActivity) && (!l.Current.Public || settings.publicFor(ref)))) {
-			resident.Current = projectUtopiaFrame(*l.Current, utopia)
+			resident.Current = projectUtopiaFrame(*l.Current)
 		}
 		for i := len(l.Recent) - 1; i >= 0; i-- {
 			if !l.Recent[i].Invalidated && !l.Recent[i].Interaction {
-				resident.Recent = projectUtopiaFrame(l.Recent[i], utopia)
+				resident.Recent = projectUtopiaFrame(l.Recent[i])
 				break
 			}
 		}
 		for _, frame := range l.Future {
 			if !frame.Invalidated && !frame.StartsAt.Before(now) &&
 				(frame.Place == "" || (utopia.allowsAt(frame.Place, frame.UtopiaActivity, frame.StartsAt, solitary) && (!frame.Public || settings.publicFor(ref)))) {
-				resident.Next = projectUtopiaFrame(frame, utopia)
+				resident.Next = projectUtopiaFrame(frame)
 				break
 			}
 		}
@@ -183,7 +183,7 @@ func (s *Service) GetLocalAppAgentUtopiaSnapshot(ctx context.Context, req *runti
 
 // projectUtopiaFrame enforces the snapshot privacy boundary: private frame.Title
 // (which may contain personal chat or memory derivatives) is NEVER read.
-func projectUtopiaFrame(frame lifeFrame, utopia lifeUtopia) *runtimev1.LocalAppUtopiaFrame {
+func projectUtopiaFrame(frame lifeFrame) *runtimev1.LocalAppUtopiaFrame {
 	if frame.Interaction {
 		return &runtimev1.LocalAppUtopiaFrame{
 			Title:       "Interaction",
@@ -198,46 +198,18 @@ func projectUtopiaFrame(frame lifeFrame, utopia lifeUtopia) *runtimev1.LocalAppU
 			EndsAt:   timestamppb.New(frame.EndsAt),
 		}
 	}
-	actLabel := frame.ActivityLabel
-	if actLabel == "" && frame.UtopiaActivity != "" {
-		if frame.HabitatID == "" || frame.HabitatID == utopia.Spec.HabitatID {
-			if act, ok := utopia.Spec.activityByID(frame.UtopiaActivity); ok {
-				actLabel = act.Name
-			}
-		}
-		if actLabel == "" {
-			actLabel = frame.UtopiaActivity
-		}
-	}
 	title := "Activity"
-	if !frame.Invalidated && actLabel != "" {
-		title = actLabel
-	}
-	habTitle := frame.HabitatTitle
-	if habTitle == "" {
-		if frame.HabitatID == utopia.Spec.HabitatID {
-			habTitle = utopia.Spec.Title
-		} else {
-			habTitle = legacyUtopiaLabelFallback
-		}
-	}
-	placeLabel := frame.PlaceLabel
-	if placeLabel == "" {
-		if frame.HabitatID == "" || frame.HabitatID == utopia.Spec.HabitatID {
-			placeLabel = utopia.Spec.placeLabel(frame.Place)
-		}
-		if placeLabel == "" {
-			placeLabel = legacyUtopiaLabelFallback
-		}
+	if !frame.Invalidated && frame.ActivityLabel != "" {
+		title = frame.ActivityLabel
 	}
 	return &runtimev1.LocalAppUtopiaFrame{
 		ActivityId:          frame.UtopiaActivity,
 		Title:               title,
 		HabitatActivationId: frame.HabitatActivationID,
 		HabitatId:           frame.HabitatID,
-		HabitatTitle:        habTitle,
+		HabitatTitle:        frame.HabitatTitle,
 		PlaceId:             frame.Place,
-		PlaceLabel:          placeLabel,
+		PlaceLabel:          frame.PlaceLabel,
 		StartsAt:            timestamppb.New(frame.StartsAt),
 		EndsAt:              timestamppb.New(frame.EndsAt),
 	}

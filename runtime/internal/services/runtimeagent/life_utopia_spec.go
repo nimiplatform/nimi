@@ -16,8 +16,6 @@ const (
 	habitatSchemaVersionV1   = "1.0"
 	habitatPersonalQuarterID = "personal-quarter"
 	habitatSpecMaxJSONBytes  = 16384
-
-	legacyUtopiaLabelFallback = "旧版住地记录"
 )
 
 var (
