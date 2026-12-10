@@ -424,7 +424,6 @@
     "tailwind-merge": "3.7.0"
   },
   "optionalDependencies": {
-    "react-i18next": "^17.0.0",
     "@nimiplatform/kit-protected-local-darwin-arm64": "workspace:*",
     "@nimiplatform/kit-protected-local-win32-x64": "workspace:*"
   },
