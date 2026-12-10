@@ -11,7 +11,8 @@ methods:
   - method_id: /nimi.runtime.v1.RuntimeArtifactService/CleanupGeneratedVoiceArtifacts
     posture: authenticated_or_protected_local_app_operation
   - method_id: /nimi.runtime.v1.RuntimeAuditService/ListAuditEvents
-    posture: anonymous_read
+    # The ordinary server exists only without the protected carrier. Production exposes the Desktop projection.
+    posture: unavailable_by_authority
   - method_id: /nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAuditService/ExportAuditEvents

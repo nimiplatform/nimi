@@ -45,7 +45,8 @@ func putArtifactTestGIF(t *testing.T) []byte {
 }
 
 func putArtifactTestWebP() []byte {
-	payload := []byte("RIFF\x00\x00\x00\x00WEBPVP8 ")
+	// A one-pixel lossless WebP, including the VP8L dimensions.
+	payload := []byte("RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00\x00")
 	return payload
 }
 
@@ -113,6 +114,7 @@ func TestPutArtifactRejectsSignatureMismatchAndCorrupt(t *testing.T) {
 		{name: "png declared as webp", mime: "image/webp", data: putArtifactTestPNG(t)},
 		{name: "empty payload", mime: "image/png", data: nil},
 		{name: "corrupt png body", mime: "image/png", data: corruptPNG},
+		{name: "empty WebP container", mime: "image/webp", data: []byte("RIFF\x04\x00\x00\x00WEBP")},
 		{name: "truncated riff", mime: "image/webp", data: []byte("RIFF")},
 	}
 	for _, test := range tests {

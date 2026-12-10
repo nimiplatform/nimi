@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	_ "golang.org/x/image/webp"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -119,7 +120,7 @@ func UploadContentMatches(declaredMime string, data []byte) bool {
 	case "image/gif":
 		return (bytes.HasPrefix(data, []byte("GIF87a")) || bytes.HasPrefix(data, []byte("GIF89a"))) && decodesImageHeaderAs(data, "gif")
 	case "image/webp":
-		return len(data) >= 12 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP"))
+		return decodesImageHeaderAs(data, "webp")
 	case "application/pdf":
 		return bytes.HasPrefix(data, []byte("%PDF-")) && bytes.HasSuffix(bytes.TrimSpace(data), []byte("%%EOF"))
 	case "video/mp4":
