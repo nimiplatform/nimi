@@ -82,3 +82,37 @@ func TestWriterReservationCancellationWaitsForOwnerCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCloseDrainsAcceptedWritesAndRejectsRacingWriters(t *testing.T) {
+	b, err := Open(nil, filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	const writers = 32
+	results := make(chan error, writers)
+	for range writers {
+		go func() {
+			<-start
+			results <- b.WriteTx(context.Background(), func(tx *sql.Tx) error {
+				_, err := tx.Exec("SELECT 1")
+				return err
+			})
+		}()
+	}
+	close(start)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range writers {
+		if err := <-results; err != nil && !errors.Is(err, sql.ErrConnDone) {
+			t.Fatalf("write racing with Close: %v", err)
+		}
+	}
+	if err := b.WriteTx(context.Background(), func(*sql.Tx) error {
+		t.Fatal("write after Close reached the database")
+		return nil
+	}); !errors.Is(err, sql.ErrConnDone) {
+		t.Fatalf("write after Close: %v", err)
+	}
+}

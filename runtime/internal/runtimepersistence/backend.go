@@ -87,6 +87,7 @@ type Backend struct {
 	readDB  *sql.DB
 	writeDB *sql.DB
 
+	queueMu   sync.RWMutex
 	writeCh   chan writeRequest
 	writeDone chan struct{}
 	closeOnce sync.Once
@@ -220,8 +221,10 @@ func (b *Backend) Flush(ctx context.Context) error {
 func (b *Backend) Close() error {
 	var closeErr error
 	b.closeOnce.Do(func() {
+		b.queueMu.Lock()
 		b.closed.Store(true)
 		close(b.writeCh)
+		b.queueMu.Unlock()
 		if b.writeDone != nil {
 			<-b.writeDone
 		}
@@ -278,30 +281,23 @@ func (b *Backend) runSerialized(ctx context.Context, op func(context.Context) er
 	return b.runSerializedWait(ctx, op, false)
 }
 
-func (b *Backend) runSerializedWait(ctx context.Context, op func(context.Context) error, awaitCompletion bool) (err error) {
+func (b *Backend) runSerializedWait(ctx context.Context, op func(context.Context) error, awaitCompletion bool) error {
 	if op == nil {
 		return nil
 	}
-	if b == nil || b.closed.Load() {
+	if b == nil {
 		return sql.ErrConnDone
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	defer func() {
-		if recover() != nil {
-			err = sql.ErrConnDone
-		}
-	}()
 	req := writeRequest{
 		ctx: ctx,
 		op:  op,
 		res: make(chan error, 1),
 	}
-	select {
-	case b.writeCh <- req:
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := b.enqueueWrite(req); err != nil {
+		return err
 	}
 	if awaitCompletion {
 		return <-req.res
@@ -311,6 +307,20 @@ func (b *Backend) runSerializedWait(ctx context.Context, op func(context.Context
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func (b *Backend) enqueueWrite(req writeRequest) error {
+	b.queueMu.RLock()
+	defer b.queueMu.RUnlock()
+	if b.closed.Load() {
+		return sql.ErrConnDone
+	}
+	select {
+	case b.writeCh <- req:
+		return nil
+	case <-req.ctx.Done():
+		return req.ctx.Err()
 	}
 }
 
