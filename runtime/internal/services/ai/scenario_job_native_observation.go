@@ -266,16 +266,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			s.aiObservation.ObserveOperationOutcome(jobID, observed.Usage, runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED, runtimev1.ReasonCode_ACTION_EXECUTED)
 		}
 	}
-	required := 1
-	if effective.request.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE {
-		required = 2
-	}
-	if spec := effective.request.GetSpec().GetImageGenerate(); spec != nil && spec.GetN() > 0 {
-		required = int(spec.GetN())
-	}
-	if spec := effective.request.GetSpec().GetVideoGenerate(); spec != nil && spec.GetOptions().GetReturnLastFrame() {
-		required++
-	}
+	required := requiredScenarioBodyCount(effective.request, effective.resolvedAssembly.Quirks)
 	if len(response.Artifacts) != required {
 		slog.Warn("native media observation failed", "stage", "required_output_set", "job_id", jobID, "expected", required, "observed", len(response.Artifacts))
 		s.setNativeObservationIssue(jobID, version, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))

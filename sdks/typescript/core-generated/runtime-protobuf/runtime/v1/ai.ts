@@ -1699,6 +1699,17 @@ export interface TextDecisionBoolean {
     falseCriterion?: TextDecisionContent;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.TextDecisionScore
+ */
+export interface TextDecisionScore {
+    /**
+     * Rubric descriptions from lowest to highest, indexed from zero.
+     *
+     * @generated from protobuf field: repeated string levels = 1
+     */
+    levels: string[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.TextDecisionQuestion
  */
 export interface TextDecisionQuestion {
@@ -1726,6 +1737,12 @@ export interface TextDecisionQuestion {
          */
         boolean: TextDecisionBoolean;
     } | {
+        oneofKind: "score";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextDecisionScore score = 5
+         */
+        score: TextDecisionScore;
+    } | {
         oneofKind: undefined;
     };
 }
@@ -1743,6 +1760,12 @@ export interface TextDecideScenarioSpec {
      * @generated from protobuf field: repeated nimi.runtime.v1.TextDecisionQuestion questions = 2
      */
     questions: TextDecisionQuestion[];
+    /**
+     * Ordered, caller-owned source artifacts shared by every question.
+     *
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 3
+     */
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.TextDecisionCandidateProbability
@@ -1782,6 +1805,21 @@ export interface TextDecisionBooleanAnswer {
     trueProbability: number;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.TextDecisionScoreAnswer
+ */
+export interface TextDecisionScoreAnswer {
+    /**
+     * @generated from protobuf field: double score = 1
+     */
+    score: number;
+    /**
+     * Probability at each submitted rubric index.
+     *
+     * @generated from protobuf field: repeated double probabilities = 2
+     */
+    probabilities: number[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.TextDecisionAnswer
  */
 export interface TextDecisionAnswer {
@@ -1804,6 +1842,12 @@ export interface TextDecisionAnswer {
          * @generated from protobuf field: nimi.runtime.v1.TextDecisionBooleanAnswer boolean = 3
          */
         boolean: TextDecisionBooleanAnswer;
+    } | {
+        oneofKind: "score";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextDecisionScoreAnswer score = 4
+         */
+        score: TextDecisionScoreAnswer;
     } | {
         oneofKind: undefined;
     };
@@ -10813,13 +10857,61 @@ class TextDecisionBoolean$Type extends MessageType<TextDecisionBoolean> {
  */
 export const TextDecisionBoolean = new TextDecisionBoolean$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class TextDecisionScore$Type extends MessageType<TextDecisionScore> {
+    constructor() {
+        super("nimi.runtime.v1.TextDecisionScore", [
+            { no: 1, name: "levels", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<TextDecisionScore>): TextDecisionScore {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.levels = [];
+        if (value !== undefined)
+            reflectionMergePartial<TextDecisionScore>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: TextDecisionScore): TextDecisionScore {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated string levels */ 1:
+                    message.levels.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: TextDecisionScore, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated string levels = 1; */
+        for (let i = 0; i < message.levels.length; i++)
+            writer.tag(1, WireType.LengthDelimited).string(message.levels[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.TextDecisionScore
+ */
+export const TextDecisionScore = new TextDecisionScore$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class TextDecisionQuestion$Type extends MessageType<TextDecisionQuestion> {
     constructor() {
         super("nimi.runtime.v1.TextDecisionQuestion", [
             { no: 1, name: "id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "instructions", kind: "message", T: () => TextDecisionContent },
             { no: 3, name: "choice", kind: "message", oneof: "kind", T: () => TextDecisionChoice },
-            { no: 4, name: "boolean", kind: "message", oneof: "kind", T: () => TextDecisionBoolean }
+            { no: 4, name: "boolean", kind: "message", oneof: "kind", T: () => TextDecisionBoolean },
+            { no: 5, name: "score", kind: "message", oneof: "kind", T: () => TextDecisionScore }
         ]);
     }
     create(value?: PartialMessage<TextDecisionQuestion>): TextDecisionQuestion {
@@ -10853,6 +10945,12 @@ class TextDecisionQuestion$Type extends MessageType<TextDecisionQuestion> {
                         boolean: TextDecisionBoolean.internalBinaryRead(reader, reader.uint32(), options, (message.kind as any).boolean)
                     };
                     break;
+                case /* nimi.runtime.v1.TextDecisionScore score */ 5:
+                    message.kind = {
+                        oneofKind: "score",
+                        score: TextDecisionScore.internalBinaryRead(reader, reader.uint32(), options, (message.kind as any).score)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -10877,6 +10975,9 @@ class TextDecisionQuestion$Type extends MessageType<TextDecisionQuestion> {
         /* nimi.runtime.v1.TextDecisionBoolean boolean = 4; */
         if (message.kind.oneofKind === "boolean")
             TextDecisionBoolean.internalBinaryWrite(message.kind.boolean, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextDecisionScore score = 5; */
+        if (message.kind.oneofKind === "score")
+            TextDecisionScore.internalBinaryWrite(message.kind.score, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10892,12 +10993,14 @@ class TextDecideScenarioSpec$Type extends MessageType<TextDecideScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.TextDecideScenarioSpec", [
             { no: 1, name: "state", kind: "message", T: () => TextDecisionContent },
-            { no: 2, name: "questions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextDecisionQuestion }
+            { no: 2, name: "questions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextDecisionQuestion },
+            { no: 3, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<TextDecideScenarioSpec>): TextDecideScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.questions = [];
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<TextDecideScenarioSpec>(this, message, value);
         return message;
@@ -10912,6 +11015,9 @@ class TextDecideScenarioSpec$Type extends MessageType<TextDecideScenarioSpec> {
                     break;
                 case /* repeated nimi.runtime.v1.TextDecisionQuestion questions */ 2:
                     message.questions.push(TextDecisionQuestion.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 3:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -10931,6 +11037,9 @@ class TextDecideScenarioSpec$Type extends MessageType<TextDecideScenarioSpec> {
         /* repeated nimi.runtime.v1.TextDecisionQuestion questions = 2; */
         for (let i = 0; i < message.questions.length; i++)
             TextDecisionQuestion.internalBinaryWrite(message.questions[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 3; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -11099,12 +11208,76 @@ class TextDecisionBooleanAnswer$Type extends MessageType<TextDecisionBooleanAnsw
  */
 export const TextDecisionBooleanAnswer = new TextDecisionBooleanAnswer$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class TextDecisionScoreAnswer$Type extends MessageType<TextDecisionScoreAnswer> {
+    constructor() {
+        super("nimi.runtime.v1.TextDecisionScoreAnswer", [
+            { no: 1, name: "score", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 2, name: "probabilities", kind: "scalar", repeat: 1 /*RepeatType.PACKED*/, T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<TextDecisionScoreAnswer>): TextDecisionScoreAnswer {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.score = 0;
+        message.probabilities = [];
+        if (value !== undefined)
+            reflectionMergePartial<TextDecisionScoreAnswer>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: TextDecisionScoreAnswer): TextDecisionScoreAnswer {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* double score */ 1:
+                    message.score = reader.double();
+                    break;
+                case /* repeated double probabilities */ 2:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.probabilities.push(reader.double());
+                    else
+                        message.probabilities.push(reader.double());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: TextDecisionScoreAnswer, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* double score = 1; */
+        if (message.score !== 0)
+            writer.tag(1, WireType.Bit64).double(message.score);
+        /* repeated double probabilities = 2; */
+        if (message.probabilities.length) {
+            writer.tag(2, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.probabilities.length; i++)
+                writer.double(message.probabilities[i]);
+            writer.join();
+        }
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.TextDecisionScoreAnswer
+ */
+export const TextDecisionScoreAnswer = new TextDecisionScoreAnswer$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class TextDecisionAnswer$Type extends MessageType<TextDecisionAnswer> {
     constructor() {
         super("nimi.runtime.v1.TextDecisionAnswer", [
             { no: 1, name: "question_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "choice", kind: "message", oneof: "result", T: () => TextDecisionChoiceAnswer },
-            { no: 3, name: "boolean", kind: "message", oneof: "result", T: () => TextDecisionBooleanAnswer }
+            { no: 3, name: "boolean", kind: "message", oneof: "result", T: () => TextDecisionBooleanAnswer },
+            { no: 4, name: "score", kind: "message", oneof: "result", T: () => TextDecisionScoreAnswer }
         ]);
     }
     create(value?: PartialMessage<TextDecisionAnswer>): TextDecisionAnswer {
@@ -11135,6 +11308,12 @@ class TextDecisionAnswer$Type extends MessageType<TextDecisionAnswer> {
                         boolean: TextDecisionBooleanAnswer.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).boolean)
                     };
                     break;
+                case /* nimi.runtime.v1.TextDecisionScoreAnswer score */ 4:
+                    message.result = {
+                        oneofKind: "score",
+                        score: TextDecisionScoreAnswer.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).score)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -11156,6 +11335,9 @@ class TextDecisionAnswer$Type extends MessageType<TextDecisionAnswer> {
         /* nimi.runtime.v1.TextDecisionBooleanAnswer boolean = 3; */
         if (message.result.oneofKind === "boolean")
             TextDecisionBooleanAnswer.internalBinaryWrite(message.result.boolean, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextDecisionScoreAnswer score = 4; */
+        if (message.result.oneofKind === "score")
+            TextDecisionScoreAnswer.internalBinaryWrite(message.result.score, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

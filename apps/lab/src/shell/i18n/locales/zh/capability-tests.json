@@ -174,13 +174,13 @@
     },
     "textDecide": {
       "label": "决策",
-      "summary": "针对给定的文本或 JSON 状态，执行类型化的单选或“是/否”判断，并输出各选项的概率。",
+      "summary": "对文本、JSON 和媒体提出选择题、是非题或评分题。",
       "inputTitle": "发起类型化判断",
       "inputNote": "打开“参数”编辑状态和问题，或载入示例。",
       "primaryLabel": "判断",
       "primaryRunningLabel": "正在判断…",
       "emptyTitle": "判断结果将显示在这里",
-      "emptyHint": "在“参数”中输入状态和至少一个问题，然后运行。",
+      "emptyHint": "在“参数”中添加输入和至少一个问题。",
       "footnote": "使用当前 App 的 AIConfig 运行 text.decide，并沿用其中保存的本地（Local）或 Cloud 路径。",
       "pending": "正在等待判断结果…",
       "routeHint": "Nimi 会严格按照当前 App AIConfig 中保存的本地（Local）或 Cloud 路径运行，Lab 不会自行切换后端。",
@@ -219,7 +219,7 @@
       "timeoutPlaceholder": "不设调用截止时间",
       "timeoutHint": "取值范围为 1–120000。设置后，若到时仍未收到结果，调用将以超时结束。",
       "issues": {
-        "stateRequired": "请输入状态。",
+        "stateRequired": "请提供文本、JSON 或附件。",
         "stateJsonInvalid": "状态不是有效的 JSON：{{detail}}",
         "stateJsonNotContainer": "JSON 状态必须是对象或数组。",
         "questionCount": "请添加 1 到 64 个问题。",
@@ -231,13 +231,19 @@
         "candidateIdRequired": "每个候选项都需要 ID。",
         "candidateIdSpaces": "请去掉候选项 ID 前后的空格。",
         "candidateIdRepeated": "同一问题中的候选项 ID 不能重复。",
-        "timeout": "请输入 1 到 120000 之间的整数，或留空。"
+        "timeout": "请输入 1 到 120000 之间的整数，或留空。",
+        "rubricLevels": "请输入 2 到 255 个非空评分等级。"
       },
       "issueAt": "{{location}}：{{detail}}",
       "stopped": "已在返回判断结果前停止，后续到达的结果将被丢弃。",
       "completed": "已回答 {{count}} 个问题。",
       "unexpectedOutput": "Runtime 返回的数据不是有效的判断结果。",
-      "resultMismatch": "判断结果与提交的问题和候选项不一致。"
+      "resultMismatch": "判断结果与提交的问题和候选项不一致。",
+      "kindScore": "评分",
+      "levels": "评分等级，每行一级，从低到高",
+      "attachments": "添加图片、音频、视频或 PDF",
+      "removeAttachment": "移除 {{name}}",
+      "attachmentType": "请选择 PNG、JPEG、WebP、WAV、MP3、FLAC、MP4 或 PDF。"
     },
     "reasoning": {
       "title": "Reasoning",

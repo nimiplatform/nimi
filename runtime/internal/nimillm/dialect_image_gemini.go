@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -18,7 +19,10 @@ import (
 
 var _ ImageDialect = (*GeminiImagesDialect)(nil)
 
-const maxGeminiImageInlinePayloadBytes = 32 << 20
+const (
+	maxGeminiImageInlinePayloadBytes = 32 << 20
+	QuirkFlagGeminiNanoBanana3Image  = "gemini_nano_banana_3_image"
+)
 
 // GeminiImagesDialect implements ImageDialect for the canonical D-02 wire
 // dialect "gemini.images" (:generateContent native Gemini image generation and
@@ -43,7 +47,7 @@ func (d *GeminiImagesDialect) Surface(quirks *DialectQuirks) WireSurface {
 			mediacustody.RoleReference: true,
 		}
 	}
-	return WireSurface{
+	surface := WireSurface{
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
 			mediacustody.RoleSource: {
 				Role:             mediacustody.RoleSource,
@@ -72,6 +76,15 @@ func (d *GeminiImagesDialect) Surface(quirks *DialectQuirks) WireSurface {
 		},
 		AllowRemoteHTTPS: allowMap,
 	}
+	if dialectQuirkFlag(quirks, QuirkFlagGeminiNanoBanana3Image) {
+		surface.SupportedInputRoles[mediacustody.RoleMask] = MediaRoleSurface{
+			Role: mediacustody.RoleMask, MediaKinds: []mediacustody.MediaKind{mediacustody.MediaKindImage},
+			MaxItems: 1, MaxBytes: 20 << 20, AcceptedMIMEs: []string{"image/png"},
+		}
+		surface.SupportedFields["output_format"] = true
+		surface.SupportedOutputFormats = []string{"png", "jpeg", "svg"}
+	}
+	return surface
 }
 
 func (d *GeminiImagesDialect) CustodyBudget(quirks *DialectQuirks) mediacustody.CustodyBudget {
@@ -106,24 +119,43 @@ func (d *GeminiImagesDialect) GenerateImage(
 	if err := validateResolvedMediaAgainstSurface(d.ID(), surface, media); err != nil {
 		return nil, err
 	}
-	if err := validateGeminiImagesFields(d.ID(), req); err != nil {
+	if err := validateGeminiImagesFields(d.ID(), req, surface); err != nil {
 		return nil, err
 	}
 
-	parts := make([]map[string]any, 0, 1)
-	parts = append(parts, map[string]any{"text": prompt})
-
-	// Preserve exact deterministic ordering across RoleSource -> RoleReference.
-	orderedInputs := make([]mediacustody.CapturedInput, 0)
-	orderedInputs = append(orderedInputs, orderedMediaByRole(media, mediacustody.RoleSource)...)
+	orderedInputs := orderedMediaByRole(media, mediacustody.RoleSource)
+	sourceCount := len(orderedInputs)
 	orderedInputs = append(orderedInputs, orderedMediaByRole(media, mediacustody.RoleReference)...)
 
-	for _, item := range orderedInputs {
+	masks := orderedMediaByRole(media, mediacustody.RoleMask)
+	if len(masks) > 0 {
+		if sourceCount == 0 && len(orderedInputs) != 1 {
+			return nil, dialectSurfaceError(d.ID(), "inputs", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "a masked edit requires one identifiable base image")
+		}
+		orderedInputs = append(orderedInputs, masks...)
+	}
+	parts := make([]map[string]any, 0, len(orderedInputs)+1)
+	if len(masks) == 0 {
+		parts = append(parts, map[string]any{"text": prompt})
+	}
+	for i, item := range orderedInputs {
 		part, err := buildGeminiMediaInputPart(ctx, d.ID(), surface, media, item)
 		if err != nil {
 			return nil, err
 		}
+		if len(masks) > 0 {
+			switch {
+			case i == 0:
+				part["imageMetadata"] = map[string]string{"referenceType": "BASE_IMAGE"}
+			case item.Role == mediacustody.RoleMask:
+				part["imageMetadata"] = map[string]string{"referenceType": "MASK"}
+			}
+		}
 		parts = append(parts, part)
+	}
+	if len(masks) > 0 {
+		// Google's masked-edit request places the instructions after the tagged images.
+		parts = append(parts, map[string]any{"text": prompt})
 	}
 
 	genConfig := map[string]any{
@@ -132,6 +164,10 @@ func (d *GeminiImagesDialect) GenerateImage(
 	if strings.EqualFold(strings.TrimSpace(req.RenderOptions["response_modalities"]), "text_image") {
 		genConfig["responseModalities"] = []string{"TEXT", "IMAGE"}
 	}
+	outputFormat := normalizeImageFormatToken(req.OutputFormat)
+	if outputFormat != "" && outputFormat != "svg" {
+		genConfig["responseFormat"] = map[string]any{"image": map[string]string{"mimeType": "IMAGE_" + strings.ToUpper(outputFormat)}}
+	}
 	if req.N > 0 {
 		genConfig["candidateCount"] = req.N
 	}
@@ -139,6 +175,13 @@ func (d *GeminiImagesDialect) GenerateImage(
 		genConfig["seed"] = *req.Seed
 	}
 	imageConfig := map[string]any{}
+	if outputFormat == "svg" {
+		if req.N > 1 || len(masks) > 0 {
+			return nil, dialectSurfaceError(d.ID(), "svg", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "layered SVG requires a single design without a mask")
+		}
+		imageConfig["task"] = "SVG_LAYERING"
+		genConfig["responseModalities"] = []string{"TEXT", "IMAGE"}
+	}
 	if ratio := strings.TrimSpace(req.AspectRatio); ratio != "" {
 		imageConfig["aspectRatio"] = ratio
 	}
@@ -156,6 +199,9 @@ func (d *GeminiImagesDialect) GenerateImage(
 		"generationConfig": genConfig,
 	}
 
+	if outputFormat == "svg" {
+		payload["systemInstruction"] = map[string]any{"parts": []map[string]string{{"text": "Return a self-contained static vector SVG with editable groups and text. Use local generic font families and presentation attributes. Do not import fonts or stylesheets, reference external resources, or include executable content."}}}
+	}
 	rawBody, err := json.Marshal(payload)
 	if err != nil {
 		return nil, dialectInputError(d.ID(), "request", "marshal gemini.images request", err)
@@ -195,7 +241,12 @@ func (d *GeminiImagesDialect) GenerateImage(
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	rawResp, err := readLimitedResponseBody(resp.Body, maxDialectImageRespBytes)
+	maxResponseBytes, maxPixels := int64(maxDialectImageRespBytes), int64(maxDialectImagePixels)
+	if dialectQuirkFlag(target.Quirks, QuirkFlagGeminiNanoBanana3Image) && strings.TrimSpace(req.Size) == "8K" {
+		// Allow the inline base64 envelope and the rounded canvases of non-square 8K ratios.
+		maxResponseBytes, maxPixels = 192<<20, 68<<20
+	}
+	rawResp, err := readLimitedResponseBody(resp.Body, maxResponseBytes)
 	if err != nil {
 		return nil, dialectWireDecodeError(d.ID(), "response", "failed reading Gemini image response body", err)
 	}
@@ -204,10 +255,10 @@ func (d *GeminiImagesDialect) GenerateImage(
 		return nil, dialectWireDecodeError(d.ID(), "response", "Gemini image response is not valid JSON", err)
 	}
 
-	return decodeGeminiImageWireResponse(d.ID(), responsePayload)
+	return decodeGeminiImageWireResponse(d.ID(), responsePayload, outputFormat, maxPixels)
 }
 
-func validateGeminiImagesFields(dialectID string, req *ImageRequest) error {
+func validateGeminiImagesFields(dialectID string, req *ImageRequest, surface WireSurface) error {
 	if strings.TrimSpace(req.NegativePrompt) != "" {
 		return dialectSurfaceError(dialectID, "negative_prompt", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "gemini.images does not support negative_prompt")
 	}
@@ -217,8 +268,8 @@ func validateGeminiImagesFields(dialectID string, req *ImageRequest) error {
 	if strings.TrimSpace(req.Style) != "" {
 		return dialectSurfaceError(dialectID, "style", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "gemini.images does not support style")
 	}
-	if strings.TrimSpace(req.OutputFormat) != "" {
-		return dialectSurfaceError(dialectID, "output_format", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "gemini.images does not support output_format")
+	if format := normalizeImageFormatToken(req.OutputFormat); format != "" && !slices.Contains(surface.SupportedOutputFormats, format) {
+		return dialectSurfaceError(dialectID, "output_format", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "unsupported Gemini output format")
 	}
 	if req.Strength != nil {
 		return dialectSurfaceError(dialectID, "strength", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "gemini.images does not support strength")
@@ -313,7 +364,7 @@ func resolveGeminiImageDialectURL(dialectID string, target DialectTarget) (strin
 	return targetURL, nil
 }
 
-func decodeGeminiImageWireResponse(dialectID string, response map[string]any) (*MediaResult, error) {
+func decodeGeminiImageWireResponse(dialectID string, response map[string]any, outputFormat string, maxPixels int64) (*MediaResult, error) {
 	if blockReason := strings.TrimSpace(ValueAsString(MapField(response["promptFeedback"], "blockReason"))); blockReason != "" && blockReason != "BLOCK_REASON_UNSPECIFIED" {
 		return nil, dialectContentBlockedError(dialectID, blockReason, "Gemini blocked image prompt: "+blockReason)
 	}
@@ -349,7 +400,18 @@ func decodeGeminiImageWireResponse(dialectID string, response map[string]any) (*
 			if !ok {
 				return nil, dialectWireDecodeError(dialectID, "inlineData", "Gemini inline image data could not be base64 decoded", nil)
 			}
-			mimeType, width, height, verifyErr := verifyDialectImageBytes(dialectID, decoded, "", maxDialectImagePixels)
+			format := outputFormat
+			if outputFormat == "svg" {
+				switch ValueAsString(MapField(inline, "mimeType")) {
+				case "image/svg+xml":
+					format = "svg"
+				case "image/png":
+					format = "png"
+				default:
+					return nil, dialectWireDecodeError(dialectID, "parts", "unexpected layered SVG output type", nil)
+				}
+			}
+			mimeType, width, height, verifyErr := verifyDialectImageBytes(dialectID, decoded, format, maxPixels)
 			if verifyErr != nil {
 				return nil, verifyErr
 			}
@@ -363,10 +425,18 @@ func decodeGeminiImageWireResponse(dialectID string, response map[string]any) (*
 			art.Width = width
 			art.Height = height
 			artifacts = append(artifacts, art)
-			bodies[art.ArtifactId] = &MediaArtifactBody{Bytes: append([]byte(nil), decoded...)}
+			bodies[art.ArtifactId] = &MediaArtifactBody{Bytes: decoded}
 		}
 	}
 
+	if outputFormat == "svg" {
+		if len(candidates) != 1 || len(artifacts) != 2 || artifacts[0].MimeType == artifacts[1].MimeType {
+			return nil, dialectWireDecodeError(dialectID, "parts", "layered output requires one SVG and its PNG preview", nil)
+		}
+		if artifacts[0].MimeType != "image/svg+xml" {
+			artifacts[0], artifacts[1] = artifacts[1], artifacts[0]
+		}
+	}
 	if len(artifacts) == 0 {
 		return nil, dialectWireDecodeError(dialectID, "parts", "Gemini image response contained no final image output", nil)
 	}

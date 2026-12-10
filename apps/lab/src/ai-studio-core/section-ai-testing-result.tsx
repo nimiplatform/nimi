@@ -17,7 +17,7 @@ import type { StudioCapabilityRegistration } from './module-registration.js';
 import { getStudioRunHistoryExportText, formatStudioRunTimestamp, getStudioRunConfigParamRows, getStudioRunPromptControlFacts, getStudioRunResultTags, getStudioRunStatusTone, type StudioRunConfigParamRow, type StudioRunHistoryRecord, type StudioRunHistoryResultSnapshot, type StudioRunPromptControlFact } from './history.js';
 import { studioNonSuccessReasonTitle, studioNonSuccessReasonUserAction, studioNonSuccessReasonUserMessage, studioTerminalStatusKey } from './non-success-presentation.js';
 import { ArtifactMediaPreview, ArtifactMediaResult, RuntimeDiagnosticsActions, StudioResult, TextStudioOutputBody, downloadTextFile, statusForCapability } from './section-ai-testing-surface.js';
-import { EmbeddingResultBody, ExecutionDiagnosticSummary, SpeakerEmbeddingResultBody, KnownJobNotice, exportStudioAsset } from './section-ai-testing-output.js';
+import { layeredImageLabel, EmbeddingResultBody, ExecutionDiagnosticSummary, SpeakerEmbeddingResultBody, KnownJobNotice, exportStudioAsset } from './section-ai-testing-output.js';
 import { studioConfiguredTargetLabel, type TextStudioActiveRun } from './section-ai-testing-run.js';
 
 function TextStudioPromptControlFacts({ facts }: { facts: readonly StudioRunPromptControlFact[] }) {
@@ -368,6 +368,7 @@ function TextStudioHistorySnapshotBody({ snapshot, recordId, recordMessage, subm
           <ArtifactMediaResult
             key={artifact.relativePath}
             artifact={artifact}
+            mediaLabel={layeredImageLabel(artifacts, index, t)}
             fallbackLabel={`${snapshot.jobId}:${index + 1}`}
             summaryMessage={index === 0 ? recordMessage : undefined}
           />

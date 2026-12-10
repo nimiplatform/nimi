@@ -60,12 +60,6 @@ func (d *TypeSafeSystemOneDialect) NormalizeError(status int, _ []byte, hdr http
 	return SanitizeHTTPError(status, nil, hdr, DialectTypeSafeSystemOne, nil, true)
 }
 
-type typeSafeQuestionExpectation struct {
-	id         string
-	isChoice   bool
-	candidates map[string]struct{}
-}
-
 func (d *TypeSafeSystemOneDialect) Decide(
 	ctx context.Context,
 	target DialectTarget,
@@ -114,12 +108,18 @@ func (d *TypeSafeSystemOneDialect) Decide(
 		return nil, dialectWireDecodeError(d.ID(), "response", "failed reading TypeSafe response body", err)
 	}
 
-	usage, err := validateTypeSafeResponse(d.ID(), rawResp, expectations)
+	// Raw System One callers consume RawBody. A Scenario also carries its
+	// immutable order for the public typed result.
+	if req.Spec != nil {
+		expectations = decisionLayout(req.Spec)
+	}
+	decision, usage, err := decodeTypeSafeResponse(d.ID(), rawResp, expectations)
 	if err != nil {
 		return nil, err
 	}
 
 	return &DecideResponse{
+		Decision: decision,
 		RawBody:  rawResp,
 		MIMEType: "application/json",
 		Usage:    usage,
@@ -127,7 +127,7 @@ func (d *TypeSafeSystemOneDialect) Decide(
 	}, nil
 }
 
-func prepareAndValidateTypeSafeRequest(dialectID, modelID string, rawPayload json.RawMessage) ([]byte, []typeSafeQuestionExpectation, error) {
+func prepareAndValidateTypeSafeRequest(dialectID, modelID string, rawPayload json.RawMessage) ([]byte, []decisionQuestionLayout, error) {
 	if !utf8.Valid(rawPayload) {
 		return nil, nil, dialectInputError(dialectID, "raw_payload", "payload must be valid UTF-8 JSON", nil)
 	}
@@ -147,7 +147,7 @@ func prepareAndValidateTypeSafeRequest(dialectID, modelID string, rawPayload jso
 		return nil, nil, dialectInputError(dialectID, "questions", "questions must be a non-empty strict JSON object", err)
 	}
 
-	expectations := make([]typeSafeQuestionExpectation, 0, len(qMembers))
+	expectations := make([]decisionQuestionLayout, 0, len(qMembers))
 	for qID, qRaw := range qMembers {
 		if qID == "" {
 			return nil, nil, dialectInputError(dialectID, "questions", "question id must be non-empty", nil)
@@ -166,22 +166,20 @@ func prepareAndValidateTypeSafeRequest(dialectID, modelID string, rawPayload jso
 			if err != nil || len(criteria) < 2 || len(criteria) > typeSafeSystemOneMaxChoiceOptions {
 				return nil, nil, dialectInputError(dialectID, "questions."+qID+".criteria", fmt.Sprintf("choice question requires 2..%d criteria", typeSafeSystemOneMaxChoiceOptions), err)
 			}
-			cands := make(map[string]struct{}, len(criteria))
+			cands := make([]string, 0, len(criteria))
 			for cID := range criteria {
 				if cID == "" {
 					return nil, nil, dialectInputError(dialectID, "questions."+qID+".criteria", "candidate id must be non-empty", nil)
 				}
-				cands[cID] = struct{}{}
+				cands = append(cands, cID)
 			}
-			expectations = append(expectations, typeSafeQuestionExpectation{
+			expectations = append(expectations, decisionQuestionLayout{
 				id:         qID,
-				isChoice:   true,
 				candidates: cands,
 			})
 		case "noul":
-			expectations = append(expectations, typeSafeQuestionExpectation{
-				id:       qID,
-				isChoice: false,
+			expectations = append(expectations, decisionQuestionLayout{
+				id: qID,
 			})
 		default:
 			return nil, nil, dialectInputError(dialectID, "questions."+qID+".type", fmt.Sprintf("unsupported question type %q", qType), nil)
@@ -211,69 +209,15 @@ func prepareAndValidateTypeSafeRequest(dialectID, modelID string, rawPayload jso
 	return out, expectations, nil
 }
 
-func validateTypeSafeResponse(dialectID string, rawResp []byte, expectations []typeSafeQuestionExpectation) (*runtimev1.UsageStats, error) {
+func decodeTypeSafeResponse(dialectID string, rawResp []byte, expectations []decisionQuestionLayout) (*runtimev1.TextDecisionResult, *runtimev1.UsageStats, error) {
 	top, err := strictDialectJSONObject(rawResp)
 	if err != nil {
-		return nil, dialectWireDecodeError(dialectID, "response", "decision response is not a strict JSON object", err)
+		return nil, nil, dialectWireDecodeError(dialectID, "response", "decision response is not a strict JSON object", err)
 	}
-	answers, err := strictDialectJSONObject(top["answers"])
+	decision, err := decodeDecisionAnswers(dialectID, expectations, top["answers"])
 	if err != nil {
-		return nil, dialectWireDecodeError(dialectID, "answers", "decision response answers must be a strict JSON object", err)
+		return nil, nil, err
 	}
-	if len(answers) != len(expectations) {
-		return nil, dialectWireDecodeError(dialectID, "answers", fmt.Sprintf("decision response answered %d questions, want %d", len(answers), len(expectations)), nil)
-	}
-
-	for _, exp := range expectations {
-		rawAns, ok := answers[exp.id]
-		if !ok {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id, "decision response omitted submitted question", nil)
-		}
-		ansObj, err := strictDialectJSONObject(rawAns)
-		if err != nil {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id, "decision answer must be a strict JSON object", err)
-		}
-		ansType, err := strictDialectJSONString(ansObj["type"])
-		if err != nil {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".type", "decision answer type must be a JSON string", err)
-		}
-		if !exp.isChoice {
-			if ansType != "noul" {
-				return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".type", fmt.Sprintf("boolean question received %q answer", ansType), nil)
-			}
-			if _, err := strictDialectJSONProbability(ansObj["noul"]); err != nil {
-				return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".noul", "boolean probability outside [0,1] or malformed", err)
-			}
-			continue
-		}
-		if ansType != "choice" {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".type", fmt.Sprintf("choice question received %q answer", ansType), nil)
-		}
-		selected, err := strictDialectJSONString(ansObj["choice"])
-		if err != nil {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".choice", "choice selection must be a JSON string", err)
-		}
-		if _, ok := exp.candidates[selected]; !ok {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".choice", "choice answer selected an unknown candidate", nil)
-		}
-		probs, err := strictDialectJSONObject(ansObj["probabilities"])
-		if err != nil {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".probabilities", "choice probabilities must be a strict JSON object", err)
-		}
-		if len(probs) != len(exp.candidates) {
-			return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".probabilities", fmt.Sprintf("choice probabilities covered %d candidates, want %d", len(probs), len(exp.candidates)), nil)
-		}
-		for candID := range exp.candidates {
-			rawProb, ok := probs[candID]
-			if !ok {
-				return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".probabilities", "choice answer omitted submitted candidate", nil)
-			}
-			if _, err := strictDialectJSONProbability(rawProb); err != nil {
-				return nil, dialectWireDecodeError(dialectID, "answers."+exp.id+".probabilities", "choice candidate probability outside [0,1] or malformed", err)
-			}
-		}
-	}
-
 	var usage *runtimev1.UsageStats
 	if rawUsage, present := top["usage"]; present && len(bytes.TrimSpace(rawUsage)) > 0 {
 		if members, err := strictDialectJSONObject(rawUsage); err == nil {
@@ -284,7 +228,7 @@ func validateTypeSafeResponse(dialectID string, rawResp []byte, expectations []t
 			}
 		}
 	}
-	return usage, nil
+	return decision, usage, nil
 }
 
 var errStrictJSONMismatch = errors.New("malformed strict JSON")

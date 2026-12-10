@@ -198,13 +198,13 @@
     },
     "textDecide": {
       "label": "Decisions",
-      "summary": "Typed choice and yes/no decisions about one text or JSON state, with the probability of every option.",
+      "summary": "Evaluate shared text, JSON and media with choice, yes/no and rubric questions.",
       "inputTitle": "Run typed decisions",
       "inputNote": "Open Parameters to edit the state and questions, or to load an example.",
       "primaryLabel": "Decide",
       "primaryRunningLabel": "Deciding…",
       "emptyTitle": "Decisions appear here",
-      "emptyHint": "Enter a state and at least one question in Parameters, then run.",
+      "emptyHint": "Add your input and at least one question in Parameters.",
       "footnote": "Runs text.decide through the current App AIConfig, on the Local or Cloud route saved there.",
       "pending": "Waiting for the decisions…",
       "routeHint": "Nimi runs this on the Local or Cloud route saved in this App's AIConfig; Lab never chooses a backend.",
@@ -243,7 +243,7 @@
       "timeoutPlaceholder": "No caller deadline",
       "timeoutHint": "From 1 to 120000. When set, the call ends with a timeout if no result has arrived by then.",
       "issues": {
-        "stateRequired": "Enter the state.",
+        "stateRequired": "Provide text, JSON or an attachment.",
         "stateJsonInvalid": "The state is not valid JSON: {{detail}}",
         "stateJsonNotContainer": "A JSON state must be one object or array.",
         "questionCount": "Add 1 to 64 questions.",
@@ -255,13 +255,19 @@
         "candidateIdRequired": "Every candidate needs an ID.",
         "candidateIdSpaces": "Remove the spaces before or after candidate IDs.",
         "candidateIdRepeated": "Candidate IDs within a question must be unique.",
-        "timeout": "Enter a whole number from 1 to 120000, or leave the timeout empty."
+        "timeout": "Enter a whole number from 1 to 120000, or leave the timeout empty.",
+        "rubricLevels": "Enter 2 to 255 nonblank rubric levels."
       },
       "issueAt": "{{location}}: {{detail}}",
       "stopped": "Stopped before the decisions returned. A result that arrives later is discarded.",
       "completed": "Answered {{count}} question(s).",
       "unexpectedOutput": "Runtime returned an output that is not a decision.",
-      "resultMismatch": "The decisions do not match the submitted questions and candidates."
+      "resultMismatch": "The decisions do not match the submitted questions and candidates.",
+      "kindScore": "Score",
+      "levels": "Rubric levels, one per line from lowest to highest",
+      "attachments": "Attach images, audio, video or PDFs",
+      "removeAttachment": "Remove {{name}}",
+      "attachmentType": "Choose PNG, JPEG, WebP, WAV, MP3, FLAC, MP4 or PDF."
     },
     "reasoning": {
       "title": "Reasoning",

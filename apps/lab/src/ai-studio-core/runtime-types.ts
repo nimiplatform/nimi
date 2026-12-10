@@ -114,6 +114,7 @@ export type StudioTextDecisionProbability = {
 };
 
 export type StudioTextDecisionAnswer =
+  | { readonly questionId:string; readonly kind:'score'; readonly score:number; readonly levels:readonly string[]; readonly probabilities:readonly number[] }
   | { readonly questionId: string; readonly kind: 'choice'; readonly selectedCandidateId: string; readonly probabilities: readonly StudioTextDecisionProbability[] }
   | { readonly questionId: string; readonly kind: 'boolean'; readonly trueProbability: number };
 

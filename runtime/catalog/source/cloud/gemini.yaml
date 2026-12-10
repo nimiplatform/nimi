@@ -1,6 +1,6 @@
 schema_version: 4
 provider: gemini
-catalog_version: 2026-11-06-gemini-continuous-live
+catalog_version: 2026-12-10-gemini-decisions-image
 generated_target: runtime/catalog/cloud/gemini.yaml
 runtime:
   runtime_plane: remote
@@ -27,6 +27,10 @@ runtime:
         - gemini.generate_content
         - gemini.interactions
         - openai.chat_completions
+    text.decide:
+      default: gemini.decisions
+      selectable:
+        - gemini.decisions
     text.embed:
       default: gemini.embed
       selectable:
@@ -83,6 +87,14 @@ sources:
     url: https://aistudio.google.com/docs/streaming
     retrieved_at: 2026-11-04
     note: Native created/step start/delta/stop/completed boundaries, function argument fragments and cumulative usage; stateless thought steps retain their signed payload for replay.
+  - source_id: gemini_decisions_doc
+    url: https://aistudio.google.com/docs/decisions-api
+    retrieved_at: 2026-12-10
+    note: Native unary Decisions API. Runtime submits shared text, JSON and owned media with boolean, choice and ordered rubric questions.
+  - source_id: gemini_nano_banana3_doc
+    url: https://aistudio.google.com/docs/models/gemini-nano-banana-3
+    retrieved_at: 2026-12-10
+    note: Stable generateContent image generation and editing model with 1K, 2K, 4K and 8K output.
   - source_id: gemini_nano_banana21_doc
     url: https://aistudio.google.com/docs/models/gemini-nano-banana-2.1
     retrieved_at: 2026-11-04
@@ -365,6 +377,42 @@ models:
       - gemini_argon_doc
       - gemini_interactions_text_doc
       - gemini_interactions_thinking_doc
+  - model_id: gemini-decision-1
+    model_type: decision
+    updated_at: 2026-12-10
+    capabilities:
+      - text.decide
+    features:
+      - input.image
+      - input.audio
+      - input.video
+      - input.pdf
+    pricing:
+      unit: token
+      input: "0.10"
+      output: "0"
+      currency: USD
+      as_of: 2026-12-10
+      notes: Standard price per million input tokens.
+    source_ids:
+      - gemini_decisions_doc
+  - model_id: gemini-nano-banana-3
+    model_type: image
+    updated_at: 2026-12-10
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+      - input.mask
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-10
+      notes: Standard 1K image output costs $0.0336, with separate input and thinking charges. Output price varies with resolution.
+    source_ids:
+      - gemini_nano_banana3_doc
   - model_id: gemini-nano-banana-2.1
     model_type: image
     updated_at: 2026-11-04

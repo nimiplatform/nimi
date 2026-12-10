@@ -33,7 +33,9 @@ export function TextDecisionResultView({ output, traceId }: { readonly output: T
 
 function TextDecisionAnswerView({ answer }: { readonly answer: StudioTextDecisionAnswer }) {
   const { translate: t } = useAIStudioHost();
-  const rows = answer.kind === 'choice'
+  const rows = answer.kind === 'score'
+    ? answer.levels.map((label,index)=>({label:`${index} · ${label}`,probability:answer.probabilities[index]!,selected:false}))
+    : answer.kind === 'choice'
     ? answer.probabilities.map((entry) => ({
         label: entry.candidateId,
         probability: entry.probability,
@@ -45,17 +47,19 @@ function TextDecisionAnswerView({ answer }: { readonly answer: StudioTextDecisio
       <div className="studio-decision__head">
         <code className="studio-decision__id">{answer.questionId}</code>
         <span className="studio-decision__kind">
-          {t(answer.kind === 'choice' ? 'StudioResults.decision.choice' : 'StudioResults.decision.boolean')}
+          {t(`StudioResults.decision.${answer.kind}`)}
         </span>
       </div>
       <p className="studio-decision__answer">
-        {answer.kind === 'choice'
+        {answer.kind === 'score'
+          ? t('StudioResults.decision.scoreValue',{value:formatProbability(answer.score),max:answer.levels.length-1})
+          : answer.kind === 'choice'
           ? t('StudioResults.decision.selected', { candidate: answer.selectedCandidateId })
           : t('StudioResults.decision.trueProbability', { probability: formatProbability(answer.trueProbability) })}
       </p>
       <ul
         className="studio-decision__bars"
-        aria-label={t(answer.kind === 'choice' ? 'StudioResults.decision.candidates' : 'StudioResults.decision.trueBar')}
+        aria-label={t(answer.kind === 'boolean' ? 'StudioResults.decision.trueBar' : 'StudioResults.decision.candidates')}
       >
         {rows.map((row) => (
           <li

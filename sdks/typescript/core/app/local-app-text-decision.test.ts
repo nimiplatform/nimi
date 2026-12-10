@@ -130,6 +130,7 @@ test('text-decide round trip keeps submitted ids, order, JSON spelling and call 
     spec: {
       oneofKind: 'textDecide',
       textDecide: {
+        inputs: [],
         state: { value: { oneofKind: 'json', json: '{"turn":3,"board":[["x",null],[null,"o"]],"zeta":true,"alpha":"first"}' } },
         questions: [
           {
@@ -404,4 +405,15 @@ test('carrier text-decide specs accept only the canonical SDK serialization', ()
     () => validateNimiLocalAppTextDecideOutput({ type: 'text-decide', answers: [] }, shell as never),
     { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' },
   );
+});
+
+test('media-only decision round trips through the shell with an ordered rubric', () => {
+  const input: NimiLocalAppTextDecideSpec = {type:'text-decide',inputs:[{ role:'source',mediaKind:'image',ref:{artifactId:'sample'} }],
+    questions:[{id:'quality',kind:'score',levels:['low','medium','high'],instructions:{text:'Rate quality'}}]};
+  const carrier=prepareNimiLocalAppTextDecideSpec(input);
+  assert.deepEqual(nimiLocalAppTextDecideSpecFromShell(carrier),input);
+  const output={type:'text-decide',answers:[{questionId:'quality',kind:'score',score:1.5,probabilities:[0,0.5,0.5]}]};
+  assert.deepEqual(validateNimiLocalAppTextDecideOutput(output,carrier),output);
+  assert.throws(()=>validateNimiLocalAppTextDecideOutput({...output,answers:[{...output.answers[0],probabilities:[0.5]}]},carrier));
+  assert.throws(()=>prepareNimiLocalAppTextDecideSpec({...input,inputs:[{role:'source',mediaKind:'image',ref:{httpsUrl:'https://example.org/photo.png'}}]}));
 });

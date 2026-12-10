@@ -34,8 +34,14 @@ const ARGMAX_TOLERANCE: f64 = 1e-6;
 pub(super) fn parse(
     object: &Map<String, JsonValue>,
 ) -> Result<TextDecideScenarioSpec, LocalAppOperationError> {
-    exact_keys(object, &["type", "state", "questions"])?;
-    let state = content(field(object, "state")?, MAX_STATE_BYTES)?;
+    allowed_keys(object, &["type", "state", "inputs", "questions"], &["type", "questions"])?;
+    let state = object.get("state").map(|value| content(value, MAX_STATE_BYTES)).transpose()?;
+    let inputs = object.get("inputs").map(|v| parse_media_input_items(v, &[MediaInputRole::Source],
+        &[MediaKind::Audio, MediaKind::Document, MediaKind::Image, MediaKind::Video], 0)).transpose()?.unwrap_or_default();
+    if (state.is_none() && inputs.is_empty()) || inputs.iter().any(|item| item.attributes.is_some() ||
+        !matches!(item.r#ref.as_ref().and_then(|r| r.source.as_ref()), Some(MediaInputRefSource::ArtifactId(_)))) {
+        return Err(invalid_payload());
+    }
     let values = field(object, "questions")?
         .as_array()
         .ok_or_else(invalid_payload)?;
@@ -54,6 +60,17 @@ pub(super) fn parse(
             "choice" => {
                 exact_keys(question, &["id", "instructions", "kind", "candidates"])?;
                 DecisionKind::Choice(choice(field(question, "candidates")?)?)
+            }
+            "score" => {
+                exact_keys(question, &["id", "instructions", "kind", "levels"])?;
+                let values = field(question,"levels")?.as_array().ok_or_else(invalid_payload)?;
+                if !(2..=MAX_CANDIDATES).contains(&values.len()) { return Err(invalid_payload()); }
+                let mut levels = Vec::with_capacity(values.len());
+                for value in values {
+                    let level = value.as_str().filter(|v| !v.trim().is_empty() && v.len() <= MAX_CRITERION_BYTES).ok_or_else(invalid_payload)?;
+                    levels.push(level.to_owned());
+                }
+                DecisionKind::Score(crate::generated::TextDecisionScore { levels })
             }
             "boolean" => {
                 allowed_keys(
@@ -75,7 +92,8 @@ pub(super) fn parse(
         });
     }
     let spec = TextDecideScenarioSpec {
-        state: Some(state),
+        state,
+        inputs,
         questions,
     };
     if spec.encoded_len() > MAX_REQUEST_BYTES {
@@ -135,6 +153,15 @@ pub(super) fn project(
                     "selectedCandidateId": value.selected_candidate_id,
                     "probabilities": probabilities,
                 }));
+            }
+            (Some(DecisionKind::Score(rubric)), Some(DecisionAnswer::Score(value))) => {
+                if !value.score.is_finite() || value.score < 0.0 || value.score > (rubric.levels.len() - 1) as f64
+                    || value.probabilities.len() != rubric.levels.len()
+                    || !value.probabilities.iter().copied().all(valid_probability)
+                    || (value.probabilities.iter().sum::<f64>() - 1.0).abs() > PROBABILITY_SUM_TOLERANCE + PROBABILITY_SUM_EPSILON {
+                    return Err(output_invalid());
+                }
+                answers.push(json!({"questionId": question.id, "kind":"score", "score":value.score, "probabilities":value.probabilities}));
             }
             (Some(DecisionKind::Boolean(_)), Some(DecisionAnswer::Boolean(value))) => {
                 if !valid_probability(value.true_probability) {

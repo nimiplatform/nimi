@@ -1,3 +1,5 @@
+import { toRuntimeMediaInputItem, validateMediaInputItem, type NimiMediaInputItem } from '../ai/capability-profile.js';
+import { TextDecideScenarioSpec as DecisionMessage } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import type { NimiJsonValue } from '../contracts/primitives.js';
 import type {
   TextDecideScenarioSpec,
@@ -28,6 +30,7 @@ export type NimiLocalAppTextDecisionCandidate = {
 };
 
 export type NimiLocalAppTextDecisionQuestion =
+  | { readonly id: string; readonly instructions: NimiLocalAppTextDecisionContent; readonly kind: 'score'; readonly levels: readonly string[] }
   | {
       readonly id: string;
       readonly instructions: NimiLocalAppTextDecisionContent;
@@ -44,7 +47,8 @@ export type NimiLocalAppTextDecisionQuestion =
 
 export type NimiLocalAppTextDecideSpec = {
   readonly type: 'text-decide';
-  readonly state: NimiLocalAppTextDecisionContent;
+  readonly state?: NimiLocalAppTextDecisionContent;
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly questions: readonly NimiLocalAppTextDecisionQuestion[];
 };
 
@@ -62,6 +66,7 @@ export type NimiLocalAppTextDecisionShellCandidate = {
 };
 
 export type NimiLocalAppTextDecisionShellQuestion =
+  | { readonly id: string; readonly instructions: NimiLocalAppTextDecisionShellContent; readonly kind: 'score'; readonly levels: readonly string[] }
   | {
       readonly id: string;
       readonly instructions: NimiLocalAppTextDecisionShellContent;
@@ -78,7 +83,8 @@ export type NimiLocalAppTextDecisionShellQuestion =
 
 export type NimiLocalAppTextDecideShellSpec = {
   readonly type: 'text-decide';
-  readonly state: NimiLocalAppTextDecisionShellContent;
+  readonly state?: NimiLocalAppTextDecisionShellContent;
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly questions: readonly NimiLocalAppTextDecisionShellQuestion[];
 };
 
@@ -88,6 +94,7 @@ export type NimiLocalAppTextDecisionProbability = {
 };
 
 export type NimiLocalAppTextDecisionAnswer =
+  | { readonly questionId: string; readonly kind: 'score'; readonly score: number; readonly probabilities: readonly number[] }
   | {
       readonly questionId: string;
       readonly kind: 'choice';
@@ -106,6 +113,7 @@ export type NimiLocalAppTextDecideOutput = {
 };
 
 type TextDecisionQuestionShape =
+  | { readonly id: string; readonly kind: 'score'; readonly levels: readonly string[] }
   | { readonly id: string; readonly kind: 'choice'; readonly candidates: readonly { readonly id: string }[] }
   | { readonly id: string; readonly kind: 'boolean' };
 
@@ -152,9 +160,12 @@ export function nimiLocalAppTextDecideSpecFromShell(value: unknown): NimiLocalAp
   );
   return Object.freeze({
     type: 'text-decide',
-    state: content(spec.state),
+    ...(spec.state ? { state: content(spec.state) } : {}),
+    ...(spec.inputs ? { inputs: spec.inputs } : {}),
     questions: Object.freeze(spec.questions.map((question): NimiLocalAppTextDecisionQuestion => (
-      question.kind === 'choice'
+      question.kind === 'score'
+        ? Object.freeze({ ...question, instructions: content(question.instructions) })
+        : question.kind === 'choice'
         ? Object.freeze({
             id: question.id,
             instructions: content(question.instructions),
@@ -199,6 +210,16 @@ export function validateNimiLocalAppTextDecideOutput(
     if (!answer || answer.questionId !== question.id || answer.kind !== question.kind) {
       localAppProjectionError(field);
     }
+    if (question.kind === 'score') {
+      assertExactProjectionKeys(answer, ['questionId', 'kind', 'score', 'probabilities'], field);
+      const { score, probabilities } = answer;
+      if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > question.levels.length - 1
+        || !Array.isArray(probabilities) || probabilities.length !== question.levels.length || !probabilities.every(validProbability)
+        || Math.abs(probabilities.reduce((sum, p) => sum + p, 0) - 1) > PROBABILITY_SUM_TOLERANCE + PROBABILITY_SUM_EPSILON) {
+        localAppProjectionError(field);
+      }
+      return Object.freeze({ questionId: question.id, kind: 'score', score, probabilities: Object.freeze([...probabilities]) });
+    }
     if (question.kind === 'boolean') {
       assertExactProjectionKeys(answer, ['questionId', 'kind', 'trueProbability'], field);
       if (!validProbability(answer.trueProbability)) localAppProjectionError(`${field} probability`);
@@ -241,11 +262,12 @@ export function validateNimiLocalAppTextDecideOutput(
 /** Maps a validated carrier spec to the generated Runtime request message. */
 export function runtimeTextDecideSpec(spec: NimiLocalAppTextDecideShellSpec): TextDecideScenarioSpec {
   return {
-    state: runtimeDecisionContent(spec.state),
+    ...(spec.state ? { state: runtimeDecisionContent(spec.state) } : {}),
+    inputs: (spec.inputs ?? []).map(item => toRuntimeMediaInputItem(item, { fail: invalidDecision })),
     questions: spec.questions.map((question) => ({
       id: question.id,
       instructions: runtimeDecisionContent(question.instructions),
-      kind: question.kind === 'choice'
+      kind: question.kind === 'score' ? { oneofKind: 'score', score: { levels: [...question.levels] } } : question.kind === 'choice'
         ? {
             oneofKind: 'choice' as const,
             choice: {
@@ -271,6 +293,9 @@ export function localTextDecideOutputFromRuntime(result: TextDecisionResult): un
   return {
     type: 'text-decide',
     answers: result.answers.map((answer) => {
+      if (answer.result.oneofKind === 'score') {
+        return { questionId: answer.questionId, kind: 'score', score: answer.result.score.score, probabilities: answer.result.score.probabilities };
+      }
       if (answer.result.oneofKind === 'choice') {
         return {
           questionId: answer.questionId,
@@ -302,10 +327,18 @@ function runtimeDecisionContent(content: NimiLocalAppTextDecisionShellContent): 
 
 function textDecideSpec(value: unknown, form: ContentForm): NimiLocalAppTextDecideShellSpec {
   const record = asRecord(value);
-  if (!record || !hasExactKeys(record, ['type', 'state', 'questions']) || record.type !== 'text-decide') {
-    invalidDecision('text-decide spec must contain exactly type, state and questions');
+  if (!record || !hasAllowedKeys(record, ['type', 'questions'], ['state', 'inputs']) || record.type !== 'text-decide') {
+    invalidDecision('text-decide spec has invalid fields');
   }
-  const state = decisionContent(record.state, MAX_STATE_BYTES, form, 'state');
+  const state = record.state === undefined ? undefined : decisionContent(record.state, MAX_STATE_BYTES, form, 'state');
+  if (record.inputs !== undefined && (!Array.isArray(record.inputs) || record.inputs.length > 64)) invalidDecision('decision media inputs');
+  const inputs = (record.inputs as readonly unknown[] | undefined)?.map(value => {
+    const item = validateMediaInputItem(value, { fail: invalidDecision });
+    if (item.role !== 'source' || !('artifactId' in item.ref) || item.attributes || !item.mediaKind
+      || !['audio','document','image','video'].includes(item.mediaKind)) invalidDecision('decision inputs require owned source media');
+    return item;
+  });
+  if (!state && !inputs?.length) invalidDecision('decision requires state or media');
   if (!Array.isArray(record.questions) || record.questions.length < 1 || record.questions.length > MAX_QUESTIONS) {
     invalidDecision(`text-decide requires 1 to ${MAX_QUESTIONS} questions`);
   }
@@ -317,6 +350,12 @@ function textDecideSpec(value: unknown, form: ContentForm): NimiLocalAppTextDeci
     const id = decisionId(question.id, `${field} id`);
     if (questionIds.has(id)) invalidDecision('question ids must be unique');
     questionIds.add(id);
+    if (question.kind === 'score') {
+      if (!hasExactKeys(question, ['id', 'instructions', 'kind', 'levels']) || !Array.isArray(question.levels)
+        || question.levels.length < 2 || question.levels.length > MAX_CANDIDATES
+        || !question.levels.every((level): level is string => typeof level === 'string' && validDecisionText(level, MAX_CRITERION_BYTES))) invalidDecision('invalid rubric levels');
+      return Object.freeze({ id, instructions: decisionContent(question.instructions, MAX_INSTRUCTION_BYTES, form, field), kind: 'score', levels: Object.freeze([...question.levels]) });
+    }
     if (question.kind === 'choice') {
       if (!hasExactKeys(question, ['id', 'instructions', 'kind', 'candidates'])) {
         invalidDecision(`${field} choice fields are invalid`);
@@ -361,14 +400,15 @@ function textDecideSpec(value: unknown, form: ContentForm): NimiLocalAppTextDeci
         ...(falseCriterion ? { falseCriterion } : {}),
       });
     }
-    return invalidDecision(`${field} kind must be choice or boolean`);
+    return invalidDecision(`${field} kind must be choice, boolean or score`);
   });
   const spec: NimiLocalAppTextDecideShellSpec = Object.freeze({
     type: 'text-decide',
-    state,
+    ...(state ? { state } : {}),
+    ...(inputs?.length ? { inputs: Object.freeze(inputs) } : {}),
     questions: Object.freeze(questions),
   });
-  if (textDecideProtoSize(spec) > MAX_REQUEST_BYTES) {
+  if (DecisionMessage.toBinary(runtimeTextDecideSpec(spec)).length > MAX_REQUEST_BYTES) {
     invalidDecision('text-decide request exceeds 1 MiB');
   }
   return spec;
@@ -520,34 +560,6 @@ function isWellFormed(value: string): boolean {
 
 function utf8Length(value: string): number {
   return new TextEncoder().encode(value).byteLength;
-}
-
-// Exact protobuf size of TextDecideScenarioSpec; Runtime bounds proto.Size.
-function textDecideProtoSize(spec: NimiLocalAppTextDecideShellSpec): number {
-  const content = (entry: NimiLocalAppTextDecisionShellContent) => lengthDelimited(utf8Length('text' in entry ? entry.text : entry.json));
-  const questions = spec.questions.reduce((total, question) => {
-    let size = lengthDelimited(utf8Length(question.id)) + lengthDelimited(content(question.instructions));
-    if (question.kind === 'choice') {
-      const choice = question.candidates.reduce((sum, candidate) => sum + lengthDelimited(
-        lengthDelimited(utf8Length(candidate.id))
-          + (candidate.description ? lengthDelimited(content(candidate.description)) : 0),
-      ), 0);
-      size += lengthDelimited(choice);
-    } else {
-      size += lengthDelimited(
-        (question.trueCriterion ? lengthDelimited(content(question.trueCriterion)) : 0)
-          + (question.falseCriterion ? lengthDelimited(content(question.falseCriterion)) : 0),
-      );
-    }
-    return total + lengthDelimited(size);
-  }, 0);
-  return lengthDelimited(content(spec.state)) + questions;
-}
-
-function lengthDelimited(size: number): number {
-  let varint = 1;
-  for (let remaining = size; remaining >= 0x80; remaining = Math.floor(remaining / 0x80)) varint += 1;
-  return 1 + varint + size;
 }
 
 function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {

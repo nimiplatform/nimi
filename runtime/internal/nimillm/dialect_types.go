@@ -23,6 +23,7 @@ const (
 	// TypeSafe System One text.decide, which enforces strict error-body
 	// discarding (D-03).
 	DialectTypeSafeSystemOne = "typesafe.systemone"
+	DialectGeminiDecisions   = "gemini.decisions"
 
 	// DialectGeminiOmniVideo is the canonical D-02 wire dialect ID for
 	// Gemini Omni async video generation.
@@ -877,6 +878,8 @@ func (f TextStreamEmitterFunc) Emit(delta TextStreamDelta) error {
 
 // DecideRequest is the typed input for DecideDialect.Decide.
 type DecideRequest struct {
+	Media      mediacustody.ResolvedMedia
+	Spec       *runtimev1.TextDecideScenarioSpec
 	RawPayload json.RawMessage
 	Prompt     string
 	Options    map[string]string
@@ -884,6 +887,7 @@ type DecideRequest struct {
 
 // DecideResponse is the typed output of DecideDialect.Decide.
 type DecideResponse struct {
+	Decision *runtimev1.TextDecisionResult
 	RawBody  []byte
 	MIMEType string
 	Usage    *runtimev1.UsageStats

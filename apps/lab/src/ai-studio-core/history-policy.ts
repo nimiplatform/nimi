@@ -161,6 +161,17 @@ function validateTextDecisionAnswers(value: unknown, questionCount: number, path
     const questionId = boundedNonEmptyString(answer.questionId, `${answerPath}.questionId`, 64);
     if (questionIds.has(questionId)) historyError(`${answerPath}.questionId`, 'is repeated');
     questionIds.add(questionId);
+    if (answer.kind === 'score') {
+      if (!Array.isArray(answer.levels) || answer.levels.length < 2 || answer.levels.length > 255
+        || !answer.levels.every(level => typeof level === 'string' && level.trim())
+        || !Array.isArray(answer.probabilities) || answer.probabilities.length !== answer.levels.length
+        || typeof answer.score !== 'number' || !Number.isFinite(answer.score) || answer.score < 0
+        || answer.score > answer.levels.length - 1) {
+        historyError(answerPath, 'invalid rubric result');
+      }
+      answer.probabilities.forEach((value, i) => decisionProbability(value, `${answerPath}.probabilities[${i}]`));
+      return;
+    }
     if (answer.kind === 'boolean') {
       decisionProbability(answer.trueProbability, `${answerPath}.trueProbability`);
       return;

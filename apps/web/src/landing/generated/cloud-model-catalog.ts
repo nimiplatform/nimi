@@ -196,6 +196,8 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
   "gemini": [
     {"label":"gemini-3.8-live","id":"gemini-3.8-live","capabilities":["realtime.interact"]},
     {"label":"gemini-4-argon","id":"gemini-4-argon","capabilities":["text.generate"]},
+    {"label":"gemini-decision-1","id":"gemini-decision-1","capabilities":["text.decide"]},
+    {"label":"gemini-nano-banana-3","id":"gemini-nano-banana-3","capabilities":["image.generate"]},
     {"label":"gemini-nano-banana-2.1","id":"gemini-nano-banana-2.1","capabilities":["image.generate"]},
     {"label":"gemini-omni-1.2-flash","id":"gemini-omni-1.2-flash","capabilities":["video.generate"]},
     {"label":"gemini-omni-1.1-flash","id":"gemini-omni-1.1-flash","capabilities":["video.generate"]},

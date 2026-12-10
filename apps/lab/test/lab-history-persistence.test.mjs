@@ -721,7 +721,8 @@ test('shared history codec accepts the new typed snapshots and keeps older embed
   reject((copy) => { copy['text.decide'][0].result.answers[1].probabilities[2].probability = Number.NaN; }, /probability from 0 to 1/u);
   reject((copy) => { copy['text.decide'][0].result.answers[1].selectedCandidateId = 'unknown'; }, /not one of its candidates/u);
   reject((copy) => { copy['text.decide'][0].result.answers[1].probabilities.splice(1); }, /2 to 255 candidates/u);
-  reject((copy) => { copy['text.decide'][0].result.answers[0].kind = 'score'; }, /unsupported value/u);
+  reject((copy) => { copy['text.decide'][0].result.answers[0].kind = 'score'; }, /invalid rubric result/u);
+  reject((copy) => { copy['text.decide'][0].result.answers[0].kind = 'unknown'; }, /unsupported value/u);
 });
 
 test('a large decision preserves its full spec and all candidate probabilities', () => {

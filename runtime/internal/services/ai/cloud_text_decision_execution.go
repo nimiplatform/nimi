@@ -8,9 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,6 +17,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -38,12 +36,6 @@ type cloudDecideResult struct {
 	Usage  *runtimev1.UsageStats
 }
 
-type cloudDecideQuestionLayout struct {
-	id         string
-	boolean    bool
-	candidates []string
-}
-
 // cloudDecideEffectiveInputs is the immutable, credential-free Cloud
 // text.decide composition captured before the immediate Job is published.
 type cloudDecideEffectiveInputs struct {
@@ -57,8 +49,8 @@ type cloudDecideEffectiveInputs struct {
 	connector         connector.ConnectorRecord
 	defaults          *structpb.Struct
 	request           *runtimev1.TextDecideScenarioSpec
-	wireBody          []byte
-	questions         []cloudDecideQuestionLayout
+	capturedMedia     *mediacustody.CapturedSet
+	providerRequest   *nimillm.DecideRequest
 	traceID           string
 	appID             string
 	accountID         string
@@ -104,6 +96,9 @@ func (s *Service) executeCloudTextDecision(
 	effective, err := s.captureCloudDecideEffectiveInputs(ctx, head, spec)
 	if err != nil {
 		return textDecisionExecution{}, err
+	}
+	if effective.capturedMedia != nil {
+		defer effective.capturedMedia.Close()
 	}
 	session, err := s.beginImmediateCloudExecution(
 		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, effective.resolvedAssembly,
@@ -187,7 +182,7 @@ func (s *Service) captureCloudDecideEffectiveInputs(
 	implementation := cloudImplementationIdentityForTarget(provider, aicapabilities.TextDecide)
 	cloudTarget, _ := proto.Clone(resolution.Target).(*runtimev1.CloudModelTarget)
 	capturedSpec, _ := proto.Clone(spec).(*runtimev1.TextDecideScenarioSpec)
-	wireBody, questions, err := buildSystemOneDecidePayload(modelID, capturedSpec, intent.Defaults)
+	providerRequest, err := buildCloudDecideRequest(wireDialect, modelID, capturedSpec, intent.Defaults)
 	if err != nil {
 		return nil, err
 	}
@@ -203,8 +198,7 @@ func (s *Service) captureCloudDecideEffectiveInputs(
 		connector:         connectorRecord,
 		defaults:          defaults,
 		request:           capturedSpec,
-		wireBody:          wireBody,
-		questions:         questions,
+		providerRequest:   providerRequest,
 		traceID:           ulid.Make().String(),
 		appID:             appID,
 		accountID:         accountID,
@@ -220,7 +214,30 @@ func (s *Service) captureCloudDecideEffectiveInputs(
 	effective.resolvedAssembly.VerificationState = resolution.VerificationState
 	effective.resolvedAssembly.ContextWindowTokens = resolvedCloudContextWindowTokens(resolution)
 	effective.quirks = effective.resolvedAssembly.Quirks.Clone()
+	if len(capturedSpec.Inputs) > 0 {
+		dialect, err := connector.CloudDialectRegistry().ResolveDecide(wireDialect)
+		if err != nil {
+			return nil, err
+		}
+		inputs, err := mediacustody.CaptureInputsFromProto(capturedSpec.Inputs)
+		if err != nil {
+			return nil, err
+		}
+		for i := range inputs {
+			inputs[i].Attributes = map[string]string{"cloud_slot": cloudSlotDecisionSource}
+		}
+		set, err := mediacustody.Capture(ctx, s.mediaCustodyDeps(head, false), mediacustody.CaptureRequest{Caller: s.mediaCustodyCaller(ctx, head), Dialect: wireDialect, Budget: dialect.CustodyBudget(effective.quirks), Inputs: inputs})
+		if err != nil {
+			return nil, err
+		}
+		effective.capturedMedia = set
+		effective.providerRequest.Media = set
+		effective.resolvedAssembly.Inputs = set.Inputs()
+	}
 	if err := s.auditCloudDecideCapture(effective); err != nil {
+		if effective.capturedMedia != nil {
+			_ = effective.capturedMedia.Close()
+		}
 		return nil, err
 	}
 	return effective, nil
@@ -265,7 +282,7 @@ func (s *Service) cloudDecideEffectiveInputsFromResolvedAssembly(assembly *cloud
 	if !connector.IsCloudDialect(aicapabilities.TextDecide, wireDialect) {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	wireBody, questions, err := buildSystemOneDecidePayload(modelID, request, defaults)
+	providerRequest, err := buildCloudDecideRequest(wireDialect, modelID, request, defaults)
 	if err != nil {
 		return nil, err
 	}
@@ -285,8 +302,7 @@ func (s *Service) cloudDecideEffectiveInputsFromResolvedAssembly(assembly *cloud
 		connector:         connectorRecordWithCredentialCustody(cloneConnectorRecord(assembly.Connector), assembly.CredentialCustodyRef),
 		defaults:          defaults,
 		request:           request,
-		wireBody:          wireBody,
-		questions:         questions,
+		providerRequest:   providerRequest,
 		traceID:           assembly.TraceID,
 		appID:             assembly.AppID,
 		accountID:         assembly.AccountID,
@@ -309,16 +325,14 @@ func (s *Service) executeCapturedCloudDecide(ctx context.Context, effective *clo
 		Capability: aicapabilities.TextDecide,
 		Quirks:     effective.quirks.Clone(),
 	}
-	resp, err := s.remoteDecideHost.ExecuteDecide(ctx, effective.connector, dialectTarget, &nimillm.DecideRequest{
-		RawPayload: append(json.RawMessage(nil), effective.wireBody...),
-	}, effective.dispatchAudit())
+	resp, err := s.remoteDecideHost.ExecuteDecide(ctx, effective.connector, dialectTarget, effective.providerRequest, effective.dispatchAudit())
 	if err != nil {
 		return cloudDecideResult{}, normalizeCloudDecideError(err)
 	}
-	if resp == nil {
+	if resp == nil || resp.Decision == nil {
 		return cloudDecideResult{}, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
-	return parseSystemOneDecideResponse(effective.questions, resp.RawBody, resp.Usage)
+	return cloudDecideResult{Result: resp.Decision, Usage: resp.Usage}, nil
 }
 
 func normalizeCloudDecideError(err error) error {
@@ -406,38 +420,63 @@ func (s *Service) auditCloudDecideCapture(effective *cloudDecideEffectiveInputs)
 	return nil
 }
 
-func buildSystemOneDecidePayload(modelID string, spec *runtimev1.TextDecideScenarioSpec, defaults *structpb.Struct) ([]byte, []cloudDecideQuestionLayout, error) {
+func buildCloudDecideRequest(wireDialect, modelID string, spec *runtimev1.TextDecideScenarioSpec, defaults *structpb.Struct) (*nimillm.DecideRequest, error) {
 	if defaults != nil && len(defaults.GetFields()) > 0 {
-		return nil, nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID, grpcerr.ReasonOptions{
+		return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID, grpcerr.ReasonOptions{
 			Message: fmt.Sprintf("%s defaults are unsupported", aicapabilities.TextDecide),
 		})
 	}
 	if spec == nil || len(spec.GetQuestions()) == 0 {
-		return nil, nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
+		return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
 			Message: fmt.Sprintf("%s questions are required", aicapabilities.TextDecide),
 		})
 	}
+	switch wireDialect {
+	case nimillm.DialectGeminiDecisions:
+		return &nimillm.DecideRequest{Spec: spec}, nil
+	case nimillm.DialectTypeSafeSystemOne:
+		if err := requireTextOnlyDecision(spec); err != nil {
+			return nil, err
+		}
+		return buildSystemOneDecideRequest(modelID, spec)
+	default:
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+}
+
+func requireTextOnlyDecision(spec *runtimev1.TextDecideScenarioSpec) error {
+	if len(spec.GetInputs()) > 0 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	}
+	for _, q := range spec.GetQuestions() {
+		if q.GetScore() != nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+	}
+	return nil
+}
+
+func buildSystemOneDecideRequest(modelID string, spec *runtimev1.TextDecideScenarioSpec) (*nimillm.DecideRequest, error) {
 	var body bytes.Buffer
 	body.WriteString(`{"state":`)
 	if err := writeSystemOneContent(&body, spec.GetState(), true); err != nil {
-		return nil, nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, fmt.Errorf("decision state: %w", err), grpcerr.ReasonOptions{})
+		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, fmt.Errorf("decision state: %w", err), grpcerr.ReasonOptions{})
 	}
 	body.WriteString(`,"model":`)
 	if err := writeSystemOneString(&body, modelID); err != nil {
-		return nil, nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID, fmt.Errorf("decision model: %w", err), grpcerr.ReasonOptions{})
+		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID, fmt.Errorf("decision model: %w", err), grpcerr.ReasonOptions{})
 	}
 	body.WriteString(`,"questions":{`)
-	layouts := make([]cloudDecideQuestionLayout, 0, len(spec.GetQuestions()))
 	questionIDs := make(map[string]struct{}, len(spec.GetQuestions()))
 	for index, question := range spec.GetQuestions() {
 		id := question.GetId()
 		if !validSystemOneKey(id) {
-			return nil, nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
+			return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
 				Message: fmt.Sprintf("decision question %d has an invalid id", index),
 			})
 		}
 		if _, duplicate := questionIDs[id]; duplicate {
-			return nil, nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
+			return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
 				Message: "decision question id is duplicated",
 			})
 		}
@@ -446,69 +485,64 @@ func buildSystemOneDecidePayload(modelID string, spec *runtimev1.TextDecideScena
 			body.WriteByte(',')
 		}
 		if err := writeSystemOneString(&body, id); err != nil {
-			return nil, nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
+			return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 		}
 		body.WriteByte(':')
-		layout, err := writeSystemOneQuestion(&body, question)
-		if err != nil {
-			return nil, nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, fmt.Errorf("decision question %d: %w", index, err), grpcerr.ReasonOptions{})
+		if err := writeSystemOneQuestion(&body, question); err != nil {
+			return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, fmt.Errorf("decision question %d: %w", index, err), grpcerr.ReasonOptions{})
 		}
-		layout.id = id
-		layouts = append(layouts, layout)
 	}
 	body.WriteString(`}}`)
 	if !json.Valid(body.Bytes()) {
-		return nil, nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
+		return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{
 			Message: "decision request body is not valid JSON",
 		})
 	}
-	return append([]byte(nil), body.Bytes()...), layouts, nil
+	return &nimillm.DecideRequest{RawPayload: body.Bytes(), Spec: spec}, nil
 }
 
-func writeSystemOneQuestion(body *bytes.Buffer, question *runtimev1.TextDecisionQuestion) (cloudDecideQuestionLayout, error) {
+func writeSystemOneQuestion(body *bytes.Buffer, question *runtimev1.TextDecisionQuestion) error {
 	switch kind := question.GetKind().(type) {
 	case *runtimev1.TextDecisionQuestion_Choice:
 		candidates := kind.Choice.GetCandidates()
 		if len(candidates) < 2 || len(candidates) > typeSafeMaxChoiceOptions {
-			return cloudDecideQuestionLayout{}, fmt.Errorf("choice requires 2 to %d candidates", typeSafeMaxChoiceOptions)
+			return fmt.Errorf("choice requires 2 to %d candidates", typeSafeMaxChoiceOptions)
 		}
 		body.WriteString(`{"type":"choice","instructions":`)
 		if err := writeSystemOneContent(body, question.GetInstructions(), true); err != nil {
-			return cloudDecideQuestionLayout{}, fmt.Errorf("instructions: %w", err)
+			return fmt.Errorf("instructions: %w", err)
 		}
 		body.WriteString(`,"criteria":{`)
-		ids := make([]string, 0, len(candidates))
 		seen := make(map[string]struct{}, len(candidates))
 		for position, candidate := range candidates {
 			id := candidate.GetId()
 			if !validSystemOneKey(id) {
-				return cloudDecideQuestionLayout{}, fmt.Errorf("candidate %d has an invalid id", position)
+				return fmt.Errorf("candidate %d has an invalid id", position)
 			}
 			if _, duplicate := seen[id]; duplicate {
-				return cloudDecideQuestionLayout{}, fmt.Errorf("candidate id is duplicated")
+				return fmt.Errorf("candidate id is duplicated")
 			}
 			seen[id] = struct{}{}
 			if position > 0 {
 				body.WriteByte(',')
 			}
 			if err := writeSystemOneString(body, id); err != nil {
-				return cloudDecideQuestionLayout{}, fmt.Errorf("candidate id: %w", err)
+				return fmt.Errorf("candidate id: %w", err)
 			}
 			body.WriteByte(':')
 			if err := writeSystemOneContent(body, candidate.GetDescription(), false); err != nil {
-				return cloudDecideQuestionLayout{}, fmt.Errorf("candidate description: %w", err)
+				return fmt.Errorf("candidate description: %w", err)
 			}
-			ids = append(ids, id)
 		}
 		body.WriteString(`}}`)
-		return cloudDecideQuestionLayout{candidates: ids}, nil
+		return nil
 	case *runtimev1.TextDecisionQuestion_Boolean:
 		if kind.Boolean == nil {
-			return cloudDecideQuestionLayout{}, fmt.Errorf("boolean question is empty")
+			return fmt.Errorf("boolean question is empty")
 		}
 		body.WriteString(`{"type":"noul","instructions":`)
 		if err := writeSystemOneContent(body, question.GetInstructions(), true); err != nil {
-			return cloudDecideQuestionLayout{}, fmt.Errorf("instructions: %w", err)
+			return fmt.Errorf("instructions: %w", err)
 		}
 		trueCriterion, falseCriterion := kind.Boolean.GetTrueCriterion(), kind.Boolean.GetFalseCriterion()
 		hasTrue, hasFalse := systemOneContentPresent(trueCriterion), systemOneContentPresent(falseCriterion)
@@ -517,7 +551,7 @@ func writeSystemOneQuestion(body *bytes.Buffer, question *runtimev1.TextDecision
 			if hasTrue {
 				body.WriteString(`"true":`)
 				if err := writeSystemOneContent(body, trueCriterion, true); err != nil {
-					return cloudDecideQuestionLayout{}, fmt.Errorf("true criterion: %w", err)
+					return fmt.Errorf("true criterion: %w", err)
 				}
 			}
 			if hasFalse {
@@ -526,15 +560,15 @@ func writeSystemOneQuestion(body *bytes.Buffer, question *runtimev1.TextDecision
 				}
 				body.WriteString(`"false":`)
 				if err := writeSystemOneContent(body, falseCriterion, true); err != nil {
-					return cloudDecideQuestionLayout{}, fmt.Errorf("false criterion: %w", err)
+					return fmt.Errorf("false criterion: %w", err)
 				}
 			}
 			body.WriteByte('}')
 		}
 		body.WriteByte('}')
-		return cloudDecideQuestionLayout{boolean: true}, nil
+		return nil
 	default:
-		return cloudDecideQuestionLayout{}, fmt.Errorf("question kind is required")
+		return fmt.Errorf("question kind is required")
 	}
 }
 
@@ -586,211 +620,4 @@ func writeSystemOneString(body *bytes.Buffer, value string) error {
 	}
 	body.Write(bytes.TrimSuffix(encoded.Bytes(), []byte("\n")))
 	return nil
-}
-
-func parseSystemOneDecideResponse(questions []cloudDecideQuestionLayout, body []byte, dialectUsage *runtimev1.UsageStats) (cloudDecideResult, error) {
-	invalid := func(format string, args ...any) (cloudDecideResult, error) {
-		return cloudDecideResult{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, fmt.Errorf(format, args...), grpcerr.ReasonOptions{
-			Message: "provider decision output is invalid",
-		})
-	}
-	if len(questions) == 0 {
-		return invalid("decision response has no submitted question layout")
-	}
-	top, err := strictSystemOneJSONObjectMembers(body)
-	if err != nil {
-		return invalid("decision response is not one JSON object: %v", err)
-	}
-	answers, err := strictSystemOneJSONObjectMembers(top["answers"])
-	if err != nil {
-		return invalid("decision response answers are invalid: %v", err)
-	}
-	if len(answers) != len(questions) {
-		return invalid("decision response answers %d questions, want %d", len(answers), len(questions))
-	}
-	result := &runtimev1.TextDecisionResult{Answers: make([]*runtimev1.TextDecisionAnswer, 0, len(questions))}
-	for _, question := range questions {
-		rawAnswer, ok := answers[question.id]
-		if !ok {
-			return invalid("decision response omits a submitted question")
-		}
-		answer, err := strictSystemOneJSONObjectMembers(rawAnswer)
-		if err != nil {
-			return invalid("decision answer is not an object: %v", err)
-		}
-		answerType, err := strictSystemOneJSONString(answer["type"])
-		if err != nil {
-			return invalid("decision answer type is invalid: %v", err)
-		}
-		if question.boolean {
-			if answerType != "noul" {
-				return invalid("boolean question received a %q answer", answerType)
-			}
-			probability, err := strictSystemOneJSONProbability(answer["noul"])
-			if err != nil {
-				return invalid("boolean answer probability is invalid: %v", err)
-			}
-			result.Answers = append(result.Answers, &runtimev1.TextDecisionAnswer{
-				QuestionId: question.id,
-				Result: &runtimev1.TextDecisionAnswer_Boolean{Boolean: &runtimev1.TextDecisionBooleanAnswer{
-					TrueProbability: probability,
-				}},
-			})
-			continue
-		}
-		if answerType != "choice" {
-			return invalid("choice question received a %q answer", answerType)
-		}
-		selected, err := strictSystemOneJSONString(answer["choice"])
-		if err != nil {
-			return invalid("choice answer selection is invalid: %v", err)
-		}
-		probabilities, err := strictSystemOneJSONObjectMembers(answer["probabilities"])
-		if err != nil {
-			return invalid("choice answer probabilities are invalid: %v", err)
-		}
-		if len(probabilities) != len(question.candidates) {
-			return invalid("choice answer covers %d candidates, want %d", len(probabilities), len(question.candidates))
-		}
-		ordered := make([]*runtimev1.TextDecisionCandidateProbability, 0, len(question.candidates))
-		selectedSubmitted := false
-		for _, candidate := range question.candidates {
-			rawProbability, ok := probabilities[candidate]
-			if !ok {
-				return invalid("choice answer omits a submitted candidate")
-			}
-			probability, err := strictSystemOneJSONProbability(rawProbability)
-			if err != nil {
-				return invalid("choice candidate probability is invalid: %v", err)
-			}
-			if candidate == selected {
-				selectedSubmitted = true
-			}
-			ordered = append(ordered, &runtimev1.TextDecisionCandidateProbability{CandidateId: candidate, Probability: probability})
-		}
-		if !selectedSubmitted {
-			return invalid("choice answer selects an unknown candidate")
-		}
-		result.Answers = append(result.Answers, &runtimev1.TextDecisionAnswer{
-			QuestionId: question.id,
-			Result: &runtimev1.TextDecisionAnswer_Choice{Choice: &runtimev1.TextDecisionChoiceAnswer{
-				SelectedCandidateId: selected,
-				Probabilities:       ordered,
-			}},
-		})
-	}
-	usage := dialectUsage
-	if usage == nil {
-		usage = parseSystemOneUsage(top["usage"])
-	}
-	return cloudDecideResult{Result: result, Usage: usage}, nil
-}
-
-func parseSystemOneUsage(raw json.RawMessage) *runtimev1.UsageStats {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	members, err := strictSystemOneJSONObjectMembers(raw)
-	if err != nil {
-		return nil
-	}
-	count := func(key string) (int64, bool, bool) {
-		value, present := members[key]
-		if !present {
-			return 0, false, true
-		}
-		number, err := strictSystemOneJSONNumber(value)
-		if err != nil {
-			return 0, true, false
-		}
-		parsed, err := strconv.ParseInt(number.String(), 10, 64)
-		if err != nil || parsed < 0 {
-			return 0, true, false
-		}
-		return parsed, true, true
-	}
-	input, inputPresent, inputValid := count("input_tokens")
-	output, outputPresent, outputValid := count("output_tokens")
-	if !inputValid || !outputValid || !inputPresent || !outputPresent {
-		return nil
-	}
-	return &runtimev1.UsageStats{InputTokens: input, OutputTokens: output}
-}
-
-var errSystemOneJSONSchema = errors.New("value does not match the System One response schema")
-
-func strictSystemOneJSONObjectMembers(raw json.RawMessage) (map[string]json.RawMessage, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	open, err := decoder.Token()
-	if err != nil || open != json.Delim('{') {
-		return nil, errSystemOneJSONSchema
-	}
-	members := make(map[string]json.RawMessage)
-	for decoder.More() {
-		keyToken, err := decoder.Token()
-		if err != nil {
-			return nil, errSystemOneJSONSchema
-		}
-		key, ok := keyToken.(string)
-		if !ok {
-			return nil, errSystemOneJSONSchema
-		}
-		if _, duplicate := members[key]; duplicate {
-			return nil, fmt.Errorf("duplicate object key")
-		}
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
-			return nil, errSystemOneJSONSchema
-		}
-		members[key] = value
-	}
-	if closing, err := decoder.Token(); err != nil || closing != json.Delim('}') {
-		return nil, errSystemOneJSONSchema
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return nil, fmt.Errorf("trailing data after JSON object")
-	}
-	return members, nil
-}
-
-func strictSystemOneJSONString(raw json.RawMessage) (string, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '"' {
-		return "", errSystemOneJSONSchema
-	}
-	var value string
-	if err := json.Unmarshal(trimmed, &value); err != nil {
-		return "", errSystemOneJSONSchema
-	}
-	return value, nil
-}
-
-func strictSystemOneJSONNumber(raw json.RawMessage) (json.Number, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || (trimmed[0] != '-' && (trimmed[0] < '0' || trimmed[0] > '9')) {
-		return "", errSystemOneJSONSchema
-	}
-	decoder := json.NewDecoder(bytes.NewReader(trimmed))
-	decoder.UseNumber()
-	var number json.Number
-	if err := decoder.Decode(&number); err != nil {
-		return "", errSystemOneJSONSchema
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return "", errSystemOneJSONSchema
-	}
-	return number, nil
-}
-
-func strictSystemOneJSONProbability(raw json.RawMessage) (float64, error) {
-	number, err := strictSystemOneJSONNumber(raw)
-	if err != nil {
-		return 0, err
-	}
-	value, err := strconv.ParseFloat(number.String(), 64)
-	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
-		return 0, errSystemOneJSONSchema
-	}
-	return value, nil
 }

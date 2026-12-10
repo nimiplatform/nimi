@@ -68,7 +68,7 @@ func (s *Service) executeScenarioAsyncJob(
 	native := asyncErr == nil
 	var bodySlots []runtimeartifact.JobBodySlot
 	if !native {
-		bodySlots, err = s.prepareFiniteMediaBodies(ctx, jobID, req)
+		bodySlots, err = s.prepareFiniteMediaBodies(ctx, jobID, req, assembly.Quirks)
 		if err != nil {
 			if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
 				err = jobCapacityError(err)

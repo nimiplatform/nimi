@@ -905,7 +905,7 @@ func (d *GeminiInteractionsDialect) NormalizeError(status int, body []byte, hdr 
 	return NormalizeDialectHTTPError(DialectGeminiInteractions, status, body, hdr)
 }
 
-func resolveGeminiInteractionsURL(dialectID string, target DialectTarget) (string, error) {
+func resolveGeminiResourceURL(dialectID string, target DialectTarget, suffix string) (string, error) {
 	base := stripDialectBaseSuffixes(target.Endpoint, target.Quirks)
 	base = resolveGeminiNativeBaseURL(base)
 	if base == "" {
@@ -920,7 +920,6 @@ func resolveGeminiInteractionsURL(dialectID string, target DialectTarget) (strin
 		parsed.RawPath = ""
 		base = parsed.String()
 	}
-	suffix := "/interactions"
 	if target.Quirks != nil && strings.TrimSpace(target.Quirks.PathOverride) != "" {
 		suffix = strings.TrimSpace(target.Quirks.PathOverride)
 	}
@@ -937,7 +936,7 @@ func (d *GeminiInteractionsDialect) GenerateSync(
 	if err != nil {
 		return nil, err
 	}
-	targetURL, err := resolveGeminiInteractionsURL(d.ID(), target)
+	targetURL, err := resolveGeminiResourceURL(d.ID(), target, "/interactions")
 	if err != nil {
 		return nil, err
 	}
@@ -973,7 +972,7 @@ func (d *GeminiInteractionsDialect) GenerateStream(
 	if err != nil {
 		return err
 	}
-	targetURL, err := resolveGeminiInteractionsURL(d.ID(), target)
+	targetURL, err := resolveGeminiResourceURL(d.ID(), target, "/interactions")
 	if err != nil {
 		return err
 	}

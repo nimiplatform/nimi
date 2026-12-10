@@ -232,6 +232,7 @@ providers:
       - image.generate
       - music.generate
       - realtime.interact
+      - text.decide
       - text.embed
       - text.generate
       - video.generate

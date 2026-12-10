@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"io"
+	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -18,7 +20,10 @@ import (
 
 type finiteMediaResult = remoteexecution.MediaResponse
 
-func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest) int {
+func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest, quirks *nimillm.DialectQuirks) int {
+	if quirks != nil && quirks.Flags[nimillm.QuirkFlagGeminiNanoBanana3Image] && strings.EqualFold(strings.TrimSpace(request.GetSpec().GetImageGenerate().GetOutputFormat()), "svg") {
+		return 2
+	}
 	count := 1
 	if spec := request.GetSpec().GetImageGenerate(); spec != nil && spec.GetN() > 0 {
 		count = int(spec.GetN())
@@ -32,8 +37,8 @@ func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest) int 
 	return count
 }
 
-func (s *Service) prepareFiniteMediaBodies(ctx context.Context, jobID string, request *runtimev1.SubmitScenarioJobRequest) ([]runtimeartifact.JobBodySlot, error) {
-	count := requiredScenarioBodyCount(request)
+func (s *Service) prepareFiniteMediaBodies(ctx context.Context, jobID string, request *runtimev1.SubmitScenarioJobRequest, quirks *nimillm.DialectQuirks) ([]runtimeartifact.JobBodySlot, error) {
+	count := requiredScenarioBodyCount(request, quirks)
 	bound := runtimeartifact.MaxCustodyBytes
 	if request.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE {
 		bound = audiomedia.MaxInputBytes

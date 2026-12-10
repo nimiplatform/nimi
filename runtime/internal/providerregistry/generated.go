@@ -482,7 +482,7 @@ var Records = map[string]ProviderRecord{
 		SupportsSoundEffect:          false,
 		SupportsMusic:                true,
 		SupportsRealtime:             true,
-		SupportsDecide:               false,
+		SupportsDecide:               true,
 		SupportsVoiceReferenceAudio:  false,
 		SupportsVoiceTextDescription: true,
 	},

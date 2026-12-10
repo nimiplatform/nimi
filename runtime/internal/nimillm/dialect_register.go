@@ -18,8 +18,9 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewGeminiInteractionsDialect(),
 		NewBedrockConverseDialect(),
 
-		// Decide (1)
+		// Decide (2)
 		NewTypeSafeSystemOneDialect(),
+		&GeminiDecisionsDialect{},
 
 		// Embed (5)
 		NewOpenAIEmbeddingsDialect(),

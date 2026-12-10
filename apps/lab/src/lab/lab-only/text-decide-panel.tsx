@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Button, SegmentedControl, TextField, TextareaField } from '@nimiplatform/kit/ui';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -8,6 +8,7 @@ import {
   optionalStudioNumber,
   type StudioParameterPanelProps,
 } from '../../ai-studio-core/parameter-fields.js';
+import { useAIStudioHost } from '../../ai-studio-core/host-context.js';
 import { useTranslation } from '../../shell/i18n/index.js';
 import {
   LAB_TEXT_DECIDE_EXAMPLES,
@@ -17,6 +18,7 @@ import {
   LAB_TEXT_DECIDE_MIN_CANDIDATES,
   buildLabTextDecideRequest,
   labTextDecideQuestion,
+  type LabDecisionAttachment,
   type LabTextDecideCandidateDraft,
   type LabTextDecideIssue,
   type LabTextDecideParameters,
@@ -24,6 +26,11 @@ import {
 } from './text-decide.js';
 
 const K = 'CapabilityTests.textDecide';
+const decisionMediaKinds = {
+  'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image',
+  'audio/wav': 'audio', 'audio/mpeg': 'audio', 'audio/flac': 'audio',
+  'video/mp4': 'video', 'application/pdf': 'document',
+} as const satisfies Record<string, LabDecisionAttachment['mediaKind']>;
 
 function nextQuestionId(questions: readonly LabTextDecideQuestionDraft[]): string {
   const taken = new Set(questions.map((question) => question.id));
@@ -67,7 +74,36 @@ export function LabTextDecideParameterPanel(props: StudioParameterPanelProps) {
   const timeoutMessages = messagesFor('timeout');
   const update = (patch: Partial<LabTextDecideParameters>) => props.onChange({ ...parameters, ...patch });
   const setQuestions = (next: readonly LabTextDecideQuestionDraft[]) => update({ questions: next });
-  const { disabled } = props;
+  const host = useAIStudioHost();
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const disabled = props.disabled || uploading;
+
+  async function attach(files: File[]) {
+    if (!files.length) return;
+    const finish = props.onInputPreparationStart?.();
+    setUploading(true);
+    setUploadError('');
+    try {
+      const attachments = [...(parameters.attachments ?? [])];
+      for (const file of files) {
+        const mime = file.type === 'audio/x-wav' ? 'audio/wav' : file.type;
+        if (!Object.hasOwn(decisionMediaKinds, mime)) throw new Error(t(K + '.attachmentType'));
+        const mimeType = mime as keyof typeof decisionMediaKinds;
+        const { artifactId } = await host.sdk.uploadLocalAppArtifact({
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          mimeType,
+        });
+        attachments.push({ artifactId, mediaKind: decisionMediaKinds[mimeType], name: file.name });
+      }
+      update({ attachments });
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUploading(false);
+      finish?.();
+    }
+  }
   return (
     <StudioParameterPanelFrame
       translate={(key, values) => t(key, values)}
@@ -120,6 +156,27 @@ export function LabTextDecideParameterPanel(props: StudioParameterPanelProps) {
             textareaClassName={format === 'json' ? 'font-mono text-xs' : undefined}
             onChange={(event) => update({ state: event.currentTarget.value })}
           />
+          <StudioParameterField label={t(K + '.attachments')}>
+            <input
+              type="file" multiple accept={Object.keys(decisionMediaKinds).join(',')}
+              aria-label={t(K + '.attachments')} disabled={disabled || props.source === 'local'}
+              onChange={event => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = '';
+                void attach(files);
+              }}
+            />
+          </StudioParameterField>
+          {parameters.attachments?.map((attachment, index) => (
+            <div key={attachment.artifactId + '-' + index}>
+              {attachment.name}
+              <Button size="sm" tone="ghost" disabled={disabled}
+                onClick={() => update({ attachments: parameters.attachments?.filter((_, i) => i !== index) })}>
+                {t(K + '.removeAttachment', { name: attachment.name })}
+              </Button>
+            </div>
+          ))}
+          {uploadError && <p role="alert">{uploadError}</p>}
           <IssueMessages id={stateIssueId} messages={stateMessages} />
         </div>
 
@@ -225,10 +282,11 @@ function QuestionEditor({
             items={[
               { value: 'choice', label: t(`${K}.kindChoice`), disabled },
               { value: 'boolean', label: t(`${K}.kindBoolean`), disabled },
+              { value: 'score', label: t(K+'.kindScore'), disabled },
             ]}
             onValueChange={(value) => set(value === 'choice'
               ? { kind: 'choice', candidates: choiceCandidates(question.candidates) }
-              : { kind: 'boolean' })}
+              : value === 'score' ? {kind:'score',levels:question.levels??['','']} : { kind: 'boolean' })}
           />
         </div>
       </div>
@@ -243,7 +301,11 @@ function QuestionEditor({
           onChange={(event) => set({ instructions: event.currentTarget.value })}
         />
       </StudioParameterField>
-      {question.kind === 'choice' ? (
+      {question.kind === 'score' ? (
+        <StudioParameterField label={t(K+'.levels')}>
+          <TextareaField aria-label={t(K+'.levels')} rows={4} disabled={disabled} value={(question.levels??[]).join('\n')} onChange={event=>set({levels:event.currentTarget.value.split('\n')})}/>
+        </StudioParameterField>
+      ) : question.kind === 'choice' ? (
         <div className="lab-decision__candidates">
           <span className="studio-parameters__label">{t(`${K}.candidates`)}</span>
           {question.candidates.map((candidate, position) => (

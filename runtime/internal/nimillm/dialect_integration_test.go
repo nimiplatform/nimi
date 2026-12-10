@@ -27,7 +27,7 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 
 	expectedCounts := map[string]int{
 		aicapabilities.TextGenerate:        6,
-		aicapabilities.TextDecide:          1,  // typesafe.systemone
+		aicapabilities.TextDecide:          2,  // typesafe.systemone, gemini.decisions
 		aicapabilities.TextEmbed:           5,  // openai, gemini, cohere, volcengine, qianfan
 		aicapabilities.TextRerank:          2,  // cohere, dashscope
 		aicapabilities.ImageGenerate:       13, // 8 sync + 5 async
@@ -263,13 +263,13 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 		}
 	}
 
-	if totalRegistrations != 85 {
-		t.Fatalf("total Cloud dialect registrations = %d, want 85", totalRegistrations)
+	if totalRegistrations != 86 {
+		t.Fatalf("total Cloud dialect registrations = %d, want 86", totalRegistrations)
 	}
 	// Shared async IDs (flux.async, luma.agents, kling.async) each register under
-	// image.generate + video.generate -> 85 registrations across 82 unique IDs.
-	if len(uniqueIDs) != 82 {
-		t.Fatalf("unique Cloud dialect IDs = %d, want 82", len(uniqueIDs))
+	// image.generate + video.generate -> 86 registrations across 83 unique IDs.
+	if len(uniqueIDs) != 83 {
+		t.Fatalf("unique Cloud dialect IDs = %d, want 83", len(uniqueIDs))
 	}
 	// 5 async image + 14 async video + 2 async world + 3 async music = 24 AsyncTaskDialects.
 	if asyncCount != 24 {

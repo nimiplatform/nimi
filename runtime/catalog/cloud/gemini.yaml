@@ -1,6 +1,6 @@
 schema_version: 4
 provider: gemini
-catalog_version: 2026-11-06-gemini-continuous-live
+catalog_version: 2026-12-10-gemini-decisions-image
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -26,6 +26,10 @@ runtime:
         - gemini.generate_content
         - gemini.interactions
         - openai.chat_completions
+    text.decide:
+      default: gemini.decisions
+      selectable:
+        - gemini.decisions
     text.embed:
       default: gemini.embed
       selectable:
@@ -102,6 +106,48 @@ models:
       url: https://aistudio.google.com/docs/latest-model
       retrieved_at: 2026-11-04
       note: Exact Argon model, unified 1048576 input plus output context, native low/medium/high thinking and default 65536 output limit; long-decode continuation is not admitted by this synchronous model-step adapter.
+  - model_id: gemini-decision-1
+    provider: gemini
+    model_type: decision
+    updated_at: 2026-12-10
+    capabilities:
+      - text.decide
+    features:
+      - input.image
+      - input.audio
+      - input.video
+      - input.pdf
+    pricing:
+      unit: token
+      input: "0.10"
+      output: "0"
+      currency: USD
+      as_of: 2026-12-10
+      notes: Standard price per million input tokens.
+    source_ref:
+      url: https://aistudio.google.com/docs/decisions-api
+      retrieved_at: 2026-12-10
+      note: Native unary Decisions API. Runtime submits shared text, JSON and owned media with boolean, choice and ordered rubric questions.
+  - model_id: gemini-nano-banana-3
+    provider: gemini
+    model_type: image
+    updated_at: 2026-12-10
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+      - input.mask
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-10
+      notes: Standard 1K image output costs $0.0336, with separate input and thinking charges. Output price varies with resolution.
+    source_ref:
+      url: https://aistudio.google.com/docs/models/gemini-nano-banana-3
+      retrieved_at: 2026-12-10
+      note: Stable generateContent image generation and editing model with 1K, 2K, 4K and 8K output.
   - model_id: gemini-nano-banana-2.1
     provider: gemini
     model_type: image

@@ -53,6 +53,7 @@ const scopeLabel = 'active';
 const generateCommand = 'pnpm generate:runtime-catalog';
 
 const allowedFeaturesByCapability = new Map([
+  ['text.decide', new Set(['input.image', 'input.audio', 'input.video', 'input.pdf'])],
   ['text.generate', new Set(['input.image', 'input.audio', 'input.video', 'input.pdf'])],
   ['text.embed', new Set(['input.image'])],
   ['text.rerank', new Set(['input.image'])],

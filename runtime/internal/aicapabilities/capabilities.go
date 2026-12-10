@@ -77,6 +77,7 @@ var canonicalCatalog = []string{
 }
 
 var standardizedFeaturesByCapability = map[string]map[string]struct{}{
+	TextDecide: {FeatureInputImage: {}, FeatureInputVideo: {}, FeatureInputAudio: {}, FeatureInputPDF: {}},
 	TextEmbed:  {FeatureInputImage: {}},
 	TextRerank: {FeatureInputImage: {}},
 	TextGenerate: {

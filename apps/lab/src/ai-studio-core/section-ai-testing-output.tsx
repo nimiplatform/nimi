@@ -526,6 +526,11 @@ function JsonArtifactPreview({
   );
 }
 
+export function layeredImageLabel(artifacts: readonly StudioArtifactPreviewSource[], index: number, t: StudioTranslate): string | undefined {
+  if (artifacts.length !== 2 || artifacts[0]?.mediaType !== 'image/svg+xml' || artifacts[1]?.mediaType !== 'image/png') return undefined;
+  return t(index === 0 ? 'StudioShell.editableSvg' : 'StudioShell.pngPreview');
+}
+
 export function ArtifactMediaResult({
   artifact,
   fallbackLabel,

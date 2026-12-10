@@ -518,6 +518,7 @@ function compactBodySummary(value: string): string {
 
 function studioTextDecisionSummary(answers: readonly StudioTextDecisionAnswer[]): string {
   return answers.map((answer) => {
+    if (answer.kind === 'score') return `${answer.questionId}: ${answer.score.toFixed(2)}`;
     if (answer.kind === 'boolean') return `${answer.questionId}: true ${answer.trueProbability.toFixed(2)}`;
     const selected = answer.probabilities.find((entry) => entry.candidateId === answer.selectedCandidateId);
     return `${answer.questionId}: ${answer.selectedCandidateId}${selected ? ` ${selected.probability.toFixed(2)}` : ''}`;
@@ -525,6 +526,7 @@ function studioTextDecisionSummary(answers: readonly StudioTextDecisionAnswer[])
 }
 
 function copyStudioTextDecisionAnswer(answer: StudioTextDecisionAnswer): StudioTextDecisionAnswer {
+  if (answer.kind === 'score') return {...answer,levels:[...answer.levels],probabilities:[...answer.probabilities]};
   return answer.kind === 'choice'
     ? {
         questionId: answer.questionId,

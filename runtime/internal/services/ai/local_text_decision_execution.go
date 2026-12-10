@@ -50,6 +50,9 @@ func (s *Service) executeLocalTextDecision(
 	spec *runtimev1.TextDecideScenarioSpec,
 	ignored []*runtimev1.IgnoredScenarioExtension,
 ) (textDecisionExecution, error) {
+	if err := requireTextOnlyDecision(spec); err != nil {
+		return textDecisionExecution{}, err
+	}
 	effective, err := s.captureLocalDecisionEffectiveInputs(ctx, head, spec)
 	if err != nil {
 		return textDecisionExecution{}, err

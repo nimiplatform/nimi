@@ -158,7 +158,7 @@ func validateCloudNativeResult(record *scenarioJobRecord) error {
 		if err := protojson.Unmarshal(record.cloudAssembly.Request, request); err != nil {
 			return fmt.Errorf("finite result captured request is invalid: %w", err)
 		}
-		if len(result.Artifacts) != requiredScenarioBodyCount(request) {
+		if len(result.Artifacts) != requiredScenarioBodyCount(request, record.cloudAssembly.Quirks) {
 			return fmt.Errorf("finite result does not contain its required output set")
 		}
 	}
@@ -169,7 +169,7 @@ func validateCloudNativeResult(record *scenarioJobRecord) error {
 		if record.cloudAssembly == nil || protojson.Unmarshal(record.cloudAssembly.Request, request) != nil {
 			return fmt.Errorf("async result has no valid captured request")
 		}
-		if len(result.Artifacts) != requiredScenarioBodyCount(request) {
+		if len(result.Artifacts) != requiredScenarioBodyCount(request, record.cloudAssembly.Quirks) {
 			return fmt.Errorf("async result does not contain its captured output set")
 		}
 		if record.nativeReceipt.DialectID == nimillm.DialectXAIVideo {

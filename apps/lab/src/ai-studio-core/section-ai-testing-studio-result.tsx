@@ -20,7 +20,7 @@ import { formatStudioRunTimestamp } from './history.js';
 import { isStoppedDirectCall, studioNonSuccessNeedsTargetReselection, studioNonSuccessReasonUserAction, studioNonSuccessReasonUserMessage, studioTerminalStatusKey, type StudioTranslate } from './non-success-presentation.js';
 import { countStudioWords } from './studio-directives.js';
 import type { CapabilityStatus } from './section-ai-testing-admission.js';
-import { ArtifactMediaPreview, ArtifactMediaResult, EmbeddingResultBody, ExecutionDiagnosticSummary, SpeakerEmbeddingResultBody, KnownJobNotice, RuntimeDiagnosticsActions, formatTypedOutput, formatNonSuccessOutput, resultPlainText, TextStudioOutputBody } from './section-ai-testing-output.js';
+import { ArtifactMediaPreview, ArtifactMediaResult, layeredImageLabel, EmbeddingResultBody, ExecutionDiagnosticSummary, SpeakerEmbeddingResultBody, KnownJobNotice, RuntimeDiagnosticsActions, formatTypedOutput, formatNonSuccessOutput, resultPlainText, TextStudioOutputBody } from './section-ai-testing-output.js';
 
 // Readable body for a successful typed result (light surface), with structured
 // summaries for embedding / voice-catalog rather than raw JSON (which moves to
@@ -54,6 +54,7 @@ function ReadyBody({ result }: { result: StudioCapabilityRunResult & { ok: true 
           <ArtifactMediaResult
             key={artifact.relativePath}
             artifact={artifact}
+            mediaLabel={layeredImageLabel(output.artifacts, index, t)}
             fallbackLabel={`${output.jobId}:${index + 1}`}
             summaryMessage={index === 0 ? result.message : undefined}
           />

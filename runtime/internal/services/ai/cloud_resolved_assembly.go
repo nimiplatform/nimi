@@ -45,6 +45,7 @@ const (
 const (
 	cloudResolvedRequestText          = "text.generate"
 	cloudResolvedRequestEmbed         = "text.embed"
+	cloudSlotDecisionSource           = "decision-source"
 	cloudResolvedRequestDecide        = "text.decide"
 	cloudResolvedRequestRerank        = "text.rerank"
 	cloudResolvedRequestMedia         = "media"
@@ -310,6 +311,21 @@ func validateCloudResolvedAssembly(assembly *cloudResolvedAssembly) error {
 	if assembly != nil && assembly.RequestKind != cloudResolvedRequestEmbed && assembly.EmbeddingProtocol != "" {
 		return fmt.Errorf("Cloud embedding protocol belongs only to an embedding request")
 	}
+	if assembly != nil && assembly.RequestKind == cloudResolvedRequestDecide {
+		var req runtimev1.TextDecideScenarioSpec
+		if err := protojson.Unmarshal(assembly.Request, &req); err != nil {
+			return err
+		}
+		if len(req.Inputs) != len(assembly.Inputs) {
+			return fmt.Errorf("decision media capture count mismatch")
+		}
+		for i, item := range assembly.Inputs {
+			kind, ok := mediacustody.MediaKindFromProto(req.Inputs[i].GetMediaKind())
+			if !ok || item.MediaKind != kind || item.Ordinal != i || item.Role != mediacustody.RoleSource || item.ArtifactID != req.Inputs[i].GetRef().GetArtifactId() || item.SHA256 == "" || item.SizeBytes <= 0 {
+				return fmt.Errorf("decision input does not match capture")
+			}
+		}
+	}
 	if err := validateCapturedRetrievalImages(assembly); err != nil {
 		return err
 	}
@@ -513,6 +529,10 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 	for _, in := range assembly.Inputs {
 		slot := in.Attributes["cloud_slot"]
 		switch slot {
+		case cloudSlotDecisionSource:
+			if assembly.RequestKind != cloudResolvedRequestDecide {
+				return fmt.Errorf("decision media capture belongs to another capability")
+			}
 		case cloudSlotRetrievalImage:
 			if assembly.RequestKind != cloudResolvedRequestEmbed && assembly.RequestKind != cloudResolvedRequestRerank {
 				return fmt.Errorf("retrieval image capture belongs to another capability")
@@ -577,7 +597,7 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 	case cloudResolvedRequestDecide:
 		request := &runtimev1.TextDecideScenarioSpec{}
 		// Admission enforced the public limits; stored records are checked structurally.
-		if err := unmarshal.Unmarshal(assembly.Request, request); err != nil || request.GetState() == nil || len(request.GetQuestions()) == 0 {
+		if err := unmarshal.Unmarshal(assembly.Request, request); err != nil || (request.GetState() == nil && len(request.GetInputs()) == 0) || len(request.GetQuestions()) == 0 {
 			return fmt.Errorf("Cloud decision ResolvedAssembly request is invalid")
 		}
 	case cloudResolvedRequestMedia, cloudResolvedRequestVoiceWorkflow:

@@ -402,7 +402,7 @@ test('model features reject capabilities without a feature contract', () => {
     note: 'Provider documentation.',
   };
   const doc = staticTextProviderWithSource(source);
-  doc.models[0].capabilities = ['text.decide'];
+  doc.models[0].capabilities = ['audio.transcribe'];
   doc.models[0].features = ['input.image'];
   delete doc.models[0].context_window_tokens;
 

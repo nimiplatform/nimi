@@ -52,7 +52,20 @@ func validateTextDecideSpec(spec *runtimev1.TextDecideScenarioSpec) error {
 	if proto.Size(spec) > maxTextDecisionRequestBytes {
 		return textDecisionInputInvalid()
 	}
-	if err := validateTextDecisionContent(spec.GetState(), maxTextDecisionStateBytes, true); err != nil {
+	if len(spec.GetInputs()) > 64 {
+		return textDecisionInputInvalid()
+	}
+	for _, item := range spec.GetInputs() {
+		if item.GetRole() != runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE || !localAppBoundedIdentifier(item.GetRef().GetArtifactId()) || item.GetAttributes() != nil {
+			return textDecisionInputInvalid()
+		}
+		switch item.GetMediaKind() {
+		case runtimev1.MediaKind_MEDIA_KIND_IMAGE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, runtimev1.MediaKind_MEDIA_KIND_VIDEO, runtimev1.MediaKind_MEDIA_KIND_DOCUMENT:
+		default:
+			return textDecisionInputInvalid()
+		}
+	}
+	if err := validateTextDecisionContent(spec.GetState(), maxTextDecisionStateBytes, len(spec.GetInputs()) == 0); err != nil {
 		return err
 	}
 	questions := spec.GetQuestions()
@@ -88,6 +101,16 @@ func validateTextDecideSpec(spec *runtimev1.TextDecideScenarioSpec) error {
 				candidateIDs[candidate.GetId()] = struct{}{}
 				if err := validateTextDecisionContent(candidate.GetDescription(), maxTextDecisionCriterionBytes, false); err != nil {
 					return err
+				}
+			}
+		case *runtimev1.TextDecisionQuestion_Score:
+			levels := kind.Score.GetLevels()
+			if len(levels) < 2 || len(levels) > maxTextDecisionCandidates {
+				return textDecisionInputInvalid()
+			}
+			for _, level := range levels {
+				if strings.TrimSpace(level) == "" || len(level) > maxTextDecisionCriterionBytes || !utf8.ValidString(level) {
+					return textDecisionInputInvalid()
 				}
 			}
 		case *runtimev1.TextDecisionQuestion_Boolean:
@@ -323,6 +346,23 @@ func validateTextDecisionResult(spec *runtimev1.TextDecideScenarioSpec, result *
 				}
 			}
 			if math.IsNaN(selected) || math.Abs(sum-1) > textDecisionProbabilitySumTolerance+textDecisionProbabilitySumEpsilon || selected < maxProbability-textDecisionArgmaxTolerance {
+				return textDecisionOutputInvalid()
+			}
+		case *runtimev1.TextDecisionQuestion_Score:
+			score := answer.GetScore()
+			n := len(kind.Score.GetLevels())
+			if score == nil || len(score.Probabilities) != n || math.IsNaN(score.Score) || score.Score < 0 || score.Score > float64(n-1) {
+				return textDecisionOutputInvalid()
+			}
+			var sum, weighted float64
+			for i, p := range score.Probabilities {
+				if !validTextDecisionProbability(p) {
+					return textDecisionOutputInvalid()
+				}
+				sum += p
+				weighted += float64(i) * p
+			}
+			if math.Abs(sum-1) > textDecisionProbabilitySumTolerance+textDecisionProbabilitySumEpsilon || math.Abs(weighted-score.Score) > float64(n-1)*(textDecisionProbabilitySumTolerance+textDecisionProbabilitySumEpsilon) {
 				return textDecisionOutputInvalid()
 			}
 		case *runtimev1.TextDecisionQuestion_Boolean:

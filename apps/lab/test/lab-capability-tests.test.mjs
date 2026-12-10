@@ -1685,6 +1685,16 @@ test('text.decide history records the exact spec, restores the form and the answ
   assert.equal(decodeLabTextDecideRequest(JSON.stringify(jsonInstructions)), null);
 });
 
+test('media-only rubric decisions survive history restoration', async () => {
+  const { buildLabTextDecideRequest, encodeLabTextDecideRequest, decodeLabTextDecideRequest } = await load('lab/lab-only/text-decide.js');
+  const form = { stateFormat:'text',state:'', attachments:[{name:'shipment.pdf', artifactId:'file-7',mediaKind:'document'}],
+    questions:[{id:'severity',instructions:'Rate severity',kind:'score',levels:['Low','High'],candidates:[],trueCriterion:'',falseCriterion:''}] };
+  const built = buildLabTextDecideRequest(form);
+  assert.equal(built.ok,true);
+  assert.deepEqual(built.request.spec.inputs,[{role:'source',ref:{artifactId:'file-7',displayName:'shipment.pdf'},mediaKind:'document'}]);
+  assert.deepEqual(decodeLabTextDecideRequest(encodeLabTextDecideRequest(form)),form);
+});
+
 test('text.decide runs on the Local or Cloud route saved in AIConfig and keeps its request on both', async () => {
   const { labTextDecideParameters } = await load('lab/lab-only/text-decide.js');
   const { isLabLocalRouteOnlyCapability } = await load('lab/lab-only/capability-test-descriptors.js');

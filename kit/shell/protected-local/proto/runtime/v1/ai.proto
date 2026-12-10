@@ -761,12 +761,18 @@ message TextDecisionBoolean {
   TextDecisionContent false_criterion = 2;
 }
 
+message TextDecisionScore {
+  // Rubric descriptions from lowest to highest, indexed from zero.
+  repeated string levels = 1;
+}
+
 message TextDecisionQuestion {
   string id = 1;
   TextDecisionContent instructions = 2;
   oneof kind {
     TextDecisionChoice choice = 3;
     TextDecisionBoolean boolean = 4;
+    TextDecisionScore score = 5;
   }
 }
 
@@ -774,6 +780,8 @@ message TextDecisionQuestion {
 message TextDecideScenarioSpec {
   TextDecisionContent state = 1;
   repeated TextDecisionQuestion questions = 2;
+  // Ordered, caller-owned source artifacts shared by every question.
+  repeated MediaInputItem inputs = 3;
 }
 
 message TextDecisionCandidateProbability {
@@ -791,11 +799,18 @@ message TextDecisionBooleanAnswer {
   double true_probability = 1;
 }
 
+message TextDecisionScoreAnswer {
+  double score = 1;
+  // Probability at each submitted rubric index.
+  repeated double probabilities = 2;
+}
+
 message TextDecisionAnswer {
   string question_id = 1;
   oneof result {
     TextDecisionChoiceAnswer choice = 2;
     TextDecisionBooleanAnswer boolean = 3;
+    TextDecisionScoreAnswer score = 4;
   }
 }
 

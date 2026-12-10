@@ -27,7 +27,8 @@ import type {
 // both candidates and yes/no criteria per question so switching the answer
 // type does not discard either; only the fields of the chosen type are sent.
 export type LabTextDecideStateFormat = 'text' | 'json';
-export type LabTextDecideQuestionKind = 'choice' | 'boolean';
+export type LabTextDecideQuestionKind = 'choice' | 'boolean' | 'score';
+export type LabDecisionAttachment = { readonly artifactId: string; readonly mediaKind: 'image' | 'audio' | 'video' | 'document'; readonly name: string };
 
 export type LabTextDecideCandidateDraft = {
   readonly id: string;
@@ -38,12 +39,14 @@ export type LabTextDecideQuestionDraft = {
   readonly id: string;
   readonly instructions: string;
   readonly kind: LabTextDecideQuestionKind;
+  readonly levels?: readonly string[];
   readonly candidates: readonly LabTextDecideCandidateDraft[];
   readonly trueCriterion: string;
   readonly falseCriterion: string;
 };
 
 export type LabTextDecideParameters = {
+  readonly attachments?: readonly LabDecisionAttachment[];
   readonly stateFormat?: LabTextDecideStateFormat;
   readonly state?: string;
   readonly questions?: readonly LabTextDecideQuestionDraft[];
@@ -65,6 +68,7 @@ export type LabTextDecideIssueKey =
   | 'idSpaces'
   | 'questionIdRepeated'
   | 'instructionsRequired'
+  | 'rubricLevels'
   | 'candidateCount'
   | 'candidateIdRequired'
   | 'candidateIdSpaces'
@@ -198,7 +202,7 @@ export function buildLabTextDecideRequest(parameters: LabTextDecideParameters | 
   const stateText = parameters?.state ?? '';
   let state: NimiLocalAppTextDecideSpec['state'] | null = null;
   if (!stateText.trim()) {
-    issues.push({ target: 'state', key: 'stateRequired' });
+    if (!parameters?.attachments?.length) issues.push({ target: 'state', key: 'stateRequired' });
   } else if (parameters?.stateFormat === 'json') {
     const parsed = parseJsonState(stateText);
     if (parsed.ok) state = { json: parsed.value };
@@ -217,6 +221,11 @@ export function buildLabTextDecideRequest(parameters: LabTextDecideParameters | 
     questionIds.add(draft.id);
     if (!draft.instructions.trim()) issues.push({ target: index, key: 'instructionsRequired' });
     const instructions = { text: draft.instructions };
+    if (draft.kind === 'score') {
+      const levels = draft.levels ?? [];
+      if (levels.length < 2 || levels.length > 255 || levels.some(level => !level.trim())) issues.push({ target: index, key: 'rubricLevels' });
+      return { id: draft.id, instructions, kind: 'score', levels };
+    }
     if (draft.kind === 'boolean') {
       return {
         id: draft.id,
@@ -249,11 +258,15 @@ export function buildLabTextDecideRequest(parameters: LabTextDecideParameters | 
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > LAB_TEXT_DECIDE_MAX_TIMEOUT_MS)) {
     issues.push({ target: 'timeout', key: 'timeout' });
   }
-  if (issues.length > 0 || !state) return { ok: false, issues };
+  if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
     request: {
-      spec: { type: 'text-decide', state, questions },
+      spec: { type: 'text-decide', ...(state ? {state} : {}), questions,
+        ...(parameters?.attachments?.length ? { inputs: parameters.attachments.map(a => ({
+          role: 'source' as const, mediaKind: a.mediaKind, ref: {artifactId: a.artifactId, displayName: a.name},
+        })) } : {}),
+      },
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     },
   };
@@ -294,14 +307,24 @@ export function decodeLabTextDecideRequest(recorded: string): Partial<LabTextDec
   } catch {
     return null;
   }
-  if (!isJsonObject(spec) || spec.type !== 'text-decide' || !isJsonObject(spec.state) || !Array.isArray(spec.questions)) return null;
+  if (!isJsonObject(spec) || spec.type !== 'text-decide' || !Array.isArray(spec.questions)) return null;
   let stateFormat: LabTextDecideStateFormat;
   let state: string;
   const stateText = recordedText(spec.state);
-  if (stateText !== null) {
+  const attachments: LabDecisionAttachment[] = [];
+  if (spec.inputs !== undefined) {
+    if (!Array.isArray(spec.inputs)) return null;
+    for (const item of spec.inputs) {
+      if (!isJsonObject(item) || item.role !== 'source' || !isJsonObject(item.ref) || typeof item.ref.artifactId !== 'string'
+        || (item.mediaKind !== 'image' && item.mediaKind !== 'video' && item.mediaKind !== 'audio' && item.mediaKind !== 'document')) return null;
+      attachments.push({artifactId:item.ref.artifactId,mediaKind:item.mediaKind,name:typeof item.ref.displayName === 'string' ? item.ref.displayName : item.ref.artifactId});
+    }
+  }
+  if (spec.state === undefined && attachments.length) {stateFormat='text';state='';}
+  else if (stateText !== null) {
     stateFormat = 'text';
     state = stateText;
-  } else if (Object.keys(spec.state).length === 1 && (isJsonObject(spec.state.json) || Array.isArray(spec.state.json))) {
+  } else if (isJsonObject(spec.state) && Object.keys(spec.state).length === 1 && (isJsonObject(spec.state.json) || Array.isArray(spec.state.json))) {
     stateFormat = 'json';
     state = JSON.stringify(spec.state.json, null, 2);
   } else {
@@ -312,6 +335,10 @@ export function decodeLabTextDecideRequest(recorded: string): Partial<LabTextDec
     if (!isJsonObject(question) || typeof question.id !== 'string') return null;
     const instructions = recordedText(question.instructions);
     if (instructions === null) return null;
+    if (question.kind === 'score' && Array.isArray(question.levels) && question.levels.every((v):v is string => typeof v === 'string')) {
+      questions.push({...labTextDecideQuestion(question.id,'score'),instructions,levels:question.levels});
+      continue;
+    }
     if (question.kind === 'boolean') {
       const trueCriterion = recordedOptionalText(question.trueCriterion);
       const falseCriterion = recordedOptionalText(question.falseCriterion);
@@ -329,7 +356,7 @@ export function decodeLabTextDecideRequest(recorded: string): Partial<LabTextDec
     }
     questions.push({ id: question.id, instructions, kind: 'choice', candidates, trueCriterion: '', falseCriterion: '' });
   }
-  return { stateFormat, state, questions };
+  return { stateFormat, state, questions, ...(attachments.length?{attachments}:{}) };
 }
 
 export const labTextDecideParameters = defineStudioParameters<LabTextDecideParameters>({
@@ -337,6 +364,7 @@ export const labTextDecideParameters = defineStudioParameters<LabTextDecideParam
   // Nimi runs text.decide on the Local or Cloud route saved in the App's own
   // AIConfig; every field is sent on either route.
   routeMatrix: {
+    attachments: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     stateFormat: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     state: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     questions: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
@@ -370,12 +398,16 @@ function matchLabTextDecisionAnswers(
   for (const [index, question] of spec.questions.entries()) {
     const answer = answers[index];
     if (!answer || answer.questionId !== question.id || answer.kind !== question.kind) return null;
+    if (answer.kind === 'score' && question.kind==='score') {
+      matched.push({questionId:answer.questionId,kind:'score',score:answer.score,levels:question.levels,probabilities:answer.probabilities});
+      continue;
+    }
     if (answer.kind === 'boolean') {
       if (!validProbability(answer.trueProbability)) return null;
       matched.push({ questionId: answer.questionId, kind: 'boolean', trueProbability: answer.trueProbability });
       continue;
     }
-    if (question.kind !== 'choice' || answer.probabilities.length !== question.candidates.length) return null;
+    if (question.kind !== 'choice' || answer.kind!=='choice' || answer.probabilities.length !== question.candidates.length) return null;
     const probabilities: { candidateId: string; probability: number }[] = [];
     for (const [position, entry] of answer.probabilities.entries()) {
       if (entry.candidateId !== question.candidates[position]?.id || !validProbability(entry.probability)) return null;
