@@ -492,6 +492,15 @@ describe('App context menu overlay', () => {
     expect(menu.textContent).not.toContain('In progress');
     fireEvent.click(screen.getByTestId('avatar-context-menu-item-quiet'));
 
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    hidden.mockReturnValue(true);
+    act(() => {
+      hostSuspendHandler?.();
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    hidden.mockReturnValue(false);
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    hidden.mockRestore();
     fireEvent.pointerDown(stage, {
       button: 2,
       buttons: 2,

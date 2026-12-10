@@ -750,12 +750,12 @@ export function App() {
     let mounted = true;
     const quiet = () => {
       if (!mounted) return;
+      if (!quietLatched) resumeOnVisible.current = true;
       enterLocalQuiet();
       dismissTransientSurfaces('composition_change');
     };
     const visibilityChanged = () => {
       if (document.hidden) {
-        resumeOnVisible.current = true;
         quiet();
       } else if (resumeOnVisible.current) {
         resumeOnVisible.current = false;
@@ -775,7 +775,7 @@ export function App() {
       document.removeEventListener('visibilitychange', visibilityChanged);
       release?.();
     };
-  }, [dismissTransientSurfaces, enterLocalQuiet, reengageCompanion]);
+  }, [dismissTransientSurfaces, enterLocalQuiet, quietLatched, reengageCompanion]);
 
   // Defensive hover/contact reset when no longer ready.
   useEffect(() => {

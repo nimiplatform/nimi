@@ -4,7 +4,7 @@
 
 ## Unreleased — Avatar rendering
 
-The standalone `features/avatar/vrm` and `features/avatar/live2d` entries are retired. Hosts that provide a viewport pass their own component through `AvatarStage`’s `renderers` prop. The Avatar App owns model loading, framing, motion and VRM mask hit testing. The shared stage, Live2D compatibility and hit-region helpers, presentation types, voice cues and host handoff remain available through the main Avatar entries.
+The standalone `features/avatar/vrm` and `features/avatar/live2d` entries are retired. Hosts that provide a viewport pass their own component through `AvatarStage`’s `renderers` prop. The Avatar App owns model loading, framing, motion and VRM mask hit testing. The shared stage, presentation types, voice cues and host handoff remain available through the main Avatar entries.
 
 ## Unreleased — Conversation appearance
 
