@@ -36,7 +36,6 @@ func newProtectedRuntimeConfig(runtimeRoot, runtimeID, realmBaseURL string) conf
 		GlobalConcurrencyLimit:               8,
 		PerAppConcurrencyLimit:               2,
 		IdempotencyCapacity:                  10_000,
-		MaxDelegationDepth:                   3,
 		AuditRingBufferSize:                  20_000,
 		LocalAuditCapacity:                   5_000,
 		LogLevel:                             "info",

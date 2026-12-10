@@ -58,10 +58,6 @@ type Config struct {
 	// before LRU eviction. Default: 10000. (K-DAEMON-009)
 	IdempotencyCapacity int
 
-	// MaxDelegationDepth is the maximum depth of delegation chains.
-	// Default: 3. (K-DAEMON-009)
-	MaxDelegationDepth int
-
 	// AuditRingBufferSize is the capacity of the in-memory audit event ring
 	// buffer. Default: 20000. (K-DAEMON-009)
 	AuditRingBufferSize int
@@ -187,7 +183,6 @@ type FileConfig struct {
 	GlobalConcurrencyLimit  *int                         `json:"globalConcurrencyLimit,omitempty"`
 	PerAppConcurrencyLimit  *int                         `json:"perAppConcurrencyLimit,omitempty"`
 	IdempotencyCapacity     *int                         `json:"idempotencyCapacity,omitempty"`
-	MaxDelegationDepth      *int                         `json:"maxDelegationDepth,omitempty"`
 	AuditRingBufferSize     *int                         `json:"auditRingBufferSize,omitempty"`
 	LocalAuditCapacity      *int                         `json:"localAuditCapacity,omitempty"`
 	SessionTTLMinSeconds    *int                         `json:"sessionTtlMinSeconds,omitempty"`

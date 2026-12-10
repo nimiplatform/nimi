@@ -149,7 +149,6 @@ func TestLoadEnvOverridesNewFields(t *testing.T) {
 	t.Setenv("NIMI_RUNTIME_GLOBAL_CONCURRENCY_LIMIT", "16")
 	t.Setenv("NIMI_RUNTIME_PER_APP_CONCURRENCY_LIMIT", "4")
 	t.Setenv("NIMI_RUNTIME_IDEMPOTENCY_CAPACITY", "5000")
-	t.Setenv("NIMI_RUNTIME_MAX_DELEGATION_DEPTH", "5")
 	t.Setenv("NIMI_RUNTIME_AUDIT_RING_BUFFER_SIZE", "10000")
 	t.Setenv("NIMI_RUNTIME_LOCAL_AUDIT_CAPACITY", "2000")
 	t.Setenv("NIMI_RUNTIME_AI_HTTP_TIMEOUT_SECONDS", "60")
@@ -166,9 +165,6 @@ func TestLoadEnvOverridesNewFields(t *testing.T) {
 	}
 	if cfg.IdempotencyCapacity != 5000 {
 		t.Fatalf("idempotencyCapacity got=%d want=5000", cfg.IdempotencyCapacity)
-	}
-	if cfg.MaxDelegationDepth != 5 {
-		t.Fatalf("maxDelegationDepth got=%d want=5", cfg.MaxDelegationDepth)
 	}
 	if cfg.AuditRingBufferSize != 10000 {
 		t.Fatalf("auditRingBufferSize got=%d want=10000", cfg.AuditRingBufferSize)
@@ -362,7 +358,6 @@ func clearRuntimeConfigEnv(t *testing.T) {
 		"NIMI_RUNTIME_GLOBAL_CONCURRENCY_LIMIT",
 		"NIMI_RUNTIME_PER_APP_CONCURRENCY_LIMIT",
 		"NIMI_RUNTIME_IDEMPOTENCY_CAPACITY",
-		"NIMI_RUNTIME_MAX_DELEGATION_DEPTH",
 		"NIMI_RUNTIME_AUDIT_RING_BUFFER_SIZE",
 		"NIMI_RUNTIME_LOCAL_AUDIT_CAPACITY",
 		"NIMI_RUNTIME_ENGINE_MEDIA_ENABLED",
@@ -424,7 +419,6 @@ func TestConfigDefaultsMatchSpec(t *testing.T) {
 		{"globalConcurrencyLimit", cfg.GlobalConcurrencyLimit, 8},
 		{"perAppConcurrencyLimit", cfg.PerAppConcurrencyLimit, 2},
 		{"idempotencyCapacity", cfg.IdempotencyCapacity, 10000},
-		{"maxDelegationDepth", cfg.MaxDelegationDepth, 3},
 		{"auditRingBufferSize", cfg.AuditRingBufferSize, 20000},
 		{"localAuditCapacity", cfg.LocalAuditCapacity, 5000},
 		{"sessionTtlMinSeconds", cfg.SessionTTLMinSeconds, 60},

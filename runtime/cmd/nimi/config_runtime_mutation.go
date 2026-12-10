@@ -103,13 +103,6 @@ func applyConfigSetOperation(cfg *config.FileConfig, key string, value string) e
 		}
 		cfg.IdempotencyCapacity = &parsed
 		return nil
-	case "maxDelegationDepth":
-		parsed, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("maxDelegationDepth must be integer: %w", err)
-		}
-		cfg.MaxDelegationDepth = &parsed
-		return nil
 	case "auditRingBufferSize":
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {
@@ -233,9 +226,6 @@ func applyConfigUnsetOperation(cfg *config.FileConfig, key string) error {
 		return nil
 	case "idempotencyCapacity":
 		cfg.IdempotencyCapacity = defaultCfg.IdempotencyCapacity
-		return nil
-	case "maxDelegationDepth":
-		cfg.MaxDelegationDepth = defaultCfg.MaxDelegationDepth
 		return nil
 	case "auditRingBufferSize":
 		cfg.AuditRingBufferSize = defaultCfg.AuditRingBufferSize

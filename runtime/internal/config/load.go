@@ -56,10 +56,6 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	maxDelegationDepth, err := readIntWithFileConfigFallback("NIMI_RUNTIME_MAX_DELEGATION_DEPTH", fileCfg.MaxDelegationDepth, 3)
-	if err != nil {
-		return Config{}, err
-	}
 	auditRingBufferSize, err := readIntWithFileConfigFallback("NIMI_RUNTIME_AUDIT_RING_BUFFER_SIZE", fileCfg.AuditRingBufferSize, 20000)
 	if err != nil {
 		return Config{}, err
@@ -91,7 +87,6 @@ func Load() (Config, error) {
 		GlobalConcurrencyLimit:          globalConcurrencyLimit,
 		PerAppConcurrencyLimit:          perAppConcurrencyLimit,
 		IdempotencyCapacity:             idempotencyCapacity,
-		MaxDelegationDepth:              maxDelegationDepth,
 		AuditRingBufferSize:             auditRingBufferSize,
 		LocalAuditCapacity:              localAuditCapacity,
 		LogLevel:                        readStringWithFileConfigFallback("NIMI_RUNTIME_LOG_LEVEL", fileCfg.LogLevel, "info"),

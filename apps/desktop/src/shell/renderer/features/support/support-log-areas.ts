@@ -14,7 +14,6 @@ export type DesktopLogArea =
   | 'bridge'
   | 'realm-data'
   | 'local-ai'
-  | 'external-agent'
   | 'auth'
   | 'net';
 
@@ -25,7 +24,6 @@ export const DESKTOP_LOG_AREAS: readonly DesktopLogArea[] = [
   'bridge',
   'realm-data',
   'local-ai',
-  'external-agent',
   'auth',
   'net',
 ] as const;
@@ -37,7 +35,6 @@ export const DESKTOP_LOG_AREA_LABEL_KEY: Record<DesktopLogArea, string> = {
   bridge: 'Support.logAreaBridge',
   'realm-data': 'Support.logAreaRealmData',
   'local-ai': 'Support.logAreaLocalAi',
-  'external-agent': 'Support.logAreaExternalAgent',
   auth: 'Support.logAreaAuth',
   net: 'Support.logAreaNet',
 };

@@ -41,9 +41,6 @@ func (c Config) Validate() error {
 	if err := validateIntRange(c.IdempotencyCapacity, "idempotency capacity", 1, 1_000_000); err != nil {
 		return err
 	}
-	if err := validateIntRange(c.MaxDelegationDepth, "max delegation depth", 1, 16); err != nil {
-		return err
-	}
 	if err := validateIntRange(c.AuditRingBufferSize, "audit ring buffer size", 1, 1_000_000); err != nil {
 		return err
 	}

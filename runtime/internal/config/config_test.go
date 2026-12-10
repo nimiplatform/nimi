@@ -84,9 +84,6 @@ func TestLoadDefaultsWithoutConfigFile(t *testing.T) {
 	if cfg.IdempotencyCapacity != 10000 {
 		t.Fatalf("idempotencyCapacity default mismatch: got=%d want=10000", cfg.IdempotencyCapacity)
 	}
-	if cfg.MaxDelegationDepth != 3 {
-		t.Fatalf("maxDelegationDepth default mismatch: got=%d want=3", cfg.MaxDelegationDepth)
-	}
 	if cfg.AuditRingBufferSize != 20000 {
 		t.Fatalf("auditRingBufferSize default mismatch: got=%d want=20000", cfg.AuditRingBufferSize)
 	}

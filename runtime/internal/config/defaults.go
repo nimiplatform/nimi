@@ -31,7 +31,6 @@ func DefaultFileConfig() FileConfig {
 		GlobalConcurrencyLimit:  intPtr(8),
 		PerAppConcurrencyLimit:  intPtr(2),
 		IdempotencyCapacity:     intPtr(10000),
-		MaxDelegationDepth:      intPtr(3),
 		AuditRingBufferSize:     intPtr(20000),
 		LocalAuditCapacity:      intPtr(5000),
 		SessionTTLMinSeconds:    intPtr(60),

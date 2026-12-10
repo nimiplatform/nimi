@@ -238,9 +238,6 @@ func ValidateFileConfig(fileCfg FileConfig) error {
 	if err := validateOptionalFileConfigInt(fileCfg.IdempotencyCapacity, "idempotencyCapacity", 1, 1_000_000); err != nil {
 		return err
 	}
-	if err := validateOptionalFileConfigInt(fileCfg.MaxDelegationDepth, "maxDelegationDepth", 1, 16); err != nil {
-		return err
-	}
 	if err := validateOptionalFileConfigInt(fileCfg.AuditRingBufferSize, "auditRingBufferSize", 1, 1_000_000); err != nil {
 		return err
 	}

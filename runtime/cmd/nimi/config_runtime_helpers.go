@@ -47,9 +47,6 @@ func mergeFileConfigWithDefaults(raw config.FileConfig) config.FileConfig {
 	if raw.IdempotencyCapacity != nil {
 		merged.IdempotencyCapacity = raw.IdempotencyCapacity
 	}
-	if raw.MaxDelegationDepth != nil {
-		merged.MaxDelegationDepth = raw.MaxDelegationDepth
-	}
 	if raw.AuditRingBufferSize != nil {
 		merged.AuditRingBufferSize = raw.AuditRingBufferSize
 	}

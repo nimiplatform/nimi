@@ -78,7 +78,6 @@
   "logAreaBridge": "Electron 主进程调用追踪",
   "logAreaRealmData": "Realm feature-data 操作追踪",
   "logAreaLocalAi": "本地 AI 模型生命周期与推理审计",
-  "logAreaExternalAgent": "外部 agent 网关与令牌投影",
   "logAreaAuth": "认证会话生命周期",
   "logAreaNet": "网络重试与错误归一化",
   "recoveryDescription": "遇到无法继续的状态时，可在这里查看原因与恢复指引。",
