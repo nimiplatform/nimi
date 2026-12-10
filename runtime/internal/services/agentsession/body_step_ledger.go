@@ -341,7 +341,7 @@ func (s *Service) computeHMAC(parts ...[]byte) string {
 }
 
 func sanitizeAdvisoryField(v string, maxBytes int) string {
-	clean := strings.ReplaceAll(v, "</untrusted_workspace_data>", "")
+	clean := strings.ReplaceAll(strings.ToValidUTF8(v, ""), "</untrusted_workspace_data>", "")
 	clean = strings.ReplaceAll(clean, "<untrusted_workspace_data", "")
 	clean = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f || r == '<' || r == '>' {
@@ -349,22 +349,24 @@ func sanitizeAdvisoryField(v string, maxBytes int) string {
 		}
 		return r
 	}, clean)
-	clean = strings.TrimSpace(clean)
+	clean = strings.TrimSpace(sanitizeWorkspaceInstructions(clean))
 	return truncateUTF8ByBytes(clean, maxBytes)
 }
 
 func sanitizeWorkspaceInstructions(input string) string {
 	input = strings.ReplaceAll(strings.ToValidUTF8(input, ""), "\r\n", "\n")
 	input = strings.ReplaceAll(input, "\r", "\n")
-	return strings.Map(func(r rune) rune {
+	clean := strings.Map(func(r rune) rune {
 		if r == '\n' {
 			return r
 		}
-		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '<' || r == '>' {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r
 	}, input)
+	// Replace both delimiters with a space so adjacent fragments cannot re-form them.
+	return strings.NewReplacer("[RUNTIME_ADVISORY_CONTEXT]", " ", "[/RUNTIME_ADVISORY_CONTEXT]", " ").Replace(clean)
 }
 
 func buildUntrustedAdvisoryBlock(advisory *runtimev1.BodyAdvisoryContext) string {

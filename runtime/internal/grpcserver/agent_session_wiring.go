@@ -338,14 +338,26 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 			continue
 		}
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if logger != nil {
+				logger.Warn("skipping unavailable PC work receiver", "registration", release.RegistrationHandle, "operation", "status", "error", err)
+			}
+			continue
 		}
 		if !status.Available || status.State != localappkernel.RegistrationStateActive {
 			continue
 		}
 		reg, err := kernel.Registrations().GetByHandle(ctx, release.RegistrationHandle)
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if logger != nil {
+				logger.Warn("skipping unavailable PC work receiver", "registration", release.RegistrationHandle, "operation", "registration", "error", err)
+			}
+			continue
 		}
 		if !slices.Contains(reg.ActivatedDomains, agentsession.DomainAgentBodyPC) {
 			continue
@@ -355,7 +367,13 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 			continue
 		}
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if logger != nil {
+				logger.Warn("skipping unavailable PC work receiver", "registration", release.RegistrationHandle, "operation", "app-info", "error", err)
+			}
+			continue
 		}
 		info, err := nimiapppackage.ParseAppInfo(raw)
 		if err != nil {
@@ -387,7 +405,13 @@ func developmentPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kern
 			continue
 		}
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if logger != nil {
+				logger.Warn("skipping unavailable PC work receiver", "registration", reg.RegistrationHandle, "operation", "status", "error", err)
+			}
+			continue
 		}
 		if !status.Available || status.State != localappkernel.RegistrationStateActive {
 			continue

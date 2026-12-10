@@ -209,7 +209,7 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 	if boundDev := strings.TrimSpace(sess.Record.GetDeviceId()); boundDev != "" && boundDev != "local-default" && boundDev != deviceID {
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
-	if !s.verifyNamedRestrictedSessionAccess(stepCtx, decision, sess) {
+	if !s.verifySessionExecutionRecipient(stepCtx, decision, sess) {
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
 

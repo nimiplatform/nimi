@@ -28,8 +28,8 @@ func actionKindAllowedByPermissionMode(permissionMode, actionKind string) bool {
 	}
 }
 
-func (s *Service) verifyNamedRestrictedSessionAccess(ctx context.Context, decision accountservice.LocalAppCallerDecision, sess *sessionRow) bool {
-	if sess == nil || !sess.ContentRestricted {
+func (s *Service) verifySessionExecutionRecipient(ctx context.Context, decision accountservice.LocalAppCallerDecision, sess *sessionRow) bool {
+	if sess == nil || (!sess.ContentRestricted && sess.HandoffRecipientSubject == "") {
 		return true
 	}
 	targetSub := strings.TrimSpace(sess.HandoffRecipientSubject)
@@ -132,7 +132,7 @@ func (s *Service) AuthorizeBodySideEffect(ctx context.Context, req *runtimev1.Au
 			DenyReason: "work_session_device_mismatch",
 		}, nil
 	}
-	if !s.verifyNamedRestrictedSessionAccess(ctx, decision, sess) {
+	if !s.verifySessionExecutionRecipient(ctx, decision, sess) {
 		return &runtimev1.AuthorizeBodySideEffectResponse{
 			Authorized: false,
 			DenyReason: "named_recipient_unauthorized",
@@ -281,7 +281,7 @@ func (s *Service) ReportBodySessionProjection(ctx context.Context, req *runtimev
 	default:
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	if existingSess, getErr := s.store.GetSession(ctx, decision.AccountID, strings.TrimSpace(req.GetWorkSessionRef())); getErr == nil && !s.verifyNamedRestrictedSessionAccess(ctx, decision, existingSess) {
+	if existingSess, getErr := s.store.GetSession(ctx, decision.AccountID, strings.TrimSpace(req.GetWorkSessionRef())); getErr == nil && !s.verifySessionExecutionRecipient(ctx, decision, existingSess) {
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
 	resp, updatedRow, err := s.store.ApplyBodyProjection(ctx, decision.AccountID, ns, decision.RegisteredAppSubject, req, now)

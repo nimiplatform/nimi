@@ -737,6 +737,16 @@ func TestHomeSplitKeepsTheCommittedReceiverAcrossSelectionChanges(t *testing.T) 
 	if err != nil || split.GetWorkSessionRecord().GetHandoffReceiver().GetAppId() != a.Projection.AppId {
 		t.Fatalf("split receiver: %v %v", split, err)
 	}
+	row, err := svc.store.GetSession(t.Context(), "acct-1", split.TargetWorkSessionRef)
+	if err != nil || row.ContentRestricted {
+		t.Fatalf("expected ordinary bound Home task: %v", err)
+	}
+	for _, receiver := range []InstalledPCWorkReceiver{a, b} {
+		caller := accountservice.LocalAppCallerDecision{AccountID: "acct-1", RegisteredAppSubject: receiver.Subject}
+		if got := svc.verifySessionExecutionRecipient(t.Context(), caller, row); got != (receiver.Subject == a.Subject) {
+			t.Fatalf("unexpected execution ownership for %s: %t", receiver.Subject, got)
+		}
+	}
 	selectReceiver(b)
 	read, err := svc.GetSession(ctx(localappop.OperationAgentSessionGet), &runtimev1.GetSessionRequest{WorkSessionRef: split.TargetWorkSessionRef})
 	if err != nil || !proto.Equal(read.GetWorkSessionRecord().GetHandoffReceiver(), a.Projection) {

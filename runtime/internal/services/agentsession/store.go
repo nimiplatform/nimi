@@ -3219,7 +3219,7 @@ func (st *Store) ApplyBodyProjection(ctx context.Context, accountID, verifiedNS,
 	if existing.Record.OwnerBodyKind != verifiedNS {
 		return nil, nil, errBodyNamespaceMismatch
 	}
-	if existing.ContentRestricted {
+	if existing.ContentRestricted || existing.HandoffRecipientSubject != "" {
 		if strings.TrimSpace(existing.HandoffRecipientSubject) == "" || strings.TrimSpace(carrierSubject) != strings.TrimSpace(existing.HandoffRecipientSubject) {
 			return nil, nil, errBodyNamespaceMismatch
 		}

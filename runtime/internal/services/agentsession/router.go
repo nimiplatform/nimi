@@ -630,13 +630,22 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			if err != nil {
 				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 			}
+			var receiver InstalledPCWorkReceiver
 			if inbox != nil && !forceGeneralInbox && inbox.InboxTurnCount+1 >= lightQAPromoteTurnNumber {
+				receiver, err = s.currentPCWorkReceiver(ctx, decision.AccountID)
+				if err != nil && !errors.Is(err, ErrNamedRecipientUnavailable) {
+					return nil, err
+				}
+			}
+			if receiver.Subject != "" {
 				events, _ := s.store.ListBrainEvents(ctx, inbox.Record.GetWorkSessionRef(), 0, inbox.Record.GetHeadSeq(), 128)
 				handoffHistoryPayload, promotedTurns = extractCommittedHandoffEvents(events)
 				closeSourceInboxRef = inbox.Record.GetWorkSessionRef()
 				targetRow = &sessionRow{
-					AccountID:    decision.AccountID,
-					TopicSummary: deriveSessionTitle(req.GetText(), ""),
+					AccountID:               decision.AccountID,
+					HandoffRecipientSubject: receiver.Subject,
+					HandoffRecipientAppID:   receiver.Projection.GetAppId(),
+					TopicSummary:            deriveSessionTitle(req.GetText(), ""),
 					Record: &runtimev1.WorkSessionRecord{
 						WorkSessionRef:       newID("ws"),
 						AgentBinding:         agentBinding,
