@@ -236,7 +236,17 @@ describe('CapsuleCard and carrier badges', () => {
   it('derives carrier badges cleanly and renders them in .sf-meta without overlaying artwork', async () => {
     const card = makeCard('alpha', {
       distribution_modes: ['bundled', 'hosted-web', 'desktop'],
-      bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '1.0.0', installer_targets: ['macos-arm64'] },
+      bundled_target: {
+        bundled_in: 'nimi-home-desktop',
+        min_host_version: '1.0.0',
+        installers: [
+          {
+            target: 'macos-arm64',
+            version: '1.0.0',
+            url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv1.0.0/Nimi-1.0.0-macos-arm64.pkg',
+          },
+        ],
+      },
       pc_targets: ['macos-aarch64'],
     });
     expect(deriveCarrierBadges(card, 'en').map((b) => b.label)).toEqual([

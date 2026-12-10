@@ -92,7 +92,17 @@ function makeSampleDetail(overrides: Partial<StorefrontDetail> = {}): Storefront
     origin: 'nimi-official',
     upstream: null,
     distribution_modes: ['bundled', 'hosted-web', 'desktop'],
-    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.5.0', installer_targets: ['windows-amd64'] },
+    bundled_target: {
+      bundled_in: 'nimi-home-desktop',
+      min_host_version: '0.5.0',
+      installers: [
+        {
+          target: 'windows-amd64',
+          version: '0.5.0',
+          url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.5.0/Nimi-0.5.0-windows-amd64.exe',
+        },
+      ],
+    },
     pc_targets: ['windows-x86_64'],
     pc_target_releases: { 'windows-x86_64': { version: '0.3.2', size: 24_000_000 } },
     displayed_version: '0.3.2',
@@ -229,8 +239,10 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'en', onBack: () => {} }),
     ),
   );
-  assert.ok(enHtml.includes('#installer-windows'));
-  assert.ok(!enHtml.includes('#installer-macos'));
+  assert.ok(enHtml.includes('https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.5.0/Nimi-0.5.0-windows-amd64.exe'));
+  assert.ok(enHtml.includes('Download Nimi v0.5.0 for Windows · x64 (includes Atlas Studio)'));
+  assert.ok(!enHtml.includes('macos-arm64'));
+  assert.ok(!enHtml.includes('#installer-windows'));
   assert.ok(!enHtml.includes('Zhiyu'), 'Bundled CTA must interpolate the real product name, never hardcode Zhiyu');
   assert.ok(enHtml.includes('Desktop v0.3.2 · Windows x64 only'));
   assert.ok(enHtml.includes('primary PC to be online and reachable'));
@@ -245,8 +257,10 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'zh', onBack: () => {} }),
     ),
   );
-  assert.ok(zhHtml.includes('#installer-windows'));
-  assert.ok(!zhHtml.includes('#installer-macos'));
+  assert.ok(zhHtml.includes('https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.5.0/Nimi-0.5.0-windows-amd64.exe'));
+  assert.ok(zhHtml.includes('下载 Nimi v0.5.0（Windows · x64，含图谱工坊）'));
+  assert.ok(!zhHtml.includes('macos-arm64'));
+  assert.ok(!zhHtml.includes('#installer-windows'));
   assert.ok(!zhHtml.includes('织羽'));
   assert.ok(zhHtml.includes('桌面版 v0.3.2 · 仅支持 Windows x64'));
   assert.ok(zhHtml.includes('主电脑在线并可直连'));
@@ -511,9 +525,20 @@ test('only assets containing the App and meeting its declared minimum can be off
 test('a registered product without a published storefront has no bundled download action', () => {
   const product = makeSampleDetail({
     app_id: 'nimi.zhiyu', storefront: null, active_revision: null, detail_status: 'product_only',
-    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.2.5-rc.15', installer_targets: ['windows-amd64'] },
+    bundled_target: {
+      bundled_in: 'nimi-home-desktop',
+      min_host_version: '0.2.5-rc.15',
+      installers: [
+        {
+          target: 'windows-amd64',
+          version: '0.2.5-rc.16',
+          url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.5-rc.16/Nimi-0.2.5-rc.16-windows-amd64.exe',
+        },
+      ],
+    },
   });
   const html = renderToStaticMarkup(createElement(MemoryRouter, {},
     createElement(WebStorefrontDetail, { product, locale: 'en', onBack() {} })));
+  assert.ok(!html.includes('Nimi-0.2.5-rc.16-windows-amd64.exe'));
   assert.ok(!html.includes('#installer-'));
 });

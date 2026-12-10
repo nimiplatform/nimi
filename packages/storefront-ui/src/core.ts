@@ -108,7 +108,19 @@ const sharedProductShape = {
   upstream: z.object({ name: z.string(), url: httpsLink }).nullable(),
   distribution_modes: z.array(carrier),
   bundled_target: z
-    .object({ bundled_in: z.literal('nimi-home-desktop'), min_host_version: z.string(), installer_targets: z.array(z.enum(['macos-arm64', 'windows-amd64'])).min(1).optional() })
+    .object({
+      bundled_in: z.literal('nimi-home-desktop'),
+      min_host_version: z.string(),
+      installers: z
+        .array(
+          z.object({
+            target: z.enum(['macos-arm64', 'windows-amd64']),
+            version: z.string().min(1),
+            url: httpsLink,
+          }),
+        )
+        .min(1),
+    })
     .nullable(),
   pc_targets: z.array(z.string()),
   pc_target_releases: z.record(z.string(), nativeRelease),

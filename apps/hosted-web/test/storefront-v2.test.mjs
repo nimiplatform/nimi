@@ -922,7 +922,15 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
   assert.deepEqual(slugs(await getJson('?carrier=desktop&os=windows')), ['winonly']);
 
   const verified = (await getJson('?carrier=bundled')).products[0];
-  assert.deepEqual(verified.bundled_target.installer_targets.sort(), ['macos-arm64', 'windows-amd64']);
+  assert.deepEqual(
+    verified.bundled_target.installers.map((item) => item.target).sort(),
+    ['macos-arm64', 'windows-amd64'],
+  );
+  for (const installer of verified.bundled_target.installers) {
+    assert.ok(typeof installer.version === 'string' && installer.version.length > 0);
+    assert.match(installer.url, /^https:\/\/github\.com\/nimiplatform\/nimi\/releases\/download\//u);
+  }
+  assert.equal('installer_targets' in verified.bundled_target, false);
   await db.prepare("UPDATE storefront_products_v2 SET card_json=json_set(card_json, '$.bundled_target.min_host_version', '999.0.0') WHERE revision=? AND slug='zhiyu'").bind(rev).run();
   assert.deepEqual(slugs(await getJson('?carrier=bundled')), []);
   assert.deepEqual(slugs(await getJson('?os=windows')), ['winonly']);

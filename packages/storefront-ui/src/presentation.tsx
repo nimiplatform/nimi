@@ -36,7 +36,8 @@ export function deriveCarrierBadges(
 ): CardStatusBadge[] {
   const zh = isChinese(language);
   const badges: CardStatusBadge[] = [];
-  if (product.bundled_target?.installer_targets?.length) {
+  const bundledTargets = product.bundled_target?.installers.map((item) => item.target) ?? [];
+  if (bundledTargets.length) {
     badges.push({
       id: 'bundled',
       label: zh ? '随 Nimi 预装' : 'Included with Nimi',
@@ -52,8 +53,8 @@ export function deriveCarrierBadges(
   }
   const targets = product.pc_targets;
   const hasUniversal = targets.includes('desktop-universal');
-  const hasMac = hasUniversal || targets.includes('macos-aarch64') || product.bundled_target?.installer_targets?.includes('macos-arm64');
-  const hasWin = hasUniversal || targets.includes('windows-x86_64') || product.bundled_target?.installer_targets?.includes('windows-amd64');
+  const hasMac = hasUniversal || targets.includes('macos-aarch64') || bundledTargets.includes('macos-arm64');
+  const hasWin = hasUniversal || targets.includes('windows-x86_64') || bundledTargets.includes('windows-amd64');
   if (hasMac && hasWin) {
     badges.push({ id: 'desktop', label: 'macOS · Windows', tone: 'muted' });
   } else if (hasMac) {

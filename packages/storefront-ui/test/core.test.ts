@@ -274,6 +274,54 @@ describe('storefrontHomeSchema and storefrontDetailSchema contract alignment', (
     };
     expect(storefrontDetailSchema.safeParse(detail).success).toBe(true);
   });
+  it('requires verified HTTPS installers on non-null bundled_target and rejects legacy installer_targets', () => {
+    expect(
+      storefrontCardSchema.safeParse(
+        makeCard({
+          bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '0.2.5' },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      storefrontCardSchema.safeParse(
+        makeCard({
+          bundled_target: {
+            bundled_in: 'nimi-home-desktop',
+            min_host_version: '0.2.5',
+            installer_targets: ['windows-amd64'],
+          },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      storefrontCardSchema.safeParse(
+        makeCard({
+          bundled_target: {
+            bundled_in: 'nimi-home-desktop',
+            min_host_version: '0.2.5',
+            installers: [{ target: 'windows-amd64', version: '0.2.5', url: 'http://insecure.example/nimi.exe' }],
+          },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      storefrontCardSchema.safeParse(
+        makeCard({
+          bundled_target: {
+            bundled_in: 'nimi-home-desktop',
+            min_host_version: '0.2.5',
+            installers: [
+              {
+                target: 'windows-amd64',
+                version: '0.2.5',
+                url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.5/Nimi-0.2.5-windows-amd64.exe',
+              },
+            ],
+          },
+        }),
+      ).success,
+    ).toBe(true);
+  });
 });
 
 describe('appendRetryParam', () => {

@@ -40,7 +40,17 @@ function makeZhiyuProduct(overrides: Partial<StorefrontDetail> = {}): Storefront
     origin: 'nimi-official',
     upstream: null,
     distribution_modes: ['bundled', 'hosted-web'],
-    bundled_target: { min_host_version: '0.2.4' },
+    bundled_target: {
+      bundled_in: 'nimi-home-desktop',
+      min_host_version: '0.2.4',
+      installers: [
+        {
+          target: 'windows-amd64',
+          version: '0.2.5-rc.16',
+          url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.5-rc.16/Nimi-0.2.5-rc.16-windows-amd64.exe',
+        },
+      ],
+    },
     pc_targets: ['desktop-universal'],
     pc_target_releases: {},
     displayed_version: '0.4.0',

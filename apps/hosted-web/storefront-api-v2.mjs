@@ -5,7 +5,7 @@ import { compareSemverDesc, validVersion } from '../../config/semver.mjs';
 const root = '/.well-known/nimi-apps';
 const validSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const select =
-  'SELECT c.*,b.value AS installer_targets,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id LEFT JOIN json_each(?) b ON b.key=c.app_id';
+  'SELECT c.*,b.value AS bundled_installers,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id LEFT JOIN json_each(?) b ON b.key=c.app_id';
 const publishedWeb = 'p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL AND p.client_id IS NOT NULL';
 const admittedDesktop = "EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json))";
 const admittedBundle = 'b.key IS NOT NULL';
@@ -21,8 +21,9 @@ async function verifiedBundleTargets(db, revision) {
   `).bind(revision, bundledAppIds).all();
   const bundles = {};
   for (const row of results) {
-    const targets = bundledInstallers(row.app_id, row.minimum, publishedInstallers).map(asset => asset.target);
-    if (targets.length) bundles[row.app_id] = targets;
+    const installers = bundledInstallers(row.app_id, row.minimum, publishedInstallers)
+      .map(({ target, version, url }) => ({ target, version, url }));
+    if (installers.length) bundles[row.app_id] = installers;
   }
   return JSON.stringify(bundles);
 }
@@ -110,7 +111,7 @@ function card(row, includeWebDeclaration = false) {
     releases[target] =
       p.pc_target_releases[target]?.version === version ? p.pc_target_releases[target] : { version };
   }
-  const targets = !blocked && row.installer_targets ? JSON.parse(row.installer_targets) : [];
+  const installers = !blocked && row.bundled_installers ? JSON.parse(row.bundled_installers) : [];
   const displayed = Object.values(policyVersions).sort(compareSemverDesc)[0] ?? null;
   const web =
     !blocked && row.source_active && row.ready && row.active_version && row.client_id
@@ -120,8 +121,8 @@ function card(row, includeWebDeclaration = false) {
   return {
     ...p,
     blocked,
-    bundled_target: targets.length ? { ...p.bundled_target, installer_targets: targets } : null,
-    distribution_modes: targets.length ? p.distribution_modes : p.distribution_modes.filter(mode => mode !== 'bundled'),
+    bundled_target: installers.length ? { ...p.bundled_target, installers } : null,
+    distribution_modes: installers.length ? p.distribution_modes : p.distribution_modes.filter(mode => mode !== 'bundled'),
     pc_targets: Object.keys(releases),
     pc_target_releases: releases,
     displayed_version: displayed,
@@ -209,7 +210,7 @@ async function list(url, rev, db, method, ifNoneMatch, bundles) {
       args.push(f.os === 'windows' ? 'windows-x86_64' : 'macos-aarch64');
     }
     if (f.carrier !== 'desktop') {
-      osConditions.push('EXISTS(SELECT 1 FROM json_each(b.value) WHERE value=?)');
+      osConditions.push("EXISTS(SELECT 1 FROM json_each(b.value) WHERE json_extract(value, '$.target')=?)");
       args.push(f.os === 'windows' ? 'windows-amd64' : 'macos-arm64');
     }
     conditions.push('(' + osConditions.join(' OR ') + ')');

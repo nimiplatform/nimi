@@ -475,7 +475,7 @@ function HomeStorefrontDetail({
                 <ArrowUpRight size={16} aria-hidden="true" />
               </a>
             ) : null}
-            <BundledInstallActions product={product} locale={locale} downloadPage="/account/download" />
+            <BundledInstallActions product={product} locale={locale} />
             {!isBundled && product.pc_targets.length > 0 ? (
               <Link
                 className={`sf-action ${launchUrl ? 'sf-secondary' : 'sf-primary'}`}

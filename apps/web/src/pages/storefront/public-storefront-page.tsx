@@ -71,29 +71,28 @@ export function resolveStorefrontDetailMetadata(product: StorefrontDetail, local
   };
 }
 
-export function BundledInstallActions({ product, locale, downloadPage }: {
+export function BundledInstallActions({ product, locale }: {
   product: StorefrontDetail;
   locale: LandingLocale;
-  downloadPage: '/download' | '/account/download';
 }) {
   if (!product.bundled_target || !product.distribution_modes.includes('bundled')) return null;
   if (!product.storefront || product.blocked || !['published', 'storefront_only'].includes(product.detail_status)) {
     return <p>{locale === 'zh' ? '此应用尚未发布商店介绍。' : 'This App has no published storefront yet.'}</p>;
   }
   const name = storefrontText(product.names, locale, product.default_locale) || product.display_name;
-  return product.bundled_target.installer_targets?.map(installerTarget => {
-    const mac = installerTarget === 'macos-arm64';
+  return product.bundled_target.installers.map(installer => {
+    const mac = installer.target === 'macos-arm64';
     const target = mac ? 'macOS · Apple Silicon' : 'Windows · x64';
     return (
-      <PublicSiteLink
-        key={installerTarget}
+      <a
+        key={installer.target}
         className={'sf-action ' + (product.web ? 'sf-secondary' : 'sf-primary')}
-        to={withLocaleQuery(downloadPage, locale) + '#installer-' + (mac ? 'macos' : 'windows')}
+        href={installer.url}
       >
         {locale === 'zh'
-          ? `下载 Nimi（${target}，含${name}）`
-          : `Download Nimi for ${target} (includes ${name})`}
-      </PublicSiteLink>
+          ? `下载 Nimi v${installer.version}（${target}，含${name}）`
+          : `Download Nimi v${installer.version} for ${target} (includes ${name})`}
+      </a>
     );
   });
 }
@@ -149,7 +148,7 @@ export function WebStorefrontDetail({
               <ArrowRight size={15} aria-hidden="true" />
             </PublicSiteLink>
           )}
-          <BundledInstallActions product={p} locale={locale} downloadPage="/download" />
+          <BundledInstallActions product={p} locale={locale} />
           {p.pc_targets.length > 0 && (
             <button
               className={'sf-action ' + (p.web || isBundled ? 'sf-secondary' : 'sf-primary')}
