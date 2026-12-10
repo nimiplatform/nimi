@@ -78,6 +78,21 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     await expect(surface.realm.worldCore.list()).rejects.toThrow(/record/);
   });
 
+  it('rejects invalid shared options and scenario controls before IPC and checks individual Realm replies', async () => {
+    const invoke = vi.fn();
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__ = { invoke };
+    const surface = createNimiLocalAppStandardShellSurface();
+    expect(() => surface.agentConfigure.sharedAIConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: '' })).toThrow();
+    expect(() => surface.ai.scenario.execute({ type: 'text-generate', input: 'hi' } as never, { caller: 'outside' } as never)).toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValue({ canCreateWorld: 'true' });
+    await expect(surface.realm.worldCore.getCreationEligibility()).rejects.toThrow();
+    invoke.mockResolvedValue({ id: 'world', unexpected: true });
+    await expect(surface.realm.worldCore.get('world')).rejects.toThrow();
+    invoke.mockResolvedValue({ personaCharacterId: 'other', deleted: true });
+    await expect(surface.realm.personaCharacter.delete('mine')).rejects.toThrow();
+  });
+
   it('round-trips application-owned chat identifiers inside a storage document', async () => {
     const value = { threads: [{ sessionId: 'chat-1', title: 'Field notes' }] };
     const document = { value, sizeBytes: new TextEncoder().encode(JSON.stringify(value)).length };

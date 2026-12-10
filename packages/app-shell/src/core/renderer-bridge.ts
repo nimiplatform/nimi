@@ -20,6 +20,7 @@ import {
   type NimiSharedLocalAgentAIConfigSnapshot,
 } from '@nimiplatform/sdk/ai';
 import {
+  validateNimiLocalAppAIConfigOptionsQuery,
   copyNimiLocalAppBytes,
   createNimiAppRuntimeStorageClient,
   exactNimiLocalAppBytes,
@@ -677,7 +678,6 @@ export async function getShellHostLocale(): Promise<NimiHostLocale | null> {
   return result.locale;
 }
 
-let scenarioExecuteSequence = 0;
 
 /**
  * Zero-Kit, zero-React Electron renderer IPC bridge matching
@@ -729,7 +729,17 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
           } else {
             canonical = { ...(validateNimiLocalAppScenarioSpec(record, true) as JsonObject) };
           }
+          if (options !== undefined) {
+            const record = assertRecord(options, 'scenario options must be an object');
+            if (Object.keys(record).some(key => !['signal', 'timeoutMs', 'selection', 'routePolicy'].includes(key))) {
+              throw invalidInput(commands['local-app.scenarioExecute'], 'unknown scenario option');
+            }
+          }
           const signal = options?.signal;
+          if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean' ||
+              typeof signal.addEventListener !== 'function' || typeof signal.removeEventListener !== 'function')) {
+            throw invalidInput(commands['local-app.scenarioExecute'], 'signal must be an AbortSignal');
+          }
           if (signal?.aborted) {
             const error = new Error('Local-app scenario execution was canceled.');
             error.name = 'AbortError';
@@ -743,7 +753,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
             options?.selection !== undefined ? validateAppAIConfigSelection(options.selection) : undefined;
           const routePolicy =
             options?.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
-          const callId = signal ? `scenario-execute-${Date.now().toString(36)}-${++scenarioExecuteSequence}` : undefined;
+          const callId = signal ? `scenario-execute-${crypto.randomUUID()}` : undefined;
           const operation = invokeChecked(
             commands['local-app.scenarioExecute'],
             {
@@ -1109,27 +1119,39 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
         list: (input = {}) => invokeLocalAppRecord(commands['local-app.realmChatList'], input as JsonObject),
       },
       worldCore: {
-        getCreationEligibility: () => invokeChecked(commands['local-app.realmWorldCreationEligibilityGet'], {}, (v) => parseSafeProjection(v, commands['local-app.realmWorldCreationEligibilityGet'])),
+        getCreationEligibility: () => invokeChecked(commands['local-app.realmWorldCreationEligibilityGet'], {}, (v) => {
+          const command = commands['local-app.realmWorldCreationEligibilityGet'];
+          const record = assertRecord(v, command);
+          assertProjectionKeys(record, ['canCreateWorld'], command, 'world creation eligibility');
+          if (typeof record.canCreateWorld !== 'boolean') throw new Error(command + ': invalid world creation eligibility');
+          return Object.freeze({ canCreateWorld: record.canCreateWorld });
+        }),
         list: (input = {}) => listRealmRecords('realmWorldCoreList', input),
-        create: (input) => invokeLocalAppRecord(commands['local-app.realmWorldCoreCreate'], input as JsonObject),
-        get: (worldId) => invokeLocalAppRecord(commands['local-app.realmWorldCoreGet'], { worldId }),
-        replace: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCoreReplace'], { worldId, body: input }),
+        create: (input) => invokeWorldRecord(commands['local-app.realmWorldCoreCreate'], input as JsonObject),
+        get: (worldId) => invokeWorldRecord(commands['local-app.realmWorldCoreGet'], { worldId }),
+        replace: (worldId, input) => invokeWorldRecord(commands['local-app.realmWorldCoreReplace'], { worldId, body: input }),
         listCharacters: (worldId, input = {}) => listRealmRecords('realmWorldCharacterList', input, worldId),
-        getCharacter: (characterId) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterGet'], { characterId }),
-        createCharacter: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterCreate'], { worldId, body: input }),
-        replaceCharacter: (characterId, input) => invokeLocalAppRecord(commands['local-app.realmWorldCharacterReplace'], { characterId, body: input }),
+        getCharacter: (characterId) => invokeWorldRecord(commands['local-app.realmWorldCharacterGet'], { characterId }),
+        createCharacter: (worldId, input) => invokeWorldRecord(commands['local-app.realmWorldCharacterCreate'], { worldId, body: input }),
+        replaceCharacter: (characterId, input) => invokeWorldRecord(commands['local-app.realmWorldCharacterReplace'], { characterId, body: input }),
         listEntities: (worldId, input = {}) => listRealmRecords('realmWorldEntityList', input, worldId),
-        getEntity: (entityId) => invokeLocalAppRecord(commands['local-app.realmWorldEntityGet'], { entityId }),
-        createEntity: (worldId, input) => invokeLocalAppRecord(commands['local-app.realmWorldEntityCreate'], { worldId, body: input }),
+        getEntity: (entityId) => invokeWorldRecord(commands['local-app.realmWorldEntityGet'], { entityId }),
+        createEntity: (worldId, input) => invokeWorldRecord(commands['local-app.realmWorldEntityCreate'], { worldId, body: input }),
         listRelationships: (worldId, input = {}) => listRealmRecords('realmWorldRelationshipList', input, worldId),
-        getRelationship: (relationshipId) => invokeLocalAppRecord(commands['local-app.realmWorldRelationshipGet'], { relationshipId }),
+        getRelationship: (relationshipId) => invokeWorldRecord(commands['local-app.realmWorldRelationshipGet'], { relationshipId }),
       },
       personaCharacter: {
         listOwned: (input = {}) => listRealmRecords('realmPersonaCharacterListOwned', input),
-        getOwned: (personaCharacterId) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterGetOwned'], { personaCharacterId }),
-        create: (input) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterCreate'], input as unknown as JsonObject),
-        replace: (input) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterReplace'], input as unknown as JsonObject),
-        delete: (personaCharacterId) => invokeLocalAppRecord(commands['local-app.realmPersonaCharacterDelete'], { personaCharacterId }),
+        getOwned: (personaCharacterId) => invokePersonaRecord(commands['local-app.realmPersonaCharacterGetOwned'], { personaCharacterId }),
+        create: (input) => invokePersonaRecord(commands['local-app.realmPersonaCharacterCreate'], input as unknown as JsonObject),
+        replace: (input) => invokePersonaRecord(commands['local-app.realmPersonaCharacterReplace'], input as unknown as JsonObject),
+        delete: (personaCharacterId) => invokeChecked(commands['local-app.realmPersonaCharacterDelete'], { payload: { personaCharacterId } }, value => {
+          const command = commands['local-app.realmPersonaCharacterDelete'];
+          const record = assertRecord(value, command);
+          assertProjectionKeys(record, ['personaCharacterId', 'deleted'], command, 'persona deletion');
+          if (record.personaCharacterId !== personaCharacterId || record.deleted !== true) throw new Error(command + ': invalid deletion result');
+          return Object.freeze({ personaCharacterId, deleted: true });
+        }),
       },
       realtime: {
         open: () => invokeLocalAppRecord(commands['local-app.realmRealtimeOpen'], {}),
@@ -1182,21 +1204,21 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               ),
           ),
         listOptions: (query: NimiSharedLocalAgentAIConfigOptionsQuery): Promise<NimiSharedLocalAgentAIConfigOptionsResult> => {
+          const command = commands['local-app.sharedAgentAIConfigLocalOptions'];
+          if (query.kind === 'voice-assets') assertProjectionKeys(query, ['kind'], command, 'voice options');
+          else validateNimiLocalAppAIConfigOptionsQuery(query);
           const voiceQuery = query.kind === 'preset-voices' || query.kind === 'voice-assets';
-          return invokeChecked(
-            commands['local-app.sharedAgentAIConfigLocalOptions'],
-            {
-              kind: query.kind,
-              capabilityContract: voiceQuery ? '' : query.capabilityContract,
-              ...(query.kind === 'cloud-targets' ? { connectorRef: query.connectorRef } : {}),
-              ...(query.kind === 'external-targets' ? { executorRef: query.executorRef } : {}),
-              search: voiceQuery ? '' : (query.search ?? ''),
-            },
-            (value) =>
-              projectNimiLocalAppSharedAgentAIConfigOptions(
-                parseSafeProjection(value, commands['local-app.sharedAgentAIConfigLocalOptions']),
-              ),
-          );
+          return invokeChecked(command, {
+            kind: query.kind,
+            capabilityContract: voiceQuery ? '' : query.capabilityContract,
+            ...(query.kind === 'cloud-targets' ? { connectorRef: query.connectorRef } : {}),
+            ...(query.kind === 'external-targets' ? { executorRef: query.executorRef } : {}),
+            search: voiceQuery ? '' : query.search ?? '',
+          }, value => {
+            const result = parseSafeProjection(value, command);
+            if (result.kind !== 'preset-voices' && result.kind !== 'voice-assets') rejectPortableAppAIConfigFields(result, command);
+            return projectNimiLocalAppSharedAgentAIConfigOptions(result);
+          });
         },
       },
       autonomy: {
@@ -1372,6 +1394,18 @@ function validateStorageJsonValue(
   for (const entry of Object.values(value as Record<string, unknown>)) {
     validateStorageJsonValue(entry, command, depth + 1, nodes);
   }
+}
+
+function invokeWorldRecord(command: string, payload: JsonObject): Promise<JsonObject> {
+  return invokeChecked(command, { payload }, value => parseWorldCreatorProjection(value, command));
+}
+
+function invokePersonaRecord(command: string, payload: JsonObject): Promise<JsonObject> {
+  return invokeChecked(command, { payload }, value => {
+    const record = assertRecord(value, command);
+    validateStorageJsonValue(record, command);
+    return Object.freeze(record);
+  });
 }
 
 function parseWorldCreatorProjection(value: unknown, command: string): JsonObject {
