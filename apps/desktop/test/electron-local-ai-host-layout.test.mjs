@@ -10,18 +10,54 @@ import electron from 'electron';
 import { parseAppManifestV2 } from '../../../app-tools/lib/app-manifest-v2.mjs';
 
 const run = promisify(execFile);
-const bridgeModule = new URL('../../../kit/dist/shell/electron/main/local-ai-bridge.js', import.meta.url).href;
+const bridgeModule = new URL('../../../kit/dist/shell/electron/main/index.js', import.meta.url).href;
 const entry = `
   const { app } = require('electron');
   (async () => {
-    const { createNimiElectronLocalAiBridge, managedHostDeclaredSlotIds } = await import(${JSON.stringify(bridgeModule)});
-    const declaredSlotIds = managedHostDeclaredSlotIds(process.env);
-    const bridge = createNimiElectronLocalAiBridge({ appId: 'nimi.harness', declaredSlotIds, getServices: () => undefined });
+    const { createNimiElectronLocalAiBridge } = await import(${JSON.stringify(bridgeModule)});
+    const services = {
+      aiConfig: {
+        get: async () => ({
+          record: { slotId: 'main', revision: '1' },
+          records: [{ slotId: 'main', revision: '1' }],
+          revision: '1',
+          config: { capabilities: [{ capabilityContract: 'text.generate' }] },
+          effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'local', local: {} }, reasons: [] }],
+        }),
+      },
+      ai: {
+        scenario: {
+          execute: async () => ({
+            traceId: 'trace-layout-main',
+            output: { type: 'text-generate', items: [{ type: 'text', text: 'ok' }], finishReason: 'stop', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } },
+          }),
+        },
+      },
+    };
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'nimi.harness', getServices: () => services });
     try {
       const env = await bridge.ready;
-      const response = await fetch(env.NIMI_AI_BASE_URL + '/models');
-      if (response.status !== 401) throw new Error('Unexpected loopback response ' + response.status);
-      console.log(JSON.stringify({ appPath: app.getAppPath(), slots: [...declaredSlotIds] }));
+      const unauth = await fetch(env.NIMI_AI_BASE_URL + '/models');
+      if (unauth.status !== 401) throw new Error('Unexpected unauthenticated response ' + unauth.status);
+      const undeclared = await fetch(env.NIMI_AI_BASE_URL + '/chat/completions', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + env.NIMI_AI_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'slot:undeclared', messages: [{ role: 'user', content: 'hi' }] }),
+      });
+      const undeclaredBody = await undeclared.json();
+      if (undeclared.status !== 400 || undeclaredBody?.error?.code !== 'NIMI_AI_SLOT_NOT_DECLARED') {
+        throw new Error('Unexpected undeclared slot response ' + undeclared.status);
+      }
+      const admitted = await fetch(env.NIMI_AI_BASE_URL + '/chat/completions', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + env.NIMI_AI_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'slot:main', messages: [{ role: 'user', content: 'hi' }] }),
+      });
+      const admittedBody = await admitted.json();
+      if (admitted.status !== 200 || admittedBody?.model !== 'slot:main') {
+        throw new Error('Expected declared slot to execute with 200, got ' + admitted.status);
+      }
+      console.log(JSON.stringify({ appPath: app.getAppPath(), admittedModel: admittedBody.model, undeclaredCode: undeclaredBody.error.code }));
     } finally { await bridge.close(); }
   })().then(() => app.exit(0), error => { console.error(error.message); app.exit(1); });
 `;
@@ -31,7 +67,7 @@ test('Electron main receives the declared slots in development, managed host and
   try {
     const manifest = parseAppManifestV2(await readFile(new URL('../../harness/nimi.app.yaml', import.meta.url), 'utf8'));
     const slots = manifest.ai_slots.map(slot => slot.slot_id);
-    assert.ok(slots.length > 0);
+    assert.ok(slots.includes('main'));
     const dev = path.join(root, 'project', 'dist-electron');
     const managed = path.join(root, 'Nimi Local App Host.app', 'Contents', 'Resources', 'app');
     for (const dir of [dev, managed]) {
@@ -46,7 +82,8 @@ test('Electron main receives the declared slots in development, managed host and
         cwd: root, env: { ...process.env, NIMI_APP_DECLARED_AI_SLOTS: slots.join(',') }, timeout: 30_000,
       });
       const report = JSON.parse(stdout.trim().split(/\r?\n/).find(line => line.startsWith('{')));
-      assert.deepEqual(report.slots, slots);
+      assert.equal(report.admittedModel, 'slot:main');
+      assert.equal(report.undeclaredCode, 'NIMI_AI_SLOT_NOT_DECLARED');
       assert.equal(path.normalize(report.appPath), launch.endsWith('main.cjs') ? dev : launch);
     }
   } finally { await rm(root, { recursive: true, force: true }); }

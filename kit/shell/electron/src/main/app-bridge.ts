@@ -18,7 +18,6 @@ import {
 import { NIMI_APP_HOST_PROFILE_ENVIRONMENT_KEY } from './app-host-profile.js';
 import {
   createNimiElectronLocalAiBridge,
-  managedHostDeclaredSlotIds,
   type NimiElectronLocalAiBridge,
   type NimiElectronLocalAiBridgeEnv,
   type NimiElectronLocalAiBridgeOptions,
@@ -174,7 +173,6 @@ export function registerNimiElectronAppBridge(
   if (input.localAiBridge?.enabled === true) {
     localAiBridge = createNimiElectronLocalAiBridge({
       appId: input.appId,
-      declaredSlotIds: managedHostDeclaredSlotIds(process.env),
       getServices: () => (!closed && !businessInvalidated ? business?.services : undefined),
       options: input.localAiBridge,
     });

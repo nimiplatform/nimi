@@ -110,9 +110,12 @@ export type NimiElectronLocalAiBridge = Readonly<{
 
 export type CreateNimiElectronLocalAiBridgeInput = {
   readonly appId: string;
-  readonly declaredSlotIds: ReadonlySet<string>;
   readonly getServices: () => NimiElectronLocalAiBridgeServices | undefined;
   readonly options?: NimiElectronLocalAiBridgeOptions;
+};
+
+type CreateLocalAiBridgeWithDeclaredSlotsInput = CreateNimiElectronLocalAiBridgeInput & {
+  readonly declaredSlotIds: ReadonlySet<string>;
 };
 
 /**
@@ -122,10 +125,21 @@ export type CreateNimiElectronLocalAiBridgeInput = {
  * - Strictly binds `127.0.0.1:0` (ephemeral loopback port).
  * - Authenticates requests via constant-time `timingSafeEqual` against a fresh 256-bit session nonce.
  * - Zero Host `ArtifactCache`, zero `/v1/artifacts/*` (images locked to `response_format: "b64_json"`).
+ * - Reads declared AI slots exclusively from the Runtime-managed launch environment (`NIMI_APP_DECLARED_AI_SLOTS`).
  * - Tears down all connections (`server.closeAllConnections()`) and aborts in-flight streams on invalidation/close.
  */
 export function createNimiElectronLocalAiBridge(
   input: CreateNimiElectronLocalAiBridgeInput,
+): NimiElectronLocalAiBridge {
+  return createLocalAiBridgeWithDeclaredSlots({
+    ...input,
+    declaredSlotIds: managedHostDeclaredSlotIds(process.env),
+  });
+}
+
+/** @internal Unit-test seam; not exported from `@nimiplatform/kit/shell/electron/main`. */
+export function createLocalAiBridgeWithDeclaredSlots(
+  input: CreateLocalAiBridgeWithDeclaredSlotsInput,
 ): NimiElectronLocalAiBridge {
   const options = input.options ?? {};
   const maxBodyBytes = validateMaxBodyBytes(options.maxBodyBytes);

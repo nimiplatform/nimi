@@ -18,7 +18,7 @@ Import material types from `@nimiplatform/kit/ui` and compose Surface for glass.
 
 ## Unreleased — Electron local AI bridge
 
-Enable the Local AI bridge with `localAiBridge: { enabled: true }`. The managed host receives the registered App’s declared AI slots at launch. An empty declaration admits no slots. Chat, embedding and rerank responses use the same `slot:<id>` model identifiers as `GET /v1/models`. Send a declared ID in `X-Nimi-Slot-Id` or send its bare or prefixed form in `model`. When both selectors are present, they must identify the same slot. Omitting both selects `main` if declared. Unknown slots return HTTP 400 with `NIMI_AI_SLOT_NOT_DECLARED`. Conflicting selectors return HTTP 400 with `NIMI_AI_SLOT_SELECTOR_CONFLICT`.
+Enable the Local AI bridge with `localAiBridge: { enabled: true }` (or `createNimiElectronLocalAiBridge`). All public entrypoints read the registered App’s declared AI slots exclusively from the Runtime-managed host launch environment (`NIMI_APP_DECLARED_AI_SLOTS`) and do not accept a caller-supplied slot list. An empty declaration admits no slots. Chat, embedding and rerank responses use the same `slot:<id>` model identifiers as `GET /v1/models`. Send a declared ID in `X-Nimi-Slot-Id` or send its bare or prefixed form in `model`. When both selectors are present, they must identify the same slot. Omitting both selects `main` if declared. Unknown slots return HTTP 400 with `NIMI_AI_SLOT_NOT_DECLARED`. Conflicting selectors return HTTP 400 with `NIMI_AI_SLOT_SELECTOR_CONFLICT`.
 
 Closing a media request releases its observer. A submitted Runtime job continues independently.
 
