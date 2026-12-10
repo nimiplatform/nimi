@@ -35,6 +35,13 @@ export function createWebBrowserRealm(search = window.location.search, expectedA
   });
 }
 
+export async function logoutWebBrowserSession(expectedAccountId: string): Promise<void> {
+  const search = window.location.search;
+  const logout = () => createWebBrowserRealm(search, expectedAccountId).auth.logout({ path: {}, body: {} });
+  if (navigator.locks) await navigator.locks.request('nimi:browser-session:' + realmOrigin(search), logout);
+  else await logout();
+}
+
 export function createWebAccountRealm(expectedAccountId: string): Realm {
   return createWebBrowserRealm(window.location.search, expectedAccountId);
 }
