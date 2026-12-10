@@ -1702,3 +1702,59 @@ func envValue(env []string, key string) string {
 	}
 	return ""
 }
+
+type waitingHTTPDriver struct {
+	fakeBackendDriver
+	endpoint string
+}
+
+func (d *waitingHTTPDriver) GenerateImage(ctx context.Context, _ loadModelState, _ imageGenerateState, _ func(imageGenerateProgress) error) (*ImageGenerateResult, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	return nil, err
+}
+
+func TestServeCancelsActiveResidentRequestOnShutdown(t *testing.T) {
+	started, closed := make(chan struct{}), make(chan struct{})
+	resident := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { close(started); <-r.Context().Done(); close(closed) }))
+	defer resident.Close()
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := probe.Addr().String()
+	probe.Close()
+	server := &Server{driver: &waitingHTTPDriver{endpoint: resident.URL}, loaded: &loadModelState{}}
+	lifetime, stop := context.WithCancel(t.Context())
+	defer stop()
+	client, release := context.WithTimeout(t.Context(), 6*time.Second)
+	defer release()
+	token := NewWorkerToken()
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(lifetime, address, token) }()
+	go func() {
+		_, _ = GenerateImage(WorkerContext(client, token), ImageRequest{BackendAddress: address, Mode: ImageRequestModeTextToImage, PositivePrompt: "test", Width: 512, Height: 512, Step: 8})
+	}()
+	select {
+	case <-started:
+	case <-client.Done():
+		t.Fatal("resident request did not start")
+	}
+	stop()
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("server shutdown left resident request active")
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not finish shutdown")
+	}
+}

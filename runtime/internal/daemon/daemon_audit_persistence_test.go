@@ -11,11 +11,33 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcserver"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 )
 
 // The lifecycle record of a shutdown is written while the Runtime backend is
 // still open, so the next process reads it back.
+func TestIncompleteShutdownAuditSurvivesAnExpiredShutdownContext(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	backend, err := runtimepersistence.Open(logger, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	store, err := auditlog.Open(backend, nil, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	appendShutdownAudit(ctx, store, grpcserver.StopResult{Err: context.DeadlineExceeded, Shutdown: grpcserver.ShutdownSummary{StartedAt: time.Now()}})
+	page, err := store.ListEvents(&runtimev1.ListAuditEventsRequest{Domain: "runtime.lifecycle", PageSize: 10})
+	if err != nil || len(page.GetEvents()) != 1 || page.GetEvents()[0].GetOperation() != "shutdown.incomplete" {
+		t.Fatalf("missing shutdown audit: %v, %v", page, err)
+	}
+}
+
 func TestDaemonShutdownRecordSurvivesRestart(t *testing.T) {
 	cfg := config.Config{
 		ShutdownTimeout:     2 * time.Second,

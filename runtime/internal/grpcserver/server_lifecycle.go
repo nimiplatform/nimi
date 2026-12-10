@@ -83,7 +83,11 @@ func (s *Server) StopWithin(ctx, drainCtx context.Context, waitDependencies func
 		}
 	}()
 	jobsDone := make(chan error, 1)
-	go func() { jobsDone <- s.aiSvc.DrainRuntimeJobs(cleanupCtx) }()
+	if s.aiSvc != nil {
+		go func() { jobsDone <- s.aiSvc.DrainRuntimeJobs(cleanupCtx) }()
+	} else {
+		close(jobsDone)
+	}
 	result, transportDone := s.drain(ctx, drainCtx)
 
 	ownersDone := make(chan error, 1)

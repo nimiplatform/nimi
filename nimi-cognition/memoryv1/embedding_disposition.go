@@ -106,7 +106,7 @@ func (c *Core) ResumeEmbeddingDispositions(ctx context.Context, bankRef string, 
 	if !validOpaqueRef(bankRef) || port == nil {
 		return contractError(OutcomeInvalid, "embedding_disposition")
 	}
-	rows, err := c.db.QueryContext(ctx, `SELECT operation_id FROM memory_operation_routes WHERE bank_ref = ? AND ai_disposition IN ('retained', 'pending') ORDER BY `+sortableTimeSQL("updated_at")+`, operation_id`, bankRef)
+	rows, err := c.db.QueryContext(ctx, `SELECT operation_id FROM memory_operation_routes WHERE bank_ref = ? AND ai_disposition IN ('retained', 'pending') ORDER BY updated_at, operation_id`, bankRef)
 	if err != nil {
 		return err
 	}

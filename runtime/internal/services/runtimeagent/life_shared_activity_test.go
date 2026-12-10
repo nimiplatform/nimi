@@ -236,6 +236,7 @@ func TestSharedLifeSettlementSkipsIdleWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := lifeSharedRecord{
+		HabitatActivationID: "closed-generation", HabitatID: "garden", HabitatTitle: "Garden", PlaceID: "terrace", PlaceLabel: "Terrace", ActivityID: "walk", ActivityLabel: "Walk",
 		Ref: "shared_closed", Initiator: a, Recipient: b, State: "expired", ClosedAt: now,
 		Deadline: now.Add(-time.Minute), StartsAt: now.Add(time.Minute), EndsAt: now.Add(2 * time.Minute),
 	}
@@ -552,5 +553,18 @@ func sweepSharedLifeTestWindow(t *testing.T, svc *Service, a, b string, accepted
 		}
 	} else if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, accepted.EndsAt); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSharedActivityRejectsMissingHabitatActivationAtReadBoundary(t *testing.T) {
+	svc, a, b, now := prepareSharedLifeTest(t)
+	ctx := t.Context()
+	record := lifeSharedRecord{Ref: "old-shared", Initiator: a, Recipient: b, State: "expired", ClosedAt: now, Deadline: now.Add(-time.Hour), StartsAt: now.Add(-time.Minute), EndsAt: now.Add(time.Minute),
+		HabitatID: "garden", HabitatTitle: "Garden", PlaceID: "terrace", PlaceLabel: "Terrace", ActivityID: "walk", ActivityLabel: "Walk"}
+	if err := svc.backend.WriteTx(ctx, func(tx *sql.Tx) error { return persistSharedLifeTx(tx, "user-1", record) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.readLifeSharedRecords(ctx, "user-1"); err == nil {
+		t.Fatal("record with missing activation entered the current habitat")
 	}
 }

@@ -681,6 +681,11 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 	}
 
+	if !existingTargetUpdate {
+		if err := s.bindHomePCWorkReceiver(ctx, targetRow); err != nil {
+			return nil, err
+		}
+	}
 	if heuristicDowngraded {
 		routeReason += "+downgraded_plan_readonly"
 	}
@@ -706,7 +711,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			deviceID string
 			online   bool
 		)
-		if targetRow.ContentRestricted {
+		if targetRow.ContentRestricted || targetRow.HandoffRecipientSubject != "" {
 			targetSub := strings.TrimSpace(targetRow.HandoffRecipientSubject)
 			targetApp := targetRow.HandoffRecipientAppID
 			if targetSub == "" {
@@ -881,7 +886,7 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
 	if receipt != nil {
-		return splitReceipt(receipt), nil
+		return s.splitReceipt(ctx, decision, receipt), nil
 	}
 	if src.DeletedAt != "" || src.Record.GetStatus() == "deleting" || src.Record.GetStatus() == "deleted" {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
@@ -967,6 +972,9 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		},
 	}
 
+	if err := s.bindHomePCWorkReceiver(ctx, targetRow); err != nil {
+		return nil, err
+	}
 	if reqID == "" {
 		reqID = newID("split")
 	}
@@ -983,7 +991,18 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		Now:                    now,
 	}
 	if ownerBodyKind != "brain" {
-		deviceID, _, _ := s.store.FindActiveCarrierDevice(ctx, decision.AccountID, ownerBodyKind, now)
+		var deviceID string
+		if targetRow.HandoffRecipientSubject != "" {
+			deviceID, _, err = s.store.FindActiveCarrierForSubject(ctx, decision.AccountID, ownerBodyKind, targetRow.HandoffRecipientSubject, now)
+			commitIn.OutboxRecipientSubject = targetRow.HandoffRecipientSubject
+			commitIn.OutboxRecipientAppID = targetRow.HandoffRecipientAppID
+			commitIn.OutboxRecipientRequired = true
+		} else {
+			deviceID, _, err = s.store.FindActiveCarrierDevice(ctx, decision.AccountID, ownerBodyKind, now)
+		}
+		if err != nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
 		if deviceID == "" {
 			deviceID = "local-default"
 			targetRow.Record.Status = "queued_body_offline"
@@ -1037,10 +1056,18 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		}
 		s.notifyOverviewChange(decision.AccountID, []*runtimev1.WorkSessionRecord{targetRow.Record}, nil)
 	}
-	return splitReceipt(resp), nil
+	return s.splitReceipt(ctx, decision, resp), nil
 }
 
-func splitReceipt(resp *runtimev1.RouteAndSubmitInputResponse) *runtimev1.SplitOrRedirectInputResponse {
+func (s *Service) splitReceipt(ctx context.Context, decision accountservice.LocalAppCallerDecision, resp *runtimev1.RouteAndSubmitInputResponse) *runtimev1.SplitOrRedirectInputResponse {
+	// Preserve the committed receipt across retries; only the receiver's launch
+	// selector is a live projection of the subject selected at submission.
+	if rec := resp.GetWorkSessionRecord(); rec != nil {
+		row, err := s.store.GetSessionIncludingDeleting(ctx, decision.AccountID, resp.GetResolvedWorkSessionRef())
+		if err == nil && row.HandoffRecipientSubject != "" {
+			rec.HandoffReceiver = s.projectSessionForReader(ctx, decision, row).GetHandoffReceiver()
+		}
+	}
 	return &runtimev1.SplitOrRedirectInputResponse{
 		TargetWorkSessionRef: resp.GetResolvedWorkSessionRef(),
 		OutboxId:             resp.GetOutboxId(),

@@ -165,8 +165,6 @@ export const RUNTIME_LOCAL_METHODS = [
   'watchLocalTransfers',
   'collectDeviceProfile',
   'listLocalAudits',
-  'appendInferenceAudit',
-  'appendRuntimeAudit',
   'resolveLocalEnvironmentPlan',
   'applyLocalEnvironmentPlan',
   'listLocalEnvironmentSelectedSources',

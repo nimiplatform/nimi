@@ -2,10 +2,13 @@ package ai
 
 import (
 	"context"
+	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
@@ -58,20 +61,43 @@ func TestRecoveredTerminalScenarioJobSettlesUnconfirmedObservation(t *testing.T)
 		t.Fatalf("expected two unconfirmed attempts on restart, got %d", got)
 	}
 
-	service := &Service{scenarioJobs: recovered}
-	service.SetAIObservationStore(owner)
+	recovered.mu.Lock()
+	row := recovered.jobs[jobID]
+	row.terminalAt = time.Now().Add(-scenarioJobRetention - time.Minute).UTC()
+	row.createdAt = row.terminalAt.Add(-time.Second)
+	row.job.CreatedAt = timestamppb.New(row.createdAt)
+	row.updatedAt = row.terminalAt
+	row.job.UpdatedAt = timestamppb.New(row.terminalAt)
+	row.job.Usage = &runtimev1.UsageStats{InputTokens: 11}
+	recovered.markDurableJobChangedLocked(jobID)
+	err = recovered.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistLoad})
+	recovered.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := New(logger, nil, nil, config.Config{LocalStatePath: statePath}, WithAIObservationStore(owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := service.scenarioJobs.get(jobID); found {
+		t.Fatal("expired terminal job was not pruned")
+	}
 	if err := owner.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if ids := owner.UnconfirmedOperationIDs(); len(ids) != 1 || ids[0] != "owner-not-recovered" {
-		t.Fatalf("must settle only the verified terminal operation, got %v", ids)
+	if ids := owner.UnconfirmedOperationIDs(); len(ids) != 0 {
+		t.Fatalf("prior-generation sync attempt and terminal job must both settle, got %v", ids)
 	}
 	var persistedTerminals, unreportedUsage int
 	if err := backend.DB().QueryRow(`SELECT count(*), count(*) FILTER (WHERE json_extract(record, '$.usage') IS NULL)
 		FROM runtime_ai_usage_attempt WHERE operation_id=? AND terminal_ns>0`, jobID).Scan(&persistedTerminals, &unreportedUsage); err != nil {
 		t.Fatal(err)
 	}
-	if persistedTerminals != 1 || unreportedUsage != 1 {
+	if persistedTerminals != 1 || unreportedUsage != 0 {
 		t.Fatalf("terminal record or missing usage was not preserved: %d / %d", persistedTerminals, unreportedUsage)
+	}
+	var unknown int
+	if err := backend.DB().QueryRow(`SELECT count(*) FROM runtime_ai_usage_attempt WHERE operation_id=? AND terminal_ns>0 AND json_extract(record,'$.usage') IS NULL`, "owner-not-recovered").Scan(&unknown); err != nil || unknown != 1 {
+		t.Fatalf("sync attempt settled with unknown usage = %d, %v", unknown, err)
 	}
 }

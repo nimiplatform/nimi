@@ -273,10 +273,10 @@ func (s *Service) runPublicLifeChoice(work *agentBackgroundExecution, ref string
 		request.responseRef = record.Ref
 		request.Environment = buildPublicEnvironment(utopia)
 		request.Invitation = &lifePublicOption{
-			Place:         record.effectivePlaceID(),
-			PlaceLabel:    record.effectivePlaceLabel(),
-			Activity:      record.effectiveActivityID(),
-			ActivityLabel: record.effectiveActivityLabel(),
+			Place:         record.PlaceID,
+			PlaceLabel:    record.PlaceLabel,
+			Activity:      record.ActivityID,
+			ActivityLabel: record.ActivityLabel,
 			Partner:       s.agents[record.Initiator].Agent.GetDisplayName(),
 			StartsAt:      record.StartsAt,
 			EndsAt:        record.EndsAt,

@@ -255,7 +255,7 @@ func (c *Core) PendingEmbeddingRebuilds(ctx context.Context, bankRef string) ([]
 		WHERE r.bank_ref = ? AND r.operation_kind = 'embedding_build' AND r.pipeline = ? AND r.algorithm_revision = 'embedding-1' AND r.outcome = 'pending'
 			AND b.state = 'active' AND (g.generation_ref IS NULL OR g.status IN ('building', 'ready'))
  AND r.ai_disposition IN ('none', 'retained')
-		ORDER BY `+sortableTimeSQL("r.created_at")+`, r.operation_id`, bankRef, PipelineRecallEmbedding)
+		ORDER BY r.created_at, r.operation_id`, bankRef, PipelineRecallEmbedding)
 	if err != nil {
 		return nil, fmt.Errorf("inspect pending memory embedding builds: %w", err)
 	}
@@ -329,7 +329,7 @@ func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time
 	if eligibleRanking {
 		hits, err = rankEligibleFTS(ctx, tx, ftsSQL, ftsArgs, memoryColumns, request.Query, request.Limit, rankAt)
 	} else {
-		rows, queryErr := tx.QueryContext(ctx, memoryColumns+ftsSQL+` ORDER BY bm25(memory_fts), `+sortableTimeSQL("m.updated_at")+` DESC LIMIT ?`, append(ftsArgs, request.Limit)...)
+		rows, queryErr := tx.QueryContext(ctx, memoryColumns+ftsSQL+` ORDER BY bm25(memory_fts), m.updated_at DESC LIMIT ?`, append(ftsArgs, request.Limit)...)
 		if queryErr != nil {
 			return RecallResult{Outcome: OutcomeFailed, Pipeline: PipelineRecallFTS}, fmt.Errorf("recall memory fts: query: %w", queryErr)
 		}
@@ -663,7 +663,7 @@ func (c *Core) derivedReadiness(ctx context.Context, bankRef string, snapshot Ca
 		}
 		return 0, nil, fmt.Errorf("inspect memory derived readiness: %w", err)
 	}
-	rows, err := c.db.QueryContext(ctx, `SELECT kind, status, config_revision, embedding_space_ref FROM memory_derived_generations WHERE bank_ref = ? AND canonical_version = ? AND lifecycle_ref = ? ORDER BY `+sortableTimeSQL("updated_at")+` DESC`, bankRef, version, lifecycleRef)
+	rows, err := c.db.QueryContext(ctx, `SELECT kind, status, config_revision, embedding_space_ref FROM memory_derived_generations WHERE bank_ref = ? AND canonical_version = ? AND lifecycle_ref = ? ORDER BY updated_at DESC`, bankRef, version, lifecycleRef)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -698,7 +698,7 @@ func compatibleGenerationTx(ctx context.Context, tx *sql.Tx, bankRef, kind strin
 		return 0, contractError(OutcomeInvalid, "unknown_bank")
 	}
 	var status string
-	if err := tx.QueryRowContext(ctx, `SELECT status FROM memory_derived_generations WHERE bank_ref = ? AND kind = ? AND canonical_version = ? AND lifecycle_ref = ? ORDER BY `+sortableTimeSQL("updated_at")+` DESC LIMIT 1`, bankRef, kind, version, lifecycleRef).Scan(&status); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM memory_derived_generations WHERE bank_ref = ? AND kind = ? AND canonical_version = ? AND lifecycle_ref = ? ORDER BY updated_at DESC LIMIT 1`, bankRef, kind, version, lifecycleRef).Scan(&status); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, contractError(OutcomeUnavailable, "compatible_generation")
 		}
@@ -718,7 +718,7 @@ func compatibleEmbeddingGenerationTx(ctx context.Context, tx *sql.Tx, bankRef st
 	}
 	var generationRef string
 	var storedDimension int
-	if err := tx.QueryRowContext(ctx, `SELECT g.generation_ref, COALESCE(MIN(v.dimension), 0) FROM memory_derived_generations g LEFT JOIN memory_vector_items v ON v.generation_ref = g.generation_ref WHERE g.bank_ref = ? AND g.kind = 'embedding' AND g.canonical_version = ? AND g.lifecycle_ref = ? AND g.embedding_space_ref = ? AND g.status = 'ready' GROUP BY g.generation_ref ORDER BY `+sortableTimeSQL("g.updated_at")+` DESC LIMIT 1`, bankRef, version, lifecycleRef, snapshot.EmbeddingSpaceRef).Scan(&generationRef, &storedDimension); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT g.generation_ref, COALESCE(MIN(v.dimension), 0) FROM memory_derived_generations g LEFT JOIN memory_vector_items v ON v.generation_ref = g.generation_ref WHERE g.bank_ref = ? AND g.kind = 'embedding' AND g.canonical_version = ? AND g.lifecycle_ref = ? AND g.embedding_space_ref = ? AND g.status = 'ready' GROUP BY g.generation_ref ORDER BY g.updated_at DESC LIMIT 1`, bankRef, version, lifecycleRef, snapshot.EmbeddingSpaceRef).Scan(&generationRef, &storedDimension); err != nil {
 		return 0, "", contractError(OutcomeUnavailable, "embedding_generation")
 	}
 	if storedDimension != 0 && storedDimension != dimension {

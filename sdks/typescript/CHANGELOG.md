@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 Runtime local audit writers
+
+Runtime produces local audit events at the operation that owns them. Use ListLocalAudits to read those events. The public AppendInferenceAudit and AppendRuntimeAudit operations and request types are retired.
+
 ## Unreleased — 0.25 App-owned habitat activation
 
 Replace Utopia `restore-default` with `activate-habitat` and supply your App's selected habitat document. Theme and scenery values use App-authored lowercase slugs (up to 32 characters). Remove imports of `HabitatThemeTag`, `HabitatSceneryKind`, and `LocalAppUtopiaRestoreDefaultChange`. Upgrade Runtime, the native carrier, and SDK together. Runtime retains already activated habitat documents and the offline life timeline.

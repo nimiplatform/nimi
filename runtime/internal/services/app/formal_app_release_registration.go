@@ -19,6 +19,7 @@ var errFormalAppReleaseUnavailable = errors.New("formal App release registration
 // facts. Protected transport contributes the exact executable witness, not
 // declaration coverage.
 type FormalAppRelease struct {
+	AcceptsPCWorkHandoff      bool
 	AppID                     string
 	DisplayName               string
 	SourceRef                 string

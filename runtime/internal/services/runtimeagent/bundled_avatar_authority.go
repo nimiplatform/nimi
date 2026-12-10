@@ -188,23 +188,31 @@ func (s *Service) getProtectedAccountAgent(ctx context.Context, req *runtimev1.G
 
 // AuthorizeProtectedGeneratedVoiceArtifact validates the Runtime Agent-owned
 // artifact selector against the canonical protected principal.
-func (s *Service) AuthorizeProtectedGeneratedVoiceCleanup(ctx context.Context, selector runtimeartifact.GeneratedVoiceArtifactSelector) bool {
+func (s *Service) AuthorizeGeneratedVoiceCleanup(ctx context.Context, selector runtimeartifact.GeneratedVoiceArtifactSelector) bool {
 	principal, protected, err := protectedAccountProductPrincipal(ctx, "runtime.artifact.read")
-	if err != nil || !protected {
+	if err != nil {
 		return false
+	}
+	owns := principal.Owns
+	if !protected {
+		identity := authn.IdentityFromContext(ctx)
+		if identity == nil || identity.SubjectUserID == "" {
+			return false
+		}
+		owns = func(owner string) bool { return owner == identity.SubjectUserID }
 	}
 	agentID := strings.TrimSpace(selector.AgentID)
 	anchorID := strings.TrimSpace(selector.ConversationAnchorID)
 	if agentID != "" {
 		entry, lookupErr := s.agentByID(agentID)
-		if lookupErr != nil || !principal.Owns(entry.Agent.GetOwnerUserId()) {
+		if lookupErr != nil || !owns(entry.Agent.GetOwnerUserId()) {
 			return false
 		}
 	}
 	if anchorID != "" {
 		s.chatSurfaceMu.Lock()
 		anchor := s.chatAnchors[anchorID]
-		valid := anchor != nil && principal.Owns(anchor.OwnerUserID) &&
+		valid := anchor != nil && owns(anchor.OwnerUserID) &&
 			(agentID == "" || anchor.LocalAgentRef == agentID)
 		s.chatSurfaceMu.Unlock()
 		if !valid {

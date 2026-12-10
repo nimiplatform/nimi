@@ -283,8 +283,6 @@ func isWriteMethod(fullMethod string) bool {
 		"/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot",
 		"/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync",
 		"/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse",
-		"/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit",
-		"/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit",
 		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector",
 		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector",
 		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector",

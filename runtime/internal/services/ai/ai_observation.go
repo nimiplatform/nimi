@@ -12,6 +12,11 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// WithAIObservationStore reconciles accounting with the original job rows before startup pruning.
+func WithAIObservationStore(owner *aitelemetry.Store) JobExecutionOption {
+	return func(s *Service) { s.SetAIObservationStore(owner) }
+}
+
 // @nimi-authority: rule.nimi.runtime.rpc-foundations.home-ai-execution
 func (s *Service) SetAIObservationStore(owner *aitelemetry.Store) {
 	s.aiObservation = owner
@@ -31,13 +36,14 @@ func (s *Service) SetAIObservationStore(owner *aitelemetry.Store) {
 		s.scenarioJobs.mu.RLock()
 		record := s.scenarioJobs.jobs[id]
 		terminal := record != nil && isTerminalScenarioJobStatus(record.job.GetStatus())
+		endedSync := record == nil && !s.scenarioJobs.recoveryIncomplete
 		var usage *runtimev1.UsageStats
 		if terminal {
 			usage = proto.CloneOf(record.job.GetUsage())
 		}
 		s.scenarioJobs.mu.RUnlock()
-		if terminal {
-			// The Job ended, but the status of any provider dispatch and its
+		if terminal || endedSync {
+			// The original execution ended, but the status of any provider dispatch and its
 			// unreported usage may still be unknown after a crash.
 			owner.FinishOperation(id, usage)
 		}

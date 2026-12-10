@@ -529,23 +529,28 @@ func (s *DiskStore) readDiskRecordLocked(artifactID string) (diskArtifactRecord,
 }
 
 func (s *DiskStore) readDiskRecordFileLocked(path string) (diskArtifactRecord, bool) {
+	record, err := s.loadDiskRecordFileLocked(path)
+	return record, err == nil
+}
+
+func (s *DiskStore) loadDiskRecordFileLocked(path string) (diskArtifactRecord, error) {
 	data, err := fileio.ReadFile(path)
 	if err != nil {
-		return diskArtifactRecord{}, false
+		return diskArtifactRecord{}, err
 	}
 	var diskRecord diskArtifactRecord
 	if err := json.Unmarshal(data, &diskRecord); err != nil {
-		return diskArtifactRecord{}, false
+		return diskArtifactRecord{}, ErrInvalidArtifactRecord
 	}
 	key := diskArtifactKey(diskRecord.ArtifactID)
 	if strings.TrimSpace(diskRecord.ArtifactID) == "" || filepath.Base(path) != key+".json" || diskRecord.PayloadFile != key+".bin" {
-		return diskArtifactRecord{}, false
+		return diskArtifactRecord{}, ErrInvalidArtifactRecord
 	}
 	if diskRecord.GeneratedVoice != nil {
 		metadata := normalizeGeneratedVoiceArtifactMetadata(*diskRecord.GeneratedVoice, nil)
 		diskRecord.GeneratedVoice = &metadata
 	}
-	return diskRecord, true
+	return diskRecord, nil
 }
 
 // Explicit deletion waits for readers of just this payload. Recheck the

@@ -284,6 +284,15 @@ func TestCleanupGeneratedVoiceArtifactsByAgentAndConversation(t *testing.T) {
 	}
 }
 
+type scopedTestVoiceOwner struct{ agent string }
+
+func (a scopedTestVoiceOwner) AuthorizeProtectedGeneratedVoiceArtifact(context.Context, ArtifactRecord) bool {
+	return false
+}
+func (a scopedTestVoiceOwner) AuthorizeGeneratedVoiceCleanup(_ context.Context, selector GeneratedVoiceArtifactSelector) bool {
+	return selector.AgentID == a.agent
+}
+
 func TestCleanupGeneratedVoiceArtifactsRPC(t *testing.T) {
 	svc, store := newTestService(t)
 	for _, artifactID := range []string{"voice-a", "voice-b"} {
@@ -299,6 +308,10 @@ func TestCleanupGeneratedVoiceArtifactsRPC(t *testing.T) {
 			t.Fatalf("Put %s: %v", artifactID, err)
 		}
 	}
+	if _, err := svc.CleanupGeneratedVoiceArtifacts(context.Background(), &runtimev1.CleanupGeneratedVoiceArtifactsRequest{AgentId: "agent-rpc"}); err == nil {
+		t.Fatal("cleanup admitted without an owner")
+	}
+	svc.protectedGeneratedVoiceAuthorizer = scopedTestVoiceOwner{agent: "agent-rpc"}
 	resp, err := svc.CleanupGeneratedVoiceArtifacts(context.Background(), &runtimev1.CleanupGeneratedVoiceArtifactsRequest{
 		AgentId: "agent-rpc",
 	})
@@ -344,6 +357,7 @@ func TestCleanupGeneratedVoiceArtifactsPreservesStoreCause(t *testing.T) {
 		err:   cause,
 	}, slog.Default())
 
+	svc.protectedGeneratedVoiceAuthorizer = scopedTestVoiceOwner{agent: "agent-cause"}
 	_, err := svc.CleanupGeneratedVoiceArtifacts(context.Background(), &runtimev1.CleanupGeneratedVoiceArtifactsRequest{
 		AgentId: "agent-cause",
 	})

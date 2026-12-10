@@ -172,12 +172,9 @@ func New(logger *slog.Logger, auditStore *auditlog.Store, connStore *connector.C
 			effectiveCfg.CloudProviders[providerID] = creds
 		}
 	}
-	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg)
+	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg, options...)
 	if err != nil {
 		return nil, err
-	}
-	for _, option := range options {
-		option(svc)
 	}
 	return svc, nil
 }
@@ -196,18 +193,15 @@ func NewProtected(logger *slog.Logger, auditStore *auditlog.Store, connStore *co
 	if daemonCfg.AIHTTPTimeoutSeconds > 0 {
 		effectiveCfg.AIHTTPTimeout = time.Duration(daemonCfg.AIHTTPTimeoutSeconds) * time.Second
 	}
-	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg)
+	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg, options...)
 	if err != nil {
 		return nil, err
 	}
 	svc.requireJobWorkAuthority = true
-	for _, option := range options {
-		option(svc)
-	}
 	return svc, nil
 }
 
-func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *connector.ConnectorStore, effectiveCfg Config, daemonCfg config.Config) (*Service, error) {
+func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *connector.ConnectorStore, effectiveCfg Config, daemonCfg config.Config, options ...JobExecutionOption) (*Service, error) {
 	globalConc := daemonCfg.GlobalConcurrencyLimit
 	if globalConc <= 0 {
 		globalConc = 8
@@ -230,6 +224,9 @@ func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *conn
 		return nil, fmt.Errorf("init scenario job store: %w", err)
 	}
 	svc.scenarioJobs = scenarioJobs
+	for _, option := range options {
+		option(svc)
+	}
 	if err := scenarioJobs.sweepExpiredDurableCopies(time.Now().UTC()); err != nil {
 		svc.logScenarioJobPersistenceFailure("ScenarioJob quarantine sweep remains pending", "error", err)
 	}

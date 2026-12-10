@@ -30,7 +30,7 @@ func TestConcurrentFirstOpen(t *testing.T) {
 	}
 }
 
-func TestSchemaV4ToV5MigrationSingleSlotSupersedeAndScopeTagRecall(t *testing.T) {
+func TestRetiredSchemaRejectedAndCurrentSingleSlotRecall(t *testing.T) {
 	dir := t.TempDir()
 	storePath := filepath.Join(dir, storeFilename)
 
@@ -66,21 +66,26 @@ func TestSchemaV4ToV5MigrationSingleSlotSupersedeAndScopeTagRecall(t *testing.T)
 	}
 	_ = seedDB.Close()
 
-	// 2. Open with v5 Core -> MUST seamlessly migrate v4 -> v5 and preserve legacy row with scope_tag='global_fact'.
+	if old, err := Open(dir); err == nil {
+		old.Close()
+		t.Fatal("retired memory schema was accepted")
+	}
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
-	core, err := Open(dir, WithClock(func() time.Time { return now }))
+	core, err := Open(t.TempDir(), WithClock(func() time.Time { return now }))
 	if err != nil {
-		t.Fatalf("Open v4->v5 migration failed: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = core.Close() })
-
 	ctx := context.Background()
-	listed, err := core.ListMemories(ctx, "bank_v4", false)
-	if err != nil || len(listed) != 1 {
-		t.Fatalf("ListMemories after v4->v5: items=%+v err=%v", listed, err)
-	}
-	if listed[0].ScopeTag != ScopeTagGlobalFact || listed[0].SlotKey != "" {
-		t.Fatalf("legacy row expected scope_tag=global_fact slot_key='', got %+v", listed[0])
+	for _, row := range []string{
+		`INSERT INTO memory_banks(bank_ref, lifecycle_ref, canonical_version, state, created_at, updated_at) VALUES ('bank_v4', 'cut_v4', 1, 'active', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z')`,
+		`INSERT INTO memory_bank_bindings(binding_ref, bank_ref, state, created_at) VALUES ('bind_v4', 'bank_v4', 'active', '2026-11-20T00:00:00Z')`,
+		`INSERT INTO memory_frontiers(binding_ref, received_frontier, ready_frontier) VALUES ('bind_v4', 0, 0)`,
+		`INSERT INTO memories(memory_ref, bank_ref, content, epistemic_status, lifecycle, occurred_at, updated_at, source_explanation, event_ref) VALUES ('mem_legacy_v4', 'bank_v4', 'I prefer dark mode editor themes', 'explicit', 'current', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z', 'v4 legacy fact', 'ev_v4_1')`,
+	} {
+		if _, err := core.db.ExecContext(ctx, row); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// 3. Commit two session_pointer_committed updates for the SAME slot_key -> single active slot atomically supersedes old row!

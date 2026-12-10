@@ -2006,22 +2006,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ProductControlProjectionJson"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit",
-    "service": "RuntimeLocalService",
-    "method": "AppendInferenceAudit",
-    "kind": "unary",
-    "requestType": "AppendInferenceAuditRequest",
-    "responseType": "Ack"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit",
-    "service": "RuntimeLocalService",
-    "method": "AppendRuntimeAudit",
-    "kind": "unary",
-    "requestType": "AppendRuntimeAuditRequest",
-    "responseType": "Ack"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan",
     "service": "RuntimeLocalService",
     "method": "ApplyLocalEnvironmentPlan",

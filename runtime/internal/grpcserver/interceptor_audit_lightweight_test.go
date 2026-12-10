@@ -320,8 +320,6 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot":          true,
 		"/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync":           true,
 		"/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse":         true,
-		"/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit":                   true,
-		"/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit":                     true,
 		"/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile":                true,
 
 		// RuntimeRealmRealtimeService (mutations NOT in isWriteMethod!)

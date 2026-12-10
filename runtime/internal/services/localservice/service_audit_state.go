@@ -6,15 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
-
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/pagination"
 	"github.com/oklog/ulid/v2"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func (s *Service) ListLocalAudits(_ context.Context, req *runtimev1.ListLocalAuditsRequest) (*runtimev1.ListLocalAuditsResponse, error) {
@@ -90,101 +84,6 @@ func localAuditsFilterDigest(req *runtimev1.ListLocalAuditsRequest) string {
 	)
 }
 
-func (s *Service) AppendInferenceAudit(ctx context.Context, req *runtimev1.AppendInferenceAuditRequest) (*runtimev1.Ack, error) {
-	if req == nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	reasonCode := boundedLocalAuditField(req.GetReasonCode())
-	if reasonCode == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	traceID, appID, domain, operation, subjectUserID := localAuditContextEnvelope(
-		ctx,
-		"append_inference_audit",
-		localAuditDomain,
-	)
-	event := &runtimev1.LocalAuditEvent{
-		Id:            "audit_" + ulid.Make().String(),
-		EventType:     boundedLocalAuditField(req.GetEventType()),
-		OccurredAt:    nowISO(),
-		Source:        boundedLocalAuditField(req.GetSource()),
-		Modality:      boundedLocalAuditField(req.GetModality()),
-		ReasonCode:    reasonCode,
-		Detail:        boundedLocalAuditField(req.GetDetail()),
-		ModelId:       boundedLocalAuditField(req.GetModel()),
-		Payload:       mergeInferencePayload(req),
-		TraceId:       boundedLocalAuditField(traceID),
-		AppId:         boundedLocalAuditField(appID),
-		Domain:        boundedLocalAuditField(domain),
-		Operation:     boundedLocalAuditField(operation),
-		SubjectUserId: boundedLocalAuditField(subjectUserID),
-	}
-	if event.GetEventType() == "" {
-		event.EventType = "inference_invoked"
-	}
-	if event.GetDetail() == "" {
-		event.Detail = strings.TrimSpace(req.GetProvider())
-	}
-
-	s.mu.Lock()
-	persistErr := s.appendRuntimeAuditLocked(event)
-	s.mu.Unlock()
-	if persistErr != nil {
-		return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_PERSISTENCE_UNAVAILABLE, persistErr, grpcerr.ReasonOptions{Message: "local inference audit could not be persisted"})
-	}
-	return &runtimev1.Ack{Ok: true, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
-}
-
-func (s *Service) AppendRuntimeAudit(ctx context.Context, req *runtimev1.AppendRuntimeAuditRequest) (*runtimev1.Ack, error) {
-	if req == nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	reasonCode := runtimeAuditReasonCodeFromPayload(req.GetPayload())
-	if reasonCode == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	traceID, appID, domain, operation, subjectUserID := localAuditContextEnvelope(
-		ctx,
-		"append_runtime_audit",
-		localAuditDomain,
-	)
-	event := &runtimev1.LocalAuditEvent{
-		Id:            "audit_" + ulid.Make().String(),
-		EventType:     defaultString(boundedLocalAuditField(req.GetEventType()), "runtime_event"),
-		OccurredAt:    nowISO(),
-		Source:        "local",
-		ReasonCode:    reasonCode,
-		Detail:        "",
-		ModelId:       boundedLocalAuditField(req.GetModelId()),
-		Payload:       cloneStruct(req.GetPayload()),
-		TraceId:       boundedLocalAuditField(traceID),
-		AppId:         boundedLocalAuditField(appID),
-		Domain:        boundedLocalAuditField(domain),
-		Operation:     boundedLocalAuditField(operation),
-		SubjectUserId: boundedLocalAuditField(subjectUserID),
-	}
-	s.mu.Lock()
-	persistErr := s.appendRuntimeAuditLocked(event)
-	s.mu.Unlock()
-	if persistErr != nil {
-		return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_PERSISTENCE_UNAVAILABLE, persistErr, grpcerr.ReasonOptions{Message: "local runtime audit could not be persisted"})
-	}
-	return &runtimev1.Ack{Ok: true, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
-}
-
-func runtimeAuditReasonCodeFromPayload(payload interface {
-	GetFields() map[string]*structpb.Value
-}) string {
-	if payload == nil {
-		return ""
-	}
-	value := payload.GetFields()["reason_code"]
-	if value == nil {
-		value = payload.GetFields()["reasonCode"]
-	}
-	return boundedLocalAuditField(value.GetStringValue())
-}
-
 func (s *Service) appendRuntimeAuditLocked(event *runtimev1.LocalAuditEvent) error {
 	if event == nil {
 		return nil
@@ -229,16 +128,6 @@ func (s *Service) appendRuntimeAuditLocked(event *runtimev1.LocalAuditEvent) err
 	return nil
 }
 
-const localAuditFieldMaxLen = 1024
-
-func boundedLocalAuditField(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if len(trimmed) <= localAuditFieldMaxLen {
-		return trimmed
-	}
-	return trimmed[:localAuditFieldMaxLen]
-}
-
 func matchesLocalAuditFilter(event *runtimev1.LocalAuditEvent, req *runtimev1.ListLocalAuditsRequest, eventTypes map[string]bool) bool {
 	if event == nil {
 		return false
@@ -278,43 +167,4 @@ func matchesLocalAuditFilter(event *runtimev1.LocalAuditEvent, req *runtimev1.Li
 		}
 	}
 	return true
-}
-
-func localAuditContextEnvelope(
-	ctx context.Context,
-	defaultOperation string,
-	defaultDomain string,
-) (traceID string, appID string, domain string, operation string, subjectUserID string) {
-	md, _ := metadata.FromIncomingContext(ctx)
-	traceID = firstMetadataValue(md, "x-nimi-trace-id")
-	if traceID == "" {
-		traceID = ulid.Make().String()
-	}
-	appID = firstMetadataValue(md, "x-nimi-app-id")
-	domain = firstMetadataValue(md, "x-nimi-domain")
-	if domain == "" {
-		domain = defaultDomain
-	}
-	operation = firstMetadataValue(md, "x-nimi-operation")
-	if operation == "" {
-		operation = defaultOperation
-	}
-	if identity := authn.IdentityFromContext(ctx); identity != nil {
-		subjectUserID = strings.TrimSpace(identity.SubjectUserID)
-	}
-	if subjectUserID == "" {
-		subjectUserID = firstMetadataValue(md, "x-nimi-subject-user-id")
-	}
-	return traceID, appID, domain, operation, subjectUserID
-}
-
-func firstMetadataValue(md metadata.MD, key string) string {
-	if md == nil {
-		return ""
-	}
-	values := md.Get(key)
-	if len(values) == 0 {
-		return ""
-	}
-	return strings.TrimSpace(values[0])
 }

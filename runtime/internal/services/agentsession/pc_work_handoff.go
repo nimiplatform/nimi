@@ -20,6 +20,30 @@ type InstalledPCWorkReceiver struct {
 // registration and committed package authority independently of preference.
 type PCWorkReceivers func(ctx context.Context, accountID, subject string) ([]InstalledPCWorkReceiver, error)
 
+// Home's protected owner connection binds a new PC task to the account selection.
+func (s *Service) bindHomePCWorkReceiver(ctx context.Context, row *sessionRow) error {
+	if row.Record.GetSessionKind() != "pc_work" || row.HandoffRecipientSubject != "" || s.pcWorkOwner == nil {
+		return nil
+	}
+	owner, ok := s.pcWorkOwner(ctx)
+	if !ok {
+		return nil
+	}
+	if owner != row.AccountID {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+	}
+	receiver, err := s.currentPCWorkReceiver(ctx, owner)
+	if errors.Is(err, ErrNamedRecipientUnavailable) {
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+	}
+	if err != nil {
+		return err
+	}
+	row.HandoffRecipientSubject = receiver.Subject
+	row.HandoffRecipientAppID = receiver.Projection.GetAppId()
+	return nil
+}
+
 func (s *Service) currentPCWorkReceiver(ctx context.Context, accountID string) (InstalledPCWorkReceiver, error) {
 	var subject string
 	err := s.store.readDB.QueryRowContext(ctx, "SELECT subject FROM pc_work_handoff_selection WHERE account_id=?", accountID).Scan(&subject)

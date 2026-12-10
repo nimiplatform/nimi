@@ -1,4 +1,5 @@
 export type LocalDevelopmentRegistration = {
+  readonly receiverSelectorDigest?: string;
   readonly selector: string;
   readonly appId: string;
   readonly displayName: string;

@@ -51,7 +51,7 @@ func validatePresentationResourcePackArchive(content []byte) (*validatedResource
 	}
 	entries := make(map[string][]byte, len(reader.File))
 	seen := make(map[string]struct{}, len(reader.File))
-	var expanded uint64
+	remaining := maxResourcePackExpandedBytes
 	for _, file := range reader.File {
 		name, err := normalizeResourcePackPath(file.Name, file.FileInfo().IsDir())
 		if err != nil {
@@ -64,17 +64,17 @@ func validatePresentationResourcePackArchive(content []byte) (*validatedResource
 		if file.Method != zip.Store && file.Method != zip.Deflate {
 			return nil, invalidPresentationResourcePack("archive", "The Resource Pack uses an unsupported ZIP compression method.", "rebuild_resource_pack")
 		}
-		expanded += file.UncompressedSize64
-		if expanded > maxResourcePackExpandedBytes {
+		if file.UncompressedSize64 > uint64(remaining) {
 			return nil, invalidPresentationResourcePack("size", "The expanded Resource Pack exceeds the W1 limit.", "reduce_resource_pack_size")
 		}
 		if file.FileInfo().IsDir() || strings.HasSuffix(name, "/") {
 			continue
 		}
-		entry, err := readResourcePackEntry(file, maxResourcePackExpandedBytes)
+		entry, err := readResourcePackEntry(file, remaining)
 		if err != nil {
 			return nil, err
 		}
+		remaining -= len(entry)
 		entries[name] = entry
 	}
 

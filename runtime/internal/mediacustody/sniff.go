@@ -26,9 +26,9 @@ const (
 	minCanonicalWAV   = 58
 )
 
-// normalizeMIME lowercases a MIME type, strips parameters, and normalizes
+// NormalizeMIME lowercases a MIME type, strips parameters, and normalizes
 // common aliases to Nimi's canonical MIME vocabulary.
-func normalizeMIME(raw string) string {
+func NormalizeMIME(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return ""
@@ -60,8 +60,8 @@ func normalizeMIME(raw string) string {
 }
 
 func mimeEquivalent(declared, sniffed string) bool {
-	d := normalizeMIME(declared)
-	s := normalizeMIME(sniffed)
+	d := NormalizeMIME(declared)
+	s := NormalizeMIME(sniffed)
 	if d == "" || d == "application/octet-stream" {
 		return true
 	}
@@ -77,6 +77,13 @@ func mimeEquivalent(declared, sniffed string) bool {
 		return true
 	}
 	return false
+}
+
+// IsWebMVideo checks the same bounded EBML signature used at media admission.
+func IsWebMVideo(data []byte) bool {
+	head := data[:min(len(data), sniffWindowBytes)]
+	detected, ok := sniffContainerMIME(head, "video/webm", RoleSource, MediaKindVideo)
+	return ok && detected == "video/webm"
 }
 
 // SniffAudioBytes verifies that inline audio bytes match a recognized audio
@@ -105,7 +112,7 @@ func sniffContainerMIME(head []byte, declaredMIME string, role Role, declaredKin
 	if len(head) == 0 {
 		return "", false
 	}
-	declared := normalizeMIME(declaredMIME)
+	declared := NormalizeMIME(declaredMIME)
 
 	// PNG: 89 50 4E 47 0D 0A 1A 0A
 	if len(head) >= 8 && bytes.Equal(head[:8], []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) {
@@ -224,7 +231,7 @@ func looksLikeABCScore(head []byte) bool {
 }
 
 func mediaKindFromMIME(mimeType string, role Role) MediaKind {
-	m := normalizeMIME(mimeType)
+	m := NormalizeMIME(mimeType)
 	if role == RoleScore && (m == "audio/midi" || m == "text/vnd.abc") {
 		return MediaKindScore
 	}
@@ -248,13 +255,13 @@ func mimeAllowed(allowed []string, actualMIME string, kind MediaKind) bool {
 	if len(allowed) == 0 {
 		return true
 	}
-	actual := normalizeMIME(actualMIME)
+	actual := NormalizeMIME(actualMIME)
 	// Wildcard MIME derived from extensionless https_url (e.g. "image/*"):
 	// verify at least one allowed pattern matches the declared kind prefix.
 	if strings.HasSuffix(actual, "/*") {
 		prefix := strings.TrimSuffix(actual, "*")
 		for _, candidate := range allowed {
-			norm := normalizeMIME(candidate)
+			norm := NormalizeMIME(candidate)
 			if norm == actual || norm == "*/*" || strings.HasPrefix(norm, prefix) {
 				return true
 			}
@@ -262,7 +269,7 @@ func mimeAllowed(allowed []string, actualMIME string, kind MediaKind) bool {
 		return false
 	}
 	for _, candidate := range allowed {
-		norm := normalizeMIME(candidate)
+		norm := NormalizeMIME(candidate)
 		if norm == "" {
 			continue
 		}
@@ -287,7 +294,7 @@ func inspectImageBytes(payload []byte, expectedMIME string) (int32, int32, error
 	if err != nil {
 		return 0, 0, fmt.Errorf("decode image config: %w", err)
 	}
-	if "image/"+format != normalizeMIME(expectedMIME) {
+	if "image/"+format != NormalizeMIME(expectedMIME) {
 		return 0, 0, fmt.Errorf("decoded image format %q mismatches expected %q", format, expectedMIME)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageDimension || cfg.Height > maxImageDimension || int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
@@ -422,7 +429,7 @@ func inspectCanonicalWAV(r io.ReaderAt, size int64) (*CanonicalAudio, error) {
 }
 
 func extensionForMIME(mimeType string) string {
-	switch normalizeMIME(mimeType) {
+	switch NormalizeMIME(mimeType) {
 	case "image/png":
 		return ".png"
 	case "image/jpeg":

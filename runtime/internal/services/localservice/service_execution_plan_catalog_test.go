@@ -5,35 +5,20 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestLocalAuditFilterByTargetID(t *testing.T) {
 	svc := newTestService(t)
 
-	if _, err := svc.AppendInferenceAudit(context.Background(), &runtimev1.AppendInferenceAuditRequest{
-		EventType:  "inference_invoked",
-		TargetId:   "world.nimi.user-math-quiz",
-		Source:     "local",
-		Provider:   "llama",
-		Modality:   "chat",
-		Adapter:    "openai_compat_adapter",
-		Model:      "local/chat-default",
-		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED.String(),
-	}); err != nil {
-		t.Fatalf("append inference audit: %v", err)
+	for _, event := range []*runtimev1.LocalAuditEvent{
+		{EventType: "inference_invoked", Payload: toStruct(map[string]any{"targetId": "world.nimi.user-math-quiz"})},
+		{EventType: "runtime_model_ready_after_install"},
+	} {
+		if err := svc.appendRuntimeAuditLocked(event); err != nil {
+			t.Fatal(err)
+		}
 	}
-
-	if _, err := svc.AppendRuntimeAudit(context.Background(), &runtimev1.AppendRuntimeAuditRequest{
-		EventType: "runtime_model_ready_after_install",
-		ModelId:   "local/chat-default",
-		Payload:   localAuditReasonPayload(runtimev1.ReasonCode_ACTION_EXECUTED),
-	}); err != nil {
-		t.Fatalf("append runtime audit: %v", err)
-	}
-
 	filtered, err := svc.ListLocalAudits(context.Background(), &runtimev1.ListLocalAuditsRequest{
 		TargetId: "world.nimi.user-math-quiz",
 		PageSize: 10,
@@ -49,25 +34,12 @@ func TestLocalAuditFilterByTargetID(t *testing.T) {
 	}
 }
 
-func TestLocalAuditContextEnvelopeAndFilters(t *testing.T) {
+func TestLocalAuditFilters(t *testing.T) {
 	svc := newTestService(t)
 
-	ctx := authn.WithIdentity(context.Background(), &authn.Identity{SubjectUserID: "subject-ctx"})
-	ctx = metadata.NewIncomingContext(ctx, metadata.Pairs(
-		"x-nimi-trace-id", "trace-local-audit-ctx",
-		"x-nimi-app-id", "app.ctx",
-		"x-nimi-domain", "runtime.local_runtime",
-	))
-
-	if _, err := svc.AppendInferenceAudit(ctx, &runtimev1.AppendInferenceAuditRequest{
-		EventType:  "ctx_audit",
-		Source:     "local",
-		Model:      "local/ctx-model",
-		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED.String(),
-	}); err != nil {
-		t.Fatalf("append inference audit: %v", err)
+	if err := svc.appendRuntimeAuditLocked(&runtimev1.LocalAuditEvent{EventType: "ctx_audit", TraceId: "trace-local-audit-ctx", AppId: "app.ctx", SubjectUserId: "subject-ctx", Domain: "runtime.local_runtime", Operation: "ctx_audit"}); err != nil {
+		t.Fatal(err)
 	}
-
 	filtered, err := svc.ListLocalAudits(context.Background(), &runtimev1.ListLocalAuditsRequest{
 		EventType:     "ctx_audit",
 		AppId:         "app.ctx",
@@ -90,7 +62,7 @@ func TestLocalAuditContextEnvelopeAndFilters(t *testing.T) {
 	if event.GetDomain() != "runtime.local_runtime" {
 		t.Fatalf("unexpected domain: %s", event.GetDomain())
 	}
-	if event.GetOperation() != "append_inference_audit" {
+	if event.GetOperation() != "ctx_audit" {
 		t.Fatalf("unexpected operation: %s", event.GetOperation())
 	}
 	if event.GetSubjectUserId() != "subject-ctx" {

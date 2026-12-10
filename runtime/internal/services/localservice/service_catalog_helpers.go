@@ -3,8 +3,6 @@ package localservice
 import (
 	"strings"
 
-	"google.golang.org/protobuf/types/known/structpb"
-
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
@@ -42,27 +40,6 @@ func matchesCatalogSearch(item *localCatalogModelDescriptor, query string, capab
 		}
 	}
 	return false
-}
-
-func mergeInferencePayload(req *runtimev1.AppendInferenceAuditRequest) *structpb.Struct {
-	payload := map[string]any{
-		"targetId":   strings.TrimSpace(req.GetTargetId()),
-		"source":     strings.TrimSpace(req.GetSource()),
-		"provider":   strings.TrimSpace(req.GetProvider()),
-		"modality":   strings.TrimSpace(req.GetModality()),
-		"adapter":    strings.TrimSpace(req.GetAdapter()),
-		"model":      strings.TrimSpace(req.GetModel()),
-		"endpoint":   strings.TrimSpace(req.GetEndpoint()),
-		"reasonCode": strings.TrimSpace(req.GetReasonCode()),
-		"detail":     strings.TrimSpace(req.GetDetail()),
-	}
-	if policy := structToMap(req.GetPolicyGate()); len(policy) > 0 {
-		payload["policyGate"] = policy
-	}
-	if extra := structToMap(req.GetExtra()); len(extra) > 0 {
-		payload["extra"] = extra
-	}
-	return toStruct(payload)
 }
 
 func defaultCatalogFromVerified(verified []*runtimev1.LocalVerifiedAssetDescriptor) []*localCatalogModelDescriptor {

@@ -33,7 +33,7 @@ type Service struct {
 
 type ProtectedGeneratedVoiceAuthorizer interface {
 	AuthorizeProtectedGeneratedVoiceArtifact(context.Context, ArtifactRecord) bool
-	AuthorizeProtectedGeneratedVoiceCleanup(context.Context, GeneratedVoiceArtifactSelector) bool
+	AuthorizeGeneratedVoiceCleanup(context.Context, GeneratedVoiceArtifactSelector) bool
 }
 
 type Option func(*Service)
@@ -64,9 +64,7 @@ func (s *Service) CleanupGeneratedVoiceArtifacts(
 		AgentID:              agentID,
 		ConversationAnchorID: conversationAnchorID,
 	}
-	if principal, protected := protectedprincipal.AttachedToContext(ctx); protected &&
-		(!principal.Valid() || s.protectedGeneratedVoiceAuthorizer == nil ||
-			!s.protectedGeneratedVoiceAuthorizer.AuthorizeProtectedGeneratedVoiceCleanup(ctx, selector)) {
+	if s.protectedGeneratedVoiceAuthorizer == nil || !s.protectedGeneratedVoiceAuthorizer.AuthorizeGeneratedVoiceCleanup(ctx, selector) {
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 	}
 	deleted, err := s.store.CleanupGeneratedVoiceArtifacts(selector)

@@ -11,6 +11,17 @@ import {
   openWorkSession,
 } from '../src/shell/renderer/features/home/home-work-handoff.js';
 
+import { resolvePcWorkReceiverEntry } from '../src/shell/renderer/features/home/use-home-session-overview.js';
+
+test('Home matches a development receiver by its committed selector even when two projects share an App ID', () => {
+  const bytes = new Uint8Array(32).fill(15);
+  const entry = (digest: string) => ({ identity: { appId: 'example.pc' },
+    localDevelopment: { receiverSelectorDigest: digest } } as unknown as DesktopAppsEntry);
+  const wrong = entry('01'.repeat(32)), right = entry('0f'.repeat(32));
+  assert.equal(resolvePcWorkReceiverEntry([wrong, right], { appId: 'example.pc', displayName: 'PC',
+    launchSelector: bytes, activitySourceRef: 'work' }), right);
+});
+
 const receiver = { appId: 'nimi.harness', activitySourceRef: 'src-harness' };
 
 function makeRecord(overrides: Partial<NimiAppActivityRecord> = {}): NimiAppActivityRecord {

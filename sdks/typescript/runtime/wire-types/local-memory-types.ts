@@ -3,8 +3,6 @@
 
 import type {
   AdmitProductControlReadyForUseRequest,
-  AppendInferenceAuditRequest,
-  AppendRuntimeAuditRequest,
   ApplyLocalEnvironmentPlanRequest,
   ApplyLocalEnvironmentPlanResponse,
   CancelLocalEnvironmentDependencyJobRequest,
@@ -72,8 +70,6 @@ import type {
 
 export type {
   AdmitProductControlReadyForUseRequest,
-  AppendInferenceAuditRequest,
-  AppendRuntimeAuditRequest,
   ApplyLocalEnvironmentPlanRequest,
   ApplyLocalEnvironmentPlanResponse,
   CancelLocalEnvironmentDependencyJobRequest,

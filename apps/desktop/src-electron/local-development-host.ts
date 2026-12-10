@@ -164,6 +164,7 @@ type RunContext = {
 };
 
 type RendererRegistration = {
+  readonly receiverSelectorDigest?: string;
   readonly selector: string;
   readonly appId: string;
   readonly displayName: string;
@@ -2619,6 +2620,7 @@ function projectRegistration(
   }
   return {
     selector: selectorValue,
+    ...(registration.project.appAccess.includes('agent.body.pc') && { receiverSelectorDigest: createHash('sha256').update(registration.registrationHandle).digest('hex') }),
     appId: registration.project.appId,
     displayName: registration.project.displayName,
     canonicalProjectRoot: registration.project.canonicalProjectRoot,

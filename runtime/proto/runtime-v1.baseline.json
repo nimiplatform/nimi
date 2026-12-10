@@ -7584,6 +7584,46 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 App-owned habitat activation"
       }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present message \"AppendInferenceAuditRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Local audit entries are produced by their Runtime owners.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime local audit writers"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present RPC \"AppendInferenceAudit\" on service \"RuntimeLocalService\" was deleted.",
+      "reason": "Local audit entries are produced by their Runtime owners.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime local audit writers"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present message \"AppendRuntimeAuditRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Local audit entries are produced by their Runtime owners.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime local audit writers"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present RPC \"AppendRuntimeAudit\" on service \"RuntimeLocalService\" was deleted.",
+      "reason": "Local audit entries are produced by their Runtime owners.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Runtime local audit writers"
+      }
     }
   ]
 }

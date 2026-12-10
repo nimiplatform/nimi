@@ -134,7 +134,3 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ListLocalAudits
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit
-    posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit
-    posture: protected_origin_required

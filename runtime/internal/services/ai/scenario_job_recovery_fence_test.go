@@ -172,3 +172,47 @@ func TestExistingCandidateWithoutOriginalWriterIsNotAnUnpublishedCapture(t *test
 		t.Fatal("unknown original ownership did not retain its recovery fence")
 	}
 }
+
+func TestInterruptedFirstScenarioWriteLeavesAnAdmissibleSchema(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	path := scenarioJobStorePathForLocalStatePath(state)
+	// Simulate stopping after the first open, before the first job transaction.
+	db, err := openScenarioJobDatabase(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := newScenarioJobStoreForLocalStatePath(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.admitNewScenarioAction(); err != nil {
+		t.Fatal(err)
+	}
+	createLocalScenarioJobForDatabaseTest(t, reopened, "after-restart", "", "")
+}
+
+func TestAcknowledgingIsolatedJobsPermitsNewSubmissionsAfterRestart(t *testing.T) {
+	store, _ := admittedDispatchJob(t)
+	if err := os.WriteFile(store.durablePath, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(filepath.Dir(filepath.Dir(store.durablePath)), "state.json")
+	fenced, err := newScenarioJobStoreForLocalStatePath(state)
+	if err != nil || fenced.admitNewScenarioAction() == nil {
+		t.Fatalf("expected isolated writer: %v", err)
+	}
+	if err := AcknowledgeScenarioJobIsolation(store.durablePath); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := newScenarioJobStoreForLocalStatePath(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.admitNewScenarioAction(); err != nil {
+		t.Fatal(err)
+	}
+	createLocalScenarioJobForDatabaseTest(t, reopened, "after-ack", "", "")
+}

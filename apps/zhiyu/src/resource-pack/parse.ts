@@ -1,4 +1,4 @@
-import { unzip } from 'fflate';
+import { Unzip, UnzipInflate, unzipSync } from 'fflate';
 import postcss, { type Declaration, type Root } from 'postcss';
 
 import {
@@ -33,7 +33,7 @@ export async function parseZhiyuResourcePack(
   }
 
   const archiveBytes = inputBytes.slice();
-  const entries = await readBoundedArchive(archiveBytes);
+  const entries = readBoundedArchive(archiveBytes);
   const manifestBytes = requiredEntry(entries, ZHIYU_RESOURCE_PACK_MANIFEST_PATH, 'manifest');
   if (manifestBytes.byteLength > ZHIYU_RESOURCE_PACK_LIMITS.manifestBytes) {
     fail('manifest', ZHIYU_RESOURCE_PACK_MANIFEST_PATH, 'The manifest is too large.', 'Keep only the required W1 manifest fields.');
@@ -107,61 +107,68 @@ export function materializeZhiyuResourcePackStyle(
   return root.toString();
 }
 
-async function readBoundedArchive(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
-  const seen = new Set<string>();
-  let entryCount = 0;
-  let expandedBytes = 0;
-  let filterFailure: unknown = null;
-
-  return new Promise((resolve, reject) => {
-    try {
-      unzip(bytes, {
-        filter(info) {
-          try {
-            entryCount += 1;
-            if (entryCount > ZHIYU_RESOURCE_PACK_LIMITS.entryCount) {
-              fail('archive', info.name, 'The archive contains too many entries.', 'Remove unused files.');
-            }
-            const path = normalizeEntryPath(info.name);
-            if (seen.has(path)) {
-              fail('archive', path, 'The archive contains a duplicate entry.', 'Keep exactly one file for each declared path.');
-            }
-            seen.add(path);
-            if (info.compression !== 0 && info.compression !== 8) {
-              fail('archive', path, 'The entry uses an unsupported ZIP compression method.', 'Use stored or deflate ZIP compression.');
-            }
-            expandedBytes += info.originalSize;
-            if (expandedBytes > ZHIYU_RESOURCE_PACK_LIMITS.expandedBytes) {
-              fail('archive', path, 'The expanded archive exceeds the W1 limit.', 'Reduce packaged resources and rebuild the Pack.');
-            }
-            return !path.endsWith('/');
-          } catch (error) {
-            filterFailure = error;
-            return false;
-          }
-        },
-      }, (error, result) => {
-        if (filterFailure) {
-          reject(filterFailure);
-          return;
+function readBoundedArchive(bytes: Uint8Array): Map<string, Uint8Array> {
+  const declared = new Map<string, { size: number; method: number }>();
+  const entries = new Map<string, Uint8Array>();
+  let remaining: number = ZHIYU_RESOURCE_PACK_LIMITS.expandedBytes;
+  try {
+    // Inspect the central directory without allocating a decompression buffer from its sizes.
+    unzipSync(bytes, { filter(info) {
+      const path = normalizeEntryPath(info.name);
+      if (declared.has(path) || declared.size >= ZHIYU_RESOURCE_PACK_LIMITS.entryCount) {
+        fail('archive', path, 'The archive contains duplicate or excessive entries.', 'Check the packaged file list.');
+      }
+      if (info.compression !== 0 && info.compression !== 8) {
+        fail('archive', path, 'The entry uses an unsupported ZIP compression method.', 'Use stored or deflate ZIP compression.');
+      }
+      declared.set(path, { size: info.originalSize, method: info.compression });
+      return false;
+    } });
+    const reader = new Unzip(file => {
+      const path = normalizeEntryPath(file.name);
+      const expected = declared.get(path);
+      if (!expected || expected.method !== file.compression) {
+        fail('archive', path, 'The ZIP directory and file headers disagree.', 'Rebuild the archive.');
+      }
+      declared.delete(path);
+      if (expected.size > remaining) {
+        fail('archive', path, 'The expanded archive exceeds the W1 limit.', 'Reduce packaged resources.');
+      }
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      file.ondata = (error, chunk, final) => {
+        if (error) throw error;
+        remaining -= chunk.length;
+        size += chunk.length;
+        if (remaining < 0 || size > expected.size) {
+          fail('archive', path, 'The expanded entry exceeds its allowed size.', 'Reduce packaged resources and rebuild the archive.');
         }
-        if (error) {
-          reject(resourcePackError('archive', 'resource-pack.nimipack', 'The file is not a readable ZIP archive.', 'Rebuild the .nimipack as a standard ZIP archive.'));
-          return;
+        if (chunk.length) chunks.push(chunk);
+        if (!final) return;
+        if (size !== expected.size || (path.endsWith('/') && size !== 0)) {
+          fail('archive', path, 'The expanded size differs from the ZIP directory.', 'Rebuild the archive.');
         }
-        const entries = new Map<string, Uint8Array>();
-        for (const [rawPath, data] of Object.entries(result)) {
-          const path = normalizeEntryPath(rawPath);
-          if (!path.endsWith('/')) entries.set(path, data.slice());
+        if (!path.endsWith('/')) {
+          const data = new Uint8Array(size);
+          let offset = 0;
+          for (const part of chunks) { data.set(part, offset); offset += part.length; }
+          entries.set(path, data);
         }
-        resolve(entries);
-      });
-    } catch (error) {
-      reject(error instanceof ZhiyuResourcePackError
-        ? error
-        : resourcePackError('archive', 'resource-pack.nimipack', 'The file is not a readable ZIP archive.', 'Rebuild the .nimipack as a standard ZIP archive.'));
+      };
+      file.start();
+    });
+    reader.register(UnzipInflate);
+    // Bound the amount that a single decoder callback can expand before admission.
+    const step = 1024;
+    for (let offset = 0; offset < bytes.length; offset += step) {
+      reader.push(bytes.subarray(offset, offset + step), offset + step >= bytes.length);
     }
-  });
+    if (declared.size) fail('archive', 'resource-pack.nimipack', 'The ZIP archive is incomplete.', 'Rebuild the archive.');
+    return entries;
+  } catch (error) {
+    if (error instanceof ZhiyuResourcePackError) throw error;
+    throw resourcePackError('archive', 'resource-pack.nimipack', 'The file is not a readable ZIP archive.', 'Rebuild the .nimipack as a standard ZIP archive.');
+  }
 }
 
 function parseManifest(text: string): ZhiyuResourcePackManifest {

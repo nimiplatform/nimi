@@ -330,10 +330,6 @@ services:
         type: server_stream
       - name: ListLocalAudits
         type: unary
-      - name: AppendInferenceAudit
-        type: unary
-      - name: AppendRuntimeAudit
-        type: unary
       - name: ResolveLocalEnvironmentPlan
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan

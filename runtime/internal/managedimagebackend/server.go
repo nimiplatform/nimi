@@ -191,7 +191,11 @@ func (s *Server) Serve(ctx context.Context, listenAddress, token string) (return
 			if len(values) != 1 || subtle.ConstantTimeCompare([]byte(values[0]), []byte("Bearer "+token)) != 1 {
 				return status.Error(codes.Unauthenticated, "managed image worker credential required")
 			}
-			return next(server, stream)
+			handlerCtx, cancel := context.WithCancel(stream.Context())
+			stop := context.AfterFunc(ctx, cancel)
+			defer stop()
+			defer cancel()
+			return next(server, &workerRequestStream{ServerStream: stream, ctx: handlerCtx})
 		}),
 	)
 	defer grpcServer.GracefulStop()
@@ -216,6 +220,13 @@ func (s *Server) Serve(ctx context.Context, listenAddress, token string) (return
 		return fmt.Errorf("serve managed image backend: %w", err)
 	}
 }
+
+type workerRequestStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s *workerRequestStream) Context() context.Context { return s.ctx }
 
 func shutdownBackendDriver(driver backendDriver) error {
 	shutdownDriver, ok := driver.(backendShutdownDriver)

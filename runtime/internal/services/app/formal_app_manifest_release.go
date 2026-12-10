@@ -151,6 +151,12 @@ func loadManifestFormalAppRelease(releaseRoot string, manifestPath string) (Form
 	return release, nil
 }
 
+// ReadDevelopmentAppRelease resolves the declaration of one registered project.
+func ReadDevelopmentAppRelease(root, manifest string) (FormalAppRelease, error) {
+	release, _, err := readFormalAppManifest(root, manifest)
+	return release, err
+}
+
 func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRelease, []byte, error) {
 	canonicalRoot, err := filepath.EvalSymlinks(filepath.Clean(releaseRoot))
 	if err != nil {
@@ -178,11 +184,12 @@ func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRe
 		return FormalAppRelease{}, nil, errFormalAppReleaseUnavailable
 	}
 	return FormalAppRelease{
-		AppID:       appID,
-		DisplayName: displayName,
-		SourceRef:   "platform-app:" + appID,
-		InstallRoot: canonicalRoot,
-		ManifestRef: canonicalManifest,
-		Declaration: append([]string(nil), (*parsed.AppAccess)...),
+		AcceptsPCWorkHandoff: parsed.AcceptsPCWorkHandoff,
+		AppID:                appID,
+		DisplayName:          displayName,
+		SourceRef:            "platform-app:" + appID,
+		InstallRoot:          canonicalRoot,
+		ManifestRef:          canonicalManifest,
+		Declaration:          append([]string(nil), (*parsed.AppAccess)...),
 	}, raw, nil
 }

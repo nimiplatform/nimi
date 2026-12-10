@@ -6,46 +6,11 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
-	"google.golang.org/grpc/metadata"
 )
-
-func TestAppendInferenceAuditBoundsFieldLengths(t *testing.T) {
-	svc := newTestService(t)
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
-		"x-nimi-trace-id", strings.Repeat("t", localAuditFieldMaxLen+10),
-		"x-nimi-app-id", "app.test",
-		"x-nimi-domain", "runtime.local_runtime",
-	))
-	_, err := svc.AppendInferenceAudit(ctx, &runtimev1.AppendInferenceAuditRequest{
-		EventType:  strings.Repeat("e", localAuditFieldMaxLen+10),
-		Detail:     strings.Repeat("d", localAuditFieldMaxLen+10),
-		ReasonCode: strings.Repeat("r", localAuditFieldMaxLen+10),
-	})
-	if err != nil {
-		t.Fatalf("AppendInferenceAudit: %v", err)
-	}
-
-	svc.mu.RLock()
-	defer svc.mu.RUnlock()
-	if len(svc.audits) == 0 {
-		t.Fatal("expected audit event to be recorded")
-	}
-	event := svc.audits[0]
-	if len(event.GetEventType()) != localAuditFieldMaxLen {
-		t.Fatalf("event type should be truncated to %d, got %d", localAuditFieldMaxLen, len(event.GetEventType()))
-	}
-	if len(event.GetDetail()) != localAuditFieldMaxLen {
-		t.Fatalf("detail should be truncated to %d, got %d", localAuditFieldMaxLen, len(event.GetDetail()))
-	}
-	if len(event.GetTraceId()) != localAuditFieldMaxLen {
-		t.Fatalf("trace id should be truncated to %d, got %d", localAuditFieldMaxLen, len(event.GetTraceId()))
-	}
-}
 
 func TestLocalAuditCapacityRespectedAcrossPersistAndRestore(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "local-state.json")
@@ -58,7 +23,7 @@ func TestLocalAuditCapacityRespectedAcrossPersistAndRestore(t *testing.T) {
 	defer func() { svc.Close() }()
 
 	for i := 0; i < 5; i++ {
-		if _, err := svc.AppendRuntimeAudit(context.Background(), &runtimev1.AppendRuntimeAuditRequest{
+		if err := svc.appendRuntimeAuditLocked(&runtimev1.LocalAuditEvent{
 			EventType: fmt.Sprintf("evt-%d", i),
 			ModelId:   fmt.Sprintf("local/model-%d", i),
 			Payload:   localAuditReasonPayload(runtimev1.ReasonCode_ACTION_EXECUTED),
@@ -105,7 +70,7 @@ func TestLocalAuditDoesNotReplicateIntoGlobalRuntimeAuditStore(t *testing.T) {
 	}
 	t.Cleanup(svc.Close)
 
-	if _, err := svc.AppendRuntimeAudit(context.Background(), &runtimev1.AppendRuntimeAuditRequest{
+	if err := svc.appendRuntimeAuditLocked(&runtimev1.LocalAuditEvent{
 		EventType: "local_runtime_event",
 		ModelId:   "local/chat-default",
 		Payload:   localAuditReasonPayload(runtimev1.ReasonCode_ACTION_EXECUTED),

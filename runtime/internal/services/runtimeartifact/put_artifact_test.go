@@ -252,3 +252,21 @@ func TestUploadContentMatchesFailsClosedForUnknownMime(t *testing.T) {
 		}
 	}
 }
+
+func TestUploadContentMatchesCanonicalContainers(t *testing.T) {
+	if mime, reason := ValidateImageUpload("image/jpg", putArtifactTestJPEG(t)); mime != "image/jpeg" || reason != runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		t.Fatalf("JPEG alias: %s / %s", mime, reason)
+	}
+	if !UploadContentMatches("application/ogg", []byte("OggS\x00fixture")) {
+		t.Fatal("rejected Ogg alias")
+	}
+	webm := []byte{0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x82, 0x84, 'w', 'e', 'b', 'm'}
+	for _, mime := range []string{"audio/webm; codecs=opus", "video/webm"} {
+		if !UploadContentMatches(mime, webm) {
+			t.Fatalf("rejected %s", mime)
+		}
+	}
+	if UploadContentMatches("application/unknown", webm) {
+		t.Fatal("accepted unknown MIME")
+	}
+}

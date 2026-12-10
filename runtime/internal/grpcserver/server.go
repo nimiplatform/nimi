@@ -745,15 +745,14 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	var aiSvc *aiservice.Service
 	jobWorkAuthorizer := appservice.NewJobWorkAuthorizer(accountSvc, localAppKernel)
 	if protected != nil {
-		aiSvc, err = aiservice.NewProtected(logger, auditStore, connStore, cfg, aiservice.WithJobWorkAuthorizer(jobWorkAuthorizer))
+		aiSvc, err = aiservice.NewProtected(logger, auditStore, connStore, cfg, aiservice.WithJobWorkAuthorizer(jobWorkAuthorizer), aiservice.WithAIObservationStore(aiObservation))
 	} else {
-		aiSvc, err = aiservice.New(logger, auditStore, connStore, cfg, aiservice.WithJobWorkAuthorizer(jobWorkAuthorizer))
+		aiSvc, err = aiservice.New(logger, auditStore, connStore, cfg, aiservice.WithJobWorkAuthorizer(jobWorkAuthorizer), aiservice.WithAIObservationStore(aiObservation))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("init ai service: %w", err)
 	}
 	aiSvc.SetRuntimeArtifactStore(artifactStore)
-	aiSvc.SetAIObservationStore(aiObservation)
 	aiSvc.SetExternalExecutorRegistry(externalExecRegistry)
 	aiSvc.SetExternalExecutorService(externalExecSvc)
 	if err := aiSvc.ReconcileNativeBodyPublications(); err != nil {

@@ -307,6 +307,8 @@ function parseRegistration(value: unknown): LocalDevelopmentRegistration {
     appAccess: record.appAccess.map(requireText),
     aiConfigAllowedRoutes: requireAIConfigAllowedRoutes(record.aiConfigAllowedRoutes),
     capabilityContractRefs: record.capabilityContractRefs.map(requireText),
+    ...(typeof record.receiverSelectorDigest === 'string' && /^[0-9a-f]{64}$/u.test(record.receiverSelectorDigest)
+      ? { receiverSelectorDigest: record.receiverSelectorDigest } : {}),
     sourceGeneration: requireInteger(record.sourceGeneration, 1),
     declarationGeneration: requireInteger(record.declarationGeneration, 1),
     registeredAtUnixMs: requireInteger(record.registeredAtUnixMs, 1),

@@ -82,7 +82,7 @@ func ValidateImageUpload(declaredMime string, data []byte) (string, runtimev1.Re
 	if len(data) > MaxPutArtifactBytes {
 		return "", runtimev1.ReasonCode_ARTIFACT_UPLOAD_TOO_LARGE
 	}
-	mimeType := strings.ToLower(strings.TrimSpace(declaredMime))
+	mimeType := mediacustody.NormalizeMIME(declaredMime)
 	switch mimeType {
 	case "image/png", "image/jpeg", "image/webp", "image/gif":
 	default:
@@ -110,7 +110,7 @@ func (s *Service) putArtifactCallerOwner(ctx context.Context) (*ArtifactOwner, e
 // UploadContentMatches verifies the declared MIME type and its container
 // signature fail-closed.
 func UploadContentMatches(declaredMime string, data []byte) bool {
-	normalized := strings.ToLower(strings.TrimSpace(declaredMime))
+	normalized := mediacustody.NormalizeMIME(declaredMime)
 	switch normalized {
 	case "image/png":
 		return bytes.HasPrefix(data, []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}) && decodesImageHeaderAs(data, "png")
@@ -124,12 +124,9 @@ func UploadContentMatches(declaredMime string, data []byte) bool {
 		return bytes.HasPrefix(data, []byte("%PDF-")) && bytes.HasSuffix(bytes.TrimSpace(data), []byte("%%EOF"))
 	case "video/mp4":
 		return validUploadedMP4(data)
-	case "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave",
-		"audio/mpeg", "audio/mp3", "audio/x-mpeg",
-		"audio/flac", "audio/x-flac",
-		"audio/ogg", "audio/x-ogg",
-		"audio/webm", "audio/mp4",
-		"audio/midi", "audio/x-midi", "audio/mid":
+	case "video/webm":
+		return mediacustody.IsWebMVideo(data)
+	case "audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/webm", "audio/mp4", "audio/midi":
 		_, err := mediacustody.SniffAudioBytes(data, normalized)
 		return err == nil
 	default:

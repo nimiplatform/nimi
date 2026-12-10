@@ -3414,198 +3414,6 @@ func (x *ListLocalAuditsResponse) GetNextPageToken() string {
 	return ""
 }
 
-type AppendInferenceAuditRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventType     string                 `protobuf:"bytes,1,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`
-	TargetId      string                 `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
-	Provider      string                 `protobuf:"bytes,4,opt,name=provider,proto3" json:"provider,omitempty"`
-	Modality      string                 `protobuf:"bytes,5,opt,name=modality,proto3" json:"modality,omitempty"`
-	Adapter       string                 `protobuf:"bytes,6,opt,name=adapter,proto3" json:"adapter,omitempty"`
-	Model         string                 `protobuf:"bytes,7,opt,name=model,proto3" json:"model,omitempty"`
-	Endpoint      string                 `protobuf:"bytes,9,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	ReasonCode    string                 `protobuf:"bytes,10,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
-	Detail        string                 `protobuf:"bytes,11,opt,name=detail,proto3" json:"detail,omitempty"`
-	PolicyGate    *structpb.Struct       `protobuf:"bytes,12,opt,name=policy_gate,json=policyGate,proto3" json:"policy_gate,omitempty"`
-	Extra         *structpb.Struct       `protobuf:"bytes,13,opt,name=extra,proto3" json:"extra,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AppendInferenceAuditRequest) Reset() {
-	*x = AppendInferenceAuditRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[53]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AppendInferenceAuditRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AppendInferenceAuditRequest) ProtoMessage() {}
-
-func (x *AppendInferenceAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[53]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AppendInferenceAuditRequest.ProtoReflect.Descriptor instead.
-func (*AppendInferenceAuditRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{53}
-}
-
-func (x *AppendInferenceAuditRequest) GetEventType() string {
-	if x != nil {
-		return x.EventType
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetTargetId() string {
-	if x != nil {
-		return x.TargetId
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetSource() string {
-	if x != nil {
-		return x.Source
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetProvider() string {
-	if x != nil {
-		return x.Provider
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetModality() string {
-	if x != nil {
-		return x.Modality
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetAdapter() string {
-	if x != nil {
-		return x.Adapter
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetModel() string {
-	if x != nil {
-		return x.Model
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetEndpoint() string {
-	if x != nil {
-		return x.Endpoint
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetReasonCode() string {
-	if x != nil {
-		return x.ReasonCode
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetDetail() string {
-	if x != nil {
-		return x.Detail
-	}
-	return ""
-}
-
-func (x *AppendInferenceAuditRequest) GetPolicyGate() *structpb.Struct {
-	if x != nil {
-		return x.PolicyGate
-	}
-	return nil
-}
-
-func (x *AppendInferenceAuditRequest) GetExtra() *structpb.Struct {
-	if x != nil {
-		return x.Extra
-	}
-	return nil
-}
-
-type AppendRuntimeAuditRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventType     string                 `protobuf:"bytes,1,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`
-	ModelId       string                 `protobuf:"bytes,2,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	Payload       *structpb.Struct       `protobuf:"bytes,4,opt,name=payload,proto3" json:"payload,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AppendRuntimeAuditRequest) Reset() {
-	*x = AppendRuntimeAuditRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[54]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AppendRuntimeAuditRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AppendRuntimeAuditRequest) ProtoMessage() {}
-
-func (x *AppendRuntimeAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[54]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AppendRuntimeAuditRequest.ProtoReflect.Descriptor instead.
-func (*AppendRuntimeAuditRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{54}
-}
-
-func (x *AppendRuntimeAuditRequest) GetEventType() string {
-	if x != nil {
-		return x.EventType
-	}
-	return ""
-}
-
-func (x *AppendRuntimeAuditRequest) GetModelId() string {
-	if x != nil {
-		return x.ModelId
-	}
-	return ""
-}
-
-func (x *AppendRuntimeAuditRequest) GetPayload() *structpb.Struct {
-	if x != nil {
-		return x.Payload
-	}
-	return nil
-}
-
 // ProductControlProjectionJson carries the product-control projection as
 // canonical camelCase JSON. The Runtime owns the record read/write/admission
 // state machine; SDK/app clients parse this projection through the public
@@ -3619,7 +3427,7 @@ type ProductControlProjectionJson struct {
 
 func (x *ProductControlProjectionJson) Reset() {
 	*x = ProductControlProjectionJson{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[55]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3631,7 +3439,7 @@ func (x *ProductControlProjectionJson) String() string {
 func (*ProductControlProjectionJson) ProtoMessage() {}
 
 func (x *ProductControlProjectionJson) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[55]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3644,7 +3452,7 @@ func (x *ProductControlProjectionJson) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProductControlProjectionJson.ProtoReflect.Descriptor instead.
 func (*ProductControlProjectionJson) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{55}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ProductControlProjectionJson) GetJson() string {
@@ -3667,7 +3475,7 @@ type CheckSyncProjectionJson struct {
 
 func (x *CheckSyncProjectionJson) Reset() {
 	*x = CheckSyncProjectionJson{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[56]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3679,7 +3487,7 @@ func (x *CheckSyncProjectionJson) String() string {
 func (*CheckSyncProjectionJson) ProtoMessage() {}
 
 func (x *CheckSyncProjectionJson) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[56]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3692,7 +3500,7 @@ func (x *CheckSyncProjectionJson) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckSyncProjectionJson.ProtoReflect.Descriptor instead.
 func (*CheckSyncProjectionJson) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{56}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *CheckSyncProjectionJson) GetJson() string {
@@ -3710,7 +3518,7 @@ type GetProductControlRecordRequest struct {
 
 func (x *GetProductControlRecordRequest) Reset() {
 	*x = GetProductControlRecordRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[57]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3722,7 +3530,7 @@ func (x *GetProductControlRecordRequest) String() string {
 func (*GetProductControlRecordRequest) ProtoMessage() {}
 
 func (x *GetProductControlRecordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[57]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3735,7 +3543,7 @@ func (x *GetProductControlRecordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProductControlRecordRequest.ProtoReflect.Descriptor instead.
 func (*GetProductControlRecordRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{57}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{55}
 }
 
 type GetProductControlSelectedDataRootRequest struct {
@@ -3746,7 +3554,7 @@ type GetProductControlSelectedDataRootRequest struct {
 
 func (x *GetProductControlSelectedDataRootRequest) Reset() {
 	*x = GetProductControlSelectedDataRootRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[58]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3758,7 +3566,7 @@ func (x *GetProductControlSelectedDataRootRequest) String() string {
 func (*GetProductControlSelectedDataRootRequest) ProtoMessage() {}
 
 func (x *GetProductControlSelectedDataRootRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[58]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3771,7 +3579,7 @@ func (x *GetProductControlSelectedDataRootRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use GetProductControlSelectedDataRootRequest.ProtoReflect.Descriptor instead.
 func (*GetProductControlSelectedDataRootRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{58}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{56}
 }
 
 type EnsureProductControlRecordCreatedRequest struct {
@@ -3782,7 +3590,7 @@ type EnsureProductControlRecordCreatedRequest struct {
 
 func (x *EnsureProductControlRecordCreatedRequest) Reset() {
 	*x = EnsureProductControlRecordCreatedRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[59]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3794,7 +3602,7 @@ func (x *EnsureProductControlRecordCreatedRequest) String() string {
 func (*EnsureProductControlRecordCreatedRequest) ProtoMessage() {}
 
 func (x *EnsureProductControlRecordCreatedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[59]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3807,7 +3615,7 @@ func (x *EnsureProductControlRecordCreatedRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use EnsureProductControlRecordCreatedRequest.ProtoReflect.Descriptor instead.
 func (*EnsureProductControlRecordCreatedRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{59}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{57}
 }
 
 type SelectProductControlDataRootRequest struct {
@@ -3819,7 +3627,7 @@ type SelectProductControlDataRootRequest struct {
 
 func (x *SelectProductControlDataRootRequest) Reset() {
 	*x = SelectProductControlDataRootRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[60]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3831,7 +3639,7 @@ func (x *SelectProductControlDataRootRequest) String() string {
 func (*SelectProductControlDataRootRequest) ProtoMessage() {}
 
 func (x *SelectProductControlDataRootRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[60]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3844,7 +3652,7 @@ func (x *SelectProductControlDataRootRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SelectProductControlDataRootRequest.ProtoReflect.Descriptor instead.
 func (*SelectProductControlDataRootRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{60}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *SelectProductControlDataRootRequest) GetDataRoot() string {
@@ -3862,7 +3670,7 @@ type InitializeProductControlRootActivationRequest struct {
 
 func (x *InitializeProductControlRootActivationRequest) Reset() {
 	*x = InitializeProductControlRootActivationRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[61]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3874,7 +3682,7 @@ func (x *InitializeProductControlRootActivationRequest) String() string {
 func (*InitializeProductControlRootActivationRequest) ProtoMessage() {}
 
 func (x *InitializeProductControlRootActivationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[61]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3887,7 +3695,7 @@ func (x *InitializeProductControlRootActivationRequest) ProtoReflect() protorefl
 
 // Deprecated: Use InitializeProductControlRootActivationRequest.ProtoReflect.Descriptor instead.
 func (*InitializeProductControlRootActivationRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{61}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{59}
 }
 
 type ReplaceProductControlDataRootRequest struct {
@@ -3902,7 +3710,7 @@ type ReplaceProductControlDataRootRequest struct {
 
 func (x *ReplaceProductControlDataRootRequest) Reset() {
 	*x = ReplaceProductControlDataRootRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[62]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3914,7 +3722,7 @@ func (x *ReplaceProductControlDataRootRequest) String() string {
 func (*ReplaceProductControlDataRootRequest) ProtoMessage() {}
 
 func (x *ReplaceProductControlDataRootRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[62]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3927,7 +3735,7 @@ func (x *ReplaceProductControlDataRootRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ReplaceProductControlDataRootRequest.ProtoReflect.Descriptor instead.
 func (*ReplaceProductControlDataRootRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{62}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ReplaceProductControlDataRootRequest) GetTargetRoot() string {
@@ -3966,7 +3774,7 @@ type StartProductControlCheckSyncRequest struct {
 
 func (x *StartProductControlCheckSyncRequest) Reset() {
 	*x = StartProductControlCheckSyncRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[63]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3978,7 +3786,7 @@ func (x *StartProductControlCheckSyncRequest) String() string {
 func (*StartProductControlCheckSyncRequest) ProtoMessage() {}
 
 func (x *StartProductControlCheckSyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[63]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3991,7 +3799,7 @@ func (x *StartProductControlCheckSyncRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use StartProductControlCheckSyncRequest.ProtoReflect.Descriptor instead.
 func (*StartProductControlCheckSyncRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{63}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{61}
 }
 
 type GetProductControlCheckSyncRequest struct {
@@ -4002,7 +3810,7 @@ type GetProductControlCheckSyncRequest struct {
 
 func (x *GetProductControlCheckSyncRequest) Reset() {
 	*x = GetProductControlCheckSyncRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[64]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4014,7 +3822,7 @@ func (x *GetProductControlCheckSyncRequest) String() string {
 func (*GetProductControlCheckSyncRequest) ProtoMessage() {}
 
 func (x *GetProductControlCheckSyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[64]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4027,7 +3835,7 @@ func (x *GetProductControlCheckSyncRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetProductControlCheckSyncRequest.ProtoReflect.Descriptor instead.
 func (*GetProductControlCheckSyncRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{64}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{62}
 }
 
 type AdmitProductControlReadyForUseRequest struct {
@@ -4038,7 +3846,7 @@ type AdmitProductControlReadyForUseRequest struct {
 
 func (x *AdmitProductControlReadyForUseRequest) Reset() {
 	*x = AdmitProductControlReadyForUseRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[65]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4050,7 +3858,7 @@ func (x *AdmitProductControlReadyForUseRequest) String() string {
 func (*AdmitProductControlReadyForUseRequest) ProtoMessage() {}
 
 func (x *AdmitProductControlReadyForUseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[65]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4063,7 +3871,7 @@ func (x *AdmitProductControlReadyForUseRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use AdmitProductControlReadyForUseRequest.ProtoReflect.Descriptor instead.
 func (*AdmitProductControlReadyForUseRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{65}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{63}
 }
 
 // A trusted Home opens the selected file and streams one bounded frame at a time.
@@ -4082,7 +3890,7 @@ type ImportSelectedModelFileRequest struct {
 
 func (x *ImportSelectedModelFileRequest) Reset() {
 	*x = ImportSelectedModelFileRequest{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[66]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4094,7 +3902,7 @@ func (x *ImportSelectedModelFileRequest) String() string {
 func (*ImportSelectedModelFileRequest) ProtoMessage() {}
 
 func (x *ImportSelectedModelFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[66]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4107,7 +3915,7 @@ func (x *ImportSelectedModelFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportSelectedModelFileRequest.ProtoReflect.Descriptor instead.
 func (*ImportSelectedModelFileRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{66}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ImportSelectedModelFileRequest) GetFrame() isImportSelectedModelFileRequest_Frame {
@@ -4175,7 +3983,7 @@ type ImportSelectedModelFileResponse struct {
 
 func (x *ImportSelectedModelFileResponse) Reset() {
 	*x = ImportSelectedModelFileResponse{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[67]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4187,7 +3995,7 @@ func (x *ImportSelectedModelFileResponse) String() string {
 func (*ImportSelectedModelFileResponse) ProtoMessage() {}
 
 func (x *ImportSelectedModelFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[67]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4200,7 +4008,7 @@ func (x *ImportSelectedModelFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportSelectedModelFileResponse.ProtoReflect.Descriptor instead.
 func (*ImportSelectedModelFileResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{67}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ImportSelectedModelFileResponse) GetTransfer() *LocalTransferSessionSummary {
@@ -4220,7 +4028,7 @@ type ImportSelectedModelFileRequest_Header struct {
 
 func (x *ImportSelectedModelFileRequest_Header) Reset() {
 	*x = ImportSelectedModelFileRequest_Header{}
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[69]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4232,7 +4040,7 @@ func (x *ImportSelectedModelFileRequest_Header) String() string {
 func (*ImportSelectedModelFileRequest_Header) ProtoMessage() {}
 
 func (x *ImportSelectedModelFileRequest_Header) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_proto_msgTypes[69]
+	mi := &file_runtime_v1_local_runtime_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4245,7 +4053,7 @@ func (x *ImportSelectedModelFileRequest_Header) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ImportSelectedModelFileRequest_Header.ProtoReflect.Descriptor instead.
 func (*ImportSelectedModelFileRequest_Header) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{66, 0}
+	return file_runtime_v1_local_runtime_proto_rawDescGZIP(), []int{64, 0}
 }
 
 func (x *ImportSelectedModelFileRequest_Header) GetFileName() string {
@@ -4266,7 +4074,7 @@ var File_runtime_v1_local_runtime_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_local_runtime_proto_rawDesc = "" +
 	"\n" +
-	"\x1eruntime/v1/local_runtime.proto\x12\x0fnimi.runtime.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x17runtime/v1/common.proto\x1a)runtime/v1/capability_configuration.proto\x1a,runtime/v1/local_runtime_asset_catalog.proto\x1a1runtime/v1/local_runtime_device_environment.proto\x1a0runtime/v1/local_runtime_execution_profile.proto\x1a-runtime/v1/local_runtime_recommendation.proto\"\xbe\x01\n" +
+	"\x1eruntime/v1/local_runtime.proto\x12\x0fnimi.runtime.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a)runtime/v1/capability_configuration.proto\x1a,runtime/v1/local_runtime_asset_catalog.proto\x1a1runtime/v1/local_runtime_device_environment.proto\x1a0runtime/v1/local_runtime_execution_profile.proto\x1a-runtime/v1/local_runtime_recommendation.proto\"\xbe\x01\n" +
 	"\x19ListVerifiedAssetsRequest\x12@\n" +
 	"\vkind_filter\x18\x01 \x01(\x0e2\x1f.nimi.runtime.v1.LocalAssetKindR\n" +
 	"kindFilter\x12#\n" +
@@ -4525,29 +4333,7 @@ const file_runtime_v1_local_runtime_proto_rawDesc = "" +
 	"\x0fsubject_user_id\x18\r \x01(\tR\rsubjectUserIdJ\x04\b\x01\x10\x02J\x04\b\x06\x10\aR\x05limitR\x0elocal_model_id\"{\n" +
 	"\x17ListLocalAuditsResponse\x128\n" +
 	"\x06events\x18\x01 \x03(\v2 .nimi.runtime.v1.LocalAuditEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xad\x03\n" +
-	"\x1bAppendInferenceAuditRequest\x12\x1d\n" +
-	"\n" +
-	"event_type\x18\x01 \x01(\tR\teventType\x12\x1b\n" +
-	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12\x16\n" +
-	"\x06source\x18\x03 \x01(\tR\x06source\x12\x1a\n" +
-	"\bprovider\x18\x04 \x01(\tR\bprovider\x12\x1a\n" +
-	"\bmodality\x18\x05 \x01(\tR\bmodality\x12\x18\n" +
-	"\aadapter\x18\x06 \x01(\tR\aadapter\x12\x14\n" +
-	"\x05model\x18\a \x01(\tR\x05model\x12\x1a\n" +
-	"\bendpoint\x18\t \x01(\tR\bendpoint\x12\x1f\n" +
-	"\vreason_code\x18\n" +
-	" \x01(\tR\n" +
-	"reasonCode\x12\x16\n" +
-	"\x06detail\x18\v \x01(\tR\x06detail\x128\n" +
-	"\vpolicy_gate\x18\f \x01(\v2\x17.google.protobuf.StructR\n" +
-	"policyGate\x12-\n" +
-	"\x05extra\x18\r \x01(\v2\x17.google.protobuf.StructR\x05extraJ\x04\b\b\x10\tR\x0elocal_model_id\"\x9e\x01\n" +
-	"\x19AppendRuntimeAuditRequest\x12\x1d\n" +
-	"\n" +
-	"event_type\x18\x01 \x01(\tR\teventType\x12\x19\n" +
-	"\bmodel_id\x18\x02 \x01(\tR\amodelId\x121\n" +
-	"\apayload\x18\x04 \x01(\v2\x17.google.protobuf.StructR\apayloadJ\x04\b\x03\x10\x04R\x0elocal_model_id\"2\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"2\n" +
 	"\x1cProductControlProjectionJson\x12\x12\n" +
 	"\x04json\x18\x01 \x01(\tR\x04json\"-\n" +
 	"\x17CheckSyncProjectionJson\x12\x12\n" +
@@ -4589,7 +4375,7 @@ const file_runtime_v1_local_runtime_proto_rawDesc = "" +
 	"\x1cLOCAL_TRANSFER_ACTION_CANCEL\x10\x03\x12\"\n" +
 	"\x1eLOCAL_TRANSFER_ACTION_REIMPORT\x10\x04\x12$\n" +
 	" LOCAL_TRANSFER_ACTION_CHECK_SYNC\x10\x05\x12/\n" +
-	"+LOCAL_TRANSFER_ACTION_VIEW_RELATED_TRANSFER\x10\x062\x9e.\n" +
+	"+LOCAL_TRANSFER_ACTION_VIEW_RELATED_TRANSFER\x10\x062\xea,\n" +
 	"\x13RuntimeLocalService\x12m\n" +
 	"\x12ListLoadoutRecipes\x12*.nimi.runtime.v1.ListLoadoutRecipesRequest\x1a+.nimi.runtime.v1.ListLoadoutRecipesResponse\x12m\n" +
 	"\x12GetMachineLoadouts\x12*.nimi.runtime.v1.GetMachineLoadoutsRequest\x1a+.nimi.runtime.v1.GetMachineLoadoutsResponse\x12U\n" +
@@ -4636,9 +4422,7 @@ const file_runtime_v1_local_runtime_proto_rawDesc = "" +
 	"\x1aGetProductControlCheckSync\x122.nimi.runtime.v1.GetProductControlCheckSyncRequest\x1a(.nimi.runtime.v1.CheckSyncProjectionJson\x12\x87\x01\n" +
 	"\x1eAdmitProductControlReadyForUse\x126.nimi.runtime.v1.AdmitProductControlReadyForUseRequest\x1a-.nimi.runtime.v1.ProductControlProjectionJson\x12s\n" +
 	"\x14CollectDeviceProfile\x12,.nimi.runtime.v1.CollectDeviceProfileRequest\x1a-.nimi.runtime.v1.CollectDeviceProfileResponse\x12d\n" +
-	"\x0fListLocalAudits\x12'.nimi.runtime.v1.ListLocalAuditsRequest\x1a(.nimi.runtime.v1.ListLocalAuditsResponse\x12Z\n" +
-	"\x14AppendInferenceAudit\x12,.nimi.runtime.v1.AppendInferenceAuditRequest\x1a\x14.nimi.runtime.v1.Ack\x12V\n" +
-	"\x12AppendRuntimeAudit\x12*.nimi.runtime.v1.AppendRuntimeAuditRequest\x1a\x14.nimi.runtime.v1.Ack\x12~\n" +
+	"\x0fListLocalAudits\x12'.nimi.runtime.v1.ListLocalAuditsRequest\x1a(.nimi.runtime.v1.ListLocalAuditsResponse\x12~\n" +
 	"\x17ImportSelectedModelFile\x12/.nimi.runtime.v1.ImportSelectedModelFileRequest\x1a0.nimi.runtime.v1.ImportSelectedModelFileResponse(\x01B?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
@@ -4654,7 +4438,7 @@ func file_runtime_v1_local_runtime_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_local_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_local_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 70)
+var file_runtime_v1_local_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 68)
 var file_runtime_v1_local_runtime_proto_goTypes = []any{
 	(LocalTransferDisposition)(0),                         // 0: nimi.runtime.v1.LocalTransferDisposition
 	(LocalTransferAction)(0),                              // 1: nimi.runtime.v1.LocalTransferAction
@@ -4711,72 +4495,69 @@ var file_runtime_v1_local_runtime_proto_goTypes = []any{
 	(*CollectDeviceProfileResponse)(nil),                  // 52: nimi.runtime.v1.CollectDeviceProfileResponse
 	(*ListLocalAuditsRequest)(nil),                        // 53: nimi.runtime.v1.ListLocalAuditsRequest
 	(*ListLocalAuditsResponse)(nil),                       // 54: nimi.runtime.v1.ListLocalAuditsResponse
-	(*AppendInferenceAuditRequest)(nil),                   // 55: nimi.runtime.v1.AppendInferenceAuditRequest
-	(*AppendRuntimeAuditRequest)(nil),                     // 56: nimi.runtime.v1.AppendRuntimeAuditRequest
-	(*ProductControlProjectionJson)(nil),                  // 57: nimi.runtime.v1.ProductControlProjectionJson
-	(*CheckSyncProjectionJson)(nil),                       // 58: nimi.runtime.v1.CheckSyncProjectionJson
-	(*GetProductControlRecordRequest)(nil),                // 59: nimi.runtime.v1.GetProductControlRecordRequest
-	(*GetProductControlSelectedDataRootRequest)(nil),      // 60: nimi.runtime.v1.GetProductControlSelectedDataRootRequest
-	(*EnsureProductControlRecordCreatedRequest)(nil),      // 61: nimi.runtime.v1.EnsureProductControlRecordCreatedRequest
-	(*SelectProductControlDataRootRequest)(nil),           // 62: nimi.runtime.v1.SelectProductControlDataRootRequest
-	(*InitializeProductControlRootActivationRequest)(nil), // 63: nimi.runtime.v1.InitializeProductControlRootActivationRequest
-	(*ReplaceProductControlDataRootRequest)(nil),          // 64: nimi.runtime.v1.ReplaceProductControlDataRootRequest
-	(*StartProductControlCheckSyncRequest)(nil),           // 65: nimi.runtime.v1.StartProductControlCheckSyncRequest
-	(*GetProductControlCheckSyncRequest)(nil),             // 66: nimi.runtime.v1.GetProductControlCheckSyncRequest
-	(*AdmitProductControlReadyForUseRequest)(nil),         // 67: nimi.runtime.v1.AdmitProductControlReadyForUseRequest
-	(*ImportSelectedModelFileRequest)(nil),                // 68: nimi.runtime.v1.ImportSelectedModelFileRequest
-	(*ImportSelectedModelFileResponse)(nil),               // 69: nimi.runtime.v1.ImportSelectedModelFileResponse
-	nil,                                                   // 70: nimi.runtime.v1.ResolveModelInstallPlanRequest.HashesEntry
-	(*ImportSelectedModelFileRequest_Header)(nil),         // 71: nimi.runtime.v1.ImportSelectedModelFileRequest.Header
-	(LocalAssetKind)(0),                                   // 72: nimi.runtime.v1.LocalAssetKind
-	(*LocalVerifiedAssetDescriptor)(nil),                  // 73: nimi.runtime.v1.LocalVerifiedAssetDescriptor
-	(*ModelAssetRecord)(nil),                              // 74: nimi.runtime.v1.ModelAssetRecord
-	(*ModelAssetCatalogSearchResult)(nil),                 // 75: nimi.runtime.v1.ModelAssetCatalogSearchResult
-	(*ModelAssetMarketCandidate)(nil),                     // 76: nimi.runtime.v1.ModelAssetMarketCandidate
-	(*structpb.Struct)(nil),                               // 77: google.protobuf.Struct
-	(*LocalInstallPlanDescriptor)(nil),                    // 78: nimi.runtime.v1.LocalInstallPlanDescriptor
-	(*LocalDeviceProfile)(nil),                            // 79: nimi.runtime.v1.LocalDeviceProfile
-	(*LocalEnvironmentPlan)(nil),                          // 80: nimi.runtime.v1.LocalEnvironmentPlan
-	(*LocalEnvironmentDependencyJob)(nil),                 // 81: nimi.runtime.v1.LocalEnvironmentDependencyJob
-	(*LocalEnvironmentSelectedSourceRecord)(nil),          // 82: nimi.runtime.v1.LocalEnvironmentSelectedSourceRecord
-	(*LocalEnvironmentActivationGate)(nil),                // 83: nimi.runtime.v1.LocalEnvironmentActivationGate
-	(*LocalAuditTimeRange)(nil),                           // 84: nimi.runtime.v1.LocalAuditTimeRange
-	(*LocalAuditEvent)(nil),                               // 85: nimi.runtime.v1.LocalAuditEvent
-	(*ListLoadoutRecipesRequest)(nil),                     // 86: nimi.runtime.v1.ListLoadoutRecipesRequest
-	(*GetMachineLoadoutsRequest)(nil),                     // 87: nimi.runtime.v1.GetMachineLoadoutsRequest
-	(*GetLoadoutRequest)(nil),                             // 88: nimi.runtime.v1.GetLoadoutRequest
-	(*PrepareLoadoutRequest)(nil),                         // 89: nimi.runtime.v1.PrepareLoadoutRequest
-	(*CommitLoadoutRequest)(nil),                          // 90: nimi.runtime.v1.CommitLoadoutRequest
-	(*UpdateLoadoutRequest)(nil),                          // 91: nimi.runtime.v1.UpdateLoadoutRequest
-	(*SelectLoadoutRequest)(nil),                          // 92: nimi.runtime.v1.SelectLoadoutRequest
-	(*DeleteLoadoutRequest)(nil),                          // 93: nimi.runtime.v1.DeleteLoadoutRequest
-	(*ListFeaturedModelAssetsRequest)(nil),                // 94: nimi.runtime.v1.ListFeaturedModelAssetsRequest
-	(*ListFactoryProfileRecommendationsRequest)(nil),      // 95: nimi.runtime.v1.ListFactoryProfileRecommendationsRequest
-	(*ListLoadoutRecipesResponse)(nil),                    // 96: nimi.runtime.v1.ListLoadoutRecipesResponse
-	(*GetMachineLoadoutsResponse)(nil),                    // 97: nimi.runtime.v1.GetMachineLoadoutsResponse
-	(*GetLoadoutResponse)(nil),                            // 98: nimi.runtime.v1.GetLoadoutResponse
-	(*PrepareLoadoutResponse)(nil),                        // 99: nimi.runtime.v1.PrepareLoadoutResponse
-	(*CommitLoadoutResponse)(nil),                         // 100: nimi.runtime.v1.CommitLoadoutResponse
-	(*UpdateLoadoutResponse)(nil),                         // 101: nimi.runtime.v1.UpdateLoadoutResponse
-	(*SelectLoadoutResponse)(nil),                         // 102: nimi.runtime.v1.SelectLoadoutResponse
-	(*DeleteLoadoutResponse)(nil),                         // 103: nimi.runtime.v1.DeleteLoadoutResponse
-	(*ListFeaturedModelAssetsResponse)(nil),               // 104: nimi.runtime.v1.ListFeaturedModelAssetsResponse
-	(*ListFactoryProfileRecommendationsResponse)(nil),     // 105: nimi.runtime.v1.ListFactoryProfileRecommendationsResponse
-	(*Ack)(nil), // 106: nimi.runtime.v1.Ack
+	(*ProductControlProjectionJson)(nil),                  // 55: nimi.runtime.v1.ProductControlProjectionJson
+	(*CheckSyncProjectionJson)(nil),                       // 56: nimi.runtime.v1.CheckSyncProjectionJson
+	(*GetProductControlRecordRequest)(nil),                // 57: nimi.runtime.v1.GetProductControlRecordRequest
+	(*GetProductControlSelectedDataRootRequest)(nil),      // 58: nimi.runtime.v1.GetProductControlSelectedDataRootRequest
+	(*EnsureProductControlRecordCreatedRequest)(nil),      // 59: nimi.runtime.v1.EnsureProductControlRecordCreatedRequest
+	(*SelectProductControlDataRootRequest)(nil),           // 60: nimi.runtime.v1.SelectProductControlDataRootRequest
+	(*InitializeProductControlRootActivationRequest)(nil), // 61: nimi.runtime.v1.InitializeProductControlRootActivationRequest
+	(*ReplaceProductControlDataRootRequest)(nil),          // 62: nimi.runtime.v1.ReplaceProductControlDataRootRequest
+	(*StartProductControlCheckSyncRequest)(nil),           // 63: nimi.runtime.v1.StartProductControlCheckSyncRequest
+	(*GetProductControlCheckSyncRequest)(nil),             // 64: nimi.runtime.v1.GetProductControlCheckSyncRequest
+	(*AdmitProductControlReadyForUseRequest)(nil),         // 65: nimi.runtime.v1.AdmitProductControlReadyForUseRequest
+	(*ImportSelectedModelFileRequest)(nil),                // 66: nimi.runtime.v1.ImportSelectedModelFileRequest
+	(*ImportSelectedModelFileResponse)(nil),               // 67: nimi.runtime.v1.ImportSelectedModelFileResponse
+	nil,                                                   // 68: nimi.runtime.v1.ResolveModelInstallPlanRequest.HashesEntry
+	(*ImportSelectedModelFileRequest_Header)(nil),         // 69: nimi.runtime.v1.ImportSelectedModelFileRequest.Header
+	(LocalAssetKind)(0),                                   // 70: nimi.runtime.v1.LocalAssetKind
+	(*LocalVerifiedAssetDescriptor)(nil),                  // 71: nimi.runtime.v1.LocalVerifiedAssetDescriptor
+	(*ModelAssetRecord)(nil),                              // 72: nimi.runtime.v1.ModelAssetRecord
+	(*ModelAssetCatalogSearchResult)(nil),                 // 73: nimi.runtime.v1.ModelAssetCatalogSearchResult
+	(*ModelAssetMarketCandidate)(nil),                     // 74: nimi.runtime.v1.ModelAssetMarketCandidate
+	(*structpb.Struct)(nil),                               // 75: google.protobuf.Struct
+	(*LocalInstallPlanDescriptor)(nil),                    // 76: nimi.runtime.v1.LocalInstallPlanDescriptor
+	(*LocalDeviceProfile)(nil),                            // 77: nimi.runtime.v1.LocalDeviceProfile
+	(*LocalEnvironmentPlan)(nil),                          // 78: nimi.runtime.v1.LocalEnvironmentPlan
+	(*LocalEnvironmentDependencyJob)(nil),                 // 79: nimi.runtime.v1.LocalEnvironmentDependencyJob
+	(*LocalEnvironmentSelectedSourceRecord)(nil),          // 80: nimi.runtime.v1.LocalEnvironmentSelectedSourceRecord
+	(*LocalEnvironmentActivationGate)(nil),                // 81: nimi.runtime.v1.LocalEnvironmentActivationGate
+	(*LocalAuditTimeRange)(nil),                           // 82: nimi.runtime.v1.LocalAuditTimeRange
+	(*LocalAuditEvent)(nil),                               // 83: nimi.runtime.v1.LocalAuditEvent
+	(*ListLoadoutRecipesRequest)(nil),                     // 84: nimi.runtime.v1.ListLoadoutRecipesRequest
+	(*GetMachineLoadoutsRequest)(nil),                     // 85: nimi.runtime.v1.GetMachineLoadoutsRequest
+	(*GetLoadoutRequest)(nil),                             // 86: nimi.runtime.v1.GetLoadoutRequest
+	(*PrepareLoadoutRequest)(nil),                         // 87: nimi.runtime.v1.PrepareLoadoutRequest
+	(*CommitLoadoutRequest)(nil),                          // 88: nimi.runtime.v1.CommitLoadoutRequest
+	(*UpdateLoadoutRequest)(nil),                          // 89: nimi.runtime.v1.UpdateLoadoutRequest
+	(*SelectLoadoutRequest)(nil),                          // 90: nimi.runtime.v1.SelectLoadoutRequest
+	(*DeleteLoadoutRequest)(nil),                          // 91: nimi.runtime.v1.DeleteLoadoutRequest
+	(*ListFeaturedModelAssetsRequest)(nil),                // 92: nimi.runtime.v1.ListFeaturedModelAssetsRequest
+	(*ListFactoryProfileRecommendationsRequest)(nil),      // 93: nimi.runtime.v1.ListFactoryProfileRecommendationsRequest
+	(*ListLoadoutRecipesResponse)(nil),                    // 94: nimi.runtime.v1.ListLoadoutRecipesResponse
+	(*GetMachineLoadoutsResponse)(nil),                    // 95: nimi.runtime.v1.GetMachineLoadoutsResponse
+	(*GetLoadoutResponse)(nil),                            // 96: nimi.runtime.v1.GetLoadoutResponse
+	(*PrepareLoadoutResponse)(nil),                        // 97: nimi.runtime.v1.PrepareLoadoutResponse
+	(*CommitLoadoutResponse)(nil),                         // 98: nimi.runtime.v1.CommitLoadoutResponse
+	(*UpdateLoadoutResponse)(nil),                         // 99: nimi.runtime.v1.UpdateLoadoutResponse
+	(*SelectLoadoutResponse)(nil),                         // 100: nimi.runtime.v1.SelectLoadoutResponse
+	(*DeleteLoadoutResponse)(nil),                         // 101: nimi.runtime.v1.DeleteLoadoutResponse
+	(*ListFeaturedModelAssetsResponse)(nil),               // 102: nimi.runtime.v1.ListFeaturedModelAssetsResponse
+	(*ListFactoryProfileRecommendationsResponse)(nil),     // 103: nimi.runtime.v1.ListFactoryProfileRecommendationsResponse
 }
 var file_runtime_v1_local_runtime_proto_depIdxs = []int32{
-	72,  // 0: nimi.runtime.v1.ListVerifiedAssetsRequest.kind_filter:type_name -> nimi.runtime.v1.LocalAssetKind
-	73,  // 1: nimi.runtime.v1.ListVerifiedAssetsResponse.assets:type_name -> nimi.runtime.v1.LocalVerifiedAssetDescriptor
+	70,  // 0: nimi.runtime.v1.ListVerifiedAssetsRequest.kind_filter:type_name -> nimi.runtime.v1.LocalAssetKind
+	71,  // 1: nimi.runtime.v1.ListVerifiedAssetsResponse.assets:type_name -> nimi.runtime.v1.LocalVerifiedAssetDescriptor
 	22,  // 2: nimi.runtime.v1.ImportModelAssetResponse.transfer:type_name -> nimi.runtime.v1.LocalTransferSessionSummary
-	74,  // 3: nimi.runtime.v1.ListModelAssetsResponse.assets:type_name -> nimi.runtime.v1.ModelAssetRecord
-	74,  // 4: nimi.runtime.v1.GetModelAssetResponse.asset:type_name -> nimi.runtime.v1.ModelAssetRecord
-	74,  // 5: nimi.runtime.v1.RemoveModelAssetResponse.asset:type_name -> nimi.runtime.v1.ModelAssetRecord
-	75,  // 6: nimi.runtime.v1.SearchCatalogModelsResponse.items:type_name -> nimi.runtime.v1.ModelAssetCatalogSearchResult
-	76,  // 7: nimi.runtime.v1.ListCatalogVariantsResponse.variants:type_name -> nimi.runtime.v1.ModelAssetMarketCandidate
-	70,  // 8: nimi.runtime.v1.ResolveModelInstallPlanRequest.hashes:type_name -> nimi.runtime.v1.ResolveModelInstallPlanRequest.HashesEntry
-	77,  // 9: nimi.runtime.v1.ResolveModelInstallPlanRequest.engine_config:type_name -> google.protobuf.Struct
-	78,  // 10: nimi.runtime.v1.ResolveModelInstallPlanResponse.plan:type_name -> nimi.runtime.v1.LocalInstallPlanDescriptor
-	74,  // 11: nimi.runtime.v1.InstallModelFromPlanResponse.model_asset:type_name -> nimi.runtime.v1.ModelAssetRecord
+	72,  // 3: nimi.runtime.v1.ListModelAssetsResponse.assets:type_name -> nimi.runtime.v1.ModelAssetRecord
+	72,  // 4: nimi.runtime.v1.GetModelAssetResponse.asset:type_name -> nimi.runtime.v1.ModelAssetRecord
+	72,  // 5: nimi.runtime.v1.RemoveModelAssetResponse.asset:type_name -> nimi.runtime.v1.ModelAssetRecord
+	73,  // 6: nimi.runtime.v1.SearchCatalogModelsResponse.items:type_name -> nimi.runtime.v1.ModelAssetCatalogSearchResult
+	74,  // 7: nimi.runtime.v1.ListCatalogVariantsResponse.variants:type_name -> nimi.runtime.v1.ModelAssetMarketCandidate
+	68,  // 8: nimi.runtime.v1.ResolveModelInstallPlanRequest.hashes:type_name -> nimi.runtime.v1.ResolveModelInstallPlanRequest.HashesEntry
+	75,  // 9: nimi.runtime.v1.ResolveModelInstallPlanRequest.engine_config:type_name -> google.protobuf.Struct
+	76,  // 10: nimi.runtime.v1.ResolveModelInstallPlanResponse.plan:type_name -> nimi.runtime.v1.LocalInstallPlanDescriptor
+	72,  // 11: nimi.runtime.v1.InstallModelFromPlanResponse.model_asset:type_name -> nimi.runtime.v1.ModelAssetRecord
 	0,   // 12: nimi.runtime.v1.InstallModelFromPlanResponse.disposition:type_name -> nimi.runtime.v1.LocalTransferDisposition
 	0,   // 13: nimi.runtime.v1.LocalTransferSessionSummary.disposition:type_name -> nimi.runtime.v1.LocalTransferDisposition
 	1,   // 14: nimi.runtime.v1.LocalTransferSessionSummary.available_actions:type_name -> nimi.runtime.v1.LocalTransferAction
@@ -4786,128 +4567,121 @@ var file_runtime_v1_local_runtime_proto_depIdxs = []int32{
 	22,  // 18: nimi.runtime.v1.PauseLocalTransferResponse.transfer:type_name -> nimi.runtime.v1.LocalTransferSessionSummary
 	22,  // 19: nimi.runtime.v1.ResumeLocalTransferResponse.transfer:type_name -> nimi.runtime.v1.LocalTransferSessionSummary
 	22,  // 20: nimi.runtime.v1.CancelLocalTransferResponse.transfer:type_name -> nimi.runtime.v1.LocalTransferSessionSummary
-	79,  // 21: nimi.runtime.v1.ResolveLocalEnvironmentPlanRequest.host_profile:type_name -> nimi.runtime.v1.LocalDeviceProfile
-	80,  // 22: nimi.runtime.v1.ResolveLocalEnvironmentPlanResponse.plan:type_name -> nimi.runtime.v1.LocalEnvironmentPlan
+	77,  // 21: nimi.runtime.v1.ResolveLocalEnvironmentPlanRequest.host_profile:type_name -> nimi.runtime.v1.LocalDeviceProfile
+	78,  // 22: nimi.runtime.v1.ResolveLocalEnvironmentPlanResponse.plan:type_name -> nimi.runtime.v1.LocalEnvironmentPlan
 	33,  // 23: nimi.runtime.v1.ApplyLocalEnvironmentPlanRequest.resolution:type_name -> nimi.runtime.v1.ResolveLocalEnvironmentPlanRequest
-	80,  // 24: nimi.runtime.v1.ApplyLocalEnvironmentPlanResponse.plan:type_name -> nimi.runtime.v1.LocalEnvironmentPlan
-	81,  // 25: nimi.runtime.v1.ApplyLocalEnvironmentPlanResponse.jobs:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
-	82,  // 26: nimi.runtime.v1.ListLocalEnvironmentSelectedSourcesResponse.sources:type_name -> nimi.runtime.v1.LocalEnvironmentSelectedSourceRecord
-	81,  // 27: nimi.runtime.v1.ListLocalEnvironmentDependencyJobsResponse.jobs:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
-	79,  // 28: nimi.runtime.v1.ResolveLocalEnvironmentActivationGateRequest.host_profile:type_name -> nimi.runtime.v1.LocalDeviceProfile
-	83,  // 29: nimi.runtime.v1.ResolveLocalEnvironmentActivationGateResponse.gate:type_name -> nimi.runtime.v1.LocalEnvironmentActivationGate
-	81,  // 30: nimi.runtime.v1.StartLocalEnvironmentDependencyJobResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
-	81,  // 31: nimi.runtime.v1.CancelLocalEnvironmentDependencyJobResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
-	81,  // 32: nimi.runtime.v1.RetryLocalEnvironmentDependencyJobResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
-	81,  // 33: nimi.runtime.v1.RepairLocalEnvironmentDependencyResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
-	79,  // 34: nimi.runtime.v1.CollectDeviceProfileResponse.profile:type_name -> nimi.runtime.v1.LocalDeviceProfile
-	84,  // 35: nimi.runtime.v1.ListLocalAuditsRequest.time_range:type_name -> nimi.runtime.v1.LocalAuditTimeRange
-	85,  // 36: nimi.runtime.v1.ListLocalAuditsResponse.events:type_name -> nimi.runtime.v1.LocalAuditEvent
-	77,  // 37: nimi.runtime.v1.AppendInferenceAuditRequest.policy_gate:type_name -> google.protobuf.Struct
-	77,  // 38: nimi.runtime.v1.AppendInferenceAuditRequest.extra:type_name -> google.protobuf.Struct
-	77,  // 39: nimi.runtime.v1.AppendRuntimeAuditRequest.payload:type_name -> google.protobuf.Struct
-	71,  // 40: nimi.runtime.v1.ImportSelectedModelFileRequest.header:type_name -> nimi.runtime.v1.ImportSelectedModelFileRequest.Header
-	22,  // 41: nimi.runtime.v1.ImportSelectedModelFileResponse.transfer:type_name -> nimi.runtime.v1.LocalTransferSessionSummary
-	86,  // 42: nimi.runtime.v1.RuntimeLocalService.ListLoadoutRecipes:input_type -> nimi.runtime.v1.ListLoadoutRecipesRequest
-	87,  // 43: nimi.runtime.v1.RuntimeLocalService.GetMachineLoadouts:input_type -> nimi.runtime.v1.GetMachineLoadoutsRequest
-	88,  // 44: nimi.runtime.v1.RuntimeLocalService.GetLoadout:input_type -> nimi.runtime.v1.GetLoadoutRequest
-	89,  // 45: nimi.runtime.v1.RuntimeLocalService.PrepareLoadout:input_type -> nimi.runtime.v1.PrepareLoadoutRequest
-	90,  // 46: nimi.runtime.v1.RuntimeLocalService.CommitLoadout:input_type -> nimi.runtime.v1.CommitLoadoutRequest
-	91,  // 47: nimi.runtime.v1.RuntimeLocalService.UpdateLoadout:input_type -> nimi.runtime.v1.UpdateLoadoutRequest
-	92,  // 48: nimi.runtime.v1.RuntimeLocalService.SelectLoadout:input_type -> nimi.runtime.v1.SelectLoadoutRequest
-	93,  // 49: nimi.runtime.v1.RuntimeLocalService.DeleteLoadout:input_type -> nimi.runtime.v1.DeleteLoadoutRequest
-	2,   // 50: nimi.runtime.v1.RuntimeLocalService.ListVerifiedAssets:input_type -> nimi.runtime.v1.ListVerifiedAssetsRequest
-	4,   // 51: nimi.runtime.v1.RuntimeLocalService.ImportModelAsset:input_type -> nimi.runtime.v1.ImportModelAssetRequest
-	6,   // 52: nimi.runtime.v1.RuntimeLocalService.ListModelAssets:input_type -> nimi.runtime.v1.ListModelAssetsRequest
-	8,   // 53: nimi.runtime.v1.RuntimeLocalService.GetModelAsset:input_type -> nimi.runtime.v1.GetModelAssetRequest
-	10,  // 54: nimi.runtime.v1.RuntimeLocalService.RemoveModelAsset:input_type -> nimi.runtime.v1.RemoveModelAssetRequest
-	12,  // 55: nimi.runtime.v1.RuntimeLocalService.SearchCatalogModels:input_type -> nimi.runtime.v1.SearchCatalogModelsRequest
-	14,  // 56: nimi.runtime.v1.RuntimeLocalService.GetCatalogModelCard:input_type -> nimi.runtime.v1.GetCatalogModelCardRequest
-	16,  // 57: nimi.runtime.v1.RuntimeLocalService.ListCatalogVariants:input_type -> nimi.runtime.v1.ListCatalogVariantsRequest
-	94,  // 58: nimi.runtime.v1.RuntimeLocalService.ListFeaturedModelAssets:input_type -> nimi.runtime.v1.ListFeaturedModelAssetsRequest
-	95,  // 59: nimi.runtime.v1.RuntimeLocalService.ListFactoryProfileRecommendations:input_type -> nimi.runtime.v1.ListFactoryProfileRecommendationsRequest
-	18,  // 60: nimi.runtime.v1.RuntimeLocalService.ResolveModelInstallPlan:input_type -> nimi.runtime.v1.ResolveModelInstallPlanRequest
-	20,  // 61: nimi.runtime.v1.RuntimeLocalService.InstallModelFromPlan:input_type -> nimi.runtime.v1.InstallModelFromPlanRequest
-	24,  // 62: nimi.runtime.v1.RuntimeLocalService.ListLocalTransfers:input_type -> nimi.runtime.v1.ListLocalTransfersRequest
-	26,  // 63: nimi.runtime.v1.RuntimeLocalService.PauseLocalTransfer:input_type -> nimi.runtime.v1.PauseLocalTransferRequest
-	28,  // 64: nimi.runtime.v1.RuntimeLocalService.ResumeLocalTransfer:input_type -> nimi.runtime.v1.ResumeLocalTransferRequest
-	30,  // 65: nimi.runtime.v1.RuntimeLocalService.CancelLocalTransfer:input_type -> nimi.runtime.v1.CancelLocalTransferRequest
-	32,  // 66: nimi.runtime.v1.RuntimeLocalService.WatchLocalTransfers:input_type -> nimi.runtime.v1.WatchLocalTransfersRequest
-	33,  // 67: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentPlan:input_type -> nimi.runtime.v1.ResolveLocalEnvironmentPlanRequest
-	35,  // 68: nimi.runtime.v1.RuntimeLocalService.ApplyLocalEnvironmentPlan:input_type -> nimi.runtime.v1.ApplyLocalEnvironmentPlanRequest
-	37,  // 69: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentSelectedSources:input_type -> nimi.runtime.v1.ListLocalEnvironmentSelectedSourcesRequest
-	39,  // 70: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentDependencyJobs:input_type -> nimi.runtime.v1.ListLocalEnvironmentDependencyJobsRequest
-	41,  // 71: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentActivationGate:input_type -> nimi.runtime.v1.ResolveLocalEnvironmentActivationGateRequest
-	43,  // 72: nimi.runtime.v1.RuntimeLocalService.StartLocalEnvironmentDependencyJob:input_type -> nimi.runtime.v1.StartLocalEnvironmentDependencyJobRequest
-	45,  // 73: nimi.runtime.v1.RuntimeLocalService.CancelLocalEnvironmentDependencyJob:input_type -> nimi.runtime.v1.CancelLocalEnvironmentDependencyJobRequest
-	47,  // 74: nimi.runtime.v1.RuntimeLocalService.RetryLocalEnvironmentDependencyJob:input_type -> nimi.runtime.v1.RetryLocalEnvironmentDependencyJobRequest
-	49,  // 75: nimi.runtime.v1.RuntimeLocalService.RepairLocalEnvironmentDependency:input_type -> nimi.runtime.v1.RepairLocalEnvironmentDependencyRequest
-	59,  // 76: nimi.runtime.v1.RuntimeLocalService.GetProductControlRecord:input_type -> nimi.runtime.v1.GetProductControlRecordRequest
-	60,  // 77: nimi.runtime.v1.RuntimeLocalService.GetProductControlSelectedDataRoot:input_type -> nimi.runtime.v1.GetProductControlSelectedDataRootRequest
-	61,  // 78: nimi.runtime.v1.RuntimeLocalService.EnsureProductControlRecordCreated:input_type -> nimi.runtime.v1.EnsureProductControlRecordCreatedRequest
-	62,  // 79: nimi.runtime.v1.RuntimeLocalService.SelectProductControlDataRoot:input_type -> nimi.runtime.v1.SelectProductControlDataRootRequest
-	63,  // 80: nimi.runtime.v1.RuntimeLocalService.InitializeProductControlRootActivation:input_type -> nimi.runtime.v1.InitializeProductControlRootActivationRequest
-	64,  // 81: nimi.runtime.v1.RuntimeLocalService.ReplaceProductControlDataRoot:input_type -> nimi.runtime.v1.ReplaceProductControlDataRootRequest
-	65,  // 82: nimi.runtime.v1.RuntimeLocalService.StartProductControlCheckSync:input_type -> nimi.runtime.v1.StartProductControlCheckSyncRequest
-	66,  // 83: nimi.runtime.v1.RuntimeLocalService.GetProductControlCheckSync:input_type -> nimi.runtime.v1.GetProductControlCheckSyncRequest
-	67,  // 84: nimi.runtime.v1.RuntimeLocalService.AdmitProductControlReadyForUse:input_type -> nimi.runtime.v1.AdmitProductControlReadyForUseRequest
-	51,  // 85: nimi.runtime.v1.RuntimeLocalService.CollectDeviceProfile:input_type -> nimi.runtime.v1.CollectDeviceProfileRequest
-	53,  // 86: nimi.runtime.v1.RuntimeLocalService.ListLocalAudits:input_type -> nimi.runtime.v1.ListLocalAuditsRequest
-	55,  // 87: nimi.runtime.v1.RuntimeLocalService.AppendInferenceAudit:input_type -> nimi.runtime.v1.AppendInferenceAuditRequest
-	56,  // 88: nimi.runtime.v1.RuntimeLocalService.AppendRuntimeAudit:input_type -> nimi.runtime.v1.AppendRuntimeAuditRequest
-	68,  // 89: nimi.runtime.v1.RuntimeLocalService.ImportSelectedModelFile:input_type -> nimi.runtime.v1.ImportSelectedModelFileRequest
-	96,  // 90: nimi.runtime.v1.RuntimeLocalService.ListLoadoutRecipes:output_type -> nimi.runtime.v1.ListLoadoutRecipesResponse
-	97,  // 91: nimi.runtime.v1.RuntimeLocalService.GetMachineLoadouts:output_type -> nimi.runtime.v1.GetMachineLoadoutsResponse
-	98,  // 92: nimi.runtime.v1.RuntimeLocalService.GetLoadout:output_type -> nimi.runtime.v1.GetLoadoutResponse
-	99,  // 93: nimi.runtime.v1.RuntimeLocalService.PrepareLoadout:output_type -> nimi.runtime.v1.PrepareLoadoutResponse
-	100, // 94: nimi.runtime.v1.RuntimeLocalService.CommitLoadout:output_type -> nimi.runtime.v1.CommitLoadoutResponse
-	101, // 95: nimi.runtime.v1.RuntimeLocalService.UpdateLoadout:output_type -> nimi.runtime.v1.UpdateLoadoutResponse
-	102, // 96: nimi.runtime.v1.RuntimeLocalService.SelectLoadout:output_type -> nimi.runtime.v1.SelectLoadoutResponse
-	103, // 97: nimi.runtime.v1.RuntimeLocalService.DeleteLoadout:output_type -> nimi.runtime.v1.DeleteLoadoutResponse
-	3,   // 98: nimi.runtime.v1.RuntimeLocalService.ListVerifiedAssets:output_type -> nimi.runtime.v1.ListVerifiedAssetsResponse
-	5,   // 99: nimi.runtime.v1.RuntimeLocalService.ImportModelAsset:output_type -> nimi.runtime.v1.ImportModelAssetResponse
-	7,   // 100: nimi.runtime.v1.RuntimeLocalService.ListModelAssets:output_type -> nimi.runtime.v1.ListModelAssetsResponse
-	9,   // 101: nimi.runtime.v1.RuntimeLocalService.GetModelAsset:output_type -> nimi.runtime.v1.GetModelAssetResponse
-	11,  // 102: nimi.runtime.v1.RuntimeLocalService.RemoveModelAsset:output_type -> nimi.runtime.v1.RemoveModelAssetResponse
-	13,  // 103: nimi.runtime.v1.RuntimeLocalService.SearchCatalogModels:output_type -> nimi.runtime.v1.SearchCatalogModelsResponse
-	15,  // 104: nimi.runtime.v1.RuntimeLocalService.GetCatalogModelCard:output_type -> nimi.runtime.v1.GetCatalogModelCardResponse
-	17,  // 105: nimi.runtime.v1.RuntimeLocalService.ListCatalogVariants:output_type -> nimi.runtime.v1.ListCatalogVariantsResponse
-	104, // 106: nimi.runtime.v1.RuntimeLocalService.ListFeaturedModelAssets:output_type -> nimi.runtime.v1.ListFeaturedModelAssetsResponse
-	105, // 107: nimi.runtime.v1.RuntimeLocalService.ListFactoryProfileRecommendations:output_type -> nimi.runtime.v1.ListFactoryProfileRecommendationsResponse
-	19,  // 108: nimi.runtime.v1.RuntimeLocalService.ResolveModelInstallPlan:output_type -> nimi.runtime.v1.ResolveModelInstallPlanResponse
-	21,  // 109: nimi.runtime.v1.RuntimeLocalService.InstallModelFromPlan:output_type -> nimi.runtime.v1.InstallModelFromPlanResponse
-	25,  // 110: nimi.runtime.v1.RuntimeLocalService.ListLocalTransfers:output_type -> nimi.runtime.v1.ListLocalTransfersResponse
-	27,  // 111: nimi.runtime.v1.RuntimeLocalService.PauseLocalTransfer:output_type -> nimi.runtime.v1.PauseLocalTransferResponse
-	29,  // 112: nimi.runtime.v1.RuntimeLocalService.ResumeLocalTransfer:output_type -> nimi.runtime.v1.ResumeLocalTransferResponse
-	31,  // 113: nimi.runtime.v1.RuntimeLocalService.CancelLocalTransfer:output_type -> nimi.runtime.v1.CancelLocalTransferResponse
-	23,  // 114: nimi.runtime.v1.RuntimeLocalService.WatchLocalTransfers:output_type -> nimi.runtime.v1.LocalTransferProgressEvent
-	34,  // 115: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentPlan:output_type -> nimi.runtime.v1.ResolveLocalEnvironmentPlanResponse
-	36,  // 116: nimi.runtime.v1.RuntimeLocalService.ApplyLocalEnvironmentPlan:output_type -> nimi.runtime.v1.ApplyLocalEnvironmentPlanResponse
-	38,  // 117: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentSelectedSources:output_type -> nimi.runtime.v1.ListLocalEnvironmentSelectedSourcesResponse
-	40,  // 118: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentDependencyJobs:output_type -> nimi.runtime.v1.ListLocalEnvironmentDependencyJobsResponse
-	42,  // 119: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentActivationGate:output_type -> nimi.runtime.v1.ResolveLocalEnvironmentActivationGateResponse
-	44,  // 120: nimi.runtime.v1.RuntimeLocalService.StartLocalEnvironmentDependencyJob:output_type -> nimi.runtime.v1.StartLocalEnvironmentDependencyJobResponse
-	46,  // 121: nimi.runtime.v1.RuntimeLocalService.CancelLocalEnvironmentDependencyJob:output_type -> nimi.runtime.v1.CancelLocalEnvironmentDependencyJobResponse
-	48,  // 122: nimi.runtime.v1.RuntimeLocalService.RetryLocalEnvironmentDependencyJob:output_type -> nimi.runtime.v1.RetryLocalEnvironmentDependencyJobResponse
-	50,  // 123: nimi.runtime.v1.RuntimeLocalService.RepairLocalEnvironmentDependency:output_type -> nimi.runtime.v1.RepairLocalEnvironmentDependencyResponse
-	57,  // 124: nimi.runtime.v1.RuntimeLocalService.GetProductControlRecord:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	57,  // 125: nimi.runtime.v1.RuntimeLocalService.GetProductControlSelectedDataRoot:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	57,  // 126: nimi.runtime.v1.RuntimeLocalService.EnsureProductControlRecordCreated:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	57,  // 127: nimi.runtime.v1.RuntimeLocalService.SelectProductControlDataRoot:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	57,  // 128: nimi.runtime.v1.RuntimeLocalService.InitializeProductControlRootActivation:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	57,  // 129: nimi.runtime.v1.RuntimeLocalService.ReplaceProductControlDataRoot:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	58,  // 130: nimi.runtime.v1.RuntimeLocalService.StartProductControlCheckSync:output_type -> nimi.runtime.v1.CheckSyncProjectionJson
-	58,  // 131: nimi.runtime.v1.RuntimeLocalService.GetProductControlCheckSync:output_type -> nimi.runtime.v1.CheckSyncProjectionJson
-	57,  // 132: nimi.runtime.v1.RuntimeLocalService.AdmitProductControlReadyForUse:output_type -> nimi.runtime.v1.ProductControlProjectionJson
-	52,  // 133: nimi.runtime.v1.RuntimeLocalService.CollectDeviceProfile:output_type -> nimi.runtime.v1.CollectDeviceProfileResponse
-	54,  // 134: nimi.runtime.v1.RuntimeLocalService.ListLocalAudits:output_type -> nimi.runtime.v1.ListLocalAuditsResponse
-	106, // 135: nimi.runtime.v1.RuntimeLocalService.AppendInferenceAudit:output_type -> nimi.runtime.v1.Ack
-	106, // 136: nimi.runtime.v1.RuntimeLocalService.AppendRuntimeAudit:output_type -> nimi.runtime.v1.Ack
-	69,  // 137: nimi.runtime.v1.RuntimeLocalService.ImportSelectedModelFile:output_type -> nimi.runtime.v1.ImportSelectedModelFileResponse
-	90,  // [90:138] is the sub-list for method output_type
-	42,  // [42:90] is the sub-list for method input_type
-	42,  // [42:42] is the sub-list for extension type_name
-	42,  // [42:42] is the sub-list for extension extendee
-	0,   // [0:42] is the sub-list for field type_name
+	78,  // 24: nimi.runtime.v1.ApplyLocalEnvironmentPlanResponse.plan:type_name -> nimi.runtime.v1.LocalEnvironmentPlan
+	79,  // 25: nimi.runtime.v1.ApplyLocalEnvironmentPlanResponse.jobs:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
+	80,  // 26: nimi.runtime.v1.ListLocalEnvironmentSelectedSourcesResponse.sources:type_name -> nimi.runtime.v1.LocalEnvironmentSelectedSourceRecord
+	79,  // 27: nimi.runtime.v1.ListLocalEnvironmentDependencyJobsResponse.jobs:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
+	77,  // 28: nimi.runtime.v1.ResolveLocalEnvironmentActivationGateRequest.host_profile:type_name -> nimi.runtime.v1.LocalDeviceProfile
+	81,  // 29: nimi.runtime.v1.ResolveLocalEnvironmentActivationGateResponse.gate:type_name -> nimi.runtime.v1.LocalEnvironmentActivationGate
+	79,  // 30: nimi.runtime.v1.StartLocalEnvironmentDependencyJobResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
+	79,  // 31: nimi.runtime.v1.CancelLocalEnvironmentDependencyJobResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
+	79,  // 32: nimi.runtime.v1.RetryLocalEnvironmentDependencyJobResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
+	79,  // 33: nimi.runtime.v1.RepairLocalEnvironmentDependencyResponse.job:type_name -> nimi.runtime.v1.LocalEnvironmentDependencyJob
+	77,  // 34: nimi.runtime.v1.CollectDeviceProfileResponse.profile:type_name -> nimi.runtime.v1.LocalDeviceProfile
+	82,  // 35: nimi.runtime.v1.ListLocalAuditsRequest.time_range:type_name -> nimi.runtime.v1.LocalAuditTimeRange
+	83,  // 36: nimi.runtime.v1.ListLocalAuditsResponse.events:type_name -> nimi.runtime.v1.LocalAuditEvent
+	69,  // 37: nimi.runtime.v1.ImportSelectedModelFileRequest.header:type_name -> nimi.runtime.v1.ImportSelectedModelFileRequest.Header
+	22,  // 38: nimi.runtime.v1.ImportSelectedModelFileResponse.transfer:type_name -> nimi.runtime.v1.LocalTransferSessionSummary
+	84,  // 39: nimi.runtime.v1.RuntimeLocalService.ListLoadoutRecipes:input_type -> nimi.runtime.v1.ListLoadoutRecipesRequest
+	85,  // 40: nimi.runtime.v1.RuntimeLocalService.GetMachineLoadouts:input_type -> nimi.runtime.v1.GetMachineLoadoutsRequest
+	86,  // 41: nimi.runtime.v1.RuntimeLocalService.GetLoadout:input_type -> nimi.runtime.v1.GetLoadoutRequest
+	87,  // 42: nimi.runtime.v1.RuntimeLocalService.PrepareLoadout:input_type -> nimi.runtime.v1.PrepareLoadoutRequest
+	88,  // 43: nimi.runtime.v1.RuntimeLocalService.CommitLoadout:input_type -> nimi.runtime.v1.CommitLoadoutRequest
+	89,  // 44: nimi.runtime.v1.RuntimeLocalService.UpdateLoadout:input_type -> nimi.runtime.v1.UpdateLoadoutRequest
+	90,  // 45: nimi.runtime.v1.RuntimeLocalService.SelectLoadout:input_type -> nimi.runtime.v1.SelectLoadoutRequest
+	91,  // 46: nimi.runtime.v1.RuntimeLocalService.DeleteLoadout:input_type -> nimi.runtime.v1.DeleteLoadoutRequest
+	2,   // 47: nimi.runtime.v1.RuntimeLocalService.ListVerifiedAssets:input_type -> nimi.runtime.v1.ListVerifiedAssetsRequest
+	4,   // 48: nimi.runtime.v1.RuntimeLocalService.ImportModelAsset:input_type -> nimi.runtime.v1.ImportModelAssetRequest
+	6,   // 49: nimi.runtime.v1.RuntimeLocalService.ListModelAssets:input_type -> nimi.runtime.v1.ListModelAssetsRequest
+	8,   // 50: nimi.runtime.v1.RuntimeLocalService.GetModelAsset:input_type -> nimi.runtime.v1.GetModelAssetRequest
+	10,  // 51: nimi.runtime.v1.RuntimeLocalService.RemoveModelAsset:input_type -> nimi.runtime.v1.RemoveModelAssetRequest
+	12,  // 52: nimi.runtime.v1.RuntimeLocalService.SearchCatalogModels:input_type -> nimi.runtime.v1.SearchCatalogModelsRequest
+	14,  // 53: nimi.runtime.v1.RuntimeLocalService.GetCatalogModelCard:input_type -> nimi.runtime.v1.GetCatalogModelCardRequest
+	16,  // 54: nimi.runtime.v1.RuntimeLocalService.ListCatalogVariants:input_type -> nimi.runtime.v1.ListCatalogVariantsRequest
+	92,  // 55: nimi.runtime.v1.RuntimeLocalService.ListFeaturedModelAssets:input_type -> nimi.runtime.v1.ListFeaturedModelAssetsRequest
+	93,  // 56: nimi.runtime.v1.RuntimeLocalService.ListFactoryProfileRecommendations:input_type -> nimi.runtime.v1.ListFactoryProfileRecommendationsRequest
+	18,  // 57: nimi.runtime.v1.RuntimeLocalService.ResolveModelInstallPlan:input_type -> nimi.runtime.v1.ResolveModelInstallPlanRequest
+	20,  // 58: nimi.runtime.v1.RuntimeLocalService.InstallModelFromPlan:input_type -> nimi.runtime.v1.InstallModelFromPlanRequest
+	24,  // 59: nimi.runtime.v1.RuntimeLocalService.ListLocalTransfers:input_type -> nimi.runtime.v1.ListLocalTransfersRequest
+	26,  // 60: nimi.runtime.v1.RuntimeLocalService.PauseLocalTransfer:input_type -> nimi.runtime.v1.PauseLocalTransferRequest
+	28,  // 61: nimi.runtime.v1.RuntimeLocalService.ResumeLocalTransfer:input_type -> nimi.runtime.v1.ResumeLocalTransferRequest
+	30,  // 62: nimi.runtime.v1.RuntimeLocalService.CancelLocalTransfer:input_type -> nimi.runtime.v1.CancelLocalTransferRequest
+	32,  // 63: nimi.runtime.v1.RuntimeLocalService.WatchLocalTransfers:input_type -> nimi.runtime.v1.WatchLocalTransfersRequest
+	33,  // 64: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentPlan:input_type -> nimi.runtime.v1.ResolveLocalEnvironmentPlanRequest
+	35,  // 65: nimi.runtime.v1.RuntimeLocalService.ApplyLocalEnvironmentPlan:input_type -> nimi.runtime.v1.ApplyLocalEnvironmentPlanRequest
+	37,  // 66: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentSelectedSources:input_type -> nimi.runtime.v1.ListLocalEnvironmentSelectedSourcesRequest
+	39,  // 67: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentDependencyJobs:input_type -> nimi.runtime.v1.ListLocalEnvironmentDependencyJobsRequest
+	41,  // 68: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentActivationGate:input_type -> nimi.runtime.v1.ResolveLocalEnvironmentActivationGateRequest
+	43,  // 69: nimi.runtime.v1.RuntimeLocalService.StartLocalEnvironmentDependencyJob:input_type -> nimi.runtime.v1.StartLocalEnvironmentDependencyJobRequest
+	45,  // 70: nimi.runtime.v1.RuntimeLocalService.CancelLocalEnvironmentDependencyJob:input_type -> nimi.runtime.v1.CancelLocalEnvironmentDependencyJobRequest
+	47,  // 71: nimi.runtime.v1.RuntimeLocalService.RetryLocalEnvironmentDependencyJob:input_type -> nimi.runtime.v1.RetryLocalEnvironmentDependencyJobRequest
+	49,  // 72: nimi.runtime.v1.RuntimeLocalService.RepairLocalEnvironmentDependency:input_type -> nimi.runtime.v1.RepairLocalEnvironmentDependencyRequest
+	57,  // 73: nimi.runtime.v1.RuntimeLocalService.GetProductControlRecord:input_type -> nimi.runtime.v1.GetProductControlRecordRequest
+	58,  // 74: nimi.runtime.v1.RuntimeLocalService.GetProductControlSelectedDataRoot:input_type -> nimi.runtime.v1.GetProductControlSelectedDataRootRequest
+	59,  // 75: nimi.runtime.v1.RuntimeLocalService.EnsureProductControlRecordCreated:input_type -> nimi.runtime.v1.EnsureProductControlRecordCreatedRequest
+	60,  // 76: nimi.runtime.v1.RuntimeLocalService.SelectProductControlDataRoot:input_type -> nimi.runtime.v1.SelectProductControlDataRootRequest
+	61,  // 77: nimi.runtime.v1.RuntimeLocalService.InitializeProductControlRootActivation:input_type -> nimi.runtime.v1.InitializeProductControlRootActivationRequest
+	62,  // 78: nimi.runtime.v1.RuntimeLocalService.ReplaceProductControlDataRoot:input_type -> nimi.runtime.v1.ReplaceProductControlDataRootRequest
+	63,  // 79: nimi.runtime.v1.RuntimeLocalService.StartProductControlCheckSync:input_type -> nimi.runtime.v1.StartProductControlCheckSyncRequest
+	64,  // 80: nimi.runtime.v1.RuntimeLocalService.GetProductControlCheckSync:input_type -> nimi.runtime.v1.GetProductControlCheckSyncRequest
+	65,  // 81: nimi.runtime.v1.RuntimeLocalService.AdmitProductControlReadyForUse:input_type -> nimi.runtime.v1.AdmitProductControlReadyForUseRequest
+	51,  // 82: nimi.runtime.v1.RuntimeLocalService.CollectDeviceProfile:input_type -> nimi.runtime.v1.CollectDeviceProfileRequest
+	53,  // 83: nimi.runtime.v1.RuntimeLocalService.ListLocalAudits:input_type -> nimi.runtime.v1.ListLocalAuditsRequest
+	66,  // 84: nimi.runtime.v1.RuntimeLocalService.ImportSelectedModelFile:input_type -> nimi.runtime.v1.ImportSelectedModelFileRequest
+	94,  // 85: nimi.runtime.v1.RuntimeLocalService.ListLoadoutRecipes:output_type -> nimi.runtime.v1.ListLoadoutRecipesResponse
+	95,  // 86: nimi.runtime.v1.RuntimeLocalService.GetMachineLoadouts:output_type -> nimi.runtime.v1.GetMachineLoadoutsResponse
+	96,  // 87: nimi.runtime.v1.RuntimeLocalService.GetLoadout:output_type -> nimi.runtime.v1.GetLoadoutResponse
+	97,  // 88: nimi.runtime.v1.RuntimeLocalService.PrepareLoadout:output_type -> nimi.runtime.v1.PrepareLoadoutResponse
+	98,  // 89: nimi.runtime.v1.RuntimeLocalService.CommitLoadout:output_type -> nimi.runtime.v1.CommitLoadoutResponse
+	99,  // 90: nimi.runtime.v1.RuntimeLocalService.UpdateLoadout:output_type -> nimi.runtime.v1.UpdateLoadoutResponse
+	100, // 91: nimi.runtime.v1.RuntimeLocalService.SelectLoadout:output_type -> nimi.runtime.v1.SelectLoadoutResponse
+	101, // 92: nimi.runtime.v1.RuntimeLocalService.DeleteLoadout:output_type -> nimi.runtime.v1.DeleteLoadoutResponse
+	3,   // 93: nimi.runtime.v1.RuntimeLocalService.ListVerifiedAssets:output_type -> nimi.runtime.v1.ListVerifiedAssetsResponse
+	5,   // 94: nimi.runtime.v1.RuntimeLocalService.ImportModelAsset:output_type -> nimi.runtime.v1.ImportModelAssetResponse
+	7,   // 95: nimi.runtime.v1.RuntimeLocalService.ListModelAssets:output_type -> nimi.runtime.v1.ListModelAssetsResponse
+	9,   // 96: nimi.runtime.v1.RuntimeLocalService.GetModelAsset:output_type -> nimi.runtime.v1.GetModelAssetResponse
+	11,  // 97: nimi.runtime.v1.RuntimeLocalService.RemoveModelAsset:output_type -> nimi.runtime.v1.RemoveModelAssetResponse
+	13,  // 98: nimi.runtime.v1.RuntimeLocalService.SearchCatalogModels:output_type -> nimi.runtime.v1.SearchCatalogModelsResponse
+	15,  // 99: nimi.runtime.v1.RuntimeLocalService.GetCatalogModelCard:output_type -> nimi.runtime.v1.GetCatalogModelCardResponse
+	17,  // 100: nimi.runtime.v1.RuntimeLocalService.ListCatalogVariants:output_type -> nimi.runtime.v1.ListCatalogVariantsResponse
+	102, // 101: nimi.runtime.v1.RuntimeLocalService.ListFeaturedModelAssets:output_type -> nimi.runtime.v1.ListFeaturedModelAssetsResponse
+	103, // 102: nimi.runtime.v1.RuntimeLocalService.ListFactoryProfileRecommendations:output_type -> nimi.runtime.v1.ListFactoryProfileRecommendationsResponse
+	19,  // 103: nimi.runtime.v1.RuntimeLocalService.ResolveModelInstallPlan:output_type -> nimi.runtime.v1.ResolveModelInstallPlanResponse
+	21,  // 104: nimi.runtime.v1.RuntimeLocalService.InstallModelFromPlan:output_type -> nimi.runtime.v1.InstallModelFromPlanResponse
+	25,  // 105: nimi.runtime.v1.RuntimeLocalService.ListLocalTransfers:output_type -> nimi.runtime.v1.ListLocalTransfersResponse
+	27,  // 106: nimi.runtime.v1.RuntimeLocalService.PauseLocalTransfer:output_type -> nimi.runtime.v1.PauseLocalTransferResponse
+	29,  // 107: nimi.runtime.v1.RuntimeLocalService.ResumeLocalTransfer:output_type -> nimi.runtime.v1.ResumeLocalTransferResponse
+	31,  // 108: nimi.runtime.v1.RuntimeLocalService.CancelLocalTransfer:output_type -> nimi.runtime.v1.CancelLocalTransferResponse
+	23,  // 109: nimi.runtime.v1.RuntimeLocalService.WatchLocalTransfers:output_type -> nimi.runtime.v1.LocalTransferProgressEvent
+	34,  // 110: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentPlan:output_type -> nimi.runtime.v1.ResolveLocalEnvironmentPlanResponse
+	36,  // 111: nimi.runtime.v1.RuntimeLocalService.ApplyLocalEnvironmentPlan:output_type -> nimi.runtime.v1.ApplyLocalEnvironmentPlanResponse
+	38,  // 112: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentSelectedSources:output_type -> nimi.runtime.v1.ListLocalEnvironmentSelectedSourcesResponse
+	40,  // 113: nimi.runtime.v1.RuntimeLocalService.ListLocalEnvironmentDependencyJobs:output_type -> nimi.runtime.v1.ListLocalEnvironmentDependencyJobsResponse
+	42,  // 114: nimi.runtime.v1.RuntimeLocalService.ResolveLocalEnvironmentActivationGate:output_type -> nimi.runtime.v1.ResolveLocalEnvironmentActivationGateResponse
+	44,  // 115: nimi.runtime.v1.RuntimeLocalService.StartLocalEnvironmentDependencyJob:output_type -> nimi.runtime.v1.StartLocalEnvironmentDependencyJobResponse
+	46,  // 116: nimi.runtime.v1.RuntimeLocalService.CancelLocalEnvironmentDependencyJob:output_type -> nimi.runtime.v1.CancelLocalEnvironmentDependencyJobResponse
+	48,  // 117: nimi.runtime.v1.RuntimeLocalService.RetryLocalEnvironmentDependencyJob:output_type -> nimi.runtime.v1.RetryLocalEnvironmentDependencyJobResponse
+	50,  // 118: nimi.runtime.v1.RuntimeLocalService.RepairLocalEnvironmentDependency:output_type -> nimi.runtime.v1.RepairLocalEnvironmentDependencyResponse
+	55,  // 119: nimi.runtime.v1.RuntimeLocalService.GetProductControlRecord:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	55,  // 120: nimi.runtime.v1.RuntimeLocalService.GetProductControlSelectedDataRoot:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	55,  // 121: nimi.runtime.v1.RuntimeLocalService.EnsureProductControlRecordCreated:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	55,  // 122: nimi.runtime.v1.RuntimeLocalService.SelectProductControlDataRoot:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	55,  // 123: nimi.runtime.v1.RuntimeLocalService.InitializeProductControlRootActivation:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	55,  // 124: nimi.runtime.v1.RuntimeLocalService.ReplaceProductControlDataRoot:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	56,  // 125: nimi.runtime.v1.RuntimeLocalService.StartProductControlCheckSync:output_type -> nimi.runtime.v1.CheckSyncProjectionJson
+	56,  // 126: nimi.runtime.v1.RuntimeLocalService.GetProductControlCheckSync:output_type -> nimi.runtime.v1.CheckSyncProjectionJson
+	55,  // 127: nimi.runtime.v1.RuntimeLocalService.AdmitProductControlReadyForUse:output_type -> nimi.runtime.v1.ProductControlProjectionJson
+	52,  // 128: nimi.runtime.v1.RuntimeLocalService.CollectDeviceProfile:output_type -> nimi.runtime.v1.CollectDeviceProfileResponse
+	54,  // 129: nimi.runtime.v1.RuntimeLocalService.ListLocalAudits:output_type -> nimi.runtime.v1.ListLocalAuditsResponse
+	67,  // 130: nimi.runtime.v1.RuntimeLocalService.ImportSelectedModelFile:output_type -> nimi.runtime.v1.ImportSelectedModelFileResponse
+	85,  // [85:131] is the sub-list for method output_type
+	39,  // [39:85] is the sub-list for method input_type
+	39,  // [39:39] is the sub-list for extension type_name
+	39,  // [39:39] is the sub-list for extension extendee
+	0,   // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_local_runtime_proto_init() }
@@ -4915,13 +4689,12 @@ func file_runtime_v1_local_runtime_proto_init() {
 	if File_runtime_v1_local_runtime_proto != nil {
 		return
 	}
-	file_runtime_v1_common_proto_init()
 	file_runtime_v1_capability_configuration_proto_init()
 	file_runtime_v1_local_runtime_asset_catalog_proto_init()
 	file_runtime_v1_local_runtime_device_environment_proto_init()
 	file_runtime_v1_local_runtime_execution_profile_proto_init()
 	file_runtime_v1_local_runtime_recommendation_proto_init()
-	file_runtime_v1_local_runtime_proto_msgTypes[66].OneofWrappers = []any{
+	file_runtime_v1_local_runtime_proto_msgTypes[64].OneofWrappers = []any{
 		(*ImportSelectedModelFileRequest_Header_)(nil),
 		(*ImportSelectedModelFileRequest_Data)(nil),
 		(*ImportSelectedModelFileRequest_Seal)(nil),
@@ -4932,7 +4705,7 @@ func file_runtime_v1_local_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_local_runtime_proto_rawDesc), len(file_runtime_v1_local_runtime_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   70,
+			NumMessages:   68,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

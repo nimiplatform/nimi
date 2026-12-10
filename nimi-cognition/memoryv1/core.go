@@ -22,7 +22,7 @@ import (
 
 const (
 	storeFilename = "cognition-memory-v1.sqlite3"
-	schemaVersion = 5
+	schemaVersion = 6
 )
 
 type Core struct {
@@ -78,7 +78,7 @@ func Open(rootDir string, opts ...Option) (*Core, error) {
 	return core, nil
 }
 
-func validateExistingStore(ctx context.Context, conn *sql.Conn, version int) error {
+func validateExistingStore(ctx context.Context, conn *sql.Conn) error {
 	checks := []string{
 		`SELECT bank_ref,lifecycle_ref,canonical_version,state,created_at,updated_at FROM memory_banks LIMIT 0`,
 		`SELECT binding_ref,bank_ref,state,created_at,retired_at FROM memory_bank_bindings LIMIT 0`,
@@ -88,9 +88,7 @@ func validateExistingStore(ctx context.Context, conn *sql.Conn, version int) err
 		`SELECT memory_ref,bank_ref,content,epistemic_status,lifecycle,occurred_at,updated_at,source_explanation,event_ref,supersedes_ref FROM memories LIMIT 0`,
 		`SELECT memory_ref,ref_type,ref_kind,ref_value FROM memory_lineage LIMIT 0`,
 	}
-	if version == schemaVersion {
-		checks = append(checks, `SELECT scope_tag,slot_key FROM memories LIMIT 0`)
-	}
+	checks = append(checks, `SELECT scope_tag,slot_key FROM memories LIMIT 0`)
 	for _, query := range checks {
 		rows, err := conn.QueryContext(ctx, query)
 		if err != nil {
@@ -155,7 +153,7 @@ func (c *Core) initialize() error {
 	if err := conn.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return fmt.Errorf("memory core: inspect schema version: %w", err)
 	}
-	if version != 0 && version != 4 && version != schemaVersion {
+	if version != 0 && version != schemaVersion {
 		return contractError(OutcomeUnsupported, "schema_version")
 	}
 	if version == 0 {
@@ -166,34 +164,10 @@ func (c *Core) initialize() error {
 		if objects != 0 {
 			return contractError(OutcomeUnsupported, "schema_version")
 		}
-	} else if err := validateExistingStore(ctx, conn, version); err != nil {
+	} else if err := validateExistingStore(ctx, conn); err != nil {
 		return err
 	}
-	// Controlled incremental migration v4 -> v5: add scope_tag & slot_key columns
-	// and active single-slot unique index before running idempotent DDL.
-	if version == 4 {
-		hasScopeTag, err := connTableHasColumn(ctx, conn, "memories", "scope_tag")
-		if err != nil {
-			return fmt.Errorf("memory core: inspect memories.scope_tag: %w", err)
-		}
-		if !hasScopeTag {
-			if _, err := conn.ExecContext(ctx, `ALTER TABLE memories ADD COLUMN scope_tag TEXT NOT NULL DEFAULT 'global_fact'`); err != nil {
-				return fmt.Errorf("memory core: migrate schema v4->v5 scope_tag: %w", err)
-			}
-		}
-		hasSlotKey, err := connTableHasColumn(ctx, conn, "memories", "slot_key")
-		if err != nil {
-			return fmt.Errorf("memory core: inspect memories.slot_key: %w", err)
-		}
-		if !hasSlotKey {
-			if _, err := conn.ExecContext(ctx, `ALTER TABLE memories ADD COLUMN slot_key TEXT NOT NULL DEFAULT ''`); err != nil {
-				return fmt.Errorf("memory core: migrate schema v4->v5 slot_key: %w", err)
-			}
-		}
-		if _, err := conn.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS memories_active_slot_idx ON memories(bank_ref, slot_key) WHERE lifecycle = 'current' AND slot_key != ''`); err != nil {
-			return fmt.Errorf("memory core: migrate schema v4->v5 slot_idx: %w", err)
-		}
-	}
+
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS memory_banks (
 			bank_ref TEXT PRIMARY KEY,
@@ -347,7 +321,7 @@ func (c *Core) initialize() error {
 	if _, err := conn.ExecContext(ctx, `UPDATE memory_operation_routes SET ai_disposition = 'pending', outcome = 'conflict' WHERE ai_disposition = 'retained' AND operation_kind = 'recall'`); err != nil {
 		return err
 	}
-	if version == 0 || version == 4 {
+	if version == 0 {
 		if _, err := conn.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
 			return fmt.Errorf("memory core: set schema version: %w", err)
 		}
@@ -555,31 +529,6 @@ func validOpaqueRef(value string) bool {
 	return strings.TrimSpace(value) == value && value != "" && len(value) <= 512 && utf8.ValidString(value)
 }
 
-func connTableHasColumn(ctx context.Context, conn *sql.Conn, table, column string) (bool, error) {
-	rows, err := conn.QueryContext(ctx, `PRAGMA table_info(`+table+`)`)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var (
-			cid        int
-			name       string
-			colType    string
-			notNull    int
-			defaultVal sql.NullString
-			pk         int
-		)
-		if err := rows.Scan(&cid, &name, &colType, &notNull, &defaultVal, &pk); err != nil {
-			return false, err
-		}
-		if name == column {
-			return true, nil
-		}
-	}
-	return false, rows.Err()
-}
-
 func validTypedRef(ref TypedRef) bool {
 	return validOpaqueRef(ref.Kind) && validOpaqueRef(ref.Value)
 }
@@ -606,16 +555,9 @@ func validContent(value string) bool {
 	return strings.TrimSpace(value) == value && value != "" && len([]byte(value)) <= 16*1024 && utf8.ValidString(value)
 }
 
-// sortableTimeSQL compares the canonical UTC timestamps stored by formatTime
-// at full nanosecond precision, including rows written on an exact second.
-// SQLite's date functions retain only millisecond precision.
-func sortableTimeSQL(column string) string {
-	return "substr(" + column + ",1,19) || '.' || substr(substr(rtrim(" + column + ",'Z'),21) || '000000000',1,9) || 'Z'"
-}
-
 const sortableTimeLayout = "2006-01-02T15:04:05.000000000Z"
 
-func formatTime(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
+func formatTime(value time.Time) string { return value.UTC().Format(sortableTimeLayout) }
 
 func parseTime(value string) (time.Time, error) {
 	parsed, err := time.Parse(time.RFC3339Nano, value)

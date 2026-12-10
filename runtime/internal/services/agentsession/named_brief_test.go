@@ -703,3 +703,47 @@ func TestPcWorkHandoffReceiverFailsClosedWithoutProvider(t *testing.T) {
 		t.Fatalf("SetPcWorkHandoffReceiver without provider = %v, want Unavailable", err)
 	}
 }
+
+func TestHomeSplitKeepsTheCommittedReceiverAcrossSelectionChanges(t *testing.T) {
+	a := InstalledPCWorkReceiver{Subject: "subject-a", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.a", LaunchSelector: []byte("a")}}
+	b := InstalledPCWorkReceiver{Subject: "subject-b", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.b", LaunchSelector: []byte("b")}}
+	svc := newStage2Service(t, Options{PCWorkOwner: func(context.Context) (string, bool) { return "acct-1", true },
+		PCWorkReceivers: func(_ context.Context, _, subject string) ([]InstalledPCWorkReceiver, error) {
+			if subject == "" {
+				return []InstalledPCWorkReceiver{a, b}, nil
+			}
+			for _, r := range []InstalledPCWorkReceiver{a, b} {
+				if r.Subject == subject {
+					return []InstalledPCWorkReceiver{r}, nil
+				}
+			}
+			return nil, nil
+		}})
+	selectReceiver := func(r InstalledPCWorkReceiver) {
+		if _, err := svc.SetPcWorkHandoffReceiver(t.Context(), &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: r.Projection.LaunchSelector}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := func(op localappop.Operation) context.Context {
+		return testCallerCtx("nimi.desktop", "home", DomainAgentLocal, op)
+	}
+	selectReceiver(a)
+	inbox, err := svc.RouteAndSubmitInput(ctx(localappop.OperationAgentSessionRouteSubmit), &runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent-1", Text: "question", RequestId: "q", EntrySurface: "home_omni", SelectedCandidateRef: "__general_inbox__"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &runtimev1.SplitOrRedirectInputRequest{SourceWorkSessionRef: inbox.ResolvedWorkSessionRef, TargetSessionKind: "pc_work", RequestId: "split"}
+	split, err := svc.SplitOrRedirectInput(ctx(localappop.OperationAgentSessionSplitRedirect), req)
+	if err != nil || split.GetWorkSessionRecord().GetHandoffReceiver().GetAppId() != a.Projection.AppId {
+		t.Fatalf("split receiver: %v %v", split, err)
+	}
+	selectReceiver(b)
+	read, err := svc.GetSession(ctx(localappop.OperationAgentSessionGet), &runtimev1.GetSessionRequest{WorkSessionRef: split.TargetWorkSessionRef})
+	if err != nil || !proto.Equal(read.GetWorkSessionRecord().GetHandoffReceiver(), a.Projection) {
+		t.Fatalf("reopened receiver: %v %v", read, err)
+	}
+	retry, err := svc.SplitOrRedirectInput(ctx(localappop.OperationAgentSessionSplitRedirect), req)
+	if err != nil || !proto.Equal(retry.GetWorkSessionRecord().GetHandoffReceiver(), a.Projection) {
+		t.Fatalf("replayed receipt: %v %v", retry, err)
+	}
+}

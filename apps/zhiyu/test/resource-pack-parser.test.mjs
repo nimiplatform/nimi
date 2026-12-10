@@ -26,6 +26,15 @@ test('parses and scopes a real style-only .nimipack ZIP', async () => {
   assert.match(parsed.scopedCssText, /data-nimi-pack-zone="surface"/u);
 });
 
+test('rejects a small entry whose actual expanded size exceeds the directory declaration', async () => {
+  const bytes = packBytes({ css: '[data-nimi-pack-zone="surface"] { padding: 1px; }' });
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const directory = view.getUint32(bytes.length - 6, true);
+  assert.equal(view.getUint32(directory, true), 0x02014b50);
+  view.setUint32(directory + 24, 1, true);
+  await assert.rejects(parseZhiyuResourcePack(bytes), /expanded entry exceeds/);
+});
+
 test('accepts literal text containing url when it is not a CSS url function', async () => {
   const parsed = await parseZhiyuResourcePack(packBytes({
     css: '[data-nimi-pack-zone="surface"] { font-family: "Curlz MT"; }',

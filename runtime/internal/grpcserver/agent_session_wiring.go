@@ -2,11 +2,13 @@ package grpcserver
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
+	appservice "github.com/nimiplatform/nimi/runtime/internal/services/app"
 	"github.com/nimiplatform/nimi/runtime/internal/services/appactivity"
 	"hash/fnv"
 	"log/slog"
@@ -251,7 +253,7 @@ func openProductionAgentSessionService(
 			if kernel == nil {
 				return nil, agentsession.ErrNamedRecipientUnavailable
 			}
-			return installedPCWorkReceivers(ctx, kernel, accountID, subject)
+			return installedPCWorkReceivers(ctx, kernel, accountID, subject, logger)
 		},
 		AgentTerminatedChecker: agentTerminatedChecker,
 	})
@@ -286,11 +288,16 @@ func openProductionAgentSessionService(
 	return svc, nil
 }
 
-func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID, subject string) ([]agentsession.InstalledPCWorkReceiver, error) {
+func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID, subject string, logger *slog.Logger) ([]agentsession.InstalledPCWorkReceiver, error) {
 	packages := kernel.PackageLifecycle()
 	var releases []localappkernel.CommittedRelease
+	var development []localappkernel.Registration
 	if subject == "" {
 		var err error
+		development, err = kernel.Registrations().ListDevelopment(ctx)
+		if err != nil {
+			return nil, err
+		}
 		releases, err = packages.ListCommittedReleases(ctx)
 		if err != nil {
 			return nil, err
@@ -302,6 +309,9 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 		}
 		if err != nil {
 			return nil, err
+		}
+		if reg.SourceClass == localappkernel.SourceClassLocalDevelopment {
+			return developmentPCWorkReceivers(ctx, kernel, accountID, []localappkernel.Registration{reg}, logger)
 		}
 		if reg.SourceClass != localappkernel.SourceClassVerified && reg.SourceClass != localappkernel.SourceClassUserImported {
 			return nil, nil
@@ -318,7 +328,10 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 		}
 		releases = []localappkernel.CommittedRelease{release}
 	}
-	var receivers []agentsession.InstalledPCWorkReceiver
+	receivers, err := developmentPCWorkReceivers(ctx, kernel, accountID, development, logger)
+	if err != nil {
+		return nil, err
+	}
 	for _, release := range releases {
 		status, err := kernel.Registrations().Status(ctx, release.RegistrationHandle)
 		if errors.Is(err, localappkernel.ErrNotFound) {
@@ -346,7 +359,10 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 		}
 		info, err := nimiapppackage.ParseAppInfo(raw)
 		if err != nil {
-			return nil, err
+			if logger != nil {
+				logger.Warn("skipping invalid PC work receiver declaration", "app_id", reg.AppID, "release", release.ReleaseRef)
+			}
+			continue
 		}
 		if !info.AcceptsPCWorkHandoff {
 			continue
@@ -356,6 +372,41 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 			Projection: &runtimev1.PcWorkHandoffReceiver{AppId: reg.AppID, DisplayName: info.DisplayName,
 				LaunchSelector: []byte(release.RegistrationHandle), ActivitySourceRef: appactivity.AppSourceRef(accountID, reg.RegisteredAppSubject)},
 		})
+	}
+	return receivers, nil
+}
+
+func developmentPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID string, registrations []localappkernel.Registration, logger *slog.Logger) ([]agentsession.InstalledPCWorkReceiver, error) {
+	var receivers []agentsession.InstalledPCWorkReceiver
+	for _, reg := range registrations {
+		if !slices.Contains(reg.ActivatedDomains, agentsession.DomainAgentBodyPC) {
+			continue
+		}
+		status, err := kernel.Registrations().Status(ctx, reg.RegistrationHandle)
+		if errors.Is(err, localappkernel.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !status.Available || status.State != localappkernel.RegistrationStateActive {
+			continue
+		}
+		release, err := appservice.ReadDevelopmentAppRelease(reg.ProjectRoot, reg.ManifestPath)
+		if err != nil || release.AppID != reg.AppID {
+			if logger != nil {
+				logger.Warn("skipping invalid development PC work receiver declaration", "app_id", reg.AppID)
+			}
+			continue
+		}
+		if !release.AcceptsPCWorkHandoff {
+			continue
+		}
+		// Match the registered development carrier without exposing its private management handle.
+		selector := sha256.Sum256([]byte(reg.RegistrationHandle))
+		receivers = append(receivers, agentsession.InstalledPCWorkReceiver{Subject: reg.RegisteredAppSubject, Projection: &runtimev1.PcWorkHandoffReceiver{
+			AppId: reg.AppID, DisplayName: release.DisplayName, LaunchSelector: selector[:], ActivitySourceRef: appactivity.AppSourceRef(accountID, reg.RegisteredAppSubject),
+		}})
 	}
 	return receivers, nil
 }

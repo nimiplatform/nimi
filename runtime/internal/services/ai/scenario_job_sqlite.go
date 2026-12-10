@@ -66,14 +66,11 @@ PRAGMA user_version=1;`
 // an indefinitely idle WAL on both desktop platforms.
 func openScenarioJobDatabase(path string, create bool) (*sql.DB, error) {
 	if create {
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			return nil, err
-		}
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
-		if err != nil {
-			return nil, err
-		}
-		if err = f.Close(); err != nil {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			if err := initializeScenarioJobDatabase(path); err != nil {
+				return nil, err
+			}
+		} else if err != nil {
 			return nil, err
 		}
 	}
@@ -87,13 +84,39 @@ func openScenarioJobDatabase(path string, create bool) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if create {
-		if err := enableScenarioWAL(db); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
 	return db, nil
+}
+
+// Publish a closed, checkpointed database. Linking without replacement also
+// preserves any database published by another writer during initialization.
+func initializeScenarioJobDatabase(path string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".scenario-jobs-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	if err := f.Close(); err != nil {
+		return err
+	}
+	db, err := openScenarioJobDatabase(name, false)
+	if err != nil {
+		return err
+	}
+	if err = enableScenarioWAL(db); err == nil {
+		_, err = db.Exec(scenarioDBSchema)
+	}
+	if err = errors.Join(err, db.Close()); err != nil {
+		return err
+	}
+	if err := os.Link(name, path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
 }
 
 // Switching a fresh database out of rollback-journal mode requires an
@@ -201,6 +224,40 @@ func (s *scenarioJobStore) loadMissingScenarioDatabase() error {
 		}
 	}
 	return nil
+}
+
+// AcknowledgeScenarioJobIsolation clears only the admission fence of an existing
+// writer. Startup still validates every retained row before admitting work.
+func AcknowledgeScenarioJobIsolation(databasePath string) error {
+	db, err := openScenarioJobDatabase(databasePath, false)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version != scenarioJobDiskStoreVersion {
+		return errScenarioDatabaseSchema
+	}
+	result, err := tx.Exec("UPDATE scenario_state SET recovery_incomplete=0 WHERE singleton=1 AND recovery_incomplete=1")
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return errors.New("no incomplete ScenarioJob recovery to acknowledge")
+	}
+	return tx.Commit()
 }
 
 func (s *scenarioJobStore) quarantineDir() string {
@@ -343,11 +400,6 @@ func (s *scenarioJobStore) persistDurableJobsLocked(attempt scenarioJobPersisten
 		return err
 	}
 	defer tx.Rollback()
-	if !s.durable.current {
-		if _, err = tx.Exec(scenarioDBSchema); err != nil {
-			return err
-		}
-	}
 	var fenced bool
 	if err := tx.QueryRow("SELECT recovery_incomplete FROM scenario_state WHERE singleton=1").Scan(&fenced); err != nil {
 		return err

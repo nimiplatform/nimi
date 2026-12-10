@@ -380,15 +380,24 @@ func (s *DiskStore) ReconcileJobBodyPublications(published func(string, string) 
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
 		}
-		r, ok := s.readDiskRecordFileLocked(filepath.Join(s.recordsDir, entry.Name()))
-		if !ok {
-			return ErrInvalidArtifactRecord
+		name := filepath.Join(s.recordsDir, entry.Name())
+		r, err := s.loadDiskRecordFileLocked(name)
+		if err != nil {
+			if !errors.Is(err, ErrInvalidArtifactRecord) {
+				return err
+			}
+			// Preserve the record and its payload for inspection outside the active index.
+			isolated, err := os.MkdirTemp(s.recordsDir, ".invalid-")
+			if err != nil {
+				return err
+			}
+			if err := os.Rename(name, filepath.Join(isolated, entry.Name())); err != nil {
+				return fmt.Errorf("isolate invalid artifact record: %w", err)
+			}
+			continue
 		}
-		hasOwner := true
-		if r.JobCandidate != nil && len(owned) > 0 && owned[0] != nil {
-			hasOwner = owned[0](r.ProducerJobID)
-		}
-		if r.JobCandidate != nil && !s.jobBodyVisibleLocked(r) && !s.bodyInUseLocked(r.ArtifactID) && !hasOwner {
+		if r.JobCandidate != nil && !s.jobBodyVisibleLocked(r) && !s.bodyInUseLocked(r.ArtifactID) &&
+			len(owned) > 0 && owned[0] != nil && !owned[0](r.ProducerJobID) {
 			if err := s.deleteDiskRecordByRecordLocked(r); err != nil {
 				return fmt.Errorf("unpublished capture cleanup remains pending: %w", err)
 			}

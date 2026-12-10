@@ -24,7 +24,18 @@ func (b *providerPublicationBackend) WithSerializedWriter(ctx context.Context, c
 	return b.Backend.WithSerializedWriter(ctx, commit)
 }
 
-func providerPublicationFixture(t *testing.T, effect string) (*Service, *accountservice.Service, accountservice.LocalAppCallerDecision, string) {
+type completionGateRevalidator struct {
+	generationTestRevalidator
+	entered, release chan struct{}
+}
+
+func (r completionGateRevalidator) CommitLocalAppProviderCompletion(consumer, provider context.Context, commit func(context.Context, context.Context) error) error {
+	gate := r.generationTestRevalidator
+	gate.entered, gate.release = r.entered, r.release
+	return gate.CommitLocalAppProviderCompletion(consumer, provider, commit)
+}
+
+func providerPublicationFixture(t *testing.T, effect string, entered, release chan struct{}) (*Service, *accountservice.Service, accountservice.LocalAppCallerDecision, string) {
 	t.Helper()
 	s := newIntegrationTestService(t, nil)
 	account := accountservice.New(nil, accountservice.WithAuditStore(s.audit), accountservice.WithNonProductionHarnessMode(), accountservice.WithCustody(&generationTestCustody{material: accountservice.AccountMaterial{AccountID: "test-account", RealmEnvironmentID: "realm", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: time.Now().Add(time.Hour)}}))
@@ -35,7 +46,7 @@ func providerPublicationFixture(t *testing.T, effect string) (*Service, *account
 	p, d := testDecision("provider", 1), testDecision("consumer", 2)
 	p.AccountID, p.RealmEnvironmentID, p.AccountGeneration = projection.AccountId, projection.RealmEnvironmentId, generation
 	d.AccountID, d.RealmEnvironmentID, d.AccountGeneration = projection.AccountId, projection.RealmEnvironmentId, generation
-	s.revalidator = generationTestRevalidator{Revalidator: s.revalidator, account: account}
+	s.revalidator = completionGateRevalidator{generationTestRevalidator: generationTestRevalidator{Revalidator: s.revalidator, account: account}, entered: entered, release: release}
 	target := registerTestProvider(t, s, p, effect)
 	grantTestTarget(t, s, d, target, "document.read")
 	id := invokeTestCall(t, s, d, target, "document.read", `{}`)
@@ -56,7 +67,7 @@ func logoutPublicationAccount(account *accountservice.Service) error {
 func TestProviderCompletionRejectsLogoutAfterPrevalidation(t *testing.T) {
 	for _, effect := range []string{"read", "write"} {
 		t.Run(effect, func(t *testing.T) {
-			s, account, p, id := providerPublicationFixture(t, effect)
+			s, account, p, id := providerPublicationFixture(t, effect, nil, nil)
 			s.backend = &providerPublicationBackend{Backend: s.backend, before: func() {
 				if err := logoutPublicationAccount(account); err != nil {
 					t.Fatal(err)
@@ -82,9 +93,8 @@ func TestProviderCompletionRejectsLogoutAfterPrevalidation(t *testing.T) {
 }
 
 func TestProviderCompletionCommitBeforeLogoutRetainsCompletedFact(t *testing.T) {
-	s, account, p, id := providerPublicationFixture(t, "read")
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.revalidator = generationTestRevalidator{Revalidator: s.revalidator, account: account, entered: entered, release: release}
+	s, account, p, id := providerPublicationFixture(t, "read", entered, release)
 	finished := make(chan bool, 1)
 	go func() {
 		r, err := s.CompleteIntegrationProvider(testContext(p, localappop.OperationIntegrationProviderComplete), &runtimev1.CompleteIntegrationProviderRequest{CallId: id, ResultJson: `{"result":"committed"}`})

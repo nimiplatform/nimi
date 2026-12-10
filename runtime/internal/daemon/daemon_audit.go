@@ -114,7 +114,9 @@ func appendEngineBootstrapFailureAudit(store *auditlog.Store, engineName string,
 	})
 }
 
-func appendShutdownAudit(ctx context.Context, store *auditlog.Store, result grpcserver.StopResult) {
+func appendShutdownAudit(shutdownCtx context.Context, store *auditlog.Store, result grpcserver.StopResult) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(shutdownCtx), 2*time.Second)
+	defer cancel()
 	summary := result.Shutdown
 	if store == nil || summary.StartedAt.IsZero() {
 		return

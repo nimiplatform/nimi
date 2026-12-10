@@ -43,6 +43,22 @@ test('public Runtime generated facade retains an admitted public method', () => 
   assert.equal(runtimeRpcAuthPosture(methodId), 'protected_origin_required');
 });
 
+test('retired local audit writers have no SDK operation and protected mutations cannot be classified as anonymous reads', () => {
+  for (const name of ['AppendInferenceAudit', 'AppendRuntimeAudit']) {
+    const id = '/nimi.runtime.v1.RuntimeLocalService/' + name;
+    assert.equal(runtimeRpcAuthPosture(id), null);
+    assert.equal(hasRuntimeWireCodec(id), false);
+  }
+  for (const [svc, names, posture] of [
+    ['RuntimeAgentService', ['TerminateAgent', 'UpdateAgentState', 'EnableAutonomy', 'DisableAutonomy', 'SetAutonomyConfig'], 'authenticated_required'],
+    ['RuntimeAuditService', ['ExportAuditEvents'], 'authenticated_required'],
+    ['RuntimeAiService', ['DeleteVoiceAsset'], 'protected_origin_required'],
+    ['RuntimeArtifactService', ['CleanupGeneratedVoiceArtifacts'], 'authenticated_or_protected_local_app_operation'],
+  ] as const) {
+    for (const name of names) assert.equal(runtimeRpcAuthPosture('/nimi.runtime.v1.' + svc + '/' + name), posture);
+  }
+});
+
 test('Home observation DTO exports retain exact protected operation posture', () => {
   assert.equal(typeof DesktopAIExecutionRoute.DESKTOP_AI_EXECUTION_ROUTE_CLOUD, 'number');
   assert.equal(typeof DesktopAIExecutionState.DESKTOP_AI_EXECUTION_STATE_OBSERVATION_UNKNOWN, 'number');

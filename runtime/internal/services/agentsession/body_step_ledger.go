@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -352,6 +353,20 @@ func sanitizeAdvisoryField(v string, maxBytes int) string {
 	return truncateUTF8ByBytes(clean, maxBytes)
 }
 
+func sanitizeWorkspaceInstructions(input string) string {
+	input = strings.ReplaceAll(strings.ToValidUTF8(input, ""), "\r\n", "\n")
+	input = strings.ReplaceAll(input, "\r", "\n")
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '<' || r == '>' {
+			return -1
+		}
+		return r
+	}, input)
+}
+
 func buildUntrustedAdvisoryBlock(advisory *runtimev1.BodyAdvisoryContext) string {
 	if advisory == nil {
 		return ""
@@ -371,7 +386,7 @@ func buildUntrustedAdvisoryBlock(advisory *runtimev1.BodyAdvisoryContext) string
 		}
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"workspaceInstructions": advisory.GetWorkspaceInstructions(),
+		"workspaceInstructions": sanitizeWorkspaceInstructions(advisory.GetWorkspaceInstructions()),
 		"workspaceName":         sanitizeAdvisoryField(advisory.GetWorkspaceName(), 128),
 		"permissionMode":        sanitizeAdvisoryField(advisory.GetPermissionMode(), 64),
 		"toolNames":             toolNames,

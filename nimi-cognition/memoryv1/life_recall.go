@@ -22,7 +22,7 @@ func (c *Core) includeRecentLife(ctx context.Context, request RecallRequest, res
 		query += ` AND ` + scopeClause
 		args = append(args, scopeArgs...)
 	}
-	query += ` ORDER BY ` + sortableTimeSQL("m.occurred_at") + ` DESC,m.memory_ref LIMIT ?`
+	query += ` ORDER BY m.occurred_at DESC,m.memory_ref LIMIT ?`
 	args = append(args, min(2, max(1, request.Limit/2)))
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {

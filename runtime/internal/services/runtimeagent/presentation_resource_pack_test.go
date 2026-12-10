@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"image"
@@ -453,4 +454,20 @@ func buildTestResourcePackWithManifestBytes(t *testing.T, manifestBytes []byte, 
 		t.Fatalf("close test Resource Pack: %v", err)
 	}
 	return buffer.Bytes()
+}
+
+func TestResourcePackRejectsInconsistentExpandedSize(t *testing.T) {
+	payload := buildTestResourcePack(t, testResourcePackManifest(nil), `[data-nimi-pack-zone="surface"] { padding: 1px; }`, nil)
+	if _, err := validatePresentationResourcePackArchive(payload); err != nil {
+		t.Fatalf("valid control archive: %v", err)
+	}
+	// A tiny ordinary archive is sufficient to exercise the size contract.
+	offset := bytes.Index(payload, []byte{'P', 'K', 1, 2})
+	if offset < 0 {
+		t.Fatal("missing central directory")
+	}
+	binary.LittleEndian.PutUint32(payload[offset+24:], 1)
+	if _, err := validatePresentationResourcePackArchive(payload); err == nil {
+		t.Fatal("accepted a false expanded size")
+	}
 }

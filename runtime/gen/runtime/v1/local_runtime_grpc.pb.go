@@ -64,8 +64,6 @@ const (
 	RuntimeLocalService_AdmitProductControlReadyForUse_FullMethodName         = "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse"
 	RuntimeLocalService_CollectDeviceProfile_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile"
 	RuntimeLocalService_ListLocalAudits_FullMethodName                        = "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits"
-	RuntimeLocalService_AppendInferenceAudit_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit"
-	RuntimeLocalService_AppendRuntimeAudit_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit"
 	RuntimeLocalService_ImportSelectedModelFile_FullMethodName                = "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile"
 )
 
@@ -127,8 +125,6 @@ type RuntimeLocalServiceClient interface {
 	CollectDeviceProfile(ctx context.Context, in *CollectDeviceProfileRequest, opts ...grpc.CallOption) (*CollectDeviceProfileResponse, error)
 	// Audits
 	ListLocalAudits(ctx context.Context, in *ListLocalAuditsRequest, opts ...grpc.CallOption) (*ListLocalAuditsResponse, error)
-	AppendInferenceAudit(ctx context.Context, in *AppendInferenceAuditRequest, opts ...grpc.CallOption) (*Ack, error)
-	AppendRuntimeAudit(ctx context.Context, in *AppendRuntimeAuditRequest, opts ...grpc.CallOption) (*Ack, error)
 	ImportSelectedModelFile(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[ImportSelectedModelFileRequest, ImportSelectedModelFileResponse], error)
 }
 
@@ -599,26 +595,6 @@ func (c *runtimeLocalServiceClient) ListLocalAudits(ctx context.Context, in *Lis
 	return out, nil
 }
 
-func (c *runtimeLocalServiceClient) AppendInferenceAudit(ctx context.Context, in *AppendInferenceAuditRequest, opts ...grpc.CallOption) (*Ack, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Ack)
-	err := c.cc.Invoke(ctx, RuntimeLocalService_AppendInferenceAudit_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeLocalServiceClient) AppendRuntimeAudit(ctx context.Context, in *AppendRuntimeAuditRequest, opts ...grpc.CallOption) (*Ack, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Ack)
-	err := c.cc.Invoke(ctx, RuntimeLocalService_AppendRuntimeAudit_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeLocalServiceClient) ImportSelectedModelFile(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[ImportSelectedModelFileRequest, ImportSelectedModelFileResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &RuntimeLocalService_ServiceDesc.Streams[1], RuntimeLocalService_ImportSelectedModelFile_FullMethodName, cOpts...)
@@ -690,8 +666,6 @@ type RuntimeLocalServiceServer interface {
 	CollectDeviceProfile(context.Context, *CollectDeviceProfileRequest) (*CollectDeviceProfileResponse, error)
 	// Audits
 	ListLocalAudits(context.Context, *ListLocalAuditsRequest) (*ListLocalAuditsResponse, error)
-	AppendInferenceAudit(context.Context, *AppendInferenceAuditRequest) (*Ack, error)
-	AppendRuntimeAudit(context.Context, *AppendRuntimeAuditRequest) (*Ack, error)
 	ImportSelectedModelFile(grpc.ClientStreamingServer[ImportSelectedModelFileRequest, ImportSelectedModelFileResponse]) error
 }
 
@@ -836,12 +810,6 @@ func (UnimplementedRuntimeLocalServiceServer) CollectDeviceProfile(context.Conte
 }
 func (UnimplementedRuntimeLocalServiceServer) ListLocalAudits(context.Context, *ListLocalAuditsRequest) (*ListLocalAuditsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLocalAudits not implemented")
-}
-func (UnimplementedRuntimeLocalServiceServer) AppendInferenceAudit(context.Context, *AppendInferenceAuditRequest) (*Ack, error) {
-	return nil, status.Error(codes.Unimplemented, "method AppendInferenceAudit not implemented")
-}
-func (UnimplementedRuntimeLocalServiceServer) AppendRuntimeAudit(context.Context, *AppendRuntimeAuditRequest) (*Ack, error) {
-	return nil, status.Error(codes.Unimplemented, "method AppendRuntimeAudit not implemented")
 }
 func (UnimplementedRuntimeLocalServiceServer) ImportSelectedModelFile(grpc.ClientStreamingServer[ImportSelectedModelFileRequest, ImportSelectedModelFileResponse]) error {
 	return status.Error(codes.Unimplemented, "method ImportSelectedModelFile not implemented")
@@ -1669,42 +1637,6 @@ func _RuntimeLocalService_ListLocalAudits_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeLocalService_AppendInferenceAudit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AppendInferenceAuditRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeLocalServiceServer).AppendInferenceAudit(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeLocalService_AppendInferenceAudit_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeLocalServiceServer).AppendInferenceAudit(ctx, req.(*AppendInferenceAuditRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeLocalService_AppendRuntimeAudit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AppendRuntimeAuditRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeLocalServiceServer).AppendRuntimeAudit(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeLocalService_AppendRuntimeAudit_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeLocalServiceServer).AppendRuntimeAudit(ctx, req.(*AppendRuntimeAuditRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeLocalService_ImportSelectedModelFile_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(RuntimeLocalServiceServer).ImportSelectedModelFile(&grpc.GenericServerStream[ImportSelectedModelFileRequest, ImportSelectedModelFileResponse]{ServerStream: stream})
 }
@@ -1894,14 +1826,6 @@ var RuntimeLocalService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListLocalAudits",
 			Handler:    _RuntimeLocalService_ListLocalAudits_Handler,
-		},
-		{
-			MethodName: "AppendInferenceAudit",
-			Handler:    _RuntimeLocalService_AppendInferenceAudit_Handler,
-		},
-		{
-			MethodName: "AppendRuntimeAudit",
-			Handler:    _RuntimeLocalService_AppendRuntimeAudit_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

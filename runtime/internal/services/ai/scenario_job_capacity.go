@@ -147,5 +147,5 @@ func (s *scenarioJobStore) admitNewScenarioAction() error {
 	return nil
 }
 func jobRecoveryAdmissionError() error {
-	return grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_JOB_CAPACITY_EXCEEDED, grpcerr.ReasonOptions{Message: "Runtime Job state recovery is incomplete", ActionHint: "reconcile_runtime_job_state"})
+	return grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_JOB_CAPACITY_EXCEEDED, grpcerr.ReasonOptions{Message: "Job history was isolated. Stop Runtime and review the isolated jobs before retrying any external action. To admit new jobs, run nimi doctor --acknowledge-job-isolation <ScenarioJob database path> and restart Runtime."})
 }

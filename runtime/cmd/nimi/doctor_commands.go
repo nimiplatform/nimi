@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/services/ai"
 )
 
 type doctorItem struct {
@@ -22,10 +23,14 @@ func runRuntimeDoctor(args []string) error {
 	fs := flag.NewFlagSet("nimi doctor", flag.ContinueOnError)
 	fs.SetOutput(os.Stdout)
 	jsonOutput := fs.Bool("json", false, "output json")
+	acknowledge := fs.String("acknowledge-job-isolation", "", "after stopping Runtime and reviewing isolated jobs, acknowledge missing history in this ScenarioJob database and allow new submissions on restart")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
+	if *acknowledge != "" {
+		return ai.AcknowledgeScenarioJobIsolation(*acknowledge)
+	}
 	configPath := strings.TrimSpace(config.RuntimeConfigPath())
 	nextStep := ""
 	items := []doctorItem{

@@ -9,6 +9,7 @@ import { launchInstalledApp } from '../apps/apps-installed-bridge.js';
 import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import type { HomeAppActivity } from '../system-entry/system-entry-context.js';
+import { startLocalDevelopmentRegistration } from '../local-development/local-development-bridge.js';
 import { focusRunningDesktopApp } from './home-active-work-card.js';
 import { openWorkSession } from './home-work-handoff.js';
 import { recordHomeRecentAppOpen } from './home-recent-apps-model.js';
@@ -25,7 +26,9 @@ const EMPTY_SESSION_OVERVIEW: HomeSessionOverviewState = {
 
 export function resolvePcWorkReceiverEntry(entries: readonly DesktopAppsEntry[], receiver: PcWorkHandoffReceiver) {
   if (!receiver.launchSelector.length) return undefined;
+  const digest = Array.from(receiver.launchSelector, byte => byte.toString(16).padStart(2, '0')).join('');
   return entries.find((entry) => {
+    if (entry.localDevelopment) return entry.identity.appId === receiver.appId && entry.localDevelopment.receiverSelectorDigest === digest;
     const selector = entry.committedRelease?.launchSelector;
     return entry.identity.appId === receiver.appId && selector !== undefined && selector.length === receiver.launchSelector.length
       && selector.every((byte, index) => byte === receiver.launchSelector[index]);
@@ -134,12 +137,12 @@ export function useHomeSessionOverview(input: {
         throw new Error(t(workSessionRef ? 'runtimeConfig.overview.workReceiverUnavailable' : 'runtimeConfig.overview.workReceiverRequired'));
       }
       const entry = resolvePcWorkReceiverEntry(entries, receiver);
-      if (!entry?.committedRelease) throw new Error(t('runtimeConfig.overview.workReceiverUnavailable'));
+      if (!entry) throw new Error(t('runtimeConfig.overview.workReceiverUnavailable'));
       const launchOrFocusCarrier = async (target: DesktopAppsEntry) => {
         signal.throwIfAborted();
         if (target.run?.state === 'running') await focusRunningDesktopApp(target, focusGeneration);
         else {
-          const run = await launchInstalledApp(receiver.launchSelector.slice());
+          const run = target.localDevelopment ? await startLocalDevelopmentRegistration(target.localDevelopment.selector) : await launchInstalledApp(receiver.launchSelector.slice());
           if (run.state === 'crashed' || run.state === 'stopped') throw new Error(installedLaunchFailureMessage(run, t));
         }
         recordHomeRecentAppOpen(messagesAccountKey, receiver.appId);

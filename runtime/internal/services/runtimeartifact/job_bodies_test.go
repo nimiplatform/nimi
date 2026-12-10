@@ -557,3 +557,30 @@ func TestDamagedArtifactDoesNotBlockIndependentBodyImportOrMusicRecovery(t *test
 		t.Fatalf("independent recovery = %v, err=%v", items, err)
 	}
 }
+
+func TestInvalidArtifactIsIsolatedWithoutConsultingOwnersOfPublishedArtifacts(t *testing.T) {
+	store, err := NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &ArtifactOwner{SubjectUserID: "account", RegisteredAppSubject: "subject", AppID: "app"}
+	if err := store.PrepareJobBodies("done", owner, []JobBodySlot{{ArtifactID: "published", MaxBytes: 32}}); err != nil {
+		t.Fatal(err)
+	}
+	record := ArtifactRecord{ProducerJobID: "done", Owner: owner, MimeType: "application/octet-stream"}
+	if err := store.StageJobBody(t.Context(), "published", record, io.NopCloser(bytes.NewReader([]byte("done")))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PublishJobBodies("done", []string{"published"}, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.recordsDir, "damaged.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReconcileJobBodyPublications(func(string, string) bool { return false }, func(string) bool { t.Fatal("queried a published owner"); return false }); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := store.Stat("published"); !ok {
+		t.Fatal("lost healthy published artifact")
+	}
+}

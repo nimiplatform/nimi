@@ -144,7 +144,7 @@ func (c *Core) ListMemories(ctx context.Context, bankRef string, includeHistory 
 	} else {
 		query += ` AND lifecycle = 'current'`
 	}
-	query += ` ORDER BY ` + sortableTimeSQL("updated_at") + ` DESC, memory_ref`
+	query += ` ORDER BY updated_at DESC, memory_ref`
 	rows, err := c.db.QueryContext(ctx, query, bankRef)
 	if err != nil {
 		return nil, fmt.Errorf("list memories: query: %w", err)
@@ -212,11 +212,11 @@ func (c *Core) ListMemoriesPage(ctx context.Context, request MemoryPageRequest) 
 	query := `SELECT memory_ref, bank_ref, content, epistemic_status, lifecycle, occurred_at, updated_at, source_explanation, event_ref, scope_tag, slot_key FROM visible_session_memories WHERE bank_ref = ? AND lifecycle <> 'forgotten'`
 	args := []any{request.BankRef}
 	if request.AfterUpdatedAt != "" {
-		order := sortableTimeSQL("updated_at")
+		order := "updated_at"
 		query += " AND (" + order + " < ? OR (" + order + " = ? AND memory_ref > ?))"
 		args = append(args, cursorTime, cursorTime, request.AfterMemoryRef)
 	}
-	query += ` ORDER BY ` + sortableTimeSQL("updated_at") + ` DESC, memory_ref LIMIT ?`
+	query += ` ORDER BY updated_at DESC, memory_ref LIMIT ?`
 	args = append(args, request.Limit+1)
 	rows, err := c.db.QueryContext(ctx, query, args...)
 	if err != nil {

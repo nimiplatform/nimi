@@ -2,6 +2,7 @@ package memoryv1
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,4 +61,27 @@ func TestMemoryPagesOrderSameSecondAtNanosecondPrecision(t *testing.T) {
 		request.AfterUpdatedAt = formatTime(page.Items[0].UpdatedAt)
 		request.AfterMemoryRef = page.Items[0].MemoryRef
 	}
+}
+
+func TestFixedWidthMemoryDatesUseLifecycleIndex(t *testing.T) {
+	core := openTestCore(t, t.TempDir())
+	if got := formatTime(time.Unix(0, 0)); got != "1970-01-01T00:00:00.000000000Z" {
+		t.Fatalf("timestamp = %q", got)
+	}
+	rows, err := core.db.QueryContext(t.Context(), `EXPLAIN QUERY PLAN SELECT memory_ref FROM memories WHERE bank_ref=? AND lifecycle=? AND updated_at>? ORDER BY updated_at`, "bank", "current", formatTime(time.Unix(0, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var detail string
+	for rows.Next() {
+		var id, parent, unused int
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(detail, "memories_bank_lifecycle_idx") && strings.Contains(detail, "updated_at>") {
+			return
+		}
+	}
+	t.Fatalf("missing indexed timestamp range: %s", detail)
 }
