@@ -11,6 +11,7 @@ import {
   openWorkSession,
 } from '../src/shell/renderer/features/home/home-work-handoff.js';
 
+import { receiverInventoryKey, receiverLabels } from '../src/shell/renderer/features/home/home-work-receiver-picker.js';
 import { resolvePcWorkReceiverEntry } from '../src/shell/renderer/features/home/use-home-session-overview.js';
 
 test('Home matches a development receiver by its committed selector even when two projects share an App ID', () => {
@@ -18,8 +19,22 @@ test('Home matches a development receiver by its committed selector even when tw
   const entry = (digest: string) => ({ identity: { appId: 'example.pc' },
     localDevelopment: { receiverSelectorDigest: digest } } as unknown as DesktopAppsEntry);
   const wrong = entry('01'.repeat(32)), right = entry('0f'.repeat(32));
+  assert.notEqual(receiverInventoryKey([wrong]), receiverInventoryKey([right]));
+  assert.notEqual(receiverInventoryKey([right]), receiverInventoryKey([]));
   assert.equal(resolvePcWorkReceiverEntry([wrong, right], { appId: 'example.pc', displayName: 'PC',
     launchSelector: bytes, activitySourceRef: 'work' }), right);
+});
+
+test('receiver names distinguish development projects and retain short names for unique candidates', () => {
+  const candidates = [1, 2, 3].map(n => ({
+    appId: 'example.pc', displayName: n === 3 ? 'Writer' : 'PC',
+    launchSelector: Uint8Array.of(n), activitySourceRef: 'registered-' + n,
+  }));
+  const entries = ['alpha', 'beta'].map((project, i) => ({
+    identity: { appId: 'example.pc' },
+    localDevelopment: { canonicalProjectRoot: '/projects/' + project, receiverSelectorDigest: '0' + (i + 1) },
+  } as DesktopAppsEntry));
+  assert.deepEqual(receiverLabels(candidates, entries, 'Store', 'Imported'), ['PC · /projects/alpha', 'PC · /projects/beta', 'Writer']);
 });
 
 const receiver = { appId: 'nimi.harness', activitySourceRef: 'src-harness' };

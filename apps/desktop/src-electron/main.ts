@@ -635,6 +635,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       authorizeSystemEntryFocus,
       operationGate: appLaunchGate,
       onExecutorChanged: executionNotices.observe,
+      onRegistrationsChanged: () => mainWindowController.sendRuntimeEvent('home://development-registrations-changed', null),
       localAssetProtocolHost,
       webHost: {
         readDeveloperModeStatus: () => developerModeStatusProbe.probe(),

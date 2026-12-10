@@ -241,6 +241,7 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
   readonly homeDirectory: string;
   readonly authorizeSystemEntryFocus: SystemEntryFocusAuthorization;
   readonly onExecutorChanged?: (value: DesktopExecutorObservation) => void;
+  readonly onRegistrationsChanged?: () => void;
   readonly control?: NimiElectronLocalDevelopmentControl;
   readonly operationGate?: DesktopDataRootOperationGate;
   readonly localAssetProtocolHost?: NimiElectronShellFileProtocolHost;
@@ -262,6 +263,7 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
       readDeveloperModeStatus: input.webHost?.readDeveloperModeStatus
         ?? (() => defaultDeveloperModeProbe!.probe()),
     },
+    input.onRegistrationsChanged,
   );
   await host.start();
   return {
@@ -319,6 +321,7 @@ export class ElectronLocalDevelopmentHost {
     private readonly authorizeSystemEntryFocus?: SystemEntryFocusAuthorization,
     private readonly localAssetProtocolHost?: NimiElectronShellFileProtocolHost,
     private readonly webHostDeps: LocalDevelopmentWebHostDependencies = {},
+    private readonly onRegistrationsChanged?: () => void,
   ) {
     this.presencePublisher = createDesktopElectronLocalDevelopmentPresencePublisher({ homeDirectory });
     this.webApprovalStore = new WebDevApprovalStore(homeDirectory);
@@ -845,6 +848,7 @@ export class ElectronLocalDevelopmentHost {
       );
       return;
     }
+    this.onRegistrationsChanged?.();
     const removalSequence = this.registrationRemovalSequences.get(registration.registrationHandle);
     if (run.stopped || (removalSequence !== undefined && run.intentSequence <= removalSequence)) {
       run.registrationOwnerHandle = registration.registrationHandle;
@@ -1328,6 +1332,7 @@ export class ElectronLocalDevelopmentHost {
       await this.revokeStorefrontAssetGrants(selectorValue);
       await this.control.removeRegistration(registrationHandle);
       this.registrationSelectors.delete(selectorValue);
+      this.onRegistrationsChanged?.();
       return { selector: selectorValue, removed: true };
     } finally {
       this.removingRegistrationHandles.delete(registrationHandle);

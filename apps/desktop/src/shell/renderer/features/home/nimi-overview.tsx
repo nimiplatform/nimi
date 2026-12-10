@@ -507,7 +507,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
               <HomeWorkReceiverPicker
                 key={messagesAccountKey}
                 accountKey={messagesAccountKey}
-                inventoryKey={entries.flatMap((entry) => entry.committedRelease ? [entry.identity.entryKey + ':' + entry.committedRelease.releaseRef] : []).join('|')}
+                entries={entries}
               />
             )}
           </div>
