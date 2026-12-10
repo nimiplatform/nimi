@@ -719,7 +719,8 @@ mod tests {
 
     #[test]
     fn installed_environment_contains_only_system_d2_and_host_profile_facts() {
-        let profile = test_profile();
+        let profile =
+            test_profile().with_declared_ai_slots(vec!["main".into(), "embedding".into()]);
         let block = installed_environment(&profile, false).expect("installed environment");
         let temp = profile.temp().to_string_lossy().into_owned();
         let mut profile_keys = 0;
@@ -743,13 +744,17 @@ mod tests {
                     assert_eq!(value, "1");
                     profile_keys += 1;
                 }
+                "NIMI_APP_DECLARED_AI_SLOTS" => {
+                    assert_eq!(value, "main,embedding");
+                    profile_keys += 1;
+                }
                 other => assert!(
                     INSTALLED_ENVIRONMENT_KEYS.contains(&other) || d2,
                     "unexpected inherited variable: {other}"
                 ),
             }
         }
-        assert_eq!(profile_keys, 5);
+        assert_eq!(profile_keys, 6);
         let executable = std::env::current_exe().expect("test executable");
         let Some(mut child) =
             assert_context_result(SupervisedDevelopmentProcess::create_verified_installed(
