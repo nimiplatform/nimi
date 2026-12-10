@@ -186,7 +186,8 @@ func (s *Service) PrepareInstalledAppLaunch(ctx context.Context, req *runtimev1.
 		AppId: lease.verified.Release.AppID, Version: lease.verified.Release.Version, ExecutablePath: lease.verified.CarrierExecutablePath,
 		WorkingDirectory: lease.verified.WorkingDirectory, Arguments: append([]string{}, lease.verified.Arguments...), ExecutableSha256: append([]byte(nil), lease.verified.CarrierExecutableDigest[:]...),
 		ExecutionProfileRef: lease.policy.ExecutionProfileRef, BindDeadline: timestamppb.New(lease.expires), ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
-		HostStorage: &runtimev1.HostStorageProjection{ProfileRoot: lease.profileRoot}}, nil
+		DeclaredAiSlotIds: lease.verified.DeclaredAISlotIDs,
+		HostStorage:       &runtimev1.HostStorageProjection{ProfileRoot: lease.profileRoot}}, nil
 }
 
 func (s *Service) installedLaunch(raw []byte) *installedAppLaunch {

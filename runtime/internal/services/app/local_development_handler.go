@@ -254,7 +254,8 @@ func (s *Service) PrepareLocalAppLaunch(ctx context.Context, req *runtimev1.Prep
 	}
 	return &runtimev1.PrepareLocalAppLaunchResponse{
 		LaunchId: append([]byte(nil), launchID[:]...), BindDeadline: timestamppb.New(bindDeadline), ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
-		HostStorage: &runtimev1.HostStorageProjection{ProfileRoot: profileRoot},
+		HostStorage:       &runtimev1.HostStorageProjection{ProfileRoot: profileRoot},
+		DeclaredAiSlotIds: project.DeclaredAISlotIDs,
 	}, nil
 }
 

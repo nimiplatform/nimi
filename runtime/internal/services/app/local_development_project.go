@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	"path/filepath"
 	"strings"
 
@@ -37,6 +38,7 @@ func resolveLocalDevelopmentProject(rootPath, expectedAppID string, shellKind ru
 		AppID: appID, DisplayName: displayName, ProjectRoot: filepath.Clean(root),
 		ManifestPath: filepath.Clean(manifestPath), ShellKind: shellKind, ManagedWeb: managedWeb,
 		RawAppAccess: raw, ActivatedDomains: activated,
+		DeclaredAISlotIDs: nimiapppackage.DeclaredAISlotIDs(manifest.AISlots),
 	}
 	if err := validateLocalDevelopmentProject(project); err != nil {
 		return localDevelopmentProjectSnapshot{}, err

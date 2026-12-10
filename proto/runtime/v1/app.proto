@@ -287,6 +287,7 @@ message PrepareLocalAppLaunchResponse {
   google.protobuf.Timestamp bind_deadline = 2;
   ReasonCode reason_code = 3;
   HostStorageProjection host_storage = 4;
+  repeated string declared_ai_slot_ids = 5;
 }
 
 message BindLocalAppProcessRequest {
@@ -312,6 +313,7 @@ message PrepareInstalledAppLaunchResponse {
   google.protobuf.Timestamp bind_deadline = 9;
   ReasonCode reason_code = 10;
   HostStorageProjection host_storage = 11;
+  repeated string declared_ai_slot_ids = 12;
 }
 
 message EndInstalledAppRunRequest {

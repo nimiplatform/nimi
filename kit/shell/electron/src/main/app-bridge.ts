@@ -18,6 +18,7 @@ import {
 import { NIMI_APP_HOST_PROFILE_ENVIRONMENT_KEY } from './app-host-profile.js';
 import {
   createNimiElectronLocalAiBridge,
+  managedHostDeclaredSlotIds,
   type NimiElectronLocalAiBridge,
   type NimiElectronLocalAiBridgeEnv,
   type NimiElectronLocalAiBridgeOptions,
@@ -38,7 +39,7 @@ import {
 const LOCAL_APP_PROTECTED_CARRIER_SENTINEL = 'local-app-protected-carrier-only';
 const REQUIRED_INPUT_KEYS = ['allowedRendererUrls', 'appId', 'assetMediaPlatform', 'ipcMain'] as const;
 const OPTIONAL_INPUT_KEYS = ['agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost', 'localAiBridge'] as const;
-const ALLOWED_LOCAL_AI_BRIDGE_KEYS = new Set(['enabled', 'appRoot', 'maxBodyBytes', 'routePolicy', 'createdUnixSeconds']);
+const ALLOWED_LOCAL_AI_BRIDGE_KEYS = new Set(['enabled', 'maxBodyBytes', 'routePolicy', 'createdUnixSeconds']);
 const RESERVED_COMMAND_PREFIX = 'nimi.shell.';
 const DESKTOP_PARENT_POLL_MS = 250;
 /** Mirrors the 2 s a Desktop stop gives a Host between SIGTERM and SIGKILL. */
@@ -173,6 +174,7 @@ export function registerNimiElectronAppBridge(
   if (input.localAiBridge?.enabled === true) {
     localAiBridge = createNimiElectronLocalAiBridge({
       appId: input.appId,
+      declaredSlotIds: managedHostDeclaredSlotIds(process.env),
       getServices: () => (!closed && !businessInvalidated ? business?.services : undefined),
       options: input.localAiBridge,
     });

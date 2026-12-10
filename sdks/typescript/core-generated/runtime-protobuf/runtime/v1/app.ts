@@ -697,6 +697,10 @@ export interface PrepareLocalAppLaunchResponse {
      * @generated from protobuf field: nimi.runtime.v1.HostStorageProjection host_storage = 4
      */
     hostStorage?: HostStorageProjection;
+    /**
+     * @generated from protobuf field: repeated string declared_ai_slot_ids = 5
+     */
+    declaredAiSlotIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.BindLocalAppProcessRequest
@@ -771,6 +775,10 @@ export interface PrepareInstalledAppLaunchResponse {
      * @generated from protobuf field: nimi.runtime.v1.HostStorageProjection host_storage = 11
      */
     hostStorage?: HostStorageProjection;
+    /**
+     * @generated from protobuf field: repeated string declared_ai_slot_ids = 12
+     */
+    declaredAiSlotIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.EndInstalledAppRunRequest
@@ -4380,13 +4388,15 @@ class PrepareLocalAppLaunchResponse$Type extends MessageType<PrepareLocalAppLaun
             { no: 1, name: "launch_id", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
             { no: 2, name: "bind_deadline", kind: "message", T: () => Timestamp },
             { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 4, name: "host_storage", kind: "message", T: () => HostStorageProjection }
+            { no: 4, name: "host_storage", kind: "message", T: () => HostStorageProjection },
+            { no: 5, name: "declared_ai_slot_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<PrepareLocalAppLaunchResponse>): PrepareLocalAppLaunchResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.launchId = new Uint8Array(0);
         message.reasonCode = 0;
+        message.declaredAiSlotIds = [];
         if (value !== undefined)
             reflectionMergePartial<PrepareLocalAppLaunchResponse>(this, message, value);
         return message;
@@ -4407,6 +4417,9 @@ class PrepareLocalAppLaunchResponse$Type extends MessageType<PrepareLocalAppLaun
                     break;
                 case /* nimi.runtime.v1.HostStorageProjection host_storage */ 4:
                     message.hostStorage = HostStorageProjection.internalBinaryRead(reader, reader.uint32(), options, message.hostStorage);
+                    break;
+                case /* repeated string declared_ai_slot_ids */ 5:
+                    message.declaredAiSlotIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4432,6 +4445,9 @@ class PrepareLocalAppLaunchResponse$Type extends MessageType<PrepareLocalAppLaun
         /* nimi.runtime.v1.HostStorageProjection host_storage = 4; */
         if (message.hostStorage)
             HostStorageProjection.internalBinaryWrite(message.hostStorage, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string declared_ai_slot_ids = 5; */
+        for (let i = 0; i < message.declaredAiSlotIds.length; i++)
+            writer.tag(5, WireType.LengthDelimited).string(message.declaredAiSlotIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4558,7 +4574,8 @@ class PrepareInstalledAppLaunchResponse$Type extends MessageType<PrepareInstalle
             { no: 8, name: "execution_profile_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 9, name: "bind_deadline", kind: "message", T: () => Timestamp },
             { no: 10, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 11, name: "host_storage", kind: "message", T: () => HostStorageProjection }
+            { no: 11, name: "host_storage", kind: "message", T: () => HostStorageProjection },
+            { no: 12, name: "declared_ai_slot_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<PrepareInstalledAppLaunchResponse>): PrepareInstalledAppLaunchResponse {
@@ -4572,6 +4589,7 @@ class PrepareInstalledAppLaunchResponse$Type extends MessageType<PrepareInstalle
         message.executableSha256 = new Uint8Array(0);
         message.executionProfileRef = "";
         message.reasonCode = 0;
+        message.declaredAiSlotIds = [];
         if (value !== undefined)
             reflectionMergePartial<PrepareInstalledAppLaunchResponse>(this, message, value);
         return message;
@@ -4613,6 +4631,9 @@ class PrepareInstalledAppLaunchResponse$Type extends MessageType<PrepareInstalle
                     break;
                 case /* nimi.runtime.v1.HostStorageProjection host_storage */ 11:
                     message.hostStorage = HostStorageProjection.internalBinaryRead(reader, reader.uint32(), options, message.hostStorage);
+                    break;
+                case /* repeated string declared_ai_slot_ids */ 12:
+                    message.declaredAiSlotIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4659,6 +4680,9 @@ class PrepareInstalledAppLaunchResponse$Type extends MessageType<PrepareInstalle
         /* nimi.runtime.v1.HostStorageProjection host_storage = 11; */
         if (message.hostStorage)
             HostStorageProjection.internalBinaryWrite(message.hostStorage, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string declared_ai_slot_ids = 12; */
+        for (let i = 0; i < message.declaredAiSlotIds.length; i++)
+            writer.tag(12, WireType.LengthDelimited).string(message.declaredAiSlotIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

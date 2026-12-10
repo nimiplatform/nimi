@@ -28,9 +28,15 @@ const MAX_PROFILE_ROOT_BYTES: usize = 2048;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PreparedHostProfile {
     root: PathBuf,
+    declared_ai_slots: Vec<String>,
 }
 
 impl PreparedHostProfile {
+    pub(crate) fn with_declared_ai_slots(mut self, slots: Vec<String>) -> Self {
+        self.declared_ai_slots = slots;
+        self
+    }
+
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
@@ -44,7 +50,7 @@ impl PreparedHostProfile {
     }
 
     /// Variables set only in the launched child's environment.
-    pub(crate) fn environment(&self) -> [(&'static str, OsString); 5] {
+    pub(crate) fn environment(&self) -> [(&'static str, OsString); 6] {
         let temp = self.temp().into_os_string();
         [
             (
@@ -55,6 +61,10 @@ impl PreparedHostProfile {
             ("TEMP", temp.clone()),
             ("TMP", temp.clone()),
             ("TMPDIR", temp),
+            (
+                "NIMI_APP_DECLARED_AI_SLOTS",
+                self.declared_ai_slots.join(",").into(),
+            ),
         ]
     }
 
@@ -121,7 +131,10 @@ pub(crate) fn prepare(
         ensure_directory(&directory, DirectoryPolicy::Private)?;
         write_probe(&directory)?;
     }
-    Ok(PreparedHostProfile { root })
+    Ok(PreparedHostProfile {
+        root,
+        declared_ai_slots: Vec::new(),
+    })
 }
 
 fn validated_profile_root(raw: &str) -> Result<PathBuf, NimiHostError> {
@@ -304,11 +317,15 @@ mod tests {
                 "write probe must not leave files in {child}"
             );
         }
-        let environment = profile.environment();
+        let declared = vec!["main".into(), "embedding".into()];
+        let child_profile = profile.clone().with_declared_ai_slots(declared);
+        let environment = child_profile.environment();
         assert_eq!(environment[0].0, HOST_PROFILE_ENVIRONMENT_KEY);
         assert_eq!(environment[0].1, profile.root().as_os_str());
         for (key, value) in &environment[1..] {
-            if *key == "NIMI_APP_HOST_RESTART_SUPPORTED" {
+            if *key == "NIMI_APP_DECLARED_AI_SLOTS" {
+                assert_eq!(value, "main,embedding");
+            } else if *key == "NIMI_APP_HOST_RESTART_SUPPORTED" {
                 assert_eq!(value, "1");
             } else {
                 assert_eq!(value, profile.temp().as_os_str(), "{key}");

@@ -1,8 +1,5 @@
 // @vitest-environment node
 import http from 'node:http';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createNimiElectronLocalAiBridge,
@@ -13,17 +10,7 @@ import { registerNimiElectronAppBridge } from '../src/main/app-bridge.js';
 import { FakeIpcMain } from './electron-shell-test-utils.js';
 import type { NimiElectronLocalAppHost } from '../src/main/local-app-host.js';
 
-const fixtureId = 'fixture.local-ai-bridge';
-const projectionRoots: string[] = [];
-function projectedAppRoot(slotIds: readonly string[] = []): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'nimi-host-slots-'));
-  projectionRoots.push(root);
-  mkdirSync(path.join(root, '.nimi/local'), { recursive: true });
-  writeFileSync(path.join(root, '.nimi/local/electron-host.json'), JSON.stringify({ appId: fixtureId,
-    aiSlots: slotIds.map(slotId => ({ slotId })) }));
-  return root;
-}
-afterEach(() => { for (const root of projectionRoots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+afterEach(() => vi.unstubAllEnvs());
 
 const lifecycle = vi.hoisted(() => ({
   invalidate: () => {},
@@ -229,7 +216,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
 
   it('binds 127.0.0.1:0 with 256-bit nonce verified via constant-time Bearer check and rejects 401/404', async () => {
     const services = createFakeServices();
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot() } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set() });
     bridgesToClose.push(bridge);
 
     const env = await bridge.ready;
@@ -305,9 +292,8 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         };
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId,
-      getServices: () => services,
-      options: { createdUnixSeconds: () => 1_700_000_000, appRoot: projectedAppRoot(['main', 'embedding']) },
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services,
+      declaredSlotIds: new Set(['main', 'embedding']), options: { createdUnixSeconds: () => 1_700_000_000 },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
@@ -375,9 +361,8 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         };
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId,
-      getServices: () => services,
-      options: { createdUnixSeconds: () => 500, appRoot: projectedAppRoot(['chat_fast', 'chat_stream']) },
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services,
+      declaredSlotIds: new Set(['chat_fast', 'chat_stream']), options: { createdUnixSeconds: () => 500 },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
@@ -485,7 +470,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         };
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['embedding']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['embedding']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
 
@@ -588,9 +573,8 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         };
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId,
-      getServices: () => services,
-      options: { createdUnixSeconds: () => 999, appRoot: projectedAppRoot(['main', 'image', 'rerank']) },
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services,
+      declaredSlotIds: new Set(['main', 'image', 'rerank']), options: { createdUnixSeconds: () => 999 },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
@@ -702,6 +686,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     let streamEntered!: () => void;
     const streamStarted = new Promise<void>((resolve) => { streamEntered = resolve; });
 
+    vi.stubEnv('NIMI_APP_DECLARED_AI_SLOTS', 'main');
     const bridge = registerNimiElectronAppBridge({
       appId: 'fixture.local-ai-bridge',
       allowedRendererUrls: ['app://fixture/index.html'],
@@ -711,7 +696,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         webRequest: { onBeforeRequest: () => undefined },
         webContents: { fromId: () => undefined },
       },
-      localAiBridge: { enabled: true, appRoot: projectedAppRoot(['main']) },
+      localAiBridge: { enabled: true },
     });
 
     try {
@@ -800,7 +785,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
       },
     }));
     const services = createFakeServices({ jobSubmit: async () => ({ job }), jobGet: get, jobSubscribe: subscribe, jobCancel: cancel });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['image']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['image']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     const response = await fetch(`${env.NIMI_AI_BASE_URL}/images/generations`, {
@@ -842,7 +827,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
       },
       jobGet: get, jobSubscribe: subscribe, jobCancel: cancelJob,
     });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['image']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['image']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     const controller = new AbortController();
@@ -884,7 +869,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
         return turnGate;
       },
     });
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['main']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['main']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     const parsed = new URL(`${env.NIMI_AI_BASE_URL}/chat/completions`);
@@ -968,7 +953,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
       },
     });
 
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['main']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['main']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
 
@@ -1034,7 +1019,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     const services = createFakeServices();
     const execute = vi.spyOn(services.ai.scenario, 'execute');
     // "embedding" exists in AIConfig, but is absent from this App's declaration.
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['main', 'default']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['main', 'default']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     const chat = (model?: unknown, header?: string) => fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
@@ -1076,7 +1061,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     const services = createFakeServices();
     const upload = vi.spyOn(services.ai.artifacts, 'upload');
     const submit = vi.spyOn(services.ai.scenarioJobs, 'submit');
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(['main']) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['main']) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     for (const [path, field, mime] of [
@@ -1100,7 +1085,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
   it.each([{ slotIds: undefined }, { slotIds: [] }, { slotIds: ['image'] }])('does not infer main from a config record when declarations are $slotIds', async ({ slotIds }) => {
     const services = createFakeServices();
     const execute = vi.spyOn(services.ai.scenario, 'execute');
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId, getServices: () => services, options: { appRoot: projectedAppRoot(slotIds) } });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(slotIds) });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;
     const headers = { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' };
@@ -1182,9 +1167,8 @@ describe('Electron in-process loopback OpenAI bridge', () => {
       },
     });
 
-    const bridge = createNimiElectronLocalAiBridge({ appId: fixtureId,
-      getServices: () => services,
-      options: { createdUnixSeconds: () => 1_700_000_000, appRoot: projectedAppRoot(['main', 'secondary']) },
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'fixture.local-ai-bridge', getServices: () => services,
+      declaredSlotIds: new Set(['main', 'secondary']), options: { createdUnixSeconds: () => 1_700_000_000 },
     });
     bridgesToClose.push(bridge);
     const env = await bridge.ready;

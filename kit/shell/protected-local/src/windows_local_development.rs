@@ -210,7 +210,8 @@ pub(crate) async fn launch_host(
     require_success_reason(response.reason_code)?;
     let launch_id = required_identifier(response.launch_id)?;
     let prepare_deadline = required_timestamp_ms(response.bind_deadline)?;
-    let profile = crate::host_profile::prepare(response.host_storage)?;
+    let profile = crate::host_profile::prepare(response.host_storage)?
+        .with_declared_ai_slots(response.declared_ai_slot_ids);
     let host_arguments = development_host_arguments(
         request.shell_kind,
         &profile,

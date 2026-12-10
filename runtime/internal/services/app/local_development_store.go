@@ -33,6 +33,7 @@ var (
 )
 
 type localDevelopmentProjectSnapshot struct {
+	DeclaredAISlotIDs     []string
 	AppID                 string
 	DisplayName           string
 	ProjectRoot           string

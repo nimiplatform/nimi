@@ -96,7 +96,8 @@ pub(crate) async fn launch(
         if expected == [0; 32] {
             return Err(invalid());
         }
-        let profile = crate::host_profile::prepare(host_storage)?;
+        let profile = crate::host_profile::prepare(host_storage)?
+            .with_declared_ai_slots(prepared.declared_ai_slot_ids);
         let mut process = if is_managed_web {
             validate_managed_web_installed_launch(&executable, &prepared.arguments, &cwd)?;
             SupervisedDevelopmentProcess::create_verified_managed_web(

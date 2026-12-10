@@ -23,6 +23,7 @@ var ErrInstalledLaunch = errors.New("installed App launch is unavailable")
 // InstalledLaunch is host-private material resolved by Runtime. It is
 // not a renderer DTO or an input accepting a caller's executable/arguments.
 type InstalledLaunch struct {
+	DeclaredAISlotIDs       []string
 	Release                 localappkernel.CommittedRelease
 	Registration            localappkernel.Registration
 	RuntimeEntry            string
@@ -176,7 +177,16 @@ func (coordinator *Coordinator) withInstalledLaunch(ctx context.Context, handle 
 	if err != nil {
 		return fmt.Errorf("resolve installed App entry: %w", err)
 	}
+	rawInfo, err := coordinator.lifecycle.ReadAppInfo(ctx, handle, release.ReleaseRef)
+	if err != nil {
+		return fmt.Errorf("read committed launch declaration: %w", errors.Join(ErrInstalledLaunch, err))
+	}
+	appInfo, err := nimiapppackage.ParseAppInfo(rawInfo)
+	if err != nil || appInfo.AppID != release.AppID {
+		return errors.Join(ErrInstalledLaunch, err)
+	}
 	launch := InstalledLaunch{
+		DeclaredAISlotIDs:       nimiapppackage.DeclaredAISlotIDs(appInfo.AISlots),
 		Release:                 release,
 		Registration:            registration,
 		RuntimeEntry:            entry,

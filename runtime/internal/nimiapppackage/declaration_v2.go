@@ -82,6 +82,15 @@ type DeclaredAISlot struct {
 	AllowedRoutes      []string `yaml:"allowed_routes,omitempty" json:"allowed_routes,omitempty"`
 }
 
+// DeclaredAISlotIDs projects the launcher's validated declaration for its child host.
+func DeclaredAISlotIDs(slots []DeclaredAISlot) []string {
+	ids := make([]string, len(slots))
+	for i, slot := range slots {
+		ids[i] = slot.SlotID
+	}
+	return ids
+}
+
 func (s DeclaredAISlot) RequiresLocalOnly() bool {
 	if s.LocalOnly {
 		return true

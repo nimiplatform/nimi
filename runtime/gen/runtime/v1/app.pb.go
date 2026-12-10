@@ -2656,13 +2656,14 @@ func (x *HostStorageProjection) GetProfileRoot() string {
 }
 
 type PrepareLocalAppLaunchResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	LaunchId      []byte                 `protobuf:"bytes,1,opt,name=launch_id,json=launchId,proto3" json:"launch_id,omitempty"`
-	BindDeadline  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=bind_deadline,json=bindDeadline,proto3" json:"bind_deadline,omitempty"`
-	ReasonCode    ReasonCode             `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
-	HostStorage   *HostStorageProjection `protobuf:"bytes,4,opt,name=host_storage,json=hostStorage,proto3" json:"host_storage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	LaunchId          []byte                 `protobuf:"bytes,1,opt,name=launch_id,json=launchId,proto3" json:"launch_id,omitempty"`
+	BindDeadline      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=bind_deadline,json=bindDeadline,proto3" json:"bind_deadline,omitempty"`
+	ReasonCode        ReasonCode             `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	HostStorage       *HostStorageProjection `protobuf:"bytes,4,opt,name=host_storage,json=hostStorage,proto3" json:"host_storage,omitempty"`
+	DeclaredAiSlotIds []string               `protobuf:"bytes,5,rep,name=declared_ai_slot_ids,json=declaredAiSlotIds,proto3" json:"declared_ai_slot_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PrepareLocalAppLaunchResponse) Reset() {
@@ -2719,6 +2720,13 @@ func (x *PrepareLocalAppLaunchResponse) GetReasonCode() ReasonCode {
 func (x *PrepareLocalAppLaunchResponse) GetHostStorage() *HostStorageProjection {
 	if x != nil {
 		return x.HostStorage
+	}
+	return nil
+}
+
+func (x *PrepareLocalAppLaunchResponse) GetDeclaredAiSlotIds() []string {
+	if x != nil {
+		return x.DeclaredAiSlotIds
 	}
 	return nil
 }
@@ -2834,6 +2842,7 @@ type PrepareInstalledAppLaunchResponse struct {
 	BindDeadline        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=bind_deadline,json=bindDeadline,proto3" json:"bind_deadline,omitempty"`
 	ReasonCode          ReasonCode             `protobuf:"varint,10,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
 	HostStorage         *HostStorageProjection `protobuf:"bytes,11,opt,name=host_storage,json=hostStorage,proto3" json:"host_storage,omitempty"`
+	DeclaredAiSlotIds   []string               `protobuf:"bytes,12,rep,name=declared_ai_slot_ids,json=declaredAiSlotIds,proto3" json:"declared_ai_slot_ids,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -2941,6 +2950,13 @@ func (x *PrepareInstalledAppLaunchResponse) GetReasonCode() ReasonCode {
 func (x *PrepareInstalledAppLaunchResponse) GetHostStorage() *HostStorageProjection {
 	if x != nil {
 		return x.HostStorage
+	}
+	return nil
+}
+
+func (x *PrepareInstalledAppLaunchResponse) GetDeclaredAiSlotIds() []string {
+	if x != nil {
+		return x.DeclaredAiSlotIds
 	}
 	return nil
 }
@@ -6779,18 +6795,19 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\x10local_app_handle\x18\x01 \x01(\fR\x0elocalAppHandle\x12*\n" +
 	"\x11supervisor_run_id\x18\x02 \x01(\fR\x0fsupervisorRunId\":\n" +
 	"\x15HostStorageProjection\x12!\n" +
-	"\fprofile_root\x18\x01 \x01(\tR\vprofileRoot\"\x86\x02\n" +
+	"\fprofile_root\x18\x01 \x01(\tR\vprofileRoot\"\xb7\x02\n" +
 	"\x1dPrepareLocalAppLaunchResponse\x12\x1b\n" +
 	"\tlaunch_id\x18\x01 \x01(\fR\blaunchId\x12?\n" +
 	"\rbind_deadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fbindDeadline\x12<\n" +
 	"\vreason_code\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12I\n" +
-	"\fhost_storage\x18\x04 \x01(\v2&.nimi.runtime.v1.HostStorageProjectionR\vhostStorage\"c\n" +
+	"\fhost_storage\x18\x04 \x01(\v2&.nimi.runtime.v1.HostStorageProjectionR\vhostStorage\x12/\n" +
+	"\x14declared_ai_slot_ids\x18\x05 \x03(\tR\x11declaredAiSlotIds\"c\n" +
 	"\x1aBindLocalAppProcessRequest\x12\x1b\n" +
 	"\tlaunch_id\x18\x01 \x01(\fR\blaunchId\x12(\n" +
 	"\x10child_process_id\x18\x02 \x01(\rR\x0echildProcessId\"K\n" +
 	" PrepareInstalledAppLaunchRequest\x12'\n" +
-	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\"\x90\x04\n" +
+	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\"\xc1\x04\n" +
 	"!PrepareInstalledAppLaunchResponse\x12\x1b\n" +
 	"\tlaunch_id\x18\x01 \x01(\fR\blaunchId\x12\x15\n" +
 	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12\x18\n" +
@@ -6804,7 +6821,8 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\vreason_code\x18\n" +
 	" \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12I\n" +
-	"\fhost_storage\x18\v \x01(\v2&.nimi.runtime.v1.HostStorageProjectionR\vhostStorage\"8\n" +
+	"\fhost_storage\x18\v \x01(\v2&.nimi.runtime.v1.HostStorageProjectionR\vhostStorage\x12/\n" +
+	"\x14declared_ai_slot_ids\x18\f \x03(\tR\x11declaredAiSlotIds\"8\n" +
 	"\x19EndInstalledAppRunRequest\x12\x1b\n" +
 	"\tlaunch_id\x18\x01 \x01(\fR\blaunchId\"J\n" +
 	"\x1fStartAppPackageUninstallRequest\x12'\n" +

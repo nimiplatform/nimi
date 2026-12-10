@@ -1,4 +1,3 @@
-import { writeElectronHostProjection } from './electron-host-projection.mjs';
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-009b
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-043a
@@ -1270,7 +1269,6 @@ export async function buildAppProject(cwd, options = {}, runners = {}) {
     assertPublishedNimiDependencies(targetDir);
     readAppInfo(targetDir, selected.target);
   }
-  if (manifest.hasNative && selected.target !== 'web' && selected.target !== 'android') writeElectronHostProjection(targetDir, manifest);
   const buildEnv = selected.target === 'web' ? { NIMI_APP_CARRIER: 'web' } : null;
   const result = await runOwnerCommand(targetDir, 'build', selected.command, options, runners, buildEnv);
   assertBuiltRuntimeEntry(targetDir, selected);
