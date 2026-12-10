@@ -267,15 +267,21 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
   assert.doesNotMatch(zhHtml, /App Store|应用商店/u);
 
   assert.equal(
-    formatDesktopAvailability(makeSampleDetail({ pc_targets: ['macos-aarch64', 'windows-x86_64'] }), 'en'),
+    formatDesktopAvailability(makeSampleDetail({ pc_target_releases: { 'macos-aarch64': { version: '0.3.2' }, 'windows-x86_64': { version: '0.3.2' } } }), 'en'),
     'Desktop v0.3.2 · macOS · Windows',
   );
   assert.equal(
-    formatDesktopAvailability(makeSampleDetail({ pc_targets: ['macos-aarch64'] }), 'zh'),
+    formatDesktopAvailability(makeSampleDetail({ pc_target_releases: { 'macos-aarch64': { version: '0.3.2' } } }), 'zh'),
     '桌面版 v0.3.2 · 仅支持 macOS arm64',
   );
   assert.equal(
-    formatDesktopAvailability(makeSampleDetail({ pc_targets: [] }), 'en'),
+    formatDesktopAvailability(makeSampleDetail({ pc_target_releases: {
+      'windows-x86_64': { version: '0.2.0' }, 'macos-aarch64': { version: '0.1.0' },
+    } }), 'en'),
+    'Desktop · macOS arm64 v0.1.0 · Windows x64 v0.2.0',
+  );
+  assert.equal(
+    formatDesktopAvailability(makeSampleDetail({ pc_target_releases: {} }), 'en'),
     null,
   );
 

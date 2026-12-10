@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { normalizeSafetyProfile } from '../../../app-tools/lib/app-safety-profile.mjs';
 import { artwork, sample } from '../../../app-tools/test/storefront-fixture.mjs';
 import { packStorefront } from '../../../app-tools/lib/storefront-pack.mjs';
 import { storefrontSummarySnapshot } from '../../../app-tools/lib/public-storefront.mjs';
@@ -363,6 +364,12 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
         display_name: '时镜',
         summary: `ShiJing ${version} summary`,
         icon: { media_type: 'image/png', data_base64: iconBytes.toString('base64') },
+        ...(targetId === 'macos-aarch64' ? { safety_profile: normalizeSafetyProfile({
+          intended_audience: 'general', content_descriptors: [], high_impact_decision_uses: [],
+          ai: { direct_interaction: false, interaction_notice: 'not-applicable', outputs: [], risk_features: [], subject_notice: 'not-applicable' },
+          data_practices: { telemetry: [], commercial_features: [], publisher_direct_external_network: false,
+            sensitive_data_categories: [], third_party_account: 'none', user_content_sharing: 'none' },
+        }) } : {}),
         readme_markdown: readme,
         release_notes_markdown: `Notes for ${version}`,
         license: { identifier: 'MIT', text: 'MIT License' },
@@ -487,7 +494,7 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   };
   const nativeInfo = {
     'windows-x86_64': { version: '0.2.0', app_info: infoV2Meta, trust_tier: 'community', safety_declared: false },
-    'macos-aarch64': { version: '0.1.0', app_info: infoV1Meta, trust_tier: 'community', safety_declared: false },
+    'macos-aarch64': { version: '0.1.0', app_info: infoV1Meta, trust_tier: 'community', safety_declared: true },
   };
 
   const presentation = await packPresentation(root, { ...sample(), app_id: product.app_id });
@@ -621,6 +628,7 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   const macDetail = await (await get('/shijing?version=0.1.0')).json();
   assert.equal(macDetail.detail_status, 'published');
   assert.equal(macDetail.technical.version, '0.1.0');
+  assert.deepEqual(macDetail.safety_summary, { version: '0.1.0', declared: true });
   assert.equal(macDetail.technical.readme_markdown, '# 时镜 0.1.0');
 
   // Absence of a storefront_technical_docs index row must treat technical doc as absent (pending) without probing unindexed R2 paths.

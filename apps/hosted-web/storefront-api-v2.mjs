@@ -394,6 +394,7 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
     const { storefront: _oldMarketing, ...facts } = nativeInfo;
     technical = { ...facts, pc_target_releases: p.pc_target_releases };
   }
+  const safetyDocument = version ? technical : p.web;
   const status =
     (row.detail_key && !storefront) || (version && !nativeInfo)
       ? 'pending'
@@ -408,6 +409,7 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
     {
       schema_version: 2,
       ...p,
+      safety_summary: safetyDocument ? { version: safetyDocument.version, declared: Boolean(safetyDocument.safety_profile) } : null,
       detail_status: status,
       publisher: pub ? JSON.parse(pub.document_json) : null,
       storefront,

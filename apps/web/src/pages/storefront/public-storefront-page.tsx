@@ -38,23 +38,19 @@ const appHref = (slug: string, locale: LandingLocale) =>
 
 
 export function formatDesktopAvailability(product: StorefrontDetail, locale: LandingLocale): string | null {
-  if (product.pc_targets.length === 0) return null;
+  const releases = product.pc_target_releases;
+  const universal = releases['desktop-universal']?.version;
+  const mac = releases['macos-aarch64']?.version ?? universal;
+  const win = releases['windows-x86_64']?.version ?? universal;
   const zh = locale === 'zh';
-  const hasUniversal = product.pc_targets.includes('desktop-universal');
-  const hasMac = hasUniversal || product.pc_targets.includes('macos-aarch64');
-  const hasWin = hasUniversal || product.pc_targets.includes('windows-x86_64');
-  let osLabel: string;
-  if (hasMac && hasWin) {
-    osLabel = 'macOS · Windows';
-  } else if (hasWin) {
-    osLabel = zh ? '仅支持 Windows x64' : 'Windows x64 only';
-  } else if (hasMac) {
-    osLabel = zh ? '仅支持 macOS arm64' : 'macOS arm64 only';
-  } else {
-    osLabel = product.pc_targets.join(' · ');
+  const desktop = zh ? '桌面版' : 'Desktop';
+  if (mac && win) {
+    if (mac === win) return `${desktop} v${mac} · macOS · Windows`;
+    return `${desktop} · macOS arm64 v${mac} · Windows x64 v${win}`;
   }
-  const version = product.displayed_version ? ` v${product.displayed_version}` : '';
-  return `${zh ? '桌面版' : 'Desktop'}${version} · ${osLabel}`;
+  if (win) return `${desktop} v${win} · ${zh ? '仅支持 Windows x64' : 'Windows x64 only'}`;
+  if (mac) return `${desktop} v${mac} · ${zh ? '仅支持 macOS arm64' : 'macOS arm64 only'}`;
+  return null;
 }
 
 export function resolveStorefrontDetailMetadata(product: StorefrontDetail, locale: LandingLocale) {
