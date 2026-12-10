@@ -116,7 +116,7 @@ func TestScenarioSQLiteKilledWriterRecoversCommittedWAL(t *testing.T) {
 		if err := store.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistMaintenance}); err != nil {
 			t.Fatal(err)
 		}
-		db, err := openScenarioJobDatabase(store.durablePath, false)
+		db, err := openScenarioJobDatabase(store.durablePath, false, false)
 		if err != nil {
 			t.Fatal(err)
 		}

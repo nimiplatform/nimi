@@ -58,16 +58,15 @@ CREATE TABLE IF NOT EXISTS scenario_rows (
  value BLOB NOT NULL,
  PRIMARY KEY(section,id)
 ) WITHOUT ROWID;
-INSERT OR IGNORE INTO scenario_state VALUES (1,0);
 PRAGMA user_version=1;`
 
 // Each operation closes its connection when it releases the transaction. This
 // lets SQLite checkpoint the last writer and keeps retired private rows out of
 // an indefinitely idle WAL on both desktop platforms.
-func openScenarioJobDatabase(path string, create bool) (*sql.DB, error) {
+func openScenarioJobDatabase(path string, create, initialFenced bool) (*sql.DB, error) {
 	if create {
 		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-			if err := initializeScenarioJobDatabase(path); err != nil {
+			if err := initializeScenarioJobDatabase(path, initialFenced); err != nil {
 				return nil, err
 			}
 		} else if err != nil {
@@ -89,7 +88,7 @@ func openScenarioJobDatabase(path string, create bool) (*sql.DB, error) {
 
 // Publish a closed, checkpointed database. Linking without replacement also
 // preserves any database published by another writer during initialization.
-func initializeScenarioJobDatabase(path string) error {
+func initializeScenarioJobDatabase(path string, initialFenced bool) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -103,12 +102,15 @@ func initializeScenarioJobDatabase(path string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	db, err := openScenarioJobDatabase(name, false)
+	db, err := openScenarioJobDatabase(name, false, false)
 	if err != nil {
 		return err
 	}
 	if err = enableScenarioWAL(db); err == nil {
 		_, err = db.Exec(scenarioDBSchema)
+	}
+	if err == nil {
+		_, err = db.Exec("INSERT INTO scenario_state VALUES (1, ?)", initialFenced)
 	}
 	if err = errors.Join(err, db.Close()); err != nil {
 		return err
@@ -158,7 +160,7 @@ var errScenarioDatabaseSchema = errors.New("unsupported ScenarioJob database sch
 
 func readScenarioJobDatabase(path string) (scenarioJobDatabaseRows, error) {
 	out := scenarioJobDatabaseRows{rows: map[string][]scenarioJobLoadRow{}, versions: map[scenarioRowKey]int64{}}
-	db, err := openScenarioJobDatabase(path, false)
+	db, err := openScenarioJobDatabase(path, false, false)
 	if err != nil {
 		return out, err
 	}
@@ -229,7 +231,7 @@ func (s *scenarioJobStore) loadMissingScenarioDatabase() error {
 // AcknowledgeScenarioJobIsolation clears only the admission fence of an existing
 // writer. Startup still validates every retained row before admitting work.
 func AcknowledgeScenarioJobIsolation(databasePath string) error {
-	db, err := openScenarioJobDatabase(databasePath, false)
+	db, err := openScenarioJobDatabase(databasePath, false, false)
 	if err != nil {
 		return err
 	}
@@ -293,7 +295,7 @@ func (s *scenarioJobStore) reclaimScenarioWAL() error {
 	if info.Size() == 0 {
 		return nil
 	}
-	db, err := openScenarioJobDatabase(s.durablePath, false)
+	db, err := openScenarioJobDatabase(s.durablePath, false, false)
 	if err != nil {
 		return err
 	}
@@ -390,7 +392,7 @@ func (s *scenarioJobStore) persistDurableJobsLocked(attempt scenarioJobPersisten
 		clear(s.durable.controls)
 		return nil
 	}
-	db, err := openScenarioJobDatabase(s.durablePath, !s.durable.current)
+	db, err := openScenarioJobDatabase(s.durablePath, !s.durable.current, s.recoveryIncomplete)
 	if err != nil {
 		return err
 	}

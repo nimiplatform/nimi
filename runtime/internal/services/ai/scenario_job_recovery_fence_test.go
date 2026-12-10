@@ -177,7 +177,7 @@ func TestInterruptedFirstScenarioWriteLeavesAnAdmissibleSchema(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state.json")
 	path := scenarioJobStorePathForLocalStatePath(state)
 	// Simulate stopping after the first open, before the first job transaction.
-	db, err := openScenarioJobDatabase(path, true)
+	db, err := openScenarioJobDatabase(path, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,4 +215,18 @@ func TestAcknowledgingIsolatedJobsPermitsNewSubmissionsAfterRestart(t *testing.T
 		t.Fatal(err)
 	}
 	createLocalScenarioJobForDatabaseTest(t, reopened, "after-ack", "", "")
+}
+
+func TestPublishedScenarioDatabaseStartsWithRequestedAdmissionFence(t *testing.T) {
+	for _, fenced := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "jobs.sqlite")
+		if err := initializeScenarioJobDatabase(path, fenced); err != nil {
+			t.Fatal(err)
+		}
+		// Read the published file without letting a store run a follow-up transaction.
+		state, err := readScenarioJobDatabase(path)
+		if err != nil || state.fenced != fenced {
+			t.Fatalf("published fence = %v, want %v, error = %v", state.fenced, fenced, err)
+		}
+	}
 }

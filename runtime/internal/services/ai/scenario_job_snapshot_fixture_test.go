@@ -42,7 +42,7 @@ func seedScenarioJobRowsForTest(path string, payload []byte) error {
 	if err := json.Unmarshal(payload, &doc); err != nil {
 		return os.WriteFile(path, payload, 0600)
 	}
-	db, err := openScenarioJobDatabase(path, true)
+	db, err := openScenarioJobDatabase(path, true, false)
 	if err != nil {
 		return err
 	}
