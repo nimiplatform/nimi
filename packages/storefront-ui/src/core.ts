@@ -309,7 +309,13 @@ export type StorefrontPage = z.infer<typeof storefrontPageSchema>;
 export type StorefrontHome = z.infer<typeof storefrontHomeSchema>;
 export type StorefrontSlot = z.infer<typeof slot>;
 export type StorefrontPoster = z.infer<typeof poster>;
-export type StorefrontPreview = Omit<z.infer<typeof storefront>, 'app_id' | 'rev'>;
+type PublishedStorefront = z.infer<typeof storefront>;
+type PreviewLocale = Omit<PublishedStorefront['locales'][string], 'introduction_markdown'> & {
+  introduction_markdown?: string;
+};
+export type StorefrontPreview = Omit<PublishedStorefront, 'app_id' | 'rev' | 'locales'> & {
+  locales: Record<string, PreviewLocale>;
+};
 export type StorefrontAsset = z.infer<typeof asset>;
 export type StorefrontTranslations = z.infer<typeof translations>;
 

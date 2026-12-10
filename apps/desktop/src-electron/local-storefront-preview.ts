@@ -41,7 +41,7 @@ const localized = z.object({
     )
     .max(4)
     .default([]),
-});
+}).strict();
 const source = z.object({
   schema_version: z.literal(2),
   default_locale: z.string(),
@@ -140,7 +140,7 @@ export async function localStorefrontPreview(
       tagline: entry.tagline,
       summary: baseEntry.summary,
       highlights: entry.highlights,
-      introduction_markdown: content ?? '',
+      introduction_markdown: content ?? undefined,
     };
   }
   const cache = new Map<string, StorefrontAsset>();

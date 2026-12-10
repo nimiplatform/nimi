@@ -207,6 +207,16 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     manifest.locales.zh = savedZhLocale;
     await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
 
+    const zhEntry = manifest.metadata.storefront.locales.zh;
+    const retired = { ...zhEntry, introduction_file: 'other.md' };
+    manifest.metadata.storefront.locales.zh = retired;
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+    const rejected = await read() as { storefront: { preview?: StorefrontPreview; previewError?: string } };
+    assert.equal(rejected.storefront.preview, undefined);
+    assert.match(rejected.storefront.previewError ?? '', /introduction_file/u);
+    manifest.metadata.storefront.locales.zh = zhEntry;
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+
     // Removing the implicit translated introduction must surface missing_introductions
     // explicitly instead of silently copying canonical English NIMI_APP.md into zh.
     await rm(path.join(project, 'NIMI_APP.zh.md'));
@@ -214,7 +224,7 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       storefront: { preview: StorefrontPreview & { missing_introductions?: readonly { locale: string; file: string }[] } };
     };
     assert.equal(missingLocalePreview.locales.en?.introduction_markdown, '# Garden');
-    assert.equal(missingLocalePreview.locales.zh?.introduction_markdown, '');
+    assert.equal(missingLocalePreview.locales.zh?.introduction_markdown, undefined);
     assert.deepEqual(missingLocalePreview.missing_introductions, [{ locale: 'zh', file: 'NIMI_APP.zh.md' }]);
 
     // NIMI_APP.en.md is strictly forbidden in v2.
@@ -349,7 +359,7 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
           brand: { accent_color: '#257050', surface_tone: 'light' },
           locales: {
             en: { tagline: 'Temporal mirror', highlights: [] },
-            zh: { tagline: '时间镜', introduction_file: 'retired-name.md', highlights: [] },
+            zh: { tagline: '时间镜', highlights: [] },
           },
           media: {
             capsule_wide: { default: 'assets/storefront/cover-en.webp', alt: labels },

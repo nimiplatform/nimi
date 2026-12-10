@@ -41,7 +41,7 @@ export function DevelopmentStorefrontPage({
   const missingCurrent = matchedLocale
     ? missingIntroductions.find((item) => item.locale.toLowerCase() === matchedLocale.toLowerCase())
     : undefined;
-  const currentIntroMissing = Boolean(missingCurrent) || (entry ? entry.introduction_markdown.trim().length === 0 : false);
+  const currentIntroMissing = Boolean(missingCurrent) || !entry?.introduction_markdown?.trim();
   return (
     <DesktopStageContent contentClassName="sf py-5">
       <div style={{ '--sf-accent': preview.accent_color } as CSSProperties}>
@@ -112,7 +112,7 @@ export function DevelopmentStorefrontPage({
               })}
             </InlineAlert>
           ) : (
-            <AppsReadmeMarkdown content={entry.introduction_markdown} />
+            <AppsReadmeMarkdown content={entry.introduction_markdown ?? ''} />
           )}
         </section>
       )}
