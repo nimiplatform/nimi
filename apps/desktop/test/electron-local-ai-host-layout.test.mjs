@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -63,7 +63,7 @@ const entry = `
 `;
 
 test('Electron main receives the declared slots in development, managed host and app.asar layouts', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-bridge-layout-'));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'nimi-bridge-layout-'));
   try {
     const manifest = parseAppManifestV2(await readFile(new URL('../../harness/nimi.app.yaml', import.meta.url), 'utf8'));
     const slots = manifest.ai_slots.map(slot => slot.slot_id);
