@@ -82,8 +82,11 @@ func TestManagedImageBackendSourceDevelopmentArchiveIsExplicitAndVerified(t *tes
 			candidate = spec
 		}
 	}
-	if !candidate.Supported || candidate.ArchiveSHA256 == "" {
-		t.Fatal("source development package is not pinned")
+	if !candidate.Supported || candidate.ReleaseTag != "master-1147-3b0426f" ||
+		candidate.SourceCommit != "3b0426f7faf6256d1dbfa2046330cb2dc0c25861" || // pragma: allowlist secret -- public source commit
+		candidate.ArchiveSHA256 != "7de76f57c1d56a7a31f12ae10cc786b9000a32e3ecc9ce0bea7678051b437030" || // pragma: allowlist secret -- public archive checksum
+		strings.Join(candidate.ExecutableCandidates, ",") != "sd-cli,sd-server" {
+		t.Fatalf("unexpected source development package: %+v", candidate)
 	}
 	payload := makeFakeArchiveAsset(t, "candidate.zip", "sd-cli", []byte("test candidate"))
 	if err := os.WriteFile(path, payload, 0o600); err != nil {

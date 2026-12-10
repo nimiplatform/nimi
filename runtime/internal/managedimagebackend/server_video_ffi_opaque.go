@@ -192,7 +192,7 @@ func (e *opaqueVideoEngine) Load(model VideoModelRequest) (bool, error) {
 		paths["backend"] = e.backend
 	}
 	if model.OffloadToCPU {
-		paths["params_backend"] = videoParamsBackendSpec(true)
+		paths["params_backend"] = "*=cpu"
 	}
 	paths["rng_type"], paths["sampler_rng_type"] = model.RNG, model.RNG
 	for key, value := range paths {
@@ -329,7 +329,8 @@ func (api *sdVideoAPI) configureVideo(opts uintptr, model VideoModelRequest, req
 		}
 	}
 	if model.RecipeID == hyperFlowH3VideoRecipeID {
-		sigmas := hyperFlowVideoSigmas()
+		// The fixed six-step schedule already includes the video flow shift.
+		sigmas := [...]float32{1, 0.982655942, 0.914642572, 0.674755692, 0.385223746, 0.159055337, 0}
 		if status := api.setFloats(opts, "sample.sigmas", &sigmas[0], uintptr(len(sigmas))); status != 0 {
 			return api.failure(VideoErrorInference, "set HyperFlow sigmas", status)
 		}
@@ -338,12 +339,12 @@ func (api *sdVideoAPI) configureVideo(opts uintptr, model VideoModelRequest, req
 }
 
 func (api *sdVideoAPI) setReferenceImage(opts uintptr, encoded []byte, firstFrame bool) error {
-	image, pixels, err := decodeFFIReferenceImage(encoded)
+	frame, err := decodeFFIReferenceImage(encoded)
 	if err != nil {
 		return err
 	}
-	shape := [3]int64{3, int64(image.Width), int64(image.Height)}
-	tensor := api.newTensor(1, uintptr(len(shape)), &shape[0], &pixels[0], uintptr(len(pixels))) // SD_TENSOR_U8
+	shape := [3]int64{3, int64(frame.Width), int64(frame.Height)}
+	tensor := api.newTensor(1, uintptr(len(shape)), &shape[0], &frame.RGBBytes[0], uintptr(len(frame.RGBBytes))) // SD_TENSOR_U8
 	if tensor == 0 {
 		return api.failure(VideoErrorInference, "create video reference tensor", 6)
 	}

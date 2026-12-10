@@ -264,9 +264,6 @@ func (s *Server) handleLoadModel(stream grpc.ServerStream) error {
 	if err := requireManagedImageProtocolVersion(req); err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
 	}
-	if s.videoPackage.ArchiveSHA256 == stableDiffusionVideoDarwinMetalArchiveSHA256 {
-		return stream.SendMsg(resultMessage(false, "this Metal INT8 archive does not support authenticated resident image execution", nil))
-	}
 	state, err := decodeLoadModelState(req)
 	if err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))

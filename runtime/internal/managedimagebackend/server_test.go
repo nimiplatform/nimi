@@ -798,7 +798,7 @@ func TestStableDiffusionCPPDriverPassesManagedCUDAPathToResidentCommand(t *testi
 	}
 }
 
-func TestMetalDevelopmentArchiveRejectsResidentImageBeforeLoading(t *testing.T) {
+func TestMetalDevelopmentArchiveLoadsResidentImage(t *testing.T) {
 	driver := &fakeBackendDriver{}
 	server := &Server{driver: driver, videoPackage: videoPackageIdentity{ArchiveSHA256: stableDiffusionVideoDarwinMetalArchiveSHA256}}
 	address, stop := startVideoTestServer(t, server)
@@ -807,8 +807,8 @@ func TestMetalDevelopmentArchiveRejectsResidentImageBeforeLoading(t *testing.T) 
 	_, err := LoadModel(t.Context(), LoadModelRequest{
 		BackendAddress: address, ModelPath: model, ModelsRoot: filepath.Dir(model),
 	})
-	if err == nil || !strings.Contains(err.Error(), "authenticated resident image") || len(driver.loads) != 0 {
-		t.Fatalf("incompatible archive load: %v (driver loads=%d)", err, len(driver.loads))
+	if err != nil || len(driver.loads) != 1 {
+		t.Fatalf("Metal archive load: %v (driver loads=%d)", err, len(driver.loads))
 	}
 }
 

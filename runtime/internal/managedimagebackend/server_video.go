@@ -20,7 +20,7 @@ import (
 const stableDiffusionVideoArchiveSHA256 = "cd62cb294132e175ca17024d997b8925888438c2d4bdb72968f61935dcdab68e" // pragma: allowlist secret -- public archive checksum
 
 const stableDiffusionVideoDarwinArchiveSHA256 = "f354db28227615974edec21cf64df336f0312a11279fe7574f23c9d622afe226"      // pragma: allowlist secret -- public archive checksum
-const stableDiffusionVideoDarwinMetalArchiveSHA256 = "3d7a24780f8193d3835849549b088b34a2de65f5ca0981540caf4a06900a42c9" // pragma: allowlist secret -- source-development archive checksum
+const stableDiffusionVideoDarwinMetalArchiveSHA256 = "7de76f57c1d56a7a31f12ae10cc786b9000a32e3ecc9ce0bea7678051b437030" // pragma: allowlist secret -- source-development archive checksum
 
 type videoPackageIdentity struct {
 	Name                   string   `json:"name,omitempty"`

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
@@ -29,34 +28,20 @@ type upscaleCLI struct {
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.media-upscale-contract
 func (cli upscaleCLI) run(ctx context.Context, plan *capabilitydriver.UpscaleInvocationPlan, work, input, output string, frames, fps int) error {
-	var args []string
-	switch cli.release {
-	case "master-1088-32d516c": // Independently pinned Apple Silicon development archive.
-		args = []string{"-M", "vid_upscale", "--diffusion-model", plan.Bindings[0].AbsolutePath, "--vae", plan.Bindings[1].AbsolutePath,
-			"--upscale-factor", strconv.Itoa(int(plan.Scale)), "--seed", strconv.FormatInt(plan.Seed, 10), "--offload-to-cpu"}
-		if plan.Family == "seedvr2" {
-			args = append(args, "--vsr-temporal-chunk-size", "1")
-		}
-		if plan.Video {
-			args = append(args, "--input-frames", input, "--fps", strconv.Itoa(fps), "-o", filepath.Join(output, "frame-%06d.png"))
-		} else {
-			args = append(args, "-i", input, "-o", output)
-		}
-	case "master-1147-3b0426f":
-		program, err := upscaleDGL(plan, input, output, frames, fps)
-		if err != nil {
-			return err
-		}
-		path := filepath.Join(work, "upscale.dgl")
-		if err := os.WriteFile(path, []byte(program), 0o600); err != nil {
-			return fmt.Errorf("write super-resolution program: %w", err)
-		}
-		// The upstream default embeds the program, including private model paths, in PNGs.
-		args = []string{"-M", "dgl", "--script", path, "--offload-to-cpu", "--disable-image-metadata"}
-	default:
+	if cli.release != "master-1147-3b0426f" {
 		return fmt.Errorf("unsupported super-resolution engine release %q", cli.release)
 	}
-	_, err := runUpscaleCommand(ctx, cli.directory, cli.env, cli.executable, args...)
+	program, err := upscaleDGL(plan, input, output, frames, fps)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(work, "upscale.dgl")
+	if err := os.WriteFile(path, []byte(program), 0o600); err != nil {
+		return fmt.Errorf("write super-resolution program: %w", err)
+	}
+	// The upstream default embeds the program, including private model paths, in PNGs.
+	args := []string{"-M", "dgl", "--script", path, "--offload-to-cpu", "--disable-image-metadata"}
+	_, err = runUpscaleCommand(ctx, cli.directory, cli.env, cli.executable, args...)
 	return err
 }
 

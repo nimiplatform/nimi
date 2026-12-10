@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unsafe"
 
 	"google.golang.org/grpc"
 )
@@ -300,51 +299,6 @@ func TestManagedVideoCancelReachesEngineAndWaitsForGenerateExit(t *testing.T) {
 	}
 }
 
-func TestStableDiffusionVideoFFIMapsPortableRecipeIntoPinnedParameters(t *testing.T) {
-	model := validVideoModelRequest("")
-	model.CFGScale = 2.5
-	model.FlowShift = 8
-	model.SampleMethod = "euler"
-	model.Scheduler = "karras"
-	model.DiffusionFlashAttention = false
-	model.OffloadToCPU = false
-	model.RNG = "cuda"
-	if err := validateVideoModelRecipe(model); err != nil {
-		t.Fatalf("validate recipe: %v", err)
-	}
-	ctxParams := sdCtxParams{}
-	if err := applyVideoContextRecipe(&ctxParams, model); err != nil {
-		t.Fatalf("apply context recipe: %v", err)
-	}
-	if ctxParams.DiffusionFlashAttention != 0 || ctxParams.RNGType != sdCUDARNG || ctxParams.SamplerRNGType != sdCUDARNG || videoParamsBackendSpec(model.OffloadToCPU) != "" {
-		t.Fatalf("context recipe = %#v backend=%q", ctxParams, videoParamsBackendSpec(model.OffloadToCPU))
-	}
-	if videoParamsBackendSpec(true) != "*=cpu" {
-		t.Fatalf("CPU offload backend = %q", videoParamsBackendSpec(true))
-	}
-	videoParams := sdVideoGenParams{}
-	converted := make([]string, 0, 2)
-	convert := func(label, value string, count int32) (int32, bool, error) {
-		converted = append(converted, label+":"+value)
-		if count <= 0 {
-			t.Fatalf("%s count = %d", label, count)
-		}
-		if label == "sample method" {
-			return 4, true, nil
-		}
-		return 6, true, nil
-	}
-	if err := applyVideoGenerateRecipe(&videoParams, model, convert); err != nil {
-		t.Fatalf("apply generation recipe: %v", err)
-	}
-	if videoParams.SampleParams.Guidance.TextCFG != 2.5 || videoParams.SampleParams.FlowShift != 8 || videoParams.SampleParams.SampleMethod != 4 || videoParams.SampleParams.Scheduler != 6 {
-		t.Fatalf("generation recipe = %#v", videoParams.SampleParams)
-	}
-	if len(converted) != 2 || converted[0] != "sample method:euler" || converted[1] != "scheduler:karras" {
-		t.Fatalf("converter calls = %#v", converted)
-	}
-}
-
 func TestManagedVideoRecipeRejectsIllegalValues(t *testing.T) {
 	for name, mutate := range map[string]func(*VideoModelRequest){
 		"empty-recipe":     func(request *VideoModelRequest) { request.RecipeID = "" },
@@ -378,52 +332,6 @@ func TestManagedVideoRecipeRejectsIllegalValues(t *testing.T) {
 				t.Fatalf("error = %v kind=%q", err, VideoErrorKindOf(err))
 			}
 		})
-	}
-}
-
-func TestStableDiffusionVideoFFILayoutMatchesPinnedHeader(t *testing.T) {
-	if got := unsafe.Sizeof(sdCtxParams{}); got != 336 {
-		t.Fatalf("sizeof(sd_ctx_params_t) = %d", got)
-	}
-	if got := unsafe.Sizeof(sdVideoGenParams{}); got != 592 {
-		t.Fatalf("sizeof(sd_vid_gen_params_t) = %d", got)
-	}
-	if got := unsafe.Sizeof(sdImage{}); got != 24 {
-		t.Fatalf("sizeof(sd_image_t) = %d", got)
-	}
-	if got := unsafe.Sizeof(sdAudio{}); got != 24 {
-		t.Fatalf("sizeof(sd_audio_t) = %d", got)
-	}
-	result := sdVideoGenerationResult{}
-	if unsafe.Sizeof(result) != 40 || unsafe.Offsetof(result.Frames) != 0 || unsafe.Offsetof(result.FrameCount) != 8 || unsafe.Offsetof(result.Audio) != 16 || unsafe.Offsetof(result.FPS) != 24 || unsafe.Offsetof(result.GenerationInfo) != 32 {
-		t.Fatal("sd_video_generation_result_t does not match the pinned x64 header")
-	}
-	ctx := sdCtxParams{}
-	for name, got := range map[string]uintptr{
-		"llm_path": unsafe.Offsetof(ctx.LLMPath), "diffusion_model_path": unsafe.Offsetof(ctx.DiffusionModelPath),
-		"vae_path": unsafe.Offsetof(ctx.VAEPath), "audio_vae_path": unsafe.Offsetof(ctx.AudioVAEPath),
-		"rng_type": unsafe.Offsetof(ctx.RNGType), "diffusion_flash_attn": unsafe.Offsetof(ctx.DiffusionFlashAttention),
-		"params_backend":     unsafe.Offsetof(ctx.ParamsBackend),
-		"audio_encoder_path": unsafe.Offsetof(ctx.AudioEncoderPath), "conditioning_cache_size": unsafe.Offsetof(ctx.ConditioningCacheSize),
-		"batched_cfg": unsafe.Offsetof(ctx.BatchedCFG), "flash_attn_mode": unsafe.Offsetof(ctx.FlashAttentionMode), "conv_direct_mode": unsafe.Offsetof(ctx.ConvDirectMode),
-	} {
-		want := map[string]uintptr{"llm_path": 40, "diffusion_model_path": 56, "vae_path": 88, "audio_vae_path": 96, "rng_type": 192, "diffusion_flash_attn": 210, "params_backend": 248, "audio_encoder_path": 104, "conditioning_cache_size": 316, "batched_cfg": 289, "flash_attn_mode": 320, "conv_direct_mode": 328}[name]
-		if got != want {
-			t.Fatalf("offsetof(sd_ctx_params_t.%s) = %d, want %d", name, got, want)
-		}
-	}
-	video := sdVideoGenParams{}
-	for name, got := range map[string]uintptr{
-		"prompt": unsafe.Offsetof(video.Prompt), "init_image": unsafe.Offsetof(video.InitImage), "ref_images": unsafe.Offsetof(video.RefImages),
-		"width": unsafe.Offsetof(video.Width), "sample_params": unsafe.Offsetof(video.SampleParams), "seed": unsafe.Offsetof(video.Seed),
-		"video_frames": unsafe.Offsetof(video.VideoFrames), "vae_tiling_params": unsafe.Offsetof(video.VAETilingParams),
-		"cache": unsafe.Offsetof(video.Cache), "hires": unsafe.Offsetof(video.Hires), "circular_x": unsafe.Offsetof(video.CircularX),
-		"image_preprocess": unsafe.Offsetof(video.ImagePreprocessRules), "ref_image_args": unsafe.Offsetof(video.RefImageArgs),
-	} {
-		want := map[string]uintptr{"prompt": 16, "init_image": 40, "ref_images": 88, "width": 148, "sample_params": 160, "seed": 360, "video_frames": 368, "vae_tiling_params": 384, "cache": 416, "hires": 512, "circular_x": 568, "image_preprocess": 576, "ref_image_args": 584}[name]
-		if got != want {
-			t.Fatalf("offsetof(sd_vid_gen_params_t.%s) = %d, want %d", name, got, want)
-		}
 	}
 }
 

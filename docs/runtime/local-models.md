@@ -14,7 +14,7 @@ In Nimi's local compute architecture, model weight files represent static assets
 
 ## Local Image and Video Models
 
-Home prepares a platform-specific, Runtime-managed sd.cpp `master-1147-3b0426f` archive for Windows amd64 NVIDIA or macOS 26.0+ on Apple Silicon. Import existing weights in Home and bind each model slot before preparing the engine. The official Mac archive uses Metal for ordinary operators and CPU for INT8 ConvRot. The H3 Image timeout at 1024×1024 was observed on the previous official `master-1088-32d516c` archive. The guarded source-development Runtime can explicitly prepare the separately pinned `master-1088-32d516c` local archive built with `SD_METAL=ON` and `SD_USE_UPSTREAM_GGML=OFF`. See the [Lab developer instructions](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md).
+Home prepares a platform-specific, Runtime-managed sd.cpp `master-1147-3b0426f` archive for Windows amd64 NVIDIA or macOS 26.0+ on Apple Silicon. Import existing weights in Home and bind each model slot before preparing the engine. The official Mac archive uses Metal for ordinary operators and CPU for INT8 ConvRot. The H3 Image timeout at 1024×1024 was observed on the previous official `master-1088-32d516c` archive. The guarded source-development Runtime can explicitly prepare the separately pinned `master-1147-3b0426f` local archive built with `SD_METAL=ON` and `SD_USE_UPSTREAM_GGML=OFF`. See the [Lab developer instructions](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md).
 
 | Model or component | Capability | Components and supported use |
 | --- | --- | --- |

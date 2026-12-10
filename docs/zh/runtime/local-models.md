@@ -14,7 +14,7 @@
 
 ## 本地图像与视频模型
 
-Home 为 Windows amd64 NVIDIA 和 macOS 26.0 及以上的 Apple Silicon 分别准备由 Runtime 管理的 sd.cpp `master-1147-3b0426f` 引擎包。已有权重可从 Home 导入，再逐个绑定模型槽位。官方 Mac 包使用 Metal 执行常规算子，INT8 ConvRot 使用 CPU。H3 Image 的 1024×1024 文生图超时记录来自上一版官方 `master-1088-32d516c` 包。原生开发环境可显式选择单独登记的 `master-1088-32d516c` 本地包，由 Home 校验和准备。该包以 `SD_METAL=ON` 和 `SD_USE_UPSTREAM_GGML=OFF` 构建。具体入口见 [Lab 开发说明](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)。
+Home 为 Windows amd64 NVIDIA 和 macOS 26.0 及以上的 Apple Silicon 分别准备由 Runtime 管理的 sd.cpp `master-1147-3b0426f` 引擎包。已有权重可从 Home 导入，再逐个绑定模型槽位。官方 Mac 包使用 Metal 执行常规算子，INT8 ConvRot 使用 CPU。H3 Image 的 1024×1024 文生图超时记录来自上一版官方 `master-1088-32d516c` 包。原生开发环境可显式选择单独登记的 `master-1147-3b0426f` 本地包，由 Home 校验和准备。该包以 `SD_METAL=ON` 和 `SD_USE_UPSTREAM_GGML=OFF` 构建。具体入口见 [Lab 开发说明](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)。
 
 | 模型或组件 | 能力 | 组件与使用方式 |
 | --- | --- | --- |

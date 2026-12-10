@@ -58,17 +58,17 @@ entries:
     package_source: canonical_runtime_wrapper
     package_format: direct_archive
     source_development_archive: true
-    release_tag: master-1088-32d516c
-    source_commit: 32d516c0197ed5ca31305b8575e14eb1451fad33 # pragma: allowlist secret
-    install_dir_name: sd-macos-metal-int8-arm64-stablediffusion-ggml-32d516c
-    archive_sha256: 3d7a24780f8193d3835849549b088b34a2de65f5ca0981540caf4a06900a42c9 # pragma: allowlist secret
+    release_tag: master-1147-3b0426f
+    source_commit: 3b0426f7faf6256d1dbfa2046330cb2dc0c25861 # pragma: allowlist secret
+    install_dir_name: sd-macos-metal-int8-arm64-stablediffusion-ggml-3b0426f
+    archive_sha256: 7de76f57c1d56a7a31f12ae10cc786b9000a32e3ecc9ce0bea7678051b437030 # pragma: allowlist secret
     executable_candidates: [sd-cli, sd-server]
     supported_model_families: [flux, ideogram4, minimax-h3-image, hyperflow-h3-flash, qwen-image, sdxl, relayvsr, seedvr2, z-image]
     launch_mode: runtime_wrapper
     wrapper_driver: stable-diffusion.cpp
     product_state: supported
     detail: >-
-      Explicit Apple Silicon source-development build of the pinned 1088
+      Explicit Apple Silicon source-development build of the pinned 1147
       sources with SD_METAL=ON and SD_USE_UPSTREAM_GGML=OFF. Home prepares
       the supplied local ZIP only after Runtime verifies this exact digest.
 

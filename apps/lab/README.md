@@ -150,7 +150,7 @@ The [English walkthrough](../../docs/start/use-nimi-lab.md) and [中文操作指
 For Apple Silicon source development, an explicitly supplied, registry-pinned Metal INT8 archive can be prepared through the same Home dependency flow. Stop the existing source Desktop/Runtime first, then run the guarded launcher from the repository root.
 
 ```sh
-NIMI_DEV_SDCPP_METAL_ARCHIVE=/absolute/path/to/sd-master-1088-32d516c-metal-darwin-arm64.zip pnpm dev:desktop
+NIMI_DEV_SDCPP_METAL_ARCHIVE=/absolute/path/to/sd-master-1147-3b0426f-metal-darwin-arm64.zip pnpm dev:desktop
 ```
 
 Use Home to prepare the engine for a bound configuration, then list Lab registrations and resume the existing one. The source-development Runtime checks the selected archive against the exact SHA-256 in the managed package registry before extraction and promotion. Starting without the option selects the official archive. Installed Runtime builds use the official source.
