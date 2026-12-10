@@ -13,7 +13,7 @@ import { ReasonCode, createNimiError } from '@nimiplatform/sdk/types';
 import type { WebAccountAuthAdapter } from '@nimiplatform/kit/auth';
 import { continueOauthNext } from './oauth-continuation.js';
 import { beginTikTokAccountLogin, getWebGoogleClientId } from './web-provider-link.js';
-import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm, createWebAccountRealm, readWebBrowserAccount } from './browser-realm.js';
+import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm, createWebAccountRealm, logoutWebBrowserSession, readWebBrowserAccount } from './browser-realm.js';
 
 function rejectBearerResponse(result: NimiRealmOAuthLoginResult): NimiRealmOAuthLoginResult {
   if (result.tokens != null) {
@@ -51,7 +51,7 @@ export async function loadWebCurrentAccount(
 
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r047
 export async function clearWebBrowserSessionForFreshAccountSelection(expectedAccountId: string): Promise<void> {
-  await createWebBrowserRealm('', expectedAccountId).auth.logout({ path: {}, body: {} });
+  await logoutWebBrowserSession(expectedAccountId);
 }
 
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r046

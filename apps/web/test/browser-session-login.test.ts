@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { readWebBrowserAccount, runWebBrowserSessionLogin } from '../src/auth/browser-realm.js';
+import { clearWebBrowserSessionForFreshAccountSelection } from '../src/auth/web-account-adapter.js';
 
 test('login and recovery share the origin lock and the SDK resends the same attempt after a lost HTTP response', async () => {
   let locked = false;
@@ -78,6 +79,73 @@ test('login and recovery share the origin lock and the SDK resends the same atte
     assert.equal((await readWebBrowserAccount()).id, 'account-1');
     assert.equal(attempts.length, 2);
     assert.equal(values.get(markerKey), 'ready');
+  } finally {
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('fresh account selection logout acquires the shared browser-session lock before a concurrent login can run', async () => {
+  const events: string[] = [];
+  let lockChain = Promise.resolve();
+  let releaseLogout!: () => void;
+  const logoutInFlight = new Promise<void>(resolve => { releaseLogout = resolve; });
+  let logoutStarted!: () => void;
+  const onLogoutStarted = new Promise<void>(resolve => { logoutStarted = resolve; });
+
+  const server = createServer(async (request, response) => {
+    if (request.url === '/api/auth/logout') {
+      assert.equal(request.headers['x-nimi-expected-account-id'], 'account-old');
+      events.push('logout:start');
+      logoutStarted();
+      await logoutInFlight;
+      events.push('logout:end');
+      response.writeHead(204).end();
+      return;
+    }
+    assert.equal(request.url, '/api/human/me');
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ id: 'account-new', handle: 'bob', displayName: 'Bob', createdAt: '2026-11-17T00:00:00Z', role: 'USER' }));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const search = `?oauth_next=${encodeURIComponent(`${origin}/api/auth/oauth/authorize?state=switch`)}&account_select=fresh`;
+  const values = new Map<string, string>();
+  const previous = new Map(['window', 'navigator'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    location: { origin, search },
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    },
+  } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: {
+    request: <T>(key: string, work: () => Promise<T>): Promise<T> => {
+      assert.equal(key, `nimi:browser-session:${origin}`);
+      const next = lockChain.then(() => work());
+      lockChain = next.then(() => undefined, () => undefined);
+      return next;
+    },
+  } } });
+  try {
+    const clearing = clearWebBrowserSessionForFreshAccountSelection('account-old');
+    await onLogoutStarted;
+    const loggingIn = runWebBrowserSessionLogin(async () => {
+      events.push('login:start');
+      return { loginState: 'ok' as const, tokens: null };
+    }, search);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    assert.deepEqual(events, ['logout:start'], 'concurrent login must wait until fresh-selection logout finishes');
+    releaseLogout();
+    await Promise.all([clearing, loggingIn]);
+    assert.deepEqual(events, ['logout:start', 'logout:end', 'login:start']);
   } finally {
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
