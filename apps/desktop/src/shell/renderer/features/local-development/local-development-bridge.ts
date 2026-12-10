@@ -280,7 +280,7 @@ function requireReadmeText(value: unknown): string | null {
   return value;
 }
 
-function parseRegistration(value: unknown): LocalDevelopmentRegistration {
+export function parseRegistration(value: unknown): LocalDevelopmentRegistration {
   const record = exactRecord(value, [
     'appAccess',
     'aiConfigAllowedRoutes',
@@ -294,7 +294,10 @@ function parseRegistration(value: unknown): LocalDevelopmentRegistration {
     'shell',
     'sourceGeneration',
     'updatedAtUnixMs',
-  ]);
+  ], ['receiverSelectorDigest']);
+  if ('receiverSelectorDigest' in record && (typeof record.receiverSelectorDigest !== 'string' || !/^[0-9a-f]{64}$/u.test(record.receiverSelectorDigest))) {
+    throw new Error('Invalid local development receiver selector digest');
+  }
   if (record.shell !== 'electron' || !Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)) {
     throw new Error('Local development registration response is invalid');
   }
@@ -307,7 +310,7 @@ function parseRegistration(value: unknown): LocalDevelopmentRegistration {
     appAccess: record.appAccess.map(requireText),
     aiConfigAllowedRoutes: requireAIConfigAllowedRoutes(record.aiConfigAllowedRoutes),
     capabilityContractRefs: record.capabilityContractRefs.map(requireText),
-    ...(typeof record.receiverSelectorDigest === 'string' && /^[0-9a-f]{64}$/u.test(record.receiverSelectorDigest)
+    ...(typeof record.receiverSelectorDigest === 'string'
       ? { receiverSelectorDigest: record.receiverSelectorDigest } : {}),
     sourceGeneration: requireInteger(record.sourceGeneration, 1),
     declarationGeneration: requireInteger(record.declarationGeneration, 1),
@@ -452,9 +455,9 @@ function parseWebApproval(value: unknown): LocalDevelopmentWebApproval {
   };
 }
 
-function exactRecord(value: unknown, keys: readonly string[]): Record<string, unknown> {
+function exactRecord(value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   const record = requiredRecord(value);
-  if (Object.keys(record).sort().join('|') !== [...keys].sort().join('|')) {
+  if (keys.some(key => !Object.hasOwn(record, key)) || Object.keys(record).some(key => !keys.includes(key) && !optional.includes(key))) {
     throw new Error('Local development response is invalid');
   }
   return record;

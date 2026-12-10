@@ -12,6 +12,7 @@ import type {
 } from '@nimiplatform/kit/shell/electron/main';
 import {
   captureLocalDevelopmentElectronSourceFingerprint,
+  projectRegistration,
   formatLocalDevelopmentWatchTrigger,
   ElectronLocalDevelopmentHost,
   isLocalDevelopmentRuntimeTransportFailure,
@@ -32,6 +33,8 @@ import type { DesktopExecutorObservation } from '../src-electron/execution-notic
 import { createSystemEntryAdmission } from '../src-electron/system-entry-admission.js';
 import { createSystemEntryActionRelay } from '../src-electron/system-entry-action-relay.js';
 import type { SystemEntryActionDispatch } from '../src/shell/shared/system-entry-types.js';
+
+import { parseRegistration } from '../src/shell/renderer/features/local-development/local-development-bridge.js';
 
 const HANDLE = '11'.repeat(32);
 const SUPERVISOR = '22'.repeat(32);
@@ -56,6 +59,17 @@ function registration(
     ...overrides,
   };
 }
+
+it('round-trips native registrations through the renderer including the optional receiver selector', () => {
+  for (const appAccess of [['realm.data'], ['agent.body.pc']]) {
+    const reg = registration();
+    const projected = projectRegistration('dev-project-test', {
+      ...reg, project: { ...reg.project, appAccess },
+    }, ['local'], []);
+    assert.equal('receiverSelectorDigest' in projected, appAccess.includes('agent.body.pc'));
+    assert.deepEqual(parseRegistration(projected), projected);
+  }
+});
 
 function control(overrides: Partial<NimiElectronLocalDevelopmentControl> = {}): NimiElectronLocalDevelopmentControl {
   return {

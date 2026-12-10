@@ -2609,7 +2609,7 @@ function projectRun(status: RunStatus, selectorValue: string) {
   };
 }
 
-function projectRegistration(
+export function projectRegistration(
   selectorValue: string,
   registration: NimiElectronLocalDevelopmentRegistration,
   aiConfigAllowedRoutes: readonly ElectronAIConfigAllowedRoute[],
