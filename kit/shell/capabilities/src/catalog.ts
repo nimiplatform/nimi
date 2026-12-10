@@ -95,9 +95,9 @@ export const NIMI_STANDARD_SHELL_CAPABILITIES = [
   {
     id: 'runtime-lifecycle',
     operations: [
-      { id: 'status', command: 'nimi.shell.runtimeLifecycle.status', negativeStates: ['capability-unavailable', 'external-daemon-required', 'runtime-permission-denied', 'runtime-unauthenticated'] },
-      { id: 'start', command: 'nimi.shell.runtimeLifecycle.start', negativeStates: ['external-daemon-required'] },
-      { id: 'restart', command: 'nimi.shell.runtimeLifecycle.restart', negativeStates: ['external-daemon-required'] },
+      { id: 'status', command: 'nimi.shell.runtimeLifecycle.status', negativeStates: ['resource-exhausted', 'capability-unavailable', 'external-daemon-required', 'runtime-permission-denied', 'runtime-unauthenticated'] },
+      { id: 'start', command: 'nimi.shell.runtimeLifecycle.start', negativeStates: ['resource-exhausted', 'external-daemon-required'] },
+      { id: 'restart', command: 'nimi.shell.runtimeLifecycle.restart', negativeStates: ['resource-exhausted', 'external-daemon-required'] },
     ],
   },
   {

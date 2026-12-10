@@ -1616,6 +1616,7 @@ capabilities:
       - id: status
         command: nimi.shell.runtimeLifecycle.status
         negative_states:
+          - resource-exhausted
           - capability-unavailable
           - protected-carrier-required
           - runtime-permission-denied
@@ -1623,10 +1624,12 @@ capabilities:
       - id: start
         command: nimi.shell.runtimeLifecycle.start
         negative_states:
+          - resource-exhausted
           - runtime-service-unavailable
       - id: restart
         command: nimi.shell.runtimeLifecycle.restart
         negative_states:
+          - resource-exhausted
           - runtime-service-unavailable
           - runtime-service-untrusted
           - runtime-service-repair-required

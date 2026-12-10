@@ -106,18 +106,6 @@ pub(crate) fn admitted_unary_method(method_id: &str) -> Option<&'static str> {
         "/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection" => {
             Some("/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection")
         }
-        "/nimi.runtime.v1.AgentSessionService/CreateAlarm" => {
-            Some("/nimi.runtime.v1.AgentSessionService/CreateAlarm")
-        }
-        "/nimi.runtime.v1.AgentSessionService/ListAlarms" => {
-            Some("/nimi.runtime.v1.AgentSessionService/ListAlarms")
-        }
-        "/nimi.runtime.v1.AgentSessionService/UpdateAlarm" => {
-            Some("/nimi.runtime.v1.AgentSessionService/UpdateAlarm")
-        }
-        "/nimi.runtime.v1.AgentSessionService/DeleteAlarm" => {
-            Some("/nimi.runtime.v1.AgentSessionService/DeleteAlarm")
-        }
         _ => None,
     }
 }
@@ -278,10 +266,6 @@ mod tests {
             "/nimi.runtime.v1.AgentSessionService/AckBodyOutbox",
             "/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect",
             "/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection",
-            "/nimi.runtime.v1.AgentSessionService/CreateAlarm",
-            "/nimi.runtime.v1.AgentSessionService/ListAlarms",
-            "/nimi.runtime.v1.AgentSessionService/UpdateAlarm",
-            "/nimi.runtime.v1.AgentSessionService/DeleteAlarm",
         ] {
             assert_eq!(admitted_unary_method(unary), Some(unary));
             assert!(admitted_stream_method(unary).is_none());
@@ -295,9 +279,9 @@ mod tests {
             assert_eq!(admitted_stream_method(stream), Some(stream));
             assert!(admitted_unary_method(stream).is_none());
         }
-        assert!(admitted_unary_method("/nimi.runtime.v1.AgentSessionService/Unknown").is_none());
+        assert!(admitted_unary_method("/test.UnknownService/Unknown").is_none());
         assert!(
-            admitted_stream_method("/nimi.runtime.v1.RuntimeAuthService/OpenSession").is_none()
+            admitted_stream_method("/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession").is_none()
         );
     }
 }

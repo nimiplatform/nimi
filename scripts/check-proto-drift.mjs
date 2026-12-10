@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { extractRuntimeProto } from '../sdks/generators/lib/runtime-proto.mjs';
 import { fileURLToPath } from 'node:url';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -79,6 +80,17 @@ async function main() {
     ]);
     if (!canonical.equals(packaged)) {
       throw new Error(`native carrier packaged Runtime proto drifted: ${name}; synchronize it from proto/runtime/v1`);
+    }
+  }
+
+  const methods = new Set(extractRuntimeProto().method_ids);
+  const nativeSources = await listFilesRecursively(path.join(repoRoot, 'kit/shell/protected-local/src'));
+  for (const file of nativeSources.filter((file) => file.endsWith('.rs'))) {
+    const source = await fs.readFile(file, 'utf8');
+    for (const [method] of source.matchAll(/\/nimi\.runtime\.v1\.\w+\/\w+/gu)) {
+      if (!methods.has(method)) {
+        throw new Error(path.relative(repoRoot, file) + ' references undeclared RPC ' + method);
+      }
     }
   }
 

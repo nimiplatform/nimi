@@ -53,7 +53,7 @@ impl SupervisedDevelopmentProcess {
             executable,
             arguments,
             working_directory,
-            inherited_environment(profile)?,
+            inherited_environment(profile, std::env::vars_os())?,
         )
     }
 
@@ -474,9 +474,12 @@ fn installed_environment(
 /// A development host keeps Desktop's environment except the Host profile
 /// variables, which apply to this child only (names compare case-insensitively
 /// as Windows does).
-fn inherited_environment(profile: &PreparedHostProfile) -> Result<Vec<u16>, NimiHostError> {
+fn inherited_environment(
+    profile: &PreparedHostProfile,
+    parent: impl Iterator<Item = (OsString, OsString)>,
+) -> Result<Vec<u16>, NimiHostError> {
     let overrides = profile_environment(profile);
-    let mut entries = std::env::vars_os()
+    let mut entries = parent
         .filter(|(key, _)| {
             !overrides.iter().any(|(name, _)| {
                 name.to_string_lossy()
@@ -659,14 +662,15 @@ mod tests {
     #[test]
     fn runtime_authorized_external_host_is_created_suspended() {
         let executable = std::env::current_exe().expect("current test executable");
-        let working_directory = std::env::temp_dir();
+        let profile = test_profile();
+        let working_directory = profile.temp();
         assert!(!executable.starts_with(&working_directory));
         let Some(process) =
             assert_context_result(SupervisedDevelopmentProcess::create_runtime_authorized(
                 &executable,
                 &[],
                 &working_directory,
-                &test_profile(),
+                &profile,
             ))
         else {
             return;
@@ -772,8 +776,17 @@ mod tests {
 
     #[test]
     fn development_environment_overrides_only_the_host_profile_variables() {
-        let profile = test_profile();
-        let entries = environment_entries(&inherited_environment(&profile).expect("environment"));
+        let profile = test_profile().with_declared_ai_slots(vec!["main".into()]);
+        let parent = [
+            ("Path".into(), "parent-path".into()),
+            ("nimi_app_declared_ai_slots".into(), "stale".into()),
+        ];
+        let entries = environment_entries(&inherited_environment(&profile, parent.into_iter()).expect("environment"));
+        let slots: Vec<_> = entries.iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("NIMI_APP_DECLARED_AI_SLOTS"))
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(slots, ["main"]);
         let temp = profile.temp().to_string_lossy().into_owned();
         for key in ["TEMP", "TMP", "TMPDIR"] {
             let matches = entries
@@ -783,12 +796,9 @@ mod tests {
             assert_eq!(matches.len(), 1, "{key} must appear exactly once");
             assert_eq!(matches[0].1, temp, "{key}");
         }
-        if let Some(path) = std::env::var_os("PATH") {
-            let path = path.to_string_lossy().into_owned();
-            assert!(entries
-                .iter()
-                .any(|(name, value)| name.eq_ignore_ascii_case("PATH") && value == &path));
-        }
+        assert!(entries.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("PATH") && value == "parent-path"
+        }));
     }
 
     #[test]

@@ -351,12 +351,14 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
     };
     let unclassified =
         mapped.is_none() && fallback == LocalAppReasonCode::RuntimeServiceErrorUnclassified;
+    let retryable = (mapped.is_some() || status.code() != Code::ResourceExhausted)
+        && runtime_status_retryable(&status);
     let reason = mapped.unwrap_or(fallback);
     let mut metadata = public_reason_metadata(info.as_ref());
     if unclassified {
         metadata.extend(unclassified_status_metadata(&status));
     }
-    LocalAppOperationError::new(reason, runtime_status_retryable(&status))
+    LocalAppOperationError::new(reason, retryable)
         .with_reason_metadata(metadata)
         .with_diagnostic(diagnostic)
 }
@@ -1561,6 +1563,9 @@ mod tests {
             assert_eq!(error.reason_code().as_str(), name);
             assert_eq!(error.retryable(), retryable);
         }
+        let unknown = local_app_error_from_status(make_typed("UNKNOWN_LIMIT", Some("true")));
+        assert_eq!(unknown.reason_code(), LocalAppReasonCode::ResourceExhausted);
+        assert!(!unknown.retryable());
         let rate_limited = local_app_error_from_status(make_typed("AI_PROVIDER_RATE_LIMITED", None));
         assert_eq!(rate_limited.reason_code(), LocalAppReasonCode::AiProviderRateLimited);
         assert!(rate_limited.retryable());
