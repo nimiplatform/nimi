@@ -8563,7 +8563,15 @@ paths:
   /api/auth/account-terminal:
     post:
       operationId: terminateCurrentAccount
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -8841,8 +8849,8 @@ paths:
       operationId: logout
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -8895,8 +8903,8 @@ paths:
       operationId: disable2Fa
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -8938,7 +8946,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication state conflict
+          description: Displayed account does not match the authenticated account
         '429':
           content:
             application/json:
@@ -8961,8 +8969,8 @@ paths:
       operationId: enable2Fa
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -9004,7 +9012,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication state conflict
+          description: Displayed account does not match the authenticated account
         '429':
           content:
             application/json:
@@ -9027,8 +9035,8 @@ paths:
       operationId: prepare2Fa
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -9070,7 +9078,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication state conflict
+          description: Displayed account does not match the authenticated account
         '429':
           content:
             application/json:
@@ -9093,8 +9101,8 @@ paths:
       operationId: changeEmail
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -9154,8 +9162,8 @@ paths:
       operationId: bindEmail
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -9216,8 +9224,8 @@ paths:
       operationId: updatePassword
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -9250,6 +9258,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authenticated account or scope rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
         '429':
           content:
             application/json:
@@ -9301,7 +9315,15 @@ paths:
   /api/auth/my-sessions/revoke-others:
     post:
       operationId: revokeMyOtherAccountSessions
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9315,6 +9337,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RevokeAccountSessionsResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Revoke my other login sessions
@@ -9327,6 +9355,14 @@ paths:
         - in: path
           name: sessionId
           required: true
+          schema:
+            type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       requestBody:
@@ -9344,6 +9380,12 @@ paths:
           description: ''
         '404':
           description: No such session belongs to the authenticated account.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Revoke one of my login sessions
@@ -9432,7 +9474,15 @@ paths:
   /api/auth/oauth/link:
     post:
       operationId: linkOauth
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9586,8 +9636,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -9741,7 +9791,15 @@ paths:
   /api/auth/primary-runtime/confirm:
     post:
       operationId: confirmMyPrimaryRuntime
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9755,6 +9813,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PrimaryRuntimeMutationDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Confirm a primary Runtime binding or no-data reinitialization
@@ -9763,7 +9827,15 @@ paths:
   /api/auth/primary-runtime/connections/answer:
     post:
       operationId: answerPrimaryRuntimeConnection
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9777,6 +9849,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeConnectionStateDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Answer an exact pending direct connection with my primary host proof
@@ -9805,7 +9883,15 @@ paths:
   /api/auth/primary-runtime/connections/register:
     post:
       operationId: registerPrimaryRuntimeControl
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9819,6 +9905,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeControlRegisterResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Register the current primary host for coordination
@@ -9827,7 +9919,15 @@ paths:
   /api/auth/primary-runtime/connections/status:
     post:
       operationId: updatePrimaryRuntimeConnectionStatus
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9841,6 +9941,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeConnectionStateDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Report a non-terminal status for a pending direct connection
@@ -9849,7 +9955,15 @@ paths:
   /api/auth/primary-runtime/connections/sync:
     post:
       operationId: syncPrimaryRuntimeConnections
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9863,6 +9977,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeConnectionSyncResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Read pending offers and validate active remote contexts
@@ -9892,7 +10012,15 @@ paths:
   /api/auth/primary-runtime/prepare:
     post:
       operationId: prepareMyPrimaryRuntime
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9906,6 +10034,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PrimaryRuntimeIntentDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Prepare a primary Runtime confirmation on the official website
@@ -9990,6 +10124,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -9997,6 +10139,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientEndDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Forget one remembered Web App source and revoke its live contexts
@@ -10168,8 +10316,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10188,6 +10336,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/FriendRequestResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Request friendship
@@ -10203,8 +10357,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10343,7 +10497,15 @@ paths:
         - Human Chats
     post:
       operationId: startChat
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10357,6 +10519,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/StartChatResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Start chat
@@ -10432,6 +10600,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10445,6 +10621,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageViewDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Send message
@@ -10464,6 +10646,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10477,6 +10667,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageViewDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Edit message
@@ -10496,9 +10692,23 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '204':
           description: Message recalled
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Recall message
@@ -10513,6 +10723,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10522,6 +10740,12 @@ paths:
       responses:
         '204':
           description: Chat marked read
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Mark chat read
@@ -10618,8 +10842,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10644,6 +10868,12 @@ paths:
           description: Friend request privacy or a block denies the operation
         '404':
           description: No active account has this handle
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Request or accept friendship by exact handle
@@ -10669,8 +10899,8 @@ paths:
       operationId: updateMe
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10689,6 +10919,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserPrivateDto'
           description: The updated user profile
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Update current user profile
@@ -10737,8 +10973,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10747,6 +10983,12 @@ paths:
       responses:
         '204':
           description: User unblocked
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Unblock a user
@@ -10763,8 +11005,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10779,6 +11021,12 @@ paths:
       responses:
         '204':
           description: User blocked
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Block a user
@@ -10904,8 +11152,8 @@ paths:
       operationId: updateMyHandle
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10924,6 +11172,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserPrivateDto'
           description: The updated user profile with the new handle
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Update user handle
@@ -10969,8 +11223,8 @@ paths:
       operationId: updateMyNotificationSettings
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -10989,6 +11243,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserNotificationSettingsDto'
           description: Updated notification settings
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Update user notification settings
@@ -11014,8 +11274,8 @@ paths:
       operationId: updateMySettings
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -11034,6 +11294,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserSettingsDto'
           description: Updated user settings
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Update user settings
@@ -11083,7 +11349,15 @@ paths:
   /api/human/notifications/read:
     post:
       operationId: markNotificationsRead
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11093,6 +11367,12 @@ paths:
       responses:
         '204':
           description: Marked read
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Mark notifications read
@@ -11123,9 +11403,23 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '204':
           description: Marked read
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Mark notification read
@@ -11184,7 +11478,15 @@ paths:
         - Realm Core
     post:
       operationId: WorldCoreController_createPersonaCharacter
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11198,6 +11500,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PersonaCharacterCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Create a user-owned PersonaCharacterCore with explicit worldId
@@ -11210,6 +11518,14 @@ paths:
         - in: path
           name: personaCharacterId
           required: true
+          schema:
+            type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       responses:
@@ -11254,6 +11570,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11267,6 +11591,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PersonaCharacterCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Replace a PersonaCharacterCore with baseContentHash protection
@@ -11275,7 +11605,15 @@ paths:
   /api/realm/core/source-materialization-packets:
     post:
       operationId: WorldCoreController_createSourceMaterializationPacket
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11313,6 +11651,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11320,6 +11666,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldCharacterCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Delete an owned WorldCharacterCore
@@ -11353,6 +11705,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11366,6 +11726,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldCharacterCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Replace a WorldCharacterCore with baseContentHash protection
@@ -11416,6 +11782,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11429,6 +11803,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldEntityCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Replace a WorldEntityCore with baseContentHash protection
@@ -11463,6 +11843,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11476,6 +11864,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldRelationshipCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Replace a WorldRelationshipCore with baseContentHash protection
@@ -11516,7 +11910,15 @@ paths:
         - Realm Core
     post:
       operationId: WorldCoreController_createWorldCore
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11530,6 +11932,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Create a WorldCore with explicit account creation authorization
@@ -11564,6 +11972,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11577,6 +11993,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Replace a WorldCore with baseContentHash protection
@@ -11633,6 +12055,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11646,6 +12076,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldCharacterCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Create a world-owned WorldCharacterCore
@@ -11697,6 +12133,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11710,6 +12154,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldEntityCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Create a world-owned WorldEntityCore
@@ -11807,6 +12257,14 @@ paths:
           required: true
           schema:
             type: string
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11820,6 +12278,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldRelationshipCoreDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Create a world-owned WorldRelationshipCore
@@ -11831,7 +12295,15 @@ paths:
         Report a user account for moderation. A user report may reference one
         message the reporter can read in its conversation.
       operationId: ReportController_createReport
-      parameters: []
+      parameters:
+        - description: >-
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11845,6 +12317,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReportResponseDto'
           description: Report submitted successfully
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Submit a report
@@ -11918,8 +12396,8 @@ paths:
       operationId: createAudioDirectUpload
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -11938,6 +12416,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDirectUploadSessionDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Prepare immutable audio upload
@@ -11948,8 +12432,8 @@ paths:
       operationId: createImageDirectUpload
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -11968,6 +12452,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDirectUploadSessionDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Prepare immutable image upload
@@ -11978,8 +12468,8 @@ paths:
       operationId: createTextResource
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -11998,6 +12488,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDetailDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
         '413':
           description: Text JSON envelope exceeds the route byte budget.
         '503':
@@ -12012,8 +12508,8 @@ paths:
       operationId: createVideoDirectUpload
       parameters:
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -12032,6 +12528,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDirectUploadSessionDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Prepare immutable video upload
@@ -12047,8 +12549,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -12061,6 +12563,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDetailDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Delete resource and report actual delivery revocation state
@@ -12095,8 +12603,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -12115,6 +12623,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDetailDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Update resource metadata and delivery policy
@@ -12130,8 +12644,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -12150,6 +12664,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDetailDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Cancel a pending resource upload
@@ -12165,8 +12685,8 @@ paths:
           schema:
             type: string
         - description: >-
-            Required with browser-session cookies. Account ID captured when the
-            form was opened.
+            Cookie-authenticated writes require the displayed account ID. Bearer
+            credentials do not require this header.
           in: header
           name: x-nimi-expected-account-id
           required: false
@@ -12185,6 +12705,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDetailDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Submit immutable upload for verification and publication

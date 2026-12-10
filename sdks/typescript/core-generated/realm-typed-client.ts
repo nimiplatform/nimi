@@ -3123,7 +3123,7 @@ export interface RealmAnswerPrimaryRuntimeConnectionOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: RuntimeConnectionAnswerDto;
 }
@@ -3253,7 +3253,7 @@ export interface RealmConfirmMyPrimaryRuntimeOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: PrimaryRuntimeConfirmDto;
 }
@@ -3358,7 +3358,7 @@ export interface RealmEditMessageOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: EditMessageInputDto;
 }
@@ -3765,7 +3765,7 @@ export interface RealmLinkOauthOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: OAuthLinkDto;
 }
@@ -3913,7 +3913,7 @@ export interface RealmMarkChatReadOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: MarkChatReadDto;
 }
@@ -3926,7 +3926,7 @@ export interface RealmMarkNotificationReadOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body?: Record<string, never>;
 }
@@ -3939,7 +3939,7 @@ export interface RealmMarkNotificationsReadOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: MarkNotificationsReadInputDto;
 }
@@ -4026,7 +4026,7 @@ export interface RealmPrepareMyPrimaryRuntimeOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: PrimaryRuntimePrepareDto;
 }
@@ -4040,7 +4040,7 @@ export interface RealmRecallMessageOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body?: Record<string, never>;
 }
@@ -4093,7 +4093,7 @@ export interface RealmRegisterPrimaryRuntimeControlOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: PrimaryRuntimeHostProofDto;
 }
@@ -4106,7 +4106,7 @@ export interface RealmReportControllerCreateReportOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: CreateReportDto;
 }
@@ -4132,7 +4132,7 @@ export interface RealmRevokeMyAccountSessionOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: AccountOwnerIntentDto;
 }
@@ -4145,7 +4145,7 @@ export interface RealmRevokeMyOtherAccountSessionsOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: AccountOwnerIntentDto;
 }
@@ -4158,7 +4158,7 @@ export interface RealmRevokeMyRuntimeClientDisclosureOperationRequest {
     readonly expectedAccountId: string;
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body?: Record<string, never>;
 }
@@ -4171,7 +4171,7 @@ export interface RealmSendMessageOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: SendMessageInputDto;
 }
@@ -4184,7 +4184,7 @@ export interface RealmStartChatOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: StartChatInputDto;
 }
@@ -4212,7 +4212,7 @@ export interface RealmSyncPrimaryRuntimeConnectionsOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: RuntimeConnectionSyncDto;
 }
@@ -4225,7 +4225,7 @@ export interface RealmTerminateCurrentAccountOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: TerminateCurrentAccountRequestDto;
 }
@@ -4329,7 +4329,7 @@ export interface RealmUpdatePrimaryRuntimeConnectionStatusOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: RuntimeConnectionStatusDto;
 }
@@ -4381,7 +4381,7 @@ export interface RealmWorldCoreControllerCreatePersonaCharacterOperationRequest 
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: CreatePersonaCharacterCoreDto;
 }
@@ -4394,7 +4394,7 @@ export interface RealmWorldCoreControllerCreateWorldCharacterOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: CreateWorldCharacterCoreDto;
 }
@@ -4407,7 +4407,7 @@ export interface RealmWorldCoreControllerCreateWorldCoreOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: CreateWorldCoreDto;
 }
@@ -4420,7 +4420,7 @@ export interface RealmWorldCoreControllerCreateWorldEntityOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: CreateWorldEntityCoreDto;
 }
@@ -4433,7 +4433,7 @@ export interface RealmWorldCoreControllerCreateWorldRelationshipOperationRequest
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: CreateWorldRelationshipCoreDto;
 }
@@ -4446,7 +4446,7 @@ export interface RealmWorldCoreControllerDeletePersonaCharacterOperationRequest 
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body?: Record<string, never>;
 }
@@ -4459,7 +4459,7 @@ export interface RealmWorldCoreControllerDeleteWorldCharacterOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body?: Record<string, never>;
 }
@@ -4642,7 +4642,7 @@ export interface RealmWorldCoreControllerReplacePersonaCharacterOperationRequest
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: ReplacePersonaCharacterCoreDto;
 }
@@ -4655,7 +4655,7 @@ export interface RealmWorldCoreControllerReplaceWorldCharacterOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: ReplaceWorldCharacterCoreDto;
 }
@@ -4668,7 +4668,7 @@ export interface RealmWorldCoreControllerReplaceWorldCoreOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: ReplaceWorldCoreDto;
 }
@@ -4681,7 +4681,7 @@ export interface RealmWorldCoreControllerReplaceWorldEntityOperationRequest {
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: ReplaceWorldEntityCoreDto;
 }
@@ -4694,7 +4694,7 @@ export interface RealmWorldCoreControllerReplaceWorldRelationshipOperationReques
 
   };
   readonly headers?: {
-
+    readonly "x-nimi-expected-account-id"?: string;
   };
   readonly body: ReplaceWorldRelationshipCoreDto;
 }
