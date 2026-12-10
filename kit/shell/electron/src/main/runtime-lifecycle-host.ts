@@ -284,7 +284,9 @@ function lifecycleError(reasonCode: string, retryable: boolean, command: string)
         ? 'runtime-service-repair-required'
         : reasonCode === 'runtime-service-error-unclassified'
           ? 'runtime-service-error-unclassified'
-          : 'runtime-service-untrusted';
+          : reasonCode === 'resource-exhausted'
+            ? 'resource-exhausted'
+            : 'runtime-service-untrusted';
   return new NimiElectronShellHostError({
     code,
     message: reasonCode,

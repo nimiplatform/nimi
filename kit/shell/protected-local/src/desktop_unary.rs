@@ -210,13 +210,6 @@ pub(crate) fn runtime_status_error(
     status: tonic::Status,
     bundled_avatar: bool,
 ) -> DesktopUnaryError {
-    let retryable = matches!(
-        status.code(),
-        tonic::Code::Unavailable
-            | tonic::Code::DeadlineExceeded
-            | tonic::Code::Cancelled
-            | tonic::Code::ResourceExhausted
-    );
     let reason = if bundled_avatar {
         crate::grpc_status::bundled_avatar_runtime_reason(&status)
     } else {
@@ -224,25 +217,19 @@ pub(crate) fn runtime_status_error(
     };
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match reason {
-        Some(reason) => DesktopUnaryError::new(reason, retryable)
-            .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
-            .with_diagnostic(diagnostic),
-        None => match status.code() {
-            // Runtime may cancel one admitted request without losing the
-            // verified shared channel. Match the stream carrier's scope.
-            tonic::Code::Cancelled => DesktopUnaryError::new("runtime-request-canceled", retryable)
-                .with_diagnostic(diagnostic),
-            tonic::Code::Unavailable | tonic::Code::DeadlineExceeded => {
-                DesktopUnaryError::new("runtime-service-unavailable", retryable)
-                    .with_diagnostic(diagnostic)
-            }
-            _ => DesktopUnaryError::new(
-                crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
-                retryable,
-            )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
-            .with_diagnostic(diagnostic),
-        },
+        Some(reason) => DesktopUnaryError::new(
+            reason,
+            crate::grpc_status::runtime_status_retryable(&status),
+        )
+        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
+        .with_diagnostic(diagnostic),
+        None => {
+            let (reason, retryable, metadata) =
+                crate::grpc_status::desktop_bare_status_parts(&status);
+            DesktopUnaryError::new(reason, retryable)
+                .with_reason_metadata(metadata)
+                .with_diagnostic(diagnostic)
+        }
     }
 }
 
@@ -332,5 +319,105 @@ mod tests {
             assert_eq!(error.reason_code(), "runtime-service-unavailable");
             assert!(error.retryable());
         }
+    }
+
+    #[test]
+    fn bare_resource_exhausted_is_request_scoped_and_non_retryable() {
+        for bundled_avatar in [false, true] {
+            let error = runtime_status_error(
+                tonic::Status::resource_exhausted("received message larger than max"),
+                bundled_avatar,
+            );
+            assert_eq!(error.reason_code(), "resource-exhausted");
+            assert!(!error.retryable());
+            assert!(error.reason_metadata().is_empty());
+        }
+    }
+}
+
+#[cfg(all(test, any(target_os = "windows", target_os = "macos")))]
+mod resource_exhausted_integration_tests {
+    use super::*;
+    use prost::Message;
+    use tokio::net::TcpListener;
+    use tokio_stream::wrappers::TcpListenerStream;
+    use tonic::transport::{Endpoint, Server};
+
+    mod probe {
+        tonic::include_proto!("nimi.carrier.test");
+    }
+
+    struct EchoProbe;
+
+    #[tonic::async_trait]
+    impl probe::carrier_probe_server::CarrierProbe for EchoProbe {
+        async fn echo(
+            &self,
+            request: tonic::Request<probe::CarrierPayload>,
+        ) -> Result<tonic::Response<probe::CarrierPayload>, tonic::Status> {
+            let payload = request.into_inner();
+            const MAX_BYTES: usize = 64 * 1024;
+            if payload.payload.len() > MAX_BYTES {
+                return Err(tonic::Status::resource_exhausted(format!(
+                    "grpc: received message larger than max ({} vs. {MAX_BYTES})",
+                    payload.payload.len()
+                )));
+            }
+            Ok(tonic::Response::new(payload))
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_unary_returns_resource_exhausted_and_preserves_shared_channel() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = probe::carrier_probe_server::CarrierProbeServer::new(EchoProbe);
+        let server = tokio::spawn(async move {
+            Server::builder()
+                .add_service(service)
+                .serve_with_incoming(TcpListenerStream::new(listener))
+                .await
+        });
+
+        let channel = Endpoint::from_shared(format!("http://{address}"))
+            .unwrap()
+            .connect()
+            .await
+            .unwrap();
+        let method = "/nimi.carrier.test.CarrierProbe/Echo";
+
+        let oversized = probe::CarrierPayload {
+            payload: vec![0xAB; 128 * 1024],
+        }
+        .encode_to_vec();
+        let error = invoke_first_party(
+            channel.clone(),
+            DesktopFirstPartyProfile::Account,
+            method,
+            oversized,
+            Some(Duration::from_secs(5)),
+        )
+        .await
+        .expect_err("oversized unary must be rejected by server recv limit");
+        assert_eq!(error.reason_code(), "resource-exhausted");
+        assert!(!error.retryable());
+        assert!(error.reason_metadata().is_empty());
+
+        let small = probe::CarrierPayload {
+            payload: b"shared-channel-still-alive".to_vec(),
+        };
+        let response_bytes = invoke_first_party(
+            channel,
+            DesktopFirstPartyProfile::Account,
+            method,
+            small.encode_to_vec(),
+            Some(Duration::from_secs(5)),
+        )
+        .await
+        .expect("subsequent unary on the same shared channel must succeed");
+        let decoded = probe::CarrierPayload::decode(response_bytes.as_slice()).unwrap();
+        assert_eq!(decoded.payload, small.payload);
+
+        server.abort();
     }
 }

@@ -116,35 +116,21 @@ pub(crate) async fn open_first_party(
 
 // @nimi-authority: rule.nimi.desktop.shell-runtime.r011
 fn map_first_party_status(status: tonic::Status) -> crate::DesktopFirstPartyProductError {
-    let retryable = matches!(
-        status.code(),
-        tonic::Code::Unavailable
-            | tonic::Code::DeadlineExceeded
-            | tonic::Code::Cancelled
-            | tonic::Code::ResourceExhausted
-    );
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => crate::DesktopFirstPartyProductError::new(reason, retryable)
-            .with_diagnostic(diagnostic),
-        None => match status.code() {
-            // An individual subscription can be canceled when its App session
-            // expires; that does not invalidate the verified Desktop transport.
-            tonic::Code::Cancelled => {
-                crate::DesktopFirstPartyProductError::new("runtime-request-canceled", retryable)
-                    .with_diagnostic(diagnostic)
-            }
-            tonic::Code::Unavailable | tonic::Code::DeadlineExceeded => {
-                crate::DesktopFirstPartyProductError::new("runtime-service-unavailable", retryable)
-                    .with_diagnostic(diagnostic)
-            }
-            _ => crate::DesktopFirstPartyProductError::new(
-                crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
-                retryable,
-            )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
-            .with_diagnostic(diagnostic),
-        },
+        Some(reason) => crate::DesktopFirstPartyProductError::new(
+            reason,
+            crate::grpc_status::runtime_status_retryable(&status),
+        )
+        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
+        .with_diagnostic(diagnostic),
+        None => {
+            let (reason, retryable, metadata) =
+                crate::grpc_status::desktop_bare_status_parts(&status);
+            crate::DesktopFirstPartyProductError::new(reason, retryable)
+                .with_reason_metadata(metadata)
+                .with_diagnostic(diagnostic)
+        }
     }
 }
 
@@ -258,32 +244,21 @@ pub(crate) async fn open_bundled_app(
 }
 
 fn map_status(status: tonic::Status) -> BundledAppRuntimeError {
-    let retryable = matches!(
-        status.code(),
-        tonic::Code::Unavailable
-            | tonic::Code::DeadlineExceeded
-            | tonic::Code::Cancelled
-            | tonic::Code::ResourceExhausted
-    );
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => BundledAppRuntimeError::new(reason, retryable).with_diagnostic(diagnostic),
-        None => match status.code() {
-            tonic::Code::Cancelled => {
-                BundledAppRuntimeError::new("runtime-request-canceled", retryable)
-                    .with_diagnostic(diagnostic)
-            }
-            tonic::Code::Unavailable | tonic::Code::DeadlineExceeded => {
-                BundledAppRuntimeError::new("runtime-service-unavailable", retryable)
-                    .with_diagnostic(diagnostic)
-            }
-            _ => BundledAppRuntimeError::new(
-                crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
-                retryable,
-            )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
-            .with_diagnostic(diagnostic),
-        },
+        Some(reason) => BundledAppRuntimeError::new(
+            reason,
+            crate::grpc_status::runtime_status_retryable(&status),
+        )
+        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
+        .with_diagnostic(diagnostic),
+        None => {
+            let (reason, retryable, metadata) =
+                crate::grpc_status::desktop_bare_status_parts(&status);
+            BundledAppRuntimeError::new(reason, retryable)
+                .with_reason_metadata(metadata)
+                .with_diagnostic(diagnostic)
+        }
     }
 }
 
@@ -328,6 +303,19 @@ mod tests {
         let error = map_first_party_status(status);
         assert_eq!(error.reason_code(), "runtime-service-unavailable");
         assert!(error.reason_metadata().is_empty());
+    }
+
+    #[test]
+    fn bare_resource_exhausted_maps_to_non_retryable_resource_exhausted() {
+        let first_party = map_first_party_status(tonic::Status::resource_exhausted("oversized frame"));
+        assert_eq!(first_party.reason_code(), "resource-exhausted");
+        assert!(!first_party.retryable());
+        assert!(first_party.reason_metadata().is_empty());
+
+        let bundled = map_status(tonic::Status::resource_exhausted("oversized frame"));
+        assert_eq!(bundled.reason_code(), "resource-exhausted");
+        assert!(!bundled.retryable());
+        assert!(bundled.reason_metadata().is_empty());
     }
 }
 

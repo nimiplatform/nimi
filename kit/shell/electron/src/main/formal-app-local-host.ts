@@ -2320,6 +2320,15 @@ function formalScenarioExecuteError(error: unknown): unknown {
 
 function formalLocalAppReasonCode(reasonCode: string): string {
   switch (reasonCode) {
+    case 'RESOURCE_EXHAUSTED': return 'resource-exhausted';
+    case 'AGENT_PRESENTATION_REVISION_CONFLICT': return 'agent-presentation-revision-conflict';
+    case 'AGENT_PRESENTATION_ASSET_TYPE_INVALID': return 'agent-presentation-asset-type-invalid';
+    case 'AGENT_PRESENTATION_ASSET_TOO_LARGE': return 'agent-presentation-asset-too-large';
+    case 'AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID': return 'agent-presentation-asset-structure-invalid';
+    case 'AGENT_PRESENTATION_ASSET_DEPENDENCY_MISSING': return 'agent-presentation-asset-dependency-missing';
+    case 'AGENT_PRESENTATION_ASSET_INTEGRITY_MISMATCH': return 'agent-presentation-asset-integrity-mismatch';
+    case 'AGENT_PRESENTATION_BACKEND_INCOMPATIBLE': return 'agent-presentation-backend-incompatible';
+    case 'AGENT_PRESENTATION_ASSET_NOT_VALIDATED': return 'agent-presentation-asset-not-validated';
     case 'AI_INPUT_LIMIT_EXCEEDED': return 'ai-input-limit-exceeded';
     case 'LOCAL_APP_SESSION_REVOKED': return 'revoked';
     case 'LOCAL_APP_PRESENCE_EXPIRED': return 'presence-expired';

@@ -541,7 +541,9 @@ function desktopAccountError(
           ? 'runtime-service-untrusted'
           : reasonCode === 'runtime-service-error-unclassified'
             ? 'runtime-service-error-unclassified'
-            : 'runtime-permission-denied';
+            : reasonCode === 'resource-exhausted'
+              ? 'resource-exhausted'
+              : 'runtime-permission-denied';
   return new NimiElectronShellHostError({
     code,
     message: reasonCode,

@@ -1990,7 +1990,11 @@ mod desktop_transport_invalidation_tests {
             let control = Arc::new(());
             let slot = Arc::new(Mutex::new(Some(Arc::clone(&control))));
             let retired = Arc::new(AtomicBool::new(false));
-            for reason in ["runtime-request-canceled", "runtime-service-unavailable"] {
+            for reason in [
+                "runtime-request-canceled",
+                "resource-exhausted",
+                "runtime-service-unavailable",
+            ] {
                 let retiring_slot = Arc::clone(&slot);
                 let retiring_control = Arc::clone(&control);
                 let retired_marker = Arc::clone(&retired);
@@ -2010,10 +2014,10 @@ mod desktop_transport_invalidation_tests {
                     },
                 )
                 .await;
-                if reason == "runtime-request-canceled" {
+                if matches!(reason, "runtime-request-canceled" | "resource-exhausted") {
                     assert!(
                         !retired.load(Ordering::SeqCst),
-                        "cancellation must not touch owner streams/transport"
+                        "{reason} must not touch owner streams/transport"
                     );
                     assert!(slot
                         .lock()
@@ -2050,6 +2054,7 @@ mod desktop_transport_invalidation_tests {
         for reason in [
             "principal-unauthorized",
             "runtime-request-canceled",
+            "resource-exhausted",
             "account-changed",
             "local-development-project-changed",
             "local-development-supervisor-required",

@@ -133,55 +133,68 @@ async fn invoke(
 }
 
 pub(crate) fn map_first_party_status(status: Status) -> DesktopFirstPartyProductError {
-    let retryable = retryable(&status);
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => {
-            DesktopFirstPartyProductError::new(reason, retryable).with_diagnostic(diagnostic)
+        Some(reason) => DesktopFirstPartyProductError::new(
+            reason,
+            crate::grpc_status::runtime_status_retryable(&status),
+        )
+        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
+        .with_diagnostic(diagnostic),
+        None => {
+            let (reason, retryable, metadata) =
+                crate::grpc_status::desktop_bare_status_parts(&status);
+            DesktopFirstPartyProductError::new(reason, retryable)
+                .with_reason_metadata(metadata)
+                .with_diagnostic(diagnostic)
         }
-        None => unclassified_first_party(status, retryable).with_diagnostic(diagnostic),
     }
 }
 
 fn map_bundled_avatar_status(status: Status) -> BundledAppRuntimeError {
-    let retryable = retryable(&status);
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::bundled_avatar_runtime_reason(&status) {
-        Some(reason) => BundledAppRuntimeError::new(reason, retryable).with_diagnostic(diagnostic),
-        None => match status.code() {
-            tonic::Code::Unavailable | tonic::Code::DeadlineExceeded | tonic::Code::Cancelled => {
-                BundledAppRuntimeError::new("runtime-service-unavailable", retryable)
-                    .with_diagnostic(diagnostic)
-            }
-            _ => BundledAppRuntimeError::new(
-                crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
-                retryable,
-            )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
-            .with_diagnostic(diagnostic),
-        },
-    }
-}
-
-fn unclassified_first_party(status: Status, retryable: bool) -> DesktopFirstPartyProductError {
-    match status.code() {
-        tonic::Code::Unavailable | tonic::Code::DeadlineExceeded | tonic::Code::Cancelled => {
-            DesktopFirstPartyProductError::new("runtime-service-unavailable", retryable)
-        }
-        _ => DesktopFirstPartyProductError::new(
-            crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
-            retryable,
+        Some(reason) => BundledAppRuntimeError::new(
+            reason,
+            crate::grpc_status::runtime_status_retryable(&status),
         )
-        .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status)),
+        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
+        .with_diagnostic(diagnostic),
+        None => {
+            let (reason, retryable, metadata) =
+                crate::grpc_status::desktop_bare_status_parts(&status);
+            BundledAppRuntimeError::new(reason, retryable)
+                .with_reason_metadata(metadata)
+                .with_diagnostic(diagnostic)
+        }
     }
 }
 
-fn retryable(status: &Status) -> bool {
-    matches!(
-        status.code(),
-        tonic::Code::Unavailable
-            | tonic::Code::DeadlineExceeded
-            | tonic::Code::Cancelled
-            | tonic::Code::ResourceExhausted
-    )
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bare_resource_exhausted_maps_to_non_retryable_resource_exhausted() {
+        let first_party = map_first_party_status(Status::resource_exhausted("oversized frame"));
+        assert_eq!(first_party.reason_code(), "resource-exhausted");
+        assert!(!first_party.retryable());
+        assert!(first_party.reason_metadata().is_empty());
+
+        let bundled = map_bundled_avatar_status(Status::resource_exhausted("oversized frame"));
+        assert_eq!(bundled.reason_code(), "resource-exhausted");
+        assert!(!bundled.retryable());
+        assert!(bundled.reason_metadata().is_empty());
+    }
+
+    #[test]
+    fn bare_cancellation_is_request_scoped() {
+        let first_party = map_first_party_status(Status::cancelled("caller aborted"));
+        assert_eq!(first_party.reason_code(), "runtime-request-canceled");
+        assert!(first_party.retryable());
+
+        let bundled = map_bundled_avatar_status(Status::cancelled("caller aborted"));
+        assert_eq!(bundled.reason_code(), "runtime-request-canceled");
+        assert!(bundled.retryable());
+    }
 }

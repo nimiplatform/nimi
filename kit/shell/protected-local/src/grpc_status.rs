@@ -18,6 +18,74 @@ const MAX_DIAGNOSTIC_FIELD_BYTES: usize = 128;
 const MAX_DIAGNOSTIC_UPSTREAM_CODE_BYTES: usize = 64;
 const MAX_DIAGNOSTIC_UPSTREAM_MESSAGE_BYTES: usize = 256;
 pub(crate) const RUNTIME_SERVICE_ERROR_UNCLASSIFIED: &str = "runtime-service-error-unclassified";
+pub(crate) const RESOURCE_EXHAUSTED: &str = "resource-exhausted";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum BareGrpcStatusClass {
+    Canceled,
+    Unavailable,
+    ResourceExhausted,
+    Unclassified,
+}
+
+pub(crate) struct BareGrpcStatusClassification {
+    pub(crate) class: BareGrpcStatusClass,
+    pub(crate) retryable: bool,
+    pub(crate) metadata: BTreeMap<String, String>,
+}
+
+pub(crate) fn classify_bare_grpc_status(status: &Status) -> BareGrpcStatusClassification {
+    match status.code() {
+        Code::Cancelled => BareGrpcStatusClassification {
+            class: BareGrpcStatusClass::Canceled,
+            retryable: true,
+            metadata: BTreeMap::new(),
+        },
+        Code::Unavailable | Code::DeadlineExceeded => BareGrpcStatusClassification {
+            class: BareGrpcStatusClass::Unavailable,
+            retryable: true,
+            metadata: BTreeMap::new(),
+        },
+        Code::ResourceExhausted => BareGrpcStatusClassification {
+            class: BareGrpcStatusClass::ResourceExhausted,
+            retryable: false,
+            metadata: BTreeMap::new(),
+        },
+        _ => BareGrpcStatusClassification {
+            class: BareGrpcStatusClass::Unclassified,
+            retryable: false,
+            metadata: unclassified_status_metadata(status),
+        },
+    }
+}
+
+pub(crate) fn desktop_bare_status_parts(
+    status: &Status,
+) -> (&'static str, bool, BTreeMap<String, String>) {
+    let classified = classify_bare_grpc_status(status);
+    let reason = match classified.class {
+        BareGrpcStatusClass::Canceled => "runtime-request-canceled",
+        BareGrpcStatusClass::Unavailable => "runtime-service-unavailable",
+        BareGrpcStatusClass::ResourceExhausted => RESOURCE_EXHAUSTED,
+        BareGrpcStatusClass::Unclassified => RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
+    };
+    (reason, classified.retryable, classified.metadata)
+}
+
+pub(crate) fn runtime_status_retryable(status: &Status) -> bool {
+    if let Some(info) = runtime_error_info(status) {
+        if let Some(raw) = info.metadata.get("retryable").map(String::as_str) {
+            if raw == "true" {
+                return true;
+            }
+            if raw == "false" {
+                return false;
+            }
+        }
+        return status_is_retryable(status.code());
+    }
+    classify_bare_grpc_status(status).retryable
+}
 
 #[derive(Clone, PartialEq, Message)]
 struct GoogleRpcStatus {
@@ -232,22 +300,27 @@ pub(crate) fn host_error_from_status(status: Status) -> NimiHostError {
     let mapped = info
         .as_ref()
         .and_then(|value| host_reason_from_runtime_reason(&value.reason));
-    let unclassified = mapped.is_none()
-        && !matches!(
-            status.code(),
-            Code::Unavailable | Code::DeadlineExceeded | Code::Cancelled
-        );
-    let reason = mapped.unwrap_or_else(|| match status.code() {
-        Code::Unavailable | Code::DeadlineExceeded | Code::Cancelled => {
-            NimiHostErrorReasonCode::RuntimeServiceUnavailable
-        }
-        _ => NimiHostErrorReasonCode::RuntimeServiceErrorUnclassified,
-    });
     let mut metadata = public_reason_metadata(info.as_ref());
-    if unclassified {
-        metadata.extend(unclassified_status_metadata(&status));
-    }
-    NimiHostError::new(reason, status_is_retryable(status.code()))
+    let (reason, retryable) = match mapped {
+        Some(reason) => (reason, runtime_status_retryable(&status)),
+        None => {
+            let classified = classify_bare_grpc_status(&status);
+            metadata.extend(classified.metadata);
+            let reason = match classified.class {
+                BareGrpcStatusClass::Canceled | BareGrpcStatusClass::Unavailable => {
+                    NimiHostErrorReasonCode::RuntimeServiceUnavailable
+                }
+                BareGrpcStatusClass::ResourceExhausted => {
+                    NimiHostErrorReasonCode::ResourceExhausted
+                }
+                BareGrpcStatusClass::Unclassified => {
+                    NimiHostErrorReasonCode::RuntimeServiceErrorUnclassified
+                }
+            };
+            (reason, classified.retryable)
+        }
+    };
+    NimiHostError::new(reason, retryable)
         .with_reason_metadata(metadata)
         .with_diagnostic(diagnostic)
 }
@@ -275,7 +348,7 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
     if unclassified {
         metadata.extend(unclassified_status_metadata(&status));
     }
-    LocalAppOperationError::new(reason, status_is_retryable(status.code()))
+    LocalAppOperationError::new(reason, runtime_status_retryable(&status))
         .with_reason_metadata(metadata)
         .with_diagnostic(diagnostic)
 }
@@ -1429,6 +1502,58 @@ mod tests {
             ])
         );
         assert!(desktop_runtime_reason_metadata(&Status::internal("not-public")).is_empty());
+    }
+
+    #[test]
+    fn bare_resource_exhausted_maps_to_non_retryable_resource_exhausted() {
+        let bare = Status::resource_exhausted("received message larger than max (11293163 vs. 8388608)");
+        let host_err = host_error_from_status(bare.clone());
+        assert_eq!(host_err.reason_code(), NimiHostErrorReasonCode::ResourceExhausted);
+        assert_eq!(host_err.reason_code().as_str(), "resource-exhausted");
+        assert!(!host_err.retryable());
+        assert!(host_err.reason_metadata().is_empty());
+
+        let local_err = local_app_error_from_status(bare);
+        assert_eq!(local_err.reason_code(), LocalAppReasonCode::ResourceExhausted);
+        assert_eq!(local_err.reason_code().as_str(), "resource-exhausted");
+        assert!(!local_err.retryable());
+        assert!(local_err.reason_metadata().is_empty());
+
+        // Typed ResourceExhausted statuses preserve their declared reasonCode and retryability.
+        let make_typed = |reason: &str, retryable_meta: Option<&str>| {
+            let mut metadata = HashMap::new();
+            if let Some(value) = retryable_meta {
+                metadata.insert("retryable".to_string(), value.to_string());
+            }
+            let info = GoogleRpcErrorInfo {
+                reason: reason.to_string(),
+                domain: ERROR_INFO_DOMAIN.to_string(),
+                metadata,
+            };
+            let details = GoogleRpcStatus {
+                code: Code::ResourceExhausted as i32,
+                message: String::new(),
+                details: vec![prost_types::Any {
+                    type_url: ERROR_INFO_TYPE_URL.to_string(),
+                    value: info.encode_to_vec(),
+                }],
+            };
+            Status::with_details(Code::ResourceExhausted, "", details.encode_to_vec().into())
+        };
+
+        let rate_limited = local_app_error_from_status(make_typed("AI_PROVIDER_RATE_LIMITED", None));
+        assert_eq!(rate_limited.reason_code(), LocalAppReasonCode::AiProviderRateLimited);
+        assert!(rate_limited.retryable());
+
+        let audio_too_large =
+            crate::desktop_unary::runtime_status_error(make_typed("AI_AUDIO_INPUT_TOO_LARGE", Some("false")), false);
+        assert_eq!(audio_too_large.reason_code(), "AI_AUDIO_INPUT_TOO_LARGE");
+        assert!(!audio_too_large.retryable());
+
+        let job_capacity =
+            crate::desktop_unary::runtime_status_error(make_typed("AI_JOB_CAPACITY_EXCEEDED", None), false);
+        assert_eq!(job_capacity.reason_code(), "AI_JOB_CAPACITY_EXCEEDED");
+        assert!(job_capacity.retryable());
     }
 
     #[test]

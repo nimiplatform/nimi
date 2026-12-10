@@ -687,6 +687,29 @@ describe('Electron verified Desktop control host', () => {
     });
   });
 
+  it('projects bare resource-exhausted without degrading to untrusted or unclassified', async () => {
+    const desktopControlHost = createNimiElectronDesktopControlHostForBinding(binding({
+      desktopAccountProductUnary: async () => ({
+        status: 'error',
+        reasonCode: 'resource-exhausted',
+        retryable: false,
+      }),
+    }));
+    await expect(invokeElectronRuntimeUnary({
+      payload: { methodId: ACCOUNT_METHOD, requestBytesBase64: '' },
+      appId: 'nimi.desktop',
+      event: {},
+      runtimeEndpoint: 'protected-desktop-control',
+      command: 'runtime_bridge_unary',
+      desktopControlHost,
+      desktopSenderAuthorized: true,
+    })).rejects.toMatchObject({
+      code: 'resource-exhausted',
+      reasonCode: 'resource-exhausted',
+      details: { retryable: false },
+    });
+  });
+
   it('classifies exact generated unary and stream memberships', () => {
     expect(isElectronDesktopMachineProductMethod(MACHINE_METHOD, 'unary')).toBe(true);
     expect(isElectronDesktopMachineProductMethod(SCENARIO_STREAM_METHOD, 'server_stream')).toBe(false);
