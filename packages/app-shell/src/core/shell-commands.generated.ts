@@ -145,7 +145,7 @@ export const localAppShellCommands = {
   "agent-center.avatarAssetImport": "nimi.shell.agentCenter.avatarAssetImport",
   "agent-center.backgroundImport": "nimi.shell.agentCenter.backgroundImport",
   "agent-center.resourcePackImport": "nimi.shell.agentCenter.resourcePackImport",
-  "agent-center.resourcePackOpenZhiyu": "nimi.shell.agentCenter.resourcePackOpenZhiyu",
+  "agent-center.resourcePackOpenConversation": "nimi.shell.agentCenter.resourcePackOpenConversation",
   "desktop-open.openIntent": "nimi.shell.desktopOpen.openIntent",
   "avatar.hostHandoff": "nimi.shell.avatar.hostHandoff",
   "shell-ui.chromeBind": "nimi.shell.ui.chromeBind",

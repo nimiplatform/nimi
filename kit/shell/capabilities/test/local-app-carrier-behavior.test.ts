@@ -151,7 +151,7 @@ const FINAL_LOCAL_APP_OPERATIONS = [
   'agent-center.avatarAssetImport',
   'agent-center.backgroundImport',
   'agent-center.resourcePackImport',
-  'agent-center.resourcePackOpenZhiyu',
+  'agent-center.resourcePackOpenConversation',
   'desktop-open.openIntent',
   'avatar.hostHandoff',
   'shell-ui.chromeBind',

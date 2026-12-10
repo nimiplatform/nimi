@@ -16,7 +16,7 @@ export type AgentCenterDispatchCommand =
     | 'agent-center.avatarAssetImport'
     | 'agent-center.backgroundImport'
     | 'agent-center.resourcePackImport'
-    | 'agent-center.resourcePackOpenZhiyu'
+    | 'agent-center.resourcePackOpenConversation'
   >];
 
 export function parseElectronAgentCenterPayload(
@@ -37,7 +37,7 @@ export function parseElectronAgentCenterPayload(
   if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackImport']) {
     return exactPayload(payload, {}, command);
   }
-  if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu']) {
+  if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation']) {
     const rawAnchor = payload.conversationAnchorId;
     const conversationAnchorId = typeof rawAnchor === 'string' ? rawAnchor.trim() : '';
     if (!conversationAnchorId || conversationAnchorId !== rawAnchor

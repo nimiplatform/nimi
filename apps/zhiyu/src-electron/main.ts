@@ -114,6 +114,7 @@ void app.whenReady().then(async () => {
     appId: APP_ID,
     allowedRendererUrls: allowedRendererUrls(),
     assetMediaPlatform: { protocol, webRequest: session.defaultSession.webRequest, webContents },
+    allowResourcePackImport: true,
     agentCenterOpenFileDialog: openZhiyuAgentCenterFileDialog,
     ipcMain,
     onSessionInvalidated: resetAccountScopedRenderer,

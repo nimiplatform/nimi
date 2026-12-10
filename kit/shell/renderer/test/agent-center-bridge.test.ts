@@ -56,7 +56,7 @@ describe('renderer Agent Center Host mechanics bridge', () => {
           custodyRef: 'agent-center-import-custody:resource-pack',
         };
       }
-      if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu']) {
+      if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation']) {
         return { status: 'ready', reasonCode: 'resource-pack-placement-ready' };
       }
       throw new Error(`unexpected command ${command}`);
@@ -102,7 +102,7 @@ describe('renderer Agent Center Host mechanics bridge', () => {
         payload: { payload: {} },
       },
       {
-        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu'],
+        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation'],
         payload: { payload: { conversationAnchorId: 'conversation-anchor-1' } },
       },
     ]);

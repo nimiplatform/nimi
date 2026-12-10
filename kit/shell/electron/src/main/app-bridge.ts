@@ -37,7 +37,7 @@ import {
 
 const LOCAL_APP_PROTECTED_CARRIER_SENTINEL = 'local-app-protected-carrier-only';
 const REQUIRED_INPUT_KEYS = ['allowedRendererUrls', 'appId', 'assetMediaPlatform', 'ipcMain'] as const;
-const OPTIONAL_INPUT_KEYS = ['agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost', 'localAiBridge'] as const;
+const OPTIONAL_INPUT_KEYS = ['allowResourcePackImport', 'agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost', 'localAiBridge'] as const;
 const ALLOWED_LOCAL_AI_BRIDGE_KEYS = new Set(['enabled', 'maxBodyBytes', 'routePolicy', 'createdUnixSeconds']);
 const RESERVED_COMMAND_PREFIX = 'nimi.shell.';
 const DESKTOP_PARENT_POLL_MS = 250;
@@ -53,6 +53,7 @@ export type RegisterNimiElectronAppBridgeInput = {
   readonly assetMediaPlatform: NimiElectronAppAssetMediaPlatform;
   readonly ipcMain: NimiElectronIpcMain;
   /** Host-native picker used only by Agent Center material commands. */
+  readonly allowResourcePackImport?: boolean;
   readonly agentCenterOpenFileDialog?: NimiElectronAgentCenterOpenFileDialog;
   /**
    * Exact commands implemented by this app's own native host. These commands
@@ -201,6 +202,7 @@ export function registerNimiElectronAppBridge(
       localAppHost,
       localAppAssetMediaHost,
       openFileDialog: input.agentCenterOpenFileDialog,
+      allowResourcePackImport: input.allowResourcePackImport,
       agentCenterResourcePackPlacement: (payload) => requestElectronAgentCenterResourcePackPlacement({
         conversationAnchorId: payload.conversationAnchorId,
       }),
@@ -391,6 +393,9 @@ function assertExactAppBridgeInput(input: RegisterNimiElectronAppBridgeInput): v
       'electron-local-app-bridge-input-forbidden',
       'remove_app_owned_local_app_authority',
     );
+  }
+  if (input.allowResourcePackImport !== undefined && typeof input.allowResourcePackImport !== 'boolean') {
+    throw appBridgeInputError('Resource Pack import declaration must be a boolean', 'electron-local-app-resource-pack-declaration-invalid', 'provide_resource_pack_import_declaration');
   }
   if (input.agentCenterOpenFileDialog !== undefined
     && typeof input.agentCenterOpenFileDialog !== 'function') {

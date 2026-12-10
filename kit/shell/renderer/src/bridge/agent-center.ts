@@ -31,11 +31,11 @@ export interface AgentCenterBackgroundImportResult {
 
 export type AgentCenterResourcePackImportPayload = Readonly<Record<never, never>>;
 
-export type AgentCenterResourcePackOpenZhiyuPayload = Readonly<{
+export type AgentCenterResourcePackOpenConversationPayload = Readonly<{
   conversationAnchorId: string;
 }>;
 
-export type AgentCenterResourcePackOpenZhiyuResult = Readonly<
+export type AgentCenterResourcePackOpenConversationResult = Readonly<
   | { status: 'ready'; reasonCode: 'resource-pack-placement-ready' }
   | {
       status: 'unavailable';
@@ -67,7 +67,7 @@ export interface AgentCenterShellBridge {
   readonly pickResourcePackMaterial: () => Promise<AgentCenterResourcePackImportResult | null>;
   readonly openResourcePackInConversation: (
     conversationAnchorId: string,
-  ) => Promise<AgentCenterResourcePackOpenZhiyuResult>;
+  ) => Promise<AgentCenterResourcePackOpenConversationResult>;
 }
 
 export async function importAgentCenterAvatarAsset(
@@ -102,15 +102,15 @@ export async function importAgentCenterResourcePack(
   ));
 }
 
-export async function openAgentCenterResourcePackInZhiyu(
-  payload: AgentCenterResourcePackOpenZhiyuPayload,
-): Promise<AgentCenterResourcePackOpenZhiyuResult> {
-  const command = NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu'];
+export async function openAgentCenterResourcePackInConversation(
+  payload: AgentCenterResourcePackOpenConversationPayload,
+): Promise<AgentCenterResourcePackOpenConversationResult> {
+  const command = NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation'];
   const canonical = exactPayload(payload, {
     conversationAnchorId: parseRequiredString(payload.conversationAnchorId, 'conversationAnchorId', command),
   }, command);
   return invokeChecked(command, { payload: canonical }, (value) => (
-    parseResourcePackOpenZhiyuResult(value, command)
+    parseResourcePackOpenConversationResult(value, command)
   ));
 }
 
@@ -126,15 +126,15 @@ export function createAgentCenterShellBridge(): AgentCenterShellBridge {
       return importAgentCenterResourcePack();
     },
     async openResourcePackInConversation(conversationAnchorId) {
-      return openAgentCenterResourcePackInZhiyu({ conversationAnchorId });
+      return openAgentCenterResourcePackInConversation({ conversationAnchorId });
     },
   };
 }
 
-function parseResourcePackOpenZhiyuResult(
+function parseResourcePackOpenConversationResult(
   value: unknown,
   command: string,
-): AgentCenterResourcePackOpenZhiyuResult {
+): AgentCenterResourcePackOpenConversationResult {
   const record = assertRecord(value, `${command} returned invalid payload`);
   if (record.status === 'ready') {
     assertExactResultKeys(record, ['status', 'reasonCode'], command);

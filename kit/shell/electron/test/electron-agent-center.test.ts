@@ -51,7 +51,7 @@ describe('Electron standard Agent Center host', () => {
       readonly valid: Readonly<Record<string, unknown>>;
       readonly invalid: readonly Readonly<Record<string, unknown>>[];
     }>;
-    const ipcMain = registerAgentCenterBridge({}, 'nimi.zhiyu');
+    const ipcMain = registerAgentCenterBridge({ allowResourcePackImport: true });
     const { event } = createInvokeEvent();
 
     for (const fixture of fixtures) {
@@ -157,11 +157,12 @@ describe('Electron standard Agent Center host', () => {
       await writeFile(sourcePath, sourceBytes);
       const dialogCalls: unknown[] = [];
       const ipcMain = registerAgentCenterBridge({
+        allowResourcePackImport: true,
         openFileDialog: (input) => {
           dialogCalls.push(input);
           return { canceled: false, paths: [sourcePath] };
         },
-      }, 'nimi.zhiyu');
+      });
       const { event } = createInvokeEvent();
 
       const imported = await invokeBridge(ipcMain, event, {
@@ -188,7 +189,7 @@ describe('Electron standard Agent Center host', () => {
     });
   });
 
-  it('rejects Resource Pack selection outside the exact Zhiyu host before opening a picker', async () => {
+  it('rejects Resource Pack selection without host opt-in before opening a picker', async () => {
     const dialogCalls: unknown[] = [];
     const ipcMain = registerAgentCenterBridge({
       openFileDialog: (input) => {
@@ -219,8 +220,9 @@ describe('Electron standard Agent Center host', () => {
 
       for (const sourcePath of [wrongExtension, oversize]) {
         const ipcMain = registerAgentCenterBridge({
+          allowResourcePackImport: true,
           openFileDialog: () => ({ canceled: false, paths: [sourcePath] }),
-        }, 'nimi.zhiyu');
+        });
         await expect(invokeBridge(ipcMain, event, {
           command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackImport'],
           payload: {},
@@ -234,8 +236,9 @@ describe('Electron standard Agent Center host', () => {
 
   it('returns null when the Host-native selection is canceled', async () => {
     const ipcMain = registerAgentCenterBridge({
+      allowResourcePackImport: true,
       openFileDialog: () => ({ canceled: true, paths: [] }),
-    }, 'nimi.zhiyu');
+    });
     const { event } = createInvokeEvent();
     await expect(invokeBridge(ipcMain, event, {
       command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
@@ -251,7 +254,7 @@ describe('Electron standard Agent Center host', () => {
     })).resolves.toBeNull();
   });
 
-  it('exposes bounded Zhiyu Resource Pack placement to an ordinary App through the public Host contract', async () => {
+  it('exposes bounded conversation Resource Pack placement to an ordinary App through the public Host contract', async () => {
     const calls: unknown[] = [];
     const ipcMain = registerAgentCenterBridge({
       agentCenterResourcePackPlacement: (payload, input) => {
@@ -261,7 +264,7 @@ describe('Electron standard Agent Center host', () => {
     }, 'acme.widget');
     const { event } = createInvokeEvent();
     await expect(invokeBridge(ipcMain, event, {
-      command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu'],
+      command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation'],
       payload: { conversationAnchorId: 'conversation-anchor-1' },
     })).resolves.toEqual({
       status: 'ready',
@@ -270,7 +273,7 @@ describe('Electron standard Agent Center host', () => {
     expect(calls).toEqual([{
       payload: { conversationAnchorId: 'conversation-anchor-1' },
       appId: 'acme.widget',
-      command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu'],
+      command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation'],
     }]);
   });
 

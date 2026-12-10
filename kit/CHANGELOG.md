@@ -8,7 +8,7 @@ The standalone `features/avatar/vrm` and `features/avatar/live2d` entries are re
 
 ## Unreleased — Conversation appearance
 
-Agent Center exposes `openResourcePackInConversation` for opening the selected partner’s conversation. Its placement result uses `resource-pack-placement-ready` and the recovery hints `open_conversation_app_and_retry` and `retry_resource_pack_placement`. The protected host validates the pack target.
+Agent Center exposes `openResourcePackInConversation` for opening the selected partner’s conversation. Its placement result uses `resource-pack-placement-ready` and the recovery hints `open_conversation_app_and_retry` and `retry_resource_pack_placement`. The public Shell operation is `agent-center.resourcePackOpenConversation`. Electron hosts that select pack files declare `allowResourcePackImport` when registering the App bridge.
 
 ## Unreleased — UI properties and optional engines
 

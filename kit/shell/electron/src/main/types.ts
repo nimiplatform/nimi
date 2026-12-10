@@ -372,6 +372,7 @@ export type NimiElectronStandardShellHost = {
   ) => Promise<NimiElectronConfirmDialogResult> | NimiElectronConfirmDialogResult;
   readonly startWindowDrag?: (input: NimiElectronShellUiCommandInput) => Promise<void> | void;
   readonly focusMainWindow?: (input: NimiElectronShellUiCommandInput) => Promise<void> | void;
+  readonly allowResourcePackImport?: boolean;
   readonly agentCenterResourcePackPlacement?: (
     payload: { readonly conversationAnchorId: string },
     input: NimiElectronShellUiCommandInput,

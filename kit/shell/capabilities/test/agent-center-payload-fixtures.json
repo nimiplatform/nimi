@@ -31,8 +31,8 @@
     ]
   },
   {
-    "operationId": "resourcePackOpenZhiyu",
-    "command": "nimi.shell.agentCenter.resourcePackOpenZhiyu",
+    "operationId": "resourcePackOpenConversation",
+    "command": "nimi.shell.agentCenter.resourcePackOpenConversation",
     "valid": { "conversationAnchorId": "conversation-anchor-1" },
     "invalid": [
       {},

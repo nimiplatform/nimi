@@ -328,7 +328,7 @@ export const NIMI_STANDARD_SHELL_CAPABILITIES = [
       { id: 'avatarAssetImport', command: 'nimi.shell.agentCenter.avatarAssetImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'forbidden-renderer-access', 'host-internal-error'] },
       { id: 'backgroundImport', command: 'nimi.shell.agentCenter.backgroundImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'forbidden-renderer-access', 'host-internal-error'] },
       { id: 'resourcePackImport', command: 'nimi.shell.agentCenter.resourcePackImport', negativeStates: ['capability-unavailable', 'invalid-payload', 'invalid-path', 'forbidden-renderer-access', 'host-internal-error'] },
-      { id: 'resourcePackOpenZhiyu', command: 'nimi.shell.agentCenter.resourcePackOpenZhiyu', negativeStates: ['capability-unavailable', 'invalid-payload', 'forbidden-renderer-access', 'host-internal-error'] },
+      { id: 'resourcePackOpenConversation', command: 'nimi.shell.agentCenter.resourcePackOpenConversation', negativeStates: ['capability-unavailable', 'invalid-payload', 'forbidden-renderer-access', 'host-internal-error'] },
     ],
   },
   {
@@ -533,7 +533,7 @@ const LOCAL_APP_ALLOWED_OPERATIONS = [
   'agent-center.avatarAssetImport',
   'agent-center.backgroundImport',
   'agent-center.resourcePackImport',
-  'agent-center.resourcePackOpenZhiyu',
+  'agent-center.resourcePackOpenConversation',
   'desktop-open.openIntent',
   'avatar.hostHandoff',
   'shell-ui.chromeBind',

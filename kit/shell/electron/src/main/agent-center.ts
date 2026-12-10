@@ -21,7 +21,7 @@ const AGENT_CENTER_DISPATCH = {
   [NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport']]: importAvatarAsset,
   [NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport']]: importBackground,
   [NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackImport']]: importResourcePack,
-  [NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenZhiyu']]: openResourcePackInConversation,
+  [NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackOpenConversation']]: openResourcePackInConversation,
 } as const satisfies Readonly<Record<AgentCenterDispatchCommand, AgentCenterDispatchHandler>>;
 
 export async function dispatchElectronAgentCenterCommand(input: {
@@ -35,12 +35,12 @@ export async function dispatchElectronAgentCenterCommand(input: {
   const { command, host, payload } = input;
   if (isElectronAgentCenterCommand(command)) {
     if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.resourcePackImport']
-      && input.appId !== 'nimi.zhiyu') {
+      && host?.allowResourcePackImport !== true) {
       throw new NimiElectronShellHostError({
         code: 'forbidden-renderer-access',
-        message: 'Resource Pack file selection is available only from the exact Zhiyu host.',
+        message: 'This host has not enabled Resource Pack file selection.',
         reasonCode: 'electron-agent-center-resource-pack-target-required',
-        actionHint: 'open_resource_pack_picker_from_zhiyu',
+        actionHint: 'open_resource_pack_in_conversation',
         details: { appId: input.appId, command },
       });
     }
