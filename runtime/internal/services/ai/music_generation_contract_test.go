@@ -169,7 +169,7 @@ func TestMusicGenerationPublishesCompleteSetAndRejectsMissingScore(t *testing.T)
 func TestCapturedMusicAudioReferenceUsesCanonicalFrameCoordinates(t *testing.T) {
 	svc := canonicalCopyTestService(t)
 	source := canonicalUploadFixture(t)
-	upload, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: source, MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}})
+	upload, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{SourceArtifactId: stageTestAudio(t, svc, source, "audio/wav"), MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}})
 	if err != nil {
 		t.Fatal(err)
 	}

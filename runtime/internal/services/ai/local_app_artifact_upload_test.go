@@ -125,7 +125,13 @@ func TestUploadLocalAppAudioArtifactUsesExistingOwnerCustody(t *testing.T) {
 			}
 		})
 	}
-	for _, mime := range []string{"audio/ogg", "application/octet-stream"} {
+	svc := newTestService(nil)
+	if _, err := streamTestMedia(svc, localAppMediaUploadContext(), "audio/ogg", []byte("OggS\x00")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := streamTestMedia(svc, localAppMediaUploadContext(), "audio/ogg", []byte{1})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+	for _, mime := range []string{"audio/unknown", "application/octet-stream"} {
 		svc := newTestService(nil)
 		_, err := streamTestMedia(svc, localAppMediaUploadContext(), mime, []byte{1})
 		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)

@@ -172,7 +172,7 @@ func TestCanonicalAudioUploadRejectsForeignAndAmbiguousSources(t *testing.T) {
 		{Bytes: payload, SourceArtifactId: "foreign", MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}},
 		{AppAssetRelativePath: "../outside.wav", MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}},
 		{SourceArtifactId: "foreign", MimeType: "audio/wav"},
-		{Bytes: payload, MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{TargetSampleRateHz: 1}},
+		{SourceArtifactId: "foreign", MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{TargetSampleRateHz: 1}},
 	} {
 		_, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), req)
 		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
