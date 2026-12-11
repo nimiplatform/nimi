@@ -245,7 +245,7 @@ func (d *OpenAIChatImagesDialect) GenerateImage(
 			}
 			imgBytes = downloaded
 		}
-		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImagePixels)
+		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImageRespBytes, maxDialectImagePixels)
 		if verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -549,7 +549,7 @@ func (d *OpenRouterImagesDialect) GenerateImage(
 		} else {
 			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("data[%d]", idx), "image item missing b64_json and url", nil)
 		}
-		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImagePixels)
+		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImageRespBytes, maxDialectImagePixels)
 		if verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -801,7 +801,7 @@ func (d *XAIImagesDialect) GenerateImage(
 		} else {
 			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("data[%d]", idx), "xai.images entry missing b64_json and url", nil)
 		}
-		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImagePixels)
+		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImageRespBytes, maxDialectImagePixels)
 		if verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -1249,7 +1249,7 @@ func (d *IdeogramImagesDialect) GenerateImage(
 		} else {
 			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("data[%d]", idx), "ideogram row missing url and b64_json", nil)
 		}
-		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImagePixels)
+		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImageRespBytes, maxDialectImagePixels)
 		if verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -1523,7 +1523,7 @@ func (d *StabilityImagesDialect) GenerateImage(
 	if err != nil {
 		return nil, dialectWireDecodeError(d.ID(), "response", "failed reading stability image body", err)
 	}
-	mimeType, w, h, err := verifyDialectImageBytes(d.ID(), rawImg, outFmt, maxDialectImagePixels)
+	mimeType, w, h, err := verifyDialectImageBytes(d.ID(), rawImg, outFmt, maxDialectImageRespBytes, maxDialectImagePixels)
 	if err != nil {
 		return nil, err
 	}
@@ -1764,7 +1764,7 @@ func (d *MiniMaxImagesDialect) GenerateImage(
 			}
 			imgBytes = downloaded
 		}
-		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImagePixels)
+		mimeType, w, h, verifyErr := verifyDialectImageBytes(d.ID(), imgBytes, wantFmt, maxDialectImageRespBytes, maxDialectImagePixels)
 		if verifyErr != nil {
 			return nil, verifyErr
 		}

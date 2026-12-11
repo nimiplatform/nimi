@@ -740,8 +740,8 @@ func (s *ConnectorStore) writeSecretPayloadLocked(connectorID string, payload st
 
 func decodeStoredAPIKey(payload string) (ResolvedCredential, error) {
 	key := strings.TrimSpace(payload)
-	if strings.HasPrefix(key, "{") && strings.Contains(key, `"media_storage"`) {
-		return ResolvedCredential{}, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID, grpcerr.ReasonOptions{Message: "Delete and recreate this connection to replace its retired storage credentials.", ActionHint: "recreate_connector"})
+	if strings.HasPrefix(key, "{") {
+		return ResolvedCredential{}, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID, grpcerr.ReasonOptions{Message: "A connector API key must be a plain token.", ActionHint: "recreate_connector"})
 	}
 	return ResolvedCredential{APIKey: key}, nil
 }

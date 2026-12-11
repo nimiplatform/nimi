@@ -2,15 +2,17 @@ package nimillm
 
 import (
 	"context"
-	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"google.golang.org/grpc/codes"
 )
 
 const ViduTTSDialectID = "vidu.tts"
@@ -115,7 +117,7 @@ func (d *viduSpeechDialect) Synthesize(ctx context.Context, target DialectTarget
 				return nil, err
 			}
 			if state == AsyncTaskStateFailed {
-				return nil, dialectWireDecodeError(d.ID(), "task", "speech task failed", nil)
+				return nil, aidiagnostic.New(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, *obs.Diagnostic, "speech task failed")
 			}
 			if state == AsyncTaskStateSucceeded {
 				out.File = obs.ArtifactURIs[obs.Artifacts[0].ArtifactId]

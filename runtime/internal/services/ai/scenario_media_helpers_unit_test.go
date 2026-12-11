@@ -19,6 +19,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -87,6 +88,57 @@ func TestGeminiImageJobRetainsSafeFailureReason(t *testing.T) {
 				t.Fatalf("terminal job reason=%s want=%s detail=%q projection error=%v", reason, tc.reason, job.GetReasonDetail(), err)
 			}
 		})
+	}
+}
+
+func TestValidateCloudNativeResultUsesDialectOutputSurfaceForLayeredSVG(t *testing.T) {
+	req := baseScenarioJobRequest()
+	req.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE
+	req.Spec = &runtimev1.ScenarioSpec{
+		Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "logo", OutputFormat: "svg"},
+		},
+	}
+	reqRaw, err := protojson.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetRaw, err := protojson.Marshal(&runtimev1.CloudModelTarget{
+		Provider:    "gemini",
+		ModelId:     "gemini-nano-banana-3",
+		WireDialect: nimillm.DialectGeminiImages,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assembly := &cloudResolvedAssembly{
+		CapabilityContract: aicapabilities.ImageGenerate,
+		CloudTarget:        targetRaw,
+		Request:            reqRaw,
+		Quirks:             connector.DialectQuirksForTarget("gemini", nimillm.DialectGeminiImages, "gemini-nano-banana-3"),
+	}
+	job := &runtimev1.ScenarioJob{
+		JobId:             "job-svg",
+		ScenarioType:      runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		RouteDecision:     runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
+		ExecutionMode:     runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED,
+	}
+	primary := &runtimev1.ScenarioArtifact{ArtifactId: "job-svg-result-1", MimeType: "image/svg+xml", SizeBytes: 64, Sha256: strings.Repeat("a", 64), ArtifactRole: runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY}
+	preview := &runtimev1.ScenarioArtifact{ArtifactId: "job-svg-result-2", MimeType: "image/png", SizeBytes: 128, Sha256: strings.Repeat("b", 64), ArtifactRole: runtimev1.ArtifactRole_ARTIFACT_ROLE_PREVIEW}
+	if err := validateCloudNativeResult(&scenarioJobRecord{
+		job:           job,
+		cloudAssembly: assembly,
+		nativeResult:  &nimillm.AsyncTaskObservation{State: nimillm.AsyncTaskStateSucceeded, Artifacts: []*runtimev1.ScenarioArtifact{primary, preview}},
+	}); err != nil {
+		t.Fatalf("valid paired layered SVG result was rejected: %v", err)
+	}
+	if err := validateCloudNativeResult(&scenarioJobRecord{
+		job:           job,
+		cloudAssembly: assembly,
+		nativeResult:  &nimillm.AsyncTaskObservation{State: nimillm.AsyncTaskStateSucceeded, Artifacts: []*runtimev1.ScenarioArtifact{primary}},
+	}); err == nil {
+		t.Fatal("incomplete single-artifact layered SVG result was accepted")
 	}
 }
 

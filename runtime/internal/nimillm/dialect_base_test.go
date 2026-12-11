@@ -258,8 +258,10 @@ func (stubTextDialect) GenerateStream(_ context.Context, target DialectTarget, _
 
 type stubDecideDialect struct{ stubBaseDialect }
 
+func (stubDecideDialect) ValidateSpec(*runtimev1.TextDecideScenarioSpec) error { return nil }
+
 func (stubDecideDialect) Decide(_ context.Context, _ DialectTarget, req *DecideRequest) (*DecideResponse, error) {
-	return &DecideResponse{RawBody: append([]byte(nil), req.RawPayload...), MIMEType: "application/json"}, nil
+	return &DecideResponse{RawBody: []byte(req.Spec.GetState().GetText()), MIMEType: "application/json"}, nil
 }
 
 type stubEmbedDialect struct{ stubBaseDialect }
@@ -516,7 +518,7 @@ func TestDialectRegistryTypedFamilyDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveDecide: %v", err)
 	}
-	if resp, err := decideD.Decide(ctx, target, &DecideRequest{RawPayload: []byte(`{"ok":true}`)}); err != nil || string(resp.RawBody) != `{"ok":true}` {
+	if resp, err := decideD.Decide(ctx, target, &DecideRequest{Spec: &runtimev1.TextDecideScenarioSpec{State: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: `{"ok":true}`}}}}); err != nil || string(resp.RawBody) != `{"ok":true}` {
 		t.Fatalf("Decide = (%+v, %v)", resp, err)
 	}
 

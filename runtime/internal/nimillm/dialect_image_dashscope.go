@@ -510,7 +510,7 @@ func openVisualAsyncImageArtifacts(
 		if err != nil {
 			return nil, err
 		}
-		mimeType, width, height, err := verifyDialectImageBytes(dialect.ID(), rawBytes, expectedFormat, maxDialectImagePixels)
+		mimeType, width, height, err := verifyDialectImageBytes(dialect.ID(), rawBytes, expectedFormat, maxDialectImageRespBytes, maxDialectImagePixels)
 		if err != nil {
 			return nil, err
 		}
@@ -551,7 +551,7 @@ func openVisualAsyncVideoArtifacts(
 			if err != nil {
 				return nil, err
 			}
-			mimeType, width, height, err := verifyDialectImageBytes(dialect.ID(), rawBytes, "", maxDialectImagePixels)
+			mimeType, width, height, err := verifyDialectImageBytes(dialect.ID(), rawBytes, "", maxDialectImageRespBytes, maxDialectImagePixels)
 			if err != nil {
 				return nil, err
 			}
@@ -568,11 +568,15 @@ func openVisualAsyncVideoArtifacts(
 		if err != nil {
 			return nil, err
 		}
-		mimeType, err := verifyDialectVideoBytes(dialect.ID(), rawBytes)
+		mimeType, width, height, err := inspectDialectVideoBytes(dialect.ID(), rawBytes)
 		if err != nil {
 			return nil, err
 		}
 		art.MimeType = mimeType
+		if width > 0 && height > 0 {
+			art.Width = width
+			art.Height = height
+		}
 		art.SizeBytes = int64(len(rawBytes))
 		art.Uri = ""
 		art.Bytes = nil

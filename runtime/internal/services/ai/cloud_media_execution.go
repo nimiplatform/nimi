@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -367,7 +368,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		}
 
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
-		if u := effectiveRequest.GetSpec().GetVideoUpscale(); u != nil && u.TargetResolution == "" {
+		if u := effectiveRequest.GetSpec().GetVideoUpscale(); u != nil && !slices.Contains(resolution.CapabilityProfile.GetVideo().GetSupportedResolutions(), u.TargetResolution) {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
 		stagedInputs, err = s.captureVisualJobInputs(ctx, effectiveRequest.GetHead(), visualJobInputs(effectiveRequest.GetSpec()), baseDialect.ID(), baseDialect.CustodyBudget(quirks))
@@ -601,7 +602,7 @@ func (s *Service) captureCloudVideoInputs(
 	quirks *nimillm.DialectQuirks,
 ) ([]pendingJobBodyInput, error) {
 	budget := dialect.CustodyBudget(quirks)
-	if dialect.ID() != nimillm.DialectDashScopeVideo {
+	if !dialect.Surface(quirks).UsesInputTransport(nimillm.InputTransportRelayRequired) {
 		limit := int64(64 << 20)
 		if provider == "volcengine" || provider == "minimax" {
 			limit = 64_000_000
@@ -1013,10 +1014,11 @@ func (s *Service) executeCapturedCloudMedia(ctx context.Context, effective *clou
 		defer func() { _ = media.Close() }()
 	}
 
-	if effective.target.Provider() == "pika" || effective.target.WireDialect() == nimillm.DialectDashScopeVideo {
-		if jobID, jErr := connector.JobIDForCredentialCustodyRef(effective.connector.CredentialCustodyRef); jErr == nil && jobID != "" {
-			ctx = remoteexecution.WithInputCleanupObserver(ctx, func(result nimillm.InputCleanupResult) error { return s.scenarioJobs.recordInputCleanup(jobID, result) })
-		}
+	if effective.jobID != "" {
+		ctx = remoteexecution.WithInputCleanupObserver(ctx, func(result nimillm.InputCleanupResult) error {
+			return s.scenarioJobs.recordInputCleanup(effective.jobID, result)
+		})
+		ctx = nimillm.WithStagedInputRecorder(ctx, s.relayInputRecorder(effective.jobID))
 	}
 
 	audit := effective.dispatchAudit()

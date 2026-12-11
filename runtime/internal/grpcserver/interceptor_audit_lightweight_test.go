@@ -193,6 +193,7 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":               true,
 		"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":             true,
 		"/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob":             true,
+		"/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream":          true,
 		"/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":                true,
 		"/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":              true,
 		"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario":                       true,

@@ -78,7 +78,7 @@ func (d *viduTransformDialect) OpenVisual(ctx context.Context, target DialectTar
 	if edit == nil {
 		return nil, nil, visualSurfaceError(d.ID(), "camera", "missing camera transform")
 	}
-	prompt, err := viduEditPrompt(edit.Operation, edit.Instruction, len(input.ReferenceImages))
+	prompt, err := viduEditPrompt(edit.GetTransformKind(), edit.Instruction, len(input.ReferenceImages))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -110,7 +110,7 @@ func (s *ViduVisualSession) ChangeScene(ctx context.Context, req *runtimev1.Appe
 		kind, source = 11, "prompt_operation"
 		payload = map[string]any{"prompt_operation": map[string]any{"op_type": "switch", "images": []any{map[string]any{"image_uri": images[0], "image_id": category, "kind": category, "user_text": scene.Instruction}}}}
 	} else if edit := req.GetCameraEdit(); edit != nil && s.form == "editing" {
-		prompt, err := viduEditPrompt(edit.Operation, edit.Instruction, len(images))
+		prompt, err := viduEditPrompt(edit.GetTransformKind(), edit.Instruction, len(images))
 		if err != nil {
 			s.mu.Unlock()
 			return err

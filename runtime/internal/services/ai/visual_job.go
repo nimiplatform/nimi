@@ -8,20 +8,21 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-func validateVideoUpscaleSpec(spec *runtimev1.MediaUpscaleScenarioSpec) error {
-	if spec.GetTargetResolution() == "" {
-		return validateMediaUpscaleSpec(spec)
+func validUpscaleSource(spec *runtimev1.MediaUpscaleScenarioSpec, kind runtimev1.MediaKind) bool {
+	if len(spec.GetInputs()) != 1 || len(spec.ProtoReflect().GetUnknown()) != 0 {
+		return false
 	}
-	switch spec.TargetResolution {
-	case "1080p", "2K", "4K", "8K":
-		if spec.Scale == 0 && spec.Seed == nil && len(spec.ProtoReflect().GetUnknown()) == 0 {
-			if spec.SourceHttpsUrl == nil && localAppBoundedIdentifier(spec.SourceArtifactId) {
-				return nil
-			}
-			if spec.SourceArtifactId == "" && spec.SourceHttpsUrl != nil && spec.GetSourceHttpsUrl() != "" {
-				return nil
-			}
-		}
+	item := spec.Inputs[0]
+	return item.GetRole() == runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE && item.GetMediaKind() == kind && item.GetRef().GetSource() != nil
+}
+
+func validateVideoUpscaleSpec(spec *runtimev1.MediaUpscaleScenarioSpec) error {
+	kind := runtimev1.MediaKind_MEDIA_KIND_VIDEO
+	if spec.GetTargetResolution() == "" {
+		return validateMediaUpscaleSpec(spec, kind)
+	}
+	if validUpscaleSource(spec, kind) && spec.Scale == 0 && spec.Seed == nil {
+		return nil
 	}
 	return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 }
@@ -35,10 +36,7 @@ func visualJobInputs(spec *runtimev1.ScenarioSpec) []*runtimev1.MediaInputItem {
 	case *runtimev1.ScenarioSpec_VideoTransform:
 		return source.VideoTransform.GetInputs()
 	case *runtimev1.ScenarioSpec_VideoUpscale:
-		if uri := source.VideoUpscale.GetSourceHttpsUrl(); uri != "" {
-			return []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: uri}}}}
-		}
-		return []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: source.VideoUpscale.GetSourceArtifactId()}}}}
+		return source.VideoUpscale.GetInputs()
 	}
 	return nil
 }
@@ -97,7 +95,7 @@ func validateVisualJobSpec(kind runtimev1.ScenarioType, spec *runtimev1.Scenario
 	if transform == nil {
 		return invalid
 	}
-	switch transform.Operation {
+	switch transform.GetTransformKind() {
 	case runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_LIP_SYNC:
 		if references > 0 || (audio == 0 && (strings.TrimSpace(transform.Text) == "" || transform.VoiceRef == nil)) || (audio > 0 && (transform.Text != "" || transform.VoiceRef != nil)) {
 			return invalid

@@ -16,8 +16,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-func validateMediaUpscaleSpec(spec *runtimev1.MediaUpscaleScenarioSpec) error {
-	if spec == nil || spec.SourceHttpsUrl != nil || spec.TargetResolution != "" || len(spec.ProtoReflect().GetUnknown()) != 0 || !localAppBoundedIdentifier(spec.SourceArtifactId) ||
+func validateMediaUpscaleSpec(spec *runtimev1.MediaUpscaleScenarioSpec, kind runtimev1.MediaKind) error {
+	if !validUpscaleSource(spec, kind) || !localAppBoundedIdentifier(spec.Inputs[0].GetRef().GetArtifactId()) || spec.TargetResolution != "" ||
 		(spec.Scale != 2 && spec.Scale != 4) || (spec.Seed != nil && (*spec.Seed < 0 || *spec.Seed > 2147483647)) {
 		return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{Message: "Super-resolution requires an owned source artifact, scale 2 or 4 and a nonnegative signed-int32 seed"})
 	}
@@ -26,9 +26,6 @@ func validateMediaUpscaleSpec(spec *runtimev1.MediaUpscaleScenarioSpec) error {
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.media-upscale-contract
 func (s *Service) captureLocalUpscaleInputs(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.MediaUpscaleScenarioSpec, video bool) (*localResolvedAssembly, *runtimev1.LoadoutEffectiveInputIdentity, string, []pendingJobBodyInput, error) {
-	if err := validateMediaUpscaleSpec(spec); err != nil {
-		return nil, nil, "", nil, err
-	}
 	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
 	if !ok {
 		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
@@ -38,6 +35,9 @@ func (s *Service) captureLocalUpscaleInputs(ctx context.Context, head *runtimev1
 	if video {
 		contract, kind = capabilitydriver.VideoUpscaleContract, "video-upscale"
 		mediaKind = mediacustody.MediaKindVideo
+	}
+	if err := validateMediaUpscaleSpec(spec, mediaKind.ToProto()); err != nil {
+		return nil, nil, "", nil, err
 	}
 	intent, ok := executionintent.FromContext(ctx)
 	if !ok || !intent.IsLocal() || intent.CapabilityContract != contract {
@@ -55,7 +55,7 @@ func (s *Service) captureLocalUpscaleInputs(ctx context.Context, head *runtimev1
 	if !ok || driver.Video != video || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
-	owned, err := s.openAuthorizedLocalAppArtifact(ctx, decision, spec.SourceArtifactId, localAppArtifactOperationInput)
+	owned, err := s.openAuthorizedLocalAppArtifact(ctx, decision, spec.Inputs[0].GetRef().GetArtifactId(), localAppArtifactOperationInput)
 	if err != nil {
 		return nil, nil, "", nil, err
 	}
@@ -87,7 +87,7 @@ func (s *Service) captureLocalUpscaleInputs(ctx context.Context, head *runtimev1
 	}
 	stagedInputs := []pendingJobBodyInput{newPendingBytesInput(
 		mediacustody.RoleSource, mediaKind, 0,
-		spec.SourceArtifactId, plan.MIMEType, plan.Source, 0, 0, nil,
+		spec.Inputs[0].GetRef().GetArtifactId(), plan.MIMEType, plan.Source, 0, 0, nil,
 	)}
 	assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	assembly.Request.MIMEType = plan.MIMEType
@@ -140,11 +140,11 @@ func upscalePlanFromResolvedAssemblyWithSource(assembly *localResolvedAssembly, 
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request.Payload, spec); err != nil {
 		return nil, err
 	}
-	if err := validateMediaUpscaleSpec(spec); err != nil {
+	if err := validateMediaUpscaleSpec(spec, mediaKind.ToProto()); err != nil {
 		return nil, err
 	}
 	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediaKind, 0)
-	if !ok || len(assembly.Inputs) != 1 || in.ArtifactID != spec.SourceArtifactId || in.SizeBytes <= 0 || in.SizeBytes > localexecution.MaxUpscaleInputBytes {
+	if !ok || len(assembly.Inputs) != 1 || in.ArtifactID != spec.Inputs[0].GetRef().GetArtifactId() || in.SizeBytes <= 0 || in.SizeBytes > localexecution.MaxUpscaleInputBytes {
 		return nil, fmt.Errorf("captured super-resolution input metadata is incomplete")
 	}
 	resolved, reason := capabilitydriver.NewProductionRegistry().Resolve(contract, capabilitydriver.Identity{ImplementationID: assembly.DriverIdentity.ImplementationID, DriverID: assembly.DriverIdentity.DriverID, DriverDialect: assembly.DriverIdentity.DriverDialect})

@@ -66,10 +66,10 @@ func TestLiveProbeViduProductionJobs(t *testing.T) {
 				cap, dialect, model = aicapabilities.VideoTransform, "vidu.transform", "vidu-s3"
 				v := &runtimev1.VideoTransformScenarioSpec{Inputs: []*runtimev1.MediaInputItem{load(t, "video", "VIDEO", source)}}
 				if name == "lipsync" {
-					v.Operation = runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_LIP_SYNC
+					v.TransformKind = runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_LIP_SYNC
 					v.Inputs = append(v.Inputs, load(t, "audio", "SPEECH", performance))
 				} else {
-					v.Operation = runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_BACKGROUND_REPLACEMENT
+					v.TransformKind = runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_BACKGROUND_REPLACEMENT
 					v.Instruction = "Place the subject in a warmly lit theatre. Preserve the camera movement."
 				}
 				spec.Spec = &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: v}
@@ -78,9 +78,9 @@ func TestLiveProbeViduProductionJobs(t *testing.T) {
 				cap, dialect, model = aicapabilities.VideoUpscale, "vidu.video_upscale", "upscale-new"
 				upscale := &runtimev1.MediaUpscaleScenarioSpec{TargetResolution: "1080p"}
 				if uri := os.Getenv("NIMI_LIVE_VIDU_UPSCALE_HTTPS"); uri != "" {
-					upscale.SourceHttpsUrl = proto.String(uri)
+					upscale.Inputs = []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: uri}}}}
 				} else {
-					upscale.SourceArtifactId = load(t, "video", "VIDEO", source).GetRef().GetArtifactId()
+					upscale.Inputs = []*runtimev1.MediaInputItem{load(t, "video", "VIDEO", source)}
 				}
 				spec.Spec = &runtimev1.ScenarioSpec_VideoUpscale{VideoUpscale: upscale}
 			case "timing":

@@ -665,9 +665,9 @@ func TestResolveAccountCloudTargetWithRealtimeCredentialChecksAuthZBeforeSecretR
 	}
 }
 
-func TestConnectorLegacyKeyEnvelopeCannotBecomeOutboundCredential(t *testing.T) {
+func TestConnectorJSONObjectCannotBecomeOutboundAPIKey(t *testing.T) {
 	store := newTestStore(t)
-	record, err := store.Create(ConnectorRecord{Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "fixture", Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE}, ` {"api_key":"provider-fixture","media_storage":{"access_key_secret":"storage-fixture"}}`)
+	record, err := store.Create(ConnectorRecord{Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "fixture", Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE}, ` {"api_key":"provider-fixture"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -677,7 +677,7 @@ func TestConnectorLegacyKeyEnvelopeCannotBecomeOutboundCredential(t *testing.T) 
 	}
 	cred, err := ResolveCredential(record, raw)
 	if code, ok := grpcerr.ExtractReasonCode(err); !ok || code != runtimev1.ReasonCode_AI_CONNECTOR_INVALID || cred.APIKey != "" {
-		t.Fatal("legacy credential admitted")
+		t.Fatal("JSON object admitted as an API key")
 	}
 }
 

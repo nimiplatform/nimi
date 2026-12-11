@@ -493,8 +493,11 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string) *nimillm.Dial
 			quirks := &nimillm.DialectQuirks{
 				APIKeyHeader: "x-goog-api-key",
 			}
-			if wireDialect == nimillm.DialectGeminiImages && modelID == "gemini-nano-banana-3" {
-				quirks.Flags = map[string]bool{nimillm.QuirkFlagGeminiNanoBanana3Image: true}
+			if wireDialect == nimillm.DialectGeminiImages {
+				model := FindCatalogModelByProviderModelID(builtInCloudCatalog(), "", canonicalProvider, modelID)
+				if model != nil && slices.Contains(model.Model.Features, "input.mask") {
+					quirks.Flags = map[string]bool{nimillm.QuirkFlagGeminiNanoBanana3Image: true}
+				}
 			}
 			if wireDialect == nimillm.DialectGeminiEmbed &&
 				(strings.EqualFold(modelID, "gemini-embedding-2") || strings.EqualFold(modelID, "gemini-embedding-2-preview")) {

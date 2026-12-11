@@ -3,6 +3,10 @@ package ai
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,8 +17,16 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func TestGeminiDecisionOwnedImageAndRubric(t *testing.T) {
-	image := l1CarrierPNGBytes(t)
+func TestGeminiDecisionMixedMediaOrderAndPreDispatchValidation(t *testing.T) {
+	imageA := l1CarrierPNGBytes(t)
+	pic := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	pic.Set(0, 0, color.RGBA{R: 255, A: 255})
+	var pngB bytes.Buffer
+	if err := png.Encode(&pngB, pic); err != nil {
+		t.Fatal(err)
+	}
+	imageB := pngB.Bytes()
+	pdf := []byte("%PDF-1.7\n% ordered document\n%%EOF\n")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var wire struct {
 			Input []struct {
@@ -32,7 +44,13 @@ func TestGeminiDecisionOwnedImageAndRubric(t *testing.T) {
 			return
 		}
 		q := wire.Questions["rating"]
-		if len(wire.Input) != 1 || wire.Input[0].Type != "image" || wire.Input[0].MIME != "image/png" || !bytes.Equal(wire.Input[0].Data, image) ||
+		if len(wire.Input) != 3 {
+			t.Errorf("wire input count = %d, want 3", len(wire.Input))
+			return
+		}
+		if wire.Input[0].Type != "image" || wire.Input[0].MIME != "image/png" || !bytes.Equal(wire.Input[0].Data, imageA) ||
+			wire.Input[1].Type != "image" || wire.Input[1].MIME != "image/png" || !bytes.Equal(wire.Input[1].Data, imageB) ||
+			wire.Input[2].Type != "document" || wire.Input[2].MIME != "application/pdf" || !bytes.Equal(wire.Input[2].Data, pdf) ||
 			q.Type != "score" || len(q.Criteria) != 2 || q.Criteria[0] != "absent" || q.Criteria[1] != "present" {
 			t.Error("wrong shared input or rubric")
 		}
@@ -41,11 +59,19 @@ func TestGeminiDecisionOwnedImageAndRubric(t *testing.T) {
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-decision-1", server.URL, Config{AllowLoopbackEndpoint: true})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext(cloudDecideAppID, cloudDecideUserID), "text.decide", f.targetRef)
-	putImageArtifactRecordForTest(t, f.service, "decision-image", &runtimeartifact.ArtifactOwner{AppID: cloudDecideAppID, SubjectUserID: cloudDecideUserID}, "image/png", image)
+	f.service.audit = auditlog.New(64)
+	owner := &runtimeartifact.ArtifactOwner{AppID: cloudDecideAppID, SubjectUserID: cloudDecideUserID}
+	putImageArtifactRecordForTest(t, f.service, "decision-image-a", owner, "image/png", imageA)
+	putImageArtifactRecordForTest(t, f.service, "decision-image-b", owner, "image/png", imageB)
+	putImageArtifactRecordForTest(t, f.service, "decision-pdf", owner, "application/pdf", pdf)
 	request := &runtimev1.ExecuteScenarioRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: cloudDecideAppID, SubjectUserId: cloudDecideUserID}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_SYNC,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextDecide{TextDecide: &runtimev1.TextDecideScenarioSpec{
-			Inputs:    []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "decision-image")},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "decision-image-a"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "decision-image-b"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_DOCUMENT, "decision-pdf"),
+			},
 			Questions: []*runtimev1.TextDecisionQuestion{{Id: "rating", Instructions: cloudDecideText("Rate the image"), Kind: &runtimev1.TextDecisionQuestion_Score{Score: &runtimev1.TextDecisionScore{Levels: []string{"absent", "present"}}}}},
 		}}}}
 	resp, err := f.service.ExecuteScenario(ctx, request)
@@ -56,6 +82,20 @@ func TestGeminiDecisionOwnedImageAndRubric(t *testing.T) {
 	if !proto.Equal(answer, &runtimev1.TextDecisionScoreAnswer{Score: 0.8, Probabilities: []float64{0.2, 0.8}}) {
 		t.Fatalf("score = %v", answer)
 	}
+	t.Log("snapshot validated and provider received image A, image B, PDF in submission order")
+	before, err := f.service.audit.ListEvents(&runtimev1.ListAuditEventsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := request.GetSpec().GetTextDecide()
+	spec.Questions[0].Id = "问题"
+	_, err = f.service.executeCloudTextDecision(ctx, request.Head, spec, nil)
+	requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	after, err := f.service.audit.ListEvents(&runtimev1.ListAuditEventsRequest{})
+	if err != nil || len(after.GetEvents()) != len(before.GetEvents()) {
+		t.Fatalf("invalid ID opened a cloud execution or created an audit record: %v", err)
+	}
+	t.Log("Unicode question ID rejected by Gemini admission before cloud execution")
 }
 
 func TestGeminiDecisionsCatalogScenario(t *testing.T) {

@@ -27,7 +27,7 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 	if path := req.GetAppAssetRelativePath(); path != "" {
 		mime := req.GetMimeType()
 		switch mime {
-		case "image/png", "image/jpeg", "image/gif", "image/webp", "audio/wav", "audio/mpeg", "audio/flac", "video/mp4":
+		case "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "audio/wav", "audio/mpeg", "audio/flac", "video/mp4":
 		default:
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
 		}
@@ -76,4 +76,31 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 		SizeBytes:  stored.GetSizeBytes(),
 		MimeType:   stored.GetMimeType(),
 	}, nil
+}
+
+func (s *Service) UploadLocalAppArtifactStream(stream runtimev1.RuntimeAiService_UploadLocalAppArtifactStreamServer) error {
+	ctx := stream.Context()
+	decision, err := localAppScenarioDecision(ctx, localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream)
+	if err != nil {
+		return err
+	}
+	first, err := stream.Recv()
+	if err != nil && !isGRPCEOF(err) {
+		return err
+	}
+	mime := strings.ToLower(strings.TrimSpace(first.GetMetadata().GetMimeType()))
+	switch mime {
+	case "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "audio/wav", "audio/mpeg", "audio/flac", "video/mp4":
+	default:
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
+	}
+	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: decision.AccountID, AppID: decision.AppID, RegisteredAppSubject: decision.RegisteredAppSubject}
+	stored, err := s.receiveUploadedMedia(ctx, owner, mime, func() (*runtimev1.UploadArtifactChunk, error) {
+		frame, err := stream.Recv()
+		return frame.GetChunk(), err
+	})
+	if err != nil {
+		return err
+	}
+	return stream.SendAndClose(&runtimev1.UploadLocalAppArtifactStreamResponse{ArtifactId: stored.GetArtifactId(), SizeBytes: stored.GetSizeBytes(), MimeType: stored.GetMimeType()})
 }

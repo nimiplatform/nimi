@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -92,18 +92,27 @@ func (s *Service) relayCall(ctx context.Context, accountID string, operation rea
 	return relayAuthError()
 }
 
-func relayEnvironment() string {
-	if env := os.Getenv("NIMI_AI_RELAY_ENVIRONMENT"); env != "" {
-		return env
-	}
-	if os.Getenv("NIMI_DEV_REALM") == "local" {
-		return "preview"
-	}
-	return "production"
+type aiInputRelayPolicy struct {
+	environment      string
+	uploadHostSuffix string
+	downloadOrigin   string
 }
 
-func validateRelayPUT(item realmv1.AiInputItemDto, prepared realmv1.PreparedAiInputDto) bool {
-	env := relayEnvironment()
+func newAIInputRelayPolicy(environment, origin string) aiInputRelayPolicy {
+	if environment == "" {
+		environment = "production"
+	}
+	if origin == "" {
+		origin = "https://relay-in.nimi.ai"
+		if environment == "preview" {
+			origin = "https://relay-in-preview.nimi.ai"
+		}
+	}
+	return aiInputRelayPolicy{environment: environment, uploadHostSuffix: ".r2.cloudflarestorage.com", downloadOrigin: origin}
+}
+
+func (policy aiInputRelayPolicy) validatePUT(item realmv1.AiInputItemDto, prepared realmv1.PreparedAiInputDto, now time.Time) bool {
+	env := policy.environment
 	if env != "preview" && env != "production" {
 		return false
 	}
@@ -115,8 +124,8 @@ func validateRelayPUT(item realmv1.AiInputItemDto, prepared realmv1.PreparedAiIn
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Host != u.Hostname() || u.RawPath != "" {
 		return false
 	}
-	host, ok := strings.CutSuffix(u.Hostname(), ".r2.cloudflarestorage.com")
-	if !ok || !mediaHex32.MatchString(host) || u.Path != "/nimi-ai-input-relay-"+env+"/staging/"+env+"/"+prepared.LeaseId {
+	host, ok := strings.CutSuffix(u.Hostname(), policy.uploadHostSuffix)
+	if !ok || !mediaHex32.MatchString(host) || path.Clean(u.Path) != u.Path || path.Base(u.Path) != prepared.LeaseId {
 		return false
 	}
 	q := u.Query()
@@ -124,7 +133,7 @@ func validateRelayPUT(item realmv1.AiInputItemDto, prepared realmv1.PreparedAiIn
 	ttl, e := strconv.Atoi(q.Get("X-Amz-Expires"))
 	exp, expErr := time.Parse(time.RFC3339Nano, prepared.PutExpiresAt)
 	deadline := issued.Add(time.Duration(ttl) * time.Second)
-	if err != nil || e != nil || expErr != nil || ttl < 1 || ttl > 600 || time.Now().Before(issued.Add(-30*time.Second)) || !time.Now().Before(deadline) || deadline.After(exp) || exp.Sub(deadline) > 2*time.Second {
+	if err != nil || e != nil || expErr != nil || ttl < 1 || ttl > 600 || now.Before(issued.Add(-30*time.Second)) || !now.Before(deadline) || deadline.After(exp) || exp.Sub(deadline) > 2*time.Second {
 		return false
 	}
 	digest, err := hex.DecodeString(item.Sha256)
@@ -143,7 +152,7 @@ func (s *Service) PrepareAIInputStaging(ctx context.Context, accountID string, i
 	}
 	seen := map[string]bool{}
 	for i, item := range out.Items {
-		if item.ContentIndex != in.Items[i].ContentIndex || seen[item.LeaseId] || !validateRelayPUT(in.Items[i], item) {
+		if item.ContentIndex != in.Items[i].ContentIndex || seen[item.LeaseId] || !s.relay.validatePUT(in.Items[i], item, s.now()) {
 			return realmv1.PreparedAiInputsDto{}, relayContractError()
 		}
 		seen[item.LeaseId] = true
@@ -156,31 +165,21 @@ func (s *Service) FinalizeAIInputStaging(ctx context.Context, accountID string, 
 	if err := s.relayCall(ctx, accountID, realmv1.FinalizeAiInputStagingOperation, in, &out); err != nil {
 		return out, err
 	}
-	origin := os.Getenv("NIMI_AI_RELAY_DOWNLOAD_ORIGIN")
-	if origin == "" {
-		origin = "https://relay-in.nimi.ai"
-		if relayEnvironment() == "preview" {
-			origin = "https://relay-in-preview.nimi.ai"
-		}
-	}
 	if len(out.Items) != len(in.LeaseIds) {
 		return out, relayContractError()
 	}
 	for i, item := range out.Items {
 		u, err := url.Parse(item.DownloadUrl)
 		expires, e := time.Parse(time.RFC3339Nano, item.DownloadExpiresAt)
-		if err != nil || e != nil || !time.Now().Before(expires) || len(item.DownloadUrl) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Host != u.Hostname() || u.RawPath != "" || "https://"+u.Host != origin || item.LeaseId != in.LeaseIds[i] || !strings.HasPrefix(u.Path, "/v1/"+item.LeaseId+".") {
+		if err != nil || e != nil || !s.now().Before(expires) || len(item.DownloadUrl) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Host != u.Hostname() || u.RawPath != "" || "https://"+u.Host != s.relay.downloadOrigin || item.LeaseId != in.LeaseIds[i] || path.Clean(u.Path) != u.Path || !strings.HasPrefix(path.Base(u.Path), item.LeaseId+".") {
 			return realmv1.ReadyAiInputsDto{}, relayContractError()
 		}
-		switch strings.TrimPrefix(u.Path, "/v1/"+item.LeaseId+".") {
+		switch strings.TrimPrefix(path.Base(u.Path), item.LeaseId+".") {
 		case "png", "jpg", "webp", "wav", "mp3", "flac", "ogg", "m4a", "aac", "mp4", "webm", "mov":
 		default:
 			return realmv1.ReadyAiInputsDto{}, relayContractError()
 		}
-		q := u.Query()
-		if q.Get("exp") != strconv.FormatInt(expires.Unix(), 10) || q.Get("kid") == "" || q.Get("sig") == "" || q.Get("e") == "" {
-			return realmv1.ReadyAiInputsDto{}, relayContractError()
-		}
+
 	}
 	return out, nil
 }

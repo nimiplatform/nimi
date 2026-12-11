@@ -560,9 +560,9 @@ func downloadDialectImageURL(ctx context.Context, dialect BaseDialect, target Di
 // verifyDialectImageBytes validates real image container headers and full
 // raster decoding using media_image_integrity.go (PNG/JPEG) and mediaimage.Inspect
 // (WebP/SVG), preventing disguised non-image payloads from being published.
-func verifyDialectImageBytes(dialectID string, data []byte, expectedFormat string, maxPixels int64) (mimeType string, width int32, height int32, err error) {
-	if len(data) == 0 {
-		return "", 0, 0, dialectWireDecodeError(dialectID, "image", "image output is empty", nil)
+func verifyDialectImageBytes(dialectID string, data []byte, expectedFormat string, maxBytes, maxPixels int64) (mimeType string, width int32, height int32, err error) {
+	if len(data) == 0 || int64(len(data)) > maxBytes {
+		return "", 0, 0, dialectWireDecodeError(dialectID, "image", "image output is empty or exceeds the byte limit", nil)
 	}
 	if maxPixels <= 0 {
 		maxPixels = 16 << 20
@@ -582,7 +582,7 @@ func verifyDialectImageBytes(dialectID string, data []byte, expectedFormat strin
 		}
 		return "image/" + format, int32(cfg.Width), int32(cfg.Height), nil
 	}
-	info, inspectErr := mediaimage.Inspect(data, maxDialectImageRespBytes, maxPixels)
+	info, inspectErr := mediaimage.Inspect(data, int(maxBytes), maxPixels)
 	if inspectErr != nil || (info.Format != "png" && info.Format != "jpeg" && info.Format != "webp") {
 		return "", 0, 0, dialectWireDecodeError(dialectID, "image", "upstream output failed image container integrity check", inspectErr)
 	}

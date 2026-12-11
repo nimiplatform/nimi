@@ -237,12 +237,17 @@ func (h *ProviderMediaHost) ExecuteVideo(
 	defer clearDialectTarget(&dialectTarget)
 
 	videoReq := *req
-	if target.WireDialect() == nimillm.DialectDashScopeVideo {
-		if err := nimillm.ValidateDashScopeVideoRequest(&videoReq); err != nil {
+	surface := videoDialect.Surface(dialectTarget.Quirks)
+	if validator, ok := videoDialect.(interface {
+		ValidateVideoRequest(*nimillm.VideoRequest) error
+	}); ok {
+		if err := validator.ValidateVideoRequest(&videoReq); err != nil {
 			return MediaResponse{}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
 		}
+	}
+	if surface.UsesInputTransport(nimillm.InputTransportRelayRequired) {
 		prepare := h.jobOutboundContext(WithJobDispatchIntent(baseCtx, nil), connectorRecord, audit)
-		urls, receipts, err := h.prepareRelayInputs(prepare, audit, (&nimillm.DashScopeVideoDialect{}).Surface(dialectTarget.Quirks), media, videoReq.RecordRelayInput)
+		urls, receipts, err := h.prepareRelayInputs(prepare, audit, surface, media, videoReq.RecordRelayInput)
 		defer func() {
 			if len(receipts) == 0 || errors.Is(executionErr, nimillm.ErrAsyncTaskYielded) {
 				return
@@ -262,7 +267,7 @@ func (h *ProviderMediaHost) ExecuteVideo(
 		videoReq.PreparedRelayURLs = urls
 	}
 
-	if target.WireDialect() == nimillm.DialectPikaVideo {
+	if target.WireDialect() == nimillm.DialectPikaVideo && surface.UsesInputTransport(nimillm.InputTransportFirstPartyUpload) {
 		prepare := h.jobOutboundContext(WithJobDispatchIntent(baseCtx, nil), connectorRecord, audit)
 		uploads, prepErr := nimillm.PreparePikaDialectInputs(prepare, dialectTarget, media, videoReq.PikaUploadRecorder)
 		if prepErr != nil {
@@ -860,6 +865,7 @@ func (h *ProviderMediaHost) ExecuteVoiceWorkflow(
 	if err != nil {
 		return VoiceWorkflowResponse{}, h.auditedError(audit, "error", err)
 	}
+	baseCtx := ctx
 	ctx = h.jobOutboundContext(ctx, connectorRecord, audit)
 	remoteTarget, err := requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, audit.AccountID, connectorRecord, target)
 	if err != nil {
@@ -871,6 +877,13 @@ func (h *ProviderMediaHost) ExecuteVoiceWorkflow(
 	defer clearDialectTarget(&dialectTarget)
 
 	dispatchCtx := nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) })
+	dispatchCtx, reportExpiry := wrapProviderManagedExpiryRecorder(dispatchCtx)
+	defer func() {
+		if reportErr := reportExpiry(baseCtx); reportErr != nil && executionErr == nil {
+			// Keep the private voice handle so the publication owner can clean it up.
+			executionErr = reportErr
+		}
+	}()
 	attempt := aitelemetry.Begin(ctx)
 	defer func() { finishCloudAttempt(attempt, response.Usage, executionErr) }()
 

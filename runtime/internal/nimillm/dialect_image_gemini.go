@@ -83,6 +83,10 @@ func (d *GeminiImagesDialect) Surface(quirks *DialectQuirks) WireSurface {
 		}
 		surface.SupportedFields["output_format"] = true
 		surface.SupportedOutputFormats = []string{"png", "jpeg", "svg"}
+		surface.ArtifactOutputsByFormat = map[string][]ArtifactOutput{"svg": {
+			{Role: runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY, MIMEType: "image/svg+xml"},
+			{Role: runtimev1.ArtifactRole_ARTIFACT_ROLE_PREVIEW, MIMEType: "image/png"},
+		}}
 	}
 	return surface
 }
@@ -255,7 +259,7 @@ func (d *GeminiImagesDialect) GenerateImage(
 		return nil, dialectWireDecodeError(d.ID(), "response", "Gemini image response is not valid JSON", err)
 	}
 
-	return decodeGeminiImageWireResponse(d.ID(), responsePayload, outputFormat, maxPixels)
+	return decodeGeminiImageWireResponse(d.ID(), responsePayload, outputFormat, maxResponseBytes, maxPixels)
 }
 
 func validateGeminiImagesFields(dialectID string, req *ImageRequest, surface WireSurface) error {
@@ -364,7 +368,7 @@ func resolveGeminiImageDialectURL(dialectID string, target DialectTarget) (strin
 	return targetURL, nil
 }
 
-func decodeGeminiImageWireResponse(dialectID string, response map[string]any, outputFormat string, maxPixels int64) (*MediaResult, error) {
+func decodeGeminiImageWireResponse(dialectID string, response map[string]any, outputFormat string, maxBytes, maxPixels int64) (*MediaResult, error) {
 	if blockReason := strings.TrimSpace(ValueAsString(MapField(response["promptFeedback"], "blockReason"))); blockReason != "" && blockReason != "BLOCK_REASON_UNSPECIFIED" {
 		return nil, dialectContentBlockedError(dialectID, blockReason, "Gemini blocked image prompt: "+blockReason)
 	}
@@ -411,7 +415,7 @@ func decodeGeminiImageWireResponse(dialectID string, response map[string]any, ou
 					return nil, dialectWireDecodeError(dialectID, "parts", "unexpected layered SVG output type", nil)
 				}
 			}
-			mimeType, width, height, verifyErr := verifyDialectImageBytes(dialectID, decoded, format, maxPixels)
+			mimeType, width, height, verifyErr := verifyDialectImageBytes(dialectID, decoded, format, maxBytes, maxPixels)
 			if verifyErr != nil {
 				return nil, verifyErr
 			}
@@ -422,6 +426,12 @@ func decodeGeminiImageWireResponse(dialectID string, response map[string]any, ou
 				"width":           width,
 				"height":          height,
 			})
+			if outputFormat == "svg" {
+				art.ArtifactRole = runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY
+				if mimeType == "image/png" {
+					art.ArtifactRole = runtimev1.ArtifactRole_ARTIFACT_ROLE_PREVIEW
+				}
+			}
 			art.Width = width
 			art.Height = height
 			artifacts = append(artifacts, art)

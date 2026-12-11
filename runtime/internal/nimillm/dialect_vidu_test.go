@@ -1,7 +1,9 @@
 package nimillm
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 )
 
 func TestViduOfflineVoiceOutlivesTheSessionUntilExpiry(t *testing.T) {
@@ -83,5 +86,94 @@ func TestViduSoundEffectTimingAndCancellation(t *testing.T) {
 	outcome, err := driver.CancelTask(context.Background(), target, receipt)
 	if err != nil || outcome != ProviderTaskCleanupNotCancelable {
 		t.Fatal("provider refused cancellation", outcome, err)
+	}
+}
+
+func TestViduTTSAsyncFailurePreservesUpstreamDiagnostic(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /ent/v2/audio-tts", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"task_id":"voice-123","state":"processing"}`))
+	})
+	mux.HandleFunc("GET /ent/v2/tasks/voice-123/creations", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"state":"failed","err_code":"VoiceNotAvailable"}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	target := DialectTarget{Provider: "vidu", ModelID: "speech-test", Endpoint: server.URL, APIKey: "fixture", AllowLoopback: true}
+	_, err := newViduSpeechDialect().Synthesize(context.Background(), target, &SpeechRequest{Text: "Hello", VoiceRef: "voice"}, nil)
+	diagnostic, ok := aidiagnostic.Extract(err)
+	if !ok || diagnostic.Layer != aidiagnostic.UpstreamOrEngine || diagnostic.UpstreamCode != "VoiceNotAvailable" {
+		t.Fatalf("unexpected polling diagnostic: %+v %v", diagnostic, err)
+	}
+	t.Logf("poll failure retained %s (%s)", diagnostic.Layer, diagnostic.UpstreamCode)
+}
+
+func makeMinimalTestMP4(width, height uint32, handler string, rotated90 bool) []byte {
+	box := func(kind string, payload []byte) []byte {
+		var buf bytes.Buffer
+		_ = binary.Write(&buf, binary.BigEndian, uint32(8+len(payload)))
+		buf.WriteString(kind)
+		buf.Write(payload)
+		return buf.Bytes()
+	}
+	ftyp := box("ftyp", []byte("isom\x00\x00\x02\x00isommp41"))
+	tkhdBody := make([]byte, 84)
+	if rotated90 {
+		// 90° clockwise matrix: a=0, b=0x00010000, c=0xffff0000, d=0
+		binary.BigEndian.PutUint32(tkhdBody[44:48], 0x00010000)
+		binary.BigEndian.PutUint32(tkhdBody[52:56], 0xffff0000)
+	} else {
+		binary.BigEndian.PutUint32(tkhdBody[40:44], 0x00010000)
+		binary.BigEndian.PutUint32(tkhdBody[56:60], 0x00010000)
+	}
+	binary.BigEndian.PutUint32(tkhdBody[76:80], width<<16)
+	binary.BigEndian.PutUint32(tkhdBody[80:84], height<<16)
+	hdlrBody := make([]byte, 24)
+	copy(hdlrBody[8:12], handler)
+	trak := box("trak", append(box("tkhd", tkhdBody), box("mdia", box("hdlr", hdlrBody))...))
+	moov := box("moov", trak)
+	return append(append(ftyp, moov...), box("mdat", []byte{1, 2, 3, 4})...)
+}
+
+func TestInspectDialectVideoBytesExtractsMP4DimensionsAndRejectsAudioOnly(t *testing.T) {
+	landscape := makeMinimalTestMP4(1920, 1080, "vide", false)
+	mime, w, h, err := inspectDialectVideoBytes(ViduUpscaleDialectID, landscape)
+	if err != nil || mime != "video/mp4" || w != 1920 || h != 1080 {
+		t.Fatalf("landscape MP4 = (%q, %dx%d, %v)", mime, w, h, err)
+	}
+	portrait := makeMinimalTestMP4(1920, 1080, "vide", true)
+	mime, w, h, err = inspectDialectVideoBytes(ViduUpscaleDialectID, portrait)
+	if err != nil || mime != "video/mp4" || w != 1080 || h != 1920 {
+		t.Fatalf("rotated portrait MP4 = (%q, %dx%d, %v)", mime, w, h, err)
+	}
+	for name, invalid := range map[string][]byte{
+		"audio-only":      makeMinimalTestMP4(0, 0, "soun", false),
+		"missing moov":    landscape[:24],
+		"missing handler": makeMinimalTestMP4(1920, 1080, "", false),
+	} {
+		if _, _, _, err := inspectDialectVideoBytes(ViduUpscaleDialectID, invalid); err == nil {
+			t.Errorf("accepted MP4 with %s", name)
+		}
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write(landscape)
+	}))
+	defer server.Close()
+	driver := newViduUpscaleDialect()
+	target := DialectTarget{Provider: "vidu", ModelID: "upscale-new", Endpoint: server.URL, APIKey: "fixture", AllowLoopback: true}
+	receipt, err := buildDialectAsyncReceipt(driver, target, "up-1", viduQueryPath, driver.mime, driver.maxBytes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := &AsyncTaskObservation{
+		State:        AsyncTaskStateSucceeded,
+		Artifacts:    []*runtimev1.ScenarioArtifact{{ArtifactId: "up-1-0", MimeType: "video/mp4"}},
+		ArtifactURIs: map[string]string{"up-1-0": server.URL + "/output.mp4"},
+	}
+	bodies, err := driver.OpenArtifacts(context.Background(), target, receipt, obs)
+	if err != nil || len(bodies) != 1 || obs.Artifacts[0].GetWidth() != 1920 || obs.Artifacts[0].GetHeight() != 1080 {
+		t.Fatalf("upscale artifact geometry = %dx%d err=%v", obs.Artifacts[0].GetWidth(), obs.Artifacts[0].GetHeight(), err)
 	}
 }

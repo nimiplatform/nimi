@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 )
 
@@ -31,12 +32,14 @@ func TestGeminiLayeredSVGRequiresBothValidatedArtifacts(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			response := map[string]any{"candidates": []any{map[string]any{"finishReason": "STOP", "content": map[string]any{"parts": test.parts}}}}
-			result, err := decodeGeminiImageWireResponse(DialectGeminiImages, response, "svg", maxDialectImagePixels)
+			result, err := decodeGeminiImageWireResponse(DialectGeminiImages, response, "svg", maxDialectImageRespBytes, maxDialectImagePixels)
 			if (err == nil) != test.ok {
 				t.Fatalf("decode = %v", err)
 			}
-			if test.ok && (len(result.Artifacts) != 2 || result.Artifacts[0].GetMimeType() != "image/svg+xml" || result.Artifacts[1].GetMimeType() != "image/png") {
-				t.Fatal("missing vector/preview pair")
+			if test.ok && (len(result.Artifacts) != 2 ||
+				result.Artifacts[0].GetMimeType() != "image/svg+xml" || result.Artifacts[0].GetArtifactRole() != runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY ||
+				result.Artifacts[1].GetMimeType() != "image/png" || result.Artifacts[1].GetArtifactRole() != runtimev1.ArtifactRole_ARTIFACT_ROLE_PREVIEW) {
+				t.Fatal("missing vector/preview pair or artifact roles")
 			}
 		})
 	}

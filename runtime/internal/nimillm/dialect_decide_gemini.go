@@ -48,21 +48,29 @@ func geminiDecisionText(content *runtimev1.TextDecisionContent) string {
 	return content.GetText()
 }
 
+func (d *GeminiDecisionsDialect) ValidateSpec(spec *runtimev1.TextDecideScenarioSpec) error {
+	for _, question := range spec.GetQuestions() {
+		if !geminiDecisionQuestionKey.MatchString(question.GetId()) {
+			return dialectSurfaceError(d.ID(), "questions.id", runtimev1.ReasonCode_AI_INPUT_INVALID, "Gemini question IDs require ASCII letters, digits, underscores or hyphens")
+		}
+		for _, candidate := range question.GetChoice().GetCandidates() {
+			if strings.ContainsFunc(candidate.GetId(), func(r rune) bool { return r != ' ' && unicode.IsSpace(r) }) {
+				return dialectSurfaceError(d.ID(), "candidate.id", runtimev1.ReasonCode_AI_INPUT_INVALID, "Gemini option IDs only allow ASCII spaces as whitespace")
+			}
+		}
+	}
+	return nil
+}
+
 func encodeGeminiDecisions(ctx context.Context, model string, spec *runtimev1.TextDecideScenarioSpec, media mediacustody.ResolvedMedia) ([]byte, error) {
 	questions := make(map[string]geminiDecisionQuestion, len(spec.GetQuestions()))
 	for _, question := range spec.GetQuestions() {
-		if !geminiDecisionQuestionKey.MatchString(question.GetId()) {
-			return nil, dialectSurfaceError(DialectGeminiDecisions, "questions.id", runtimev1.ReasonCode_AI_INPUT_INVALID, "Gemini question IDs require ASCII letters, digits, underscores or hyphens")
-		}
 		criteria := make(map[string]string)
 		wire := geminiDecisionQuestion{Instructions: geminiDecisionText(question.GetInstructions())}
 		switch kind := question.GetKind().(type) {
 		case *runtimev1.TextDecisionQuestion_Choice:
 			wire.Type = "choice"
 			for _, candidate := range kind.Choice.GetCandidates() {
-				if strings.ContainsFunc(candidate.GetId(), func(r rune) bool { return r != ' ' && unicode.IsSpace(r) }) {
-					return nil, dialectSurfaceError(DialectGeminiDecisions, "candidate.id", runtimev1.ReasonCode_AI_INPUT_INVALID, "Gemini option IDs only allow ASCII spaces as whitespace")
-				}
 				criteria[candidate.GetId()] = geminiDecisionText(candidate.GetDescription())
 			}
 		case *runtimev1.TextDecisionQuestion_Score:
@@ -86,7 +94,7 @@ func encodeGeminiDecisions(ctx context.Context, model string, spec *runtimev1.Te
 	}
 	var input any = geminiDecisionText(spec.State)
 	if len(spec.GetInputs()) > 0 {
-		items := orderedMediaByRole(media, mediacustody.RoleSource)
+		items := media.ByRole(mediacustody.RoleSource)
 		if len(items) != len(spec.Inputs) {
 			return nil, dialectInputError(DialectGeminiDecisions, "inputs", "decision media capture incomplete", nil)
 		}

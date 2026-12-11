@@ -1,10 +1,10 @@
 package nimillm
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,10 +17,11 @@ func viduFileURI(ctx context.Context, d BaseDialect, target DialectTarget, media
 	if item.SourceKind == mediacustody.SourceKindHTTPSURL {
 		return item.RemoteURL, nil
 	}
-	raw, mime, err := readDialectMediaBytes(ctx, d.ID(), media, item)
+	body, err := media.Open(ctx, item)
 	if err != nil {
 		return "", err
 	}
+	defer body.Close()
 	target.AuthKind = AuthKindToken
 	var ticket struct {
 		ID     string `json:"id"`
@@ -34,11 +35,23 @@ func viduFileURI(ctx context.Context, d BaseDialect, target DialectTarget, media
 	if ValidateAsyncTaskID(ticket.ID) != nil || err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" {
 		return "", dialectWireDecodeError(d.ID(), "upload", "invalid provider upload ticket", nil)
 	}
-	client, req, err := newSecuredHTTPRequest(dialectRequestContext(ctx, target), http.MethodPut, ticket.PutURL, bytes.NewReader(raw))
+	record := StagedInputRecorder(ctx)
+	disposition := StagedInputRecord{Mode: "provider_upload", ProviderManagedExpiry: true, StagingID: ticket.ID, SHA256: strings.TrimPrefix(item.SHA256, "sha256:")}
+	if record != nil {
+		disposition.ContentIndex, err = strconv.Atoi(item.Attributes["content_index"])
+		if err != nil {
+			return "", dialectInputError(d.ID(), "inputs", "captured upload index is missing", err)
+		}
+		if err := record(disposition); err != nil {
+			return "", err
+		}
+	}
+	client, req, err := newSecuredHTTPRequest(dialectRequestContext(ctx, target), http.MethodPut, ticket.PutURL, body)
 	if err != nil {
 		return "", dialectTransportError(ctx, d.ID(), err)
 	}
-	req.Header.Set("Content-Type", mime)
+	req.Header.Set("Content-Type", item.MIMEType)
+	req.ContentLength = item.SizeBytes
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	if err != nil {
@@ -53,7 +66,8 @@ func viduFileURI(ctx context.Context, d BaseDialect, target DialectTarget, media
 		return "", dialectWireDecodeError(d.ID(), "etag", "uploaded file has no ETag", nil)
 	}
 	var result struct {
-		URI string `json:"uri"`
+		URI       string `json:"uri"`
+		ExpiresAt string `json:"expires_at"`
 	}
 	_, _, err = doDialectJSONRequest(ctx, d, target, http.MethodPut, base+"/"+url.PathEscape(ticket.ID)+"/finish", "", map[string]string{"id": ticket.ID, "etag": etag}, &result)
 	if err != nil {
@@ -62,6 +76,15 @@ func viduFileURI(ctx context.Context, d BaseDialect, target DialectTarget, media
 	uri, err := url.Parse(result.URI)
 	if err != nil || uri.Scheme != "ssupload" || uri.Query().Get("id") != ticket.ID {
 		return "", dialectWireDecodeError(d.ID(), "uri", "provider returned an unrelated file reference", nil)
+	}
+	if record != nil {
+		disposition.PutComplete = true
+		if expiry, err := time.Parse(time.RFC3339Nano, result.ExpiresAt); err == nil {
+			disposition.ExpiresAt = expiry.UTC().Format(time.RFC3339Nano)
+		}
+		if err := record(disposition); err != nil {
+			return "", err
+		}
 	}
 	return result.URI, nil
 }

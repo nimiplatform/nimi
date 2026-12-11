@@ -67,13 +67,13 @@ func (h *ProviderMediaHost) prepareRelayInputs(ctx context.Context, audit MediaD
 	if media == nil {
 		return nil, nil, nil
 	}
-	req := realmv1.PrepareAiInputStagingDto{AppId: audit.AppID, JobId: audit.JobID, RequestId: audit.JobID + ":prepare:0"}
+	req := realmv1.PrepareAiInputStagingDto{AppId: audit.AppID, JobId: audit.JobID}
 	var inputs []mediacustody.CapturedInput
 	for _, role := range mediacustody.AllRoles() {
 		rule := surface.SupportedInputRoles[role]
 		for _, item := range media.ByRole(role) {
 			mode := rule.InputTransportByKind[item.MediaKind]
-			if item.SourceKind != mediacustody.SourceKindArtifact || !(mode == nimillm.InputTransportRelayRequired || mode == nimillm.InputTransportRelayAboveBytes && item.SizeBytes > rule.InlineMaxBytes) {
+			if item.SourceKind != mediacustody.SourceKindArtifact || mode != nimillm.InputTransportRelayRequired {
 				continue
 			}
 			index := item.Ordinal
@@ -177,4 +177,26 @@ func reportInputCleanup(ctx context.Context, result nimillm.InputCleanupResult) 
 		return observer(result)
 	}
 	return nil
+}
+
+type relayResolvedMedia struct {
+	mediacustody.ResolvedMedia
+	surface nimillm.WireSurface
+	urls    map[int]string
+}
+
+func (m relayResolvedMedia) ByRole(role mediacustody.Role) []mediacustody.CapturedInput {
+	items := append([]mediacustody.CapturedInput(nil), m.ResolvedMedia.ByRole(role)...)
+	for i := range items {
+		item := &items[i]
+		if item.SourceKind != mediacustody.SourceKindArtifact || m.surface.SupportedInputRoles[role].InputTransportByKind[item.MediaKind] != nimillm.InputTransportRelayRequired {
+			continue
+		}
+		index := item.Ordinal
+		if raw := item.Attributes["content_index"]; raw != "" {
+			index, _ = strconv.Atoi(raw)
+		}
+		item.SourceKind, item.RemoteURL = mediacustody.SourceKindHTTPSURL, m.urls[index]
+	}
+	return items
 }

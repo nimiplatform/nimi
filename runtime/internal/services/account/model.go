@@ -278,6 +278,7 @@ type subscriber struct {
 }
 
 type Service struct {
+	relay aiInputRelayPolicy
 	runtimev1.UnimplementedRuntimeAccountServiceServer
 
 	logger *slog.Logger

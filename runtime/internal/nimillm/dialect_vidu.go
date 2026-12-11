@@ -135,12 +135,6 @@ func (d *viduVideoDialect) SubmitVideo(ctx context.Context, target DialectTarget
 		path = "/ent/v2/img2video"
 		items = first
 	case req.Mode == "i2v_first_last" && len(first) == 1 && len(last) == 1 && len(refs) == 0:
-		if wireModelID(target) == "viduq4-preview" && req.Resolution == "540p" {
-			return nil, visualSurfaceError(d.id, "resolution", "first and last frame generation requires a higher resolution")
-		}
-		if wireModelID(target) == "viduq4-preview" && req.DurationSec != nil && *req.DurationSec == 3 {
-			return nil, visualSurfaceError(d.id, "duration_sec", "three-second first and last frame generation is unavailable")
-		}
 		path = "/ent/v2/start-end2video"
 		items = append(first, last...)
 	case req.Mode == "i2v_reference" && len(first)+len(last) == 0 && len(refs) > 0:

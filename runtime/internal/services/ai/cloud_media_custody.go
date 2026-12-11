@@ -161,10 +161,13 @@ func (o *serviceArtifactOpener) OpenArtifact(
 
 // The durable job ID and its reservation are assigned after request admission.
 // These private files hold checked bytes only until JobBodyStore accepts them.
-type cloudAdmissionBodies struct{ paths map[string]string }
+type cloudAdmissionBodies struct {
+	service *Service
+	paths   map[string]string
+}
 
 func (b *cloudAdmissionBodies) StageBody(ctx context.Context, req mediacustody.StageBodyRequest) (string, error) {
-	file, err := os.CreateTemp("", "nimi-cloud-input-*")
+	file, err := b.service.createMediaStagingFile("cloud-input-*")
 	if err != nil {
 		return "", err
 	}
@@ -189,7 +192,7 @@ func (b *cloudAdmissionBodies) DeleteBody(_ context.Context, _ string, id string
 
 func (s *Service) captureCloudJobBodies(ctx context.Context, head *runtimev1.ScenarioRequestHead, request mediacustody.CaptureRequest) ([]pendingJobBodyInput, error) {
 	deps := s.mediaCustodyDeps(head, false)
-	bodies := &cloudAdmissionBodies{paths: map[string]string{}}
+	bodies := &cloudAdmissionBodies{service: s, paths: map[string]string{}}
 	deps.Stager = bodies
 	request.JobID = ulid.Make().String()
 	set, err := mediacustody.Capture(ctx, deps, request)

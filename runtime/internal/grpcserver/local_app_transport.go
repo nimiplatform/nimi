@@ -109,6 +109,7 @@ const (
 	protectedCancelScenarioJobMethod              = "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob"
 	protectedReadLocalAppArtifactMethod           = "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact"
 	protectedUploadLocalAppArtifactMethod         = "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact"
+	protectedUploadLocalAppArtifactStreamMethod   = "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream"
 	protectedListLocalAppVoiceAssetsMethod        = "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets"
 	protectedDeleteLocalAppVoiceAssetMethod       = "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset"
 	protectedGetAppAIConfigMethod                 = "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig"
@@ -137,6 +138,7 @@ const (
 	protectedVisualSessionAppendMethod            = "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput"
 	protectedVisualSessionInterruptMethod         = "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession"
 	protectedVisualSessionCloseMethod             = "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession"
+	protectedReadVisualSessionEventsMethod        = "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents"
 	protectedSubmitVideoSessionFrameMethod        = "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame"
 	protectedReadVideoSessionResultMethod         = "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult"
 	protectedCloseVideoSessionMethod              = "/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession"
@@ -317,6 +319,8 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 }
 
 var protectedLocalAppStreamMethodPolicies = map[string]protectedLocalAppMethodPolicy{
+	protectedUploadLocalAppArtifactStreamMethod: localAppSessionMethodPolicy(),
+	protectedReadVisualSessionEventsMethod:      localAppSessionMethodPolicy(),
 	protectedAgentWorkEventsSubscribeMethod:     localAppSessionMethodPolicy(),
 	protectedIntegrationSnapshotsMethod:         localAppSessionMethodPolicy(),
 	protectedSubscribeConversationMethod:        localAppSessionMethodPolicy(),
@@ -1032,6 +1036,10 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 
 func protectedLocalAppStreamIngress(method string) localappop.Ingress {
 	switch method {
+	case protectedUploadLocalAppArtifactStreamMethod:
+		return localappop.IngressArtifactUploadStream
+	case protectedReadVisualSessionEventsMethod:
+		return localappop.IngressVisualSessionEventsRead
 	case protectedAgentWorkEventsSubscribeMethod:
 		return localappop.IngressAgentWorkEventsSubscribe
 
@@ -1144,10 +1152,6 @@ func protectedLocalAppMessageHasCallerAssertion(message protoreflect.Message, al
 	}
 	found := false
 	message.Range(func(field protoreflect.FieldDescriptor, value protoreflect.Value) bool {
-		// This closed enum describes a media edit and carries no authorization.
-		if field.FullName() == "nimi.runtime.v1.VideoTransformScenarioSpec.operation" {
-			return true
-		}
 		if !businessJSON && (protectedLocalAppCallerAssertionFieldExceptRealtimeGeneration(string(field.Name()), allowRealtimeGeneration) ||
 			protectedLocalAppCallerAssertionFieldExceptRealtimeGeneration(field.JSONName(), allowRealtimeGeneration)) {
 			found = true

@@ -318,7 +318,7 @@ func (s *Service) captureCloudVoiceReferenceInputs(
 			MediaKind:  mediacustody.MediaKindAudio,
 			ArtifactID: artID,
 			RemoteURL:  ref.GetHttpsUrl(),
-			Attributes: map[string]string{"cloud_slot": cloudSlotVoiceReferenceAudio},
+			Attributes: map[string]string{"cloud_slot": cloudSlotVoiceReferenceAudio, "content_index": "0"},
 		}},
 	})
 }
@@ -584,7 +584,9 @@ func (s *Service) executeCapturedCloudVoiceWorkflow(ctx context.Context, effecti
 	if shouldClose {
 		defer func() { _ = media.Close() }()
 	}
-	voiceReq.RecordRelayInput = s.relayInputRecorder(effective.jobID)
+	recorder := s.relayInputRecorder(effective.jobID)
+	voiceReq.RecordRelayInput = recorder
+	ctx = nimillm.WithStagedInputRecorder(ctx, recorder)
 	ctx = remoteexecution.WithInputCleanupObserver(ctx, func(r nimillm.InputCleanupResult) error { return s.scenarioJobs.recordInputCleanup(effective.jobID, r) })
 	response, err := s.remoteMediaHost.ExecuteVoiceWorkflow(ctx, effective.connector, effective.target, voiceReq, media, effective.dispatchAudit())
 	// Known created handles stay private even when a later audit/output check fails;

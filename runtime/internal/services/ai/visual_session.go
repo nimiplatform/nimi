@@ -24,7 +24,7 @@ type visualSessionRecord struct {
 
 func (s *Service) RevokeVisualSession(id string) {
 	if value, ok := s.visualSessions.LoadAndDelete(id); ok {
-		_, _ = value.(*visualSessionRecord).control.Close()
+		go value.(*visualSessionRecord).control.Close()
 	}
 }
 
@@ -122,17 +122,26 @@ func (s *Service) OpenVisualSession(ctx context.Context, req *runtimev1.OpenVisu
 	go func() {
 		select {
 		case <-invalidated:
-			_, _ = control.Close()
 			s.visualSessions.Delete(id)
 		case <-control.Done():
 			time.AfterFunc(5*time.Minute, func() { s.visualSessions.Delete(id) })
 		}
+		accounting, closeErr := control.Close()
+		if s.logger != nil {
+			attrs := []any{"session_id", id, "ended", accounting.Ended}
+			if accounting.BilledSeconds != nil {
+				attrs = append(attrs, "billed_seconds", *accounting.BilledSeconds)
+			}
+			if accounting.CreditsCost != nil {
+				attrs = append(attrs, "credits_cost", *accounting.CreditsCost)
+			}
+			s.logger.Info("visual session provider accounting", attrs...)
+			if closeErr != nil {
+				s.logger.Warn("visual session provider accounting incomplete", "session_id", id)
+			}
+		}
 	}()
-	opened := &runtimev1.OpenVisualSessionResponse{VisualSessionId: id, Generation: 1, Presentation: presentation}
-	if capability == aicapabilities.VideoPortraitAnimate {
-		opened.InputAudio = &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 24000, ChannelCount: 1, FrameDurationMs: 100, MaximumFrameBytes: 4800}
-	}
-	return opened, nil
+	return &runtimev1.OpenVisualSessionResponse{VisualSessionId: id, Generation: 1, Presentation: presentation, InputAudio: control.InputAudio()}, nil
 }
 
 func (s *Service) visualImageURI(ctx context.Context, head *runtimev1.ScenarioRequestHead, id string) (string, error) {
@@ -226,5 +235,19 @@ func (s *Service) CloseVisualSession(ctx context.Context, req *runtimev1.CloseVi
 	if err != nil {
 		return nil, err
 	}
-	return control.Close()
+	accounting, _ := control.Close()
+	return &runtimev1.CloseVisualSessionResponse{Ended: accounting.Ended}, nil
+}
+
+func (s *Service) ReadVisualSessionEvents(req *runtimev1.ReadVisualSessionEventsRequest, stream runtimev1.RuntimeAiVisualSessionService_ReadVisualSessionEventsServer) error {
+	control, err := s.visualControl(stream.Context(), req.GetVisualSessionId())
+	if err != nil {
+		return err
+	}
+	select {
+	case <-stream.Context().Done():
+		return stream.Context().Err()
+	case <-control.Done():
+		return stream.Send(&runtimev1.VisualSessionEvent{EndReason: control.EndReason()})
+	}
 }

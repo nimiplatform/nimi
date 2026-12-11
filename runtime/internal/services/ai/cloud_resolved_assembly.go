@@ -321,7 +321,7 @@ func validateCloudResolvedAssembly(assembly *cloudResolvedAssembly) error {
 		}
 		for i, item := range assembly.Inputs {
 			kind, ok := mediacustody.MediaKindFromProto(req.Inputs[i].GetMediaKind())
-			if !ok || item.MediaKind != kind || item.Ordinal != i || item.Role != mediacustody.RoleSource || item.ArtifactID != req.Inputs[i].GetRef().GetArtifactId() || item.SHA256 == "" || item.SizeBytes <= 0 {
+			if !ok || item.MediaKind != kind || item.Role != mediacustody.RoleSource || item.ArtifactID != req.Inputs[i].GetRef().GetArtifactId() || item.SHA256 == "" || item.SizeBytes <= 0 {
 				return fmt.Errorf("decision input does not match capture")
 			}
 		}

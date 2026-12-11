@@ -15,14 +15,26 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
 type finiteMediaResult = remoteexecution.MediaResponse
 
-func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest, quirks *nimillm.DialectQuirks) int {
-	if quirks != nil && quirks.Flags[nimillm.QuirkFlagGeminiNanoBanana3Image] && strings.EqualFold(strings.TrimSpace(request.GetSpec().GetImageGenerate().GetOutputFormat()), "svg") {
-		return 2
+func cloudAssemblySurface(assembly *cloudResolvedAssembly) nimillm.WireSurface {
+	if assembly == nil {
+		return nimillm.WireSurface{}
+	}
+	base, err := connector.CloudDialectRegistry().Resolve(assembly.wireDialect(), assembly.CapabilityContract)
+	if err != nil {
+		return nimillm.WireSurface{}
+	}
+	return base.Surface(assembly.Quirks)
+}
+
+func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest, surface nimillm.WireSurface) int {
+	if outputs := surface.ArtifactOutputsByFormat[strings.ToLower(strings.TrimSpace(request.GetSpec().GetImageGenerate().GetOutputFormat()))]; len(outputs) > 0 {
+		return len(outputs)
 	}
 	count := 1
 	if spec := request.GetSpec().GetImageGenerate(); spec != nil && spec.GetN() > 0 {
@@ -37,8 +49,8 @@ func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest, quir
 	return count
 }
 
-func (s *Service) prepareFiniteMediaBodies(ctx context.Context, jobID string, request *runtimev1.SubmitScenarioJobRequest, quirks *nimillm.DialectQuirks) ([]runtimeartifact.JobBodySlot, error) {
-	count := requiredScenarioBodyCount(request, quirks)
+func (s *Service) prepareFiniteMediaBodies(ctx context.Context, jobID string, request *runtimev1.SubmitScenarioJobRequest, surface nimillm.WireSurface) ([]runtimeartifact.JobBodySlot, error) {
+	count := requiredScenarioBodyCount(request, surface)
 	bound := runtimeartifact.MaxCustodyBytes
 	if request.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE {
 		bound = audiomedia.MaxInputBytes

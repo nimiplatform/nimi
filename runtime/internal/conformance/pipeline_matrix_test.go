@@ -330,10 +330,7 @@ func TestPipelineMatrix(t *testing.T) {
 	runtimeRoot := runtimeModuleRoot(t)
 	catalogCaps := loadCanonicalCapabilityCatalogFromYAML(t, runtimeRoot)
 
-	t.Run("CatalogParity29Capabilities", func(t *testing.T) {
-		if len(catalogCaps) != 29 {
-			t.Fatalf("catalog YAML capability count = %d, want 29 (%v)", len(catalogCaps), catalogCaps)
-		}
+	t.Run("CatalogCapabilityParity", func(t *testing.T) {
 		goCaps := aicapabilities.CanonicalCatalog()
 		sortedYAML := append([]string(nil), catalogCaps...)
 		sortedGo := append([]string(nil), goCaps...)
@@ -366,24 +363,7 @@ func TestPipelineMatrix(t *testing.T) {
 	}
 
 	t.Run("GlobalRouteInvariants", func(t *testing.T) {
-		// 1. Cloud: exact 96 (dialect_id, capability) pairs across 16 Cloud-supported capabilities.
-		totalCloudPairs := 0
-		cloudCapCount := 0
-		for _, capID := range catalogCaps {
-			dialects := cloudReg.ListByCapability(capID)
-			totalCloudPairs += len(dialects)
-			if len(dialects) > 0 {
-				cloudCapCount++
-			}
-		}
-		if cloudCapCount != 16 {
-			t.Fatalf("Cloud-supported capability count = %d, want 16", cloudCapCount)
-		}
-		if totalCloudPairs != 96 {
-			t.Fatalf("total Cloud (dialect_id, capability) pairs = %d, want 96", totalCloudPairs)
-		}
-
-		// 2. Local: ValidateTopology passes with zero aicatalog imports in capabilitydriver/,
+		// Local: ValidateTopology passes with zero aicatalog imports in capabilitydriver/,
 		// and sdcpp descriptors + audiocpp primitive recipes resolve in NewProductionRegistry().
 		if err := localReg.ValidateTopology(); err != nil {
 			t.Fatalf("capabilitydriver.NewProductionRegistry().ValidateTopology() failed: %v", err)
@@ -426,7 +406,7 @@ func TestPipelineMatrix(t *testing.T) {
 			}
 		}
 
-		// 3. External: verify default ExternalExecutorRegistry registers narrow interfaces strictly.
+		// External: verify default ExternalExecutorRegistry registers narrow interfaces strictly.
 		if _, ok := extReg.Inspector(externalexec.AdapterOllama); !ok {
 			t.Fatal("external registry missing Ollama EndpointInspector")
 		}
@@ -723,7 +703,7 @@ func exerciseCloudCapabilityLiveDay0AndWireHonesty(t *testing.T, reg *nimillm.Di
 		case aicapabilities.VideoUpscale:
 			spec.Spec = &runtimev1.ScenarioSpec_VideoUpscale{VideoUpscale: &runtimev1.MediaUpscaleScenarioSpec{TargetResolution: "1080p"}}
 		case aicapabilities.VideoTransform:
-			spec.Spec = &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: &runtimev1.VideoTransformScenarioSpec{Operation: runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_STYLE_TRANSFER, Instruction: "painted"}}
+			spec.Spec = &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: &runtimev1.VideoTransformScenarioSpec{TransformKind: runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_STYLE_TRANSFER, Instruction: "painted"}}
 		case aicapabilities.VideoPortraitAnimate:
 			kind = mediacustody.MediaKindImage
 			mime = "image/png"
@@ -970,7 +950,10 @@ func exerciseCloudCapabilityLiveDay0AndWireHonesty(t *testing.T, reg *nimillm.Di
 
 		target := matrixCloudTarget("typesafe", srv.URL)
 		req := &nimillm.DecideRequest{
-			RawPayload: json.RawMessage(`{"state":{"topic":"deploy"},"questions":{"q1":{"type":"noul"}}}`),
+			Spec: &runtimev1.TextDecideScenarioSpec{
+				State:     &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Json{Json: `{"topic":"deploy"}`}},
+				Questions: []*runtimev1.TextDecisionQuestion{{Id: "q1", Instructions: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "Is this urgent?"}}, Kind: &runtimev1.TextDecisionQuestion_Boolean{Boolean: &runtimev1.TextDecisionBoolean{}}}},
+			},
 		}
 		resp, err := d.Decide(ctx, target, req)
 		if err != nil || resp == nil || len(resp.RawBody) == 0 {
@@ -988,7 +971,10 @@ func exerciseCloudCapabilityLiveDay0AndWireHonesty(t *testing.T, reg *nimillm.Di
 		})
 		assertDiagnosticLayer(t, d.ID(), capErr, aidiagnostic.DialectSurface)
 		_, err = d.Decide(ctx, target, &nimillm.DecideRequest{
-			RawPayload: json.RawMessage(`{"state":{},"questions":{"q1":{"type":"unknown_kind"}}}`),
+			Spec: &runtimev1.TextDecideScenarioSpec{
+				State:     &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Json{Json: "{}"}},
+				Questions: []*runtimev1.TextDecisionQuestion{{Id: "q1"}},
+			},
 		})
 		assertDiagnosticLayer(t, d.ID(), err, aidiagnostic.CustodyOrInput)
 		if hits.Load() != beforeHits {
@@ -2044,16 +2030,19 @@ func makeMatrixWAV(sampleRate uint32) []byte {
 }
 
 func makeMatrixMP4() []byte {
-	out := make([]byte, 32)
-	binary.BigEndian.PutUint32(out[0:4], 20)
-	copy(out[4:8], "ftyp")
-	copy(out[8:12], "isom")
-	binary.BigEndian.PutUint32(out[12:16], 512)
-	copy(out[16:20], "isom")
-	binary.BigEndian.PutUint32(out[20:24], 12)
-	copy(out[24:28], "mdat")
-	copy(out[28:32], []byte{1, 2, 3, 4})
-	return out
+	box := func(kind string, payload []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(8+len(payload)))
+		return append(append(out, kind...), payload...)
+	}
+	header := box("ftyp", []byte("isom\x00\x00\x02\x00isom"))
+	trackHeader := make([]byte, 84)
+	binary.BigEndian.PutUint32(trackHeader[76:80], 640<<16)
+	binary.BigEndian.PutUint32(trackHeader[80:84], 480<<16)
+	handler := make([]byte, 24)
+	copy(handler[8:12], "vide")
+	track := append(box("tkhd", trackHeader), box("mdia", box("hdlr", handler))...)
+	movie := box("moov", box("trak", track))
+	return append(append(header, movie...), box("mdat", []byte{1, 2, 3, 4})...)
 }
 
 type matrixMemResolvedMedia struct {

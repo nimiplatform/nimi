@@ -69,7 +69,6 @@ type scenarioJobDiskRecord struct {
 	NativeResult             *nimillm.AsyncTaskObservation `json:"native_result,omitempty"`
 	InputCleanup             *nimillm.InputCleanupResult   `json:"input_cleanup,omitempty"`
 	StagedInputs             []nimillm.StagedInputRecord   `json:"staged_inputs,omitempty"`
-	OriginalPikaUploads      []nimillm.PikaInputUpload     `json:"pika_input_uploads,omitempty"`
 	InputBodyArtifactIDs     []string                      `json:"input_body_artifact_ids,omitempty"`
 	OutputBodyArtifactIDs    []string                      `json:"output_body_artifact_ids,omitempty"`
 	Payload                  *embeddingPayload             `json:"embedding_payload,omitempty"`
@@ -160,20 +159,6 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 	for _, row := range recordRows {
 		var item scenarioJobDiskRecord
 		rowErr := decodeScenarioJobStrictJSON(row.raw, &item)
-		if len(item.OriginalPikaUploads) > 0 {
-			if len(item.StagedInputs) > 0 {
-				rowErr = fmt.Errorf("ambiguous staged input receipts")
-			} else {
-				for _, u := range item.OriginalPikaUploads {
-					receipt, err := nimillm.PikaStagingReceipt(u)
-					if err != nil {
-						rowErr = err
-						break
-					}
-					item.StagedInputs = append(item.StagedInputs, receipt)
-				}
-			}
-		}
 		var job runtimev1.ScenarioJob
 		if rowErr == nil {
 			rowErr = (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(item.Job, &job)

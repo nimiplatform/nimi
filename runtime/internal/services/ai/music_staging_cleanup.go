@@ -103,6 +103,36 @@ func cleanupMusicStagingAtStartup(stateDirectory string) error {
 	return nil
 }
 
+func cleanupMediaStagingAtStartup(stateDirectory string) error {
+	root := filepath.Join(stateDirectory, "media-staging")
+	info, err := os.Lstat(root)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("media staging path is not a directory")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		if numericTemporaryName(name, "upload-") || numericTemporaryName(name, "cloud-input-") {
+			if err := os.Remove(filepath.Join(root, name)); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("remove abandoned media staging: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
 func numericTemporaryName(name, prefix string) bool {
 	if !strings.HasPrefix(name, prefix) {
 		return false

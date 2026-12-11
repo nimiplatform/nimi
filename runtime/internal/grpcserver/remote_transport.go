@@ -79,7 +79,7 @@ func (d *remoteDispatcher) register(service any, descriptor *grpc.ServiceDesc) {
 // @nimi-authority: rule.nimi.runtime.remote-access.operation-carrier
 func remoteAppMethodSupported(method string) bool {
 	switch method {
-	case protectedVisualSessionOpenMethod, protectedVisualSessionAppendMethod, protectedVisualSessionInterruptMethod, protectedVisualSessionCloseMethod:
+	case protectedVisualSessionOpenMethod, protectedVisualSessionAppendMethod, protectedVisualSessionInterruptMethod, protectedVisualSessionCloseMethod, protectedReadVisualSessionEventsMethod:
 		return true
 	case protectedOpenAIRealtimeMethod, protectedAppendAIRealtimeInputMethod, protectedSubmitAIRealtimeOwnerControlMethod,
 		protectedReadAIRealtimeEventsMethod, protectedInterruptAIRealtimeOutputMethod, protectedCloseAIRealtimeMethod:
@@ -92,7 +92,7 @@ func remoteAppMethodSupported(method string) bool {
 		protectedOpenAppActivityMethod, protectedSubscribeAppActivityOpenRequests, protectedCompleteAppActivityOpenRequest,
 		protectedReadLocalAppStorageJSONMethod, protectedWriteLocalAppStorageJSONMethod, protectedRemoveLocalAppStorageJSONMethod,
 		protectedStatLocalAppAssetMethod, protectedListLocalAppAssetsMethod, protectedReadLocalAppAssetMethod, protectedWriteLocalAppAssetMethod,
-		protectedRemoveLocalAppAssetMethod, protectedMoveLocalAppAssetMethod, protectedAdoptLocalAppArtifactMethod,
+		protectedRemoveLocalAppAssetMethod, protectedMoveLocalAppAssetMethod, protectedAdoptLocalAppArtifactMethod, protectedUploadLocalAppArtifactStreamMethod,
 		protectedAgentReferenceListMethod, protectedAgentIntroductionGetMethod,
 		protectedAgentWorkReferenceListMethod, protectedAgentWorkStartMethod, protectedAgentWorkGetMethod, protectedAgentWorkStatusGetMethod,
 		protectedAgentWorkToolCallsListMethod, protectedAgentWorkToolResultSubmitMethod, protectedAgentWorkCancelMethod, protectedAgentWorkEventsSubscribeMethod,
@@ -365,15 +365,6 @@ func remoteMediaReference(message protoreflect.Message) bool {
 			}
 			if field.Kind() != protoreflect.MessageKind {
 				return false
-			}
-			if field.Name() == "video_upscale" {
-				if spec, ok := value.Message().Interface().(*runtimev1.MediaUpscaleScenarioSpec); ok && spec.SourceHttpsUrl != nil {
-					if spec.GetTargetResolution() == "" || spec.GetScale() != 0 || spec.GetSourceArtifactId() != "" {
-						return true
-					}
-					_, _, err := mediacustody.ValidateRemoteHTTPSURL(spec.GetSourceHttpsUrl(), mediacustody.MediaKindVideo)
-					return err != nil
-				}
 			}
 			return remoteMediaReference(value.Message())
 		}

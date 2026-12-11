@@ -198,11 +198,11 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 		return
 	}
 	defer effective.release()
-	if job, ok := s.scenarioJobs.get(jobID); ok && effective.target.Provider() == "pika" && isTerminalScenarioJobStatus(job.GetStatus()) && (job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || job.GetStopOutcome() != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED) {
+	if job, ok := s.scenarioJobs.get(jobID); ok && len(s.scenarioJobs.currentPikaUploads(jobID)) > 0 && isTerminalScenarioJobStatus(job.GetStatus()) && (job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || job.GetStopOutcome() != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED) {
 		s.cleanupPikaJobInputs(ctx, jobID, effective, false)
 		return
 	}
-	if job, ok := s.scenarioJobs.get(jobID); ok && isTerminalScenarioJobStatus(job.GetStatus()) && len(s.scenarioJobs.currentStagedInputs(jobID)) > 0 && effective.target.Provider() == "dashscope" {
+	if job, ok := s.scenarioJobs.get(jobID); ok && isTerminalScenarioJobStatus(job.GetStatus()) && s.scenarioJobs.hasRelayInputs(jobID) {
 		s.cleanupRelayJobResources(ctx, jobID, effective)
 		if s.scenarioJobs.originalNativeReceipt(jobID) == nil {
 			return
@@ -247,7 +247,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 		if err != nil {
 			slog.Warn("native media observation failed", "stage", "provider_query", "job_id", jobID, "reason", reasonCodeFromMediaError(err).String(), "terminal", terminal)
 			if terminal && previousResult == nil {
-				if effective.target.Provider() == "pika" {
+				if len(s.scenarioJobs.currentPikaUploads(jobID)) > 0 {
 					s.cleanupPikaJobInputs(ctx, jobID, effective, true)
 				}
 				if receipt.DialectID == nimillm.DialectGeminiOmniVideo {
@@ -272,7 +272,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			s.aiObservation.ObserveOperationOutcome(jobID, observed.Usage, runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED, runtimev1.ReasonCode_ACTION_EXECUTED)
 		}
 	}
-	required := requiredScenarioBodyCount(effective.request, effective.resolvedAssembly.Quirks)
+	required := requiredScenarioBodyCount(effective.request, cloudAssemblySurface(effective.resolvedAssembly))
 	if len(response.Artifacts) != required {
 		slog.Warn("native media observation failed", "stage", "required_output_set", "job_id", jobID, "expected", required, "observed", len(response.Artifacts))
 		s.setNativeObservationIssue(jobID, version, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
@@ -308,7 +308,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 		return
 	}
 	defer capabilitydriver.CloseArtifactBodies(transport.ArtifactBodies)
-	if effective.target.Provider() == "pika" {
+	if len(s.scenarioJobs.currentPikaUploads(jobID)) > 0 {
 		cleanup := s.cleanupPikaJobInputs(ctx, jobID, effective, true)
 		if cleanup.State != "not_required" {
 			for _, artifact := range transport.Artifacts {
@@ -323,7 +323,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			}
 		}
 	}
-	if len(s.scenarioJobs.currentStagedInputs(jobID)) > 0 && effective.target.Provider() == "dashscope" {
+	if s.scenarioJobs.hasRelayInputs(jobID) {
 		cleanup := s.cleanupRelayJobResources(ctx, jobID, effective)
 		relayHandled = true
 		for _, artifact := range transport.Artifacts {
@@ -476,7 +476,7 @@ func (s *Service) runNativeStopObservation(ctx context.Context, jobID string, ve
 			return s.scenarioJobs.confirmNativeStop(ctx, jobID)
 		})
 	}
-	if effective.target.Provider() == "pika" {
+	if len(s.scenarioJobs.currentPikaUploads(jobID)) > 0 {
 		s.cleanupPikaJobInputs(ctx, jobID, effective, outcome == nimillm.ProviderTaskCleanupCanceled && err == nil)
 	}
 	s.setNativeObservationIssue(jobID, version, err)

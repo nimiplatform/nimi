@@ -95,6 +95,8 @@ func Load() (Config, error) {
 		AuthJWTJWKSURL:                  readStringWithFileConfigFallback("NIMI_RUNTIME_AUTH_JWT_JWKS_URL", fileConfigJWTField(fileCfg, func(j *FileConfigJWT) string { return j.JWKSURL }), ""),
 		AuthJWTRevocationURL:            readStringWithFileConfigFallback("NIMI_RUNTIME_AUTH_JWT_REVOCATION_URL", fileConfigJWTField(fileCfg, func(j *FileConfigJWT) string { return j.RevocationURL }), ""),
 		AccountRealmBaseURL:             readStringWithFileConfigFallback("NIMI_RUNTIME_ACCOUNT_REALM_BASE_URL", fileConfigAccountField(fileCfg, func(a *FileConfigAccount) string { return a.RealmBaseURL }), readString("NIMI_REALM_URL", "")),
+		AIInputRelayDownloadOrigin:      readString("NIMI_AI_RELAY_DOWNLOAD_ORIGIN", ""),
+		AIInputRelayEnvironment:         readString("NIMI_AI_RELAY_ENVIRONMENT", defaultAIInputRelayEnvironment()),
 		AccountRealmRealtimeURL:         readStringWithFileConfigFallback("NIMI_RUNTIME_ACCOUNT_REALM_REALTIME_URL", fileConfigAccountField(fileCfg, func(a *FileConfigAccount) string { return a.RealmRealtimeURL }), readString("NIMI_REALTIME_URL", "")),
 		AccountAuthorizationURL:         readStringWithFileConfigFallback("NIMI_RUNTIME_ACCOUNT_AUTHORIZATION_URL", fileConfigAccountField(fileCfg, func(a *FileConfigAccount) string { return a.AuthorizationURL }), ""),
 		AccountTokenURL:                 readStringWithFileConfigFallback("NIMI_RUNTIME_ACCOUNT_TOKEN_URL", fileConfigAccountField(fileCfg, func(a *FileConfigAccount) string { return a.TokenURL }), ""),
@@ -272,4 +274,11 @@ func readString(envKey string, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func defaultAIInputRelayEnvironment() string {
+	if readString("NIMI_DEV_REALM", "") == "local" {
+		return "preview"
+	}
+	return "production"
 }

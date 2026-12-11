@@ -228,6 +228,16 @@ func ValidateUploadedStream(mime string, source io.ReadSeeker, size int64) bool 
 	switch mime {
 	case "video/mp4":
 		valid = validUploadedMP4(source, size)
+	case "application/pdf":
+		var head [5]byte
+		if _, err := io.ReadFull(source, head[:]); err == nil && string(head[:]) == "%PDF-" {
+			var trailer [1024]byte
+			tail := trailer[:min(size, int64(len(trailer)))]
+			if _, err := source.Seek(-int64(len(tail)), io.SeekEnd); err == nil {
+				_, err := io.ReadFull(source, tail)
+				valid = err == nil && bytes.HasSuffix(bytes.TrimSpace(tail), []byte("%%EOF"))
+			}
+		}
 	case "image/png", "image/jpeg", "image/gif", "image/webp":
 		_, format, err := image.DecodeConfig(source)
 		valid = err == nil && "image/"+format == mime

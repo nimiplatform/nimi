@@ -901,6 +901,8 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		capability = localappop.AppOperationIDArtifactRead
 	case localappop.OperationArtifactUpload:
 		capability = localappop.AppOperationIDArtifactUpload
+	case localappop.OperationArtifactUploadStream:
+		capability = localappop.AppOperationIDArtifactUploadStream
 	case localappop.OperationVoiceAssetsList:
 		capability = localappop.AppOperationIDVoiceAssetsList
 	case localappop.OperationVoiceAssetsDelete:
@@ -913,6 +915,8 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		capability = localappop.AppOperationIDVisualSessionInterrupt
 	case localappop.OperationVisualSessionClose:
 		capability = localappop.AppOperationIDVisualSessionClose
+	case localappop.OperationVisualSessionEventsRead:
+		capability = localappop.AppOperationIDVisualSessionEventsRead
 	case localappop.OperationVideoSessionOpen:
 		capability = localappop.AppOperationIDVideoSessionOpen
 	case localappop.OperationVideoSessionFrameSubmit:

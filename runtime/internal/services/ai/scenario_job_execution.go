@@ -68,7 +68,12 @@ func (s *Service) executeScenarioAsyncJob(
 	native := asyncErr == nil
 	var bodySlots []runtimeartifact.JobBodySlot
 	if !native {
-		bodySlots, err = s.prepareFiniteMediaBodies(ctx, jobID, req, assembly.Quirks)
+		base, resolveErr := connector.CloudDialectRegistry().Resolve(effective.wireDialect, assembly.CapabilityContract)
+		if resolveErr != nil {
+			s.finishScenarioAsyncJobFailure(ctx, jobID, effective, resolveErr)
+			return
+		}
+		bodySlots, err = s.prepareFiniteMediaBodies(ctx, jobID, req, base.Surface(assembly.Quirks))
 		if err != nil {
 			if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
 				err = jobCapacityError(err)

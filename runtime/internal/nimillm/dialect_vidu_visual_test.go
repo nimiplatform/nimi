@@ -3,6 +3,7 @@ package nimillm
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -134,7 +135,95 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 		}
 	}
 	bill, err := session.Close()
-	if err != nil || !bill.GetEnded() || bill.GetBilledSeconds() != 3 || bill.GetCreditsCost() != 3 {
+	if err != nil || !bill.Ended || bill.BilledSeconds == nil || *bill.BilledSeconds != 3 || bill.CreditsCost == nil || *bill.CreditsCost != 3 {
 		t.Fatal("unconfirmed closure", err)
 	}
+}
+
+func TestViduVisualDisconnectSignalsBeforeRemoteAccountingAndAllowsAnotherSession(t *testing.T) {
+	var nextID atomic.Int32
+	disconnect := make(chan struct{})
+	accounting := make(chan struct{})
+	allowAccounting := make(chan struct{})
+	var pollAttempt atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /component", func(w http.ResponseWriter, r *http.Request) {
+		id := fmt.Sprint(nextID.Add(1))
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"live":        map[string]string{"id": id, "model": "visual-model", "status": "waiting"},
+			"managed_rtc": map[string]any{"provider": "artc", "user_id": "viewer", "channel_id": "room", "app_id": "app", "token": "fixture", "token_expire_at": time.Now().Add(time.Hour).Unix()},
+		})
+	})
+	mux.HandleFunc("GET /live/v1/external-lives/{id}/stream", func(w http.ResponseWriter, r *http.Request) {
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		if _, _, err := conn.ReadMessage(); err != nil {
+			return
+		}
+		if err := conn.WriteJSON(map[string]any{"type": 2, "payload": map[string]any{"conn_init_ack": map[string]any{"success": true}}}); err != nil {
+			return
+		}
+		if r.PathValue("id") == "1" {
+			<-disconnect
+		} else {
+			_, _, _ = conn.ReadMessage()
+		}
+	})
+	mux.HandleFunc("GET /live/v1/lives/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") == "1" {
+			if pollAttempt.Add(1) == 1 {
+				close(accounting)
+				http.Error(w, "billing temporarily unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			select {
+			case <-allowAccounting:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		_, _ = w.Write([]byte(`{"live":{"status":"ended","billed_seconds":"3","credits_cost":2}}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	target := DialectTarget{Endpoint: server.URL, ModelID: "visual-model", APIKey: "fixture", AllowLoopback: true}
+	open := func() (VisualControl, *runtimev1.VisualPresentation, error) {
+		return openViduLive(ctx, NewViduPortraitDialect(), target, "/component", "component", nil, "")
+	}
+	first, grant, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grant.Transport != "artc" || first.InputAudio().GetMaximumFrameBytes() == 0 {
+		t.Fatal("opening did not expose transport and negotiated audio")
+	}
+	close(disconnect)
+	defer close(allowAccounting)
+	select {
+	case <-first.Done():
+		if first.EndReason() != runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED {
+			t.Fatal(first.EndReason())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("local termination waited for accounting")
+	}
+	select {
+	case <-accounting:
+	case <-ctx.Done():
+		t.Fatal("first provider accounting request did not run")
+	}
+	second, _, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := second.Close(); err != nil || !result.Ended {
+		t.Fatalf("replacement session did not close: %+v %v", result, err)
+	}
+	t.Log("terminal event arrived immediately and another session opened while first provider accounting was unavailable")
 }

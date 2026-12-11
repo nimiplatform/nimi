@@ -16,7 +16,10 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	runtimecfg "github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -1083,6 +1086,107 @@ func TestStartupReleasesCredentialCapturedBeforeJobPublication(t *testing.T) {
 	}
 	if captured, err := connectorStore.LoadCredentialCustody(custodyRef); err != nil || captured != "" {
 		t.Fatalf("orphaned pending credential custody = %q, err=%v; want released", captured, err)
+	}
+}
+
+func TestStartupRecoveryUnblocksInterruptedProviderManagedUpload(t *testing.T) {
+	dir := t.TempDir()
+	localStatePath := filepath.Join(dir, "local-state.json")
+	store, err := newScenarioJobStoreForLocalStatePath(localStatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectorStore := connector.NewConnectorStoreWithMemorySecrets(filepath.Join(dir, "connectors"))
+	record, err := connectorStore.Create(connector.ConnectorRecord{
+		ConnectorID: "connector-vidu-upload", Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
+		OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "user-cloud",
+		Provider: "vidu", Endpoint: "https://api.vidu.cn", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+	}, "vidu-secret")
+	if err != nil {
+		t.Fatalf("create Connector: %v", err)
+	}
+	now := timestamppb.New(time.Now().UTC())
+	job := &runtimev1.ScenarioJob{
+		JobId: "job-vidu-interrupted-upload", Head: &runtimev1.ScenarioRequestHead{AppId: "app.cloud", SubjectUserId: "user-cloud"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, ModelResolved: "vidu-s3",
+		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, TraceId: "trace-vidu-upload",
+		CreatedAt: now, UpdatedAt: now,
+	}
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "vidu",
+		ModelId:      "vidu-s3",
+		WireDialect:  nimillm.ViduTransformDialectID,
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+	}
+	req := &runtimev1.SubmitScenarioJobRequest{
+		Head: job.Head, ScenarioType: job.ScenarioType, ExecutionMode: job.ExecutionMode,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: &runtimev1.VideoTransformScenarioSpec{
+			TransformKind: runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_STYLE_TRANSFER,
+			Instruction:   "Painted",
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source-video"}},
+			}},
+		}}},
+	}
+	assembly, err := newCloudResolvedAssembly(
+		cloudResolvedRequestMedia, "video.transform",
+		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video_transform.vidu", DriverId: "nimi.runtime.driver.vidu", DriverDialect: "provider/media-v1"},
+		target, record, nil, req, job.GetExecutionMode(), cloudMediaStreamNone,
+		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := strings.Repeat("a", 64)
+	assembly.Inputs = []mediacustody.CapturedInput{{
+		Role: mediacustody.RoleSource, MediaKind: mediacustody.MediaKindVideo, SourceKind: mediacustody.SourceKindArtifact,
+		ArtifactID: "source-video", CustodyBodyID: "job-vidu-interrupted-upload-input-0", MIMEType: "video/mp4", SizeBytes: 128, SHA256: digest,
+		Attributes: map[string]string{"cloud_slot": cloudSlotVideoMediaReference, "content_index": "0"},
+	}}
+	bodies, err := runtimeartifact.NewDiskStore(filepath.Join(dir, "runtime-artifacts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{scenarioJobs: store, connStore: connectorStore, runtimeArtifacts: bodies}
+	inputSlot := runtimeartifact.JobBodySlot{ArtifactID: "job-vidu-interrupted-upload-input-0", MaxBytes: 1024}
+	releaseCapture, err := svc.admitPlannedCloudCapture(context.Background(), job, assembly, nil, []runtimeartifact.JobBodySlot{inputSlot})
+	if err != nil {
+		t.Fatalf("admit planned cloud capture: %v", err)
+	}
+	defer releaseCapture()
+	if err := svc.bindCloudCredentialCustody(context.Background(), job.GetJobId(), assembly); err != nil {
+		t.Fatalf("bind credential custody: %v", err)
+	}
+	custodyRef := assembly.CredentialCustodyRef
+	if _, published, err := store.createOwnedAndBindCloudAssemblyChecked(job, func() {}, nil, "", assembly); err != nil || !published {
+		t.Fatalf("create job: published=%t err=%v", published, err)
+	}
+	store.mu.Lock()
+	store.jobs[job.GetJobId()].executionStarted = true
+	store.mu.Unlock()
+	if err := store.recordStagedInput(job.GetJobId(), nimillm.StagedInputRecord{
+		Mode: "provider_upload", ProviderManagedExpiry: true, ContentIndex: 0, StagingID: "ticket-123", SHA256: digest, PutComplete: false,
+	}); err != nil {
+		t.Fatalf("record staged input before crash: %v", err)
+	}
+
+	reopened, err := newScenarioJobStoreForLocalStatePath(localStatePath)
+	if err != nil {
+		t.Fatalf("reopen store after crash: %v", err)
+	}
+	restarted := &Service{scenarioJobs: reopened, connStore: connectorStore}
+	if err := restarted.releaseRecoveredTerminalCloudCredentialCustody(); err != nil {
+		t.Fatalf("startup recovery blocked by interrupted provider upload: %v", err)
+	}
+	cleanup := reopened.currentInputCleanup(job.GetJobId())
+	if cleanup == nil || cleanup.Scope != "provider_upload" || cleanup.State != "unconfirmed" || cleanup.Unconfirmed != 1 {
+		t.Fatalf("unexpected cleanup after recovery: %+v", cleanup)
+	}
+	if captured, err := connectorStore.LoadCredentialCustody(custodyRef); err != nil || captured != "" {
+		t.Fatalf("credential custody not released after recovery: %q err=%v", captured, err)
 	}
 }
 

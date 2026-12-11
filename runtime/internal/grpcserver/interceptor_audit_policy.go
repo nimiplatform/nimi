@@ -181,6 +181,7 @@ var ordinaryAuditUnaryReads = map[string]struct{}{
 // ordinaryAuditStreamReads lists verified read-only / subscription streams
 // outside sensitiveAuditReads that skip durable SQLite audit rows on success.
 var ordinaryAuditStreamReads = map[string]struct{}{
+	"/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents":      {},
 	"/grpc.health.v1.Health/Watch":                                                {},
 	"/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents":           {},
 	"/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity":             {},

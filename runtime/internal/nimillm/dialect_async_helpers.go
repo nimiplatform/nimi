@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -411,6 +412,114 @@ func verifyDialectVideoBytes(dialectID string, data []byte) (string, error) {
 		return "video/webm", nil
 	}
 	return "", dialectWireDecodeError(dialectID, "video", "upstream video output failed container structure validation", nil)
+}
+
+func inspectDialectVideoBytes(dialectID string, data []byte) (mimeType string, width int32, height int32, err error) {
+	mimeType, err = verifyDialectVideoBytes(dialectID, data)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	if mimeType == "video/mp4" || mimeType == "video/quicktime" {
+		width, height = inspectMP4VideoDimensions(data)
+		if width == 0 || height == 0 {
+			return "", 0, 0, dialectWireDecodeError(dialectID, "video", "upstream MP4 output contains no valid video track", nil)
+		}
+	}
+	return mimeType, width, height, nil
+}
+
+func forEachMP4Box(data []byte, visit func(kind string, body []byte) bool) {
+	for offset := uint64(0); offset+8 <= uint64(len(data)); {
+		boxSize := uint64(binary.BigEndian.Uint32(data[offset : offset+4]))
+		kind := string(data[offset+4 : offset+8])
+		header := uint64(8)
+		switch boxSize {
+		case 0:
+			boxSize = uint64(len(data)) - offset
+		case 1:
+			if offset+16 > uint64(len(data)) {
+				return
+			}
+			boxSize = binary.BigEndian.Uint64(data[offset+8 : offset+16])
+			header = 16
+		}
+		if boxSize < header || boxSize > uint64(len(data))-offset {
+			return
+		}
+		body := data[offset+header : offset+boxSize]
+		if !visit(kind, body) {
+			return
+		}
+		offset += boxSize
+	}
+}
+
+func inspectMP4VideoDimensions(data []byte) (width, height int32) {
+	forEachMP4Box(data, func(kind string, body []byte) bool {
+		if kind != "moov" {
+			return true
+		}
+		forEachMP4Box(body, func(child string, trakBody []byte) bool {
+			if child != "trak" {
+				return true
+			}
+			var tkhdW, tkhdH int32
+			handler := ""
+			forEachMP4Box(trakBody, func(trakChild string, childBody []byte) bool {
+				switch trakChild {
+				case "tkhd":
+					tkhdW, tkhdH = parseMP4TrackHeaderDimensions(childBody)
+				case "mdia":
+					forEachMP4Box(childBody, func(mdiaChild string, mdiaBody []byte) bool {
+						if mdiaChild == "hdlr" && len(mdiaBody) >= 12 {
+							handler = string(mdiaBody[8:12])
+							return false
+						}
+						return true
+					})
+				}
+				return true
+			})
+			if handler == "vide" && tkhdW > 0 && tkhdH > 0 {
+				width, height = tkhdW, tkhdH
+				return false
+			}
+			return true
+		})
+		return width == 0 || height == 0
+	})
+	return width, height
+}
+
+func parseMP4TrackHeaderDimensions(body []byte) (int32, int32) {
+	if len(body) < 84 {
+		return 0, 0
+	}
+	var matrixOff, dimOff int
+	switch body[0] {
+	case 0:
+		matrixOff, dimOff = 40, 76
+	case 1:
+		if len(body) < 96 {
+			return 0, 0
+		}
+		matrixOff, dimOff = 52, 88
+	default:
+		return 0, 0
+	}
+	w := binary.BigEndian.Uint32(body[dimOff:dimOff+4]) >> 16
+	h := binary.BigEndian.Uint32(body[dimOff+4:dimOff+8]) >> 16
+	if w == 0 || h == 0 {
+		return 0, 0
+	}
+	a := binary.BigEndian.Uint32(body[matrixOff : matrixOff+4])
+	b := binary.BigEndian.Uint32(body[matrixOff+4 : matrixOff+8])
+	c := binary.BigEndian.Uint32(body[matrixOff+12 : matrixOff+16])
+	d := binary.BigEndian.Uint32(body[matrixOff+16 : matrixOff+20])
+	if a == 0 && d == 0 && b != 0 && c != 0 {
+		w, h = h, w
+	}
+	return int32(w), int32(h)
 }
 
 // audioFilenameForMIME builds a deterministic multipart upload filename for audio inputs.

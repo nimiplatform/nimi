@@ -40,7 +40,7 @@ func (d *ViduPortraitDialect) CustodyBudget(q *DialectQuirks) mediacustody.Custo
 	return buildCustodyBudgetFromSurface(d.Surface(q), 80<<20)
 }
 func (d *viduTransformDialect) Surface(_ *DialectQuirks) WireSurface {
-	return viduJobSurface([]string{"operation", "instruction", "text", "voice_ref"},
+	return viduJobSurface([]string{"transform_kind", "instruction", "text", "voice_ref"},
 		viduMediaRole(mediacustody.RoleSource, mediacustody.MediaKindVideo, 1, 256<<20, true, "video/mp4"),
 		viduMediaRole(mediacustody.RoleReference, mediacustody.MediaKindImage, 2, 20<<20, false, "image/png", "image/jpeg", "image/webp"),
 		viduMediaRole(mediacustody.RoleIdentity, mediacustody.MediaKindImage, 1, 20<<20, true, "image/png", "image/jpeg", "image/webp"),
@@ -50,7 +50,9 @@ func (d *viduTransformDialect) CustodyBudget(q *DialectQuirks) mediacustody.Cust
 	return buildCustodyBudgetFromSurface(d.Surface(q), 384<<20)
 }
 func (d *viduUpscaleDialect) Surface(_ *DialectQuirks) WireSurface {
-	return viduJobSurface([]string{"target_resolution"}, viduMediaRole(mediacustody.RoleSource, mediacustody.MediaKindVideo, 1, 256<<20, true, "video/mp4"))
+	source := viduMediaRole(mediacustody.RoleSource, mediacustody.MediaKindVideo, 1, 256<<20, true, "video/mp4")
+	source.InputTransportByKind = map[mediacustody.MediaKind]MediaInputTransportMode{mediacustody.MediaKindVideo: InputTransportRelayRequired}
+	return viduJobSurface([]string{"target_resolution"}, source)
 }
 func (d *viduUpscaleDialect) CustodyBudget(q *DialectQuirks) mediacustody.CustodyBudget {
 	return buildCustodyBudgetFromSurface(d.Surface(q), 256<<20)
@@ -116,11 +118,14 @@ func viduEditPrompt(op runtimev1.VideoTransformOperation, instruction string, im
 	case runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_BACKGROUND_REPLACEMENT:
 		task = "Replace the background while preserving the foreground."
 	default:
-		return "", visualSurfaceError(ViduTransformDialectID, "operation", "unsupported editing operation")
+		return "", visualSurfaceError(ViduTransformDialectID, "transform_kind", "unsupported editing operation")
 	}
 	prompt := strings.TrimSpace(task + " " + instruction)
 	for i := 1; i <= imageCount; i++ {
-		prompt += fmt.Sprintf(" Reference <Image%d>.", i)
+		reference := fmt.Sprintf("<Image%d>", i)
+		if !strings.Contains(instruction, reference) {
+			prompt += " Reference " + reference + "."
+		}
 	}
 	return prompt, nil
 }
@@ -138,7 +143,7 @@ func (d *viduTransformDialect) SubmitVisualJob(ctx context.Context, target Diale
 	if err != nil {
 		return nil, err
 	}
-	if p.Operation == runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_LIP_SYNC {
+	if p.GetTransformKind() == runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_LIP_SYNC {
 		body := map[string]any{"video_url": source}
 		audio := orderedMediaByRole(media, mediacustody.RolePerformance)
 		if len(audio) > 0 {
@@ -164,7 +169,7 @@ func (d *viduTransformDialect) SubmitVisualJob(ctx context.Context, target Diale
 		return d.submit(ctx, target, "/ent/v2/lip-sync", body)
 	}
 	references := orderedMediaByRole(media, mediacustody.RoleReference)
-	prompt, err := viduEditPrompt(p.Operation, p.Instruction, len(references))
+	prompt, err := viduEditPrompt(p.GetTransformKind(), p.Instruction, len(references))
 	if err != nil {
 		return nil, err
 	}

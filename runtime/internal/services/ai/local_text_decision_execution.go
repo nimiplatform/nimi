@@ -50,8 +50,13 @@ func (s *Service) executeLocalTextDecision(
 	spec *runtimev1.TextDecideScenarioSpec,
 	ignored []*runtimev1.IgnoredScenarioExtension,
 ) (textDecisionExecution, error) {
-	if err := requireTextOnlyDecision(spec); err != nil {
-		return textDecisionExecution{}, err
+	if len(spec.GetInputs()) > 0 {
+		return textDecisionExecution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	}
+	for _, question := range spec.GetQuestions() {
+		if question.GetScore() != nil {
+			return textDecisionExecution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
 	}
 	effective, err := s.captureLocalDecisionEffectiveInputs(ctx, head, spec)
 	if err != nil {

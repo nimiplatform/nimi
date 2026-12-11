@@ -63,7 +63,7 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 		}
 		return validateImageAnalysisSpec(req.GetSpec().GetVisionHandLandmarks(), req.GetSpec().GetImageNormalMap())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE:
-		return validateMediaUpscaleSpec(req.GetSpec().GetImageUpscale())
+		return validateMediaUpscaleSpec(req.GetSpec().GetImageUpscale(), runtimev1.MediaKind_MEDIA_KIND_IMAGE)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
 		return validateVideoUpscaleSpec(req.GetSpec().GetVideoUpscale())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM:

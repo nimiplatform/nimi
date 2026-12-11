@@ -37,7 +37,7 @@ func (s *scenarioJobStore) recordStagedInput(jobID string, upload nimillm.Staged
 	if r == nil || r.job == nil || r.cloudAssembly == nil || !r.executionStarted || r.nativeObservation {
 		return fmt.Errorf("staged input has no original executing Job")
 	}
-	if upload.Mode == "provider_upload" {
+	if upload.Mode == "provider_upload" && !upload.ProviderManagedExpiry {
 		for _, input := range cloudInputsForSlot(r.cloudAssembly, cloudSlotVideoMediaReference) {
 			index := input.Ordinal
 			if raw := input.Attributes["content_index"]; raw != "" {
@@ -59,7 +59,7 @@ func (s *scenarioJobStore) recordStagedInput(jobID string, upload nimillm.Staged
 		if current.ContentIndex != upload.ContentIndex {
 			continue
 		}
-		if current.ProviderOrigin != upload.ProviderOrigin || current.StagingID != upload.StagingID || current.Mode != upload.Mode || current.SHA256 != upload.SHA256 || current.PutComplete && !upload.PutComplete {
+		if current.ProviderOrigin != upload.ProviderOrigin || current.StagingID != upload.StagingID || current.Mode != upload.Mode || current.ProviderManagedExpiry != upload.ProviderManagedExpiry || current.SHA256 != upload.SHA256 || current.PutComplete && !upload.PutComplete {
 			return fmt.Errorf("staged input changed original storage identity")
 		}
 		r.stagedInputs[i] = upload
@@ -86,7 +86,7 @@ func (s *scenarioJobStore) recordStagedInput(jobID string, upload nimillm.Staged
 func (s *scenarioJobStore) currentPikaUploads(jobID string) []nimillm.PikaInputUpload {
 	var out []nimillm.PikaInputUpload
 	for _, r := range s.currentStagedInputs(jobID) {
-		if r.Mode == "provider_upload" {
+		if r.Mode == "provider_upload" && !r.ProviderManagedExpiry {
 			out = append(out, r.PikaUpload())
 		}
 	}
@@ -116,6 +116,27 @@ func validateStagedInputRecord(r *scenarioJobRecord) error {
 		seen[u.ContentIndex] = true
 		switch u.Mode {
 		case "provider_upload":
+			if u.ProviderManagedExpiry {
+				if nimillm.ValidateAsyncTaskID(u.StagingID) != nil || !isValidHexSHA256(u.SHA256) {
+					return invalid
+				}
+				if u.ExpiresAt != "" {
+					if _, err := time.Parse(time.RFC3339Nano, u.ExpiresAt); err != nil {
+						return invalid
+					}
+				}
+				found := false
+				for _, input := range r.cloudAssembly.Inputs {
+					if input.Attributes["content_index"] == strconv.Itoa(u.ContentIndex) && normalizeHexSHA256(input.SHA256) == u.SHA256 {
+						found = true
+						break
+					}
+				}
+				if !found {
+					return invalid
+				}
+				continue
+			}
 			if r.cloudAssembly.Connector.Provider != "pika" || r.dispatchPossible == nil || len(r.stagedInputs) > 12 || strings.ContainsAny(u.StagingID, "?#") || nimillm.ValidatePikaInputUpload(u.PikaUpload()) != nil {
 				return invalid
 			}
@@ -163,4 +184,13 @@ func validateStagedInputRecord(r *scenarioJobRecord) error {
 		}
 	}
 	return nil
+}
+
+func (s *scenarioJobStore) hasRelayInputs(jobID string) bool {
+	for _, record := range s.currentStagedInputs(jobID) {
+		if record.Mode == "realm_relay" {
+			return true
+		}
+	}
+	return false
 }

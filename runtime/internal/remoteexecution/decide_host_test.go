@@ -2,7 +2,6 @@ package remoteexecution
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,7 +55,15 @@ func newDecideHostFixture(t *testing.T, endpoint string, secret string) decideHo
 		Capability: "text.decide",
 	}
 	req := &nimillm.DecideRequest{
-		RawPayload: json.RawMessage(`{"state":"My payouts are failing.","model":"jev-1.13.0","questions":{"urgent":{"type":"noul","instructions":"Urgent?"},"team":{"type":"choice","instructions":"Which team?","criteria":{"billing":null,"technical":null}}}}`),
+		Spec: &runtimev1.TextDecideScenarioSpec{
+			State: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "My payouts are failing."}},
+			Questions: []*runtimev1.TextDecisionQuestion{
+				{Id: "urgent", Instructions: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "Urgent?"}}, Kind: &runtimev1.TextDecisionQuestion_Boolean{Boolean: &runtimev1.TextDecisionBoolean{}}},
+				{Id: "team", Instructions: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "Which team?"}}, Kind: &runtimev1.TextDecisionQuestion_Choice{Choice: &runtimev1.TextDecisionChoice{Candidates: []*runtimev1.TextDecisionCandidate{
+					{Id: "billing"}, {Id: "technical"},
+				}}}},
+			},
+		},
 	}
 	audit := auditlog.New(64)
 	host := NewProviderDecideHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: 5 * time.Second, AllowLoopbackEndpoint: true}), audit, true)
@@ -129,8 +136,9 @@ func TestProviderDecideHostSendsExactSystemOneRequestWithCapturedCredential(t *t
 			if auth != "Bearer "+secret || contentType != "application/json" {
 				t.Fatalf("headers authorization=%q content-type=%q", auth, contentType)
 			}
-			if string(body) != string(fixture.req.RawPayload) {
-				t.Fatalf("wire body = %s\nwant %s", body, fixture.req.RawPayload)
+			const want = `{"state":"My payouts are failing.","model":"jev-1.13.0","questions":{"urgent":{"type":"noul","instructions":"Urgent?"},"team":{"type":"choice","instructions":"Which team?","criteria":{"billing":null,"technical":null}}}}`
+			if string(body) != want {
+				t.Fatalf("wire body = %s\nwant %s", body, want)
 			}
 			if response == nil || string(response.RawBody) != decideHostValidResponse {
 				t.Fatalf("response body = %+v", response)

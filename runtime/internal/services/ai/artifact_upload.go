@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/oklog/ulid/v2"
@@ -23,89 +24,79 @@ const (
 	maxUploadedArtifactChunkBytes = 4 << 20
 )
 
+func (s *Service) createMediaStagingFile(pattern string) (*os.File, error) {
+	root := s.mediaStagingRoot
+	if root == "" {
+		root = filepath.Join(os.TempDir(), "nimi-runtime-media")
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return nil, err
+	}
+	return os.CreateTemp(root, pattern)
+}
+
 func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifactServer) error {
-	var (
-		meta        *runtimev1.UploadArtifactMetadata
-		owner       *runtimeartifact.ArtifactOwner
-		payload     *os.File
-		size        int64
-		digest      = sha256.New()
-		expectedSeq uint64
-	)
-
-	for {
-		req, err := stream.Recv()
-		if err != nil {
-			if isGRPCEOF(err) {
-				break
-			}
-			return err
-		}
-		if req == nil || req.Payload == nil {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-		}
-		switch part := req.Payload.(type) {
-		case *runtimev1.UploadArtifactRequest_Metadata:
-			if meta != nil {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-			}
-			meta = part.Metadata
-			normalizedMimeType, err := validateUploadArtifactMetadata(meta)
-			if err != nil {
-				return err
-			}
-			if identity := authn.IdentityFromContext(stream.Context()); identity != nil {
-				if strings.TrimSpace(identity.SubjectUserID) == "" || strings.TrimSpace(identity.SubjectUserID) != strings.TrimSpace(meta.GetSubjectUserId()) {
-					return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
-				}
-			}
-			owner = &runtimeartifact.ArtifactOwner{SubjectUserID: strings.TrimSpace(meta.GetSubjectUserId()), AppID: strings.TrimSpace(meta.GetAppId())}
-			if decision, protected := accountservice.AuthorizedLocalAppDecisionFromContext(stream.Context()); protected {
-				if decision.AccountID != owner.SubjectUserID || decision.AppID != owner.AppID || decision.RegisteredAppSubject == "" {
-					return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
-				}
-				owner.RegisteredAppSubject = decision.RegisteredAppSubject
-			}
-			meta.MimeType = normalizedMimeType
-			payload, err = os.CreateTemp("", "nimi-artifact-upload-*")
-			if err != nil {
-				return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not stage the media upload"})
-			}
-			defer func() { _ = payload.Close(); _ = os.Remove(payload.Name()) }()
-		case *runtimev1.UploadArtifactRequest_Chunk:
-			if meta == nil {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-			}
-			chunk := part.Chunk
-			if chunk == nil || chunk.GetSequence() != expectedSeq || len(chunk.GetBytes()) == 0 {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-			}
-			if len(chunk.GetBytes()) > maxUploadedArtifactChunkBytes {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
-			}
-			size += int64(len(chunk.GetBytes()))
-			if size > runtimeartifact.MediaUploadLimit(meta.MimeType) {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
-			}
-			if _, err := payload.Write(chunk.GetBytes()); err != nil {
-				return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not write the media upload"})
-			}
-			_, _ = digest.Write(chunk.GetBytes())
-			expectedSeq++
-		default:
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-		}
+	ctx := stream.Context()
+	first, err := stream.Recv()
+	if err != nil && !isGRPCEOF(err) {
+		return err
 	}
-
-	if meta == nil || size == 0 {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+	meta := first.GetMetadata()
+	mime, err := validateUploadArtifactMetadata(meta)
+	if err != nil {
+		return err
 	}
-
-	stored, err := s.storeUploadedMediaStream(stream.Context(), owner, meta.MimeType, size, hex.EncodeToString(digest.Sum(nil)), payload)
+	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: strings.TrimSpace(meta.GetSubjectUserId()), AppID: strings.TrimSpace(meta.GetAppId())}
+	if identity := authn.IdentityFromContext(ctx); identity != nil && (owner.SubjectUserID == "" || strings.TrimSpace(identity.SubjectUserID) != owner.SubjectUserID) {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
+	}
+	if decision, protected := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); protected {
+		if decision.AccountID != owner.SubjectUserID || decision.AppID != owner.AppID || decision.RegisteredAppSubject == "" {
+			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+		}
+		owner.RegisteredAppSubject = decision.RegisteredAppSubject
+	}
+	stored, err := s.receiveUploadedMedia(ctx, owner, mime, func() (*runtimev1.UploadArtifactChunk, error) {
+		frame, err := stream.Recv()
+		return frame.GetChunk(), err
+	})
 	if err != nil {
 		return err
 	}
 	return stream.SendAndClose(&runtimev1.UploadArtifactResponse{Artifact: stored, TraceId: ulid.Make().String()})
+}
+
+func (s *Service) receiveUploadedMedia(ctx context.Context, owner *runtimeartifact.ArtifactOwner, mime string, recv func() (*runtimev1.UploadArtifactChunk, error)) (*runtimev1.ScenarioArtifact, error) {
+	payload, err := s.createMediaStagingFile("upload-*")
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not stage the media upload"})
+	}
+	defer func() { _ = payload.Close(); _ = os.Remove(payload.Name()) }()
+	digest := sha256.New()
+	limit := runtimeartifact.MediaUploadLimit(mime)
+	var size int64
+	for seq := uint64(0); ; seq++ {
+		chunk, err := recv()
+		if isGRPCEOF(err) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		data := chunk.GetBytes()
+		if len(data) == 0 || chunk.GetSequence() != seq {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+		}
+		size += int64(len(data))
+		if len(data) > maxUploadedArtifactChunkBytes || size > limit {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
+		}
+		if _, err := payload.Write(data); err != nil {
+			return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not write the media upload"})
+		}
+		_, _ = digest.Write(data)
+	}
+	return s.storeUploadedMediaStream(ctx, owner, mime, size, hex.EncodeToString(digest.Sum(nil)), payload)
 }
 
 func (s *Service) storeUploadedMediaStream(ctx context.Context, owner *runtimeartifact.ArtifactOwner, mime string, size int64, digest string, source io.ReadSeeker) (*runtimev1.ScenarioArtifact, error) {
@@ -155,7 +146,7 @@ func validateUploadArtifactMetadata(meta *runtimev1.UploadArtifactMetadata) (str
 	}
 	mimeType := strings.ToLower(strings.TrimSpace(meta.GetMimeType()))
 	switch {
-	case strings.HasPrefix(mimeType, "image/"),
+	case mimeType == "application/pdf", strings.HasPrefix(mimeType, "image/"),
 		strings.HasPrefix(mimeType, "audio/"),
 		strings.HasPrefix(mimeType, "video/"):
 		return mimeType, nil

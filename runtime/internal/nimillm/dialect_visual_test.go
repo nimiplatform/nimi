@@ -28,17 +28,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func makeCloudVisualTestMP4() []byte {
-	// Minimal valid ISO BMFF ftyp box (20 bytes) + trailing mdat box (12 bytes).
-	out := make([]byte, 32)
-	binary.BigEndian.PutUint32(out[0:4], 20)
-	copy(out[4:8], "ftyp")
-	copy(out[8:12], "isom")
-	binary.BigEndian.PutUint32(out[12:16], 512)
-	copy(out[16:20], "isom")
-	binary.BigEndian.PutUint32(out[20:24], 12)
-	copy(out[24:28], "mdat")
-	copy(out[28:32], []byte{1, 2, 3, 4})
-	return out
+	return makeMinimalTestMP4(640, 480, "vide", false)
 }
 
 func makeCloudVisualTestSPZ(t *testing.T) []byte {

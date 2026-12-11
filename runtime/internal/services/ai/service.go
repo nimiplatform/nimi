@@ -126,6 +126,7 @@ type Service struct {
 	localMusicJobOrder                     localMediaSubmissionOrder
 	localVideoJobOrder                     localMediaSubmissionOrder
 	localSpeechJobOrder                    localSpeechSubmissionOrder
+	mediaStagingRoot                       string
 	localMusicStagingRoot                  string
 	localSpeechStagingRoot                 string
 	localVideoMedia                        videomedia.Pipeline
@@ -237,6 +238,10 @@ func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *conn
 		if err := cleanupMusicStagingAtStartup(filepath.Dir(localStatePath)); err != nil {
 			return nil, fmt.Errorf("cleanup interrupted music staging: %w", err)
 		}
+		if err := cleanupMediaStagingAtStartup(filepath.Dir(localStatePath)); err != nil {
+			return nil, fmt.Errorf("cleanup interrupted media staging: %w", err)
+		}
+		svc.mediaStagingRoot = filepath.Join(filepath.Dir(localStatePath), "media-staging")
 		svc.localMusicStagingRoot = filepath.Join(filepath.Dir(localStatePath), "music-staging")
 		svc.localSpeechStagingRoot = filepath.Join(filepath.Dir(localStatePath), "speech-staging")
 		if err := svc.cleanupAudioCppReferenceVoicesAtStartup(); err != nil {

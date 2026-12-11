@@ -136,6 +136,7 @@ func projectLocalAppScenarioArtifact(artifact *runtimev1.ScenarioArtifact) (*run
 		return invalid()
 	}
 	return &runtimev1.LocalAppScenarioArtifact{
+		ArtifactRole:    artifact.GetArtifactRole(),
 		ArtifactId:      artifactID,
 		MimeType:        mimeType,
 		SizeBytes:       sizeBytes,

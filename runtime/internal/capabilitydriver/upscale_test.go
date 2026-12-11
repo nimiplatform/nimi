@@ -36,7 +36,7 @@ func TestUpscalePlanUsesMatchingScaleAndCapturesImmutableInput(t *testing.T) {
 		stableDiffusionInvocationBindingForTest(UpscaleVAESlot, "vae", filepath.Join(root, "vae.safetensors"), 'b'),
 	}
 	source := []byte{1, 2, 3}
-	request := &runtimev1.MediaUpscaleScenarioSpec{SourceArtifactId: "owned-source", Scale: 2, Seed: proto.Int64(17)}
+	request := &runtimev1.MediaUpscaleScenarioSpec{Scale: 2, Seed: proto.Int64(17)}
 	plan, err := driver.PlanUpscale("relayvsr-2x.image.upscale", request, source, "image/png", bindings, nil)
 	if err != nil || plan.Scale != 2 || plan.Seed != 17 || plan.Video {
 		t.Fatal(plan, err)

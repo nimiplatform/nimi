@@ -254,7 +254,7 @@ func TestOpenAIImagesGIFOutputBoundsAndTiming(t *testing.T) {
 	if _, _, dur, err := validateOpenAIAnimatedGIF(DialectOpenAIImages, image26TestGIF(t, 9, 20), nil); err != nil || dur != 1800 {
 		t.Fatalf("documented default 9x200ms GIF failed: dur=%d err=%v", dur, err)
 	}
-	if _, _, _, err := verifyDialectImageBytes(DialectOpenAIImages, valid, "png", maxDialectImagePixels); err == nil {
+	if _, _, _, err := verifyDialectImageBytes(DialectOpenAIImages, valid, "png", maxDialectImageRespBytes, maxDialectImagePixels); err == nil {
 		t.Fatal("GIF format mismatch admitted for png")
 	}
 }

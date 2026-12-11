@@ -328,7 +328,7 @@ func (d *DashScopeVideoDialect) CancelTask(ctx context.Context, target DialectTa
 
 // ValidateDashScopeVideoRequest validates explicit DashScope video parameters
 // pre-send so unsupported options fail before any OSS upload or HTTP dispatch.
-func ValidateDashScopeVideoRequest(req *VideoRequest) error {
+func (*DashScopeVideoDialect) ValidateVideoRequest(req *VideoRequest) error {
 	_, err := buildDashScopeVideoParameters(DialectDashScopeVideo, req)
 	return err
 }

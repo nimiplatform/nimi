@@ -329,12 +329,10 @@ const (
 	InputTransportInline           MediaInputTransportMode = "inline"
 	InputTransportFirstPartyUpload MediaInputTransportMode = "provider_upload"
 	InputTransportRelayRequired    MediaInputTransportMode = "realm_relay"
-	InputTransportRelayAboveBytes  MediaInputTransportMode = "relay_above_bytes"
 )
 
 type MediaRoleSurface struct {
 	InputTransportByKind map[mediacustody.MediaKind]MediaInputTransportMode
-	InlineMaxBytes       int64
 	MaxBytesByKind       map[mediacustody.MediaKind]int64
 	Role                 mediacustody.Role
 	MediaKinds           []mediacustody.MediaKind
@@ -452,7 +450,24 @@ func (p *MusicDurationPolicy) ValidateMeasuredDurationMS(budgetSeconds int32, du
 // Any caller role or option that the protocol wire surface cannot encode is
 // rejected pre-send at RejectionLayer=DialectSurface rather than silently
 // dropped. WireSurface is strictly protocol-level and never per-model.
+func (surface WireSurface) UsesInputTransport(mode MediaInputTransportMode) bool {
+	for _, role := range surface.SupportedInputRoles {
+		for _, transport := range role.InputTransportByKind {
+			if transport == mode {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type ArtifactOutput struct {
+	Role     runtimev1.ArtifactRole
+	MIMEType string
+}
+
 type WireSurface struct {
+	ArtifactOutputsByFormat   map[string][]ArtifactOutput
 	SupportedInputRoles       map[mediacustody.Role]MediaRoleSurface
 	SupportedFields           map[string]bool
 	SupportsStreaming         bool
@@ -639,6 +654,7 @@ type TextDialect interface {
 // DecideDialect handles text.decide wire exchanges (e.g. typesafe.systemone).
 type DecideDialect interface {
 	BaseDialect
+	ValidateSpec(*runtimev1.TextDecideScenarioSpec) error
 	Decide(ctx context.Context, target DialectTarget, req *DecideRequest) (*DecideResponse, error)
 }
 
@@ -907,11 +923,8 @@ func (f TextStreamEmitterFunc) Emit(delta TextStreamDelta) error {
 
 // DecideRequest is the typed input for DecideDialect.Decide.
 type DecideRequest struct {
-	Media      mediacustody.ResolvedMedia
-	Spec       *runtimev1.TextDecideScenarioSpec
-	RawPayload json.RawMessage
-	Prompt     string
-	Options    map[string]string
+	Media mediacustody.ResolvedMedia
+	Spec  *runtimev1.TextDecideScenarioSpec
 }
 
 // DecideResponse is the typed output of DecideDialect.Decide.

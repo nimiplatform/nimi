@@ -33,28 +33,30 @@ import (
 const freshAccountSelectionPresencePurpose = "nimi.account.switch"
 
 type ProductionConfig struct {
-	PrimarySecrets   protectedlocal.BinarySecretStore
-	PrimaryKeyScope  string
-	RealmBaseURL     string
-	RealmRealtimeURL string
-	AuthorizationURL string
-	TokenURL         string
-	ClientID         string
-	RedirectURI      string
-	CustodyPartition string
-	Custody          Custody
-	HTTPClient       *http.Client
-	AuditStore       *auditlog.Store
+	AIInputRelayDownloadOrigin string
+	AIInputRelayEnvironment    string
+	PrimarySecrets             protectedlocal.BinarySecretStore
+	PrimaryKeyScope            string
+	RealmBaseURL               string
+	RealmRealtimeURL           string
+	AuthorizationURL           string
+	TokenURL                   string
+	ClientID                   string
+	RedirectURI                string
+	CustodyPartition           string
+	Custody                    Custody
+	HTTPClient                 *http.Client
+	AuditStore                 *auditlog.Store
 }
 
 type custodySnapshot struct {
-	AccountID            string                        `json:"accountId"`
-	DisplayName          string                        `json:"displayName,omitempty"`
-	CurrentUserHandle    string                        `json:"currentUserHandle,omitempty"`
-	CurrentUserAvatarURL *string                       `json:"currentUserAvatarUrl,omitempty"`
-	RealmEnvironmentID   string                        `json:"realmEnvironmentId,omitempty"`
-	RealmOrigin          string                        `json:"realmOrigin,omitempty"`
-	WorkspaceMemberships []workspaceMembershipSnapshot `json:"workspaceMemberships,omitempty"`
+	AccountID                string                        `json:"accountId"`
+	DisplayName              string                        `json:"displayName,omitempty"`
+	CurrentUserHandle        string                        `json:"currentUserHandle,omitempty"`
+	CurrentUserAvatarURL     *string                       `json:"currentUserAvatarUrl,omitempty"`
+	RealmEnvironmentID       string                        `json:"realmEnvironmentId,omitempty"`
+	RealmOrigin              string                        `json:"realmOrigin,omitempty"`
+	WorkspaceMemberships     []workspaceMembershipSnapshot `json:"workspaceMemberships,omitempty"`
 	AccessToken              string                        `json:"accessToken"`
 	AccessTokenExpires       string                        `json:"accessTokenExpires"`
 	RefreshToken             string                        `json:"refreshToken"`
@@ -117,6 +119,7 @@ func NewProduction(logger *slog.Logger, cfg ProductionConfig) *Service {
 		WithProductionActivation(),
 		func(s *Service) {
 			s.primarySecrets, s.primaryKeyScope = resolved.PrimarySecrets, resolved.PrimaryKeyScope
+			s.relay = newAIInputRelayPolicy(resolved.AIInputRelayEnvironment, resolved.AIInputRelayDownloadOrigin)
 		},
 		WithCustody(custody),
 		WithCustodyPartition(resolved.CustodyPartition),

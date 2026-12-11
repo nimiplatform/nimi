@@ -631,7 +631,16 @@ func TestCloudTypeSafeSystemOneBoundsAndDiscardBodyPrivacy(t *testing.T) {
 	defer srv.Close()
 
 	req := &DecideRequest{
-		RawPayload: json.RawMessage(`{"state":"pick one","questions":{"q1":{"type":"choice","instructions":"which?","criteria":{"a":"opt A","b":"opt B"}}}}`),
+		Spec: &runtimev1.TextDecideScenarioSpec{
+			State: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "pick one"}},
+			Questions: []*runtimev1.TextDecisionQuestion{{
+				Id: "q1", Instructions: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "which?"}},
+				Kind: &runtimev1.TextDecisionQuestion_Choice{Choice: &runtimev1.TextDecisionChoice{Candidates: []*runtimev1.TextDecisionCandidate{
+					{Id: "a", Description: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "opt A"}}},
+					{Id: "b", Description: &runtimev1.TextDecisionContent{Value: &runtimev1.TextDecisionContent_Text{Text: "opt B"}}},
+				}}},
+			}},
+		},
 	}
 	target := DialectTarget{Provider: "typesafe", ModelID: "systemone-day0-v9", Endpoint: srv.URL, APIKey: "ts-key", AllowLoopback: true}
 

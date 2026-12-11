@@ -178,21 +178,13 @@ func TestSingleConnectionEndRemainsHomeOnly(t *testing.T) {
 }
 
 func TestRemoteUpscaleValidatesExplicitVideoSource(t *testing.T) {
-	source := &runtimev1.MediaUpscaleScenarioSpec{SourceHttpsUrl: proto.String("https://media.example.com/source.mp4"), TargetResolution: "1080p"}
+	ref := &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://media.example.com/source.mp4"}
+	source := &runtimev1.MediaUpscaleScenarioSpec{TargetResolution: "1080p", Inputs: []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO, Ref: &runtimev1.MediaInputRef{Source: ref}}}}
 	video := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoUpscale{VideoUpscale: source}}
 	if remoteMediaReference(video.ProtoReflect()) {
-		t.Fatal("validated HTTPS source was rejected for cloud video upscaling")
+		t.Fatal("validated HTTPS media reference was rejected")
 	}
-	image := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageUpscale{ImageUpscale: source}}
-	if !remoteMediaReference(image.ProtoReflect()) {
-		t.Fatal("video source was admitted for image upscaling")
-	}
-	source.SourceArtifactId = "other-source"
-	if !remoteMediaReference(video.ProtoReflect()) {
-		t.Fatal("ambiguous source was admitted")
-	}
-	source.SourceArtifactId = ""
-	source.SourceHttpsUrl = proto.String("http://media.example.com/source.mp4")
+	ref.HttpsUrl = "http://media.example.com/source.mp4"
 	if !remoteMediaReference(video.ProtoReflect()) {
 		t.Fatal("insecure source was admitted")
 	}

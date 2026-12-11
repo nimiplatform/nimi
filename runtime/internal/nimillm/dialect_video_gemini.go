@@ -381,11 +381,15 @@ func (d *GeminiOmniVideoDialect) OpenArtifacts(
 		if err != nil {
 			return nil, err
 		}
-		mimeType, err := verifyDialectVideoBytes(d.ID(), rawBytes)
+		mimeType, width, height, err := inspectDialectVideoBytes(d.ID(), rawBytes)
 		if err != nil {
 			return nil, err
 		}
 		art.MimeType = mimeType
+		if width > 0 && height > 0 {
+			art.Width = width
+			art.Height = height
+		}
 		art.SizeBytes = int64(len(rawBytes))
 		art.Uri = ""
 		art.Bytes = nil

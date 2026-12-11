@@ -102,7 +102,7 @@ func TestDashScopeVideoObservationsSeparateSubmitPollAndArtifactFailures(t *test
 				}
 				if stage == "artifact" {
 					w.Header().Set("Content-Type", "video/mp4")
-					_, _ = w.Write([]byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 0x00, 0x00, 0x00, 0x00, 'm', 'p', '4', '2', 'i', 's', 'o', 'm'})
+					_, _ = w.Write(makeCloudVisualTestMP4())
 					return
 				}
 				status := "PENDING"

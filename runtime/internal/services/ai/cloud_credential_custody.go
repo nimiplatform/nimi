@@ -163,10 +163,11 @@ func (s *Service) releaseCloudCredentialCustodyForJobDurably(jobID string) error
 			}
 		}
 	}
-	if inputs := s.scenarioJobs.currentStagedInputs(jobID); len(inputs) > 0 && inputs[0].Mode == "realm_relay" && s.scenarioJobs.currentInputCleanup(jobID) == nil {
-		result := nimillm.InputCleanupResult{Scope: "realm_relay", State: "unconfirmed", Unconfirmed: len(inputs), ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}
-		if err := s.scenarioJobs.recordInputCleanup(jobID, result); err != nil {
-			return err
+	if s.scenarioJobs.currentInputCleanup(jobID) == nil {
+		if result, ok := unconfirmedStagedInputCleanup(s.scenarioJobs.currentStagedInputs(jobID)); ok {
+			if err := s.scenarioJobs.recordInputCleanup(jobID, result); err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.releaseCloudCredentialCustody(assembly.CredentialCustodyRef); err != nil {
@@ -187,15 +188,18 @@ func (s *Service) releaseRecoveredTerminalCloudCredentialCustody() error {
 		}
 	}
 	s.scenarioJobs.mu.RLock()
-	unconfirmed := map[string]int{}
+	unconfirmed := map[string]nimillm.InputCleanupResult{}
 	jobIDs := make([]string, 0)
 	for _, record := range s.scenarioJobs.jobs {
-		if record != nil && record.job != nil && len(record.stagedInputs) > 0 && record.stagedInputs[0].Mode == "realm_relay" && record.inputCleanup == nil {
-			unconfirmed[record.job.GetJobId()] = len(record.stagedInputs)
+		if record == nil || record.job == nil {
+			continue
 		}
-
-		if record == nil || record.job == nil || record.cloudAssembly == nil ||
-			!isTerminalScenarioJobStatus(record.job.GetStatus()) {
+		if record.inputCleanup == nil {
+			if result, ok := unconfirmedStagedInputCleanup(record.stagedInputs); ok {
+				unconfirmed[record.job.GetJobId()] = result
+			}
+		}
+		if record.cloudAssembly == nil || !isTerminalScenarioJobStatus(record.job.GetStatus()) {
 			continue
 		}
 		if ref := strings.TrimSpace(record.cloudAssembly.CredentialCustodyRef); ref != "" {
@@ -204,8 +208,8 @@ func (s *Service) releaseRecoveredTerminalCloudCredentialCustody() error {
 	}
 	s.scenarioJobs.mu.RUnlock()
 	// Startup cannot recreate an App's work permit or use historical account authority.
-	for id, count := range unconfirmed {
-		if err := s.scenarioJobs.recordInputCleanup(id, nimillm.InputCleanupResult{Scope: "realm_relay", State: "unconfirmed", Unconfirmed: count, ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}); err != nil {
+	for id, result := range unconfirmed {
+		if err := s.scenarioJobs.recordInputCleanup(id, result); err != nil {
 			return err
 		}
 	}
@@ -215,6 +219,20 @@ func (s *Service) releaseRecoveredTerminalCloudCredentialCustody() error {
 		}
 	}
 	return nil
+}
+
+func unconfirmedStagedInputCleanup(inputs []nimillm.StagedInputRecord) (nimillm.InputCleanupResult, bool) {
+	if len(inputs) == 0 {
+		return nimillm.InputCleanupResult{}, false
+	}
+	first := inputs[0]
+	if first.Mode != "realm_relay" && !first.ProviderManagedExpiry {
+		return nimillm.InputCleanupResult{}, false
+	}
+	return nimillm.InputCleanupResult{
+		Scope: first.Mode, State: "unconfirmed", Unconfirmed: len(inputs),
+		ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED,
+	}, true
 }
 
 func connectorRecordWithCredentialCustody(record connector.ConnectorRecord, ref string) connector.ConnectorRecord {

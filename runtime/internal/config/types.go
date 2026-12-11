@@ -95,7 +95,9 @@ type Config struct {
 
 	// AccountRealmRealtimeURL is the Runtime-private Realm Realtime origin.
 	// It is never projected to Desktop, SDK, or App callers.
-	AccountRealmRealtimeURL string
+	AccountRealmRealtimeURL    string
+	AIInputRelayDownloadOrigin string
+	AIInputRelayEnvironment    string
 
 	// AccountAuthorizationURL is an explicit RuntimeAccountService OAuth
 	// authorize endpoint override for staging/test environments.

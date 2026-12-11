@@ -78,6 +78,7 @@ func (d *OpenAIImagesDialect) Surface(_ *DialectQuirks) WireSurface {
 	imageMIMEs := []string{"image/png", "image/jpeg", "image/webp"}
 	pngOnly := []string{"image/png"}
 	return WireSurface{
+		ArtifactOutputsByFormat: map[string][]ArtifactOutput{"svg": {{Role: runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY, MIMEType: "image/svg+xml"}}},
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
 			mediacustody.RoleSource: {
 				Role:             mediacustody.RoleSource,
@@ -480,6 +481,7 @@ func (d *OpenAIImagesJSONDialect) Surface(quirks *DialectQuirks) WireSurface {
 		maxOutputs = quirks.MaxBatchSize
 	}
 	return WireSurface{
+		ArtifactOutputsByFormat: map[string][]ArtifactOutput{"svg": {{Role: runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY, MIMEType: "image/svg+xml"}}},
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
 			mediacustody.RoleSource: {
 				Role:             mediacustody.RoleSource,
@@ -859,7 +861,7 @@ func decodeOpenAIImageWireResponse(
 			width, height, durationMs, verifyErr = validateOpenAIAnimatedGIF(dialect.ID(), imageBytes, req.RenderOptions)
 			mimeType = "image/gif"
 		} else {
-			mimeType, width, height, verifyErr = verifyDialectImageBytes(dialect.ID(), imageBytes, expectedFormat, maxDialectImagePixels)
+			mimeType, width, height, verifyErr = verifyDialectImageBytes(dialect.ID(), imageBytes, expectedFormat, maxDialectImageRespBytes, maxDialectImagePixels)
 		}
 		if verifyErr != nil {
 			return nil, verifyErr
@@ -887,6 +889,9 @@ func decodeOpenAIImageWireResponse(
 			meta["revised_prompt"] = rp
 		}
 		art := BinaryArtifact(mimeType, imageBytes, meta)
+		if isNativeSVG {
+			art.ArtifactRole = runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY
+		}
 		art.Width = width
 		art.Height = height
 		art.DurationMs = durationMs

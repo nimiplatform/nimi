@@ -1,8 +1,18 @@
 package ai
 
 import (
+	"bytes"
 	"context"
+	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
@@ -89,5 +99,135 @@ func TestUploadLocalAppAudioArtifactUsesExistingOwnerCustody(t *testing.T) {
 		svc := newTestService(nil)
 		_, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: []byte{1}, MimeType: mime})
 		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
+	}
+}
+
+type artifactUploadTestServerStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s artifactUploadTestServerStream) Context() context.Context { return s.ctx }
+
+func TestProtectedPDFStreamsAndImportsFromAppAssets(t *testing.T) {
+	payload := []byte("%PDF-1.7\n%" + string(bytes.Repeat([]byte("body"), 1024)) + "\n%%EOF\n")
+	svc := newTestService(nil)
+	root := t.TempDir()
+	svc.mediaStagingRoot = filepath.Join(root, "staging")
+	store, err := runtimeartifact.NewDiskStore(filepath.Join(root, "runtime-artifacts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetRuntimeArtifactStore(store)
+	assets, err := appstorage.NewAssetStore(root, appstorage.AssetPolicy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetLocalAppAssetSource(assets.Open)
+	owner := appstorage.ManagedOwner{AccountID: "account-1", RegisteredAppSubject: "principal-1"}
+	if _, err := assets.Write(context.Background(), owner, "selected/file.pdf", "application/pdf", false, io.NopCloser(bytes.NewReader(payload))); err != nil {
+		t.Fatal(err)
+	}
+	listener := bufconn.Listen(64 << 10)
+	server := grpc.NewServer(grpc.StreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(localAppScenarioDecisionContext(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream))
+		ctx := accountservice.ContextWithAuthorizedLocalAppDecision(stream.Context(), decision)
+		return handler(srv, artifactUploadTestServerStream{ServerStream: stream, ctx: ctx})
+	}))
+	runtimev1.RegisterRuntimeAiServiceServer(server, svc)
+	go server.Serve(listener)
+	defer server.Stop()
+	conn, err := grpc.NewClient("passthrough:///local", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	send := func(payload []byte) (*runtimev1.UploadLocalAppArtifactStreamResponse, error) {
+		stream, err := runtimev1.NewRuntimeAiServiceClient(conn).UploadLocalAppArtifactStream(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.Send(&runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Metadata{
+			Metadata: &runtimev1.UploadLocalAppArtifactStreamMetadata{MimeType: "application/pdf"},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		for i, chunk := range [][]byte{payload[:1024], payload[1024:]} {
+			if err := stream.Send(&runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Chunk{
+				Chunk: &runtimev1.UploadArtifactChunk{Sequence: uint64(i), Bytes: chunk},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return stream.CloseAndRecv()
+	}
+	streamed, err := send(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
+		AppAssetRelativePath: "selected/file.pdf", MimeType: "application/pdf",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{streamed.GetArtifactId(), imported.GetArtifactId()} {
+		result, err := svc.ReadLocalAppArtifact(localAppArtifactReadContext(), &runtimev1.ReadLocalAppArtifactRequest{ArtifactId: id})
+		if err != nil || !bytes.Equal(result.GetBytes(), payload) {
+			t.Fatalf("owned PDF round trip for %s: %v", id, err)
+		}
+	}
+	_, err = send(bytes.TrimSuffix(payload, []byte("%%EOF\n")))
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+	t.Logf("%d-byte PDF preserved over client streaming and App asset import", len(payload))
+}
+
+func TestCleanupMediaStagingAtStartupRemovesAbandonedFilesOnly(t *testing.T) {
+	stateDir := t.TempDir()
+	stagingDir := filepath.Join(stateDir, "media-staging")
+	if err := os.MkdirAll(stagingDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	abandoned := []string{"upload-123456", "cloud-input-789012"}
+	for _, name := range abandoned {
+		if err := os.WriteFile(filepath.Join(stagingDir, name), []byte("temp"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keepFile := filepath.Join(stagingDir, "unrelated.txt")
+	if err := os.WriteFile(keepFile, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cleanupMediaStagingAtStartup(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range abandoned {
+		if _, err := os.Stat(filepath.Join(stagingDir, name)); !os.IsNotExist(err) {
+			t.Fatalf("abandoned staging file %s remained: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(keepFile); err != nil {
+		t.Fatalf("unrelated file was removed: %v", err)
+	}
+}
+
+func TestCleanupMediaStagingAtStartupRejectsLinkedRoot(t *testing.T) {
+	stateDir := t.TempDir()
+	outside := t.TempDir()
+	file := filepath.Join(outside, "upload-123456")
+	if err := os.WriteFile(file, []byte("outside Runtime state"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(stateDir, "media-staging")); err != nil {
+		t.Skipf("cannot create a staging symlink: %v", err)
+	}
+	if err := cleanupMediaStagingAtStartup(stateDir); err == nil {
+		t.Fatal("linked staging root was accepted")
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("file outside staging was removed: %v", err)
 	}
 }

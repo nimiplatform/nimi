@@ -50,8 +50,16 @@ type VisualControl interface {
 	ChangeScene(context.Context, *runtimev1.AppendVisualSessionInputRequest, []string) error
 	Append(context.Context, *runtimev1.AppendVisualSessionInputRequest) error
 	Interrupt(context.Context, uint64) (uint64, error)
-	Close() (*runtimev1.CloseVisualSessionResponse, error)
+	Close() (VisualAccounting, error)
+	InputAudio() *runtimev1.AiRealtimeAudioFormat
+	EndReason() runtimev1.VisualSessionEndReason
 	Done() <-chan struct{}
+}
+
+type VisualAccounting struct {
+	Ended         bool
+	BilledSeconds *uint64
+	CreditsCost   *float64
 }
 
 type ViduVisualSession struct {
@@ -71,7 +79,8 @@ type ViduVisualSession struct {
 	closed                             bool
 	done                               chan struct{}
 	once                               sync.Once
-	bill                               *runtimev1.CloseVisualSessionResponse
+	bill                               VisualAccounting
+	endReason                          runtimev1.VisualSessionEndReason
 	closeErr                           error
 }
 
@@ -121,7 +130,7 @@ func openViduLive(ctx context.Context, d BaseDialect, target DialectTarget, path
 		return fail(err)
 	}
 	go s.readControl(s.conn)
-	return s, &runtimev1.VisualPresentation{ApplicationId: rtc.AppID, ChannelId: rtc.ChannelID, ParticipantId: rtc.UserID, JoinToken: rtc.Token, ExpiresAtUnixSeconds: expiry, RenderParticipantId: rtc.RenderUID}, nil
+	return s, &runtimev1.VisualPresentation{ApplicationId: rtc.AppID, ChannelId: rtc.ChannelID, ParticipantId: rtc.UserID, JoinToken: rtc.Token, ExpiresAtUnixSeconds: expiry, RenderParticipantId: rtc.RenderUID, Transport: rtc.Provider}, nil
 }
 
 func (s *ViduVisualSession) connect(ctx context.Context) error {
@@ -253,10 +262,23 @@ func (s *ViduVisualSession) readControl(conn *websocket.Conn) {
 		}
 		s.mu.Unlock()
 	}
-	_, _ = s.Close()
+	_, _ = s.end(runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED)
 }
 
 func (s *ViduVisualSession) Done() <-chan struct{} { return s.done }
+
+// EndReason is published before Done closes and remains immutable thereafter.
+func (s *ViduVisualSession) EndReason() runtimev1.VisualSessionEndReason { return s.endReason }
+
+func (s *ViduVisualSession) InputAudio() *runtimev1.AiRealtimeAudioFormat {
+	if s.form != "component" {
+		return nil
+	}
+	return &runtimev1.AiRealtimeAudioFormat{
+		Codec:        runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE,
+		SampleRateHz: 24000, ChannelCount: 1, FrameDurationMs: 100, MaximumFrameBytes: 4800,
+	}
+}
 
 func (s *ViduVisualSession) Append(ctx context.Context, req *runtimev1.AppendVisualSessionInputRequest) error {
 	s.mu.Lock()
@@ -337,13 +359,18 @@ func (s *ViduVisualSession) Interrupt(ctx context.Context, generation uint64) (u
 	return s.generation, nil
 }
 
-func (s *ViduVisualSession) Close() (*runtimev1.CloseVisualSessionResponse, error) {
+func (s *ViduVisualSession) Close() (VisualAccounting, error) {
+	return s.end(runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_CLOSED)
+}
+
+func (s *ViduVisualSession) end(reason runtimev1.VisualSessionEndReason) (VisualAccounting, error) {
 	s.once.Do(func() {
-		defer close(s.done)
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 		defer cancel()
 		s.mu.Lock()
 		s.closed = true
+		s.endReason = reason
+		close(s.done)
 		sent := false
 		hangup := map[string]any{"hangup": map[string]string{"hangup_reason": "client_hangup"}}
 		if s.conn != nil {
@@ -361,22 +388,22 @@ func (s *ViduVisualSession) Close() (*runtimev1.CloseVisualSessionResponse, erro
 			}
 			_, _, err := doDialectJSONRequest(ctx, s.dialect, s.target, http.MethodGet, JoinURL(s.target.Endpoint, "/live/v1/lives/"+url.PathEscape(s.liveID)), "", nil, &result)
 			if err == nil && result.Live.Status == "ended" {
-				bill := &runtimev1.CloseVisualSessionResponse{Ended: true}
+				bill := VisualAccounting{Ended: true}
 				if result.Live.Seconds != nil {
 					v, e := strconv.ParseUint(result.Live.Seconds.String(), 10, 64)
-					if e != nil {
+					if e == nil {
+						bill.BilledSeconds = &v
+					} else {
 						s.closeErr = errors.New("invalid provider billed seconds")
-						break
 					}
-					bill.BilledSeconds = &v
 				}
 				if result.Live.Credits != nil {
 					v, e := result.Live.Credits.Float64()
-					if e != nil {
-						s.closeErr = errors.New("invalid provider credits")
-						break
+					if e == nil {
+						bill.CreditsCost = &v
+					} else {
+						s.closeErr = errors.Join(s.closeErr, errors.New("invalid provider credits"))
 					}
-					bill.CreditsCost = &v
 				}
 				s.bill = bill
 				break
@@ -397,8 +424,8 @@ func (s *ViduVisualSession) Close() (*runtimev1.CloseVisualSessionResponse, erro
 			case <-time.After(500 * time.Millisecond):
 			}
 		}
-		if s.bill == nil && s.closeErr == nil {
-			s.closeErr = fmt.Errorf("remote end unconfirmed for live %s", s.liveID)
+		if !s.bill.Ended && s.closeErr == nil {
+			s.closeErr = errors.New("remote end unconfirmed")
 		}
 		if s.ownedAvatar != "" {
 			if err := releaseViduAvatar(s.dialect, s.target, s.ownedAvatar); err != nil {

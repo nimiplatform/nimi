@@ -630,15 +630,17 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			primaryKeyScope = protected.productControlInstallID + "\x00" + anchor
 		}
 		accountSvc = accountservice.NewProduction(logger, accountservice.ProductionConfig{
-			RealmBaseURL:     protected.AccountRealmBaseURL,
-			RealmRealtimeURL: protected.AccountRealmRealtimeURL,
-			AuthorizationURL: protected.AccountAuthorizationURL,
-			TokenURL:         protected.AccountTokenURL,
-			CustodyPartition: protected.AccountPartition,
-			Custody:          protected.AccountCustody,
-			PrimarySecrets:   protected.PrimarySecrets,
-			PrimaryKeyScope:  primaryKeyScope,
-			AuditStore:       auditStore,
+			AIInputRelayDownloadOrigin: cfg.AIInputRelayDownloadOrigin,
+			AIInputRelayEnvironment:    cfg.AIInputRelayEnvironment,
+			RealmBaseURL:               protected.AccountRealmBaseURL,
+			RealmRealtimeURL:           protected.AccountRealmRealtimeURL,
+			AuthorizationURL:           protected.AccountAuthorizationURL,
+			TokenURL:                   protected.AccountTokenURL,
+			CustodyPartition:           protected.AccountPartition,
+			Custody:                    protected.AccountCustody,
+			PrimarySecrets:             protected.PrimarySecrets,
+			PrimaryKeyScope:            primaryKeyScope,
+			AuditStore:                 auditStore,
 		})
 	} else {
 		accountSvc = accountservice.New(logger)
