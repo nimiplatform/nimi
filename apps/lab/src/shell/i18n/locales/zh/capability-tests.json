@@ -51,11 +51,13 @@
       "object": "手持物",
       "garment": "服装",
       "background": "背景",
-      "closed": "会话已结束 · 计费 {{seconds}} 秒 · {{credits}} 积分",
+      "closed": "服务端已确认会话结束。",
+      "disconnected": "连接已断开，采集和播放已停止。",
       "unknown": "未回报",
       "ready": "已连接",
       "pending": "等待远端画面",
       "peer": "已订阅远端视频",
+      "confirmingClose": "正在等待服务端确认结束。",
       "notEnded": "服务端尚未确认结束",
       "input": "请选择此会话需要的素材。",
       "hosted": "托管数字人对话",
@@ -639,6 +641,7 @@
       "usePage": "请在应用文件页面写入并核对资产。"
     },
     "upscale": {
+      "chooseResolution": "选择输出分辨率",
       "title": "超分辨率",
       "inputNote": "选择一个源文件和放大倍率。",
       "primaryLabel": "开始放大",

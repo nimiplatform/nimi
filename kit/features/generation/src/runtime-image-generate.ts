@@ -29,6 +29,7 @@ export type RuntimeImageGenerateArtifactPreviewSource =
   | 'metadata-only';
 
 export type RuntimeImageGenerateArtifactSummary = {
+  readonly artifactRole?: 'primary' | 'preview';
   readonly artifactId?: string;
   readonly sha256?: string;
   readonly mimeType: string;
@@ -191,6 +192,7 @@ function toImageArtifactSummary(
     ...(artifactId ? { artifactId } : {}),
     ...(artifact.sha256 ? { sha256: artifact.sha256 } : {}),
     mimeType,
+    ...(artifact.artifactRole === 1 ? { artifactRole: 'primary' as const } : artifact.artifactRole === 2 ? { artifactRole: 'preview' as const } : {}),
     ...(uri ? { uri } : {}),
     ...(sizeBytes > 0 ? { sizeBytes } : {}),
     ...(artifact.width > 0 ? { width: artifact.width } : {}),

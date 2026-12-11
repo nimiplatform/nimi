@@ -722,8 +722,8 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             }))
         }
         "video-transform" => {
-            allowed_keys(&object,&["type","inputs","operation","instruction","text","voiceRef"],&["type","inputs","operation"])?;
-            let op = match string_field(&object,"operation")? {
+            allowed_keys(&object,&["type","inputs","transformKind","instruction","text","voiceRef"],&["type","inputs","transformKind"])?;
+            let op = match string_field(&object,"transformKind")? {
                 "style_transfer"=>crate::generated::VideoTransformOperation::StyleTransfer,
                 "virtual_tryon"=>crate::generated::VideoTransformOperation::VirtualTryon,
                 "subject_replacement"=>crate::generated::VideoTransformOperation::SubjectReplacement,
@@ -734,7 +734,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             let inputs = parse_media_input_items(field(&object,"inputs")?, &[MediaInputRole::Source,MediaInputRole::Performance,MediaInputRole::Reference,MediaInputRole::Identity], &[MediaKind::Image,MediaKind::Audio,MediaKind::Video], DEFAULT_MAX_AUDIO_END_FRAME)?;
             let voice_ref = object.get("voiceRef").map(parse_voice_ref).transpose()?.flatten();
             Ok(JobSpec::VideoTransform(crate::generated::VideoTransformScenarioSpec {
-                inputs, operation:op as i32, voice_ref, instruction:optional_present_text_field(&object,"instruction",32768)?, text:optional_present_text_field(&object,"text",32768)?,
+                inputs, transform_kind:op as i32, voice_ref, instruction:optional_present_text_field(&object,"instruction",32768)?, text:optional_present_text_field(&object,"text",32768)?,
             }))
         }
         "text-annotate" => {
@@ -763,28 +763,26 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             Ok(JobSpec::VideoFaceSwap(VideoFaceSwapScenarioSpec { reference_image_artifact_id, target_video_artifact_id, no_face_policy: no_face_policy as i32 }))
         }
         "image-upscale" | "video-upscale" => {
-            if string_field(&object, "type")? == "video-upscale" && object.contains_key("targetResolution") {
-                allowed_keys(&object, &["type", "sourceArtifactId", "sourceHttpsUrl","targetResolution"], &["type", "targetResolution"])?;
-                let source_artifact_id = optional_present_text_field(&object, "sourceArtifactId", MAX_IDENTIFIER_BYTES)?;
-                let source_https_url = object.get("sourceHttpsUrl").map(|_|required_text_field(&object,"sourceHttpsUrl",16384)).transpose()?;
-                if source_artifact_id.is_empty() == source_https_url.is_none() {return Err(invalid_payload());}
-                let target_resolution = required_text_field(&object, "targetResolution", 8)?;
-                if !matches!(target_resolution.as_str(), "1080p" | "2K" | "4K" | "8K") { return Err(invalid_payload()); }
-                return Ok(JobSpec::VideoUpscale(MediaUpscaleScenarioSpec { source_artifact_id, source_https_url, target_resolution, ..Default::default() }));
+            let video = string_field(&object, "type")? == "video-upscale";
+            let cloud = video && object.contains_key("targetResolution");
+            let kind = if video { MediaKind::Video } else { MediaKind::Image };
+            let inputs = parse_media_input_items(field(&object, "inputs")?, &[MediaInputRole::Source], &[kind], DEFAULT_MAX_AUDIO_END_FRAME)?;
+            if inputs.len() != 1 { return Err(invalid_payload()); }
+            if cloud {
+                exact_keys(&object, &["type", "inputs", "targetResolution"])?;
+                let target_resolution = required_text_field(&object, "targetResolution", MAX_IDENTIFIER_BYTES)?;
+                return Ok(JobSpec::VideoUpscale(MediaUpscaleScenarioSpec { inputs, target_resolution, ..Default::default() }));
             }
-            allowed_keys(&object, &["type", "sourceArtifactId", "scale", "seed"], &["type", "sourceArtifactId", "scale"])?;
-            let source_artifact_id = required_text_field(&object, "sourceArtifactId", MAX_IDENTIFIER_BYTES)?;
-            require_identifier(&source_artifact_id)?;
+            allowed_keys(&object, &["type", "inputs", "scale", "seed"], &["type", "inputs", "scale"])?;
+            if !matches!(inputs[0].r#ref.as_ref().and_then(|r| r.source.as_ref()), Some(crate::generated::media_input_ref::Source::ArtifactId(_))) {
+                return Err(invalid_payload());
+            }
             let scale = optional_integer_field(&object, "scale")?.ok_or_else(invalid_payload)?;
             if scale != 2 && scale != 4 { return Err(invalid_payload()); }
             let seed = optional_integer_field(&object, "seed")?;
             if seed.is_some_and(|value| value < 0 || value > i32::MAX as i64) { return Err(invalid_payload()); }
-            let spec = MediaUpscaleScenarioSpec { source_artifact_id, scale: scale as u32, seed, ..Default::default() };
-            if string_field(&object, "type")? == "image-upscale" {
-                Ok(JobSpec::ImageUpscale(spec))
-            } else {
-                Ok(JobSpec::VideoUpscale(spec))
-            }
+            let spec = MediaUpscaleScenarioSpec { inputs, scale: scale as u32, seed, ..Default::default() };
+            if video { Ok(JobSpec::VideoUpscale(spec)) } else { Ok(JobSpec::ImageUpscale(spec)) }
         }
         "image-face-swap" => {
             exact_keys(&object, &["type", "referenceImageArtifactId", "targetImageArtifactId"])?;
@@ -1971,6 +1969,12 @@ fn project_artifacts(
                     .ok_or_else(untrusted)?
                     .insert("seed".to_string(), json!(seed));
             }
+            match crate::generated::ArtifactRole::try_from(artifact.artifact_role) {
+                Ok(crate::generated::ArtifactRole::Unspecified) => {}
+                Ok(crate::generated::ArtifactRole::Primary) => projected["artifactRole"] = json!("primary"),
+                Ok(crate::generated::ArtifactRole::Preview) => projected["artifactRole"] = json!("preview"),
+                Err(_) => return Err(untrusted()),
+            }
             if artifact.frame_count > 0 {
                 projected["frameCount"] = json!(artifact.frame_count);
             }
@@ -2699,14 +2703,15 @@ mod tests {
     #[test]
     fn super_resolution_jobs_keep_the_owned_source_and_reject_authority_fields() {
         for kind in ["image-upscale", "video-upscale"] {
-            let input = json!({"type":kind,"sourceArtifactId":"owned-source","scale":2,"seed":0});
+            let media_kind = if kind == "image-upscale" { "image" } else { "video" };
+            let input = json!({"type":kind,"inputs":[{"role":"source","mediaKind":media_kind,"ref":{"artifactId":"owned-source"}}],"scale":2,"seed":0});
             let parsed = parse_job_spec(input.clone()).expect("admitted super-resolution input");
             let spec = match parsed {
                 JobSpec::ImageUpscale(spec) if kind == "image-upscale" => spec,
                 JobSpec::VideoUpscale(spec) if kind == "video-upscale" => spec,
                 _ => panic!("unexpected scenario variant"),
             };
-            assert_eq!(spec.source_artifact_id, "owned-source");
+            assert!(matches!(spec.inputs[0].r#ref.as_ref().and_then(|r| r.source.as_ref()), Some(crate::generated::media_input_ref::Source::ArtifactId(id)) if id == "owned-source"));
             assert_eq!(spec.scale, 2);
             assert_eq!(spec.seed, Some(0));
             let mut omitted_seed = input.clone();
@@ -4293,4 +4298,24 @@ mod transcription_tests {
             assert!(parse_job_spec(invalid).is_err());
         }
     }
+}
+
+pub(super) async fn upload_artifact_stream(
+    channel: tonic::transport::Channel, mime_type: String, body: crate::LocalAppAssetWriteReceiver,
+) -> Result<JsonValue, LocalAppOperationError> {
+    use crate::generated::{upload_local_app_artifact_stream_request::Payload, UploadArtifactChunk,
+        UploadLocalAppArtifactStreamMetadata, UploadLocalAppArtifactStreamRequest};
+    use tokio_stream::{wrappers::ReceiverStream, StreamExt};
+    let metadata = UploadLocalAppArtifactStreamRequest { payload: Some(Payload::Metadata(
+        UploadLocalAppArtifactStreamMetadata { mime_type }
+    )) };
+    let mut sequence = 0;
+    let stream = tokio_stream::once(metadata).chain(ReceiverStream::new(body).map(move |bytes| {
+        let chunk = UploadArtifactChunk { sequence, bytes };
+        sequence += 1;
+        UploadLocalAppArtifactStreamRequest { payload: Some(Payload::Chunk(chunk)) }
+    }));
+    let result = crate::grpc_limits::runtime_ai_client(channel)
+        .upload_local_app_artifact_stream(stream).await.map_err(local_app_error_from_status)?.into_inner();
+    Ok(json!({ "artifactId": result.artifact_id, "sizeBytes": result.size_bytes, "mimeType": result.mime_type }))
 }

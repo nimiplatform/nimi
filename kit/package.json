@@ -278,6 +278,11 @@
       "import": "./dist/features/avatar/runtime.js",
       "default": "./dist/features/avatar/runtime.js"
     },
+    "./features/avatar/visual-presentation": {
+      "types": "./dist/features/avatar/visual-presentation.d.ts",
+      "import": "./dist/features/avatar/visual-presentation.js",
+      "default": "./dist/features/avatar/visual-presentation.js"
+    },
     "./features/agent-center": {
       "types": "./dist/features/agent-center/index.d.ts",
       "import": "./dist/features/agent-center/index.js",
@@ -415,7 +420,6 @@
     "@radix-ui/react-slot": "1.5.3",
     "@radix-ui/react-tooltip": "1.4.4",
     "@tanstack/react-virtual": "3.14.34",
-    "aliyun-rtc-sdk": "7.3.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "1.89.0",
@@ -429,6 +433,7 @@
     "@nimiplatform/kit-protected-local-win32-x64": "workspace:*"
   },
   "peerDependencies": {
+    "aliyun-rtc-sdk": "7.3.9",
     "simplex-noise": "^4.0.3",
     "electron": "^45.7.0",
     "react": "^19.0.0",
@@ -440,6 +445,9 @@
     "hls.js": "1.7.5"
   },
   "peerDependenciesMeta": {
+    "aliyun-rtc-sdk": {
+      "optional": true
+    },
     "simplex-noise": { "optional": true },
     "react": {
       "optional": true
@@ -467,6 +475,7 @@
     }
   },
   "devDependencies": {
+    "aliyun-rtc-sdk": "7.3.9",
     "simplex-noise": "^4.0.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "24.19.5",

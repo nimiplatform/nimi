@@ -217,6 +217,7 @@ export type {
   NimiLocalAppAIConsumptionShell,
   NimiLocalAppArtifactUploadMime,
   NimiLocalAppArtifactUploadInput,
+  NimiLocalAppArtifactStreamInput,
   NimiLocalAppArtifactUploadSource,
   NimiLocalAppArtifactUploadShellInput,
   NimiLocalAppCanonicalAudioPreparation,
@@ -588,11 +589,11 @@ export function createNimiLocalAppClient(
   assertExactMethodNamespace(ai.text, ['streamTurn'], 'ai.text');
   assertExactMethodNamespace(ai.scenario, ['execute'], 'ai.scenario');
   assertExactMethodNamespace(ai.scenarioJobs, ['submit', 'get', 'subscribe', 'cancel'], 'ai.scenarioJobs');
-  assertExactMethodNamespace(ai.artifacts, ['read', 'upload'], 'ai.artifacts');
+  assertExactMethodNamespace(ai.artifacts, ['read', 'upload', 'uploadStream'], 'ai.artifacts');
   assertExactMethodNamespace(ai.voiceAssets, ['list', 'delete'], 'ai.voiceAssets');
   assertExactMethodNamespace(ai.realtime, ['open', 'appendInput', 'submitOwnerControl', 'subscribe', 'interruptOutput', 'close'], 'ai.realtime');
   assertExactMethodNamespace(ai.videoSessions, ['open', 'submitFrame', 'read', 'close'], 'ai.videoSessions');
-  assertExactMethodNamespace(ai.visualSessions, ['open', 'append', 'interrupt', 'close'], 'ai.visualSessions');
+  assertExactMethodNamespace(ai.visualSessions, ['open', 'append', 'interrupt', 'waitForEnd', 'close'], 'ai.visualSessions');
   assertExactMethodNamespace(standardShell.aiConfig, ['get', 'overwrite', 'listOptions', 'seedFromAccountDefault', 'deleteSlot'], 'aiConfig');
   const storage = asRecord(standardShell.storage);
   if (!storage || Object.keys(storage).sort().join('|') !== ['assets', 'readJson', 'removeJson', 'writeJson'].sort().join('|')) {

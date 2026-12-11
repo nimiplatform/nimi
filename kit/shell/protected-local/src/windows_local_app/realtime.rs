@@ -616,7 +616,7 @@ fn project_audio_format(
     )
 }
 
-fn project_optional_audio_format(
+pub(super) fn project_optional_audio_format(
     value: Option<AiRealtimeAudioFormat>,
 ) -> Result<JsonValue, LocalAppOperationError> {
     match value {

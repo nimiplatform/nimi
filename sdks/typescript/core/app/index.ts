@@ -372,6 +372,7 @@ export type {
   NimiLocalAppTextTurnInput,
   NimiLocalAppArtifactUploadMime,
   NimiLocalAppArtifactUploadInput,
+  NimiLocalAppArtifactStreamInput,
   NimiLocalAppArtifactUploadSource,
   NimiLocalAppArtifactUploadShellInput,
   NimiLocalAppCanonicalAudioPreparation,

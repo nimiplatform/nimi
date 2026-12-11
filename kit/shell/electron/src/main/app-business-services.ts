@@ -143,6 +143,20 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
     artifacts: {
       read: (artifactId) => request('artifactRead', { artifactId }),
       upload: (input) => request('artifactUpload', input),
+      async uploadStream(mimeType, chunks) {
+        const { streamId } = await request('artifactUploadStream', { action: 'open', mimeType });
+        let committed = false;
+        try {
+          for await (const bodyChunk of chunks) {
+            await request('artifactUploadStream', { action: 'chunk', streamId, bodyChunk });
+          }
+          const result = await request('artifactUploadStream', { action: 'commit', streamId });
+          committed = true;
+          return result;
+        } finally {
+          if (!committed) await request('artifactUploadStream', { action: 'abort', streamId }).catch(() => undefined);
+        }
+      },
     },
     voiceAssets: { delete: (voiceAssetId) => request('voiceAssetsDelete', { voiceAssetId }), list: (input) => request('voiceAssetsList', { pageSize: input?.pageSize ?? 0, pageToken: input?.pageToken ?? '' }) },
   });

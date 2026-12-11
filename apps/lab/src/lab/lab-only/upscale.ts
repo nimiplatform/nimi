@@ -2,31 +2,31 @@ import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { CLOUD_ONLY_STUDIO_PARAMETER, LOCAL_AND_CLOUD_STUDIO_PARAMETER, LOCAL_ONLY_STUDIO_PARAMETER, defineStudioParameters } from '../../ai-studio-core/parameters.js';
 import { adoptStudioJobArtifact, managedStudioAssetPath, recoverStudioJobAction, submitStudioLocalJob, studioRuntimeErrorMessage, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioCapabilityRunResult, StudioManagedArtifact } from '../../ai-studio-core/runtime-types.js';
-import type { LabMediaFile } from './face-swap.js';
+import type { NimiLocalAppScenarioJobSpec } from '@nimiplatform/sdk/app';
 import { labJobNonSuccess, observeLabScenarioJob } from './lab-scenario-job.js';
 
 export type LabUpscaleParameters = {
-  source?: LabMediaFile;
+  source?: File;
   scale: 2 | 4;
-  targetResolution?: '1080p'|'2K'|'4K'|'8K';
-  sourceHttpsUrl?: string;
+  targetResolution?: string;
+  sourceUrl?: string;
   seed?: number;
 };
 
 export const labUpscaleParameters = defineStudioParameters<LabUpscaleParameters>({
-  initial: () => ({ scale: 2, targetResolution: '1080p' }),
-  routeMatrix: { source: LOCAL_AND_CLOUD_STUDIO_PARAMETER, scale: LOCAL_ONLY_STUDIO_PARAMETER, seed: LOCAL_ONLY_STUDIO_PARAMETER, targetResolution: CLOUD_ONLY_STUDIO_PARAMETER,sourceHttpsUrl:CLOUD_ONLY_STUDIO_PARAMETER },
+  initial: () => ({ scale: 2 }),
+  routeMatrix: { source: LOCAL_AND_CLOUD_STUDIO_PARAMETER, scale: LOCAL_ONLY_STUDIO_PARAMETER, seed: LOCAL_ONLY_STUDIO_PARAMETER, targetResolution: CLOUD_ONLY_STUDIO_PARAMETER,sourceUrl:CLOUD_ONLY_STUDIO_PARAMETER },
   summarize: ({ source, scale, seed, targetResolution }) => ({
-    ...(source ? { source: `${source.name} · ${source.mimeType} · ${source.sizeBytes} B` } : {}),
+    ...(source ? { source: `${source.name} · ${source.type} · ${source.size} B` } : {}),
     ...(scale ? {scale:String(scale)} : {}), ...(targetResolution ? {targetResolution} : {}),
     ...(seed === undefined ? {} : { seed: String(seed) }),
   }),
-  hasAlternativeInput: (parameters) => Boolean(parameters.source || parameters.sourceHttpsUrl),
+  hasAlternativeInput: (parameters) => Boolean(parameters.source || parameters.sourceUrl),
 });
 
-export function isLabUpscaleSource(file: LabMediaFile, video: boolean): boolean {
-  return file.sizeBytes > 0 && file.sizeBytes <= 32 * 1024 * 1024
-    && (video ? file.mimeType === 'video/mp4' : file.mimeType === 'image/png' || file.mimeType === 'image/jpeg');
+export function isLabUpscaleSource(file: File, video: boolean, cloud: boolean): boolean {
+  return file.size > 0 && file.size <= (cloud ? 256 : 32) * 1024 * 1024
+    && (video ? file.type === 'video/mp4' : file.type === 'image/png' || file.type === 'image/jpeg');
 }
 
 export async function runLabUpscale(context: StudioCapabilityRuntimeContext): Promise<StudioCapabilityRunResult> {
@@ -39,20 +39,39 @@ export async function runLabUpscale(context: StudioCapabilityRuntimeContext): Pr
     const parameters = context.input.parameters as LabUpscaleParameters | undefined;
     const source = parameters?.source;
     const cloud = video && context.input.recordedRunConfig?.target.source === 'cloud';
-    const remote = cloud ? parameters?.sourceHttpsUrl?.trim() : '';
-    if (!parameters || Boolean(remote)===Boolean(source) || (source && !isLabUpscaleSource(source, video)) || (!cloud && parameters.scale !== 2 && parameters.scale !== 4)
+    const remote = cloud ? parameters?.sourceUrl?.trim() : '';
+    if (!parameters || Boolean(remote)===Boolean(source) || (source && !isLabUpscaleSource(source, video, cloud)) || (!cloud && parameters.scale !== 2 && parameters.scale !== 4)
       || (parameters.seed !== undefined && (!Number.isInteger(parameters.seed) || parameters.seed < 0 || parameters.seed > 2147483647))) {
       return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('CapabilityTests.upscale.invalidInput'));
     }
-    const uploaded = source ? await context.host.client.ai.artifacts.upload({
-      bytes: source.bytes,
-      mimeType: source.mimeType as 'image/png' | 'image/jpeg' | 'video/mp4',
-    }) : null;
+    if (cloud && !parameters.targetResolution) {
+      return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('CapabilityTests.upscale.chooseResolution'));
+    }
+    let uploaded: { readonly artifactId: string } | null = null;
+    if (source) {
+      try {
+        uploaded = await context.host.client.ai.artifacts.uploadStream({
+          body: source,
+          mimeType: source.type as 'image/png' | 'image/jpeg' | 'video/mp4',
+          signal: context.input.signal,
+        });
+      } catch (error) {
+        if (context.input.signal?.aborted) {
+          return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
+        }
+        throw error;
+      }
+    }
     if (context.input.signal?.aborted) {
       return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
     }
-    const { job } = await submitStudioLocalJob(context, cloud ? {type:'video-upscale',...(remote?{sourceHttpsUrl:remote}:{sourceArtifactId:uploaded!.artifactId}),targetResolution:parameters.targetResolution??'1080p'} : {
-      type: video ? 'video-upscale' : 'image-upscale', sourceArtifactId: uploaded!.artifactId,
+    const inputs: Extract<NimiLocalAppScenarioJobSpec, { type: 'video-upscale' }>['inputs'] = [{
+      role: 'source',
+      mediaKind: video ? 'video' : 'image',
+      ref: remote ? { httpsUrl: remote } : { artifactId: uploaded!.artifactId },
+    }];
+    const { job } = await submitStudioLocalJob(context, cloud ? { type: 'video-upscale', inputs, targetResolution: parameters.targetResolution! } : {
+      type: video ? 'video-upscale' : 'image-upscale', inputs,
       scale: parameters.scale, ...(parameters.seed === undefined ? {} : { seed: parameters.seed }),
     }, { scenarioType });
     jobId = job.jobId;

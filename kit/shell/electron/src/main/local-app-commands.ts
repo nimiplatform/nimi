@@ -112,6 +112,7 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [AIC_COMMANDS.scenarioJobCancel, 'scenarioJobCancel'],
   [AIC_COMMANDS.artifactRead, 'artifactRead'],
   [AIC_COMMANDS.artifactUpload, 'artifactUpload'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.artifactUploadStream'], 'artifactUploadStream'],
   [AIC_COMMANDS.voiceAssetsList, 'voiceAssetsList'],
   [AIC_COMMANDS.voiceAssetsDelete, 'voiceAssetsDelete'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.realmWorldCoreList'], 'realmWorldCoreList'],
@@ -193,6 +194,7 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionAppend'], 'visualSessionAppend'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionInterrupt'], 'visualSessionInterrupt'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionClose'], 'visualSessionClose'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionEventsRead'], 'visualSessionWaitForEnd'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionOpen'], 'videoSessionOpen'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionSubmit'], 'videoSessionSubmit'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionRead'], 'videoSessionRead'],
@@ -618,6 +620,20 @@ function validatePayload(
       return identifiers(payload, ['jobId'], command);
     case 'artifactRead':
       return identifiers(payload, ['artifactId'], command);
+    case 'artifactUploadStream': {
+      const action = payload.action;
+      if (action === 'open') {
+        assertExactKeys(payload, ['action', 'mimeType'], command);
+        return { action, mimeType: requiredText(payload.mimeType, 'mimeType', command, 64) };
+      }
+      if (action === 'commit' || action === 'abort') {
+        assertExactKeys(payload, ['action', 'streamId'], command);
+        return { action, streamId: requiredText(payload.streamId, 'streamId', command, 128) };
+      }
+      if (action !== 'chunk') throw invalidPayload(command, 'Unknown upload stream action');
+      assertExactKeys(payload, ['action', 'streamId', 'bodyChunk'], command);
+      return { action, ...validatePayload('assetWriteChunk', { streamId: payload.streamId, bodyChunk: payload.bodyChunk }, command) };
+    }
     case 'artifactUpload': {
       try {
         return validateNimiLocalAppArtifactUploadShellInput(payload) as NimiElectronLocalAppRecord;
@@ -982,7 +998,7 @@ function validatePayload(
       const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
       const route = {...(selection ? {selection}:{}),...(routePolicy ? {routePolicy}:{})};
       if (mode === 'camera-transform') {
-        assertAllowedKeys(payload,[...common,'operation','instruction','imageArtifactIds'],['operation','instruction'],command);
+        assertAllowedKeys(payload,[...common,'transformKind','instruction','imageArtifactIds'],['transformKind','instruction'],command);
         return {...route,mode,...visualCameraEditing(payload,command)};
       }
       const hostedFields = mode === 'hosted-conversation' ? ['persona','voiceAssetId'] : [];
@@ -1004,7 +1020,7 @@ function validatePayload(
         sequence: videoInteger(payload.sequence, false, command),
       };
       if (kind === 'camera-edit') {
-        assertAllowedKeys(payload,[...fields,'operation','instruction','imageArtifactIds'],[...fields,'operation','instruction'],command);
+        assertAllowedKeys(payload,[...fields,'transformKind','instruction','imageArtifactIds'],[...fields,'transformKind','instruction'],command);
         return {...scope,kind,...visualCameraEditing(payload,command)};
       }
       if (kind === 'scene') {
@@ -1017,13 +1033,14 @@ function validatePayload(
       if (kind !== 'pcm' && kind !== 'reply-text' && kind !== 'user-text' && kind !== 'action') throw invalidPayload(command, 'Unknown visual input');
       assertExactKeys(payload, [...fields,kind === 'pcm' ? 'pcmBase64' : 'text'], command);
       return {...scope, kind,
-        ...(kind === 'pcm' ? { pcmBase64: requiredText(payload.pcmBase64, 'pcmBase64', command, 6400) }
+        ...(kind === 'pcm' ? { pcmBase64: requiredText(payload.pcmBase64, 'pcmBase64', command, 87384) }
           : { text: requiredText(payload.text, 'text', command, 32768) }),
       };
     }
     case 'visualSessionInterrupt':
       assertExactKeys(payload, ['visualSessionId', 'generation'], command);
       return { visualSessionId: requiredText(payload.visualSessionId, 'visualSessionId', command, 128), generation: videoInteger(payload.generation, false, command) };
+    case 'visualSessionWaitForEnd':
     case 'visualSessionClose':
       return identifiers(payload, ['visualSessionId'], command);
     case 'videoSessionOpen': {
@@ -1914,11 +1931,11 @@ function boundedImageMime(value: unknown, command: string): string {
 }
 
 function visualCameraEditing(payload: Readonly<Record<string,unknown>>, command:string): NimiElectronLocalAppRecord {
-  const operation=payload.operation;
-  if(operation!=='style_transfer' && operation!=='virtual_tryon' && operation!=='subject_replacement' && operation!=='background_replacement') throw invalidPayload(command,'Unknown camera operation');
+  const transformKind=payload.transformKind;
+  if(transformKind!=='style_transfer' && transformKind!=='virtual_tryon' && transformKind!=='subject_replacement' && transformKind!=='background_replacement') throw invalidPayload(command,'Unknown camera transformKind');
   const ids=payload.imageArtifactIds??[];
   if(!Array.isArray(ids) || ids.length>2) throw invalidPayload(command,'Expected up to two reference images');
-  return {operation,instruction:optionalExactText(payload.instruction,'instruction',command,8192),imageArtifactIds:ids.map(id=>requiredText(id,'imageArtifactId',command,128))};
+  return {transformKind,instruction:optionalExactText(payload.instruction,'instruction',command,8192),imageArtifactIds:ids.map(id=>requiredText(id,'imageArtifactId',command,128))};
 }
 
 function videoInteger(value: unknown, zero: boolean, command: string): string {

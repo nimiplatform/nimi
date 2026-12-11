@@ -210,6 +210,7 @@ impl DesktopAssetWriter {
 pub async fn desktop_asset_write_open(
     app_id: String,
     metadata: Buffer,
+    artifact: Option<bool>,
 ) -> napi::Result<DesktopAssetWriter> {
     if metadata.is_empty() || metadata.len() > 16 * 1024 {
         return Err(napi::Error::from_reason("invalid-payload"));
@@ -229,7 +230,11 @@ pub async fn desktop_asset_write_open(
         .try_send(metadata.to_vec())
         .map_err(|_| napi::Error::from_reason("stream-closed"))?;
     let task = tokio::spawn(async move {
-        let method = DesktopAccountProductStreamMethod::WriteLocalAppAsset;
+        let method = if artifact == Some(true) {
+            DesktopAccountProductStreamMethod::UploadLocalAppArtifactStream
+        } else {
+            DesktopAccountProductStreamMethod::WriteLocalAppAsset
+        };
         let timeout = Some(std::time::Duration::from_secs(120));
         if let Some(app) = app {
             match control

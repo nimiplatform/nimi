@@ -200,6 +200,7 @@ export type NimiLocalAppStandardShellSurface = {
     readonly artifacts: {
       readonly read: (artifactId: string) => Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sizeBytes: number }>;
       readonly upload: (input: NimiLocalAppArtifactUploadShellInput) => Promise<NimiLocalAppArtifactUploadResult>;
+      readonly uploadStream: (mimeType: Exclude<NimiLocalAppArtifactUploadShellInput['mimeType'], 'text/vnd.abc'>, chunks: AsyncIterable<Uint8Array>) => Promise<unknown>;
     };
     readonly voiceAssets: {
       readonly delete: (voiceAssetId: string) => Promise<{ readonly deleted: true }>;
@@ -339,6 +340,27 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       artifacts: {
         read: readNimiLocalAppScenarioArtifact,
         upload: uploadNimiLocalAppScenarioArtifact,
+        async uploadStream(mimeType, chunks) {
+          const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.artifactUploadStream'];
+          const opened = await invokeLocalAppRecord(command, { action: 'open', mimeType });
+          const streamId = opened.streamId;
+          if (typeof streamId !== 'string' || !streamId) throw new Error('Invalid artifact upload stream');
+          let committed = false;
+          try {
+            for await (const bodyChunk of chunks) {
+              await invokeChecked(command, { payload: { action: 'chunk', streamId, bodyChunk } }, value => {
+                if (typeof value !== 'object' || value === null || !('accepted' in value) || value.accepted !== true) {
+                  throw new Error('Artifact upload rejected a chunk');
+                }
+              });
+            }
+            const result = await invokeLocalAppRecord(command, { action: 'commit', streamId });
+            committed = true;
+            return result;
+          } finally {
+            if (!committed) await invokeLocalAppRecord(command, { action: 'abort', streamId }).catch(() => undefined);
+          }
+        },
       },
       voiceAssets: {
         delete: deleteNimiLocalAppVoiceAsset,
@@ -353,6 +375,7 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
         close: closeNimiLocalAppAiRealtime,
       },
       visualSessions: {
+        waitForEnd: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionEventsRead'], { ...input }),
         open: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionOpen'], { ...input }),
         append: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionAppend'], { ...input }),
         interrupt: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionInterrupt'], { ...input }),

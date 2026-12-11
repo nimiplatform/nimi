@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, InlineAlert, OverlayShell, TextField } from '@nimiplatform/kit/ui';
-import { joinAvatarPresentation, type AvatarPresentationPlayer } from '@nimiplatform/kit/features/avatar/runtime';
-import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { joinAvatarPresentation, type AvatarPresentationPlayer } from '@nimiplatform/kit/features/avatar/visual-presentation';
+import type { NimiAppRuntimeClient, NimiVisualSessionOpened } from '@nimiplatform/sdk/app';
 import { useLabRendererHost } from '../../renderer/context.js';
 import { useTranslation } from '../../shell/i18n/index.js';
 
@@ -11,22 +11,26 @@ type Session = {
   generation: string;
   sequence: number;
   player: AvatarPresentationPlayer;
+  inputAudio: NimiVisualSessionOpened['inputAudio'];
   ai: NimiAppRuntimeClient['ai'];
 };
-async function portraitPcm(file: File) {
-  const decoder = new OfflineAudioContext(1, 1, 24000);
+async function portraitPcm(file: File, format: NonNullable<NimiVisualSessionOpened['inputAudio']>) {
+  const decoder = new OfflineAudioContext(format.channelCount, 1, format.sampleRateHz);
   const data = await decoder.decodeAudioData(await file.arrayBuffer());
-  const context = new OfflineAudioContext(1, data.length, 24000),
-    source = context.createBufferSource();
+  const context = new OfflineAudioContext(format.channelCount, data.length, format.sampleRateHz);
+  const source = context.createBufferSource();
   source.buffer = data;
   source.connect(context.destination);
   source.start();
-  const samples = (await context.startRendering()).getChannelData(0),
-    buffer = new Uint8Array(samples.length * 2),
-    view = new DataView(buffer.buffer);
-  for (let i = 0; i < samples.length; i++) {
-    const v = Math.max(-1, Math.min(1, samples[i]!));
-    view.setInt16(i * 2, Math.round(v * (v < 0 ? 32768 : 32767)), true);
+  const rendered = await context.startRendering();
+  const channels = Array.from({ length: format.channelCount }, (_, index) => rendered.getChannelData(index));
+  const buffer = new Uint8Array(rendered.length * format.channelCount * 2);
+  const view = new DataView(buffer.buffer);
+  for (let frame = 0; frame < rendered.length; frame++) {
+    for (let channel = 0; channel < channels.length; channel++) {
+      const sample = Math.max(-1, Math.min(1, channels[channel]![frame]!));
+      view.setInt16((frame * channels.length + channel) * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+    }
   }
   return buffer;
 }
@@ -35,6 +39,7 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
     client = useLabRendererHost().sdk.localAppClient;
   const [open, setOpen] = useState(false),
     [notice, setNotice] = useState(''),
+    [closure, setClosure] = useState(''),
     [busy, setBusy] = useState(false),
     [live, setLive] = useState(false);
   const [text, setText] = useState(''),
@@ -47,42 +52,46 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
   const video = useRef<HTMLVideoElement>(null),
     active = useRef<Session | null>(null),
     epoch = useRef(0),
+    closureSequence = useRef(0),
     turn = useRef(0);
   const camera = capability === 'video.transform',
     hosted = capability === 'realtime.interact';
   const msg = (key: string) => t('CapabilityTests.visualSession.' + key);
   const showError = (e: unknown) => setNotice(e instanceof Error ? e.message : String(e));
-  async function close() {
+  function stopLocal() {
     epoch.current++;
     turn.current++;
     const session = active.current;
-    if (!session) return;
-    session.player.suspend();
-    const [bill] = await Promise.all([
-      session.ai.visualSessions.close({ visualSessionId: session.id }),
-      session.player.close(),
-    ]);
-    if (!bill.ended) throw new Error(msg('notEnded'));
     active.current = null;
     setLive(false);
-    setNotice(
-      t('CapabilityTests.visualSession.closed', {
-        seconds: bill.billedSeconds ?? msg('unknown'),
-        credits: bill.creditsCost ?? msg('unknown'),
-      }),
-    );
+    setBusy(false);
+    void session?.player.close().catch(showError);
+    return session;
   }
-  useEffect(
-    () => () => {
-      void close().catch(() => {});
-    },
-    [capability, client],
-  );
+  async function close() {
+    const session = stopLocal();
+    if (!session) return;
+    const sequence = ++closureSequence.current;
+    setClosure(msg('confirmingClose'));
+    const result = await session.ai.visualSessions.close({ visualSessionId: session.id }).catch(() => ({ ended: false }));
+    if (sequence === closureSequence.current) setClosure(msg(result.ended ? 'closed' : 'notEnded'));
+  }
+  useEffect(() => () => {
+    const session = active.current;
+    active.current = null;
+    epoch.current++;
+    closureSequence.current++;
+    turn.current++;
+    if (session) {
+      void session.player.close().catch(() => undefined);
+      void session.ai.visualSessions.close({ visualSessionId: session.id }).catch(() => undefined);
+    }
+  }, [capability, client]);
   async function uploadImage(file: File) {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error(msg('input'));
     return (
-      await client.ai.artifacts.upload({
-        bytes: new Uint8Array(await file.arrayBuffer()),
+      await client.ai.artifacts.uploadStream({
+        body: file,
         mimeType: file.type as 'image/png' | 'image/jpeg' | 'image/webp',
       })
     ).artifactId;
@@ -97,11 +106,22 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
       if (lifetime !== epoch.current) return;
       const result = await client.ai.visualSessions.open(
         camera
-          ? { mode: 'camera-transform', operation: 'background_replacement', instruction: text }
+          ? { mode: 'camera-transform', transformKind: 'background_replacement', instruction: text }
           : hosted
             ? { mode: 'hosted-conversation', persona, portraitArtifactId: id, resolution: '720p' }
             : { portraitArtifactId: id, resolution: '720p' },
       );
+      let remoteEnded = false;
+      void client.ai.visualSessions.waitForEnd({ visualSessionId: result.visualSessionId }).then(event => {
+        if (lifetime !== epoch.current) return;
+        remoteEnded = event.endReason === 'remote-disconnected';
+        stopLocal();
+        setNotice(msg('disconnected'));
+      }, error => {
+        if (lifetime !== epoch.current) return;
+        void close();
+        showError(error);
+      });
       let player: AvatarPresentationPlayer | undefined;
       try {
         if (lifetime !== epoch.current || !video.current) return;
@@ -114,21 +134,21 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
           sequence: 0,
           generation: result.generation,
           player,
+          inputAudio: result.inputAudio,
           ai: client.ai,
         };
         setLive(true);
         setNotice(msg('pending'));
       } finally {
-        if (active.current?.id !== result.visualSessionId)
-          await Promise.all([
-            player?.close(),
-            client.ai.visualSessions.close({ visualSessionId: result.visualSessionId }),
-          ]);
+        if (active.current?.id !== result.visualSessionId) {
+          void player?.close().catch(() => undefined);
+          if (!remoteEnded) void client.ai.visualSessions.close({ visualSessionId: result.visualSessionId }).catch(() => undefined);
+        }
       }
     } catch (error) {
-      showError(error);
+      if (lifetime === epoch.current) showError(error);
     } finally {
-      setBusy(false);
+      if (lifetime === epoch.current) setBusy(false);
     }
   }
   const step = (s: Session) => ({ visualSessionId: s.id, generation: s.generation, sequence: String(++s.sequence) });
@@ -141,15 +161,21 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
       if (generation === turn.current) s.player.resume();
       return;
     }
-    if (!audio) throw new Error(msg('input'));
-    const pcm = await portraitPcm(audio);
+    if (!audio || !s.inputAudio) throw new Error(msg('input'));
+    const format = s.inputAudio;
+    const sampleBytes = format.channelCount * 2;
+    const framesPerChunk = Math.min(Math.floor(format.maximumFrameBytes / sampleBytes),
+      Math.floor(format.sampleRateHz * format.frameDurationMs / 1000));
+    if (framesPerChunk < 1) throw new Error(msg('input'));
+    const frameBytes = framesPerChunk * sampleBytes;
+    const pcm = await portraitPcm(audio, format);
     if (generation !== turn.current) return;
     if (text) await s.ai.visualSessions.append({ ...step(s), kind: 'reply-text', text });
-    for (let offset = 0; offset < pcm.length && generation === turn.current; offset += 4800) {
-      await s.ai.visualSessions.append({ ...step(s), kind: 'pcm', pcm: pcm.subarray(offset, offset + 4800) });
+    for (let offset = 0; offset < pcm.length && generation === turn.current; offset += frameBytes) {
+      await s.ai.visualSessions.append({ ...step(s), kind: 'pcm', pcm: pcm.subarray(offset, offset + frameBytes) });
       if (generation !== turn.current) return;
       if (offset === 0) s.player.resume();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, format.frameDurationMs));
     }
   }
   async function interrupt() {
@@ -173,7 +199,7 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
       await s.ai.visualSessions.append({
         ...step(s),
         kind: 'camera-edit',
-        operation:
+        transformKind:
           refKind === 'garment'
             ? 'virtual_tryon'
             : refKind === 'object'
@@ -204,7 +230,8 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
         closeLabel={t('Common.close')}
         title={msg('title')}
         onClose={() => {
-          void close().then(() => setOpen(false), showError);
+          void close().catch(showError);
+          setOpen(false);
         }}
       >
         <div className="grid gap-3 p-4">
@@ -246,14 +273,20 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
             {(hosted || camera) && (
               <Button
                 disabled={!live}
-                onClick={() =>
-                  void active.current?.player
-                    .startCapture(camera ? 'camera' : 'microphone', () => void close().catch(showError))
+                onClick={() => {
+                  const session = active.current;
+                  if (!session) return;
+                  const closeOwned = () => {
+                    if (active.current === session) void close().catch(showError);
+                  };
+                  void session.player
+                    .startCapture(camera ? 'camera' : 'microphone', closeOwned)
                     .catch((error) => {
+                      if (active.current !== session) return;
                       showError(error);
                       void close().catch(showError);
-                    })
-                }
+                    });
+                }}
               >
                 {msg('capture')}
               </Button>
@@ -293,6 +326,7 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
             {msg('change')}
           </Button>
           {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
+          {closure && <InlineAlert tone="info">{closure}</InlineAlert>}
         </div>
       </OverlayShell>
     </>

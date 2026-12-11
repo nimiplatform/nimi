@@ -192,6 +192,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
   }>();
   const assetReads = new Map<string, FormalAssetRead>();
   const assetWrites = new Map<string, FormalAssetWrite>();
+  const artifactWrites = new Map<string, { writer: FormalAssetWrite; sequence: number }>();
   const voiceTranscriptions = new Map<string, AbortController>();
   let streamSequence = 0;
   let assetSequence = 0;
@@ -264,6 +265,8 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       const reads = [...assetReads.values()];
       assetReads.clear();
       await Promise.all([...assetWrites.values()].map(writer => writer.abort()));
+      await Promise.all([...artifactWrites.values()].map(({ writer }) => writer.abort()));
+      artifactWrites.clear();
       assetWrites.clear();
       for (const read of reads) read.cancel();
       const streamResults = await Promise.allSettled(streams.map(async ([id, stream]) => {
@@ -378,6 +381,31 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     artifactRead: async (record) => {
       const result = await ai.artifacts.read(requiredText(record.artifactId));
       return { ...result, bytes: exactNimiLocalAppBytes(result.bytes) };
+    },
+    async artifactUploadStream(record): Promise<NimiElectronLocalAppRecord> {
+      const codec = getHostRuntimeWireCodec('/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream');
+      if (record.action === 'open') {
+        const streamId = `formal-artifact-write-${++assetSequence}`;
+        const frame = { payload: { oneofKind: 'metadata', metadata: { mimeType: requiredText(record.mimeType) } } };
+        const writer = await input.control.openAssetWriter(input.appId, codec.encodeRequest(frame), true);
+        artifactWrites.set(streamId, { writer, sequence: 0 });
+        return { streamId };
+      }
+      const streamId = requiredText(record.streamId);
+      const state = artifactWrites.get(streamId);
+      if (!state) throw new NimiElectronLocalAppHostError('not-found', false);
+      if (record.action === 'chunk' && record.bodyChunk instanceof Uint8Array) {
+        await state.writer.push(codec.encodeRequest({ payload: { oneofKind: 'chunk', chunk: { sequence: String(state.sequence++), bytes: record.bodyChunk } } }));
+        return { accepted: true };
+      }
+      artifactWrites.delete(streamId);
+      if (record.action === 'abort') {
+        await state.writer.abort();
+        return { closed: true };
+      }
+      if (record.action !== 'commit') throw new NimiElectronLocalAppHostError('invalid-payload', false);
+      const result = codec.decodeResponse(await state.writer.commit()) as { artifactId: string; sizeBytes: string; mimeType: string };
+      return { ...result, sizeBytes: Number(result.sizeBytes) };
     },
     artifactUpload: (record) => {
       const prepared = validateNimiLocalAppArtifactUploadShellInput(record);
@@ -784,6 +812,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     },
     visualSessionAppend: async (record) => ({ ...await visual.append(record as never) }) as NimiElectronLocalAppRecord,
     visualSessionInterrupt: async (record) => ({ ...await visual.interrupt(record as never) }) as NimiElectronLocalAppRecord,
+    visualSessionWaitForEnd: async (record) => ({ ...await visual.waitForEnd(record as never) }),
     visualSessionClose: async (record) => ({ ...await visual.close(record as never) }) as NimiElectronLocalAppRecord,
     async videoSessionOpen(record) {
       const selection = record.selection !== undefined ? validateAppAIConfigSelection(record.selection) : undefined;
@@ -1463,6 +1492,7 @@ function createFormalAppResourceScope(
   const scopedAgentSessionStreams = new Set<string>();
   const assetReads = new Set<string>();
   const assetWrites = new Set<string>();
+  const scopedArtifactWrites = new Set<string>();
   const voiceTranscriptions = new Set<string>();
   const realmRealtimeChannels = new Map<string, NimiElectronLocalAppRecord>();
   const aiRealtimeSessions = new Map<string, NimiElectronLocalAppRecord>();
@@ -1634,6 +1664,20 @@ function createFormalAppResourceScope(
     realtimeStreamClose: (record) => usePull(
       record, 'realtime', () => host.realtimeStreamClose(record), true,
     ),
+    artifactUploadStream: (record) => {
+      if (record.action === 'open') return openResource(
+        () => host.artifactUploadStream(record),
+        (result) => {
+          const streamId = requiredText(result.streamId);
+          return { resourceId: streamId, closeInput: { action: 'abort', streamId } };
+        },
+        (streamId) => scopedArtifactWrites.add(streamId),
+        (closeInput) => closeHost.artifactUploadStream(closeInput),
+      );
+      const streamId = requireScopedAsset(scopedArtifactWrites, record);
+      if (record.action !== 'chunk') scopedArtifactWrites.delete(streamId);
+      return host.artifactUploadStream(record);
+    },
     assetWriteOpen: (record) => openResource(
       () => host.assetWriteOpen(record),
       (result) => {
@@ -1725,11 +1769,16 @@ function createFormalAppResourceScope(
       requireScopedResource(presentations, record, 'visualSessionId');
       return host.visualSessionInterrupt(record);
     },
+    async visualSessionWaitForEnd(record) {
+      const id = requireScopedResource(presentations, record, 'visualSessionId');
+      const result = await host.visualSessionWaitForEnd(record);
+      if (result.endReason === 'remote-disconnected') presentations.delete(id);
+      return result;
+    },
     async visualSessionClose(record) {
       const id = requireScopedResource(presentations, record, 'visualSessionId');
-      const result = await host.visualSessionClose(record);
-      if (result.ended === true) presentations.delete(id);
-      return result;
+      presentations.delete(id);
+      return host.visualSessionClose(record);
     },
     videoSessionOpen: (record) => openResource(
       () => host.videoSessionOpen(record),
@@ -1828,6 +1877,8 @@ function createFormalAppResourceScope(
         const agentSessionIds = [...scopedAgentSessionStreams];
         const reads = [...assetReads];
         const writes = [...assetWrites];
+        const artifactStreams = [...scopedArtifactWrites];
+        scopedArtifactWrites.clear();
         const transcriptions = [...voiceTranscriptions];
         const realmChannels = [...realmRealtimeChannels.values()];
         const aiSessions = [...aiRealtimeSessions.values()];
@@ -1855,6 +1906,7 @@ function createFormalAppResourceScope(
           ...agentSessionIds.map((streamId) => () => closeHost.agentSessionStreamClose({ streamId })),
           ...reads.map((streamId) => () => closeHost.assetReadClose({ streamId })),
           ...writes.map((streamId) => () => closeHost.assetWriteAbort({ streamId })),
+          ...artifactStreams.map((streamId) => () => closeHost.artifactUploadStream({ action: 'abort', streamId })),
           ...transcriptions.map((requestId) => () => closeHost.conversationVoiceTranscribe({ action: 'cancel', requestId })),
         ];
         const sessionReleases = [

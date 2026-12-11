@@ -1233,18 +1233,20 @@ for (const item of [
     let parameters = structuredClone(item.initial);
     const target = { capabilityId: item.id, capabilityContract: item.id, section: 'media', source: 'cloud',
       status: 'configured', canDispatch: true, intentLabel: 'Cloud', detail: 'configured', params: {}, paramsSummary: [] };
+    const upload = async (input) => {
+      const index = uploads.length;
+      uploads.push(input);
+      if (index === 0) await transfer.promise;
+      return { artifactId: `new-${index}` };
+    };
     const host = {
       appTitle: 'Lab', translate: key => key, locale: 'en', clock: { now: () => Date.now() },
       app: { projection: { assetExportAction: () => 'reveal', promptDraft: async () => ({ prompt: 'Use the selected media.' }),
         projectRunTarget: () => target, runStatusLabel: value => value }, events: { subscribeAIConfigRefresh: () => () => {} },
         commands: { openAssetMediaUrl: unavailableMedia, savePromptDraft: async () => {}, copyText: async () => ({ ok: true }), exportText: async () => ({ ok: false }) } },
       sdk: { aiConfig: { getSnapshot: async () => ({ config: null, effectiveSelections: [] }) },
-        uploadLocalAppArtifact: async input => {
-          const index = uploads.length;
-          uploads.push(input);
-          if (index === 0) await transfer.promise;
-          return { artifactId: `new-${index}` };
-        },
+        uploadLocalAppArtifact: upload,
+        uploadLocalAppArtifactStream: upload,
         runCapability: async input => {
           calls.push(input);
           return { ok: false, capabilityId: item.id, reason: 'runtime-canceled', message: 'isolated dispatch boundary' };

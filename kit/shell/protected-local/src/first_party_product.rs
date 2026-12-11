@@ -342,7 +342,7 @@ impl DesktopAccountProductStreamMethod {
     pub fn is_client_stream(self) -> bool {
         matches!(
             self,
-            Self::WriteLocalAppAsset | Self::CommitLocalAppAgentPresentation
+            Self::WriteLocalAppAsset | Self::CommitLocalAppAgentPresentation | Self::UploadLocalAppArtifactStream
         )
     }
 }

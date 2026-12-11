@@ -588,7 +588,7 @@ pub struct NativeVisualSessionOpenInput {
     pub portrait_artifact_id: Option<String>,
     pub persona: Option<String>,
     pub voice_asset_id: Option<String>,
-    pub operation: Option<String>,
+    pub transform_kind: Option<String>,
     pub instruction: Option<String>,
     pub image_artifact_ids: Option<Vec<String>>,
     pub resolution: Option<String>,
@@ -600,7 +600,7 @@ pub struct NativeVisualSessionOpenInput {
 pub struct NativeVisualSessionAppendInput {
     pub reference_kind: Option<String>,
     pub image_artifact_id: Option<String>,
-    pub operation: Option<String>,
+    pub transform_kind: Option<String>,
     pub instruction: Option<String>,
     pub image_artifact_ids: Option<Vec<String>>,
     pub visual_session_id: String,

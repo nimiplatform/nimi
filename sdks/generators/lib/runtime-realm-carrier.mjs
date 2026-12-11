@@ -339,14 +339,14 @@ export function projectRealmForPublicSdks(realm) {
   const privateOperationIds = new Set(policy.filter(row => row.public_sdk_disposition === 'forbidden').map(row => row.operation_id));
   const keepOperation = (operationId) => !privateOperationIds.has(operationId);
   const operations = realm.operations.filter(operation => keepOperation(operation.operation_id));
-  const relayModels = new Set(modelClosure(realm, operationModelRoots(policy.filter(row => row.family === 'ai_input_staging'))).map(model => model.name));
+  const privateModels = new Set(modelClosure(realm, operationModelRoots(policy.filter(row => row.public_sdk_disposition === 'forbidden'))).map(model => model.name));
   const publicModels = modelClosure(realm, operationModelRoots(operations.map(openapi => ({ openapi }))));
-  for (const model of publicModels) relayModels.delete(model.name);
+  for (const model of publicModels) privateModels.delete(model.name);
   return {
     ...realm,
     operations,
-    model_maps: realm.model_maps.filter(model => !relayModels.has(model.name)),
-    model_schemas: realm.model_schemas.filter(model => !relayModels.has(model.name)),
+    model_maps: realm.model_maps.filter(model => !privateModels.has(model.name)),
+    model_schemas: realm.model_schemas.filter(model => !privateModels.has(model.name)),
     operation_maps: realm.operation_maps.filter((operation) => keepOperation(operation.operation_id)),
     service_registry: realm.service_registry
       .map((service) => ({

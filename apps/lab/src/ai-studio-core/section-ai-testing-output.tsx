@@ -527,8 +527,10 @@ function JsonArtifactPreview({
 }
 
 export function layeredImageLabel(artifacts: readonly StudioArtifactPreviewSource[], index: number, t: StudioTranslate): string | undefined {
-  if (artifacts.length !== 2 || artifacts[0]?.mediaType !== 'image/svg+xml' || artifacts[1]?.mediaType !== 'image/png') return undefined;
-  return t(index === 0 ? 'StudioShell.editableSvg' : 'StudioShell.pngPreview');
+  const artifact = artifacts[index];
+  if (artifact?.artifactRole === 'primary' && artifact.mediaType === 'image/svg+xml') return t('StudioShell.editableSvg');
+  if (artifact?.artifactRole === 'preview' && artifact.mediaType === 'image/png') return t('StudioShell.pngPreview');
+  return undefined;
 }
 
 export function ArtifactMediaResult({

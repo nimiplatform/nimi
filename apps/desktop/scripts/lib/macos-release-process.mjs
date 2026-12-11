@@ -142,7 +142,6 @@ const FORBIDDEN_ENTITLEMENTS = new Set([
   'com.apple.security.cs.allow-unsigned-executable-memory',
   'com.apple.security.cs.debugger',
   'com.apple.security.cs.disable-library-validation',
-  'com.apple.security.device.camera',
   'com.apple.security.get-task-allow',
 ]);
 
@@ -166,6 +165,16 @@ export function requireMacOSProductUpdateTrust(realmOrigin, publicKey) {
 // Home initiates microphone capture; Chromium's AudioService runs in the
 // ordinary utility Helper. Renderer/GPU/Plugin helpers and Runtime do not
 // receive the audio entitlement merely because they are nested code.
+export function macOSLocalAppCaptureRole(appPath, candidate) {
+  const name = 'Nimi Local App Host';
+  const bundle = `${name}.app`;
+  const host = path.basename(appPath) === bundle ? appPath : path.join(appPath, 'Contents', 'Frameworks', bundle);
+  const relative = path.relative(host, candidate).split(path.sep).join('/');
+  return relative === '' || relative === `Contents/MacOS/${name}`
+    || relative === `Contents/Frameworks/${name} Helper.app`
+    || relative === `Contents/Frameworks/${name} Helper.app/Contents/MacOS/${name} Helper`;
+}
+
 export function macOSAudioCaptureRole(appPath, candidate) {
   if (path.basename(appPath) !== 'Nimi.app') return false;
   const relative = path.relative(appPath, candidate).split(path.sep).join('/');
@@ -278,7 +287,9 @@ function auditMacOSEntitlements(appPath) {
       throw new Error(`forbidden macOS entitlement on ${path.basename(file)}`);
     }
     const unexpected = keys.filter((key) => key !== 'com.apple.security.cs.allow-jit'
-      && !(key === 'com.apple.security.device.audio-input' && macOSAudioCaptureRole(appPath, file)));
+      && !(key === 'com.apple.security.device.audio-input' && macOSAudioCaptureRole(appPath, file))
+      && !(['com.apple.security.device.camera', 'com.apple.security.device.audio-input'].includes(key)
+        && macOSLocalAppCaptureRole(appPath, file)));
     if (unexpected.length > 0) throw new Error(`unadmitted macOS entitlement on ${path.basename(file)}`);
   }
 }

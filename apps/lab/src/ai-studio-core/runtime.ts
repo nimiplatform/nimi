@@ -324,8 +324,10 @@ export async function projectStudioArtifactRunnerResult(
       const retained = await adoptStudioJobArtifact(context, sourceArtifact, relativePath);
       const adopted = retained.asset;
       if (retained.created) adoptedPaths.push(adopted.relativePath);
+      const role = 'artifactRole' in sourceArtifact ? sourceArtifact.artifactRole : undefined;
       artifacts.push({
         relativePath: adopted.relativePath,
+        ...(role === 'primary' || role === 'preview' ? { artifactRole: role } : {}),
         ...(adopted.mediaType ? { mediaType: adopted.mediaType } : {}),
         sizeBytes: adopted.sizeBytes,
         sha256: adopted.sha256,

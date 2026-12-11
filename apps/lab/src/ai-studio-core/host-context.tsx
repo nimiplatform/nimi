@@ -66,6 +66,7 @@ export type AIStudioHostPort = {
       readonly creationSource: string;
       readonly status: string;
     }[]>;
+    readonly uploadLocalAppArtifactStream: NimiLocalAppClient['ai']['artifacts']['uploadStream'];
     readonly uploadLocalAppArtifact: (input: Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]) => Promise<{
       readonly artifactId: string;
       readonly sizeBytes: number;

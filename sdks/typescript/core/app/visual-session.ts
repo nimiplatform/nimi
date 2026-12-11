@@ -7,7 +7,9 @@ import {
   VoiceReferenceKind,
 } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import {
+  AiRealtimeAudioCodec,
   VisualReferenceKind,
+  VisualSessionEndReason,
   type AppendVisualSessionInputRequest,
   type OpenVisualSessionRequest,
 } from '../../core-generated/runtime-protobuf/runtime/v1/ai_realtime.js';
@@ -27,6 +29,7 @@ import {
   decimalCursor,
   localAppProjectionError,
   projectionText,
+  nonNegativeInteger,
 } from './local-app-runtime-platform-validation.js';
 
 export const transformOperations = {
@@ -37,7 +40,7 @@ export const transformOperations = {
   lip_sync: VideoTransformOperation.LIP_SYNC,
 } as const;
 export type CameraEdit = {
-  readonly operation: Exclude<keyof typeof transformOperations, 'lip_sync'>;
+  readonly transformKind: Exclude<keyof typeof transformOperations, 'lip_sync'>;
   readonly instruction: string;
   readonly imageArtifactIds?: readonly string[];
 };
@@ -55,6 +58,8 @@ export type NimiVisualSessionOpen = {
     }
   | ({ readonly mode: 'camera-transform' } & CameraEdit)
 );
+import type { NimiRealtimeAudioFormat } from './local-app-runtime-platform-realtime.js';
+
 type Scope = { readonly visualSessionId: string; readonly generation: string };
 type Sequence = Scope & { readonly sequence: string };
 type ControlInput = Sequence &
@@ -71,12 +76,14 @@ type ControlInput = Sequence &
 type Input = ControlInput | (Sequence & { readonly kind: 'pcm'; readonly pcm: Uint8Array });
 type ShellInput = ControlInput | (Sequence & { readonly kind: 'pcm'; readonly pcmBase64: string });
 type Close = Pick<Scope, 'visualSessionId'>;
-export type NimiVisualSessionOpened = Scope & { readonly presentation: VisualPresentation };
+export type NimiVisualSessionOpened = Scope & { readonly presentation: VisualPresentation; readonly inputAudio: NimiRealtimeAudioFormat | null };
+export type NimiVisualSessionTerminalEvent = { readonly endReason: 'closed' | 'remote-disconnected' };
 
 export interface NimiVisualSessionClient {
   open(input: NimiVisualSessionOpen): Promise<NimiVisualSessionOpened>;
   append(input: Input): Promise<void>;
   interrupt(input: Scope): Promise<InterruptVisualSessionResponse>;
+  waitForEnd(input: Close): Promise<NimiVisualSessionTerminalEvent>;
   close(input: Close): Promise<CloseVisualSessionResponse>;
 }
 
@@ -84,6 +91,7 @@ export interface NimiVisualSessionShell {
   open(input: NimiVisualSessionOpen): Promise<unknown>;
   append(input: ShellInput): Promise<unknown>;
   interrupt(input: Scope): Promise<unknown>;
+  waitForEnd(input: Close): Promise<unknown>;
   close(input: Close): Promise<unknown>;
 }
 
@@ -99,7 +107,9 @@ export function createNimiVisualSessionClient(shell: NimiVisualSessionShell): Ni
         return {
           visualSessionId,
           generation: decimalCursor(opened.generation, 'visual generation'),
+          inputAudio: projectAudio(opened.inputAudio),
           presentation: {
+            transport: projectionText(grant.transport, 'media transport'),
             applicationId: projectionText(grant.applicationId, 'media application'),
             channelId: projectionText(grant.channelId, 'media channel'),
             participantId: projectionText(grant.participantId, 'media participant'),
@@ -123,49 +133,49 @@ export function createNimiVisualSessionClient(shell: NimiVisualSessionShell): Ni
     },
     async interrupt(scope) {
       const reply = asRecord(await shell.interrupt(scope));
-      if (
-        !reply ||
-        typeof reply.interruptSent !== 'boolean' ||
-        (reply.providerAcknowledged !== undefined && typeof reply.providerAcknowledged !== 'boolean')
-      ) {
-        return localAppProjectionError('visual interrupt');
+      if (!reply || typeof reply.interruptSent !== 'boolean') return localAppProjectionError('visual interrupt');
+      return { generation: decimalCursor(reply.generation, 'visual generation'), interruptSent: reply.interruptSent };
+    },
+    async waitForEnd(scope) {
+      const reply = asRecord(await shell.waitForEnd(scope));
+      if (reply?.endReason !== 'closed' && reply?.endReason !== 'remote-disconnected') {
+        return localAppProjectionError('visual session end');
       }
-      return {
-        generation: decimalCursor(reply.generation, 'visual generation'),
-        interruptSent: reply.interruptSent,
-        ...(typeof reply.providerAcknowledged === 'boolean'
-          ? { providerAcknowledged: reply.providerAcknowledged }
-          : {}),
-      };
+      return { endReason: reply.endReason };
     },
     async close(scope) {
       const reply = asRecord(await shell.close(scope));
-      if (
-        !reply ||
-        typeof reply.ended !== 'boolean' ||
-        (reply.creditsCost !== undefined &&
-          (typeof reply.creditsCost !== 'number' || !Number.isFinite(reply.creditsCost) || reply.creditsCost < 0))
-      ) {
-        return localAppProjectionError('visual closure');
-      }
-      return {
-        ended: reply.ended,
-        ...(reply.billedSeconds !== undefined
-          ? { billedSeconds: decimalCursor(reply.billedSeconds, 'billed seconds') }
-          : {}),
-        ...(typeof reply.creditsCost === 'number' ? { creditsCost: reply.creditsCost } : {}),
-      };
+      if (!reply || typeof reply.ended !== 'boolean') return localAppProjectionError('visual closure');
+      return { ended: reply.ended };
     },
+  };
+}
+
+function projectAudio(value: unknown): NimiRealtimeAudioFormat | null {
+  if (value === null) return null;
+  const format = asRecord(value);
+  if (format?.codec !== 'pcm-s16le') return localAppProjectionError('visual session audio format');
+  const number = (value: unknown, field: string, min: number, max: number) => {
+    const result = nonNegativeInteger(value, field);
+    if (result < min || result > max) return localAppProjectionError(field);
+    return result;
+  };
+  return {
+    codec: format.codec,
+    sampleRateHz: number(format.sampleRateHz, 'visual sample rate', 8000, 192000),
+    channelCount: number(format.channelCount, 'visual channel count', 1, 2) as 1 | 2,
+    frameDurationMs: number(format.frameDurationMs, 'visual frame duration', 1, 100),
+    maximumFrameBytes: number(format.maximumFrameBytes, 'visual frame size', 1, 65536),
   };
 }
 
 type Runtime = Pick<
   RuntimeTypedClient,
-  'openVisualSession' | 'appendVisualSessionInput' | 'interruptVisualSession' | 'closeVisualSession'
+  'openVisualSession' | 'appendVisualSessionInput' | 'interruptVisualSession' | 'closeVisualSession' | 'readVisualSessionEvents'
 >;
 function cameraSpec(edit: CameraEdit) {
   return {
-    operation: transformOperations[edit.operation],
+    transformKind: transformOperations[edit.transformKind],
     instruction: edit.instruction,
     text: '',
     inputs: (edit.imageArtifactIds ?? []).map((artifactId) => ({
@@ -234,6 +244,9 @@ export function createNimiVisualSessionRuntimeShell(runtime: Runtime) {
         visualSessionId: opened.visualSessionId,
         generation: opened.generation,
         presentation: opened.presentation && { ...opened.presentation },
+        inputAudio: opened.inputAudio && { ...opened.inputAudio,
+          codec: opened.inputAudio.codec === AiRealtimeAudioCodec.PCM_S16LE ? 'pcm-s16le' : 'invalid',
+        } || null,
       };
     },
     append: (input) =>
@@ -244,6 +257,13 @@ export function createNimiVisualSessionRuntimeShell(runtime: Runtime) {
         input: visualInput(input),
       }),
     interrupt: async (scope) => ({ ...await runtime.interruptVisualSession(scope) }),
+    async waitForEnd(scope) {
+      for await (const event of runtime.readVisualSessionEvents(scope)) {
+        return { endReason: event.endReason === VisualSessionEndReason.CLOSED ? 'closed'
+          : event.endReason === VisualSessionEndReason.REMOTE_DISCONNECTED ? 'remote-disconnected' : 'invalid' };
+      }
+      return localAppProjectionError('visual session end');
+    },
     close: async (scope) => ({ ...await runtime.closeVisualSession(scope) }),
   } satisfies NimiVisualSessionShell;
 }

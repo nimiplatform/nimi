@@ -4,7 +4,7 @@ import path from 'node:path';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { macOSUpdaterBuildPublicKey } from '../scripts/build-macos-product-updater.mjs';
-import { isMacOSMachO, macOSAudioCaptureRole, macOSReleaseRealmBaseURL, macOSPublicProductRelease, requireMacOSProductUpdateTrust, stageMacOSBuiltInputs } from '../scripts/lib/macos-release-process.mjs';
+import { isMacOSMachO, macOSAudioCaptureRole, macOSLocalAppCaptureRole, macOSReleaseRealmBaseURL, macOSPublicProductRelease, requireMacOSProductUpdateTrust, stageMacOSBuiltInputs } from '../scripts/lib/macos-release-process.mjs';
 
 test('packaging inputs survive a subsequent build replacing the shared outputs', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nimi-build-inputs-'));
@@ -97,4 +97,18 @@ test('audio permission follows Home and its AudioService executable, not every E
   ]) assert.equal(macOSAudioCaptureRole(home, path.join(home, relative)), false, relative);
   const host = path.join(home, 'Contents/Frameworks/Nimi Local App Host.app');
   assert.equal(macOSAudioCaptureRole(host, host), false);
+});
+
+test('Local App Host media signing stays on the Host and its capture utility', () => {
+  const home = path.join('Applications', 'Nimi.app');
+  const host = path.join(home, 'Contents/Frameworks/Nimi Local App Host.app');
+  assert.equal(macOSLocalAppCaptureRole(host, host), true);
+  assert.equal(macOSLocalAppCaptureRole(home, path.join(host, 'Contents/MacOS/Nimi Local App Host')), true);
+  assert.equal(macOSLocalAppCaptureRole(home, path.join(host, 'Contents/Frameworks/Nimi Local App Host Helper.app/Contents/MacOS/Nimi Local App Host Helper')), true);
+  for (const candidate of [home, path.join(home, 'Contents/Library/LaunchServices/nimi-runtime'),
+    path.join(host, 'Contents/Frameworks/Nimi Local App Host Helper (Renderer).app/Contents/MacOS/Nimi Local App Host Helper (Renderer)'),
+    path.join(host, 'Contents/Frameworks/Nimi Local App Host Helper (GPU).app/Contents/MacOS/Nimi Local App Host Helper (GPU)')]) {
+    assert.equal(macOSLocalAppCaptureRole(home, candidate), false, candidate);
+  }
+  assert.equal(macOSAudioCaptureRole(home, path.join(host, 'Contents/MacOS/Nimi Local App Host')), false);
 });

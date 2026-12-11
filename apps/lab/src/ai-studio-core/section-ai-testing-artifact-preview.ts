@@ -1,6 +1,7 @@
 import type { StudioManagedArtifact } from './runtime-types.js';
 
 export type StudioArtifactPreviewSource = {
+  artifactRole?: StudioManagedArtifact['artifactRole'];
   relativePath?: string;
   mediaType?: string;
   sha256?: string;

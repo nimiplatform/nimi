@@ -96,19 +96,22 @@ for (const type of ['image-upscale', 'video-upscale'] as const) {
         async submit(spec) { captured.push(spec); return { job }; },
       } },
     } });
-    const spec = { type, sourceArtifactId: 'owned-source', scale: 2 as const, seed: 0 };
+    const inputs = [{ role: 'source' as const, mediaKind: type === 'image-upscale' ? 'image' as const : 'video' as const, ref: { artifactId: 'owned-source' } }];
+    const wireInputs = [{ role: MediaInputRole.SOURCE, mediaKind: type === 'image-upscale' ? MediaKind.IMAGE : MediaKind.VIDEO,
+      ref: { displayName: '', source: { oneofKind: 'artifactId' as const, artifactId: 'owned-source' } } }];
+    const spec = { type, inputs, scale: 2 as const, seed: 0 };
     assert.equal((await client.ai.scenarioJobs.submit(spec)).job.scenarioType, type);
     const adapter = createNimiLocalAppRuntimeScenarioJobClient(client.ai);
     const request: Parameters<typeof adapter.submitScenarioJob>[0] = {
       scenarioType: type === 'image-upscale' ? ScenarioType.IMAGE_UPSCALE : ScenarioType.VIDEO_UPSCALE,
       executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: type === 'image-upscale'
-        ? { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: 'owned-source', scale: 2, seed: '0' } }
-        : { oneofKind: 'videoUpscale', videoUpscale: { sourceArtifactId: 'owned-source', scale: 2, seed: '0' } } },
+        ? { oneofKind: 'imageUpscale', imageUpscale: { inputs: wireInputs, scale: 2, seed: '0', targetResolution: '' } }
+        : { oneofKind: 'videoUpscale', videoUpscale: { inputs: wireInputs, scale: 2, seed: '0', targetResolution: '' } } },
       requestId: '', idempotencyKey: '', labels: {}, extensions: [],
     };
     await adapter.submitScenarioJob(request);
-    const mixedSource = { sourceArtifactId: 'owned-source', sourceHttpsUrl: 'https://media.example/source.mp4', scale: 2, targetResolution: '' };
+    const mixedSource = { inputs: [...wireInputs, { ...wireInputs[0]!, ref: { displayName: '', source: { oneofKind: 'httpsUrl' as const, httpsUrl: 'https://media.example/source.mp4' } } }], scale: 2, targetResolution: '' };
     await assert.rejects(() => adapter.submitScenarioJob({
       ...request,
       spec: { spec: type === 'image-upscale'
@@ -118,7 +121,7 @@ for (const type of ['image-upscale', 'video-upscale'] as const) {
     if (type === 'image-upscale') {
       await assert.rejects(() => adapter.submitScenarioJob({
         ...request,
-        spec: { spec: { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: 'owned-source', scale: 2, targetResolution: '4K' } } },
+        spec: { spec: { oneofKind: 'imageUpscale', imageUpscale: { inputs: wireInputs, scale: 2, targetResolution: '4K' } } },
       }));
     }
     await assert.rejects(() => adapter.submitScenarioJob({
@@ -126,18 +129,18 @@ for (const type of ['image-upscale', 'video-upscale'] as const) {
       scenarioType: type === 'image-upscale' ? ScenarioType.VIDEO_UPSCALE : ScenarioType.IMAGE_UPSCALE,
     }), /scenario type/i);
     assert.deepEqual(captured, [spec, spec]);
-    const withoutSeed = { type, sourceArtifactId: 'owned-source', scale: 2 as const };
+    const withoutSeed = { type, inputs, scale: 2 as const };
     await client.ai.scenarioJobs.submit(withoutSeed);
     await adapter.submitScenarioJob({
       scenarioType: type === 'image-upscale' ? ScenarioType.IMAGE_UPSCALE : ScenarioType.VIDEO_UPSCALE,
       executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: type === 'image-upscale'
-        ? { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: 'owned-source', scale: 2 } }
-        : { oneofKind: 'videoUpscale', videoUpscale: { sourceArtifactId: 'owned-source', scale: 2 } } },
+        ? { oneofKind: 'imageUpscale', imageUpscale: { inputs: wireInputs, scale: 2, targetResolution: '' } }
+        : { oneofKind: 'videoUpscale', videoUpscale: { inputs: wireInputs, scale: 2, targetResolution: '' } } },
       requestId: '', idempotencyKey: '', labels: {}, extensions: [],
     });
     assert.deepEqual(captured.slice(2), [withoutSeed, withoutSeed]);
-    for (const invalid of [{ ...spec, scale: 3 }, { ...spec, seed: -1 }, { ...spec, sourceArtifactId: '' }, { ...spec, modelPath: '/unowned/model' }]) {
+    for (const invalid of [{ ...spec, scale: 3 }, { ...spec, seed: -1 }, { ...spec, inputs: [] }, { ...spec, modelPath: '/unowned/model' }]) {
       await assert.rejects(() => client.ai.scenarioJobs.submit(invalid as never));
     }
     assert.equal(captured.length, 4);
@@ -746,9 +749,10 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
       artifacts: {
         read: touched('ai.artifacts.read'),
         upload: touched('ai.artifacts.upload'),
+        uploadStream: touched('ai.artifacts.uploadStream'),
       },
       voiceAssets: { list: touched('ai.voiceAssets.list'), delete: touched('ai.voiceAssets.delete') },
-      visualSessions: { open: touched('ai.visualSessions.open'), append: touched('ai.visualSessions.append'), interrupt: touched('ai.visualSessions.interrupt'), close: touched('ai.visualSessions.close') },
+      visualSessions: { waitForEnd: touched('ai.visualSessions.waitForEnd'), open: touched('ai.visualSessions.open'), append: touched('ai.visualSessions.append'), interrupt: touched('ai.visualSessions.interrupt'), close: touched('ai.visualSessions.close') },
       videoSessions: { open: touched('ai.videoSessions.open'), submitFrame: touched('ai.videoSessions.submitFrame'), read: touched('ai.videoSessions.read'), close: touched('ai.videoSessions.close') },
       realtime: {
         open: touched('ai.realtime.open'),
@@ -1000,7 +1004,7 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.deepEqual(Object.keys(client.ai).sort(), ['artifacts', 'realtime', 'scenario', 'scenarioJobs', 'text', 'videoSessions', 'visualSessions', 'voiceAssets']);
   assert.deepEqual(Object.keys(client.ai.text).sort(), ['streamTurn']);
   assert.deepEqual(Object.keys(client.aiConfig).sort(), ['deleteSlot', 'get', 'listOptions', 'overwrite', 'seedFromAccountDefault']);
-  assert.deepEqual(Object.keys(client.ai.artifacts).sort(), ['read', 'upload']);
+  assert.deepEqual(Object.keys(client.ai.artifacts).sort(), ['read', 'upload', 'uploadStream']);
   assert.deepEqual(Object.keys(client.realm.chat), ['list']);
   assert.deepEqual(Object.keys(client.realm.realtime).sort(), ['ack', 'closeChannel', 'closeSubscription', 'open', 'subscribe']);
   assert.deepEqual(Object.keys(client.embodiment).sort(), ['snapshot', 'subscribe']);
@@ -1014,6 +1018,91 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.deepEqual(Object.keys(client.storage.assets).sort(), [
     'adoptArtifact', 'list', 'move', 'read', 'remove', 'reveal', 'stat', 'write',
   ]);
+});
+
+test('artifact uploadStream stops reading chunks and never commits after signal abort', async () => {
+  const controller = new AbortController();
+  let bytesReceived = 0;
+  let committed = false;
+  let aborted = false;
+  const base = standardShell([]);
+  const client = createNimiLocalAppClient({
+    standardShell: {
+      ...base,
+      ai: {
+        ...base.ai,
+        artifacts: {
+          ...base.ai.artifacts,
+          async uploadStream(_mimeType, chunks) {
+            try {
+              for await (const chunk of chunks) {
+                bytesReceived += chunk.byteLength;
+                controller.abort();
+              }
+              committed = true;
+              return { artifactId: 'should-not-commit', sizeBytes: bytesReceived, mimeType: 'video/mp4' };
+            } finally {
+              if (!committed) aborted = true;
+            }
+          },
+        },
+      },
+    },
+  });
+  await assert.rejects(() => client.ai.artifacts.uploadStream({
+    body: new Uint8Array(6 * 1024 * 1024),
+    mimeType: 'video/mp4',
+    signal: controller.signal,
+  }));
+  assert.equal(bytesReceived, 1024 * 1024);
+  assert.equal(committed, false);
+  assert.equal(aborted, true);
+});
+
+test('artifact uploadStream aborts while an async source is waiting for bytes', { timeout: 2000 }, async () => {
+  const controller = new AbortController();
+  const base = standardShell([]);
+  const reason = new Error('upload canceled');
+  let reading!: () => void;
+  const pendingRead = new Promise<void>(resolve => { reading = resolve; });
+  let returned = false;
+  let committed = false;
+  const body: AsyncIterable<Uint8Array> = {
+    [Symbol.asyncIterator]() {
+      return {
+        next: () => {
+          reading();
+          return new Promise(() => {});
+        },
+        async return() {
+          returned = true;
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  };
+  const client = createNimiLocalAppClient({
+    standardShell: {
+      ...base,
+      ai: {
+        ...base.ai,
+        artifacts: {
+          ...base.ai.artifacts,
+          async uploadStream(_mimeType, chunks) {
+            for await (const _chunk of chunks) assert.fail('the source has no bytes available');
+            committed = true;
+            return { artifactId: 'unexpected', mimeType: 'video/mp4', sizeBytes: 0 };
+          },
+        },
+      },
+    },
+  });
+  const upload = client.ai.artifacts.uploadStream({ body, mimeType: 'video/mp4', signal: controller.signal });
+  await pendingRead;
+  controller.abort(reason);
+  await assert.rejects(upload, error => error === reason);
+  assert.equal(returned, true);
+  assert.equal(committed, false);
 });
 
 test('all formal Apps receive one closed AI and Agent Realtime SDK contract', async () => {

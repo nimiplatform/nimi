@@ -5,6 +5,7 @@ export function installManagedWebPermissionPolicy(
   session: Pick<Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>,
   trustedOrigin: string,
   authorizeCapture: (contents: WebContents, types: readonly ('audio' | 'video')[]) => Promise<boolean>,
+  hasCaptureConsent: (contents: WebContents, type: 'audio' | 'video') => boolean,
 ): void {
   const trusted = (url: string): boolean => {
     if (!URL.canParse(url)) return false;
@@ -25,8 +26,45 @@ export function installManagedWebPermissionPolicy(
   session.setPermissionCheckHandler((contents, permission, origin, details) => {
     if (!trusted(origin)) return false;
     if (permission !== 'media') return permission === 'clipboard-sanitized-write';
-    return Boolean(contents && details.isMainFrame && (details.mediaType === 'audio' || details.mediaType === 'video'));
+    return Boolean(contents && details.isMainFrame && (details.mediaType === 'audio' || details.mediaType === 'video')
+      && trusted(contents.getURL()) && hasCaptureConsent(contents, details.mediaType));
   });
+}
+
+export type ManagedCaptureDevice = 'microphone' | 'camera';
+
+export function createManagedCaptureConsent<Window extends object>(input: {
+  osAllows(device: ManagedCaptureDevice): Promise<boolean>;
+  confirm(window: Window, device: ManagedCaptureDevice): Promise<boolean>;
+}) {
+  const decisions = new WeakMap<Window, Map<ManagedCaptureDevice, boolean>>();
+  const pending = new WeakMap<Window, Promise<boolean>>();
+  const request = (window: Window, devices: readonly ManagedCaptureDevice[], isCurrent: () => boolean): Promise<boolean> => {
+    const result = (pending.get(window) ?? Promise.resolve(true)).catch(() => false).then(async () => {
+      let grants = decisions.get(window);
+      if (!grants) {
+        grants = new Map();
+        decisions.set(window, grants);
+      }
+      for (const device of devices) {
+        if (!isCurrent() || !await input.osAllows(device) || !isCurrent()) return false;
+        let granted = grants.get(device);
+        if (granted === undefined) {
+          granted = await input.confirm(window, device);
+          if (!isCurrent()) return false;
+          grants.set(device, granted);
+        }
+        if (!granted || !await input.osAllows(device) || !isCurrent()) return false;
+      }
+      return true;
+    });
+    pending.set(window, result);
+    return result;
+  };
+  return {
+    request,
+    granted: (window: Window, device: ManagedCaptureDevice) => decisions.get(window)?.get(device) === true,
+  };
 }
 
 // @nimi-authority: definition.nimi.platform.app-ecosystem.managed-web-desktop-carrier

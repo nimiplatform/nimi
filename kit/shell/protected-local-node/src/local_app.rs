@@ -63,7 +63,7 @@ pub async fn local_app_visual_session_open(input: NativeVisualSessionOpenInput) 
             mode: input.mode,
             persona: input.persona,
             voice_asset_id: input.voice_asset_id,
-            operation: input.operation,
+            transform_kind: input.transform_kind,
             instruction: input.instruction,
             image_artifact_ids: input.image_artifact_ids,
             portrait_artifact_id: input.portrait_artifact_id,
@@ -80,7 +80,7 @@ pub async fn local_app_visual_session_append(input: NativeVisualSessionAppendInp
         session.visual_session_append(nimi_shell_protected_local::LocalAppVisualSessionAppendRequest {
             reference_kind: input.reference_kind,
             image_artifact_id: input.image_artifact_id,
-            operation: input.operation,
+            transform_kind: input.transform_kind,
             instruction: input.instruction,
             image_artifact_ids: input.image_artifact_ids,
             visual_session_id: input.visual_session_id,
@@ -100,6 +100,13 @@ pub async fn local_app_visual_session_interrupt(input: NativeVisualSessionInterr
             visual_session_id: input.visual_session_id,
             generation: input.generation,
         }).await
+    }).await
+}
+
+#[napi(js_name = "localAppVisualSessionWaitForEnd")]
+pub async fn local_app_visual_session_wait_for_end(input: NativeVisualSessionCloseInput) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session.visual_session_wait_for_end(input.visual_session_id).await
     }).await
 }
 
@@ -203,7 +210,7 @@ const MAX_ASSET_CHUNK_BYTES: usize = 1024 * 1024;
 
 struct AssetWriteStream {
     sender: tokio::sync::mpsc::Sender<Vec<u8>>,
-    task: JoinHandle<Result<LocalAppAssetRecord, LocalAppOperationError>>,
+    task: JoinHandle<Result<serde_json::Value, LocalAppOperationError>>,
 }
 type AssetWriteRegistry = HashMap<String, AssetWriteStream>;
 type AssetReadRegistry = HashMap<String, Arc<Mutex<LocalAppAssetReadReceiver>>>;
@@ -843,7 +850,24 @@ pub async fn local_app_asset_write_open(input: NativeAssetWriteOpenInput) -> Nat
         overwrite: input.overwrite,
         expected_sha256: input.expected_sha256,
     };
-    let task = tokio::spawn(async move { session.storage_asset_write(request, body).await });
+    let task = tokio::spawn(async move { session.storage_asset_write(request, body).await.map(project_asset_record) });
+    streams.insert(stream_id.clone(), AssetWriteStream { sender, task });
+    NativeJsonOutcome::success(json!({ "streamId": stream_id }))
+}
+
+#[napi(js_name = "localAppArtifactStreamOpen")]
+pub async fn local_app_artifact_stream_open(mime_type: String) -> NativeJsonOutcome {
+    let session = match current_or_open_session().await {
+        Ok(session) => session,
+        Err(error) => return NativeJsonOutcome::error(error),
+    };
+    let mut streams = asset_write_streams().lock().await;
+    if streams.len() >= MAX_ASSET_STREAMS {
+        return NativeJsonOutcome::error(LocalAppOperationError::new(LocalAppReasonCode::ResourceExhausted, false));
+    }
+    let stream_id = format!("artifact-write-{}", ASSET_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed));
+    let (sender, body) = tokio::sync::mpsc::channel(2);
+    let task = tokio::spawn(async move { session.upload_scenario_artifact_stream(mime_type, body).await });
     streams.insert(stream_id.clone(), AssetWriteStream { sender, task });
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
@@ -890,7 +914,7 @@ pub async fn local_app_asset_write_commit(input: NativeScenarioStreamInput) -> N
     };
     drop(stream.sender);
     match stream.task.await {
-        Ok(Ok(asset)) => NativeJsonOutcome::success(project_asset_record(asset)),
+        Ok(Ok(result)) => NativeJsonOutcome::success(result),
         Ok(Err(error)) => NativeJsonOutcome::error(error),
         Err(_) => NativeJsonOutcome::error(LocalAppOperationError::new(
             LocalAppReasonCode::Canceled,

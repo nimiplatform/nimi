@@ -1949,6 +1949,8 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppActivityOpenRequestsSubscribe: record('localAppActivityOpenRequestsSubscribe', { streamId: 'activity-open-requests-1' }),
     localAppActivityOpenRequestComplete: record('localAppActivityOpenRequestComplete', { accepted: true }),
     localAppAiRealtimeOpen: record('localAppAiRealtimeOpen', {}),
+    localAppVisualSessionWaitForEnd: record('localAppVisualSessionWaitForEnd', {}),
+    localAppArtifactStreamOpen: record('localAppArtifactStreamOpen', {}),
     localAppVisualSessionOpen: record('localAppVisualSessionOpen', {}),
     localAppVisualSessionAppend: record('localAppVisualSessionAppend', {}),
     localAppVisualSessionInterrupt: record('localAppVisualSessionInterrupt', {}),

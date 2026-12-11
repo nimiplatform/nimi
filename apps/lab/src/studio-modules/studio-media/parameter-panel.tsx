@@ -377,19 +377,8 @@ function VideoParameterPanel(props: StudioParameterPanelProps) {
     try {
       const ids: string[] = [];
       for (const { file, mimeType } of uploads) {
-        if (field === 'referenceVideoArtifactIds' || field === 'referenceAudioArtifactIds') {
-          const relativePath = `studio/video/imports/${crypto.randomUUID()}/source`;
-          const asset = await host.sdk.assets.write({ relativePath, mediaType: mimeType, body: file, overwrite: false });
-          try {
-            const result = await host.sdk.uploadLocalAppArtifact({ source: { kind: 'app-asset', relativePath: asset.relativePath }, mimeType });
-            ids.push(result.artifactId);
-          } finally {
-            await host.sdk.assets.remove(asset.relativePath);
-          }
-        } else {
-          const result = await host.sdk.uploadLocalAppArtifact({ bytes: new Uint8Array(await file.arrayBuffer()), mimeType });
-          ids.push(result.artifactId);
-        }
+        const result = await host.sdk.uploadLocalAppArtifactStream({ body: file, mimeType });
+        ids.push(result.artifactId);
       }
       const next = { ...parameters };
       if (field === 'referenceAudioArtifactIds' || field === 'referenceVideoArtifactIds') next[field] = ids;

@@ -1,4 +1,3 @@
-export { joinAvatarPresentation, type AvatarPresentationGrant, type AvatarPresentationPlayer } from './visual-presentation.js';
 
 export type {
   AvatarPresentationProfile,

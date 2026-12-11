@@ -21,6 +21,7 @@
     "validate": "node scripts/validate.mjs"
   },
   "dependencies": {
+    "aliyun-rtc-sdk": "7.3.9",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@nimiplatform/app-shell": "workspace:*",
     "@nimiplatform/kit": "workspace:*",

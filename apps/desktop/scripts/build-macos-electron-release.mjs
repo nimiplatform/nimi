@@ -37,6 +37,7 @@ import {
   macOSPublicProductRelease,
   requireMacOSProductUpdateTrust,
   macOSAudioCaptureRole,
+  macOSLocalAppCaptureRole,
   isMacOSMachO,
   runReleaseCommand,
   verifyMacOSMachOMinOS,
@@ -538,11 +539,19 @@ function hardenElectronInfoPlist(appPath) {
   ]) {
     runReleaseCommand('/usr/bin/plutil', ['-remove', key, infoPlist]);
   }
+  if (macOSLocalAppCaptureRole(appPath, appPath)) {
+    runReleaseCommand('/usr/bin/plutil', [
+      '-replace', 'NSCameraUsageDescription', '-string',
+      'Nimi uses the camera when you allow the current App to capture video.', infoPlist,
+    ]);
+  }
   runReleaseCommand('/usr/bin/plutil', [
     '-replace',
     'NSMicrophoneUsageDescription',
     '-string',
-    'Nimi uses the microphone when you record audio for speech transcription or voice reference workflows.',
+    macOSLocalAppCaptureRole(appPath, appPath)
+      ? 'Nimi uses the microphone when you allow the current App to capture audio.'
+      : 'Nimi uses the microphone when you record audio for speech transcription or voice reference workflows.',
     infoPlist,
   ]);
   runReleaseCommand('/usr/bin/plutil', [
@@ -618,6 +627,7 @@ async function requireCandidateFuses(desktopApp) {
 async function signMacOSApplication(appPath, releaseInput, options) {
   const electronEntitlements = path.join(desktopRoot, 'macos', 'entitlements', 'electron.plist');
   const audioEntitlements = path.join(desktopRoot, 'macos', 'entitlements', 'electron-audio.plist');
+  const localAppCaptureEntitlements = path.join(desktopRoot, 'macos', 'entitlements', 'electron-local-app-capture.plist');
   const runtimeEntitlements = path.join(desktopRoot, 'macos', 'entitlements', 'runtime.plist');
   const runtimePath = path.join(appPath, 'Contents', 'Library', 'LaunchServices', 'nimi-runtime');
   const updaterPath = path.join(appPath, 'Contents', 'Helpers', 'Nimi Product Updater');
@@ -661,7 +671,8 @@ async function signMacOSApplication(appPath, releaseInput, options) {
       const isElectronExecutable = candidate === appPath || candidate.endsWith('.app')
         || candidate.includes(`${path.sep}Contents${path.sep}MacOS${path.sep}`);
       return {
-        entitlements: macOSAudioCaptureRole(appPath, candidate) ? audioEntitlements
+        entitlements: macOSLocalAppCaptureRole(appPath, candidate) ? localAppCaptureEntitlements
+          : macOSAudioCaptureRole(appPath, candidate) ? audioEntitlements
           : isElectronExecutable ? electronEntitlements : runtimeEntitlements,
         hardenedRuntime: true,
         signatureFlags: 'runtime',

@@ -47,7 +47,7 @@ pub(super) async fn open(
             }),
         }),
         "camera-transform" => Source::CameraTransform(camera_edit(
-            input.operation,
+            input.transform_kind,
             input.instruction,
             input.image_artifact_ids,
         )?),
@@ -66,11 +66,13 @@ pub(super) async fn open(
     let join = opened.presentation.ok_or_else(untrusted)?;
     Ok(json!({
         "visualSessionId": opened.visual_session_id, "generation": opened.generation.to_string(),
+        "inputAudio": super::realtime::project_optional_audio_format(opened.input_audio)?,
         "presentation": {
             "channelId": join.channel_id, "applicationId": join.application_id,
             "participantId": join.participant_id, "joinToken": join.join_token,
             "expiresAtUnixSeconds": join.expires_at_unix_seconds.to_string(),
             "renderParticipantId": join.render_participant_id,
+            "transport": join.transport,
         }
     }))
 }
@@ -83,7 +85,7 @@ pub(super) async fn append(
         ("reply-text", Some(text), None) => Input::ReplyText(text),
         ("user-text", Some(text), None) => Input::UserText(text),
         ("camera-edit", None, None) => Input::CameraEdit(camera_edit(
-            req.operation,
+            req.transform_kind,
             req.instruction,
             req.image_artifact_ids,
         )?),
@@ -98,7 +100,7 @@ pub(super) async fn append(
             instruction: req.instruction.unwrap_or_default(),
         }),
         ("action", Some(text), None) => Input::Action(text),
-        ("pcm", None, Some(encoded)) if encoded.len() <= 6400 => {
+        ("pcm", None, Some(encoded)) if encoded.len() <= 87384 => {
             Input::PcmAudio(STANDARD.decode(encoded).map_err(|_| invalid_payload())?)
         }
         _ => return Err(invalid_payload()),
@@ -141,7 +143,7 @@ fn camera_edit(
         })
         .collect();
     Ok(VideoTransformScenarioSpec {
-        operation: operation as i32,
+        transform_kind: operation as i32,
         instruction: instruction.unwrap_or_default(),
         inputs,
         ..Default::default()
@@ -160,12 +162,7 @@ pub(super) async fn interrupt(
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
-    let mut result =
-        json!({"generation": reply.generation.to_string(), "interruptSent": reply.interrupt_sent});
-    if let Some(ack) = reply.provider_acknowledged {
-        result["providerAcknowledged"] = json!(ack);
-    }
-    Ok(result)
+    Ok(json!({"generation": reply.generation.to_string(), "interruptSent": reply.interrupt_sent}))
 }
 
 pub(super) async fn close(
@@ -179,12 +176,19 @@ pub(super) async fn close(
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
-    let mut result = json!({"ended": reply.ended});
-    if let Some(seconds) = reply.billed_seconds {
-        result["billedSeconds"] = json!(seconds.to_string());
-    }
-    if let Some(credits) = reply.credits_cost {
-        result["creditsCost"] = json!(credits);
-    }
-    Ok(result)
+    Ok(json!({"ended": reply.ended}))
+}
+
+pub(super) async fn wait_for_end(channel: Channel, visual_session_id: String) -> Result<Value, LocalAppOperationError> {
+    use crate::generated::{ReadVisualSessionEventsRequest, VisualSessionEndReason};
+    let mut events = runtime_ai_visual_session_client(channel)
+        .read_visual_session_events(ReadVisualSessionEventsRequest { visual_session_id })
+        .await.map_err(local_app_error_from_status)?.into_inner();
+    let terminal = events.message().await.map_err(local_app_error_from_status)?.ok_or_else(untrusted)?;
+    let end_reason = match VisualSessionEndReason::try_from(terminal.end_reason) {
+        Ok(VisualSessionEndReason::Closed) => "closed",
+        Ok(VisualSessionEndReason::RemoteDisconnected) => "remote-disconnected",
+        _ => return Err(untrusted()),
+    };
+    Ok(json!({ "endReason": end_reason }))
 }

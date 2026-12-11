@@ -178,6 +178,7 @@ function fakeClient(overrides = {}) {
       },
       artifacts: {
         read: missing('artifacts.read'),
+        uploadStream: async (input) => { calls.upload.push(input); return { artifactId: `upload-${calls.upload.length}`, sizeBytes: input.body.size, mimeType: input.mimeType }; },
         upload: async (input) => { calls.upload.push(input); return { artifactId: `upload-${calls.upload.length}`, sizeBytes: input.bytes.byteLength, mimeType: input.mimeType }; },
       },
       voiceAssets: { list: missing('voiceAssets.list') },
@@ -802,13 +803,16 @@ for (const [capabilityId,type] of [['video.portrait.animate','video-portrait-ani
     const {runLabCapability}=await load('lab/lab-runtime.js');
     const fake=fakeClient({adoptedMediaType:'video/mp4',submit:()=>({job:job('visual-job','queued',{scenarioType:type})}),
       get:async()=>({job:job('visual-job','completed',{scenarioType:type,artifacts:[{artifactId:'visual-output',mimeType:'video/mp4',bytes:[],sizeBytes:1234,sha256:'f'.repeat(64),durationMs:3000,width:720,height:720,sampleRateHz:0,channels:0}]}),asset:null,voiceReference:null})});
-    const parameters=type==='video-transform'?{source:mp4,reference:png,operation:'virtual_tryon'}:{source:png,operation:'style_transfer',cue:'Smile',cueStart:0,cueEnd:1};
+    const fileFrom = (media) => new File([media.bytes], media.name, { type: media.mimeType });
+    const parameters = type === 'video-transform'
+      ? { source: fileFrom(mp4), reference: fileFrom(png), operation: 'virtual_tryon' }
+      : { source: fileFrom(png), operation: 'style_transfer', cue: 'Smile', cueStart: 0, cueEnd: 1 };
     const result=await runLabCapability({capabilityId,prompt:'Welcome',parameters},ready(fake.client));
     assert.equal(result.ok,true,result.message);
     const submitted=fake.calls.submit[0].spec;
     assert.equal(submitted.type,type);
     assert.deepEqual(submitted.inputs.map(i=>i.role),type==='video-transform'?['source','reference']:['source']);
-    if(type==='video-transform')assert.equal(submitted.operation,'virtual_tryon');
+    if(type==='video-transform')assert.equal(submitted.transformKind,'virtual_tryon');
     else assert.deepEqual(submitted.timeline,[{startMs:0,endMs:1000,instruction:'Smile'}]);
     assert.equal(fake.calls.adopt[0].artifactId,'visual-output');
   });
@@ -859,16 +863,29 @@ for (const [capabilityId, type, source, mimeType] of [
       submit: () => ({ job: job('job-upscale', 'queued', { scenarioType: type }) }),
       get: async () => ({ job: job('job-upscale', 'completed', { scenarioType: type, artifacts: [{ artifactId: 'out-1', mimeType, bytes: [], sizeBytes: 1234, sha256: 'f'.repeat(64), durationMs: 0, width: 64, height: 64, sampleRateHz: 0, channels: 0 }] }), asset: null, voiceReference: null }),
     });
-    const result = await runLabCapability({ capabilityId, prompt: '', parameters: { source, scale: 2 } }, ready(fake.client));
+    const file = new File([source.bytes], source.name, { type: mimeType });
+    const result = await runLabCapability({ capabilityId, prompt: '', parameters: { source: file, scale: 2 } }, ready(fake.client));
     assert.equal(result.ok, true, result.message);
     assert.equal(fake.calls.upload.length, 1);
-    assert.deepEqual(fake.calls.submit[0].spec, { type, sourceArtifactId: 'upload-1', scale: 2 });
+    assert.equal(fake.calls.upload[0].body, file);
+    assert.deepEqual(fake.calls.submit[0].spec, { type, inputs: [{ role: 'source', mediaKind: type === 'video-upscale' ? 'video' : 'image', ref: { artifactId: 'upload-1' } }], scale: 2 });
     assert.equal(fake.calls.adopt[0].artifactId, 'out-1');
     assert.equal(result.output.artifacts[0].mediaType, mimeType);
     const invalid = fakeClient();
-    const rejected = await runLabCapability({ capabilityId, prompt: '', parameters: { source, scale: 3 } }, ready(invalid.client));
+    const rejected = await runLabCapability({ capabilityId, prompt: '', parameters: { source: file, scale: 3 } }, ready(invalid.client));
     assert.equal(rejected.ok, false);
     assert.equal(invalid.calls.submit.length, 0);
+    const controller = new AbortController();
+    const canceling = fakeClient();
+    canceling.client.ai.artifacts.uploadStream = async ({ signal }) => {
+      assert.equal(signal, controller.signal);
+      controller.abort();
+      signal.throwIfAborted();
+    };
+    const canceled = await runLabCapability({ capabilityId, prompt: '', parameters: { source: file, scale: 2 }, signal: controller.signal }, ready(canceling.client));
+    assert.equal(canceled.ok, false);
+    assert.equal(canceled.reason, 'operation-aborted');
+    assert.equal(canceling.calls.submit.length, 0);
   });
 }
 

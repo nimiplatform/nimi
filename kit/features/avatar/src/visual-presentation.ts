@@ -1,5 +1,6 @@
 /** The Runtime-issued channel handle exists only for the admitted Session. */
 export interface AvatarPresentationGrant {
+  readonly transport: string;
   readonly channelId: string;
   readonly participantId: string;
   readonly applicationId: string;
@@ -21,6 +22,7 @@ export async function joinAvatarPresentation(
   grant: AvatarPresentationGrant,
   onTrack?: (track: 'audio' | 'video', subscribed: boolean) => void,
 ): Promise<AvatarPresentationPlayer> {
+  if (grant.transport !== 'artc') throw new Error('Unsupported visual presentation transport');
   const {
     default: AliRtc,
     AliRtcLogLevel,
@@ -36,6 +38,7 @@ export async function joinAvatarPresentation(
   let remoteId = '';
   let suspended = false;
   let closed = false;
+  const captureTracks = new Set<MediaStreamTrack>();
   video.playsInline = true;
   video.autoplay = true;
 
@@ -78,13 +81,26 @@ export async function joinAvatarPresentation(
         await engine.startAudioCapture();
         await engine.setClientRole(AliRtcSdkClientRole.AliRtcSdkInteractive);
         await engine.publishLocalAudioStream(true);
-        (await engine.getAudioTrack())?.addEventListener('ended', onDeviceLost, { once: true });
+        const track = await engine.getAudioTrack();
+        if (track) {
+          if (closed) track.stop();
+          else {
+            captureTracks.add(track);
+            track.addEventListener('ended', onDeviceLost, { once: true });
+          }
+        }
       } else {
         await engine.startPreview();
         await engine.setClientRole(AliRtcSdkClientRole.AliRtcSdkInteractive);
         await engine.publishLocalVideoStream(true);
         const track = await engine.getVideoTrack({ streamType: AliRtcRawDataStreamType.AliRtcSdkStreamTypeCapture });
-        track?.addEventListener('ended', onDeviceLost, { once: true });
+        if (track) {
+          if (closed) track.stop();
+          else {
+            captureTracks.add(track);
+            track.addEventListener('ended', onDeviceLost, { once: true });
+          }
+        }
       }
     },
     suspend() {
@@ -104,13 +120,12 @@ export async function joinAvatarPresentation(
       if (closed) return;
       closed = true;
       engine.muteAllRemoteAudioPlaying(true);
-      try {
-        await engine.destroy();
-      } finally {
-        video.pause();
-        video.srcObject = null;
-        remoteId = '';
-      }
+      for (const track of captureTracks) track.stop();
+      captureTracks.clear();
+      video.pause();
+      video.srcObject = null;
+      remoteId = '';
+      await engine.destroy();
     },
   };
 }

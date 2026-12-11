@@ -28,6 +28,7 @@ import { stageManagedWebPlatformShell } from '../scripts/lib/managed-web-platfor
 import {
   buildManagedWebUnloadDialogCopy,
   createManagedWebExternalOpener,
+  createManagedCaptureConsent,
   createManagedWebLifecycleController,
   createRollingWindowRateLimiter,
   evaluateManagedWebExternalOpenRequest,
@@ -45,7 +46,7 @@ test('managed capture requires the current App main frame, requested devices and
   installManagedWebPermissionPolicy({
     setPermissionRequestHandler: handler => { request = handler!; },
     setPermissionCheckHandler: handler => { check = handler!; },
-  }, origin, async () => { calls++; return allow; });
+  }, origin, async () => { calls++; return allow; }, (_contents, type) => type === 'audio');
   const wc = { getURL: () => origin + '/index.html', isDestroyed: () => false } as Electron.WebContents;
   const ask = (url: string, isMainFrame: boolean, mediaTypes: ('audio' | 'video')[]) =>
     new Promise<boolean>(resolve => request(wc, 'media', resolve, { requestingUrl: url, isMainFrame, mediaTypes }));
@@ -57,10 +58,45 @@ test('managed capture requires the current App main frame, requested devices and
   assert.equal(await ask(origin, true, []), false);
   assert.equal(calls, 2);
   for (const type of ['audio', 'video'] as const) {
-    assert.equal(check(wc, 'media', origin, { mediaType: type, isMainFrame: true }), true);
+    assert.equal(check(wc, 'media', origin, { mediaType: type, isMainFrame: true }), type === 'audio');
     assert.equal(check(wc, 'media', origin, { mediaType: type, isMainFrame: false }), false);
   }
   assert.equal(check(wc, 'display-capture', origin, { isMainFrame: true }), false);
+});
+
+test('managed capture remembers decisions per window and device, with OS denial taking precedence', async () => {
+  const window = {}, replacement = {};
+  const asked: string[] = [];
+  const osDenied = new Set<string>();
+  const consent = createManagedCaptureConsent({
+    osAllows: async device => !osDenied.has(device),
+    confirm: async (_window, device) => { asked.push(device); return device === 'microphone'; },
+  });
+  const current = () => true;
+  assert.equal(consent.granted(window, 'microphone'), false);
+  assert.equal(await consent.request(window, ['camera'], current), false);
+  assert.equal(await consent.request(window, ['microphone'], current), true);
+  assert.equal(await consent.request(window, ['camera'], current), false);
+  assert.equal(await consent.request(window, ['microphone'], current), true);
+  assert.deepEqual(asked, ['camera', 'microphone']);
+  osDenied.add('microphone');
+  assert.equal(await consent.request(window, ['microphone'], current), false);
+  assert.equal(await consent.request(replacement, ['microphone'], current), false);
+  assert.deepEqual(asked, ['camera', 'microphone']);
+  osDenied.delete('microphone');
+  assert.equal(await consent.request(replacement, ['microphone'], current), true);
+  assert.deepEqual(asked, ['camera', 'microphone', 'microphone']);
+});
+
+test('managed capture rejects without caching when the window is replaced during confirmation', async () => {
+  const window = {};
+  let active = true;
+  const consent = createManagedCaptureConsent({
+    osAllows: async () => true,
+    confirm: async () => { active = false; return true; },
+  });
+  assert.equal(await consent.request(window, ['camera'], () => active), false);
+  assert.equal(consent.granted(window, 'camera'), false);
 });
 
 const TEST_PLATFORM_SHELL: ManagedWebPlatformShellAsset = {

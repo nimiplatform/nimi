@@ -1,4 +1,4 @@
-import type { NimiLocalAppArtifactUploadMime, NimiLocalAppScenarioJobSpec } from '@nimiplatform/sdk/app';
+import type { NimiLocalAppArtifactStreamInput, NimiLocalAppScenarioJobSpec } from '@nimiplatform/sdk/app';
 import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { CLOUD_ONLY_STUDIO_PARAMETER, defineStudioParameters } from '../../ai-studio-core/parameters.js';
 import {
@@ -9,15 +9,14 @@ import {
   type StudioCapabilityRuntimeContext,
 } from '../../ai-studio-core/runtime.js';
 import type { StudioCapabilityRunResult } from '../../ai-studio-core/runtime-types.js';
-import type { LabMediaFile } from './face-swap.js';
 import { observeLabScenarioJob } from './lab-scenario-job.js';
 
 type Transform = Extract<NimiLocalAppScenarioJobSpec, { type: 'video-transform' }>;
 export type LabVisualParameters = {
-  source?: LabMediaFile;
-  audio?: LabMediaFile;
-  reference?: LabMediaFile;
-  operation: Transform['operation'];
+  source?: File;
+  audio?: File;
+  reference?: File;
+  operation: Transform['transformKind'];
   cue?: string;
   cueStart?: number;
   cueEnd?: number;
@@ -57,15 +56,16 @@ export async function runLabVisualJob(context: StudioCapabilityRuntimeContext): 
       (!portrait && params.operation === 'lip_sync' && !params.audio)
     )
       return host.nonSuccess(capability, 'input-invalid', host.translate('CapabilityTests.visualJob.inputs'));
-    const capture = async (file: LabMediaFile, role: 'source' | 'performance' | 'reference' | 'identity') => {
-      const mediaKind = file.mimeType.startsWith('image/')
+    const capture = async (file: File, role: 'source' | 'performance' | 'reference' | 'identity') => {
+      const mediaKind = file.type.startsWith('image/')
         ? ('image' as const)
-        : file.mimeType.startsWith('audio/')
+        : file.type.startsWith('audio/')
           ? ('audio' as const)
           : ('video' as const);
-      const { artifactId } = await host.client.ai.artifacts.upload({
-        bytes: file.bytes,
-        mimeType: file.mimeType as NimiLocalAppArtifactUploadMime,
+      const { artifactId } = await host.client.ai.artifacts.uploadStream({
+        body: file,
+        mimeType: file.type as NimiLocalAppArtifactStreamInput['mimeType'],
+        signal: input.signal,
       });
       input.signal?.throwIfAborted();
       return { role, mediaKind, ref: { artifactId } };
@@ -92,7 +92,7 @@ export async function runLabVisualJob(context: StudioCapabilityRuntimeContext): 
               }
             : {}),
         }
-      : { type: 'video-transform', inputs, operation: params.operation, instruction: context.prompt };
+      : { type: 'video-transform', inputs, transformKind: params.operation, instruction: context.prompt };
     const result = await submitStudioLocalJob(context, spec, { scenarioType });
     jobId = result.job.jobId;
   }

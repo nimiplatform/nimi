@@ -33,6 +33,8 @@ import {
   type NimiMediaInputItem,
 } from '../ai/capability-profile.js';
 import { NormalMapConvention, TextEmbedPurpose, type LocalAppTextTurnSpec } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import type { NimiLocalAppAssetBody } from './local-app-runtime-platform-assets.js';
+import type { UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import { transformOperations } from './visual-session.js';
 import { RoutePolicyConstraint } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import type { NimiUsage } from '../contracts/index.js';
@@ -187,12 +189,11 @@ export type NimiLocalAppScenarioExecuteOptions = {
 
 export type NimiLocalAppScenarioJobSpec =
   | { readonly type: 'video-portrait-animate'; readonly inputs: readonly NimiMediaInputItem[]; readonly text?: string; readonly resolution?: string; readonly timeline?: readonly {readonly startMs: number; readonly endMs: number; readonly instruction: string}[] }
-  | { readonly type: 'video-transform'; readonly operation: keyof typeof transformOperations; readonly inputs: readonly NimiMediaInputItem[]; readonly instruction?: string; readonly text?: string; readonly voiceRef?: { readonly type: 'preset'; readonly id: string } }
+  | { readonly type: 'video-transform'; readonly transformKind: keyof typeof transformOperations; readonly inputs: readonly NimiMediaInputItem[]; readonly instruction?: string; readonly text?: string; readonly voiceRef?: { readonly type: 'preset'; readonly id: string } }
   | NimiLocalAppImageGenerateSpec
   | { readonly type: 'image-face-swap'; readonly referenceImageArtifactId: string; readonly targetImageArtifactId: string }
-  | { readonly type: 'image-upscale' | 'video-upscale'; readonly sourceArtifactId: string; readonly scale: 2 | 4; readonly seed?: number; readonly targetResolution?: never }
-  | { readonly type: 'video-upscale'; readonly sourceArtifactId: string; readonly targetResolution: '1080p' | '2K' | '4K' | '8K'; readonly scale?: never; readonly seed?: never }
-  | { readonly type: 'video-upscale'; readonly sourceHttpsUrl: string; readonly sourceArtifactId?: never; readonly targetResolution: '1080p' | '2K' | '4K' | '8K'; readonly scale?: never; readonly seed?: never }
+  | { readonly type: 'image-upscale' | 'video-upscale'; readonly inputs: readonly NimiMediaInputItem[]; readonly scale: 2 | 4; readonly seed?: number; readonly targetResolution?: never }
+  | { readonly type: 'video-upscale'; readonly inputs: readonly NimiMediaInputItem[]; readonly targetResolution: string; readonly scale?: never; readonly seed?: never }
   | { readonly type: 'video-face-swap'; readonly referenceImageArtifactId: string; readonly targetVideoArtifactId: string; readonly noFacePolicy: 'fail' | 'preserve-frame' }
   | { readonly type: 'document-layout'; readonly imageArtifactId: string }
   | { readonly type: 'document-ocr'; readonly imageArtifactId: string; readonly languages: readonly string[] }
@@ -300,6 +301,7 @@ export type NimiLocalAppScenarioTimestamp = {
 };
 
 export type NimiLocalAppScenarioArtifact = {
+  readonly artifactRole?: 'primary' | 'preview';
   readonly artifactId: string;
   readonly mimeType: string;
   readonly bytes: Uint8Array;
@@ -390,6 +392,12 @@ export type NimiLocalAppScenarioJobGetResult = {
   readonly voiceReference: { readonly kind: 'voice_asset_id'; readonly voiceAssetId: string } | null;
 };
 
+export type NimiLocalAppArtifactStreamInput = {
+  readonly body: NimiLocalAppAssetBody;
+  readonly mimeType: Exclude<NimiLocalAppArtifactUploadMime, 'text/vnd.abc'>;
+  readonly signal?: AbortSignal;
+};
+
 export type NimiLocalAppArtifactUploadMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'audio/wav' | 'audio/mpeg' | 'audio/flac' | 'video/mp4' | 'application/pdf' | 'text/vnd.abc';
 export type NimiLocalAppAudioInfo = {
   readonly sampleRateHz: number;
@@ -473,6 +481,7 @@ export type NimiLocalAppAIConsumptionShell = {
   readonly artifacts: {
     readonly read: (artifactId: string) => Promise<unknown>;
     readonly upload: (input: NimiLocalAppArtifactUploadShellInput) => Promise<unknown>;
+    readonly uploadStream: (mimeType: NimiLocalAppArtifactStreamInput['mimeType'], chunks: AsyncIterable<Uint8Array>) => Promise<unknown>;
   };
   readonly voiceAssets: NimiLocalAppVoiceAssetsShell;
 };
@@ -528,6 +537,7 @@ export type NimiLocalAppAIConsumptionClient = {
   readonly artifacts: {
     readonly read: (artifactId: string) => Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sizeBytes: number }>;
     readonly upload: (input: NimiLocalAppArtifactUploadInput) => Promise<NimiLocalAppArtifactUploadResult>;
+    readonly uploadStream: (input: NimiLocalAppArtifactStreamInput) => Promise<NimiLocalAppArtifactUploadResult>;
   };
   readonly voiceAssets: NimiLocalAppVoiceAssetsClient;
 };
@@ -561,6 +571,7 @@ export type NimiLocalAppAIConsumptionRuntime = {
     request: ReadLocalAppArtifactRequest,
     options?: RuntimeTypedCallOptions,
   ) => Promise<ReadLocalAppArtifactResponse>;
+  readonly uploadLocalAppArtifactStream: (request: AsyncIterable<UploadLocalAppArtifactStreamRequest>) => Promise<UploadLocalAppArtifactStreamResponse>;
   readonly uploadLocalAppArtifact: (
     request: UploadLocalAppArtifactRequest,
     options?: RuntimeTypedCallOptions,
@@ -697,6 +708,11 @@ export function createNimiLocalAppAIConsumptionClient(
       read: async (artifactId) => projectArtifactRead(
         await shell.artifacts.read(boundedIdentifier(artifactId, 'artifactId')),
       ),
+      uploadStream: async ({ mimeType, body, signal }) => {
+        if (!isArtifactUploadMime(mimeType) || String(mimeType) === 'text/vnd.abc') invalidAIInput('Unsupported stream MIME type');
+        signal?.throwIfAborted();
+        return projectArtifactUpload(await shell.artifacts.uploadStream(mimeType, artifactChunks(body, signal)), undefined, mimeType, undefined);
+      },
       upload: async (input) => {
         const prepared = prepareArtifactUploadInput(input);
         return projectArtifactUpload(
@@ -802,6 +818,17 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
           mimeType: response.mimeType,
           sizeBytes: runtimeSafeInteger(response.sizeBytes, 'artifact size'),
         };
+      },
+      async uploadStream(mimeType, chunks) {
+        async function* frames(): AsyncGenerator<UploadLocalAppArtifactStreamRequest> {
+          yield { payload: { oneofKind: 'metadata', metadata: { mimeType } } };
+          let sequence = 0;
+          for await (const bytes of chunks) {
+            yield { payload: { oneofKind: 'chunk', chunk: { sequence: String(sequence++), bytes } } };
+          }
+        }
+        const response = await runtime.uploadLocalAppArtifactStream(frames());
+        return { artifactId: response.artifactId, sizeBytes: runtimeSafeInteger(response.sizeBytes, 'artifact size'), mimeType: response.mimeType };
       },
       async upload(input) {
         const response = await runtime.uploadLocalAppArtifact({
@@ -1023,9 +1050,9 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
     case 'video-transform': {
       if (execute) invalidAIInput('Video production requires a Job');
       const portrait = record.type === 'video-portrait-animate';
-      assertExactKeys(record, portrait ? ['type','inputs','text','resolution','timeline'] : ['type','inputs','text','operation','instruction','voiceRef'], 'video production');
+      assertExactKeys(record, portrait ? ['type','inputs','text','resolution','timeline'] : ['type','inputs','text','transformKind','instruction','voiceRef'], 'video production');
       validateLocalMediaInputs(record.inputs, 'video production inputs', undefined, true);
-      if (!portrait && (typeof record.operation !== 'string' || !Object.hasOwn(transformOperations,record.operation))) invalidAIInput('Unsupported video transform operation');
+      if (!portrait && (typeof record.transformKind !== 'string' || !Object.hasOwn(transformOperations,record.transformKind))) invalidAIInput('Unsupported video transform operation');
       if (record.text !== undefined) optionalBoundedText(record.text, 'text', 32768);
       if (record.instruction !== undefined) optionalBoundedText(record.instruction, 'instruction', 32768);
       if (record.resolution !== undefined) boundedIdentifier(record.resolution, 'resolution');
@@ -1045,24 +1072,24 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       break;
     }
     case 'image-upscale':
-    case 'video-upscale':
+    case 'video-upscale': {
       if (execute) invalidAIInput('super-resolution requires an async Job');
-      if (record.type === 'video-upscale' && record.targetResolution !== undefined) {
-        if(record.sourceHttpsUrl!==undefined) {
-          assertExactKeys(record,['type','sourceHttpsUrl','targetResolution'],'remote video super-resolution');
-          validateMediaInputItem({role:'source',mediaKind:'video',ref:{httpsUrl:record.sourceHttpsUrl}}, {fail:invalidAIInput});
-        }else{
-          assertExactKeys(record, ['type', 'sourceArtifactId', 'targetResolution'], 'cloud video super-resolution spec');
-          boundedIdentifier(record.sourceArtifactId, 'sourceArtifactId');
-        }
-        if (!['1080p', '2K', '4K', '8K'].includes(String(record.targetResolution))) invalidAIInput('unsupported output resolution');
-        return spec;
+      const cloud = record.type === 'video-upscale' && record.targetResolution !== undefined;
+      assertExactKeys(record, cloud ? ['type', 'inputs', 'targetResolution'] : ['type', 'inputs', 'scale', 'seed'], 'super-resolution spec');
+      validateLocalMediaInputs(record.inputs, 'super-resolution source', undefined, cloud);
+      const inputs = record.inputs as readonly NimiMediaInputItem[];
+      const input = inputs[0];
+      if (inputs.length !== 1 || input?.role !== 'source' || input.mediaKind !== (record.type === 'video-upscale' ? 'video' : 'image')) {
+        invalidAIInput('Select one source of the required media type');
       }
-      assertExactKeys(record, ['type', 'sourceArtifactId', 'scale', 'seed'], 'super-resolution spec');
-      boundedIdentifier(record.sourceArtifactId, 'sourceArtifactId');
-      if (record.scale !== 2 && record.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
-      optionalBoundedInteger(record.seed, 'super-resolution seed', 0, 2147483647);
+      if (cloud) {
+        boundedIdentifier(record.targetResolution, 'targetResolution');
+      } else {
+        if (record.scale !== 2 && record.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
+        optionalBoundedInteger(record.seed, 'super-resolution seed', 0, 2147483647);
+      }
       break;
+    }
     // @nimi-authority: rule.nimi.runtime.ai-provider.face-swap-video-job
     case 'video-face-swap':
       if (execute) invalidAIInput('video-face-swap requires an async Job');
@@ -1838,12 +1865,16 @@ function projectArtifacts(
     const hasAlignment = Boolean(record && Object.hasOwn(record, 'speechAlignment'));
     assertExactProjectionKeys(record, [
       'artifactId', 'mimeType', 'bytes', 'sizeBytes', 'sha256', 'durationMs',
-      'width', 'height', 'sampleRateHz', 'channels', ...(record && Object.hasOwn(record, 'frameCount') ? ['frameCount'] : []), ...(hasSeed ? ['seed'] : []), ...(hasAlignment ? ['speechAlignment'] : []),
+      'width', 'height', 'sampleRateHz', 'channels', ...(record && Object.hasOwn(record, 'frameCount') ? ['frameCount'] : []), ...(hasSeed ? ['seed'] : []), ...(record && Object.hasOwn(record, 'artifactRole') ? ['artifactRole'] : []), ...(hasAlignment ? ['speechAlignment'] : []),
     ], 'scenario artifact');
     const bytes = validateProjectionBytes(record.bytes, 'scenario artifact bytes');
     const sizeBytes = projectionInteger(record.sizeBytes, 'scenario artifact sizeBytes', 0, Number.MAX_SAFE_INTEGER);
     if (bytes.byteLength > 0 && bytes.byteLength !== sizeBytes) localAppProjectionError('scenario artifact byte size');
     const mimeType = mimeProjection(record.mimeType);
+    const artifactRole = record.artifactRole;
+    if (artifactRole !== undefined && artifactRole !== 'primary' && artifactRole !== 'preview') {
+      localAppProjectionError('scenario artifact role');
+    }
     const seed = hasSeed
       ? projectionInteger(record.seed, 'scenario artifact seed', 0, 2_147_483_647)
       : undefined;
@@ -1858,6 +1889,7 @@ function projectArtifacts(
     return Object.freeze({
       artifactId: boundedProjectionText(record.artifactId, 'scenario artifact id', MAX_IDENTIFIER_BYTES),
       mimeType,
+      ...(artifactRole ? { artifactRole } : {}),
       bytes,
       sizeBytes,
       sha256: optionalProjectionText(record.sha256, 'scenario artifact sha256', 128),
@@ -1871,6 +1903,72 @@ function projectArtifacts(
       ...(speechAlignment ? { speechAlignment } : {}),
     });
   }));
+}
+
+async function* artifactChunks(body: NimiLocalAppAssetBody, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+  signal?.throwIfAborted();
+  if (body instanceof Uint8Array) {
+    yield* splitArtifactChunk(body, signal);
+    return;
+  }
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    const reader = body.stream().getReader();
+    const onAbort = () => { void reader.cancel().catch(() => undefined); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      while (true) {
+        signal?.throwIfAborted();
+        const { done, value } = await reader.read();
+        signal?.throwIfAborted();
+        if (done) return;
+        yield* splitArtifactChunk(value, signal);
+      }
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
+    }
+  }
+  const iterator = (body as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+  let finished = false;
+  try {
+    while (true) {
+      signal?.throwIfAborted();
+      const next = signal ? await readArtifactChunk(iterator, signal) : await iterator.next();
+      signal?.throwIfAborted();
+      if (next.done) {
+        finished = true;
+        return;
+      }
+      yield* splitArtifactChunk(next.value, signal);
+    }
+  } finally {
+    if (!finished) {
+      const release = Promise.resolve().then(() => iterator.return?.());
+      // An async generator can queue return() behind its outstanding read.
+      if (signal?.aborted) void release.catch(() => undefined);
+      else await release;
+    }
+  }
+}
+
+function readArtifactChunk(iterator: AsyncIterator<Uint8Array>, signal: AbortSignal): Promise<IteratorResult<Uint8Array>> {
+  let onAbort: () => void;
+  return new Promise<IteratorResult<Uint8Array>>((resolve, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    iterator.next().then(resolve, reject);
+  }).finally(() => signal.removeEventListener('abort', onAbort));
+}
+
+function* splitArtifactChunk(bytes: Uint8Array, signal?: AbortSignal): Generator<Uint8Array> {
+  if (!(bytes instanceof Uint8Array)) invalidAIInput('Artifact stream chunks must contain bytes');
+  const limit = 1024 * 1024;
+  for (let offset = 0; offset < bytes.length; offset += limit) {
+    signal?.throwIfAborted();
+    yield bytes.subarray(offset, offset + limit);
+  }
+  signal?.throwIfAborted();
 }
 
 function projectArtifactUpload(
@@ -2171,11 +2269,11 @@ function runtimeLocalJobSpec(
     case 'video-portrait-animate':
       return {oneofKind:'videoPortraitAnimate', videoPortraitAnimate:{inputs:spec.inputs.map(item=>toRuntimeMediaInputItem(item,{fail:invalidAIInput})),text:spec.text??'',resolution:spec.resolution??'',timeline:[...(spec.timeline??[])]}};
     case 'video-transform':
-      return {oneofKind:'videoTransform',videoTransform:{operation:transformOperations[spec.operation],inputs:spec.inputs.map(item=>toRuntimeMediaInputItem(item,{fail:invalidAIInput})),instruction:spec.instruction??'',text:spec.text??'',voiceRef:spec.voiceRef?runtimeVoiceReference(spec.voiceRef):undefined}};
+      return {oneofKind:'videoTransform',videoTransform:{transformKind:transformOperations[spec.transformKind],inputs:spec.inputs.map(item=>toRuntimeMediaInputItem(item,{fail:invalidAIInput})),instruction:spec.instruction??'',text:spec.text??'',voiceRef:spec.voiceRef?runtimeVoiceReference(spec.voiceRef):undefined}};
     case 'image-upscale':
-      return { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: spec.sourceArtifactId, scale: spec.scale, targetResolution: '', seed: spec.seed === undefined ? undefined : String(spec.seed) } };
+      return { oneofKind: 'imageUpscale', imageUpscale: { inputs: spec.inputs.map(item => toRuntimeMediaInputItem(item, { fail: invalidAIInput })), scale: spec.scale, targetResolution: '', seed: spec.seed === undefined ? undefined : String(spec.seed) } };
     case 'video-upscale':
-      return { oneofKind: 'videoUpscale', videoUpscale: { sourceArtifactId: spec.sourceArtifactId ?? '', sourceHttpsUrl:'sourceHttpsUrl' in spec?spec.sourceHttpsUrl:undefined, scale: spec.scale ?? 0, targetResolution: spec.targetResolution ?? '', seed: spec.seed === undefined ? undefined : String(spec.seed) } };
+      return { oneofKind: 'videoUpscale', videoUpscale: { inputs: spec.inputs.map(item => toRuntimeMediaInputItem(item, { fail: invalidAIInput })), scale: spec.scale ?? 0, targetResolution: spec.targetResolution ?? '', seed: spec.seed === undefined ? undefined : String(spec.seed) } };
     case 'document-layout':
       return { oneofKind: 'documentLayout', documentLayout: { imageArtifactId: spec.imageArtifactId } };
     case 'document-ocr':
@@ -2499,6 +2597,7 @@ function projectRuntimeLocalArtifact(
   return {
     artifactId: artifact.artifactId,
     mimeType: artifact.mimeType,
+    ...(artifact.artifactRole ? { artifactRole: artifact.artifactRole === 1 ? 'primary' : artifact.artifactRole === 2 ? 'preview' : 'invalid' } : {}),
     bytes: artifact.bytes,
     sizeBytes: runtimeSafeInteger(artifact.sizeBytes, 'scenario artifact size'),
     sha256: artifact.sha256,
@@ -2669,26 +2768,18 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
       requireScenarioType(request, ScenarioType.IMAGE_FACE_SWAP);
       return validateScenarioSpec({ type: 'image-face-swap', referenceImageArtifactId: spec.imageFaceSwap.referenceImageArtifactId, targetImageArtifactId: spec.imageFaceSwap.targetImageArtifactId }, false);
     case 'imageUpscale':
-      requireScenarioType(request, ScenarioType.IMAGE_UPSCALE);
-      if (spec.imageUpscale.sourceHttpsUrl !== undefined || spec.imageUpscale.targetResolution) {
-        return adapterInputError('Image super-resolution requires an owned source and a local scale');
+    case 'videoUpscale': {
+      const video = spec.oneofKind === 'videoUpscale';
+      requireScenarioType(request, video ? ScenarioType.VIDEO_UPSCALE : ScenarioType.IMAGE_UPSCALE);
+      const value = spec.oneofKind === 'videoUpscale' ? spec.videoUpscale : spec.imageUpscale;
+      const inputs = value.inputs.map(item => fromRuntimeMediaInputItem(item, adapterInputError));
+      if (value.targetResolution) {
+        if (!video || value.scale || value.seed !== undefined) return adapterInputError('invalid super-resolution size selector');
+        return validateScenarioSpec({ type: 'video-upscale', inputs, targetResolution: value.targetResolution }, false);
       }
-      if (spec.imageUpscale.scale !== 2 && spec.imageUpscale.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
-      return validateScenarioSpec({ type: 'image-upscale', sourceArtifactId: spec.imageUpscale.sourceArtifactId, scale: spec.imageUpscale.scale, ...(spec.imageUpscale.seed === undefined ? {} : { seed: Number(spec.imageUpscale.seed) }) }, false);
-    case 'videoUpscale':
-      requireScenarioType(request, ScenarioType.VIDEO_UPSCALE);
-      if (spec.videoUpscale.targetResolution) {
-        const { targetResolution, scale, seed, sourceArtifactId } = spec.videoUpscale;
-        if (scale || seed !== undefined || (targetResolution !== '1080p' && targetResolution !== '2K' && targetResolution !== '4K' && targetResolution !== '8K')) invalidAIInput('invalid video upscale size selector');
-        if(spec.videoUpscale.sourceHttpsUrl!==undefined) {
-          if(sourceArtifactId) return adapterInputError('Select exactly one source video');
-          return validateScenarioSpec({type:'video-upscale',sourceHttpsUrl:spec.videoUpscale.sourceHttpsUrl,targetResolution},false);
-        }
-        return validateScenarioSpec({ type: 'video-upscale', sourceArtifactId, targetResolution }, false);
-      }
-      if (spec.videoUpscale.sourceHttpsUrl !== undefined) return adapterInputError('A video URL requires a cloud target resolution');
-      if (spec.videoUpscale.scale !== 2 && spec.videoUpscale.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
-      return validateScenarioSpec({ type: 'video-upscale', sourceArtifactId: spec.videoUpscale.sourceArtifactId, scale: spec.videoUpscale.scale, ...(spec.videoUpscale.seed === undefined ? {} : { seed: Number(spec.videoUpscale.seed) }) }, false);
+      if (value.scale !== 2 && value.scale !== 4) return adapterInputError('super-resolution scale must be 2 or 4');
+      return validateScenarioSpec({ type: video ? 'video-upscale' : 'image-upscale', inputs, scale: value.scale, ...(value.seed === undefined ? {} : { seed: Number(value.seed) }) }, false);
+    }
     case 'documentLayout':
       requireScenarioType(request, ScenarioType.DOCUMENT_LAYOUT);
       return validateScenarioSpec({ type: 'document-layout', ...spec.documentLayout }, false);
@@ -2740,10 +2831,10 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
     case 'videoTransform': {
       requireScenarioType(request, ScenarioType.VIDEO_TRANSFORM);
       const t=spec.videoTransform;
-      const operation=(Object.keys(transformOperations) as (keyof typeof transformOperations)[]).find(key=>transformOperations[key]===t.operation);
-      if (!operation) return adapterInputError('Missing video transform operation');
+      const transformKind=(Object.keys(transformOperations) as (keyof typeof transformOperations)[]).find(key=>transformOperations[key]===t.transformKind);
+      if (!transformKind) return adapterInputError('Missing video transform operation');
       if (t.voiceRef && t.voiceRef.reference.oneofKind!=='presetVoiceId') return adapterInputError('Expected a preset voice');
-      return validateScenarioSpec({type:'video-transform',operation,inputs:t.inputs.map(item=>fromRuntimeMediaInputItem(item,adapterInputError)),instruction:t.instruction,text:t.text,
+      return validateScenarioSpec({type:'video-transform',transformKind,inputs:t.inputs.map(item=>fromRuntimeMediaInputItem(item,adapterInputError)),instruction:t.instruction,text:t.text,
         ...(t.voiceRef?.reference.oneofKind==='presetVoiceId'?{voiceRef:{type:'preset' as const,id:t.voiceRef.reference.presetVoiceId}}:{})},false);
     }
     case 'videoGenerate':
@@ -2938,7 +3029,7 @@ function runtimeVoiceAssetFromLocal(asset: NimiLocalAppVoiceAsset): NimiProtecte
 }
 
 function runtimeArtifactFromLocal(artifact: NimiLocalAppScenarioArtifact, bytes: Uint8Array = artifact.bytes, mimeType = artifact.mimeType, sizeBytes = artifact.sizeBytes): ScenarioArtifact {
-  return { artifactId: artifact.artifactId, mimeType, bytes, uri: '', sha256: artifact.sha256, sizeBytes: String(sizeBytes), durationMs: String(artifact.durationMs), fps: 0, width: artifact.width, height: artifact.height, sampleRateHz: artifact.sampleRateHz, channels: artifact.channels, frameCount: String(artifact.frameCount ?? 0), speechAlignment: artifact.speechAlignment ? {
+  return { artifactId: artifact.artifactId, artifactRole: artifact.artifactRole === 'primary' ? 1 : artifact.artifactRole === 'preview' ? 2 : 0, mimeType, bytes, uri: '', sha256: artifact.sha256, sizeBytes: String(sizeBytes), durationMs: String(artifact.durationMs), fps: 0, width: artifact.width, height: artifact.height, sampleRateHz: artifact.sampleRateHz, channels: artifact.channels, frameCount: String(artifact.frameCount ?? 0), speechAlignment: artifact.speechAlignment ? {
     unit: artifact.speechAlignment.unit === 'word' ? 1 : 2,
     tokens: artifact.speechAlignment.tokens.map(token => ({ token: token.token, startMs: String(token.startMs), endMs: String(token.endMs) })),
   } : undefined, metadata: undefined, seed: artifact.seed };

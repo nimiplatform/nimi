@@ -51,8 +51,8 @@ export function LabVisualJobPanel(props: StudioParameterPanelProps) {
   const value=props.parameters as LabVisualParameters, portrait=props.capabilityId==='video.portrait.animate';
   const set=(patch:Partial<LabVisualParameters>)=>props.onChange({...value,...patch});
   const locked=props.disabled || props.source==='local';
-  const picker=(key:'source'|'audio'|'reference',label:string,accept:string)=><MediaFilePicker label={t(label)} file={value[key]} accept={accept} disabled={locked}
-    valid={file=>file.sizeBytes>0 && accept.split(',').includes(file.mimeType)} invalidMessage={t('CapabilityTests.visualJob.inputs')} onChange={file=>set({[key]:file})} />;
+  const picker=(key:'source'|'audio'|'reference',label:string,accept:string)=><LabFilePicker read={selected => selected} label={t(label)} file={value[key]} accept={accept} disabled={locked}
+    valid={file=>file.size>0 && accept.split(',').includes(file.type)} invalidMessage={t('CapabilityTests.visualJob.inputs')} onChange={file=>set({[key]:file})} />;
   return <Frame {...props}>
     {picker('source',portrait?'CapabilityTests.visualJob.portrait':'CapabilityTests.visualJob.video',portrait?'image/png,image/jpeg,image/webp':'video/mp4')}
     {!portrait && <StudioParameterField label={t('CapabilityTests.visualJob.operation')}><SelectField value={value.operation} disabled={locked}
@@ -135,7 +135,25 @@ export function LabTextAnnotateParameterPanel(props: StudioParameterPanelProps) 
   );
 }
 
-function MediaFilePicker({
+type FilePickerProps<T> = {
+  readonly label: string;
+  readonly accept: string;
+  readonly file?: T;
+  readonly disabled: boolean;
+  readonly valid: (file: T) => boolean;
+  readonly invalidMessage: string;
+  readonly maxSizeBytes?: number;
+  readonly onChange: (file: T | undefined) => void;
+};
+
+function MediaFilePicker(props: FilePickerProps<LabMediaFile>) {
+  return <LabFilePicker {...props} read={async selected => ({
+    name: selected.name, mimeType: selected.type, sizeBytes: selected.size,
+    bytes: new Uint8Array(await selected.arrayBuffer()),
+  })} />;
+}
+
+function LabFilePicker<T extends { readonly name: string; readonly sizeBytes?: number; readonly size?: number; readonly mimeType?: string; readonly type?: string }>({
   label,
   accept,
   file,
@@ -144,16 +162,8 @@ function MediaFilePicker({
   invalidMessage,
   maxSizeBytes,
   onChange,
-}: {
-  readonly label: string;
-  readonly accept: string;
-  readonly file?: LabMediaFile;
-  readonly disabled: boolean;
-  readonly valid: (file: LabMediaFile) => boolean;
-  readonly invalidMessage: string;
-  readonly maxSizeBytes?: number;
-  readonly onChange: (file: LabMediaFile | undefined) => void;
-}) {
+  read,
+}: FilePickerProps<T> & { readonly read: (file: File) => T | Promise<T> }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
@@ -172,8 +182,7 @@ function MediaFilePicker({
             setError(invalidMessage);
             return;
           }
-          void selected.arrayBuffer().then((buffer) => {
-            const next: LabMediaFile = { name: selected.name, mimeType: selected.type, sizeBytes: selected.size, bytes: new Uint8Array(buffer) };
+          void Promise.resolve(read(selected)).then((next) => {
             if (!valid(next)) {
               setError(invalidMessage);
               return;
@@ -194,7 +203,7 @@ function MediaFilePicker({
         ) : null}
       </div>
       <span className="text-sm opacity-70">
-        {file ? t('CapabilityTests.faceSwap.selected', { name: file.name, type: file.mimeType, size: file.sizeBytes }) : t('CapabilityTests.faceSwap.noneSelected')}
+        {file ? t('CapabilityTests.faceSwap.selected', { name: file.name, type: file.mimeType ?? file.type, size: file.sizeBytes ?? file.size }) : t('CapabilityTests.faceSwap.noneSelected')}
       </span>
       {error ? <span role="alert">{error}</span> : null}
     </StudioParameterField>
@@ -337,6 +346,10 @@ function LabUpscaleParameterPanel(props: StudioParameterPanelProps & { readonly 
   const parameters = props.parameters as LabUpscaleParameters;
   const cloud = props.video && props.source === 'cloud';
   const locked = props.disabled || (!props.video && props.source === 'cloud');
+  const selected = props.effectiveSelection;
+  const resource = selected?.resource;
+  const profile = selected?.capabilityProfile ?? (resource?.oneofKind === 'cloud' ? resource.cloud.target.capabilityProfile : undefined);
+  const resolutions = profile?.detail?.oneofKind === 'video' ? profile.detail.video.supportedResolutions : [];
   const update = (patch: Partial<LabUpscaleParameters>) => {
     const next = { ...parameters, ...patch };
     if (!next.source) delete next.source;
@@ -345,10 +358,13 @@ function LabUpscaleParameterPanel(props: StudioParameterPanelProps & { readonly 
   };
   return (
       <Frame {...props} localRouteOnly={!props.video}>
-      <MediaFilePicker label={t('CapabilityTests.upscale.source')} accept={props.video ? 'video/mp4' : 'image/png,image/jpeg'} file={parameters.source} disabled={locked} valid={(file) => isLabUpscaleSource(file, props.video)} invalidMessage={t('CapabilityTests.upscale.invalidInput')} onChange={(source) => update({ source })} />
+      <LabFilePicker read={selected => selected} label={t('CapabilityTests.upscale.source')} accept={props.video ? 'video/mp4' : 'image/png,image/jpeg'} file={parameters.source} disabled={locked} valid={(file) => isLabUpscaleSource(file, props.video, cloud)} invalidMessage={t('CapabilityTests.upscale.invalidInput')} onChange={(source) => update({ source, ...(source ? { sourceUrl: undefined } : {}) })} />
       {cloud ? <StudioParameterField label={t('CapabilityTests.visualJob.resolution')}>
-        <label>{t('CapabilityTests.visualJob.sourceUrl')}<TextField type="url" value={parameters.sourceHttpsUrl??''} disabled={locked} onChange={e=>update({sourceHttpsUrl:e.currentTarget.value})}/></label>
-        <SelectField disabled={locked} value={parameters.targetResolution??'1080p'} options={['1080p','2K','4K','8K'].map(value=>({value,label:value}))} onValueChange={value=>update({targetResolution:value as LabUpscaleParameters['targetResolution']})}/>
+        <label>{t('CapabilityTests.visualJob.sourceUrl')}<TextField type="url" value={parameters.sourceUrl??''} disabled={locked} onChange={e=>update({sourceUrl:e.currentTarget.value, ...(e.currentTarget.value ? { source: undefined } : {})})}/></label>
+        <SelectField aria-label={t('CapabilityTests.visualJob.resolution')} disabled={locked || !resolutions.length}
+          value={resolutions.includes(parameters.targetResolution ?? '') ? parameters.targetResolution : ''}
+          options={[{ value: '', label: t('CapabilityTests.upscale.chooseResolution') }, ...resolutions.map(value => ({ value, label: value }))]}
+          onValueChange={targetResolution => update({ targetResolution })}/>
       </StudioParameterField> : <><StudioParameterField label={t('CapabilityTests.upscale.scale')}>
         <SelectField value={String(parameters.scale)} disabled={locked} options={[{ value: '2', label: '2×' }, { value: '4', label: '4×' }]} onValueChange={(value) => update({ scale: value === '4' ? 4 : 2 })} />
       </StudioParameterField>

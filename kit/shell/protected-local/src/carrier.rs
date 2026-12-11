@@ -1321,7 +1321,7 @@ pub struct LocalAppVisualSessionOpenRequest {
     pub portrait_artifact_id: Option<String>,
     pub persona: Option<String>,
     pub voice_asset_id: Option<String>,
-    pub operation: Option<String>,
+    pub transform_kind: Option<String>,
     pub instruction: Option<String>,
     pub image_artifact_ids: Option<Vec<String>>,
     pub resolution: Option<String>,
@@ -1333,7 +1333,7 @@ pub struct LocalAppVisualSessionOpenRequest {
 pub struct LocalAppVisualSessionAppendRequest {
     pub reference_kind: Option<String>,
     pub image_artifact_id: Option<String>,
-    pub operation: Option<String>,
+    pub transform_kind: Option<String>,
     pub instruction: Option<String>,
     pub image_artifact_ids: Option<Vec<String>>,
     pub visual_session_id: String,
@@ -1966,6 +1966,10 @@ pub trait NimiLocalAppSession: Send + Sync {
         request: LocalAppScenarioReadArtifactRequest,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
 
+    fn upload_scenario_artifact_stream(
+        &self, mime_type: String, body: LocalAppAssetWriteReceiver,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+
     fn upload_scenario_artifact(
         &self,
         request: LocalAppScenarioUploadArtifactRequest,
@@ -2571,6 +2575,10 @@ pub trait NimiLocalAppSession: Send + Sync {
         &self,
         request: LocalAppVisualSessionInterruptRequest,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn visual_session_wait_for_end(
+        &self, visual_session_id: String,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+
     fn visual_session_close(
         &self,
         request: LocalAppVisualSessionCloseRequest,

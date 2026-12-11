@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Visual presentation and submitted files
+
+Import `joinAvatarPresentation` from `@nimiplatform/kit/features/avatar/visual-presentation` and install the optional `aliyun-rtc-sdk` peer in Apps that join visual sessions. The general Avatar Runtime entry has no RTC dependency. Protected Apps can stream selected media files directly to Runtime artifact custody.
+
 ## Unreleased — Streaming App assets
 
 The built-in Electron Host streams App asset writes with backpressure. Protected Apps can import a media asset by relative path through the SDK after writing it to their own storage. The Runtime handles cloud reference transport and cleanup.

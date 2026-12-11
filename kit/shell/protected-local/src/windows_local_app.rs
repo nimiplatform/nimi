@@ -467,6 +467,18 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         })
     }
 
+    fn upload_scenario_artifact_stream(
+        &self, mime_type: String, body: crate::LocalAppAssetWriteReceiver,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let channel = {
+                let _operation = self.operation_gate.read().await;
+                self.checked_channel()?
+            };
+            scenario::upload_artifact_stream(channel, mime_type, body).await
+        })
+    }
+
     fn upload_scenario_artifact(
         &self,
         request: LocalAppScenarioUploadArtifactRequest,
@@ -1587,6 +1599,18 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
             visual_session::interrupt(self.checked_channel()?, request).await
         })
     }
+    fn visual_session_wait_for_end(
+        &self, visual_session_id: String,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let channel = {
+                let _operation = self.operation_gate.read().await;
+                self.checked_channel()?
+            };
+            visual_session::wait_for_end(channel, visual_session_id).await
+        })
+    }
+
     fn visual_session_close(
         &self,
         request: crate::LocalAppVisualSessionCloseRequest,

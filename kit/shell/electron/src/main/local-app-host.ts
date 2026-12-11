@@ -47,6 +47,7 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppVisualSessionAppend',
   'localAppVisualSessionInterrupt',
   'localAppVisualSessionClose',
+  'localAppVisualSessionWaitForEnd',
   'localAppVideoSessionOpen',
   'localAppVideoSessionSubmit',
   'localAppVideoSessionRead',
@@ -73,6 +74,7 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppScenarioJobCancel',
   'localAppArtifactRead',
   'localAppArtifactUpload',
+  'localAppArtifactStreamOpen',
   'localAppVoiceAssetsList',
   'localAppVoiceAssetsDelete',
   'localAppRealmWorldCoreList',
@@ -497,6 +499,7 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppScenarioJobStreamClose: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppScenarioJobCancel: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppArtifactRead: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppArtifactStreamOpen: (mimeType: string) => Promise<NativeLocalAppOutcome>;
   readonly localAppArtifactUpload: (input: NimiElectronLocalAppArtifactUploadBindingInput) => Promise<NativeLocalAppOutcome>;
   readonly localAppVoiceAssetsList: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppVoiceAssetsDelete: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -598,6 +601,7 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppVisualSessionOpen: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppVisualSessionAppend: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppVisualSessionInterrupt: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppVisualSessionWaitForEnd: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppVisualSessionClose: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppVideoSessionOpen: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppVideoSessionSubmit: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -674,6 +678,7 @@ export type NimiElectronLocalAppHost = {
   readonly scenarioJobStreamClose: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly scenarioJobCancel: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly artifactRead: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly artifactUploadStream: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly artifactUpload: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly voiceAssetsList: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly voiceAssetsDelete: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -777,6 +782,7 @@ export type NimiElectronLocalAppHost = {
   readonly visualSessionOpen: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly visualSessionAppend: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly visualSessionInterrupt: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly visualSessionWaitForEnd: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly visualSessionClose: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly videoSessionOpen: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly videoSessionSubmit: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -1267,6 +1273,21 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     return invokeArtifactRead(() => this.binding.localAppArtifactRead(input));
   }
 
+  artifactUploadStream(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
+    if (input.action === 'open' && typeof input.mimeType === 'string') {
+      const mimeType = input.mimeType;
+      return invokeExactTextRecord(() => this.binding.localAppArtifactStreamOpen(mimeType), ['streamId']);
+    }
+    const streamId = input.streamId;
+    if (typeof streamId !== 'string') throw untrustedRuntimeError();
+    switch (input.action) {
+      case 'chunk': return this.assetWriteChunk(input);
+      case 'commit': return invokeRecord(() => this.binding.localAppAssetWriteCommit({ streamId }));
+      case 'abort': return this.assetWriteAbort({ streamId });
+      default: throw untrustedRuntimeError();
+    }
+  }
+
   artifactUpload(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
     let prepared: NimiLocalAppArtifactUploadShellInput;
     try { prepared = validateNimiLocalAppArtifactUploadShellInput(input); }
@@ -1727,6 +1748,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   visualSessionOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVisualSessionOpen(input)); }
   visualSessionAppend(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVisualSessionAppend(input)); }
   visualSessionInterrupt(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVisualSessionInterrupt(input)); }
+  visualSessionWaitForEnd(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVisualSessionWaitForEnd(input)); }
   visualSessionClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVisualSessionClose(input)); }
   videoSessionOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVideoSessionOpen(input)); }
   videoSessionSubmit(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppVideoSessionSubmit(input)); }

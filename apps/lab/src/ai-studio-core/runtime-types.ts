@@ -21,6 +21,7 @@ export type StudioEmbeddingRetrieval = {
 };
 
 export type StudioManagedArtifact = {
+  readonly artifactRole?: 'primary' | 'preview';
   readonly relativePath: string;
   readonly mediaType?: string;
   readonly sizeBytes: number;

@@ -35,9 +35,9 @@ function stubStandardShell(): NimiLocalAppStandardShell {
       text: { streamTurn: unavailable },
       scenario: { execute: unavailable },
       scenarioJobs: { submit: unavailable, get: unavailable, subscribe: unavailable, cancel: unavailable },
-      artifacts: { read: unavailable, upload: unavailable },
+      artifacts: { read: unavailable, upload: unavailable, uploadStream: unavailable },
       voiceAssets: { list: unavailable, delete: unavailable },
-      visualSessions: { open: unavailable, append: unavailable, interrupt: unavailable, close: unavailable },
+      visualSessions: { waitForEnd: unavailable, open: unavailable, append: unavailable, interrupt: unavailable, close: unavailable },
       videoSessions: { open: unavailable, submitFrame: unavailable, read: unavailable, close: unavailable },
       realtime: {
         open: unavailable,

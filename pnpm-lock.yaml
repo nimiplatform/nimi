@@ -469,6 +469,9 @@ importers:
       '@sparkjsdev/spark':
         specifier: 2.4.0
         version: 2.4.0(three@0.187.0)
+      aliyun-rtc-sdk:
+        specifier: 7.3.9
+        version: 7.3.9(@tensorflow/tfjs-core@4.22.0)(seedrandom@3.0.5)
       fflate:
         specifier: 0.8.4
         version: 0.8.4
@@ -832,9 +835,6 @@ importers:
       '@tanstack/react-virtual':
         specifier: 3.14.34
         version: 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      aliyun-rtc-sdk:
-        specifier: 7.3.9
-        version: 7.3.9(@tensorflow/tfjs-core@4.22.0)(seedrandom@3.0.5)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -881,6 +881,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.3.1
         version: 6.3.1(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      aliyun-rtc-sdk:
+        specifier: 7.3.9
+        version: 7.3.9(@tensorflow/tfjs-core@4.22.0)(seedrandom@3.0.5)
       hls.js:
         specifier: 1.7.5
         version: 1.7.5

@@ -31,6 +31,7 @@ import {
   buildManagedWebUnloadDialogCopy,
   createManagedWebExternalOpener,
   createManagedWebLifecycleController,
+  createManagedCaptureConsent,
   createRollingWindowRateLimiter,
   installManagedWebPermissionPolicy,
 } from './managed-web-carrier-policy.js';
@@ -313,19 +314,54 @@ export function startManagedWebCarrier(input: {
     lifecycle.handleSigterm();
   });
 
+  const deviceFor = (type: 'audio' | 'video') => type === 'audio' ? 'microphone' : 'camera';
+  const osDenies = (device: 'microphone' | 'camera') =>
+    (process.platform === 'darwin' || process.platform === 'win32')
+      && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus(device));
+  const consent = createManagedCaptureConsent<BrowserWindow>({
+    async osAllows(device) {
+      if (process.platform !== 'darwin' && process.platform !== 'win32') return true;
+      const status = systemPreferences.getMediaAccessStatus(device);
+      if (status === 'denied' || status === 'restricted') return false;
+      return process.platform !== 'darwin' || status === 'granted' || await systemPreferences.askForMediaAccess(device);
+    },
+    async confirm(window, device) {
+      const chinese = app.getLocale().toLowerCase().startsWith('zh');
+      const name = device === 'camera' ? 'camera' : 'microphone';
+      const localizedName = device === 'camera' ? '摄像头' : '麦克风';
+      const result = await dialog.showMessageBox(window, {
+        type: 'question',
+        title: displayName,
+        message: chinese ? `允许 ${displayName} 使用${localizedName}吗？` : `Allow ${displayName} to use the ${name}?`,
+        detail: chinese ? '此决定仅在当前窗口打开期间有效。' : 'Your choice applies until this window closes.',
+        buttons: chinese ? ['拒绝', '允许'] : ['Deny', 'Allow'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return result.response === 1;
+    },
+  });
+
   void app.whenReady().then(async () => {
     installManagedWebPermissionPolicy(session.defaultSession, trustedOrigin, async (contents, types) => {
-      if (contents !== mainWindow?.webContents || !mainWindow.isFocused()) return false;
+      const window = mainWindow;
+      if (!window || contents !== window.webContents || !window.isFocused()) return false;
       const frame = contents.mainFrame;
+      // Native OS / Electron confirmation dialogs steal BrowserWindow focus
+      // while open; require focus before prompting and verify window/frame
+      // identity across modal awaits.
+      const current = () => mainWindow === window && !contents.isDestroyed()
+        && contents.mainFrame === frame;
       // Read Chromium's transient activation in an isolated world. App scripts
       // cannot replace the property and this call does not synthesize a gesture.
       if (await contents.executeJavaScriptInIsolatedWorld(1001, [{ code: 'navigator.userActivation.isActive' }]) !== true) return false;
-      for (const type of types) {
-        const device = type === 'audio' ? 'microphone' : 'camera';
-        if (process.platform === 'darwin' && !await systemPreferences.askForMediaAccess(device)) return false;
-        if (process.platform === 'win32' && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus(device))) return false;
-      }
-      return !contents.isDestroyed() && contents.mainFrame === frame && mainWindow?.isFocused() === true;
+      if (!current() || !window.isFocused()) return false;
+      return consent.request(window, types.map(deviceFor), current);
+    }, (contents, type) => {
+      const window = mainWindow;
+      const device = deviceFor(type);
+      return Boolean(window && contents === window.webContents && consent.granted(window, device) && !osDenies(device));
     });
     if (process.platform === 'darwin' && validIcon) {
       app.dock?.setIcon(validIcon);

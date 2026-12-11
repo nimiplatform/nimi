@@ -71,7 +71,7 @@ type NimiElectronDesktopControlClientStreamInput = {
 };
 
 export type NimiElectronDesktopControlBinding = {
-  readonly desktopAssetWriteOpen: (appId: string, metadata: Uint8Array) => Promise<NativeAssetWriter>;
+  readonly desktopAssetWriteOpen: (appId: string, metadata: Uint8Array, artifact?: boolean) => Promise<NativeAssetWriter>;
   readonly desktopImportSelectedModelFile?: (path: string) => Promise<NativeBytesOutcome>;
   readonly desktopMachineProductUnary: (input: {
     readonly methodId: string;
@@ -139,7 +139,7 @@ export type NimiElectronDesktopControlStream = RuntimeGrpcBridgeStream & {
 };
 
 export type NimiElectronDesktopControlHost = {
-  readonly openAssetWriter: (appId: string, metadata: Uint8Array) => Promise<DesktopAssetWriteStream>;
+  readonly openAssetWriter: (appId: string, metadata: Uint8Array, artifact?: boolean) => Promise<DesktopAssetWriteStream>;
   readonly importSelectedModelFile: (path: string) => Promise<void>;
   readonly machineProductUnary: (input: NimiElectronDesktopControlUnaryInput) => Promise<Uint8Array>;
   readonly accountProductUnary: (input: NimiElectronDesktopControlUnaryInput) => Promise<Uint8Array>;
@@ -228,8 +228,8 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
     return new ElectronFirstPartyProductStream(this.binding, input, 'account');
   }
 
-  async openAssetWriter(appId: string, metadata: Uint8Array): Promise<DesktopAssetWriteStream> {
-    const writer = await this.binding.desktopAssetWriteOpen(appId, metadata);
+  async openAssetWriter(appId: string, metadata: Uint8Array, artifact?: boolean): Promise<DesktopAssetWriteStream> {
+    const writer = await this.binding.desktopAssetWriteOpen(appId, metadata, artifact);
     return { push: frame => writer.push(frame), commit: () => this.invokeNative(() => writer.commit()), abort: () => writer.abort() };
   }
 
@@ -346,9 +346,9 @@ class LazyElectronDesktopControlHost implements NimiElectronDesktopControlHost {
     return this.host.accountProductServerStream(input);
   }
 
-  openAssetWriter(appId: string, metadata: Uint8Array): Promise<DesktopAssetWriteStream> {
+  openAssetWriter(appId: string, metadata: Uint8Array, artifact?: boolean): Promise<DesktopAssetWriteStream> {
     this.host ??= new ElectronDesktopControlHost(loadPlatformBinding());
-    return this.host.openAssetWriter(appId, metadata);
+    return this.host.openAssetWriter(appId, metadata, artifact);
   }
 
   accountProductClientStream(input: NimiElectronDesktopControlClientStreamInput): Promise<Uint8Array> {
