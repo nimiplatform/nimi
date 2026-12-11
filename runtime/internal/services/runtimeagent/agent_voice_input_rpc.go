@@ -9,6 +9,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -189,10 +190,14 @@ func (s *Service) transcribeAgentVoiceInput(
 		idempotencyKey = "runtime-agent-voice-input:" + digest
 	}
 	waitCtx = withLocalAgentAIObservation(waitCtx, identity.LocalAgentRef, "agent-voice-input", scenarioRequestID, false)
+	inputAppID := runtimeAgentVoiceInputAppID
+	if decision, protected := accountservice.AuthorizedLocalAppDecisionFromContext(waitCtx); protected {
+		inputAppID = decision.AppID
+	}
 	artifactID, err := uploadAgentVoiceTranscriptionArtifact(
 		waitCtx,
 		s.voiceTranscription,
-		runtimeAgentVoiceInputAppID,
+		inputAppID,
 		identity.OwnerUserID,
 		mimeType,
 		audioBytes,

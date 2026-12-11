@@ -15,6 +15,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
@@ -25,6 +26,7 @@ const (
 func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifactServer) error {
 	var (
 		meta        *runtimev1.UploadArtifactMetadata
+		owner       *runtimeartifact.ArtifactOwner
 		payload     *os.File
 		size        int64
 		digest      = sha256.New()
@@ -56,6 +58,13 @@ func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifac
 				if strings.TrimSpace(identity.SubjectUserID) == "" || strings.TrimSpace(identity.SubjectUserID) != strings.TrimSpace(meta.GetSubjectUserId()) {
 					return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
 				}
+			}
+			owner = &runtimeartifact.ArtifactOwner{SubjectUserID: strings.TrimSpace(meta.GetSubjectUserId()), AppID: strings.TrimSpace(meta.GetAppId())}
+			if decision, protected := accountservice.AuthorizedLocalAppDecisionFromContext(stream.Context()); protected {
+				if decision.AccountID != owner.SubjectUserID || decision.AppID != owner.AppID || decision.RegisteredAppSubject == "" {
+					return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+				}
+				owner.RegisteredAppSubject = decision.RegisteredAppSubject
 			}
 			meta.MimeType = normalizedMimeType
 			payload, err = os.CreateTemp("", "nimi-artifact-upload-*")
@@ -92,7 +101,6 @@ func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifac
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	}
 
-	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: strings.TrimSpace(meta.GetSubjectUserId()), AppID: strings.TrimSpace(meta.GetAppId())}
 	stored, err := s.storeUploadedMediaStream(stream.Context(), owner, meta.MimeType, size, hex.EncodeToString(digest.Sum(nil)), payload)
 	if err != nil {
 		return err

@@ -882,6 +882,9 @@ func TestLocalAppConversationVoiceTranscriptionReturnsTextOnly(t *testing.T) {
 		t.Fatalf("protected transcription response exposed execution identity: %+v", response)
 	}
 	firstSubmit := proto.Clone(executor.submit).(*runtimev1.SubmitScenarioJobRequest)
+	if executor.uploadedMeta.GetAppId() != decision.AppID || firstSubmit.GetHead().GetAppId() != runtimeAgentVoiceInputAppID {
+		t.Fatal("the recording must belong to the requesting App while the transcription Job belongs to the agent")
+	}
 	otherDecision := decision
 	otherDecision.AppID = "nimi.other.fixture"
 	otherDecision.RegisteredAppSubject = "other-registered-app-subject"

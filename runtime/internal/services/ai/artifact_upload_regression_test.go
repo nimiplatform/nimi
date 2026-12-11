@@ -9,6 +9,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -39,6 +40,31 @@ func TestUploadArtifactStoresArtifact(t *testing.T) {
 	if !ok || string(record.Bytes) != string(mediaBudgetTestWAV()) || record.MimeType != "audio/wav" || record.Owner == nil ||
 		record.Owner.SubjectUserID != "user-001" || record.Owner.AppID != "nimi.desktop" {
 		t.Fatalf("unexpected runtime artifact record: %+v found=%v", record, ok)
+	}
+}
+
+func TestProtectedConversationRecordingHasItsVerifiedRegistrationOwner(t *testing.T) {
+	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
+	decision := accountservice.LocalAppCallerDecision{AccountID: "user", AppID: "nimi.stage", RegisteredAppSubject: "stage-registration", Operation: accountservice.LocalAppOperationConversationVoiceTranscribe}
+	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision)
+	stream := &mockUploadArtifactStream{ctx: ctx, reqs: []*runtimev1.UploadArtifactRequest{
+		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{AppId: decision.AppID, SubjectUserId: decision.AccountID, MimeType: "audio/wav"}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Bytes: mediaBudgetTestWAV()}}},
+	}}
+	if err := svc.UploadArtifact(stream); err != nil {
+		t.Fatal(err)
+	}
+	id := stream.resp.GetArtifact().GetArtifactId()
+	source, err := svc.openAuthorizedLocalAppArtifact(ctx, decision, id, localAppArtifactOperationInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = source.Body.Close()
+	other := decision
+	other.RegisteredAppSubject = "other-registration"
+	if _, err := svc.openAuthorizedLocalAppArtifact(ctx, other, id, localAppArtifactOperationInput); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("unexpected result for another registration: %v", err)
 	}
 }
 
