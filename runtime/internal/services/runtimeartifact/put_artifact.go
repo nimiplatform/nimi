@@ -1,6 +1,7 @@
 package runtimeartifact
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -66,8 +67,13 @@ func (s *Service) PutArtifact(
 // CommitUpload publishes accepted bytes once under their authorized owner. The
 // public projection is built from the owner's committed integrity metadata.
 func CommitUpload(ctx context.Context, store Store, owner *ArtifactOwner, mimeType string, payload []byte) (*runtimev1.ScenarioArtifact, error) {
+	return CommitUploadedStream(ctx, store, ArtifactRecord{MimeType: mimeType, SizeBytes: int64(len(payload)), Owner: owner}, bytes.NewReader(payload))
+}
+
+// CommitUploadedStream publishes a checked, rewound source; the caller owns its handle.
+func CommitUploadedStream(ctx context.Context, store Store, metadata ArtifactRecord, source io.Reader) (*runtimev1.ScenarioArtifact, error) {
 	id := "artifact_" + ulid.Make().String()
-	if err := store.PutStream(ctx, id, ArtifactRecord{MimeType: mimeType, SizeBytes: int64(len(payload)), Owner: owner}, io.NopCloser(bytes.NewReader(payload))); err != nil {
+	if err := store.PutStream(ctx, id, metadata, io.NopCloser(source)); err != nil {
 		return nil, err
 	}
 	record, ok := store.Stat(id)
@@ -124,7 +130,7 @@ func UploadContentMatches(declaredMime string, data []byte) bool {
 	case "application/pdf":
 		return bytes.HasPrefix(data, []byte("%PDF-")) && bytes.HasSuffix(bytes.TrimSpace(data), []byte("%%EOF"))
 	case "video/mp4":
-		return validUploadedMP4(data)
+		return validUploadedMP4(bytes.NewReader(data), int64(len(data)))
 	case "video/webm":
 		return mediacustody.IsWebMVideo(data)
 	case "audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/webm", "audio/mp4", "audio/midi":
@@ -142,42 +148,94 @@ func decodesImageHeaderAs(data []byte, expectedFormat string) bool {
 
 // Container admission is independent of a model configuration. The selected
 // video Driver subsequently validates codecs and decodes the entire timeline.
-func validUploadedMP4(data []byte) bool {
-	ftyp, moov, mdat := false, false, false
-	for offset := 0; offset < len(data); {
-		if len(data)-offset < 8 {
+func validUploadedMP4(source io.ReadSeeker, size int64) bool {
+	var head [8]byte
+	var ftyp, moov, mdat bool
+	for offset := int64(0); offset < size; {
+		if size-offset < 8 {
 			return false
 		}
-		size, header := uint64(binary.BigEndian.Uint32(data[offset:])), 8
-		kind := string(data[offset+4 : offset+8])
-		if size == 1 {
-			if len(data)-offset < 16 {
+		if _, err := source.Seek(offset, io.SeekStart); err != nil {
+			return false
+		}
+		if _, err := io.ReadFull(source, head[:]); err != nil {
+			return false
+		}
+		boxSize, header := uint64(binary.BigEndian.Uint32(head[:4])), uint64(8)
+		kind := string(head[4:])
+		switch boxSize {
+		case 0:
+			boxSize = uint64(size - offset)
+		case 1:
+			if _, err := io.ReadFull(source, head[:]); err != nil {
 				return false
 			}
-			size, header = binary.BigEndian.Uint64(data[offset+8:]), 16
-		} else if size == 0 {
-			size = uint64(len(data) - offset)
+			boxSize, header = binary.BigEndian.Uint64(head[:]), 16
 		}
-		if size < uint64(header) || size > uint64(len(data)-offset) {
+		if boxSize < header || boxSize > uint64(size-offset) {
 			return false
 		}
 		switch kind {
 		case "ftyp":
-			if size < uint64(header+8) {
+			if boxSize < header+8 {
 				return false
 			}
-			for index := offset + header; index+4 <= offset+int(size); index += 4 {
-				switch string(data[index : index+4]) {
+			brands := bufio.NewReader(io.LimitReader(source, int64(boxSize-header)))
+			for !ftyp {
+				if _, err := io.ReadFull(brands, head[:4]); err != nil {
+					break
+				}
+				switch string(head[:4]) {
 				case "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ":
 					ftyp = true
 				}
 			}
 		case "moov":
-			moov = size > uint64(header)
+			moov = boxSize > header
 		case "mdat":
-			mdat = size > uint64(header)
+			mdat = boxSize > header
 		}
-		offset += int(size)
+		offset += int64(boxSize)
 	}
 	return ftyp && moov && mdat
+}
+
+func MediaUploadLimit(mime string) int64 {
+	switch {
+	case strings.HasPrefix(mime, "video/"):
+		return 256 << 20
+	case strings.HasPrefix(mime, "audio/"):
+		return 64 << 20
+	default:
+		return 32 << 20
+	}
+}
+
+// ValidateUploadedStream checks the media container and rewinds the same immutable source.
+func ValidateUploadedStream(mime string, source io.ReadSeeker, size int64) bool {
+	mime = mediacustody.NormalizeMIME(mime)
+	if size <= 0 || size > MediaUploadLimit(mime) {
+		return false
+	}
+	actual, err := source.Seek(0, io.SeekEnd)
+	if err != nil || actual != size {
+		return false
+	}
+	if _, err := source.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	var valid bool
+	switch mime {
+	case "video/mp4":
+		valid = validUploadedMP4(source, size)
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		_, format, err := image.DecodeConfig(source)
+		valid = err == nil && "image/"+format == mime
+	default:
+		var head [512]byte
+		n, err := io.ReadFull(source, head[:min(size, int64(len(head)))])
+		valid = err == nil && UploadContentMatches(mime, head[:n])
+	}
+	_, err = source.Seek(0, io.SeekStart)
+	return valid && err == nil
 }

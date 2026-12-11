@@ -51,9 +51,7 @@ message Connector {
   ConnectorOAuthRegistration oauth_registration = 14;
   // Historical diagnostic for this credential/configuration, never admission.
   ConnectorCheck last_check = 15;
-  // Non-secret optional storage for provider-bound input media. Credentials
-  // remain in the same Runtime custody generation as the provider credential.
-  ConnectorOSSStorage media_storage = 16;
+  reserved 16;
   // Explicit model for SVG authoring, separate from the selected image model.
   ConnectorSVGAuthor svg_author = 17;
   // Non-secret, owner-declared Azure model-to-deployment bindings.
@@ -92,27 +90,6 @@ message ConnectorSVGAuthorUpdate {
   }
 }
 
-message ConnectorOSSStorage {
-  string region = 1;
-  string bucket = 2;
-  string key_prefix = 3;
-}
-
-message ConnectorOSSStorageInput {
-  ConnectorOSSStorage config = 1;
-  string access_key_id = 2;
-  string access_key_secret = 3;
-  string security_token = 4;
-}
-
-message ConnectorMediaStorageUpdate {
-  oneof change {
-    ConnectorOSSStorageInput oss = 1;
-    // Must be true. Removes storage for new requests only.
-    bool remove = 2;
-  }
-}
-
 message ConnectorCheck {
   bool ok = 1;
   ReasonCode reason_code = 2;
@@ -132,7 +109,7 @@ message CreateConnectorRequest {
   ConnectorAuthKind auth_kind = 5;
   string provider_auth_profile = 6;
   string credential_json = 7;
-  ConnectorMediaStorageUpdate media_storage = 8;
+  reserved 8;
 }
 
 message CreateConnectorResponse {
@@ -171,7 +148,7 @@ message UpdateConnectorRequest {
   optional ConnectorAuthKind auth_kind = 7;
   optional string provider_auth_profile = 8;
   optional string credential_json = 9;
-  ConnectorMediaStorageUpdate media_storage = 10;
+  reserved 10;
   ConnectorSVGAuthorUpdate svg_author = 11;
   // Presence replaces the whole binding set; an empty set removes it.
   ConnectorAzureDeployments azure_deployments = 12;
@@ -247,7 +224,7 @@ message ProviderCatalogEntry {
   string execution_module = 5;
   bool managed_supported = 6;
   bool inline_supported = 7;
-  bool supports_oss_media_storage = 8;
+  reserved 8;
   bool supports_svg_author = 9;
   bool supports_azure_deployments = 10;
   bool supports_bedrock_invocations = 11;

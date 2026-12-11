@@ -84,6 +84,7 @@ func (input *cloudVoiceWorkflowEffectiveInputs) dispatchAudit() remoteexecution.
 		return remoteexecution.MediaDispatchAudit{}
 	}
 	return remoteexecution.MediaDispatchAudit{
+		Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, RoutePolicy: input.request.GetHead().GetRoutePolicy(), JobID: input.jobID,
 		AppID:              input.appID,
 		AccountID:          input.accountID,
 		TraceID:            input.traceID,
@@ -191,7 +192,8 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 		}
 	}
 	if resErr == nil {
-		if err := validateVoiceWorkflowRequestAgainstMetadata(effectiveRequest, resolution, stagedInputs...); err != nil {
+		relay := voiceDialect.Surface(quirks).SupportedInputRoles[mediacustody.RoleReference].InputTransportByKind[mediacustody.MediaKindAudio] == nimillm.InputTransportRelayRequired
+		if err := validateVoiceInputTransport(effectiveRequest, resolution, relay, stagedInputs...); err != nil {
 			releasePendingJobBodyInputs(stagedInputs)
 			return nil, err
 		}
@@ -307,7 +309,7 @@ func (s *Service) captureCloudVoiceReferenceInputs(
 	if rawArtID != "" && artID != rawArtID {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
 	}
-	set, capErr := mediacustody.Capture(ctx, s.mediaCustodyDeps(head, false), mediacustody.CaptureRequest{
+	return s.captureCloudJobBodies(ctx, head, mediacustody.CaptureRequest{
 		Caller:  s.mediaCustodyCaller(ctx, head),
 		Dialect: dialect.ID(),
 		Budget:  budget,
@@ -319,11 +321,6 @@ func (s *Service) captureCloudVoiceReferenceInputs(
 			Attributes: map[string]string{"cloud_slot": cloudSlotVoiceReferenceAudio},
 		}},
 	})
-	if capErr != nil {
-		return nil, capErr
-	}
-	defer func() { _ = set.Close() }()
-	return pendingJobBodyInputsFromCapturedSet(ctx, set)
 }
 
 func voiceWorkflowResolutionFromPolicy(provider, modelID, workflowType string, policy nimillm.VoiceHandlePolicy) catalog.ResolveVoiceWorkflowResult {
@@ -587,6 +584,8 @@ func (s *Service) executeCapturedCloudVoiceWorkflow(ctx context.Context, effecti
 	if shouldClose {
 		defer func() { _ = media.Close() }()
 	}
+	voiceReq.RecordRelayInput = s.relayInputRecorder(effective.jobID)
+	ctx = remoteexecution.WithInputCleanupObserver(ctx, func(r nimillm.InputCleanupResult) error { return s.scenarioJobs.recordInputCleanup(effective.jobID, r) })
 	response, err := s.remoteMediaHost.ExecuteVoiceWorkflow(ctx, effective.connector, effective.target, voiceReq, media, effective.dispatchAudit())
 	// Known created handles stay private even when a later audit/output check fails;
 	// the publication owner must decide cleanup.

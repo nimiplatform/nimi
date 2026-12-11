@@ -24,12 +24,20 @@ test('canonical metadata permits large custody without adding inline bytes', () 
   assert.equal(input.bytes, undefined);
 });
 
+test('ordinary asset import projects large video while keeping inline bytes bounded', () => {
+  const input = validateNimiLocalAppArtifactUploadShellInput({ source: { kind: 'app-asset', relativePath: 'clips/source.mp4' }, mimeType: 'video/mp4' });
+  const result = { artifactId: 'artifact-video-1', sizeBytes: 81 * 1024 ** 2, mimeType: 'video/mp4' };
+  assert.deepEqual(validateNimiLocalAppArtifactUploadResult(result, input), result);
+  assert.throws(() => validateNimiLocalAppArtifactUploadResult({ ...result, sizeBytes: 256 * 1024 ** 2 + 1 }, input));
+  assert.throws(() => validateNimiLocalAppArtifactUploadShellInput({ bytes: new Uint8Array(32 * 1024 ** 2 + 1), mimeType: 'video/mp4' }));
+});
+
 test('audio preparation rejects conflicting sources and authority material', () => {
   for (const invalid of [
     { ...canonicalInput, bytes: [1] },
     { ...canonicalInput, source: { ...canonicalInput.source, accountId: 'another-owner' } },
     { ...canonicalInput, source: { kind: 'host-path', path: 'C:/private.wav' } },
-    { ...canonicalInput, audioPreparation: undefined },
+    { source: { kind: 'artifact', artifactId: 'artifact-1' }, mimeType: 'audio/wav' },
     { ...canonicalInput, audioPreparation: { profile: 'other' } },
     { ...canonicalInput, audioPreparation: { profile: 'canonical-pcm-v1', targetSampleRateHz: 48000 } },
     { ...canonicalInput, audioPreparation: { profile: 'canonical-pcm-v1', channelMode: 'QUAD' } },

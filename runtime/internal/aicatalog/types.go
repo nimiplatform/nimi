@@ -120,7 +120,6 @@ type CloudProviderAuthMetadata struct {
 // CloudProviderConnectorFeatures captures optional Connector-level features
 // declared in a Cloud provider snapshot's runtime block.
 type CloudProviderConnectorFeatures struct {
-	OSSMediaStorage    bool `yaml:"oss_media_storage" json:"oss_media_storage"`
 	SVGAuthor          bool `yaml:"svg_author" json:"svg_author"`
 	AzureDeployments   bool `yaml:"azure_deployments" json:"azure_deployments"`
 	BedrockInvocations bool `yaml:"bedrock_invocations" json:"bedrock_invocations"`

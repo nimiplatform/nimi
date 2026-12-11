@@ -63,11 +63,11 @@ pub struct BundledAppRuntimeRequest {
     pub timeout: Option<Duration>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub struct BundledAppRuntimeClientStreamRequest {
     pub app: crate::BundledApp,
     pub method_id: String,
-    pub request_frames: Vec<Vec<u8>>,
+    pub request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     pub timeout: Option<Duration>,
 }
 

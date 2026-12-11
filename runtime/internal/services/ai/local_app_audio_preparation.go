@@ -26,8 +26,8 @@ func (s *Service) SetCanonicalAudioPreparation(processor *audiomedia.Processor, 
 	s.canonicalAudio, s.canonicalAudioStagingRoot = processor, stagingRoot
 }
 
-func (s *Service) SetLocalAppAudioSource(opener func(context.Context, appstorage.ManagedOwner, string) (*appstorage.AssetSource, error)) {
-	s.localAppAudioSource = opener
+func (s *Service) SetLocalAppAssetSource(opener func(context.Context, appstorage.ManagedOwner, string) (*appstorage.AssetSource, error)) {
+	s.localAppAssetSource = opener
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.canonical-audio-upload
@@ -84,10 +84,10 @@ func (s *Service) prepareLocalAppAudioArtifact(ctx context.Context, decision acc
 	case len(req.GetBytes()) != 0:
 		source, expectedSize = io.NopCloser(bytes.NewReader(req.GetBytes())), int64(len(req.GetBytes()))
 	case req.GetAppAssetRelativePath() != "":
-		if s.localAppAudioSource == nil {
+		if s.localAppAssetSource == nil {
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 		}
-		opened, err := s.localAppAudioSource(ctx, appstorage.ManagedOwner{AccountID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject}, req.GetAppAssetRelativePath())
+		opened, err := s.localAppAssetSource(ctx, appstorage.ManagedOwner{AccountID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject}, req.GetAppAssetRelativePath())
 		if err != nil || opened == nil || opened.Body == nil {
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 		}

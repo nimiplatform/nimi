@@ -710,12 +710,16 @@ func buildCustodyBudgetFromSurface(surface WireSurface, maxTotalBytes int64) med
 	budget := mediacustody.CustodyBudget{
 		MaxTotalBytes:      maxTotalBytes,
 		MaxItemsPerRole:    make(map[mediacustody.Role]int, len(surface.SupportedInputRoles)),
+		MaxBytesByRoleKind: make(map[mediacustody.Role]map[mediacustody.MediaKind]int64),
 		MaxBytesPerRole:    make(map[mediacustody.Role]int64, len(surface.SupportedInputRoles)),
 		AllowedMIMEsByRole: make(map[mediacustody.Role][]string, len(surface.SupportedInputRoles)),
 		AllowRemoteHTTPS:   make(map[mediacustody.Role]bool, len(surface.SupportedInputRoles)),
 	}
 	for role, entry := range surface.SupportedInputRoles {
 		budget.MaxItemsPerRole[role] = entry.MaxItems
+		if entry.MaxBytesByKind != nil {
+			budget.MaxBytesByRoleKind[role] = entry.MaxBytesByKind
+		}
 		if entry.MaxBytes > 0 {
 			budget.MaxBytesPerRole[role] = entry.MaxBytes
 		}

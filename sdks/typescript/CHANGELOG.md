@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 Platform-managed cloud reference media
+
+DashScope reference video and CosyVoice enrollment can consume owned Runtime artifacts through the private Realm relay. Connector setup uses the provider API key. Recreate a connection if Runtime reports that its stored credential uses the retired format. An App can import streamed video up to 256 MiB or audio up to 64 MiB from its own asset store. Inline uploads remain limited to 32 MiB.
+
 ## Unreleased — 0.25 Streaming presentation assets
 
 `RuntimeAgentService/CommitLocalAppAgentPresentation` is now a client-streaming RPC carrying a `CommitLocalAppAgentPresentationMetadata` frame (with `AgentPresentationAssetDescriptor` items) followed by <= 1 MiB `AgentPresentationAssetChunk` frames, and `RuntimeAgentService/GetAgentPresentationAsset` is now a server-streaming RPC returning an `AgentPresentationAssetMetadata` frame followed by <= 1 MiB byte chunks. The unused unary `SetAgentPresentationProfile` RPC and its `SetAgentPresentationProfileRequest`/`SetAgentPresentationProfileResponse` messages, together with unary `GetAgentPresentationAssetResponse`, are retired. Send configuration-only edits as one metadata frame. Replace wire imports of `AgentPresentationAssetMaterial` and `ClearAgentPresentationProfile` with the streaming intent and descriptors. The Agent Center business API accepts the same inputs. Upgrade Runtime, the native carrier, Kit, and SDK together.
@@ -231,21 +235,6 @@ cumulative observations instead of adding them. Neither token usage nor pricing
 is inferred. A native completed session uses the `completed` terminal reason.
 This does not enable Responses/Decisions delegation or the Agent self-intention
 seam for a continuous-only target, and no package publication is implied.
-
-### Managed OSS reference-media storage
-
-The next coordinated 0.x minor adds optional OSS media-storage configuration to
-Connector management. Region, bucket and key prefix are readable; storage keys
-and optional STS tokens are write-only and stay in Runtime custody. Configure or
-remove the whole storage binding explicitly. The provider catalog advertises
-which connections support it; Apps cannot choose storage per inference request.
-
-Owned Wan 3 audio/video references require configured storage. Existing text,
-public-URL and supported image-reference paths remain independent. Runtime uses
-private task-owned objects, bounded signed URLs and attempted active deletion;
-cleanup outcomes are recorded, including unconfirmed outcomes after interrupted
-execution without current authorization. Configuration does not establish actual
-account access, and deletion acknowledgement does not guarantee physical erasure.
 
 ### Current model request and replay contracts
 

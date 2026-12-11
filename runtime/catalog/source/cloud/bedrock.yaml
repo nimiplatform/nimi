@@ -12,7 +12,6 @@ runtime:
     api_key_supported: true
     oauth_profiles: []
   connector_features:
-    oss_media_storage: false
     svg_author: false
     azure_deployments: false
     bedrock_invocations: true

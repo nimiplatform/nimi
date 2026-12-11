@@ -365,6 +365,12 @@ func captureArtifact(
 		return nil, "", mimeMismatchError(dialect, field, fmt.Sprintf("declared MIME %q mismatches sniffed container %q", opened.Meta.MIMEType, sniffedMIME))
 	}
 	mediaKind := mediaKindFromMIME(sniffedMIME, item.Role)
+	if kindLimit := budget.MaxBytesByRoleKind[item.Role][mediaKind]; kindLimit > 0 && kindLimit < itemLimit {
+		itemLimit = kindLimit
+		if opened.Meta.SizeBytes > itemLimit || int64(len(head)) > itemLimit {
+			return nil, "", tooLargeError(dialect, field, item.Role)
+		}
+	}
 	if !mediaKind.IsValid() {
 		return nil, "", mimeMismatchError(dialect, field, fmt.Sprintf("unsupported media kind for %q", sniffedMIME))
 	}

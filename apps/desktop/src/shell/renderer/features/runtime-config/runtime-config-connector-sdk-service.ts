@@ -20,7 +20,7 @@ import {
   type NimiRuntimeConnectorProjectionInput,
 } from '@nimiplatform/sdk/runtime';
 import { type RuntimeTypedCallOptions } from '@nimiplatform/sdk/runtime/generated';
-import { type ProviderCatalogEntry, type ConnectorMediaStorageUpdate, type ConnectorSVGAuthorUpdate, type ConnectorAzureDeployments, type ConnectorBedrockInvocations } from '@nimiplatform/sdk/runtime/wire-types';
+import { type ProviderCatalogEntry, type ConnectorSVGAuthorUpdate, type ConnectorAzureDeployments, type ConnectorBedrockInvocations } from '@nimiplatform/sdk/runtime/wire-types';
 import type { ApiConnector, ApiVendor } from './runtime-config-state-types';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 
@@ -50,7 +50,6 @@ export type RuntimeConfigConnectorSdkService = Readonly<{
     label: string;
     credentialValue?: string;
     authMode?: 'api_key';
-    mediaStorage?: ConnectorMediaStorageUpdate;
   }): Promise<ApiConnector | null>;
   sdkUpdateConnector(input: {
     connectorId: string;
@@ -58,7 +57,6 @@ export type RuntimeConfigConnectorSdkService = Readonly<{
     endpoint?: string;
     credentialValue?: string;
     authMode?: 'api_key';
-    mediaStorage?: ConnectorMediaStorageUpdate;
     svgAuthor?: ConnectorSVGAuthorUpdate;
     azureDeployments?: ConnectorAzureDeployments;
     bedrockInvocations?: ConnectorBedrockInvocations;

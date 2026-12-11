@@ -25,16 +25,20 @@ func (s *scenarioJobStore) recordInputCleanup(jobID string, result nimillm.Input
 	if record == nil {
 		return fmt.Errorf("input cleanup Job is unavailable")
 	}
-	if record.inputCleanup != nil {
+	previous := record.inputCleanup
+	if previous != nil && (previous.Scope != "realm_relay" || previous.State != "unconfirmed" || result.Scope != "realm_relay" || result.State == "unconfirmed") {
 		return nil
+	}
+	if result.Scope == "" {
+		result.Scope = "provider_upload"
 	}
 	record.inputCleanup = cloneInputCleanup(&result)
 	if err := validateInputCleanupRecord(record); err != nil {
-		record.inputCleanup = nil
+		record.inputCleanup = previous
 		return err
 	}
 	if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistTransition, JobID: jobID, Status: record.job.GetStatus()}); err != nil {
-		record.inputCleanup = nil
+		record.inputCleanup = previous
 		return err
 	}
 	return nil
@@ -50,7 +54,7 @@ func (s *scenarioJobStore) currentInputCleanup(jobID string) *nimillm.InputClean
 }
 
 func validateInputCleanupRecord(record *scenarioJobRecord) error {
-	if err := validatePikaUploadRecord(record); err != nil {
+	if err := validateStagedInputRecord(record); err != nil {
 		return err
 	}
 	if record.inputCleanup == nil {
@@ -61,15 +65,14 @@ func validateInputCleanupRecord(record *scenarioJobRecord) error {
 	if record.cloudAssembly == nil {
 		return invalid
 	}
-	limit := 10
-	switch record.cloudAssembly.Connector.Provider {
-	case "dashscope":
-		if record.cloudAssembly.Connector.MediaStorage == nil {
-			return invalid
-		}
-	case "pika":
-		limit = 12
-	default:
+	if value.Scope != "" && value.Scope != "realm_relay" && value.Scope != "provider_upload" {
+		return invalid
+	}
+	if len(record.stagedInputs) > 0 && value.Scope != "" && record.stagedInputs[0].Mode != value.Scope {
+		return invalid
+	}
+	limit := 16
+	if len(record.stagedInputs) == 0 && value.State != "not_required" {
 		return invalid
 	}
 	switch value.State {
@@ -87,7 +90,7 @@ func validateInputCleanupRecord(record *scenarioJobRecord) error {
 	if total > limit {
 		return invalid
 	}
-	if record.cloudAssembly.Connector.Provider == "pika" && total != len(record.pikaUploads) {
+	if len(record.stagedInputs) > 0 && total != len(record.stagedInputs) && value.Scope != "realm_relay" {
 		return invalid
 	}
 	if value.State == "deleted" && (value.Failed+value.Unconfirmed > 0 || value.Deleted+value.Absent == 0) {
@@ -107,9 +110,9 @@ func projectInputCleanup(job *runtimev1.ScenarioJob, record *scenarioJobRecord) 
 	if job == nil || value == nil {
 		return
 	}
-	scope := "oss_input_cleanup"
-	if record.cloudAssembly != nil && record.cloudAssembly.Connector.Provider == "pika" {
-		scope = "provider_input_cleanup"
+	scope := value.Scope
+	if scope == "" {
+		scope = "provider_upload"
 	}
 	var state runtimev1.InputCleanupState
 	switch value.State {

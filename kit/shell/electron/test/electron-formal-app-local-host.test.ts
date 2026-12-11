@@ -85,6 +85,7 @@ function control(profile: 'desktop' | 'avatar') {
     throw new Error(`unexpected formal App method: ${input.methodId}`);
   });
   const host = {
+    openAssetWriter: async () => ({ push: async () => {}, commit: async () => new Uint8Array(), abort: async () => {} }),
     accountProductUnary: profile === 'desktop' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
     bundledAppUnary: profile === 'avatar' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
   } as unknown as NimiElectronDesktopControlHost;
@@ -146,7 +147,7 @@ describe('Electron formal App local host', () => {
     });
     const owner = createNimiElectronFormalAppLocalHostOwner({
       profile, appId: `nimi.${profile}`,
-      control: { [profile === 'desktop' ? 'accountProductUnary' : 'bundledAppUnary']: unary } as unknown as NimiElectronDesktopControlHost,
+      control: { openAssetWriter: async () => ({ push: async () => {}, abort: async () => {} }), [profile === 'desktop' ? 'accountProductUnary' : 'bundledAppUnary']: unary } as unknown as NimiElectronDesktopControlHost,
     });
     try {
       await expect(owner.host.sessionStatus()).resolves.toMatchObject({ state: 'ready' });
@@ -803,6 +804,7 @@ describe('Electron formal App local host', () => {
       expect(request.spec).toEqual({
         oneofKind: 'textDecide',
         textDecide: {
+          inputs: [],
           state: { value: { oneofKind: 'json', json: '{"z":1,"a":[true,null]}' } },
           questions: [
             {
@@ -1678,60 +1680,51 @@ describe('Electron formal App local host', () => {
     await owner.dispose();
   });
 
-  it.each([
-    ['desktop', 'nimi.desktop', 'accountProductClientStream'],
-    ['avatar', 'nimi.avatar', 'bundledAppClientStream'],
-  ] as const)('writes App assets through the %s formal client stream', async (profile, appId, methodName) => {
-    const methodId = '/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset';
-    let decodedFrames: unknown[] = [];
-    const clientStream = vi.fn(async (input: {
-      methodId: string;
-      requestFrames: readonly Uint8Array[];
-    }) => {
-      decodedFrames = input.requestFrames.map((frame) => WriteLocalAppAssetRequest.fromBinary(frame));
-      return WriteLocalAppAssetResponse.toBinary(WriteLocalAppAssetResponse.create({
-        asset: {
-          relativePath: 'media/avatar.png', mediaType: 'image/png', sizeBytes: '3',
-          sha256: `sha256:${'a'.repeat(64)}`,
-          createdAt: { seconds: '0', nanos: 0 },
-          updatedAt: { seconds: '0', nanos: 0 },
+  it.each([['desktop', 'nimi.desktop'], ['avatar', 'nimi.avatar']] as const)(
+    'streams 81 MiB through the %s formal asset host with per-frame acknowledgement', async (profile, appId) => {
+    const chunk = new Uint8Array(1024 * 1024).fill(89);
+    const expected = createHash('sha256');
+    const received = createHash('sha256');
+    let size = 0;
+    let acknowledge!: () => void;
+    const stalled = new Promise<void>(resolve => { acknowledge = resolve; });
+    const openAssetWriter = async (id: string, meta: Uint8Array) => {
+      expect(id).toBe(appId);
+      expect(WriteLocalAppAssetRequest.fromBinary(meta).frame).toMatchObject({
+        oneofKind: 'metadata', metadata: { relativePath: 'media/large.mp4', mediaType: 'video/mp4', overwrite: true },
+      });
+      return {
+        async push(frame: Uint8Array) {
+          const decoded = WriteLocalAppAssetRequest.fromBinary(frame).frame;
+          if (decoded.oneofKind !== 'bodyChunk') throw new Error('expected a body chunk');
+          if (size === 0) await stalled;
+          received.update(decoded.bodyChunk);
+          size += decoded.bodyChunk.byteLength;
         },
-        reasonCode: ReasonCode.ACTION_EXECUTED,
-      }));
-    });
-    const controlHost = {
-      ...control(profile).host,
-      accountProductClientStream: methodName === 'accountProductClientStream'
-        ? clientStream
-        : vi.fn(async () => { throw new Error('wrong profile'); }),
-      bundledAppClientStream: methodName === 'bundledAppClientStream'
-        ? clientStream
-        : vi.fn(async () => { throw new Error('wrong profile'); }),
-    } as unknown as NimiElectronDesktopControlHost;
-    const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: controlHost });
-
-    const opened = await host.assetWriteOpen({
-      relativePath: 'media/avatar.png', mediaType: 'image/png', overwrite: true,
-    });
-    await expect(host.assetWriteChunk({
-      streamId: opened.streamId,
-      bodyChunk: Uint8Array.from([1, 2, 3]),
-    })).resolves.toEqual({ accepted: true });
-    await expect(host.assetWriteCommit({ streamId: opened.streamId })).resolves.toEqual({
-      relativePath: 'media/avatar.png', mediaType: 'image/png', sizeBytes: 3,
-      sha256: `sha256:${'a'.repeat(64)}`,
-      createdAt: '1970-01-01T00:00:00.000Z',
-      updatedAt: '1970-01-01T00:00:00.000Z',
-    });
-    expect(decodedFrames).toEqual([
-      {
-        frame: {
-          oneofKind: 'metadata',
-          metadata: { relativePath: 'media/avatar.png', mediaType: 'image/png', overwrite: true },
+        async commit() {
+          return WriteLocalAppAssetResponse.toBinary(WriteLocalAppAssetResponse.create({
+            asset: { relativePath: 'media/large.mp4', mediaType: 'video/mp4', sizeBytes: String(size),
+              sha256: received.digest('hex'), createdAt: { seconds: '0', nanos: 0 }, updatedAt: { seconds: '0', nanos: 0 } },
+            reasonCode: ReasonCode.ACTION_EXECUTED,
+          }));
         },
-      },
-      { frame: { oneofKind: 'bodyChunk', bodyChunk: Uint8Array.from([1, 2, 3]) } },
-    ]);
-    expect(clientStream).toHaveBeenCalledOnce();
+        async abort() {},
+      };
+    };
+    const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: { ...control(profile).host, openAssetWriter } });
+    const { streamId } = await host.assetWriteOpen({ relativePath: 'media/large.mp4', mediaType: 'video/mp4', overwrite: true });
+    let accepted = false;
+    const first = host.assetWriteChunk({ streamId, bodyChunk: chunk }).then(() => { accepted = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    expect(accepted).toBe(false);
+    acknowledge();
+    await first;
+    expected.update(chunk);
+    for (let i = 1; i < 81; i++) {
+      await host.assetWriteChunk({ streamId, bodyChunk: chunk });
+      expected.update(chunk);
+      expect(size).toBe((i + 1) * chunk.byteLength);
+    }
+    expect(await host.assetWriteCommit({ streamId })).toMatchObject({ sizeBytes: 81 * chunk.byteLength, sha256: expected.digest('hex') });
   });
 });

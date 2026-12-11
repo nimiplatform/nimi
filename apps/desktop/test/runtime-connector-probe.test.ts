@@ -202,7 +202,7 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     executionModule: 'cloud',
     managedSupported: true,
     inlineSupported: true,
-    supportsOssMediaStorage: false,
+
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
@@ -219,7 +219,7 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     executionModule: 'cloud',
     managedSupported: true,
     inlineSupported: true,
-    supportsOssMediaStorage: false,
+
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
@@ -236,7 +236,7 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     executionModule: 'cloud',
     managedSupported: true,
     inlineSupported: true,
-    supportsOssMediaStorage: false,
+
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
@@ -253,7 +253,7 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     executionModule: 'cloud',
     managedSupported: true,
     inlineSupported: false,
-    supportsOssMediaStorage: false,
+
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,

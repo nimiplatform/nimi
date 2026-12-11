@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/oklog/ulid/v2"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -157,26 +159,82 @@ func (o *serviceArtifactOpener) OpenArtifact(
 	return nil, mediacustody.ErrArtifactNotFound
 }
 
+// The durable job ID and its reservation are assigned after request admission.
+// These private files hold checked bytes only until JobBodyStore accepts them.
+type cloudAdmissionBodies struct{ paths map[string]string }
+
+func (b *cloudAdmissionBodies) StageBody(ctx context.Context, req mediacustody.StageBodyRequest) (string, error) {
+	file, err := os.CreateTemp("", "nimi-cloud-input-*")
+	if err != nil {
+		return "", err
+	}
+	id := ulid.Make().String()
+	b.paths[id] = file.Name()
+	_, copyErr := io.Copy(file, req.Body)
+	closeErr := file.Close()
+	if copyErr != nil {
+		return id, copyErr
+	}
+	return id, closeErr
+}
+
+func (b *cloudAdmissionBodies) DeleteBody(_ context.Context, _ string, id string) error {
+	path, ok := b.paths[id]
+	if !ok {
+		return nil
+	}
+	delete(b.paths, id)
+	return os.Remove(path)
+}
+
+func (s *Service) captureCloudJobBodies(ctx context.Context, head *runtimev1.ScenarioRequestHead, request mediacustody.CaptureRequest) ([]pendingJobBodyInput, error) {
+	deps := s.mediaCustodyDeps(head, false)
+	bodies := &cloudAdmissionBodies{paths: map[string]string{}}
+	deps.Stager = bodies
+	request.JobID = ulid.Make().String()
+	set, err := mediacustody.Capture(ctx, deps, request)
+	if err != nil {
+		for id := range bodies.paths {
+			_ = bodies.DeleteBody(ctx, request.JobID, id)
+		}
+		return nil, err
+	}
+	defer func() { _ = set.Close() }()
+	var pending []pendingJobBodyInput
+	for _, input := range set.Inputs() {
+		item := pendingJobBodyInput{input: input}
+		if id := input.CustodyBodyID; id != "" {
+			path := bodies.paths[id]
+			item.input.CustodyBodyID = ""
+			item.open = func(context.Context) (io.ReadCloser, error) { return os.Open(path) }
+			item.close = func() { _ = os.Remove(path) }
+		}
+		pending = append(pending, item)
+	}
+	return pending, nil
+}
+
+// Transfer the retained small synchronous capture to the pending job.
 func pendingJobBodyInputsFromCapturedSet(ctx context.Context, set *mediacustody.CapturedSet) ([]pendingJobBodyInput, error) {
 	if set == nil {
 		return nil, nil
 	}
-	inputs := set.Inputs()
-	if len(inputs) == 0 {
-		return nil, nil
+	if err := ctx.Err(); err != nil {
+		_ = set.Close()
+		return nil, err
 	}
-	staged := make([]pendingJobBodyInput, 0, len(inputs))
-	for _, in := range inputs {
-		item := pendingJobBodyInput{input: in.Clone()}
-		if in.SourceKind == mediacustody.SourceKindArtifact {
-			raw, err := set.Bytes(ctx, in)
-			if err != nil {
-				releasePendingJobBodyInputs(staged)
-				return nil, err
-			}
-			item.bytes = raw
+	var staged []pendingJobBodyInput
+	for _, input := range set.Inputs() {
+		item := pendingJobBodyInput{input: input}
+		if input.SourceKind == mediacustody.SourceKindArtifact {
+			item.open = func(ctx context.Context) (io.ReadCloser, error) { return set.Open(ctx, input) }
 		}
 		staged = append(staged, item)
+	}
+	if len(staged) == 0 {
+		_ = set.Close()
+	} else {
+		staged[0].close = func() { _ = set.Close() }
 	}
 	return staged, nil
 }

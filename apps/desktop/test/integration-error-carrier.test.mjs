@@ -22,6 +22,7 @@ test('formal Home setup rejection reaches the SDK consumer through actual IPC an
   const unused = async () => { throw new Error('unexpected native operation'); };
   const control = createNimiElectronDesktopControlHostForBinding({
     desktopMachineProductUnary: unused,
+    desktopAssetWriteOpen: async () => { throw new Error('unexpected asset write'); },
     desktopAccountProductClientStream: unused,
     desktopMachineProductStreamOpen: unused,
     desktopAccountProductStreamOpen: unused,

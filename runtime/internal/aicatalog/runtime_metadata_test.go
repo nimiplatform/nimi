@@ -94,14 +94,6 @@ func TestBuiltInCloudProviderRuntimeMetadataZeroShadowFields(t *testing.T) {
 		t.Fatalf("unexpected openai discovery: %+v", openai.Discovery)
 	}
 
-	dashscope, ok := LookupBuiltInCloudProviderRuntime("dashscope")
-	if !ok {
-		t.Fatal("expected dashscope runtime metadata")
-	}
-	if dashscope.ConnectorFeatures == nil || !dashscope.ConnectorFeatures.OSSMediaStorage {
-		t.Fatalf("expected dashscope oss_media_storage=true, got %+v", dashscope.ConnectorFeatures)
-	}
-
 	bedrock, ok := LookupBuiltInCloudProviderRuntime("bedrock")
 	if !ok {
 		t.Fatal("expected bedrock runtime metadata")

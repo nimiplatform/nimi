@@ -10,7 +10,7 @@ import (
 )
 
 func pikaInputCleanupPending(r *scenarioJobRecord) bool {
-	return r != nil && r.cloudAssembly != nil && r.cloudAssembly.Connector.Provider == "pika" && len(r.pikaUploads) > 0 && r.inputCleanup == nil && isTerminalScenarioJobStatus(r.job.GetStatus()) && (r.nativeReceipt != nil || scenarioDispatchKnownAbsent(r.dispatchPossible))
+	return r != nil && r.cloudAssembly != nil && r.cloudAssembly.Connector.Provider == "pika" && len(r.stagedInputs) > 0 && r.inputCleanup == nil && isTerminalScenarioJobStatus(r.job.GetStatus()) && (r.nativeReceipt != nil || scenarioDispatchKnownAbsent(r.dispatchPossible))
 }
 func (s *scenarioJobStore) pikaInputCleanupPending(jobID string) bool {
 	s.mu.RLock()

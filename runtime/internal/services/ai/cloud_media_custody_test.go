@@ -218,6 +218,15 @@ func TestCloudTranscribeAndVoiceAudioEnforceMaxBytesSniffingAndSSRF(t *testing.T
 		t.Fatalf("expected ARTIFACT_TOO_LARGE for oversized audio artifact, got reason=%v err=%v", reason, err)
 	}
 
+	_, err = svc.captureCloudVideoInputs(context.Background(), head, "volcengine", &runtimev1.VideoGenerateScenarioSpec{
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED, "oversized-audio"),
+		},
+	}, nimillm.NewVolcengineArkVideoDialect(), nil)
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_TOO_LARGE {
+		t.Fatalf("expected the original audio reference limit, got reason=%v err=%v", reason, err)
+	}
+
 	// SSRF HTTPS URL on a dialect that allows remote HTTPS must be blocked by ValidateRemoteHTTPSURL.
 	dashVideo, err := connector.CloudDialectRegistry().ResolveVideo(nimillm.DialectDashScopeVideo)
 	if err != nil {

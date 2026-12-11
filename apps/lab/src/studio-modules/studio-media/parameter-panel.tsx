@@ -354,7 +354,8 @@ function VideoParameterPanel(props: StudioParameterPanelProps) {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
     if (!files.length) return;
-    if (files.some((file) => file.size === 0 || file.size > MAX_STUDIO_ARTIFACT_UPLOAD_BYTES)) {
+    const limit = field === 'referenceVideoArtifactIds' ? 256 * 1024 ** 2 : field === 'referenceAudioArtifactIds' ? 64 * 1024 ** 2 : MAX_STUDIO_ARTIFACT_UPLOAD_BYTES;
+    if (files.some((file) => file.size === 0 || file.size > limit)) {
       setUploadError({ field, message: t(field === 'referenceVideoArtifactIds' ? 'Studio.parameters.videoReferenceFileTooLarge' : field === 'referenceAudioArtifactIds' ? 'Studio.parameters.videoReferenceAudioFileTooLarge' : 'Studio.parameters.imageFileTooLarge') });
       return;
     }
@@ -376,8 +377,19 @@ function VideoParameterPanel(props: StudioParameterPanelProps) {
     try {
       const ids: string[] = [];
       for (const { file, mimeType } of uploads) {
-        const result = await host.sdk.uploadLocalAppArtifact({ bytes: new Uint8Array(await file.arrayBuffer()), mimeType });
-        ids.push(result.artifactId);
+        if (field === 'referenceVideoArtifactIds' || field === 'referenceAudioArtifactIds') {
+          const relativePath = `studio/video/imports/${crypto.randomUUID()}/source`;
+          const asset = await host.sdk.assets.write({ relativePath, mediaType: mimeType, body: file, overwrite: false });
+          try {
+            const result = await host.sdk.uploadLocalAppArtifact({ source: { kind: 'app-asset', relativePath: asset.relativePath }, mimeType });
+            ids.push(result.artifactId);
+          } finally {
+            await host.sdk.assets.remove(asset.relativePath);
+          }
+        } else {
+          const result = await host.sdk.uploadLocalAppArtifact({ bytes: new Uint8Array(await file.arrayBuffer()), mimeType });
+          ids.push(result.artifactId);
+        }
       }
       const next = { ...parameters };
       if (field === 'referenceAudioArtifactIds' || field === 'referenceVideoArtifactIds') next[field] = ids;

@@ -133,12 +133,11 @@ func (s *Service) releaseCloudCredentialCustodyForJobDurably(jobID string) error
 	}
 	s.scenarioJobs.mu.RLock()
 	record := s.scenarioJobs.jobs[strings.TrimSpace(jobID)]
-	notDispatched := record != nil && record.job != nil && record.job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED
 	canRelease := record != nil && record.job != nil && isTerminalScenarioJobStatus(record.job.GetStatus()) && !record.executionStarted && !record.terminalUnpersisted
 	if canRelease && record.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
 		canRelease = isImmediateScenarioJob(record.job) || record.job.GetStopOutcome() == runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_NOT_DISPATCHED || record.job.GetStopOutcome() == runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED || scenarioJobPublicExpired(record, time.Now())
 	}
-	if canRelease && len(record.pikaUploads) > 0 && record.inputCleanup == nil && !scenarioJobPublicExpired(record, time.Now()) {
+	if canRelease && record.cloudAssembly != nil && record.cloudAssembly.Connector.Provider == "pika" && len(record.stagedInputs) > 0 && record.inputCleanup == nil && !scenarioJobPublicExpired(record, time.Now()) {
 		canRelease = false
 	}
 	s.scenarioJobs.mu.RUnlock()
@@ -164,24 +163,10 @@ func (s *Service) releaseCloudCredentialCustodyForJobDurably(jobID string) error
 			}
 		}
 	}
-	if assembly.Connector.MediaStorage != nil && s.scenarioJobs.currentInputCleanup(jobID) == nil {
-		count := 0
-		for _, reference := range cloudVideoMediaMetadataRefs(assembly) {
-			if strings.HasPrefix(reference.Reference.MIMEType, "audio/") || strings.HasPrefix(reference.Reference.MIMEType, "video/") {
-				count++
-			}
-		}
-		if count > 0 {
-			// Credential release does not restore a Driver or historical App
-			// permission. Record the unresolved disposition using frozen inputs
-			// only; a missing account or retired model cannot block unrelated work.
-			result := nimillm.InputCleanupResult{State: "unconfirmed", Unconfirmed: count, ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}
-			if notDispatched {
-				result = nimillm.InputCleanupResult{State: "not_required", ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}
-			}
-			if err := s.scenarioJobs.recordInputCleanup(jobID, result); err != nil {
-				return err
-			}
+	if inputs := s.scenarioJobs.currentStagedInputs(jobID); len(inputs) > 0 && inputs[0].Mode == "realm_relay" && s.scenarioJobs.currentInputCleanup(jobID) == nil {
+		result := nimillm.InputCleanupResult{Scope: "realm_relay", State: "unconfirmed", Unconfirmed: len(inputs), ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}
+		if err := s.scenarioJobs.recordInputCleanup(jobID, result); err != nil {
+			return err
 		}
 	}
 	if err := s.releaseCloudCredentialCustody(assembly.CredentialCustodyRef); err != nil {
@@ -202,8 +187,13 @@ func (s *Service) releaseRecoveredTerminalCloudCredentialCustody() error {
 		}
 	}
 	s.scenarioJobs.mu.RLock()
+	unconfirmed := map[string]int{}
 	jobIDs := make([]string, 0)
 	for _, record := range s.scenarioJobs.jobs {
+		if record != nil && record.job != nil && len(record.stagedInputs) > 0 && record.stagedInputs[0].Mode == "realm_relay" && record.inputCleanup == nil {
+			unconfirmed[record.job.GetJobId()] = len(record.stagedInputs)
+		}
+
 		if record == nil || record.job == nil || record.cloudAssembly == nil ||
 			!isTerminalScenarioJobStatus(record.job.GetStatus()) {
 			continue
@@ -213,6 +203,12 @@ func (s *Service) releaseRecoveredTerminalCloudCredentialCustody() error {
 		}
 	}
 	s.scenarioJobs.mu.RUnlock()
+	// Startup cannot recreate an App's work permit or use historical account authority.
+	for id, count := range unconfirmed {
+		if err := s.scenarioJobs.recordInputCleanup(id, nimillm.InputCleanupResult{Scope: "realm_relay", State: "unconfirmed", Unconfirmed: count, ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}); err != nil {
+			return err
+		}
+	}
 	for _, jobID := range jobIDs {
 		if err := s.releaseCloudCredentialCustodyForJobDurably(jobID); err != nil {
 			return fmt.Errorf("release recovered Cloud ScenarioJob credential custody: %w", err)

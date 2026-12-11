@@ -337,6 +337,10 @@ func validateVoiceWorkflowRequestAgainstMetadata(
 	resolution catalog.ResolveVoiceWorkflowResult,
 	staged ...pendingJobBodyInput,
 ) error {
+	return validateVoiceInputTransport(req, resolution, false, staged...)
+}
+
+func validateVoiceInputTransport(req *runtimev1.SubmitScenarioJobRequest, resolution catalog.ResolveVoiceWorkflowResult, relay bool, staged ...pendingJobBodyInput) error {
 	options := resolution.RequestOptions
 	if options == nil {
 		return nil
@@ -366,7 +370,11 @@ func validateVoiceWorkflowRequestAgainstMetadata(
 			}
 		}
 		if hasArtifact {
-			if options.ReferenceAudioBytesInput == nil || !*options.ReferenceAudioBytesInput {
+			accepts := options.ReferenceAudioBytesInput
+			if relay {
+				accepts = options.ReferenceAudioURIInput
+			}
+			if accepts == nil || !*accepts {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 			}
 			if err := validateVoiceWorkflowReferenceAudioMIME(bytesMIME, options.AllowedReferenceAudioMimeTypes); err != nil {

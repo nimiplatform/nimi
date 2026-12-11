@@ -426,9 +426,6 @@ type Connector struct {
 	OauthRegistration *ConnectorOAuthRegistration `protobuf:"bytes,14,opt,name=oauth_registration,json=oauthRegistration,proto3" json:"oauth_registration,omitempty"`
 	// Historical diagnostic for this credential/configuration, never admission.
 	LastCheck *ConnectorCheck `protobuf:"bytes,15,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"`
-	// Non-secret optional storage for provider-bound input media. Credentials
-	// remain in the same Runtime custody generation as the provider credential.
-	MediaStorage *ConnectorOSSStorage `protobuf:"bytes,16,opt,name=media_storage,json=mediaStorage,proto3" json:"media_storage,omitempty"`
 	// Explicit model for SVG authoring, separate from the selected image model.
 	SvgAuthor *ConnectorSVGAuthor `protobuf:"bytes,17,opt,name=svg_author,json=svgAuthor,proto3" json:"svg_author,omitempty"`
 	// Non-secret, owner-declared Azure model-to-deployment bindings.
@@ -570,13 +567,6 @@ func (x *Connector) GetOauthRegistration() *ConnectorOAuthRegistration {
 func (x *Connector) GetLastCheck() *ConnectorCheck {
 	if x != nil {
 		return x.LastCheck
-	}
-	return nil
-}
-
-func (x *Connector) GetMediaStorage() *ConnectorOSSStorage {
-	if x != nil {
-		return x.MediaStorage
 	}
 	return nil
 }
@@ -928,217 +918,6 @@ func (*ConnectorSVGAuthorUpdate_Author) isConnectorSVGAuthorUpdate_Change() {}
 
 func (*ConnectorSVGAuthorUpdate_Remove) isConnectorSVGAuthorUpdate_Change() {}
 
-type ConnectorOSSStorage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Region        string                 `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
-	Bucket        string                 `protobuf:"bytes,2,opt,name=bucket,proto3" json:"bucket,omitempty"`
-	KeyPrefix     string                 `protobuf:"bytes,3,opt,name=key_prefix,json=keyPrefix,proto3" json:"key_prefix,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ConnectorOSSStorage) Reset() {
-	*x = ConnectorOSSStorage{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ConnectorOSSStorage) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ConnectorOSSStorage) ProtoMessage() {}
-
-func (x *ConnectorOSSStorage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ConnectorOSSStorage.ProtoReflect.Descriptor instead.
-func (*ConnectorOSSStorage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *ConnectorOSSStorage) GetRegion() string {
-	if x != nil {
-		return x.Region
-	}
-	return ""
-}
-
-func (x *ConnectorOSSStorage) GetBucket() string {
-	if x != nil {
-		return x.Bucket
-	}
-	return ""
-}
-
-func (x *ConnectorOSSStorage) GetKeyPrefix() string {
-	if x != nil {
-		return x.KeyPrefix
-	}
-	return ""
-}
-
-type ConnectorOSSStorageInput struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Config          *ConnectorOSSStorage   `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
-	AccessKeyId     string                 `protobuf:"bytes,2,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
-	AccessKeySecret string                 `protobuf:"bytes,3,opt,name=access_key_secret,json=accessKeySecret,proto3" json:"access_key_secret,omitempty"`
-	SecurityToken   string                 `protobuf:"bytes,4,opt,name=security_token,json=securityToken,proto3" json:"security_token,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *ConnectorOSSStorageInput) Reset() {
-	*x = ConnectorOSSStorageInput{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ConnectorOSSStorageInput) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ConnectorOSSStorageInput) ProtoMessage() {}
-
-func (x *ConnectorOSSStorageInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ConnectorOSSStorageInput.ProtoReflect.Descriptor instead.
-func (*ConnectorOSSStorageInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *ConnectorOSSStorageInput) GetConfig() *ConnectorOSSStorage {
-	if x != nil {
-		return x.Config
-	}
-	return nil
-}
-
-func (x *ConnectorOSSStorageInput) GetAccessKeyId() string {
-	if x != nil {
-		return x.AccessKeyId
-	}
-	return ""
-}
-
-func (x *ConnectorOSSStorageInput) GetAccessKeySecret() string {
-	if x != nil {
-		return x.AccessKeySecret
-	}
-	return ""
-}
-
-func (x *ConnectorOSSStorageInput) GetSecurityToken() string {
-	if x != nil {
-		return x.SecurityToken
-	}
-	return ""
-}
-
-type ConnectorMediaStorageUpdate struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Change:
-	//
-	//	*ConnectorMediaStorageUpdate_Oss
-	//	*ConnectorMediaStorageUpdate_Remove
-	Change        isConnectorMediaStorageUpdate_Change `protobuf_oneof:"change"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ConnectorMediaStorageUpdate) Reset() {
-	*x = ConnectorMediaStorageUpdate{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ConnectorMediaStorageUpdate) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ConnectorMediaStorageUpdate) ProtoMessage() {}
-
-func (x *ConnectorMediaStorageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ConnectorMediaStorageUpdate.ProtoReflect.Descriptor instead.
-func (*ConnectorMediaStorageUpdate) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ConnectorMediaStorageUpdate) GetChange() isConnectorMediaStorageUpdate_Change {
-	if x != nil {
-		return x.Change
-	}
-	return nil
-}
-
-func (x *ConnectorMediaStorageUpdate) GetOss() *ConnectorOSSStorageInput {
-	if x != nil {
-		if x, ok := x.Change.(*ConnectorMediaStorageUpdate_Oss); ok {
-			return x.Oss
-		}
-	}
-	return nil
-}
-
-func (x *ConnectorMediaStorageUpdate) GetRemove() bool {
-	if x != nil {
-		if x, ok := x.Change.(*ConnectorMediaStorageUpdate_Remove); ok {
-			return x.Remove
-		}
-	}
-	return false
-}
-
-type isConnectorMediaStorageUpdate_Change interface {
-	isConnectorMediaStorageUpdate_Change()
-}
-
-type ConnectorMediaStorageUpdate_Oss struct {
-	Oss *ConnectorOSSStorageInput `protobuf:"bytes,1,opt,name=oss,proto3,oneof"`
-}
-
-type ConnectorMediaStorageUpdate_Remove struct {
-	// Must be true. Removes storage for new requests only.
-	Remove bool `protobuf:"varint,2,opt,name=remove,proto3,oneof"`
-}
-
-func (*ConnectorMediaStorageUpdate_Oss) isConnectorMediaStorageUpdate_Change() {}
-
-func (*ConnectorMediaStorageUpdate_Remove) isConnectorMediaStorageUpdate_Change() {}
-
 type ConnectorCheck struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
@@ -1150,7 +929,7 @@ type ConnectorCheck struct {
 
 func (x *ConnectorCheck) Reset() {
 	*x = ConnectorCheck{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[10]
+	mi := &file_runtime_v1_connector_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +941,7 @@ func (x *ConnectorCheck) String() string {
 func (*ConnectorCheck) ProtoMessage() {}
 
 func (x *ConnectorCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[10]
+	mi := &file_runtime_v1_connector_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1175,7 +954,7 @@ func (x *ConnectorCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorCheck.ProtoReflect.Descriptor instead.
 func (*ConnectorCheck) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ConnectorCheck) GetOk() bool {
@@ -1209,7 +988,7 @@ type ConnectorOAuthRegistration struct {
 
 func (x *ConnectorOAuthRegistration) Reset() {
 	*x = ConnectorOAuthRegistration{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[11]
+	mi := &file_runtime_v1_connector_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1000,7 @@ func (x *ConnectorOAuthRegistration) String() string {
 func (*ConnectorOAuthRegistration) ProtoMessage() {}
 
 func (x *ConnectorOAuthRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[11]
+	mi := &file_runtime_v1_connector_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1013,7 @@ func (x *ConnectorOAuthRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorOAuthRegistration.ProtoReflect.Descriptor instead.
 func (*ConnectorOAuthRegistration) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ConnectorOAuthRegistration) GetIssuedClientId() string {
@@ -1252,22 +1031,21 @@ func (x *ConnectorOAuthRegistration) GetAccountLabel() string {
 }
 
 type CreateConnectorRequest struct {
-	state               protoimpl.MessageState       `protogen:"open.v1"`
-	Provider            string                       `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	Endpoint            string                       `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	Label               string                       `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
-	ApiKey              string                       `protobuf:"bytes,4,opt,name=api_key,json=apiKey,proto3" json:"api_key,omitempty"`
-	AuthKind            ConnectorAuthKind            `protobuf:"varint,5,opt,name=auth_kind,json=authKind,proto3,enum=nimi.runtime.v1.ConnectorAuthKind" json:"auth_kind,omitempty"`
-	ProviderAuthProfile string                       `protobuf:"bytes,6,opt,name=provider_auth_profile,json=providerAuthProfile,proto3" json:"provider_auth_profile,omitempty"`
-	CredentialJson      string                       `protobuf:"bytes,7,opt,name=credential_json,json=credentialJson,proto3" json:"credential_json,omitempty"`
-	MediaStorage        *ConnectorMediaStorageUpdate `protobuf:"bytes,8,opt,name=media_storage,json=mediaStorage,proto3" json:"media_storage,omitempty"`
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Provider            string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Endpoint            string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Label               string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	ApiKey              string                 `protobuf:"bytes,4,opt,name=api_key,json=apiKey,proto3" json:"api_key,omitempty"`
+	AuthKind            ConnectorAuthKind      `protobuf:"varint,5,opt,name=auth_kind,json=authKind,proto3,enum=nimi.runtime.v1.ConnectorAuthKind" json:"auth_kind,omitempty"`
+	ProviderAuthProfile string                 `protobuf:"bytes,6,opt,name=provider_auth_profile,json=providerAuthProfile,proto3" json:"provider_auth_profile,omitempty"`
+	CredentialJson      string                 `protobuf:"bytes,7,opt,name=credential_json,json=credentialJson,proto3" json:"credential_json,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateConnectorRequest) Reset() {
 	*x = CreateConnectorRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[12]
+	mi := &file_runtime_v1_connector_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1279,7 +1057,7 @@ func (x *CreateConnectorRequest) String() string {
 func (*CreateConnectorRequest) ProtoMessage() {}
 
 func (x *CreateConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[12]
+	mi := &file_runtime_v1_connector_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1292,7 +1070,7 @@ func (x *CreateConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateConnectorRequest.ProtoReflect.Descriptor instead.
 func (*CreateConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CreateConnectorRequest) GetProvider() string {
@@ -1344,13 +1122,6 @@ func (x *CreateConnectorRequest) GetCredentialJson() string {
 	return ""
 }
 
-func (x *CreateConnectorRequest) GetMediaStorage() *ConnectorMediaStorageUpdate {
-	if x != nil {
-		return x.MediaStorage
-	}
-	return nil
-}
-
 type CreateConnectorResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Connector       *Connector             `protobuf:"bytes,1,opt,name=connector,proto3" json:"connector,omitempty"`
@@ -1361,7 +1132,7 @@ type CreateConnectorResponse struct {
 
 func (x *CreateConnectorResponse) Reset() {
 	*x = CreateConnectorResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[13]
+	mi := &file_runtime_v1_connector_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +1144,7 @@ func (x *CreateConnectorResponse) String() string {
 func (*CreateConnectorResponse) ProtoMessage() {}
 
 func (x *CreateConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[13]
+	mi := &file_runtime_v1_connector_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1386,7 +1157,7 @@ func (x *CreateConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateConnectorResponse.ProtoReflect.Descriptor instead.
 func (*CreateConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateConnectorResponse) GetConnector() *Connector {
@@ -1412,7 +1183,7 @@ type GetConnectorRequest struct {
 
 func (x *GetConnectorRequest) Reset() {
 	*x = GetConnectorRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[14]
+	mi := &file_runtime_v1_connector_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1424,7 +1195,7 @@ func (x *GetConnectorRequest) String() string {
 func (*GetConnectorRequest) ProtoMessage() {}
 
 func (x *GetConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[14]
+	mi := &file_runtime_v1_connector_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1437,7 +1208,7 @@ func (x *GetConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConnectorRequest.ProtoReflect.Descriptor instead.
 func (*GetConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetConnectorRequest) GetConnectorId() string {
@@ -1456,7 +1227,7 @@ type GetConnectorResponse struct {
 
 func (x *GetConnectorResponse) Reset() {
 	*x = GetConnectorResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[15]
+	mi := &file_runtime_v1_connector_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1468,7 +1239,7 @@ func (x *GetConnectorResponse) String() string {
 func (*GetConnectorResponse) ProtoMessage() {}
 
 func (x *GetConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[15]
+	mi := &file_runtime_v1_connector_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1481,7 +1252,7 @@ func (x *GetConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConnectorResponse.ProtoReflect.Descriptor instead.
 func (*GetConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetConnectorResponse) GetConnector() *Connector {
@@ -1504,7 +1275,7 @@ type ListConnectorsRequest struct {
 
 func (x *ListConnectorsRequest) Reset() {
 	*x = ListConnectorsRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[16]
+	mi := &file_runtime_v1_connector_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1516,7 +1287,7 @@ func (x *ListConnectorsRequest) String() string {
 func (*ListConnectorsRequest) ProtoMessage() {}
 
 func (x *ListConnectorsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[16]
+	mi := &file_runtime_v1_connector_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1529,7 +1300,7 @@ func (x *ListConnectorsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectorsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectorsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListConnectorsRequest) GetPageSize() int32 {
@@ -1577,7 +1348,7 @@ type ListConnectorsResponse struct {
 
 func (x *ListConnectorsResponse) Reset() {
 	*x = ListConnectorsResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[17]
+	mi := &file_runtime_v1_connector_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1589,7 +1360,7 @@ func (x *ListConnectorsResponse) String() string {
 func (*ListConnectorsResponse) ProtoMessage() {}
 
 func (x *ListConnectorsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[17]
+	mi := &file_runtime_v1_connector_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1602,7 +1373,7 @@ func (x *ListConnectorsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectorsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectorsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListConnectorsResponse) GetConnectors() []*Connector {
@@ -1620,18 +1391,17 @@ func (x *ListConnectorsResponse) GetNextPageToken() string {
 }
 
 type UpdateConnectorRequest struct {
-	state               protoimpl.MessageState       `protogen:"open.v1"`
-	ConnectorId         string                       `protobuf:"bytes,1,opt,name=connector_id,json=connectorId,proto3" json:"connector_id,omitempty"`
-	Label               *string                      `protobuf:"bytes,2,opt,name=label,proto3,oneof" json:"label,omitempty"`
-	Endpoint            *string                      `protobuf:"bytes,3,opt,name=endpoint,proto3,oneof" json:"endpoint,omitempty"`
-	ApiKey              *string                      `protobuf:"bytes,4,opt,name=api_key,json=apiKey,proto3,oneof" json:"api_key,omitempty"`
-	Status              ConnectorStatus              `protobuf:"varint,5,opt,name=status,proto3,enum=nimi.runtime.v1.ConnectorStatus" json:"status,omitempty"`
-	UpdateMask          *fieldmaskpb.FieldMask       `protobuf:"bytes,6,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	AuthKind            *ConnectorAuthKind           `protobuf:"varint,7,opt,name=auth_kind,json=authKind,proto3,enum=nimi.runtime.v1.ConnectorAuthKind,oneof" json:"auth_kind,omitempty"`
-	ProviderAuthProfile *string                      `protobuf:"bytes,8,opt,name=provider_auth_profile,json=providerAuthProfile,proto3,oneof" json:"provider_auth_profile,omitempty"`
-	CredentialJson      *string                      `protobuf:"bytes,9,opt,name=credential_json,json=credentialJson,proto3,oneof" json:"credential_json,omitempty"`
-	MediaStorage        *ConnectorMediaStorageUpdate `protobuf:"bytes,10,opt,name=media_storage,json=mediaStorage,proto3" json:"media_storage,omitempty"`
-	SvgAuthor           *ConnectorSVGAuthorUpdate    `protobuf:"bytes,11,opt,name=svg_author,json=svgAuthor,proto3" json:"svg_author,omitempty"`
+	state               protoimpl.MessageState    `protogen:"open.v1"`
+	ConnectorId         string                    `protobuf:"bytes,1,opt,name=connector_id,json=connectorId,proto3" json:"connector_id,omitempty"`
+	Label               *string                   `protobuf:"bytes,2,opt,name=label,proto3,oneof" json:"label,omitempty"`
+	Endpoint            *string                   `protobuf:"bytes,3,opt,name=endpoint,proto3,oneof" json:"endpoint,omitempty"`
+	ApiKey              *string                   `protobuf:"bytes,4,opt,name=api_key,json=apiKey,proto3,oneof" json:"api_key,omitempty"`
+	Status              ConnectorStatus           `protobuf:"varint,5,opt,name=status,proto3,enum=nimi.runtime.v1.ConnectorStatus" json:"status,omitempty"`
+	UpdateMask          *fieldmaskpb.FieldMask    `protobuf:"bytes,6,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	AuthKind            *ConnectorAuthKind        `protobuf:"varint,7,opt,name=auth_kind,json=authKind,proto3,enum=nimi.runtime.v1.ConnectorAuthKind,oneof" json:"auth_kind,omitempty"`
+	ProviderAuthProfile *string                   `protobuf:"bytes,8,opt,name=provider_auth_profile,json=providerAuthProfile,proto3,oneof" json:"provider_auth_profile,omitempty"`
+	CredentialJson      *string                   `protobuf:"bytes,9,opt,name=credential_json,json=credentialJson,proto3,oneof" json:"credential_json,omitempty"`
+	SvgAuthor           *ConnectorSVGAuthorUpdate `protobuf:"bytes,11,opt,name=svg_author,json=svgAuthor,proto3" json:"svg_author,omitempty"`
 	// Presence replaces the whole binding set; an empty set removes it.
 	AzureDeployments *ConnectorAzureDeployments `protobuf:"bytes,12,opt,name=azure_deployments,json=azureDeployments,proto3" json:"azure_deployments,omitempty"`
 	// Presence replaces the whole set; an empty set explicitly clears it.
@@ -1642,7 +1412,7 @@ type UpdateConnectorRequest struct {
 
 func (x *UpdateConnectorRequest) Reset() {
 	*x = UpdateConnectorRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[18]
+	mi := &file_runtime_v1_connector_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1654,7 +1424,7 @@ func (x *UpdateConnectorRequest) String() string {
 func (*UpdateConnectorRequest) ProtoMessage() {}
 
 func (x *UpdateConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[18]
+	mi := &file_runtime_v1_connector_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1667,7 +1437,7 @@ func (x *UpdateConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConnectorRequest.ProtoReflect.Descriptor instead.
 func (*UpdateConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateConnectorRequest) GetConnectorId() string {
@@ -1733,13 +1503,6 @@ func (x *UpdateConnectorRequest) GetCredentialJson() string {
 	return ""
 }
 
-func (x *UpdateConnectorRequest) GetMediaStorage() *ConnectorMediaStorageUpdate {
-	if x != nil {
-		return x.MediaStorage
-	}
-	return nil
-}
-
 func (x *UpdateConnectorRequest) GetSvgAuthor() *ConnectorSVGAuthorUpdate {
 	if x != nil {
 		return x.SvgAuthor
@@ -1771,7 +1534,7 @@ type UpdateConnectorResponse struct {
 
 func (x *UpdateConnectorResponse) Reset() {
 	*x = UpdateConnectorResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[19]
+	mi := &file_runtime_v1_connector_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1783,7 +1546,7 @@ func (x *UpdateConnectorResponse) String() string {
 func (*UpdateConnectorResponse) ProtoMessage() {}
 
 func (x *UpdateConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[19]
+	mi := &file_runtime_v1_connector_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1796,7 +1559,7 @@ func (x *UpdateConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConnectorResponse.ProtoReflect.Descriptor instead.
 func (*UpdateConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UpdateConnectorResponse) GetConnector() *Connector {
@@ -1822,7 +1585,7 @@ type DeleteConnectorRequest struct {
 
 func (x *DeleteConnectorRequest) Reset() {
 	*x = DeleteConnectorRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[20]
+	mi := &file_runtime_v1_connector_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1834,7 +1597,7 @@ func (x *DeleteConnectorRequest) String() string {
 func (*DeleteConnectorRequest) ProtoMessage() {}
 
 func (x *DeleteConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[20]
+	mi := &file_runtime_v1_connector_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1847,7 +1610,7 @@ func (x *DeleteConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectorRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteConnectorRequest) GetConnectorId() string {
@@ -1867,7 +1630,7 @@ type DeleteConnectorResponse struct {
 
 func (x *DeleteConnectorResponse) Reset() {
 	*x = DeleteConnectorResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[21]
+	mi := &file_runtime_v1_connector_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1879,7 +1642,7 @@ func (x *DeleteConnectorResponse) String() string {
 func (*DeleteConnectorResponse) ProtoMessage() {}
 
 func (x *DeleteConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[21]
+	mi := &file_runtime_v1_connector_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1892,7 +1655,7 @@ func (x *DeleteConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectorResponse.ProtoReflect.Descriptor instead.
 func (*DeleteConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteConnectorResponse) GetAck() *Ack {
@@ -1918,7 +1681,7 @@ type TestConnectorRequest struct {
 
 func (x *TestConnectorRequest) Reset() {
 	*x = TestConnectorRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[22]
+	mi := &file_runtime_v1_connector_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1930,7 +1693,7 @@ func (x *TestConnectorRequest) String() string {
 func (*TestConnectorRequest) ProtoMessage() {}
 
 func (x *TestConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[22]
+	mi := &file_runtime_v1_connector_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1943,7 +1706,7 @@ func (x *TestConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectorRequest.ProtoReflect.Descriptor instead.
 func (*TestConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TestConnectorRequest) GetConnectorId() string {
@@ -1963,7 +1726,7 @@ type TestConnectorResponse struct {
 
 func (x *TestConnectorResponse) Reset() {
 	*x = TestConnectorResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[23]
+	mi := &file_runtime_v1_connector_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1975,7 +1738,7 @@ func (x *TestConnectorResponse) String() string {
 func (*TestConnectorResponse) ProtoMessage() {}
 
 func (x *TestConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[23]
+	mi := &file_runtime_v1_connector_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1988,7 +1751,7 @@ func (x *TestConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectorResponse.ProtoReflect.Descriptor instead.
 func (*TestConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TestConnectorResponse) GetAck() *Ack {
@@ -2015,7 +1778,7 @@ type ProviderCapabilityDialects struct {
 
 func (x *ProviderCapabilityDialects) Reset() {
 	*x = ProviderCapabilityDialects{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[24]
+	mi := &file_runtime_v1_connector_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2027,7 +1790,7 @@ func (x *ProviderCapabilityDialects) String() string {
 func (*ProviderCapabilityDialects) ProtoMessage() {}
 
 func (x *ProviderCapabilityDialects) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[24]
+	mi := &file_runtime_v1_connector_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2040,7 +1803,7 @@ func (x *ProviderCapabilityDialects) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderCapabilityDialects.ProtoReflect.Descriptor instead.
 func (*ProviderCapabilityDialects) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ProviderCapabilityDialects) GetCapabilityContract() string {
@@ -2075,7 +1838,7 @@ type ConnectorModelDescriptor struct {
 
 func (x *ConnectorModelDescriptor) Reset() {
 	*x = ConnectorModelDescriptor{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[25]
+	mi := &file_runtime_v1_connector_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2087,7 +1850,7 @@ func (x *ConnectorModelDescriptor) String() string {
 func (*ConnectorModelDescriptor) ProtoMessage() {}
 
 func (x *ConnectorModelDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[25]
+	mi := &file_runtime_v1_connector_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2100,7 +1863,7 @@ func (x *ConnectorModelDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorModelDescriptor.ProtoReflect.Descriptor instead.
 func (*ConnectorModelDescriptor) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ConnectorModelDescriptor) GetModelLabel() string {
@@ -2186,7 +1949,7 @@ type ListConnectorModelsRequest struct {
 
 func (x *ListConnectorModelsRequest) Reset() {
 	*x = ListConnectorModelsRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[26]
+	mi := &file_runtime_v1_connector_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2198,7 +1961,7 @@ func (x *ListConnectorModelsRequest) String() string {
 func (*ListConnectorModelsRequest) ProtoMessage() {}
 
 func (x *ListConnectorModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[26]
+	mi := &file_runtime_v1_connector_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2211,7 +1974,7 @@ func (x *ListConnectorModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectorModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectorModelsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListConnectorModelsRequest) GetConnectorId() string {
@@ -2259,7 +2022,7 @@ type ListConnectorModelsResponse struct {
 
 func (x *ListConnectorModelsResponse) Reset() {
 	*x = ListConnectorModelsResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[27]
+	mi := &file_runtime_v1_connector_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2271,7 +2034,7 @@ func (x *ListConnectorModelsResponse) String() string {
 func (*ListConnectorModelsResponse) ProtoMessage() {}
 
 func (x *ListConnectorModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[27]
+	mi := &file_runtime_v1_connector_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2284,7 +2047,7 @@ func (x *ListConnectorModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectorModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectorModelsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListConnectorModelsResponse) GetModels() []*ConnectorModelDescriptor {
@@ -2310,7 +2073,6 @@ type ProviderCatalogEntry struct {
 	ExecutionModule                string                        `protobuf:"bytes,5,opt,name=execution_module,json=executionModule,proto3" json:"execution_module,omitempty"`
 	ManagedSupported               bool                          `protobuf:"varint,6,opt,name=managed_supported,json=managedSupported,proto3" json:"managed_supported,omitempty"`
 	InlineSupported                bool                          `protobuf:"varint,7,opt,name=inline_supported,json=inlineSupported,proto3" json:"inline_supported,omitempty"`
-	SupportsOssMediaStorage        bool                          `protobuf:"varint,8,opt,name=supports_oss_media_storage,json=supportsOssMediaStorage,proto3" json:"supports_oss_media_storage,omitempty"`
 	SupportsSvgAuthor              bool                          `protobuf:"varint,9,opt,name=supports_svg_author,json=supportsSvgAuthor,proto3" json:"supports_svg_author,omitempty"`
 	SupportsAzureDeployments       bool                          `protobuf:"varint,10,opt,name=supports_azure_deployments,json=supportsAzureDeployments,proto3" json:"supports_azure_deployments,omitempty"`
 	SupportsBedrockInvocations     bool                          `protobuf:"varint,11,opt,name=supports_bedrock_invocations,json=supportsBedrockInvocations,proto3" json:"supports_bedrock_invocations,omitempty"`
@@ -2324,7 +2086,7 @@ type ProviderCatalogEntry struct {
 
 func (x *ProviderCatalogEntry) Reset() {
 	*x = ProviderCatalogEntry{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[28]
+	mi := &file_runtime_v1_connector_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2336,7 +2098,7 @@ func (x *ProviderCatalogEntry) String() string {
 func (*ProviderCatalogEntry) ProtoMessage() {}
 
 func (x *ProviderCatalogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[28]
+	mi := &file_runtime_v1_connector_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2349,7 +2111,7 @@ func (x *ProviderCatalogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderCatalogEntry.ProtoReflect.Descriptor instead.
 func (*ProviderCatalogEntry) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ProviderCatalogEntry) GetProvider() string {
@@ -2397,13 +2159,6 @@ func (x *ProviderCatalogEntry) GetManagedSupported() bool {
 func (x *ProviderCatalogEntry) GetInlineSupported() bool {
 	if x != nil {
 		return x.InlineSupported
-	}
-	return false
-}
-
-func (x *ProviderCatalogEntry) GetSupportsOssMediaStorage() bool {
-	if x != nil {
-		return x.SupportsOssMediaStorage
 	}
 	return false
 }
@@ -2465,7 +2220,7 @@ type ListProviderCatalogRequest struct {
 
 func (x *ListProviderCatalogRequest) Reset() {
 	*x = ListProviderCatalogRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[29]
+	mi := &file_runtime_v1_connector_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2477,7 +2232,7 @@ func (x *ListProviderCatalogRequest) String() string {
 func (*ListProviderCatalogRequest) ProtoMessage() {}
 
 func (x *ListProviderCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[29]
+	mi := &file_runtime_v1_connector_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2490,7 +2245,7 @@ func (x *ListProviderCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderCatalogRequest.ProtoReflect.Descriptor instead.
 func (*ListProviderCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{26}
 }
 
 type ListProviderCatalogResponse struct {
@@ -2502,7 +2257,7 @@ type ListProviderCatalogResponse struct {
 
 func (x *ListProviderCatalogResponse) Reset() {
 	*x = ListProviderCatalogResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[30]
+	mi := &file_runtime_v1_connector_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2514,7 +2269,7 @@ func (x *ListProviderCatalogResponse) String() string {
 func (*ListProviderCatalogResponse) ProtoMessage() {}
 
 func (x *ListProviderCatalogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[30]
+	mi := &file_runtime_v1_connector_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2527,7 +2282,7 @@ func (x *ListProviderCatalogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderCatalogResponse.ProtoReflect.Descriptor instead.
 func (*ListProviderCatalogResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListProviderCatalogResponse) GetProviders() []*ProviderCatalogEntry {
@@ -2559,7 +2314,7 @@ type ModelCatalogProviderEntry struct {
 
 func (x *ModelCatalogProviderEntry) Reset() {
 	*x = ModelCatalogProviderEntry{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[31]
+	mi := &file_runtime_v1_connector_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2571,7 +2326,7 @@ func (x *ModelCatalogProviderEntry) String() string {
 func (*ModelCatalogProviderEntry) ProtoMessage() {}
 
 func (x *ModelCatalogProviderEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[31]
+	mi := &file_runtime_v1_connector_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2584,7 +2339,7 @@ func (x *ModelCatalogProviderEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCatalogProviderEntry.ProtoReflect.Descriptor instead.
 func (*ModelCatalogProviderEntry) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ModelCatalogProviderEntry) GetProvider() string {
@@ -2693,7 +2448,7 @@ type ListModelCatalogProvidersRequest struct {
 
 func (x *ListModelCatalogProvidersRequest) Reset() {
 	*x = ListModelCatalogProvidersRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[32]
+	mi := &file_runtime_v1_connector_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2705,7 +2460,7 @@ func (x *ListModelCatalogProvidersRequest) String() string {
 func (*ListModelCatalogProvidersRequest) ProtoMessage() {}
 
 func (x *ListModelCatalogProvidersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[32]
+	mi := &file_runtime_v1_connector_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2718,7 +2473,7 @@ func (x *ListModelCatalogProvidersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelCatalogProvidersRequest.ProtoReflect.Descriptor instead.
 func (*ListModelCatalogProvidersRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{29}
 }
 
 type ListModelCatalogProvidersResponse struct {
@@ -2730,7 +2485,7 @@ type ListModelCatalogProvidersResponse struct {
 
 func (x *ListModelCatalogProvidersResponse) Reset() {
 	*x = ListModelCatalogProvidersResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[33]
+	mi := &file_runtime_v1_connector_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2742,7 +2497,7 @@ func (x *ListModelCatalogProvidersResponse) String() string {
 func (*ListModelCatalogProvidersResponse) ProtoMessage() {}
 
 func (x *ListModelCatalogProvidersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[33]
+	mi := &file_runtime_v1_connector_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2755,7 +2510,7 @@ func (x *ListModelCatalogProvidersResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListModelCatalogProvidersResponse.ProtoReflect.Descriptor instead.
 func (*ListModelCatalogProvidersResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListModelCatalogProvidersResponse) GetProviders() []*ModelCatalogProviderEntry {
@@ -2779,7 +2534,7 @@ type CatalogPricing struct {
 
 func (x *CatalogPricing) Reset() {
 	*x = CatalogPricing{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[34]
+	mi := &file_runtime_v1_connector_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2791,7 +2546,7 @@ func (x *CatalogPricing) String() string {
 func (*CatalogPricing) ProtoMessage() {}
 
 func (x *CatalogPricing) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[34]
+	mi := &file_runtime_v1_connector_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2804,7 +2559,7 @@ func (x *CatalogPricing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogPricing.ProtoReflect.Descriptor instead.
 func (*CatalogPricing) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CatalogPricing) GetUnit() string {
@@ -2861,7 +2616,7 @@ type CatalogSourceRef struct {
 
 func (x *CatalogSourceRef) Reset() {
 	*x = CatalogSourceRef{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[35]
+	mi := &file_runtime_v1_connector_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2873,7 +2628,7 @@ func (x *CatalogSourceRef) String() string {
 func (*CatalogSourceRef) ProtoMessage() {}
 
 func (x *CatalogSourceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[35]
+	mi := &file_runtime_v1_connector_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2886,7 +2641,7 @@ func (x *CatalogSourceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogSourceRef.ProtoReflect.Descriptor instead.
 func (*CatalogSourceRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CatalogSourceRef) GetUrl() string {
@@ -2932,7 +2687,7 @@ type CatalogVoiceEntry struct {
 
 func (x *CatalogVoiceEntry) Reset() {
 	*x = CatalogVoiceEntry{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[36]
+	mi := &file_runtime_v1_connector_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2944,7 +2699,7 @@ func (x *CatalogVoiceEntry) String() string {
 func (*CatalogVoiceEntry) ProtoMessage() {}
 
 func (x *CatalogVoiceEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[36]
+	mi := &file_runtime_v1_connector_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2957,7 +2712,7 @@ func (x *CatalogVoiceEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogVoiceEntry.ProtoReflect.Descriptor instead.
 func (*CatalogVoiceEntry) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CatalogVoiceEntry) GetVoiceSetId() string {
@@ -3024,7 +2779,7 @@ type CatalogWorkflowModel struct {
 
 func (x *CatalogWorkflowModel) Reset() {
 	*x = CatalogWorkflowModel{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[37]
+	mi := &file_runtime_v1_connector_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3036,7 +2791,7 @@ func (x *CatalogWorkflowModel) String() string {
 func (*CatalogWorkflowModel) ProtoMessage() {}
 
 func (x *CatalogWorkflowModel) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[37]
+	mi := &file_runtime_v1_connector_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3049,7 +2804,7 @@ func (x *CatalogWorkflowModel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogWorkflowModel.ProtoReflect.Descriptor instead.
 func (*CatalogWorkflowModel) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CatalogWorkflowModel) GetWorkflowModelId() string {
@@ -3112,7 +2867,7 @@ type CatalogModelWorkflowBinding struct {
 
 func (x *CatalogModelWorkflowBinding) Reset() {
 	*x = CatalogModelWorkflowBinding{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[38]
+	mi := &file_runtime_v1_connector_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3124,7 +2879,7 @@ func (x *CatalogModelWorkflowBinding) String() string {
 func (*CatalogModelWorkflowBinding) ProtoMessage() {}
 
 func (x *CatalogModelWorkflowBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[38]
+	mi := &file_runtime_v1_connector_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3137,7 +2892,7 @@ func (x *CatalogModelWorkflowBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogModelWorkflowBinding.ProtoReflect.Descriptor instead.
 func (*CatalogModelWorkflowBinding) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CatalogModelWorkflowBinding) GetModelId() string {
@@ -3177,7 +2932,7 @@ type CatalogModelSummary struct {
 
 func (x *CatalogModelSummary) Reset() {
 	*x = CatalogModelSummary{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[39]
+	mi := &file_runtime_v1_connector_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3189,7 +2944,7 @@ func (x *CatalogModelSummary) String() string {
 func (*CatalogModelSummary) ProtoMessage() {}
 
 func (x *CatalogModelSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[39]
+	mi := &file_runtime_v1_connector_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3202,7 +2957,7 @@ func (x *CatalogModelSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogModelSummary.ProtoReflect.Descriptor instead.
 func (*CatalogModelSummary) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CatalogModelSummary) GetProvider() string {
@@ -3284,7 +3039,7 @@ type CatalogModelDetail struct {
 
 func (x *CatalogModelDetail) Reset() {
 	*x = CatalogModelDetail{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[40]
+	mi := &file_runtime_v1_connector_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3296,7 +3051,7 @@ func (x *CatalogModelDetail) String() string {
 func (*CatalogModelDetail) ProtoMessage() {}
 
 func (x *CatalogModelDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[40]
+	mi := &file_runtime_v1_connector_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3309,7 +3064,7 @@ func (x *CatalogModelDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogModelDetail.ProtoReflect.Descriptor instead.
 func (*CatalogModelDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CatalogModelDetail) GetProvider() string {
@@ -3428,7 +3183,7 @@ type ListCatalogProviderModelsRequest struct {
 
 func (x *ListCatalogProviderModelsRequest) Reset() {
 	*x = ListCatalogProviderModelsRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[41]
+	mi := &file_runtime_v1_connector_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3440,7 +3195,7 @@ func (x *ListCatalogProviderModelsRequest) String() string {
 func (*ListCatalogProviderModelsRequest) ProtoMessage() {}
 
 func (x *ListCatalogProviderModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[41]
+	mi := &file_runtime_v1_connector_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3453,7 +3208,7 @@ func (x *ListCatalogProviderModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCatalogProviderModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListCatalogProviderModelsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListCatalogProviderModelsRequest) GetProvider() string {
@@ -3488,7 +3243,7 @@ type ListCatalogProviderModelsResponse struct {
 
 func (x *ListCatalogProviderModelsResponse) Reset() {
 	*x = ListCatalogProviderModelsResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[42]
+	mi := &file_runtime_v1_connector_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3500,7 +3255,7 @@ func (x *ListCatalogProviderModelsResponse) String() string {
 func (*ListCatalogProviderModelsResponse) ProtoMessage() {}
 
 func (x *ListCatalogProviderModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[42]
+	mi := &file_runtime_v1_connector_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3513,7 +3268,7 @@ func (x *ListCatalogProviderModelsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListCatalogProviderModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListCatalogProviderModelsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListCatalogProviderModelsResponse) GetProvider() *ModelCatalogProviderEntry {
@@ -3547,7 +3302,7 @@ type GetCatalogModelDetailRequest struct {
 
 func (x *GetCatalogModelDetailRequest) Reset() {
 	*x = GetCatalogModelDetailRequest{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[43]
+	mi := &file_runtime_v1_connector_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3559,7 +3314,7 @@ func (x *GetCatalogModelDetailRequest) String() string {
 func (*GetCatalogModelDetailRequest) ProtoMessage() {}
 
 func (x *GetCatalogModelDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[43]
+	mi := &file_runtime_v1_connector_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3572,7 +3327,7 @@ func (x *GetCatalogModelDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCatalogModelDetailRequest.ProtoReflect.Descriptor instead.
 func (*GetCatalogModelDetailRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetCatalogModelDetailRequest) GetProvider() string {
@@ -3599,7 +3354,7 @@ type GetCatalogModelDetailResponse struct {
 
 func (x *GetCatalogModelDetailResponse) Reset() {
 	*x = GetCatalogModelDetailResponse{}
-	mi := &file_runtime_v1_connector_proto_msgTypes[44]
+	mi := &file_runtime_v1_connector_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3611,7 +3366,7 @@ func (x *GetCatalogModelDetailResponse) String() string {
 func (*GetCatalogModelDetailResponse) ProtoMessage() {}
 
 func (x *GetCatalogModelDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_connector_proto_msgTypes[44]
+	mi := &file_runtime_v1_connector_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3624,7 +3379,7 @@ func (x *GetCatalogModelDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCatalogModelDetailResponse.ProtoReflect.Descriptor instead.
 func (*GetCatalogModelDetailResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_connector_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetCatalogModelDetailResponse) GetProvider() *ModelCatalogProviderEntry {
@@ -3645,7 +3400,7 @@ var File_runtime_v1_connector_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\n" +
-	"\x1aruntime/v1/connector.proto\x12\x0fnimi.runtime.v1\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbe\b\n" +
+	"\x1aruntime/v1/connector.proto\x12\x0fnimi.runtime.v1\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf9\a\n" +
 	"\tConnector\x12!\n" +
 	"\fconnector_id\x18\x01 \x01(\tR\vconnectorId\x122\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1e.nimi.runtime.v1.ConnectorKindR\x04kind\x12B\n" +
@@ -3666,12 +3421,11 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\x15provider_auth_profile\x18\r \x01(\tR\x13providerAuthProfile\x12Z\n" +
 	"\x12oauth_registration\x18\x0e \x01(\v2+.nimi.runtime.v1.ConnectorOAuthRegistrationR\x11oauthRegistration\x12>\n" +
 	"\n" +
-	"last_check\x18\x0f \x01(\v2\x1f.nimi.runtime.v1.ConnectorCheckR\tlastCheck\x12I\n" +
-	"\rmedia_storage\x18\x10 \x01(\v2$.nimi.runtime.v1.ConnectorOSSStorageR\fmediaStorage\x12B\n" +
+	"last_check\x18\x0f \x01(\v2\x1f.nimi.runtime.v1.ConnectorCheckR\tlastCheck\x12B\n" +
 	"\n" +
 	"svg_author\x18\x11 \x01(\v2#.nimi.runtime.v1.ConnectorSVGAuthorR\tsvgAuthor\x12W\n" +
 	"\x11azure_deployments\x18\x12 \x01(\v2*.nimi.runtime.v1.ConnectorAzureDeploymentsR\x10azureDeployments\x12]\n" +
-	"\x13bedrock_invocations\x18\x13 \x01(\v2,.nimi.runtime.v1.ConnectorBedrockInvocationsR\x12bedrockInvocations\"x\n" +
+	"\x13bedrock_invocations\x18\x13 \x01(\v2,.nimi.runtime.v1.ConnectorBedrockInvocationsR\x12bedrockInvocationsJ\x04\b\x10\x10\x11\"x\n" +
 	"\x1aConnectorBedrockInvocation\x12*\n" +
 	"\x11provider_model_id\x18\x01 \x01(\tR\x0fproviderModelId\x12.\n" +
 	"\x13invocation_model_id\x18\x02 \x01(\tR\x11invocationModelId\"l\n" +
@@ -3688,20 +3442,6 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\x18ConnectorSVGAuthorUpdate\x12=\n" +
 	"\x06author\x18\x01 \x01(\v2#.nimi.runtime.v1.ConnectorSVGAuthorH\x00R\x06author\x12\x18\n" +
 	"\x06remove\x18\x02 \x01(\bH\x00R\x06removeB\b\n" +
-	"\x06change\"d\n" +
-	"\x13ConnectorOSSStorage\x12\x16\n" +
-	"\x06region\x18\x01 \x01(\tR\x06region\x12\x16\n" +
-	"\x06bucket\x18\x02 \x01(\tR\x06bucket\x12\x1d\n" +
-	"\n" +
-	"key_prefix\x18\x03 \x01(\tR\tkeyPrefix\"\xcf\x01\n" +
-	"\x18ConnectorOSSStorageInput\x12<\n" +
-	"\x06config\x18\x01 \x01(\v2$.nimi.runtime.v1.ConnectorOSSStorageR\x06config\x12\"\n" +
-	"\raccess_key_id\x18\x02 \x01(\tR\vaccessKeyId\x12*\n" +
-	"\x11access_key_secret\x18\x03 \x01(\tR\x0faccessKeySecret\x12%\n" +
-	"\x0esecurity_token\x18\x04 \x01(\tR\rsecurityToken\"\x80\x01\n" +
-	"\x1bConnectorMediaStorageUpdate\x12=\n" +
-	"\x03oss\x18\x01 \x01(\v2).nimi.runtime.v1.ConnectorOSSStorageInputH\x00R\x03oss\x12\x18\n" +
-	"\x06remove\x18\x02 \x01(\bH\x00R\x06removeB\b\n" +
 	"\x06change\"\x99\x01\n" +
 	"\x0eConnectorCheck\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12<\n" +
@@ -3711,7 +3451,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"checked_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\"k\n" +
 	"\x1aConnectorOAuthRegistration\x12(\n" +
 	"\x10issued_client_id\x18\x01 \x01(\tR\x0eissuedClientId\x12#\n" +
-	"\raccount_label\x18\x02 \x01(\tR\faccountLabel\"\xf0\x02\n" +
+	"\raccount_label\x18\x02 \x01(\tR\faccountLabel\"\xa3\x02\n" +
 	"\x16CreateConnectorRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x14\n" +
@@ -3719,8 +3459,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\aapi_key\x18\x04 \x01(\tR\x06apiKey\x12?\n" +
 	"\tauth_kind\x18\x05 \x01(\x0e2\".nimi.runtime.v1.ConnectorAuthKindR\bauthKind\x122\n" +
 	"\x15provider_auth_profile\x18\x06 \x01(\tR\x13providerAuthProfile\x12'\n" +
-	"\x0fcredential_json\x18\a \x01(\tR\x0ecredentialJson\x12Q\n" +
-	"\rmedia_storage\x18\b \x01(\v2,.nimi.runtime.v1.ConnectorMediaStorageUpdateR\fmediaStorage\"\x9a\x01\n" +
+	"\x0fcredential_json\x18\a \x01(\tR\x0ecredentialJsonJ\x04\b\b\x10\t\"\x9a\x01\n" +
 	"\x17CreateConnectorResponse\x128\n" +
 	"\tconnector\x18\x01 \x01(\v2\x1a.nimi.runtime.v1.ConnectorR\tconnector\x12E\n" +
 	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\"8\n" +
@@ -3740,7 +3479,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\n" +
 	"connectors\x18\x01 \x03(\v2\x1a.nimi.runtime.v1.ConnectorR\n" +
 	"connectors\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xed\x06\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xa0\x06\n" +
 	"\x16UpdateConnectorRequest\x12!\n" +
 	"\fconnector_id\x18\x01 \x01(\tR\vconnectorId\x12\x19\n" +
 	"\x05label\x18\x02 \x01(\tH\x00R\x05label\x88\x01\x01\x12\x1f\n" +
@@ -3751,9 +3490,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"updateMask\x12D\n" +
 	"\tauth_kind\x18\a \x01(\x0e2\".nimi.runtime.v1.ConnectorAuthKindH\x03R\bauthKind\x88\x01\x01\x127\n" +
 	"\x15provider_auth_profile\x18\b \x01(\tH\x04R\x13providerAuthProfile\x88\x01\x01\x12,\n" +
-	"\x0fcredential_json\x18\t \x01(\tH\x05R\x0ecredentialJson\x88\x01\x01\x12Q\n" +
-	"\rmedia_storage\x18\n" +
-	" \x01(\v2,.nimi.runtime.v1.ConnectorMediaStorageUpdateR\fmediaStorage\x12H\n" +
+	"\x0fcredential_json\x18\t \x01(\tH\x05R\x0ecredentialJson\x88\x01\x01\x12H\n" +
 	"\n" +
 	"svg_author\x18\v \x01(\v2).nimi.runtime.v1.ConnectorSVGAuthorUpdateR\tsvgAuthor\x12W\n" +
 	"\x11azure_deployments\x18\f \x01(\v2*.nimi.runtime.v1.ConnectorAzureDeploymentsR\x10azureDeployments\x12]\n" +
@@ -3765,7 +3502,8 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\n" +
 	"_auth_kindB\x18\n" +
 	"\x16_provider_auth_profileB\x12\n" +
-	"\x10_credential_json\"\x9a\x01\n" +
+	"\x10_credential_jsonJ\x04\b\n" +
+	"\x10\v\"\x9a\x01\n" +
 	"\x17UpdateConnectorResponse\x128\n" +
 	"\tconnector\x18\x01 \x01(\v2\x1a.nimi.runtime.v1.ConnectorR\tconnector\x12E\n" +
 	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\";\n" +
@@ -3808,7 +3546,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\x04mode\x18\x05 \x01(\x0e2'.nimi.runtime.v1.ConnectorModelListModeR\x04mode\"\x88\x01\n" +
 	"\x1bListConnectorModelsResponse\x12A\n" +
 	"\x06models\x18\x01 \x03(\v2).nimi.runtime.v1.ConnectorModelDescriptorR\x06models\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xea\a\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb3\a\n" +
 	"\x14ProviderCatalogEntry\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12)\n" +
 	"\x10default_endpoint\x18\x02 \x01(\tR\x0fdefaultEndpoint\x12<\n" +
@@ -3816,8 +3554,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\rruntime_plane\x18\x04 \x01(\tR\fruntimePlane\x12)\n" +
 	"\x10execution_module\x18\x05 \x01(\tR\x0fexecutionModule\x12+\n" +
 	"\x11managed_supported\x18\x06 \x01(\bR\x10managedSupported\x12)\n" +
-	"\x10inline_supported\x18\a \x01(\bR\x0finlineSupported\x12;\n" +
-	"\x1asupports_oss_media_storage\x18\b \x01(\bR\x17supportsOssMediaStorage\x12.\n" +
+	"\x10inline_supported\x18\a \x01(\bR\x0finlineSupported\x12.\n" +
 	"\x13supports_svg_author\x18\t \x01(\bR\x11supportsSvgAuthor\x12<\n" +
 	"\x1asupports_azure_deployments\x18\n" +
 	" \x01(\bR\x18supportsAzureDeployments\x12@\n" +
@@ -3828,7 +3565,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\x18supports_direct_model_id\x18\x0f \x01(\bR\x15supportsDirectModelId\x1aQ\n" +
 	"#DefaultWireDialectByCapabilityEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1c\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\b\x10\t\"\x1c\n" +
 	"\x1aListProviderCatalogRequest\"b\n" +
 	"\x1bListProviderCatalogResponse\x12C\n" +
 	"\tproviders\x18\x01 \x03(\v2%.nimi.runtime.v1.ProviderCatalogEntryR\tproviders\"\xcd\x04\n" +
@@ -3992,7 +3729,7 @@ func file_runtime_v1_connector_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_connector_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_runtime_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_runtime_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_runtime_v1_connector_proto_goTypes = []any{
 	(ConnectorKind)(0),                        // 0: nimi.runtime.v1.ConnectorKind
 	(ConnectorOwnerType)(0),                   // 1: nimi.runtime.v1.ConnectorOwnerType
@@ -4009,149 +3746,141 @@ var file_runtime_v1_connector_proto_goTypes = []any{
 	(*ConnectorAzureDeployments)(nil),         // 12: nimi.runtime.v1.ConnectorAzureDeployments
 	(*ConnectorSVGAuthor)(nil),                // 13: nimi.runtime.v1.ConnectorSVGAuthor
 	(*ConnectorSVGAuthorUpdate)(nil),          // 14: nimi.runtime.v1.ConnectorSVGAuthorUpdate
-	(*ConnectorOSSStorage)(nil),               // 15: nimi.runtime.v1.ConnectorOSSStorage
-	(*ConnectorOSSStorageInput)(nil),          // 16: nimi.runtime.v1.ConnectorOSSStorageInput
-	(*ConnectorMediaStorageUpdate)(nil),       // 17: nimi.runtime.v1.ConnectorMediaStorageUpdate
-	(*ConnectorCheck)(nil),                    // 18: nimi.runtime.v1.ConnectorCheck
-	(*ConnectorOAuthRegistration)(nil),        // 19: nimi.runtime.v1.ConnectorOAuthRegistration
-	(*CreateConnectorRequest)(nil),            // 20: nimi.runtime.v1.CreateConnectorRequest
-	(*CreateConnectorResponse)(nil),           // 21: nimi.runtime.v1.CreateConnectorResponse
-	(*GetConnectorRequest)(nil),               // 22: nimi.runtime.v1.GetConnectorRequest
-	(*GetConnectorResponse)(nil),              // 23: nimi.runtime.v1.GetConnectorResponse
-	(*ListConnectorsRequest)(nil),             // 24: nimi.runtime.v1.ListConnectorsRequest
-	(*ListConnectorsResponse)(nil),            // 25: nimi.runtime.v1.ListConnectorsResponse
-	(*UpdateConnectorRequest)(nil),            // 26: nimi.runtime.v1.UpdateConnectorRequest
-	(*UpdateConnectorResponse)(nil),           // 27: nimi.runtime.v1.UpdateConnectorResponse
-	(*DeleteConnectorRequest)(nil),            // 28: nimi.runtime.v1.DeleteConnectorRequest
-	(*DeleteConnectorResponse)(nil),           // 29: nimi.runtime.v1.DeleteConnectorResponse
-	(*TestConnectorRequest)(nil),              // 30: nimi.runtime.v1.TestConnectorRequest
-	(*TestConnectorResponse)(nil),             // 31: nimi.runtime.v1.TestConnectorResponse
-	(*ProviderCapabilityDialects)(nil),        // 32: nimi.runtime.v1.ProviderCapabilityDialects
-	(*ConnectorModelDescriptor)(nil),          // 33: nimi.runtime.v1.ConnectorModelDescriptor
-	(*ListConnectorModelsRequest)(nil),        // 34: nimi.runtime.v1.ListConnectorModelsRequest
-	(*ListConnectorModelsResponse)(nil),       // 35: nimi.runtime.v1.ListConnectorModelsResponse
-	(*ProviderCatalogEntry)(nil),              // 36: nimi.runtime.v1.ProviderCatalogEntry
-	(*ListProviderCatalogRequest)(nil),        // 37: nimi.runtime.v1.ListProviderCatalogRequest
-	(*ListProviderCatalogResponse)(nil),       // 38: nimi.runtime.v1.ListProviderCatalogResponse
-	(*ModelCatalogProviderEntry)(nil),         // 39: nimi.runtime.v1.ModelCatalogProviderEntry
-	(*ListModelCatalogProvidersRequest)(nil),  // 40: nimi.runtime.v1.ListModelCatalogProvidersRequest
-	(*ListModelCatalogProvidersResponse)(nil), // 41: nimi.runtime.v1.ListModelCatalogProvidersResponse
-	(*CatalogPricing)(nil),                    // 42: nimi.runtime.v1.CatalogPricing
-	(*CatalogSourceRef)(nil),                  // 43: nimi.runtime.v1.CatalogSourceRef
-	(*CatalogVoiceEntry)(nil),                 // 44: nimi.runtime.v1.CatalogVoiceEntry
-	(*CatalogWorkflowModel)(nil),              // 45: nimi.runtime.v1.CatalogWorkflowModel
-	(*CatalogModelWorkflowBinding)(nil),       // 46: nimi.runtime.v1.CatalogModelWorkflowBinding
-	(*CatalogModelSummary)(nil),               // 47: nimi.runtime.v1.CatalogModelSummary
-	(*CatalogModelDetail)(nil),                // 48: nimi.runtime.v1.CatalogModelDetail
-	(*ListCatalogProviderModelsRequest)(nil),  // 49: nimi.runtime.v1.ListCatalogProviderModelsRequest
-	(*ListCatalogProviderModelsResponse)(nil), // 50: nimi.runtime.v1.ListCatalogProviderModelsResponse
-	(*GetCatalogModelDetailRequest)(nil),      // 51: nimi.runtime.v1.GetCatalogModelDetailRequest
-	(*GetCatalogModelDetailResponse)(nil),     // 52: nimi.runtime.v1.GetCatalogModelDetailResponse
-	nil,                                       // 53: nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntry
-	nil,                                       // 54: nimi.runtime.v1.ProviderCatalogEntry.DefaultWireDialectByCapabilityEntry
-	(*timestamppb.Timestamp)(nil),             // 55: google.protobuf.Timestamp
-	(ReasonCode)(0),                           // 56: nimi.runtime.v1.ReasonCode
-	(*ErrorInfo)(nil),                         // 57: nimi.runtime.v1.ErrorInfo
-	(*fieldmaskpb.FieldMask)(nil),             // 58: google.protobuf.FieldMask
-	(*Ack)(nil),                               // 59: nimi.runtime.v1.Ack
-	(CloudModelTargetSource)(0),               // 60: nimi.runtime.v1.CloudModelTargetSource
-	(VerificationState)(0),                    // 61: nimi.runtime.v1.VerificationState
-	(*CapabilityProfile)(nil),                 // 62: nimi.runtime.v1.CapabilityProfile
+	(*ConnectorCheck)(nil),                    // 15: nimi.runtime.v1.ConnectorCheck
+	(*ConnectorOAuthRegistration)(nil),        // 16: nimi.runtime.v1.ConnectorOAuthRegistration
+	(*CreateConnectorRequest)(nil),            // 17: nimi.runtime.v1.CreateConnectorRequest
+	(*CreateConnectorResponse)(nil),           // 18: nimi.runtime.v1.CreateConnectorResponse
+	(*GetConnectorRequest)(nil),               // 19: nimi.runtime.v1.GetConnectorRequest
+	(*GetConnectorResponse)(nil),              // 20: nimi.runtime.v1.GetConnectorResponse
+	(*ListConnectorsRequest)(nil),             // 21: nimi.runtime.v1.ListConnectorsRequest
+	(*ListConnectorsResponse)(nil),            // 22: nimi.runtime.v1.ListConnectorsResponse
+	(*UpdateConnectorRequest)(nil),            // 23: nimi.runtime.v1.UpdateConnectorRequest
+	(*UpdateConnectorResponse)(nil),           // 24: nimi.runtime.v1.UpdateConnectorResponse
+	(*DeleteConnectorRequest)(nil),            // 25: nimi.runtime.v1.DeleteConnectorRequest
+	(*DeleteConnectorResponse)(nil),           // 26: nimi.runtime.v1.DeleteConnectorResponse
+	(*TestConnectorRequest)(nil),              // 27: nimi.runtime.v1.TestConnectorRequest
+	(*TestConnectorResponse)(nil),             // 28: nimi.runtime.v1.TestConnectorResponse
+	(*ProviderCapabilityDialects)(nil),        // 29: nimi.runtime.v1.ProviderCapabilityDialects
+	(*ConnectorModelDescriptor)(nil),          // 30: nimi.runtime.v1.ConnectorModelDescriptor
+	(*ListConnectorModelsRequest)(nil),        // 31: nimi.runtime.v1.ListConnectorModelsRequest
+	(*ListConnectorModelsResponse)(nil),       // 32: nimi.runtime.v1.ListConnectorModelsResponse
+	(*ProviderCatalogEntry)(nil),              // 33: nimi.runtime.v1.ProviderCatalogEntry
+	(*ListProviderCatalogRequest)(nil),        // 34: nimi.runtime.v1.ListProviderCatalogRequest
+	(*ListProviderCatalogResponse)(nil),       // 35: nimi.runtime.v1.ListProviderCatalogResponse
+	(*ModelCatalogProviderEntry)(nil),         // 36: nimi.runtime.v1.ModelCatalogProviderEntry
+	(*ListModelCatalogProvidersRequest)(nil),  // 37: nimi.runtime.v1.ListModelCatalogProvidersRequest
+	(*ListModelCatalogProvidersResponse)(nil), // 38: nimi.runtime.v1.ListModelCatalogProvidersResponse
+	(*CatalogPricing)(nil),                    // 39: nimi.runtime.v1.CatalogPricing
+	(*CatalogSourceRef)(nil),                  // 40: nimi.runtime.v1.CatalogSourceRef
+	(*CatalogVoiceEntry)(nil),                 // 41: nimi.runtime.v1.CatalogVoiceEntry
+	(*CatalogWorkflowModel)(nil),              // 42: nimi.runtime.v1.CatalogWorkflowModel
+	(*CatalogModelWorkflowBinding)(nil),       // 43: nimi.runtime.v1.CatalogModelWorkflowBinding
+	(*CatalogModelSummary)(nil),               // 44: nimi.runtime.v1.CatalogModelSummary
+	(*CatalogModelDetail)(nil),                // 45: nimi.runtime.v1.CatalogModelDetail
+	(*ListCatalogProviderModelsRequest)(nil),  // 46: nimi.runtime.v1.ListCatalogProviderModelsRequest
+	(*ListCatalogProviderModelsResponse)(nil), // 47: nimi.runtime.v1.ListCatalogProviderModelsResponse
+	(*GetCatalogModelDetailRequest)(nil),      // 48: nimi.runtime.v1.GetCatalogModelDetailRequest
+	(*GetCatalogModelDetailResponse)(nil),     // 49: nimi.runtime.v1.GetCatalogModelDetailResponse
+	nil,                                       // 50: nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntry
+	nil,                                       // 51: nimi.runtime.v1.ProviderCatalogEntry.DefaultWireDialectByCapabilityEntry
+	(*timestamppb.Timestamp)(nil),             // 52: google.protobuf.Timestamp
+	(ReasonCode)(0),                           // 53: nimi.runtime.v1.ReasonCode
+	(*ErrorInfo)(nil),                         // 54: nimi.runtime.v1.ErrorInfo
+	(*fieldmaskpb.FieldMask)(nil),             // 55: google.protobuf.FieldMask
+	(*Ack)(nil),                               // 56: nimi.runtime.v1.Ack
+	(CloudModelTargetSource)(0),               // 57: nimi.runtime.v1.CloudModelTargetSource
+	(VerificationState)(0),                    // 58: nimi.runtime.v1.VerificationState
+	(*CapabilityProfile)(nil),                 // 59: nimi.runtime.v1.CapabilityProfile
 }
 var file_runtime_v1_connector_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.Connector.kind:type_name -> nimi.runtime.v1.ConnectorKind
 	1,  // 1: nimi.runtime.v1.Connector.owner_type:type_name -> nimi.runtime.v1.ConnectorOwnerType
 	2,  // 2: nimi.runtime.v1.Connector.status:type_name -> nimi.runtime.v1.ConnectorStatus
-	55, // 3: nimi.runtime.v1.Connector.created_at:type_name -> google.protobuf.Timestamp
-	55, // 4: nimi.runtime.v1.Connector.updated_at:type_name -> google.protobuf.Timestamp
+	52, // 3: nimi.runtime.v1.Connector.created_at:type_name -> google.protobuf.Timestamp
+	52, // 4: nimi.runtime.v1.Connector.updated_at:type_name -> google.protobuf.Timestamp
 	3,  // 5: nimi.runtime.v1.Connector.auth_kind:type_name -> nimi.runtime.v1.ConnectorAuthKind
-	19, // 6: nimi.runtime.v1.Connector.oauth_registration:type_name -> nimi.runtime.v1.ConnectorOAuthRegistration
-	18, // 7: nimi.runtime.v1.Connector.last_check:type_name -> nimi.runtime.v1.ConnectorCheck
-	15, // 8: nimi.runtime.v1.Connector.media_storage:type_name -> nimi.runtime.v1.ConnectorOSSStorage
-	13, // 9: nimi.runtime.v1.Connector.svg_author:type_name -> nimi.runtime.v1.ConnectorSVGAuthor
-	12, // 10: nimi.runtime.v1.Connector.azure_deployments:type_name -> nimi.runtime.v1.ConnectorAzureDeployments
-	10, // 11: nimi.runtime.v1.Connector.bedrock_invocations:type_name -> nimi.runtime.v1.ConnectorBedrockInvocations
-	9,  // 12: nimi.runtime.v1.ConnectorBedrockInvocations.invocations:type_name -> nimi.runtime.v1.ConnectorBedrockInvocation
-	11, // 13: nimi.runtime.v1.ConnectorAzureDeployments.deployments:type_name -> nimi.runtime.v1.ConnectorAzureDeployment
-	13, // 14: nimi.runtime.v1.ConnectorSVGAuthorUpdate.author:type_name -> nimi.runtime.v1.ConnectorSVGAuthor
-	15, // 15: nimi.runtime.v1.ConnectorOSSStorageInput.config:type_name -> nimi.runtime.v1.ConnectorOSSStorage
-	16, // 16: nimi.runtime.v1.ConnectorMediaStorageUpdate.oss:type_name -> nimi.runtime.v1.ConnectorOSSStorageInput
-	56, // 17: nimi.runtime.v1.ConnectorCheck.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	55, // 18: nimi.runtime.v1.ConnectorCheck.checked_at:type_name -> google.protobuf.Timestamp
-	3,  // 19: nimi.runtime.v1.CreateConnectorRequest.auth_kind:type_name -> nimi.runtime.v1.ConnectorAuthKind
-	17, // 20: nimi.runtime.v1.CreateConnectorRequest.media_storage:type_name -> nimi.runtime.v1.ConnectorMediaStorageUpdate
-	8,  // 21: nimi.runtime.v1.CreateConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
-	57, // 22: nimi.runtime.v1.CreateConnectorResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	8,  // 23: nimi.runtime.v1.GetConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
-	0,  // 24: nimi.runtime.v1.ListConnectorsRequest.kind_filter:type_name -> nimi.runtime.v1.ConnectorKind
-	2,  // 25: nimi.runtime.v1.ListConnectorsRequest.status_filter:type_name -> nimi.runtime.v1.ConnectorStatus
-	8,  // 26: nimi.runtime.v1.ListConnectorsResponse.connectors:type_name -> nimi.runtime.v1.Connector
-	2,  // 27: nimi.runtime.v1.UpdateConnectorRequest.status:type_name -> nimi.runtime.v1.ConnectorStatus
-	58, // 28: nimi.runtime.v1.UpdateConnectorRequest.update_mask:type_name -> google.protobuf.FieldMask
-	3,  // 29: nimi.runtime.v1.UpdateConnectorRequest.auth_kind:type_name -> nimi.runtime.v1.ConnectorAuthKind
-	17, // 30: nimi.runtime.v1.UpdateConnectorRequest.media_storage:type_name -> nimi.runtime.v1.ConnectorMediaStorageUpdate
-	14, // 31: nimi.runtime.v1.UpdateConnectorRequest.svg_author:type_name -> nimi.runtime.v1.ConnectorSVGAuthorUpdate
-	12, // 32: nimi.runtime.v1.UpdateConnectorRequest.azure_deployments:type_name -> nimi.runtime.v1.ConnectorAzureDeployments
-	10, // 33: nimi.runtime.v1.UpdateConnectorRequest.bedrock_invocations:type_name -> nimi.runtime.v1.ConnectorBedrockInvocations
-	8,  // 34: nimi.runtime.v1.UpdateConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
-	57, // 35: nimi.runtime.v1.UpdateConnectorResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	59, // 36: nimi.runtime.v1.DeleteConnectorResponse.ack:type_name -> nimi.runtime.v1.Ack
-	57, // 37: nimi.runtime.v1.DeleteConnectorResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	59, // 38: nimi.runtime.v1.TestConnectorResponse.ack:type_name -> nimi.runtime.v1.Ack
-	8,  // 39: nimi.runtime.v1.TestConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
-	60, // 40: nimi.runtime.v1.ConnectorModelDescriptor.target_source:type_name -> nimi.runtime.v1.CloudModelTargetSource
-	61, // 41: nimi.runtime.v1.ConnectorModelDescriptor.verification_state:type_name -> nimi.runtime.v1.VerificationState
-	53, // 42: nimi.runtime.v1.ConnectorModelDescriptor.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntry
-	32, // 43: nimi.runtime.v1.ConnectorModelDescriptor.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
-	4,  // 44: nimi.runtime.v1.ListConnectorModelsRequest.mode:type_name -> nimi.runtime.v1.ConnectorModelListMode
-	33, // 45: nimi.runtime.v1.ListConnectorModelsResponse.models:type_name -> nimi.runtime.v1.ConnectorModelDescriptor
-	54, // 46: nimi.runtime.v1.ProviderCatalogEntry.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ProviderCatalogEntry.DefaultWireDialectByCapabilityEntry
-	32, // 47: nimi.runtime.v1.ProviderCatalogEntry.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
-	36, // 48: nimi.runtime.v1.ListProviderCatalogResponse.providers:type_name -> nimi.runtime.v1.ProviderCatalogEntry
-	5,  // 49: nimi.runtime.v1.ModelCatalogProviderEntry.source:type_name -> nimi.runtime.v1.ModelCatalogProviderSource
-	39, // 50: nimi.runtime.v1.ListModelCatalogProvidersResponse.providers:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
-	7,  // 51: nimi.runtime.v1.CatalogSourceRef.source_kind:type_name -> nimi.runtime.v1.CatalogSourceKind
-	43, // 52: nimi.runtime.v1.CatalogVoiceEntry.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
-	43, // 53: nimi.runtime.v1.CatalogWorkflowModel.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
-	6,  // 54: nimi.runtime.v1.CatalogModelSummary.source:type_name -> nimi.runtime.v1.CatalogModelSource
-	42, // 55: nimi.runtime.v1.CatalogModelDetail.pricing:type_name -> nimi.runtime.v1.CatalogPricing
-	43, // 56: nimi.runtime.v1.CatalogModelDetail.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
-	6,  // 57: nimi.runtime.v1.CatalogModelDetail.source:type_name -> nimi.runtime.v1.CatalogModelSource
-	44, // 58: nimi.runtime.v1.CatalogModelDetail.voices:type_name -> nimi.runtime.v1.CatalogVoiceEntry
-	45, // 59: nimi.runtime.v1.CatalogModelDetail.voice_workflow_models:type_name -> nimi.runtime.v1.CatalogWorkflowModel
-	46, // 60: nimi.runtime.v1.CatalogModelDetail.model_workflow_binding:type_name -> nimi.runtime.v1.CatalogModelWorkflowBinding
-	62, // 61: nimi.runtime.v1.CatalogModelDetail.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
-	39, // 62: nimi.runtime.v1.ListCatalogProviderModelsResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
-	47, // 63: nimi.runtime.v1.ListCatalogProviderModelsResponse.models:type_name -> nimi.runtime.v1.CatalogModelSummary
-	39, // 64: nimi.runtime.v1.GetCatalogModelDetailResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
-	48, // 65: nimi.runtime.v1.GetCatalogModelDetailResponse.model:type_name -> nimi.runtime.v1.CatalogModelDetail
-	20, // 66: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:input_type -> nimi.runtime.v1.CreateConnectorRequest
-	22, // 67: nimi.runtime.v1.RuntimeConnectorService.GetConnector:input_type -> nimi.runtime.v1.GetConnectorRequest
-	24, // 68: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:input_type -> nimi.runtime.v1.ListConnectorsRequest
-	26, // 69: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:input_type -> nimi.runtime.v1.UpdateConnectorRequest
-	28, // 70: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:input_type -> nimi.runtime.v1.DeleteConnectorRequest
-	30, // 71: nimi.runtime.v1.RuntimeConnectorService.TestConnector:input_type -> nimi.runtime.v1.TestConnectorRequest
-	34, // 72: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:input_type -> nimi.runtime.v1.ListConnectorModelsRequest
-	37, // 73: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:input_type -> nimi.runtime.v1.ListProviderCatalogRequest
-	40, // 74: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:input_type -> nimi.runtime.v1.ListModelCatalogProvidersRequest
-	49, // 75: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:input_type -> nimi.runtime.v1.ListCatalogProviderModelsRequest
-	51, // 76: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:input_type -> nimi.runtime.v1.GetCatalogModelDetailRequest
-	21, // 77: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:output_type -> nimi.runtime.v1.CreateConnectorResponse
-	23, // 78: nimi.runtime.v1.RuntimeConnectorService.GetConnector:output_type -> nimi.runtime.v1.GetConnectorResponse
-	25, // 79: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:output_type -> nimi.runtime.v1.ListConnectorsResponse
-	27, // 80: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:output_type -> nimi.runtime.v1.UpdateConnectorResponse
-	29, // 81: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:output_type -> nimi.runtime.v1.DeleteConnectorResponse
-	31, // 82: nimi.runtime.v1.RuntimeConnectorService.TestConnector:output_type -> nimi.runtime.v1.TestConnectorResponse
-	35, // 83: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:output_type -> nimi.runtime.v1.ListConnectorModelsResponse
-	38, // 84: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:output_type -> nimi.runtime.v1.ListProviderCatalogResponse
-	41, // 85: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:output_type -> nimi.runtime.v1.ListModelCatalogProvidersResponse
-	50, // 86: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:output_type -> nimi.runtime.v1.ListCatalogProviderModelsResponse
-	52, // 87: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:output_type -> nimi.runtime.v1.GetCatalogModelDetailResponse
-	77, // [77:88] is the sub-list for method output_type
-	66, // [66:77] is the sub-list for method input_type
-	66, // [66:66] is the sub-list for extension type_name
-	66, // [66:66] is the sub-list for extension extendee
-	0,  // [0:66] is the sub-list for field type_name
+	16, // 6: nimi.runtime.v1.Connector.oauth_registration:type_name -> nimi.runtime.v1.ConnectorOAuthRegistration
+	15, // 7: nimi.runtime.v1.Connector.last_check:type_name -> nimi.runtime.v1.ConnectorCheck
+	13, // 8: nimi.runtime.v1.Connector.svg_author:type_name -> nimi.runtime.v1.ConnectorSVGAuthor
+	12, // 9: nimi.runtime.v1.Connector.azure_deployments:type_name -> nimi.runtime.v1.ConnectorAzureDeployments
+	10, // 10: nimi.runtime.v1.Connector.bedrock_invocations:type_name -> nimi.runtime.v1.ConnectorBedrockInvocations
+	9,  // 11: nimi.runtime.v1.ConnectorBedrockInvocations.invocations:type_name -> nimi.runtime.v1.ConnectorBedrockInvocation
+	11, // 12: nimi.runtime.v1.ConnectorAzureDeployments.deployments:type_name -> nimi.runtime.v1.ConnectorAzureDeployment
+	13, // 13: nimi.runtime.v1.ConnectorSVGAuthorUpdate.author:type_name -> nimi.runtime.v1.ConnectorSVGAuthor
+	53, // 14: nimi.runtime.v1.ConnectorCheck.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	52, // 15: nimi.runtime.v1.ConnectorCheck.checked_at:type_name -> google.protobuf.Timestamp
+	3,  // 16: nimi.runtime.v1.CreateConnectorRequest.auth_kind:type_name -> nimi.runtime.v1.ConnectorAuthKind
+	8,  // 17: nimi.runtime.v1.CreateConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
+	54, // 18: nimi.runtime.v1.CreateConnectorResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	8,  // 19: nimi.runtime.v1.GetConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
+	0,  // 20: nimi.runtime.v1.ListConnectorsRequest.kind_filter:type_name -> nimi.runtime.v1.ConnectorKind
+	2,  // 21: nimi.runtime.v1.ListConnectorsRequest.status_filter:type_name -> nimi.runtime.v1.ConnectorStatus
+	8,  // 22: nimi.runtime.v1.ListConnectorsResponse.connectors:type_name -> nimi.runtime.v1.Connector
+	2,  // 23: nimi.runtime.v1.UpdateConnectorRequest.status:type_name -> nimi.runtime.v1.ConnectorStatus
+	55, // 24: nimi.runtime.v1.UpdateConnectorRequest.update_mask:type_name -> google.protobuf.FieldMask
+	3,  // 25: nimi.runtime.v1.UpdateConnectorRequest.auth_kind:type_name -> nimi.runtime.v1.ConnectorAuthKind
+	14, // 26: nimi.runtime.v1.UpdateConnectorRequest.svg_author:type_name -> nimi.runtime.v1.ConnectorSVGAuthorUpdate
+	12, // 27: nimi.runtime.v1.UpdateConnectorRequest.azure_deployments:type_name -> nimi.runtime.v1.ConnectorAzureDeployments
+	10, // 28: nimi.runtime.v1.UpdateConnectorRequest.bedrock_invocations:type_name -> nimi.runtime.v1.ConnectorBedrockInvocations
+	8,  // 29: nimi.runtime.v1.UpdateConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
+	54, // 30: nimi.runtime.v1.UpdateConnectorResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	56, // 31: nimi.runtime.v1.DeleteConnectorResponse.ack:type_name -> nimi.runtime.v1.Ack
+	54, // 32: nimi.runtime.v1.DeleteConnectorResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	56, // 33: nimi.runtime.v1.TestConnectorResponse.ack:type_name -> nimi.runtime.v1.Ack
+	8,  // 34: nimi.runtime.v1.TestConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
+	57, // 35: nimi.runtime.v1.ConnectorModelDescriptor.target_source:type_name -> nimi.runtime.v1.CloudModelTargetSource
+	58, // 36: nimi.runtime.v1.ConnectorModelDescriptor.verification_state:type_name -> nimi.runtime.v1.VerificationState
+	50, // 37: nimi.runtime.v1.ConnectorModelDescriptor.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntry
+	29, // 38: nimi.runtime.v1.ConnectorModelDescriptor.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
+	4,  // 39: nimi.runtime.v1.ListConnectorModelsRequest.mode:type_name -> nimi.runtime.v1.ConnectorModelListMode
+	30, // 40: nimi.runtime.v1.ListConnectorModelsResponse.models:type_name -> nimi.runtime.v1.ConnectorModelDescriptor
+	51, // 41: nimi.runtime.v1.ProviderCatalogEntry.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ProviderCatalogEntry.DefaultWireDialectByCapabilityEntry
+	29, // 42: nimi.runtime.v1.ProviderCatalogEntry.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
+	33, // 43: nimi.runtime.v1.ListProviderCatalogResponse.providers:type_name -> nimi.runtime.v1.ProviderCatalogEntry
+	5,  // 44: nimi.runtime.v1.ModelCatalogProviderEntry.source:type_name -> nimi.runtime.v1.ModelCatalogProviderSource
+	36, // 45: nimi.runtime.v1.ListModelCatalogProvidersResponse.providers:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
+	7,  // 46: nimi.runtime.v1.CatalogSourceRef.source_kind:type_name -> nimi.runtime.v1.CatalogSourceKind
+	40, // 47: nimi.runtime.v1.CatalogVoiceEntry.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
+	40, // 48: nimi.runtime.v1.CatalogWorkflowModel.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
+	6,  // 49: nimi.runtime.v1.CatalogModelSummary.source:type_name -> nimi.runtime.v1.CatalogModelSource
+	39, // 50: nimi.runtime.v1.CatalogModelDetail.pricing:type_name -> nimi.runtime.v1.CatalogPricing
+	40, // 51: nimi.runtime.v1.CatalogModelDetail.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
+	6,  // 52: nimi.runtime.v1.CatalogModelDetail.source:type_name -> nimi.runtime.v1.CatalogModelSource
+	41, // 53: nimi.runtime.v1.CatalogModelDetail.voices:type_name -> nimi.runtime.v1.CatalogVoiceEntry
+	42, // 54: nimi.runtime.v1.CatalogModelDetail.voice_workflow_models:type_name -> nimi.runtime.v1.CatalogWorkflowModel
+	43, // 55: nimi.runtime.v1.CatalogModelDetail.model_workflow_binding:type_name -> nimi.runtime.v1.CatalogModelWorkflowBinding
+	59, // 56: nimi.runtime.v1.CatalogModelDetail.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
+	36, // 57: nimi.runtime.v1.ListCatalogProviderModelsResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
+	44, // 58: nimi.runtime.v1.ListCatalogProviderModelsResponse.models:type_name -> nimi.runtime.v1.CatalogModelSummary
+	36, // 59: nimi.runtime.v1.GetCatalogModelDetailResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
+	45, // 60: nimi.runtime.v1.GetCatalogModelDetailResponse.model:type_name -> nimi.runtime.v1.CatalogModelDetail
+	17, // 61: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:input_type -> nimi.runtime.v1.CreateConnectorRequest
+	19, // 62: nimi.runtime.v1.RuntimeConnectorService.GetConnector:input_type -> nimi.runtime.v1.GetConnectorRequest
+	21, // 63: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:input_type -> nimi.runtime.v1.ListConnectorsRequest
+	23, // 64: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:input_type -> nimi.runtime.v1.UpdateConnectorRequest
+	25, // 65: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:input_type -> nimi.runtime.v1.DeleteConnectorRequest
+	27, // 66: nimi.runtime.v1.RuntimeConnectorService.TestConnector:input_type -> nimi.runtime.v1.TestConnectorRequest
+	31, // 67: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:input_type -> nimi.runtime.v1.ListConnectorModelsRequest
+	34, // 68: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:input_type -> nimi.runtime.v1.ListProviderCatalogRequest
+	37, // 69: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:input_type -> nimi.runtime.v1.ListModelCatalogProvidersRequest
+	46, // 70: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:input_type -> nimi.runtime.v1.ListCatalogProviderModelsRequest
+	48, // 71: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:input_type -> nimi.runtime.v1.GetCatalogModelDetailRequest
+	18, // 72: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:output_type -> nimi.runtime.v1.CreateConnectorResponse
+	20, // 73: nimi.runtime.v1.RuntimeConnectorService.GetConnector:output_type -> nimi.runtime.v1.GetConnectorResponse
+	22, // 74: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:output_type -> nimi.runtime.v1.ListConnectorsResponse
+	24, // 75: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:output_type -> nimi.runtime.v1.UpdateConnectorResponse
+	26, // 76: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:output_type -> nimi.runtime.v1.DeleteConnectorResponse
+	28, // 77: nimi.runtime.v1.RuntimeConnectorService.TestConnector:output_type -> nimi.runtime.v1.TestConnectorResponse
+	32, // 78: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:output_type -> nimi.runtime.v1.ListConnectorModelsResponse
+	35, // 79: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:output_type -> nimi.runtime.v1.ListProviderCatalogResponse
+	38, // 80: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:output_type -> nimi.runtime.v1.ListModelCatalogProvidersResponse
+	47, // 81: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:output_type -> nimi.runtime.v1.ListCatalogProviderModelsResponse
+	49, // 82: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:output_type -> nimi.runtime.v1.GetCatalogModelDetailResponse
+	72, // [72:83] is the sub-list for method output_type
+	61, // [61:72] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_connector_proto_init() }
@@ -4165,19 +3894,15 @@ func file_runtime_v1_connector_proto_init() {
 		(*ConnectorSVGAuthorUpdate_Author)(nil),
 		(*ConnectorSVGAuthorUpdate_Remove)(nil),
 	}
-	file_runtime_v1_connector_proto_msgTypes[9].OneofWrappers = []any{
-		(*ConnectorMediaStorageUpdate_Oss)(nil),
-		(*ConnectorMediaStorageUpdate_Remove)(nil),
-	}
-	file_runtime_v1_connector_proto_msgTypes[18].OneofWrappers = []any{}
-	file_runtime_v1_connector_proto_msgTypes[25].OneofWrappers = []any{}
+	file_runtime_v1_connector_proto_msgTypes[15].OneofWrappers = []any{}
+	file_runtime_v1_connector_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_connector_proto_rawDesc), len(file_runtime_v1_connector_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   47,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

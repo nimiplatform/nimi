@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -80,9 +79,25 @@ func TestPikaOwnedInputsAreDurableBeforePUTAndCleanedAfterOriginalCompletion(t *
 					if len(uploads) != index+1 || uploads[index].PutComplete || uploads[index].URL != endpoint+"/input/"+strconv.Itoa(index) || f.service.scenarioJobs.dispatchMayHaveOccurred(id) {
 						t.Error("PUT preceded private custody or fabricated generation dispatch")
 					}
-					disk, err := os.ReadFile(f.service.scenarioJobs.durablePath)
-					if err != nil || !bytes.Contains(disk, []byte(uploads[index].URL)) {
-						t.Error("upload locator was not durable before bytes", err)
+					disk, err := readScenarioJobDatabase(f.service.scenarioJobs.durablePath)
+					if err != nil {
+						t.Error("could not read durable Pika receipt", err)
+						return
+					}
+					var saved scenarioJobDiskRecord
+					for _, row := range disk.rows["records"] {
+						if row.key == id {
+							if bytes.Contains(row.raw, []byte(uploads[index].URL)) {
+								t.Error("full download URL persisted")
+							}
+							if err := json.Unmarshal(row.raw, &saved); err != nil {
+								t.Error(err)
+								return
+							}
+						}
+					}
+					if len(saved.StagedInputs) != index+1 || saved.StagedInputs[index].PutComplete || saved.StagedInputs[index].PikaUpload().URL != uploads[index].URL || saved.StagedInputs[index].SHA256 == "" {
+						t.Error("upload identity was not durable before bytes")
 					}
 					body, err := io.ReadAll(r.Body)
 					if err != nil || !bytes.Equal(body, payloads[index]) {

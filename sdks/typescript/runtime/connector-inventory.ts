@@ -5,7 +5,6 @@ import {
   ConnectorOwnerType,
   ConnectorStatus,
   type Connector,
-  type ConnectorMediaStorageUpdate,
   type ConnectorSVGAuthorUpdate,
   type ConnectorAzureDeployments,
   type ConnectorBedrockInvocations,
@@ -90,7 +89,6 @@ export interface NimiRuntimeConnectorProjectionInput {
   readonly endpoint: string;
   readonly label: string;
   readonly hasCredential: boolean;
-  readonly mediaStorage?: Connector['mediaStorage'];
   readonly svgAuthor?: Connector['svgAuthor'];
   readonly azureDeployments?: Connector['azureDeployments'];
   readonly bedrockInvocations?: Connector['bedrockInvocations'];
@@ -144,7 +142,6 @@ export interface NimiRuntimeConnectorInventoryClient {
     readonly label: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
-    readonly mediaStorage?: ConnectorMediaStorageUpdate;
   }): Promise<NimiRuntimeConnectorProjection | null>;
   updateConnector(input: {
     readonly connectorId: string;
@@ -152,7 +149,6 @@ export interface NimiRuntimeConnectorInventoryClient {
     readonly endpoint?: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
-    readonly mediaStorage?: ConnectorMediaStorageUpdate;
     readonly svgAuthor?: ConnectorSVGAuthorUpdate;
     readonly azureDeployments?: ConnectorAzureDeployments;
     readonly bedrockInvocations?: ConnectorBedrockInvocations;
@@ -198,7 +194,6 @@ function cloneConnector(connector: NimiRuntimeConnectorProjection): NimiRuntimeC
   return {
     ...connector,
     lastCheck: connector.lastCheck ? { ...connector.lastCheck } : undefined,
-    ...(connector.mediaStorage ? { mediaStorage: { region: connector.mediaStorage.region, bucket: connector.mediaStorage.bucket, keyPrefix: connector.mediaStorage.keyPrefix } } : {}),
     ...(connector.svgAuthor ? { svgAuthor: { providerModelId: connector.svgAuthor.providerModelId, wireDialect: connector.svgAuthor.wireDialect } } : {}),
     ...(connector.azureDeployments ? { azureDeployments: { deployments: connector.azureDeployments.deployments.map((binding) => ({ providerModelId: binding.providerModelId, deploymentName: binding.deploymentName })) } } : {}),
     ...(connector.bedrockInvocations ? { bedrockInvocations: { invocations: connector.bedrockInvocations.invocations.map((binding) => ({ providerModelId: binding.providerModelId, invocationModelId: binding.invocationModelId })) } } : {}),
@@ -403,7 +398,6 @@ export function nimiRuntimeConnectorToProjection(
     endpoint: normalizeText(connector.endpoint) || defaultEndpoint,
     scope,
     hasCredential: Boolean(connector.hasCredential),
-    ...(connector.mediaStorage ? { mediaStorage: { region: connector.mediaStorage.region, bucket: connector.mediaStorage.bucket, keyPrefix: connector.mediaStorage.keyPrefix } } : {}),
     ...(connector.svgAuthor ? { svgAuthor: projectSvgAuthor(connector.svgAuthor) } : {}),
     ...(connector.azureDeployments ? { azureDeployments: { deployments: connector.azureDeployments.deployments.map((binding) => ({ providerModelId: normalizeText(binding.providerModelId), deploymentName: normalizeText(binding.deploymentName) })) } } : {}),
     ...(connector.bedrockInvocations ? { bedrockInvocations: { invocations: connector.bedrockInvocations.invocations.map((binding) => ({ providerModelId: normalizeText(binding.providerModelId), invocationModelId: normalizeText(binding.invocationModelId) })) } } : {}),
@@ -520,7 +514,6 @@ export function createNimiRuntimeConnectorInventoryClient(
     readonly label: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
-    readonly mediaStorage?: ConnectorMediaStorageUpdate;
   }): Promise<NimiRuntimeConnectorProjection | null> {
     assertRendererSafeConnectorMutation(input);
     const credentialValue = normalizeText(input.credentialValue);
@@ -532,7 +525,6 @@ export function createNimiRuntimeConnectorInventoryClient(
       authKind: ConnectorAuthKind.API_KEY,
       providerAuthProfile: '',
       credentialJson: '',
-      ...(input.mediaStorage === undefined ? {} : { mediaStorage: input.mediaStorage }),
     }, options.callOptions);
     invalidateConnectorInventoryCache();
     if (response.auditDiagnostic) options.onAuditDiagnostic?.(response.auditDiagnostic);
@@ -547,7 +539,6 @@ export function createNimiRuntimeConnectorInventoryClient(
     readonly endpoint?: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
-    readonly mediaStorage?: ConnectorMediaStorageUpdate;
     readonly svgAuthor?: ConnectorSVGAuthorUpdate;
     readonly azureDeployments?: ConnectorAzureDeployments;
     readonly bedrockInvocations?: ConnectorBedrockInvocations;
@@ -565,7 +556,6 @@ export function createNimiRuntimeConnectorInventoryClient(
         : undefined,
       providerAuthProfile: undefined,
       credentialJson: undefined,
-      ...(input.mediaStorage === undefined ? {} : { mediaStorage: input.mediaStorage }),
       ...(input.svgAuthor === undefined ? {} : { svgAuthor: input.svgAuthor }),
       ...(input.azureDeployments === undefined ? {} : { azureDeployments: input.azureDeployments }),
       ...(input.bedrockInvocations === undefined ? {} : { bedrockInvocations: input.bedrockInvocations }),

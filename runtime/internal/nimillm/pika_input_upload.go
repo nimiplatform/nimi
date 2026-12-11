@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -23,6 +24,23 @@ func ValidatePikaInputUpload(upload PikaInputUpload) error {
 		return pikaOutputInvalid()
 	}
 	return nil
+}
+
+// The provider deletes an upload by permanent locator. Persist the object's
+// path and provider origin, never a bearer URL or signed query.
+func PikaStagingReceipt(upload PikaInputUpload) (StagedInputRecord, error) {
+	if err := ValidatePikaInputUpload(upload); err != nil {
+		return StagedInputRecord{}, err
+	}
+	u, err := url.Parse(upload.URL)
+	if err != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Path == "" {
+		return StagedInputRecord{}, pikaOutputInvalid()
+	}
+	return StagedInputRecord{Mode: "provider_upload", ProviderOrigin: u.Scheme + "://" + u.Host, StagingID: strings.TrimPrefix(u.EscapedPath(), "/"), ContentIndex: upload.ContentIndex, PutComplete: upload.PutComplete}, nil
+}
+
+func (r StagedInputRecord) PikaUpload() PikaInputUpload {
+	return PikaInputUpload{ContentIndex: r.ContentIndex, URL: r.ProviderOrigin + "/" + r.StagingID, PutComplete: r.PutComplete}
 }
 
 func pikaUnconfirmedInputs(count int) InputCleanupResult {

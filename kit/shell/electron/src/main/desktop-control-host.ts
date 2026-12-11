@@ -9,6 +9,16 @@ import {
   isNimiElectronDesktopMachineProductMethod,
 } from './first-party-protected-runtime-profiles.generated.js';
 
+export type DesktopAssetWriteStream = {
+  push(frame: Uint8Array): Promise<void>;
+  commit(): Promise<Uint8Array>;
+  abort(): Promise<void>;
+};
+
+type NativeAssetWriter = Omit<DesktopAssetWriteStream, 'commit'> & {
+  commit(): Promise<NativeBytesOutcome>;
+};
+
 type NativeBytesOutcome =
   | { readonly status: 'ok'; readonly value: unknown }
   | {
@@ -61,6 +71,7 @@ type NimiElectronDesktopControlClientStreamInput = {
 };
 
 export type NimiElectronDesktopControlBinding = {
+  readonly desktopAssetWriteOpen: (appId: string, metadata: Uint8Array) => Promise<NativeAssetWriter>;
   readonly desktopImportSelectedModelFile?: (path: string) => Promise<NativeBytesOutcome>;
   readonly desktopMachineProductUnary: (input: {
     readonly methodId: string;
@@ -128,6 +139,7 @@ export type NimiElectronDesktopControlStream = RuntimeGrpcBridgeStream & {
 };
 
 export type NimiElectronDesktopControlHost = {
+  readonly openAssetWriter: (appId: string, metadata: Uint8Array) => Promise<DesktopAssetWriteStream>;
   readonly importSelectedModelFile: (path: string) => Promise<void>;
   readonly machineProductUnary: (input: NimiElectronDesktopControlUnaryInput) => Promise<Uint8Array>;
   readonly accountProductUnary: (input: NimiElectronDesktopControlUnaryInput) => Promise<Uint8Array>;
@@ -214,6 +226,11 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
   }): NimiElectronDesktopControlStream {
     if (!isNimiElectronDesktopAccountProductMethod(input.methodId, 'server_stream')) throw untrusted();
     return new ElectronFirstPartyProductStream(this.binding, input, 'account');
+  }
+
+  async openAssetWriter(appId: string, metadata: Uint8Array): Promise<DesktopAssetWriteStream> {
+    const writer = await this.binding.desktopAssetWriteOpen(appId, metadata);
+    return { push: frame => writer.push(frame), commit: () => this.invokeNative(() => writer.commit()), abort: () => writer.abort() };
   }
 
   async accountProductClientStream(
@@ -327,6 +344,11 @@ class LazyElectronDesktopControlHost implements NimiElectronDesktopControlHost {
   }): NimiElectronDesktopControlStream {
     this.host ??= new ElectronDesktopControlHost(loadPlatformBinding());
     return this.host.accountProductServerStream(input);
+  }
+
+  openAssetWriter(appId: string, metadata: Uint8Array): Promise<DesktopAssetWriteStream> {
+    this.host ??= new ElectronDesktopControlHost(loadPlatformBinding());
+    return this.host.openAssetWriter(appId, metadata);
   }
 
   accountProductClientStream(input: NimiElectronDesktopControlClientStreamInput): Promise<Uint8Array> {
@@ -497,6 +519,7 @@ function validateBinding(value: unknown): NimiElectronDesktopControlBinding {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || typeof (value as Record<string, unknown>).desktopMachineProductUnary !== 'function'
     || typeof (value as Record<string, unknown>).desktopAccountProductUnary !== 'function'
+    || typeof (value as Record<string, unknown>).desktopAssetWriteOpen !== 'function'
     || typeof (value as Record<string, unknown>).desktopAccountProductClientStream !== 'function'
     || typeof (value as Record<string, unknown>).desktopFirstPartyProductUnaryCancel !== 'function'
     || typeof (value as Record<string, unknown>).desktopFirstPartyProductUnaryRelease !== 'function'

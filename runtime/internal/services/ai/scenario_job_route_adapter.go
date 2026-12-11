@@ -640,7 +640,7 @@ func (cloudScenarioJobRouteAdapter) HasObservationWork(record *scenarioJobRecord
 }
 
 func (cloudScenarioJobRouteAdapter) HasTerminalCleanupWork(record *scenarioJobRecord) bool {
-	return pikaInputCleanupPending(record)
+	return pikaInputCleanupPending(record) || (record != nil && len(record.stagedInputs) > 0 && record.stagedInputs[0].Mode == "realm_relay" && record.inputCleanup == nil && isTerminalScenarioJobStatus(record.job.GetStatus()))
 }
 
 func (cloudScenarioJobRouteAdapter) HasPrivateRetentionDuty(record *scenarioJobRecord) bool {

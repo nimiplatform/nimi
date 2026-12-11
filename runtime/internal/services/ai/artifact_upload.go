@@ -2,8 +2,11 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/oklog/ulid/v2"
@@ -16,14 +19,15 @@ import (
 )
 
 const (
-	maxUploadedArtifactBytes      = 32 << 20
 	maxUploadedArtifactChunkBytes = 4 << 20
 )
 
 func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifactServer) error {
 	var (
 		meta        *runtimev1.UploadArtifactMetadata
-		payload     []byte
+		payload     *os.File
+		size        int64
+		digest      = sha256.New()
 		expectedSeq uint64
 	)
 
@@ -54,6 +58,11 @@ func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifac
 				}
 			}
 			meta.MimeType = normalizedMimeType
+			payload, err = os.CreateTemp("", "nimi-artifact-upload-*")
+			if err != nil {
+				return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not stage the media upload"})
+			}
+			defer func() { _ = payload.Close(); _ = os.Remove(payload.Name()) }()
 		case *runtimev1.UploadArtifactRequest_Chunk:
 			if meta == nil {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
@@ -65,31 +74,48 @@ func (s *Service) UploadArtifact(stream runtimev1.RuntimeAiService_UploadArtifac
 			if len(chunk.GetBytes()) > maxUploadedArtifactChunkBytes {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
 			}
-			if len(payload)+len(chunk.GetBytes()) > maxUploadedArtifactBytes {
+			size += int64(len(chunk.GetBytes()))
+			if size > runtimeartifact.MediaUploadLimit(meta.MimeType) {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
 			}
-			payload = append(payload, chunk.GetBytes()...)
+			if _, err := payload.Write(chunk.GetBytes()); err != nil {
+				return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not write the media upload"})
+			}
+			_, _ = digest.Write(chunk.GetBytes())
 			expectedSeq++
 		default:
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 		}
 	}
 
-	if meta == nil || len(payload) == 0 {
+	if meta == nil || size == 0 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	}
 
-	stored, traceID, err := s.storeUploadedArtifact(stream.Context(), meta.GetAppId(), meta.GetSubjectUserId(), "", meta.GetMimeType(), payload)
+	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: strings.TrimSpace(meta.GetSubjectUserId()), AppID: strings.TrimSpace(meta.GetAppId())}
+	stored, err := s.storeUploadedMediaStream(stream.Context(), owner, meta.MimeType, size, hex.EncodeToString(digest.Sum(nil)), payload)
 	if err != nil {
 		return err
 	}
-	return stream.SendAndClose(&runtimev1.UploadArtifactResponse{Artifact: stored, TraceId: traceID})
+	return stream.SendAndClose(&runtimev1.UploadArtifactResponse{Artifact: stored, TraceId: ulid.Make().String()})
 }
 
-// storeUploadedArtifact is the shared owner-custody sink for the chunked owner
-// UploadArtifact RPC and the trimmed Local App upload. Caller-specific
-// admission and MIME clamps run before this helper; owner identity is always a
-// Runtime-derived argument and is committed with the payload.
+func (s *Service) storeUploadedMediaStream(ctx context.Context, owner *runtimeartifact.ArtifactOwner, mime string, size int64, digest string, source io.ReadSeeker) (*runtimev1.ScenarioArtifact, error) {
+	if !runtimeartifact.ValidateUploadedStream(mime, source, size) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+	}
+	if s.runtimeArtifacts == nil {
+		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
+	}
+	record := runtimeartifact.ArtifactRecord{Owner: owner, MimeType: mime, SizeBytes: size, ContentSHA256: "sha256:" + strings.TrimPrefix(digest, "sha256:")}
+	artifact, err := runtimeartifact.CommitUploadedStream(ctx, s.runtimeArtifacts, record, source)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "uploaded runtime artifact could not be stored"})
+	}
+	return artifact, nil
+}
+
+// storeUploadedArtifact commits bounded inline bytes under the admitted App owner.
 func (s *Service) storeUploadedArtifact(
 	ctx context.Context,
 	appID string,

@@ -606,7 +606,6 @@ export function normalizeCloudRuntime(rawRuntime, provider) {
 
   if (rawRuntime.connector_features && typeof rawRuntime.connector_features === 'object' && !Array.isArray(rawRuntime.connector_features)) {
     out.connector_features = {
-      oss_media_storage: Boolean(rawRuntime.connector_features.oss_media_storage),
       svg_author: Boolean(rawRuntime.connector_features.svg_author),
       azure_deployments: Boolean(rawRuntime.connector_features.azure_deployments),
       bedrock_invocations: Boolean(rawRuntime.connector_features.bedrock_invocations),

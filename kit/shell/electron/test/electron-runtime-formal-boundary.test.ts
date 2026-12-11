@@ -19,6 +19,7 @@ function fixture(avatar = false) {
   const release = vi.fn(async () => ({ status: 'ok' as const, value: { released: true } }));
   const binding = {
     desktopMachineProductUnary: nativeUnary, desktopAccountProductUnary: nativeUnary, desktopBundledAppUnary: nativeUnary,
+    desktopAssetWriteOpen: async () => { throw new Error('unexpected asset write'); },
     desktopAccountProductClientStream: nativeUnary, desktopBundledAppClientStream: nativeUnary,
     desktopFirstPartyProductUnaryCancel: release, desktopFirstPartyProductUnaryRelease: release,
     desktopMachineProductStreamOpen: nativeOpen, desktopAccountProductStreamOpen: nativeOpen, desktopBundledAppStreamOpen: nativeOpen,

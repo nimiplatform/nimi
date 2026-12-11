@@ -87,14 +87,8 @@ type FormalAssetRead = Readonly<{
   iterator: AsyncIterator<ReadLocalAppAssetResponse>;
   cancel: () => void;
 }>;
-type FormalAssetWrite = {
-  readonly relativePath: string;
-  readonly mediaType: string;
-  readonly overwrite: boolean;
-  readonly expectedSha256?: string;
-  readonly chunks: Uint8Array[];
-  totalBytes: number;
-};
+type FormalAssetWrite = Awaited<ReturnType<NimiElectronDesktopControlHost['openAssetWriter']>>;
+const assetWriteCodec = () => getRuntimeWireCodec('/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset');
 
 const FORMAL_SESSION_RENEW_TIMEOUT_MS = 2_000;
 // Reference resolution reads the owner's Agent inventory and display assets;
@@ -267,6 +261,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       }
       const reads = [...assetReads.values()];
       assetReads.clear();
+      await Promise.all([...assetWrites.values()].map(writer => writer.abort()));
       assetWrites.clear();
       for (const read of reads) read.cancel();
       const streamResults = await Promise.allSettled(streams.map(async ([id, stream]) => {
@@ -423,53 +418,40 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     },
     async assetWriteOpen(record) {
       const streamId = `formal-app-asset-write-${++assetSequence}`;
-      assetWrites.set(streamId, {
-        relativePath: requiredText(record.relativePath),
-        mediaType: typeof record.mediaType === 'string' ? record.mediaType : '',
-        overwrite: record.overwrite === true,
-        expectedSha256: typeof record.expectedSha256 === 'string' ? record.expectedSha256 : undefined,
-        chunks: [],
-        totalBytes: 0,
-      });
+      const relativePath = requiredText(record.relativePath);
+      const mediaType = typeof record.mediaType === 'string' ? record.mediaType : '';
+      const frame: WriteLocalAppAssetRequest = { frame: typeof record.expectedSha256 === 'string'
+        ? { oneofKind: 'replaceMetadata', replaceMetadata: { relativePath, mediaType, expectedSha256: record.expectedSha256 } }
+        : { oneofKind: 'metadata', metadata: { relativePath, mediaType, overwrite: record.overwrite === true } } };
+      const writer = await input.control.openAssetWriter(input.appId, assetWriteCodec().encodeRequest(frame));
+      assetWrites.set(streamId, writer);
       return { streamId };
     },
     async assetWriteChunk(record) {
-      const streamId = requiredText(record.streamId);
-      const stream = assetWrites.get(streamId);
-      if (!stream || !(record.bodyChunk instanceof Uint8Array)) {
-        throw new NimiElectronLocalAppHostError('not-found', false);
-      }
-      const chunk = Uint8Array.from(record.bodyChunk);
-      stream.totalBytes += chunk.byteLength;
-      if (!Number.isSafeInteger(stream.totalBytes) || stream.totalBytes > 64 * 1024 * 1024) {
-        assetWrites.delete(streamId);
-        throw new NimiElectronLocalAppHostError('resource-exhausted', false);
-      }
-      stream.chunks.push(chunk);
+      const writer = assetWrites.get(requiredText(record.streamId));
+      if (!writer || !(record.bodyChunk instanceof Uint8Array)) throw new NimiElectronLocalAppHostError('not-found', false);
+      const frame: WriteLocalAppAssetRequest = { frame: { oneofKind: 'bodyChunk', bodyChunk: record.bodyChunk } };
+      await writer.push(assetWriteCodec().encodeRequest(frame));
       return { accepted: true };
     },
     async assetWriteCommit(record) {
       const streamId = requiredText(record.streamId);
-      const stream = assetWrites.get(streamId);
-      assetWrites.delete(streamId);
-      if (!stream || stream.chunks.length === 0) {
-        throw new NimiElectronLocalAppHostError('not-found', false);
+      const writer = assetWrites.get(streamId);
+      if (!writer) throw new NimiElectronLocalAppHostError('not-found', false);
+      try {
+        const response = assetWriteCodec().decodeResponse(await writer.commit()) as WriteLocalAppAssetResponse;
+        return projectFormalAsset(requiredAsset(response.asset));
+      } finally {
+        assetWrites.delete(streamId);
       }
-      const frames: WriteLocalAppAssetRequest[] = [
-        {
-          frame: stream.expectedSha256 === undefined
-            ? { oneofKind: 'metadata', metadata: { relativePath: stream.relativePath, mediaType: stream.mediaType, overwrite: stream.overwrite } }
-            : { oneofKind: 'replaceMetadata', replaceMetadata: { relativePath: stream.relativePath, mediaType: stream.mediaType, expectedSha256: stream.expectedSha256 } },
-        },
-        ...stream.chunks.map((bodyChunk) => ({
-          frame: { oneofKind: 'bodyChunk' as const, bodyChunk },
-        })),
-      ];
-      const response = await writeFormalAsset(input.control, input.profile, frames);
-      return projectFormalAsset(requiredAsset(response.asset));
     },
     async assetWriteAbort(record) {
-      return { closed: assetWrites.delete(requiredText(record.streamId)) };
+      const streamId = requiredText(record.streamId);
+      const writer = assetWrites.get(streamId);
+      if (!writer) return { closed: false };
+      await writer.abort();
+      assetWrites.delete(streamId);
+      return { closed: true };
     },
     async assetReadOpen(record) {
       const controller = new AbortController();
@@ -2135,20 +2117,6 @@ async function* decodeServerStream(
     signal?.removeEventListener('abort', abort);
     stream.cancel();
   }
-}
-
-async function writeFormalAsset(
-  control: NimiElectronDesktopControlHost,
-  profile: FormalAppProfile,
-  frames: readonly WriteLocalAppAssetRequest[],
-): Promise<WriteLocalAppAssetResponse> {
-  const methodId = '/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset';
-  const codec = getRuntimeWireCodec(methodId);
-  const requestFrames = frames.map((frame) => codec.encodeRequest(frame));
-  const response = profile !== 'desktop'
-    ? await control.bundledAppClientStream({ appId: bundledAppIdForProfile(profile), methodId, requestFrames, timeoutMs: 120_000 })
-    : await control.accountProductClientStream({ methodId, requestFrames, timeoutMs: 120_000 });
-  return codec.decodeResponse(response) as WriteLocalAppAssetResponse;
 }
 
 function requiredAsset(value: LocalAppAssetRecord | undefined): LocalAppAssetRecord {

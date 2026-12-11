@@ -167,7 +167,7 @@ func TestCanonicalAudioUploadLargeRecordingIntegration(t *testing.T) {
 	}
 	svc := newTestService(nil)
 	svc.SetRuntimeArtifactStore(store)
-	svc.SetLocalAppAudioSource(assets.Open)
+	svc.SetLocalAppAssetSource(assets.Open)
 	svc.SetCanonicalAudioPreparation(processor, filepath.Join(root, "staging"))
 	result, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
 		AppAssetRelativePath: "sources/原曲.mp3", MimeType: "audio/mpeg", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{},

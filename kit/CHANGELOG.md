@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Streaming App assets
+
+The built-in Electron Host streams App asset writes with backpressure. Protected Apps can import a media asset by relative path through the SDK after writing it to their own storage. The Runtime handles cloud reference transport and cleanup.
+
 ## Unreleased — Avatar rendering
 
 The standalone `features/avatar/vrm` and `features/avatar/live2d` entries are retired. Hosts that provide a viewport pass their own component through `AvatarStage`’s `renderers` prop. The Avatar App owns model loading, framing, motion and VRM mask hit testing. The shared stage, presentation types, voice cues and host handoff remain available through the main Avatar entries.
@@ -271,21 +275,6 @@ cumulative observations instead of adding them. Neither token usage nor pricing
 is inferred. A native completed session uses the `completed` terminal reason.
 This does not enable Responses/Decisions delegation or the Agent self-intention
 seam for a continuous-only target, and no package publication is implied.
-
-### Managed OSS reference-media storage
-
-The next coordinated 0.x minor adds optional OSS media-storage configuration to
-Connector management. Region, bucket and key prefix are readable; storage keys
-and optional STS tokens are write-only and stay in Runtime custody. Configure or
-remove the whole storage binding explicitly. The provider catalog advertises
-which connections support it; Apps cannot choose storage per inference request.
-
-Owned Wan 3 audio/video references require configured storage. Existing text,
-public-URL and supported image-reference paths remain independent. Runtime uses
-private task-owned objects, bounded signed URLs and attempted active deletion;
-cleanup outcomes are recorded, including unconfirmed outcomes after interrupted
-execution without current authorization. Configuration does not establish actual
-account access, and deletion acknowledgement does not guarantee physical erasure.
 
 ### Current model image and media controls
 

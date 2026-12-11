@@ -297,6 +297,57 @@ components:
           maxLength: 200
           type: string
       type: object
+    AiInputItemDto:
+      properties:
+        contentIndex:
+          type: integer
+        mediaKind:
+          enum:
+            - IMAGE
+            - AUDIO
+            - VIDEO
+          type: string
+        mimeType:
+          enum:
+            - image/png
+            - image/jpeg
+            - image/webp
+            - audio/wav
+            - audio/mpeg
+            - audio/flac
+            - audio/ogg
+            - audio/mp4
+            - audio/aac
+            - video/mp4
+            - video/webm
+            - video/quicktime
+          type: string
+        sha256:
+          type: string
+        sizeBytes:
+          type: integer
+      required:
+        - contentIndex
+        - mediaKind
+        - mimeType
+        - sizeBytes
+        - sha256
+      type: object
+    AiInputLeaseSetDto:
+      properties:
+        appId:
+          type: string
+        jobId:
+          type: string
+        leaseIds:
+          items:
+            type: string
+          type: array
+      required:
+        - appId
+        - jobId
+        - leaseIds
+      type: object
     AttachmentDisplayKind:
       enum:
         - IMAGE
@@ -3796,6 +3847,55 @@ components:
         - ownerAccountId
         - sourceHash
       type: object
+    PrepareAiInputStagingDto:
+      properties:
+        appId:
+          type: string
+        items:
+          items:
+            $ref: '#/components/schemas/AiInputItemDto'
+          type: array
+        jobId:
+          type: string
+        requestId:
+          type: string
+      required:
+        - appId
+        - jobId
+        - requestId
+        - items
+      type: object
+    PreparedAiInputDto:
+      properties:
+        contentIndex:
+          type: integer
+        leaseId:
+          type: string
+        putExpiresAt:
+          format: date-time
+          type: string
+        requiredHeaders:
+          additionalProperties:
+            type: string
+          type: object
+        uploadUrl:
+          type: string
+      required:
+        - contentIndex
+        - leaseId
+        - uploadUrl
+        - requiredHeaders
+        - putExpiresAt
+      type: object
+    PreparedAiInputsDto:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PreparedAiInputDto'
+          type: array
+      required:
+        - items
+      type: object
     PresenceStatus:
       enum:
         - online
@@ -4154,6 +4254,29 @@ components:
         - status
         - blockers
       type: object
+    ReadyAiInputDto:
+      properties:
+        downloadExpiresAt:
+          format: date-time
+          type: string
+        downloadUrl:
+          type: string
+        leaseId:
+          type: string
+      required:
+        - leaseId
+        - downloadUrl
+        - downloadExpiresAt
+      type: object
+    ReadyAiInputsDto:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ReadyAiInputDto'
+          type: array
+      required:
+        - items
+      type: object
     RealmCoreOriginDto:
       additionalProperties: false
       properties:
@@ -4210,6 +4333,29 @@ components:
           type: string
       required:
         - refreshToken
+      type: object
+    ReleasedAiInputDto:
+      properties:
+        leaseId:
+          type: string
+        state:
+          enum:
+            - deleted
+            - absent
+            - failed
+          type: string
+      required:
+        - leaseId
+        - state
+      type: object
+    ReleasedAiInputsDto:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ReleasedAiInputDto'
+          type: array
+      required:
+        - items
       type: object
     ReplacePersonaCharacterCoreDto:
       additionalProperties: false
@@ -12811,6 +12957,90 @@ paths:
       summary: Exchange a single-use PKCE code for a current Runtime client context
       tags:
         - Runtime access
+  /api/runtime/ai-input-staging/finalize:
+    post:
+      operationId: finalizeAiInputStaging
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiInputLeaseSetDto'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyAiInputsDto'
+          description: ''
+        '403':
+          description: Requires the official desktop OAuth Bearer session.
+        '404':
+          description: Scoped lease or staged object is missing.
+        '409':
+          description: Publication conflicts with the lease state or source revision.
+        '422':
+          description: Uploaded size, MIME type or revision metadata is invalid.
+      security:
+        - bearer: []
+      summary: Publish the verified media revision to the download gateway
+      tags:
+        - Runtime AI input staging
+  /api/runtime/ai-input-staging/prepare:
+    post:
+      operationId: prepareAiInputStaging
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareAiInputStagingDto'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreparedAiInputsDto'
+          description: ''
+        '403':
+          description: Requires the official desktop OAuth Bearer session.
+        '409':
+          description: Conflicting item or closed upload window.
+        '429':
+          description: The job or account staging quota is exhausted.
+      security:
+        - bearer: []
+      summary: Reserve transient media uploads for a Runtime job
+      tags:
+        - Runtime AI input staging
+  /api/runtime/ai-input-staging/release:
+    post:
+      operationId: releaseAiInputStaging
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiInputLeaseSetDto'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleasedAiInputsDto'
+          description: ''
+        '403':
+          description: Requires the official desktop OAuth Bearer session.
+        '404':
+          description: The requested lease is outside this scope or missing.
+      security:
+        - bearer: []
+      summary: Remove uploaded media and report the storage outcome
+      tags:
+        - Runtime AI input staging
   /api/world/by-id/{worldId}:
     get:
       operationId: WorldPublicController_getWorld

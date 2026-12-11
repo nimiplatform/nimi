@@ -206,11 +206,11 @@
       "fallback": "The generation did not complete.",
       "stoppedDirectCall": "You stopped waiting for this call. A result that arrives later will not be shown.",
       "providerAuthFailed": "The cloud service rejected this connection's credentials. Its API key may be expired, revoked, or invalid.",
-      "mediaStorageMissing": "This video request needs storage for its uploaded audio or video references.",
-      "mediaStorageCredentials": "OSS rejected the reference-media storage credentials.",
-      "mediaStorageVersioning": "Reference-media storage requires a bucket with versioning never enabled.",
-      "mediaStorageUnavailable": "The reference-media storage request could not complete.",
-      "mediaStorageCleanup": "The task could not confirm ownership or deletion of an uploaded reference object."
+      "mediaStorageMissing": "Temporary upload is unavailable for this reference.",
+      "mediaStorageCredentials": "Your Nimi session could not authorize the reference upload.",
+      "mediaStorageFormat": "This reference file exceeds the size limit or uses an unsupported format.",
+      "mediaStorageUnavailable": "The reference file could not be transferred.",
+      "mediaStorageCleanup": "Nimi could not confirm deletion of the temporary reference file."
     },
     "action": {
       "verifyStoppedRequest": "Confirm the original outcome before trying again. If the request used a cloud provider, check its usage as well.",
@@ -250,11 +250,11 @@
       "fallback": "Try again. If it still fails, open Runtime details to find the cause.",
       "stoppedDirectCall": "Run it again whenever you are ready.",
       "providerAuthFailed": "Update this connection's API key or sign in again in Nimi Cloud Services, then submit a new request.",
-      "mediaStorageMissing": "In Nimi Cloud Services, open this connection and configure Reference media storage. Then submit a new request.",
-      "mediaStorageCredentials": "Update the OSS credentials in this connection’s Reference media storage settings and verify its bucket permissions.",
-      "mediaStorageVersioning": "Configure an unversioned OSS bucket for this connection’s reference media.",
-      "mediaStorageUnavailable": "Check the OSS region, bucket and permissions in Nimi Cloud Services before submitting again.",
-      "mediaStorageCleanup": "Inspect this task’s cleanup result in Nimi diagnostics and the configured OSS bucket. Re-running generation does not prove cleanup."
+      "mediaStorageMissing": "Check the Nimi connection before submitting a new request.",
+      "mediaStorageCredentials": "Sign in to Nimi and try the upload again.",
+      "mediaStorageFormat": "Choose a reference file within the selected model’s format and size limits.",
+      "mediaStorageUnavailable": "Check the connection and try again later.",
+      "mediaStorageCleanup": "Check the cleanup result for this task in Nimi Home."
     },
     "hint": {
       "runtimeUnavailable": "Restore the protected Runtime connection, then retry the same request.",

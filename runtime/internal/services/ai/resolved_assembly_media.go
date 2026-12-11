@@ -66,6 +66,7 @@ func artifactOwnersMatch(a, b *runtimeartifact.ArtifactOwner) bool {
 // during submission capture before staging into JobBodyStore. It is never
 // serialized into ResolvedAssembly JSON.
 type pendingJobBodyInput struct {
+	close func()
 	input mediacustody.CapturedInput
 	bytes []byte
 	open  func(context.Context) (io.ReadCloser, error)
@@ -74,6 +75,10 @@ type pendingJobBodyInput struct {
 func (p *pendingJobBodyInput) release() {
 	if p == nil {
 		return
+	}
+	if p.close != nil {
+		p.close()
+		p.close = nil
 	}
 	p.bytes = nil
 	p.open = nil

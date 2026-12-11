@@ -4,7 +4,6 @@ go 1.26.12
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
-	github.com/aliyun/alibabacloud-oss-go-sdk-v2 v1.6.2
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/ebitengine/purego v0.11.3

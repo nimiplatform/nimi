@@ -224,7 +224,7 @@ units:
     kind: rule
     title: Update patch semantics are closed
     modality: must
-    statement: update_mask paths admit only label, api_key, status, auth_kind, provider_auth_profile, credential_json, and media_storage, an empty mask derives effective paths from explicitly present optional fields and a non-unspecified status, underivable, unknown, endpoint-bearing, or declared-but-absent paths return INVALID_ARGUMENT with AI_CONNECTOR_INVALID, and fields outside the effective paths stay unchanged without implicit full overwrite. media_storage follows the exact managed OSS input-storage contract and never changes provider authentication kind or execution selection.
+    statement: update_mask paths admit only label, api_key, status, auth_kind, provider_auth_profile, and credential_json, an empty mask derives effective paths from explicitly present optional fields and a non-unspecified status, underivable, unknown, endpoint-bearing, or declared-but-absent paths return INVALID_ARGUMENT with AI_CONNECTOR_INVALID, and fields outside the effective paths stay unchanged without implicit full overwrite.
     condition: Whenever UpdateConnectorRequest patch semantics are evaluated.
     failure: Return INVALID_ARGUMENT with AI_CONNECTOR_INVALID instead of implicit or partial-unknown patching.
     relations:
@@ -1722,8 +1722,8 @@ units:
     kind: rule
     title: Protected audio preparation imports only the current App owned source
     modality: must
-    statement: The existing runtime.ai.artifact.upload operation may prepare a canonical audio source from exactly one of bounded inline bytes, a relative path in the current App owned asset store, or an existing canonical artifact reference authorized through the common artifact authorizer. The reference carriers require canonical preparation and admit audio only; they do not widen the 32 MiB inline ceiling. Runtime derives account and Registered App Subject from protected ingress, opens the immutable source through its existing owner store, bounds and snapshots input before codec use, validates actual source MIME and complete sample facts, and commits the resulting WAV through existing streamed artifact custody before returning its id, byte size and typed sample rate, channel count, frame count and duration. An explicit rate conversion or channel conversion of an artifact source requires the source to already be canonical. No request carries a host path, decoder path, source owner, model selection or generic media command, and artifact facts do not confer access or prove model or App task completion.
-    condition: Whenever a protected App uploads an audio source with canonical preparation or a reference carrier.
+    statement: The existing runtime.ai.artifact.upload operation may prepare a canonical audio source from exactly one of bounded inline bytes, a relative path in the current App owned asset store, or an existing canonical artifact reference authorized through the common artifact authorizer. The existing artifact reference requires canonical WAV preparation; an App-owned asset path also supports ordinary bounded media import; they do not widen the 32 MiB inline ceiling. Runtime derives account and Registered App Subject from protected ingress, opens the immutable source through its existing owner store, bounds and snapshots input before codec use, validates actual source MIME and complete sample facts, and commits the resulting WAV through existing streamed artifact custody before returning its id, byte size and typed sample rate, channel count, frame count and duration. An explicit rate conversion or channel conversion of an artifact source requires the source to already be canonical. No request carries a host path, decoder path, source owner, model selection or generic media command, and artifact facts do not confer access or prove model or App task completion.
+    condition: Whenever a protected App requests canonical audio preparation.
     failure: Reject mixed or missing sources, unowned or malformed references, source paths outside the App owner, unsupported MIME, unbounded bytes, invalid preparation options, unavailable codec (typed AI_MEDIA_CODEC_UNAVAILABLE), cancellation and incomplete custody without publishing an artifact or reclassifying the protected operation.
     relations:
       - type: applies_to
@@ -1800,20 +1800,6 @@ units:
         target: definition.nimi.runtime.ai-provider.connector-plane
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.realtime-plane
-  - id: rule.nimi.runtime.ai-provider.oss-input-storage
-    kind: rule
-    title: Managed OSS input storage preserves provider and task custody
-    modality: must
-    statement: A managed DashScope API-key Connector may explicitly configure Alibaba OSS input storage through typed connector management fields, with non-secret region, bucket and key prefix projected separately from write-only OSS credentials retained in Runtime credential custody. Setting or replacing storage supplies its complete configuration and credentials, removing it is explicit, provider-key replacement preserves the existing storage, and no per-App inference request can select a bucket, storage endpoint, object key or credential. The Connector's immutable credential generation captures provider and storage credentials together for each admitted Job; later connection edits or removal do not retarget that Job. Remote ExecutionHost alone uploads captured owned media to unique task-scoped keys under the configured prefix using HTTPS, a private object ACL and the official OSS signature protocol, exposes only a bounded signed GET URL to the captured video provider, and never forwards a DashScope API key to OSS or an OSS secret to the video endpoint. Uploads require an unversioned bucket so ordinary object deletion does not merely create a delete marker; versioned or suspended buckets fail explicitly. Each key is derivable from the original Job identity and immutable captured input before upload, so cleanup covers completed, failed and canceled requests including an interrupted upload or provider creation without inventing a provider task. Cleanup attempts only those exact task-owned keys, records deleted, failed or unconfirmed outcomes through existing Job audit, and never enumerates or deletes pre-existing objects. Cleanup dispositions persist in the existing Job journal before captured credentials are released; a process restart never reconstructs transient App authorization and records unconfirmed without outbound IO when current authority is unavailable. API deletion success does not promise immediate physical erasure, cancellation of model computation or reversal of billing. Storage configuration alone proves neither account access nor model-input support; missing storage blocks only requests requiring uploaded owned audio or video. Storage failures use distinct AI_MEDIA_STORAGE_NOT_CONFIGURED, AI_MEDIA_STORAGE_AUTH_FAILED, AI_MEDIA_STORAGE_UNAVAILABLE, AI_MEDIA_STORAGE_OPTION_UNSUPPORTED and AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED reasons through Runtime, native carrier, SDK and App projection, without misclassifying storage access as a missing inference-provider key. The official Model Studio temporary upload interface is not a production fallback.
-    condition: Whenever a managed Connector configures OSS storage or an admitted cloud video request uploads owned input media.
-    failure: Reject missing or incompatible storage before dispatch, preserve captured configuration, record cleanup failure without claiming deletion, and leave unrelated model paths available.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.ai-provider.capability-execution-composition-plane
-      - type: applies_to
-        target: definition.nimi.runtime.ai-provider.connector-plane
-      - type: applies_to
-        target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
   - id: rule.nimi.runtime.ai-provider.openai-svg-author
     kind: rule
     title: SVG author selection and component usage stay explicit and captured
@@ -2170,3 +2156,13 @@ units:
         target: definition.nimi.runtime.ai-provider.capability-execution-composition-plane
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
+  - id: rule.nimi.runtime.ai-provider.realm-ai-input-staging
+    kind: rule
+    title: Cloud media transport follows the admitted dialect and current account
+    modality: must
+    statement: The remote cloud execution host stages captured media for DashScope reference video and CosyVoice reference audio through the Runtime-private Realm carrier under the admitted account, App and job. The host validates storage destinations and streams owned bytes within the dialect budget. Provider upload stays first-party for Pika. Only the provider request receives the temporary download URL. Runtime persists a receipt without signed URLs before PUT and reports confirmed deletion or unresolved cleanup on cancellation, terminal completion, failed dispatch and recovery under current authorization.
+    condition: When a cloud dialect needs an owned input that the provider consumes by URL.
+    failure: Reject unsupported routing before outbound IO, keep LOCAL_ONLY isolated, propagate first-party upload errors, and report unconfirmed cleanup if current authorization is unavailable.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.remote-execution-host-plane

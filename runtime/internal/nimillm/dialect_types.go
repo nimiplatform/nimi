@@ -319,20 +319,34 @@ func (t DialectTarget) Validate() error {
 
 // MediaRoleSurface declares one media input role supported on a dialect's wire
 // surface and its D-05 remote HTTPS URL pass-through parity.
+type MediaInputTransportMode string
+
+const (
+	InputTransportInline           MediaInputTransportMode = "inline"
+	InputTransportFirstPartyUpload MediaInputTransportMode = "provider_upload"
+	InputTransportRelayRequired    MediaInputTransportMode = "realm_relay"
+	InputTransportRelayAboveBytes  MediaInputTransportMode = "relay_above_bytes"
+)
+
 type MediaRoleSurface struct {
-	Role                mediacustody.Role
-	MediaKinds          []mediacustody.MediaKind
-	MinItems            int
-	MaxItems            int // < 0 means unbounded; 0 means unsupported
-	MaxBytes            int64
-	AcceptedMIMEs       []string
-	AllowRemoteHTTPS    bool
-	RequireCanonicalWAV bool
+	InputTransportByKind map[mediacustody.MediaKind]MediaInputTransportMode
+	InlineMaxBytes       int64
+	MaxBytesByKind       map[mediacustody.MediaKind]int64
+	Role                 mediacustody.Role
+	MediaKinds           []mediacustody.MediaKind
+	MinItems             int
+	MaxItems             int // < 0 means unbounded; 0 means unsupported
+	MaxBytes             int64
+	AcceptedMIMEs        []string
+	AllowRemoteHTTPS     bool
+	RequireCanonicalWAV  bool
 }
 
 // Clone returns a deep copy of m.
 func (m MediaRoleSurface) Clone() MediaRoleSurface {
 	out := m
+	out.InputTransportByKind = maps.Clone(m.InputTransportByKind)
+	out.MaxBytesByKind = maps.Clone(m.MaxBytesByKind)
 	if len(m.MediaKinds) > 0 {
 		out.MediaKinds = append([]mediacustody.MediaKind(nil), m.MediaKinds...)
 	} else {
@@ -1072,6 +1086,8 @@ const (
 
 // VoiceCreateRequest is the typed input for VoiceDialect.CreateVoice.
 type VoiceCreateRequest struct {
+	RecordRelayInput       func(StagedInputRecord) error
+	PreparedRelayURL       string
 	WorkflowKind           VoiceWorkflowKind
 	DisplayName            string
 	Description            string
@@ -1127,6 +1143,7 @@ type SoundEffectRequest struct {
 
 // VideoRequest is the typed input for VideoDialect.SubmitVideo.
 type VideoRequest struct {
+	RecordRelayInput   func(StagedInputRecord) error
 	Prompt             string
 	NegativePrompt     string
 	Mode               string
@@ -1139,7 +1156,7 @@ type VideoRequest struct {
 	ReturnLastFrame    bool
 	CameraFixed        *bool
 	Options            map[string]string
-	PreparedOSSURLs    map[int]string
+	PreparedRelayURLs  map[int]string
 	PreparedPikaInputs []PikaInputUpload
 	PikaUploadRecorder func(PikaInputUpload) error
 }

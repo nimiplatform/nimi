@@ -14,6 +14,7 @@ describe('Home formal owners after an interrupted quit', () => {
       throw new Error(`Unexpected method ${methodId}`);
     });
     const factory = vi.spyOn(desktopControl, 'createNimiElectronDesktopControlHost').mockReturnValue({
+      openAssetWriter: async () => ({ push: async () => {}, commit: async () => new Uint8Array(), abort: async () => {} }),
       accountProductUnary: unary, bundledAppUnary: unary,
     } as unknown as desktopControl.NimiElectronDesktopControlHost);
     const ipcMain = new FakeIpcMain();

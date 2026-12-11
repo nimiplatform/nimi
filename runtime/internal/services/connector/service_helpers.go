@@ -117,7 +117,6 @@ func recordToProto(r ConnectorRecord) *runtimev1.Connector {
 		UpdatedAt:           timestamppb.New(time.UnixMilli(r.UpdatedAt)),
 		OauthRegistration:   registration,
 		LastCheck:           r.LastCheck.projection(),
-		MediaStorage:        mediaStorageProjection(r.MediaStorage),
 		SvgAuthor:           svgAuthorProjection(r.SVGAuthor),
 		AzureDeployments:    azureDeploymentsProjection(r.AzureDeployments),
 		BedrockInvocations:  bedrockInvocationsProjection(r.BedrockInvocations),

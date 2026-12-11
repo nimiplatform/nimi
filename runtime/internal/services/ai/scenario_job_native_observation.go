@@ -202,11 +202,17 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 		s.cleanupPikaJobInputs(ctx, jobID, effective, false)
 		return
 	}
-	ossHandled := false
+	if job, ok := s.scenarioJobs.get(jobID); ok && isTerminalScenarioJobStatus(job.GetStatus()) && len(s.scenarioJobs.currentStagedInputs(jobID)) > 0 && effective.target.Provider() == "dashscope" {
+		s.cleanupRelayJobResources(ctx, jobID, effective)
+		if s.scenarioJobs.originalNativeReceipt(jobID) == nil {
+			return
+		}
+	}
+	relayHandled := false
 	defer func() {
-		if !ossHandled {
+		if !relayHandled {
 			if job, ok := s.scenarioJobs.get(jobID); ok && isTerminalScenarioJobStatus(job.GetStatus()) {
-				s.cleanupOSSJobResources(ctx, jobID, effective)
+				s.cleanupRelayJobResources(ctx, jobID, effective)
 			}
 		}
 	}()
@@ -317,9 +323,9 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			}
 		}
 	}
-	if effective.target.Provider() == "dashscope" && nimillm.AlibabaVideoRequiresOSS(effective.request.GetSpec().GetVideoGenerate()) {
-		cleanup := s.cleanupOSSJobResources(ctx, jobID, effective)
-		ossHandled = true
+	if len(s.scenarioJobs.currentStagedInputs(jobID)) > 0 && effective.target.Provider() == "dashscope" {
+		cleanup := s.cleanupRelayJobResources(ctx, jobID, effective)
+		relayHandled = true
 		for _, artifact := range transport.Artifacts {
 			if artifact.Metadata == nil {
 				artifact.Metadata = &structpb.Struct{Fields: map[string]*structpb.Value{}}
@@ -327,8 +333,8 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			if artifact.Metadata.Fields == nil {
 				artifact.Metadata.Fields = map[string]*structpb.Value{}
 			}
-			artifact.Metadata.Fields["oss_input_cleanup"] = structpb.NewStringValue(cleanup.State)
-			artifact.Metadata.Fields["oss_input_cleanup_reason"] = structpb.NewStringValue(cleanup.ReasonCode.String())
+			artifact.Metadata.Fields["relay_input_cleanup"] = structpb.NewStringValue(cleanup.State)
+			artifact.Metadata.Fields["relay_input_cleanup_reason"] = structpb.NewStringValue(cleanup.ReasonCode.String())
 		}
 	}
 	if receipt != nil && receipt.DialectID == nimillm.DialectGeminiOmniVideo {
@@ -386,27 +392,32 @@ func (s *Service) cleanupCanceledGeminiOmniJob(ctx context.Context, jobID string
 	}
 }
 
-func (s *Service) cleanupOSSJobResources(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs) (result nimillm.InputCleanupResult) {
-	if effective.target.Provider() != "dashscope" || !nimillm.AlibabaVideoRequiresOSS(effective.request.GetSpec().GetVideoGenerate()) {
+func (s *Service) cleanupRelayJobResources(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs) (result nimillm.InputCleanupResult) {
+	records := s.scenarioJobs.currentStagedInputs(jobID)
+	if len(records) == 0 || records[0].Mode != "realm_relay" {
 		return nimillm.InputCleanupResult{State: "not_required", ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}
 	}
-	if previous := s.scenarioJobs.currentInputCleanup(jobID); previous != nil {
+	if previous := s.scenarioJobs.currentInputCleanup(jobID); previous != nil && previous.State != "unconfirmed" {
 		return *previous
 	}
 	defer func() {
 		if err := s.scenarioJobs.recordInputCleanup(jobID, result); err != nil {
-			s.logScenarioJobPersistenceFailure("OSS input cleanup disposition could not be persisted", "job_id", jobID, "error", err)
+			s.logScenarioJobPersistenceFailure("Relay input cleanup disposition could not be persisted", "job_id", jobID, "error", err)
 			result.State = "unconfirmed"
 			result.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 		}
 	}()
-	host, ok := s.remoteMediaHost.(remoteexecution.OwnedMediaCleanupHost)
+	host, ok := s.remoteMediaHost.(interface {
+		CleanupRelayInputs(context.Context, remoteexecution.MediaDispatchAudit, []nimillm.StagedInputRecord) nimillm.InputCleanupResult
+	})
 	if !ok || effective.resolvedAssembly == nil {
-		return nimillm.InputCleanupResult{State: "unconfirmed", ReasonCode: runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE}
+		return nimillm.InputCleanupResult{Scope: "realm_relay", State: "unconfirmed", Unconfirmed: len(records), ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
-	return host.CleanupOwnedMedia(cleanup, effective.connector, effective.target, cloudVideoMediaMetadataRefs(effective.resolvedAssembly), effective.dispatchAudit())
+	audit := effective.dispatchAudit()
+	audit.JobID = jobID
+	return host.CleanupRelayInputs(cleanup, audit, records)
 }
 
 func normalizeAsyncObservationArtifactIDs(jobID string, obs *nimillm.AsyncTaskObservation) {

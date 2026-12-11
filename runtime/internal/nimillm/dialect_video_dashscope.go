@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -57,12 +58,14 @@ func (d *DashScopeVideoDialect) Surface(_ *DialectQuirks) WireSurface {
 				AllowRemoteHTTPS: true,
 			},
 			mediacustody.RoleReference: {
-				Role:             mediacustody.RoleReference,
-				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindImage, mediacustody.MediaKindVideo, mediacustody.MediaKindAudio},
-				MaxItems:         -1,
-				MaxBytes:         50 << 20,
-				AcceptedMIMEs:    refMIMEs,
-				AllowRemoteHTTPS: true,
+				Role:                 mediacustody.RoleReference,
+				MediaKinds:           []mediacustody.MediaKind{mediacustody.MediaKindImage, mediacustody.MediaKindVideo, mediacustody.MediaKindAudio},
+				MaxItems:             -1,
+				MaxBytes:             100_000_000,
+				MaxBytesByKind:       map[mediacustody.MediaKind]int64{mediacustody.MediaKindImage: 20_000_000, mediacustody.MediaKindAudio: 15_000_000, mediacustody.MediaKindVideo: 100_000_000},
+				InputTransportByKind: map[mediacustody.MediaKind]MediaInputTransportMode{mediacustody.MediaKindVideo: InputTransportRelayRequired, mediacustody.MediaKindAudio: InputTransportRelayRequired},
+				AcceptedMIMEs:        refMIMEs,
+				AllowRemoteHTTPS:     true,
 			},
 		},
 		SupportedFields: map[string]bool{
@@ -88,7 +91,7 @@ func (d *DashScopeVideoDialect) Surface(_ *DialectQuirks) WireSurface {
 }
 
 func (d *DashScopeVideoDialect) CustodyBudget(quirks *DialectQuirks) mediacustody.CustodyBudget {
-	return buildCustodyBudgetFromSurface(d.Surface(quirks), mediacustody.DefaultMaxTotalBytes)
+	return buildCustodyBudgetFromSurface(d.Surface(quirks), 512<<20)
 }
 
 func (d *DashScopeVideoDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
@@ -134,7 +137,7 @@ func (d *DashScopeVideoDialect) SubmitVideo(
 
 	var mediaEntries []map[string]any
 	appendMedia := func(kind string, item mediacustody.CapturedInput, fallbackMIME string) error {
-		val, err := resolveDashScopeMediaURL(ctx, d.ID(), req.PreparedOSSURLs, media, item, fallbackMIME)
+		val, err := resolveDashScopeMediaURL(ctx, d.ID(), req.PreparedRelayURLs, media, item, fallbackMIME)
 		if err != nil {
 			return err
 		}
@@ -153,7 +156,7 @@ func (d *DashScopeVideoDialect) SubmitVideo(
 	}
 	for _, item := range refs {
 		if item.MediaKind == mediacustody.MediaKindAudio && len(firstFrames) == 0 && len(lastFrames) == 0 {
-			val, err := resolveDashScopeMediaURL(ctx, d.ID(), req.PreparedOSSURLs, media, item, "audio/wav")
+			val, err := resolveDashScopeMediaURL(ctx, d.ID(), req.PreparedRelayURLs, media, item, "audio/wav")
 			if err != nil {
 				return nil, err
 			}
@@ -397,7 +400,7 @@ func buildDashScopeVideoParameters(dialectID string, req *VideoRequest) (map[str
 func resolveDashScopeMediaURL(
 	ctx context.Context,
 	dialectID string,
-	preparedOSSURLs map[int]string,
+	preparedRelayURLs map[int]string,
 	media mediacustody.ResolvedMedia,
 	item mediacustody.CapturedInput,
 	fallbackMIME string,
@@ -409,15 +412,26 @@ func resolveDashScopeMediaURL(
 		}
 		return u, nil
 	}
-	if isOSSMediaItem(item) {
-		signedURL := strings.TrimSpace(preparedOSSURLs[videoInputContentIndex(item)])
+	if item.SourceKind == mediacustody.SourceKindArtifact && (item.MediaKind == mediacustody.MediaKindVideo || item.MediaKind == mediacustody.MediaKindAudio) {
+		signedURL := strings.TrimSpace(preparedRelayURLs[videoInputContentIndex(item)])
 		if signedURL == "" {
-			return "", grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_STORAGE_NOT_CONFIGURED, grpcerr.ReasonOptions{
-				Message:    "Owned audio or video references require configured OSS media storage",
-				ActionHint: "configure_oss_media_storage",
+			return "", grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_STORAGE_UNAVAILABLE, grpcerr.ReasonOptions{
+				Message:    "Reference media has no verified relay lease",
+				ActionHint: "check_realm_connection",
 			})
 		}
 		return signedURL, nil
 	}
 	return encodeDialectMediaDataURI(ctx, dialectID, media, item, fallbackMIME)
+}
+
+func videoInputContentIndex(item mediacustody.CapturedInput) int {
+	if item.Attributes != nil {
+		if rawIdx, ok := item.Attributes["content_index"]; ok {
+			if parsed, err := strconv.Atoi(strings.TrimSpace(rawIdx)); err == nil && parsed >= 0 {
+				return parsed
+			}
+		}
+	}
+	return item.Ordinal
 }

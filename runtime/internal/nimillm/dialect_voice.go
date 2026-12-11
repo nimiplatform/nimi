@@ -46,6 +46,10 @@ func (d *DashScopeVoiceDialect) HandlePolicy() VoiceHandlePolicy {
 }
 
 func (d *DashScopeVoiceDialect) Surface(quirks *DialectQuirks) WireSurface {
+	var transport map[mediacustody.MediaKind]MediaInputTransportMode
+	if d.isCosyVoiceContract(DialectTarget{Quirks: quirks}) {
+		transport = map[mediacustody.MediaKind]MediaInputTransportMode{mediacustody.MediaKindAudio: InputTransportRelayRequired}
+	}
 	allowHTTPS := dialectQuirkFlag(quirks, QuirkFlagAllowRemoteHTTPS)
 	var allowMap map[mediacustody.Role]bool
 	if allowHTTPS {
@@ -56,13 +60,14 @@ func (d *DashScopeVoiceDialect) Surface(quirks *DialectQuirks) WireSurface {
 	return WireSurface{
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
 			mediacustody.RoleReference: {
-				Role:             mediacustody.RoleReference,
-				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindAudio},
-				MinItems:         0,
-				MaxItems:         1,
-				MaxBytes:         16 << 20,
-				AcceptedMIMEs:    []string{"audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a"},
-				AllowRemoteHTTPS: allowHTTPS,
+				InputTransportByKind: transport,
+				Role:                 mediacustody.RoleReference,
+				MediaKinds:           []mediacustody.MediaKind{mediacustody.MediaKindAudio},
+				MinItems:             0,
+				MaxItems:             1,
+				MaxBytes:             16 << 20,
+				AcceptedMIMEs:        []string{"audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a"},
+				AllowRemoteHTTPS:     allowHTTPS,
 			},
 		},
 		SupportedFields: map[string]bool{
@@ -139,13 +144,17 @@ func (d *DashScopeVoiceDialect) CreateVoice(
 			return nil, dialectInputError(d.ID(), string(mediacustody.RoleReference), "dashscope.voice reference_audio workflow requires reference audio input", nil)
 		}
 		if cosy {
-			if refs[0].SourceKind != mediacustody.SourceKindHTTPSURL || strings.TrimSpace(refs[0].RemoteURL) == "" {
+			sourceURL := refs[0].RemoteURL
+			if refs[0].SourceKind == mediacustody.SourceKindArtifact {
+				sourceURL = req.PreparedRelayURL
+			}
+			if sourceURL == "" {
 				return nil, dialectSurfaceError(d.ID(), string(mediacustody.RoleReference), runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "dashscope.voice cosyvoice reference_audio requires https_url reference")
 			}
 			input := map[string]any{
 				"action":       "create_voice",
 				"target_model": targetSynthModel,
-				"url":          strings.TrimSpace(refs[0].RemoteURL),
+				"url":          sourceURL,
 				"prefix":       normalizeDashScopeCosyVoicePrefix(req.DisplayName),
 			}
 			if lang := strings.TrimSpace(req.Language); lang != "" {
@@ -263,6 +272,10 @@ func (d *DashScopeVoiceDialect) CreateVoice(
 			previewMap, ok := previewRaw.(map[string]any)
 			if !ok {
 				return known, dialectWireDecodeError(d.ID(), "output.preview_audio", "dashscope.voice preview_audio is not an object", nil)
+			}
+			// CosyVoice enrollment without preview text returns an empty object.
+			if cosy && req.WorkflowKind == VoiceWorkflowReferenceAudio && len(previewMap) == 0 {
+				return result, nil
 			}
 			encoded := strings.TrimSpace(ValueAsString(previewMap["data"]))
 			if encoded == "" {

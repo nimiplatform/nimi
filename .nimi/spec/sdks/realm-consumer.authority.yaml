@@ -320,3 +320,13 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.sdks.realm-consumer.facade-plane
+  - id: rule.nimi.sdks.realm-consumer.ai-input-staging
+    kind: rule
+    title: AI input staging is a Runtime-private Realm operation family
+    modality: must
+    statement: Only the account-bound Runtime consumer uses the generated ai_input_staging carrier. The public SDK omits the operations and their private models. Apps submit owned artifact references and receive no storage credentials or signed transport URLs.
+    condition: When generating or consuming the Realm AI input staging family.
+    failure: Reject public projection or a caller that cannot establish the current account binding.
+    relations:
+      - type: applies_to
+        target: definition.nimi.sdks.realm-consumer.generated-core-plane

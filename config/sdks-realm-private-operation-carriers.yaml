@@ -20,6 +20,9 @@ surfaces:
   - syncPrimaryRuntimeConnections
   - updatePrimaryRuntimeConnectionStatus
   - answerPrimaryRuntimeConnection
+  - prepareAiInputStaging
+  - finalizeAiInputStaging
+  - releaseAiInputStaging
 owner: .nimi/spec/sdks
 source_rule: S-REALMAPI-002
 status: active
@@ -114,3 +117,21 @@ operations:
     path: /api/auth/primary-runtime/connections/answer
     runtime_projection: generated_carrier
     public_sdk_disposition: retained
+  - operation_id: prepareAiInputStaging
+    family: ai_input_staging
+    method: POST
+    path: /api/runtime/ai-input-staging/prepare
+    runtime_projection: generated_carrier
+    public_sdk_disposition: forbidden
+  - operation_id: finalizeAiInputStaging
+    family: ai_input_staging
+    method: POST
+    path: /api/runtime/ai-input-staging/finalize
+    runtime_projection: generated_carrier
+    public_sdk_disposition: forbidden
+  - operation_id: releaseAiInputStaging
+    family: ai_input_staging
+    method: POST
+    path: /api/runtime/ai-input-staging/release
+    runtime_projection: generated_carrier
+    public_sdk_disposition: forbidden

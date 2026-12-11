@@ -19,7 +19,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
-	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
@@ -37,6 +36,9 @@ const (
 
 // MediaDispatchAudit carries only safe immutable composition identities.
 type MediaDispatchAudit struct {
+	Route              runtimev1.RoutePolicy
+	RoutePolicy        runtimev1.RoutePolicyConstraint
+	JobID              string
 	AppID              string
 	AccountID          string
 	TraceID            string
@@ -101,12 +103,12 @@ type MediaHost interface {
 // nimillm Dialects, opening one request-scoped Connector secret per
 // dispatch and clearing it before return.
 type ProviderMediaHost struct {
-	connectors       *connector.ConnectorStore
-	transport        *nimillm.CloudProvider
-	dialects         *nimillm.DialectRegistry
-	audit            auditSink
-	allowLoopback    bool
-	ossClientFactory func(context.Context, *ossmedia.Credentials) (*nimillm.OSSInputClient, error)
+	relay         AIInputRelay
+	connectors    *connector.ConnectorStore
+	transport     *nimillm.CloudProvider
+	dialects      *nimillm.DialectRegistry
+	audit         auditSink
+	allowLoopback bool
 }
 
 func NewProviderMediaHost(connectors *connector.ConnectorStore, transport *nimillm.CloudProvider, audit auditSink, allowLoopback bool) *ProviderMediaHost {
@@ -117,14 +119,6 @@ func NewProviderMediaHost(connectors *connector.ConnectorStore, transport *nimil
 func (h *ProviderMediaHost) WithDialectRegistry(reg *nimillm.DialectRegistry) *ProviderMediaHost {
 	if h != nil {
 		h.dialects = reg
-	}
-	return h
-}
-
-// WithOSSInputClientFactory binds an explicit OSS client constructor for testing.
-func (h *ProviderMediaHost) WithOSSInputClientFactory(factory func(context.Context, *ossmedia.Credentials) (*nimillm.OSSInputClient, error)) *ProviderMediaHost {
-	if h != nil {
-		h.ossClientFactory = factory
 	}
 	return h
 }
@@ -246,41 +240,25 @@ func (h *ProviderMediaHost) ExecuteVideo(
 		if err := nimillm.ValidateDashScopeVideoRequest(&videoReq); err != nil {
 			return MediaResponse{}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
 		}
-		if nimillm.DashScopeVideoMediaRequiresOSS(media) {
-			jobID, jErr := connector.JobIDForCredentialCustodyRef(connectorRecord.CredentialCustodyRef)
-			if jErr != nil {
-				return MediaResponse{}, h.auditedError(audit, "input_storage_error", jErr)
+		prepare := h.jobOutboundContext(WithJobDispatchIntent(baseCtx, nil), connectorRecord, audit)
+		urls, receipts, err := h.prepareRelayInputs(prepare, audit, (&nimillm.DashScopeVideoDialect{}).Surface(dialectTarget.Quirks), media, videoReq.RecordRelayInput)
+		defer func() {
+			if len(receipts) == 0 || errors.Is(executionErr, nimillm.ErrAsyncTaskYielded) {
+				return
 			}
-			prepare := h.jobOutboundContext(WithJobDispatchIntent(baseCtx, nil), connectorRecord, audit)
-			client, ossErr := h.openOSSInputClient(prepare, remoteTarget.MediaStorage)
-			if ossErr != nil {
-				return MediaResponse{}, h.auditedError(audit, "input_storage_error", ossErr)
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(prepare), 20*time.Second)
+			defer cancel()
+			result := h.CleanupRelayInputs(cleanup, audit, receipts)
+			if err := reportInputCleanup(baseCtx, result); err != nil && executionErr == nil {
+				capabilitydriver.CloseArtifactBodies(response.ArtifactBodies)
+				response = MediaResponse{}
+				executionErr = err
 			}
-			defer client.Close()
-			var ossObjects []nimillm.OSSInputObject
-			defer func() {
-				if len(ossObjects) == 0 || errors.Is(executionErr, nimillm.ErrAsyncTaskYielded) {
-					return
-				}
-				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(prepare), 20*time.Second)
-				defer cancel()
-				result := client.Cleanup(cleanupCtx, ossObjects)
-				_ = h.recordOSSInputCleanup(audit, result)
-				if err := reportInputCleanup(baseCtx, result); err != nil && executionErr == nil {
-					capabilitydriver.CloseArtifactBodies(response.ArtifactBodies)
-					response = MediaResponse{}
-					executionErr = err
-				}
-			}()
-			urls, attempted, prepErr := nimillm.PrepareDashScopeOSSInputs(prepare, client, jobID, media)
-			ossObjects = attempted
-			if prepErr != nil {
-				return MediaResponse{}, h.auditedError(audit, "input_storage_error", prepErr)
-			}
-			if len(urls) > 0 {
-				videoReq.PreparedOSSURLs = urls
-			}
+		}()
+		if err != nil {
+			return MediaResponse{}, h.auditedError(audit, "input_storage_error", err)
 		}
+		videoReq.PreparedRelayURLs = urls
 	}
 
 	if target.WireDialect() == nimillm.DialectPikaVideo {
@@ -884,6 +862,32 @@ func (h *ProviderMediaHost) ExecuteVoiceWorkflow(
 	attempt := aitelemetry.Begin(ctx)
 	defer func() { finishCloudAttempt(attempt, response.Usage, executionErr) }()
 
+	if target.WireDialect() == nimillm.DialectDashScopeVoice && req.WorkflowKind == nimillm.VoiceWorkflowReferenceAudio {
+		surface := voiceDialect.Surface(dialectTarget.Quirks)
+		if strings.EqualFold(req.Options["voice_contract"], "cosyvoice") {
+			role := surface.SupportedInputRoles[mediacustody.RoleReference]
+			role.InputTransportByKind = map[mediacustody.MediaKind]nimillm.MediaInputTransportMode{mediacustody.MediaKindAudio: nimillm.InputTransportRelayRequired}
+			surface.SupportedInputRoles[mediacustody.RoleReference] = role
+		}
+		urls, receipts, prepErr := h.prepareRelayInputs(ctx, audit, surface, media, req.RecordRelayInput)
+		defer func() {
+			if len(receipts) == 0 {
+				return
+			}
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			result := h.CleanupRelayInputs(cleanup, audit, receipts)
+			if err := reportInputCleanup(ctx, result); err != nil && executionErr == nil {
+				executionErr = err
+			}
+		}()
+		if prepErr != nil {
+			return VoiceWorkflowResponse{}, prepErr
+		}
+		copy := *req
+		copy.PreparedRelayURL = urls[0]
+		req = &copy
+	}
 	result, createErr := voiceDialect.CreateVoice(dispatchCtx, dialectTarget, req, media)
 	if result != nil {
 		response = VoiceWorkflowResponse{
@@ -1237,13 +1241,7 @@ func (h *ProviderMediaHost) recordDispatch(audit MediaDispatchAudit, phase strin
 			payload.Fields["provider_file_cleanup"] = structpb.NewStringValue(resources.FileState)
 			payload.Fields["provider_interaction_cleanup"] = structpb.NewStringValue(resources.InteractionState)
 		}
-		if resources := cleanup[0].OSSInputs; resources != nil {
-			payload.Fields["oss_input_cleanup"] = structpb.NewStringValue(resources.State)
-			payload.Fields["oss_inputs_deleted"] = structpb.NewNumberValue(float64(resources.Deleted))
-			payload.Fields["oss_inputs_absent"] = structpb.NewNumberValue(float64(resources.Absent))
-			payload.Fields["oss_inputs_failed"] = structpb.NewNumberValue(float64(resources.Failed))
-			payload.Fields["oss_inputs_unconfirmed"] = structpb.NewNumberValue(float64(resources.Unconfirmed))
-		}
+
 		if resources := cleanup[0].PikaInputs; resources != nil {
 			payload.Fields["provider_input_cleanup"] = structpb.NewStringValue(resources.State)
 			payload.Fields["provider_inputs_deleted"] = structpb.NewNumberValue(float64(resources.Deleted))

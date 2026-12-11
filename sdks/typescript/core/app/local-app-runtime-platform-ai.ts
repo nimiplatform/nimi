@@ -404,7 +404,8 @@ export type NimiLocalAppArtifactUploadInput = {
   readonly mimeType: NimiLocalAppArtifactUploadMime;
 } & (
   | { readonly bytes: Uint8Array; readonly source?: never; readonly audioPreparation?: NimiLocalAppCanonicalAudioPreparation }
-  | { readonly source: NimiLocalAppArtifactUploadSource; readonly bytes?: never; readonly audioPreparation: NimiLocalAppCanonicalAudioPreparation }
+  | { readonly source: Extract<NimiLocalAppArtifactUploadSource, { kind: 'app-asset' }>; readonly bytes?: never; readonly audioPreparation?: NimiLocalAppCanonicalAudioPreparation }
+  | { readonly source: Extract<NimiLocalAppArtifactUploadSource, { kind: 'artifact' }>; readonly bytes?: never; readonly audioPreparation: NimiLocalAppCanonicalAudioPreparation }
 );
 export type NimiLocalAppArtifactUploadShellInput = {
   readonly bytes?: Uint8Array;
@@ -1832,15 +1833,19 @@ function projectArtifactUpload(
   assertExactProjectionKeys(record, ['artifactId', 'sizeBytes', 'mimeType', ...(preparation ? ['audioInfo', 'expiresAt'] : expectedMimeType === 'text/vnd.abc' ? ['expiresAt'] : [])], 'artifact upload result');
   assertNoAuthorityMaterial(record);
   const artifactId = projectionText(record.artifactId, 'artifact upload artifactId');
+  const maxBytes = preparation ? 512 * 1024 * 1024
+    : expectedSize === undefined && expectedMimeType.startsWith('video/') ? 256 * 1024 * 1024
+    : expectedSize === undefined && expectedMimeType.startsWith('audio/') ? 64 * 1024 * 1024
+    : MAX_ARTIFACT_BYTES;
   if (utf8Length(artifactId) > MAX_IDENTIFIER_BYTES
     || typeof record.sizeBytes !== 'number' || !Number.isSafeInteger(record.sizeBytes)
-    || record.sizeBytes < 1 || record.sizeBytes > (preparation ? 512 * 1024 * 1024 : MAX_ARTIFACT_BYTES)
+    || record.sizeBytes < 1 || record.sizeBytes > maxBytes
     || record.mimeType !== (preparation ? 'audio/wav' : expectedMimeType)
     || !isArtifactUploadMime(record.mimeType)) {
     localAppProjectionError('artifact upload result');
   }
   if (!preparation) {
-    if (record.sizeBytes !== expectedSize || record.audioInfo !== undefined) localAppProjectionError('artifact upload result');
+    if ((expectedSize !== undefined && record.sizeBytes !== expectedSize) || record.audioInfo !== undefined) localAppProjectionError('artifact upload result');
     if (expectedMimeType === 'text/vnd.abc') {
       const expiresAt = projectTimestamp(record.expiresAt, 'score expiry');
       if (!expiresAt || Number(record.sizeBytes) > 1048576) localAppProjectionError('score expiry or size');
@@ -1905,7 +1910,8 @@ function prepareArtifactUploadInput(input: NimiLocalAppArtifactUploadInput): Nim
       ...(candidate.targetSampleRateHz !== undefined ? { targetSampleRateHz: candidate.targetSampleRateHz } : {}),
       ...(candidate.channelMode !== undefined ? { channelMode: candidate.channelMode } : {}) };
   }
-  if ((source || input.mimeType === 'audio/flac') && !audioPreparation) invalidAIInput('this source requires canonical audio preparation');
+  if (source?.kind === 'app-asset' && !/^(image|audio|video)\//.test(input.mimeType)) invalidAIInput('asset source requires media');
+  if ((source?.kind === 'artifact' || (!source && input.mimeType === 'audio/flac')) && !audioPreparation) invalidAIInput('this source requires canonical audio preparation');
   if (source?.kind === 'artifact' && input.mimeType !== 'audio/wav') invalidAIInput('artifact source must already be canonical WAV');
   return { mimeType: input.mimeType, ...(source ? { source } : { bytes: copyNimiLocalAppBytes(input.bytes!) }), ...(audioPreparation ? { audioPreparation } : {}) };
 }

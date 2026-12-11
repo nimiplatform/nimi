@@ -67,7 +67,7 @@ type scenarioJobRecord struct {
 	nativeReceiptPending    bool
 	nativeResult            *nimillm.AsyncTaskObservation
 	inputCleanup            *nimillm.InputCleanupResult
-	pikaUploads             []nimillm.PikaInputUpload
+	stagedInputs            []nimillm.StagedInputRecord
 	inputBodyArtifactIDs    []string
 	outputBodyArtifactIDs   []string
 	resultCandidate         *scenarioJobResultCandidate

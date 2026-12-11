@@ -95,7 +95,7 @@ function mediaStorageKeySegment(diagnostics?: StudioNonSuccessDiagnostics): stri
     case 'AI_MEDIA_STORAGE_NOT_CONFIGURED': return 'mediaStorageMissing';
     case 'AI_MEDIA_STORAGE_AUTH_FAILED': return 'mediaStorageCredentials';
     case 'AI_MEDIA_STORAGE_UNAVAILABLE': return 'mediaStorageUnavailable';
-    case 'AI_MEDIA_STORAGE_OPTION_UNSUPPORTED': return 'mediaStorageVersioning';
+    case 'AI_MEDIA_STORAGE_OPTION_UNSUPPORTED': return 'mediaStorageFormat';
     case 'AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED': return 'mediaStorageCleanup';
     default: return '';
   }

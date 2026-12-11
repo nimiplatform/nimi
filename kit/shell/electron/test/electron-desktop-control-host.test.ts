@@ -42,6 +42,7 @@ function binding(overrides: Partial<NimiElectronDesktopControlBinding> = {}): Ni
   return {
     desktopMachineProductUnary: bytesError,
     desktopAccountProductUnary: bytesError,
+    desktopAssetWriteOpen: async () => { throw new Error('unexpected asset write'); },
     desktopAccountProductClientStream: bytesError,
     desktopFirstPartyProductUnaryCancel: async () => ({ status: 'ok' as const, value: { canceled: false } }),
     desktopFirstPartyProductUnaryRelease: async () => ({ status: 'ok' as const, value: { released: false } }),

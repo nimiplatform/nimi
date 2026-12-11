@@ -206,11 +206,11 @@
       "fallback": "本次生成未完成。",
       "stoppedDirectCall": "已停止等待这次调用，之后返回的结果不会显示。",
       "providerAuthFailed": "云服务拒绝了当前连接的凭据。API 密钥可能已过期、被撤销或无效。",
-      "mediaStorageMissing": "这次视频请求需要配置存储，用于上传参考音频或视频。",
-      "mediaStorageCredentials": "OSS 拒绝了参考素材存储的凭据。",
-      "mediaStorageVersioning": "参考素材存储需要使用从未启用版本控制的 Bucket。",
-      "mediaStorageUnavailable": "参考素材存储请求未能完成。",
-      "mediaStorageCleanup": "本任务未能确认已上传参考对象的归属或删除结果。"
+      "mediaStorageMissing": "当前无法为这份参考素材建立临时上传。",
+      "mediaStorageCredentials": "当前 Nimi 会话未能授权上传参考素材。",
+      "mediaStorageFormat": "参考文件的格式或大小超出了支持范围。",
+      "mediaStorageUnavailable": "参考文件传输未完成。",
+      "mediaStorageCleanup": "Nimi 未能确认临时参考文件已删除。"
     },
     "action": {
       "verifyStoppedRequest": "请先确认原请求的执行结果，再决定是否重试。如果使用了云服务，请同时核对其用量。",
@@ -250,11 +250,11 @@
       "fallback": "请重试；如果仍然失败，再展开 Runtime 详情查看原因。",
       "stoppedDirectCall": "准备好后可以直接重新运行。",
       "providerAuthFailed": "先在 Nimi 的「云服务」中更新此连接的密钥或重新登录，再提交新请求。",
-      "mediaStorageMissing": "在 Nimi「云服务」中打开当前连接，配置「参考音视频存储」，再提交新请求。",
-      "mediaStorageCredentials": "在当前连接的「参考音视频存储」中更新 OSS 凭据，并检查 Bucket 权限。",
-      "mediaStorageVersioning": "为当前连接配置从未启用版本控制的 OSS Bucket。",
-      "mediaStorageUnavailable": "先在 Nimi「云服务」检查 OSS 地域、Bucket 和权限，再提交新请求。",
-      "mediaStorageCleanup": "查看 Nimi 诊断中的本任务清理结果及所配置的 OSS Bucket。重新生成不能证明旧素材已被删除。"
+      "mediaStorageMissing": "请检查 Nimi 连接，再重新提交。",
+      "mediaStorageCredentials": "请登录 Nimi 后重新上传。",
+      "mediaStorageFormat": "请选择符合当前模型格式和大小限制的参考文件。",
+      "mediaStorageUnavailable": "请检查网络连接，稍后重试。",
+      "mediaStorageCleanup": "请在 Nimi Home 中查看本次任务的清理结果。"
     },
     "hint": {
       "runtimeUnavailable": "恢复受保护的 Runtime 连接后重试同一请求。",

@@ -109,7 +109,6 @@ func requestScopedProviderTarget(
 	endpoint := strings.TrimSpace(connectorRecord.Endpoint)
 	endpoint, workspace := materializeDashScopeSpeechEndpoint(endpoint, target)
 	if err := nimillm.ValidateProviderEndpoint(ctx, endpoint, allowLoopback); err != nil {
-		credential.MediaStorage.Clear()
 		credential.APIKey = ""
 		return nil, err
 	}
@@ -134,7 +133,6 @@ func requestScopedProviderTarget(
 		Endpoint:                 endpoint,
 		APIKey:                   credential.APIKey,
 		Headers:                  headers,
-		MediaStorage:             credential.MediaStorage,
 		AllowLoopback:            allowLoopback,
 	}, nil
 }
@@ -144,8 +142,6 @@ func clearRequestScopedProviderTarget(target *nimillm.RemoteTarget) {
 		return
 	}
 	target.APIKey = ""
-	target.MediaStorage.Clear()
-	target.MediaStorage = nil
 	for key := range target.Headers {
 		target.Headers[key] = ""
 		delete(target.Headers, key)

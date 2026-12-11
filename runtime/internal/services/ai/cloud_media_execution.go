@@ -199,6 +199,7 @@ func (input *cloudMediaEffectiveInputs) dispatchAudit() remoteexecution.MediaDis
 		return remoteexecution.MediaDispatchAudit{}
 	}
 	return remoteexecution.MediaDispatchAudit{
+		Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, RoutePolicy: input.request.GetHead().GetRoutePolicy(), JobID: input.jobID,
 		AppID:              input.appID,
 		AccountID:          input.accountID,
 		TraceID:            input.traceID,
@@ -352,7 +353,6 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			if mode == runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 				var stageErr error
 				stagedInputs, stageErr = pendingJobBodyInputsFromCapturedSet(ctx, capturedSet)
-				_ = capturedSet.Close()
 				if stageErr != nil {
 					return nil, stageErr
 				}
@@ -368,12 +368,6 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		}
 		if err := validateCloudVideoSpecAgainstSurface(surface, videoSpec); err != nil {
 			return nil, err
-		}
-		if provider == "dashscope" && nimillm.AlibabaVideoRequiresOSS(videoSpec) && connectorRecord.MediaStorage == nil {
-			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_STORAGE_NOT_CONFIGURED, grpcerr.ReasonOptions{
-				Message:    "Owned audio or video references require configured OSS media storage",
-				ActionHint: "configure_oss_media_storage",
-			})
 		}
 		var videoErr error
 		stagedInputs, videoErr = s.captureCloudVideoInputs(ctx, effectiveRequest.GetHead(), provider, videoSpec, baseDialect, quirks)
@@ -446,7 +440,6 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		if mode == runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 			var stageErr error
 			stagedInputs, stageErr = pendingJobBodyInputsFromCapturedSet(ctx, sttSet)
-			_ = sttSet.Close()
 			if stageErr != nil {
 				return nil, stageErr
 			}
@@ -591,10 +584,24 @@ func (s *Service) captureCloudVideoInputs(
 	dialect nimillm.BaseDialect,
 	quirks *nimillm.DialectQuirks,
 ) ([]pendingJobBodyInput, error) {
-	if spec == nil || len(spec.GetInputs()) == 0 {
+	budget := dialect.CustodyBudget(quirks)
+	if dialect.ID() != nimillm.DialectDashScopeVideo {
+		limit := int64(64 << 20)
+		if provider == "volcengine" || provider == "minimax" {
+			limit = 64_000_000
+		}
+		if budget.MaxTotalBytes <= 0 || budget.MaxTotalBytes > limit {
+			budget.MaxTotalBytes = limit
+		}
+	}
+	return s.captureVisualJobInputs(ctx, head, spec.GetInputs(), dialect.ID(), budget)
+}
+
+func (s *Service) captureVisualJobInputs(ctx context.Context, head *runtimev1.ScenarioRequestHead, items []*runtimev1.MediaInputItem, dialectID string, budget mediacustody.CustodyBudget) ([]pendingJobBodyInput, error) {
+	if len(items) == 0 {
 		return nil, nil
 	}
-	for _, item := range spec.GetInputs() {
+	for _, item := range items {
 		if item == nil || item.GetRef() == nil {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
@@ -602,14 +609,7 @@ func (s *Service) captureCloudVideoInputs(
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
 		}
 	}
-	budget := dialect.CustodyBudget(quirks)
-	if budget.MaxTotalBytes <= 0 || budget.MaxTotalBytes > 64<<20 {
-		budget.MaxTotalBytes = 64 << 20
-	}
-	if (provider == "dashscope" || provider == "volcengine" || provider == "minimax") && budget.MaxTotalBytes > 64_000_000 {
-		budget.MaxTotalBytes = 64_000_000
-	}
-	captureInputs, err := mediacustody.CaptureInputsFromProto(spec.GetInputs())
+	captureInputs, err := mediacustody.CaptureInputsFromProto(items)
 	if err != nil {
 		return nil, err
 	}
@@ -623,27 +623,9 @@ func (s *Service) captureCloudVideoInputs(
 	if len(captureInputs) == 0 {
 		return nil, nil
 	}
-	set, err := mediacustody.Capture(ctx, s.mediaCustodyDeps(head, false), mediacustody.CaptureRequest{
-		Caller:  s.mediaCustodyCaller(ctx, head),
-		Dialect: dialect.ID(),
-		Budget:  budget,
-		Inputs:  captureInputs,
+	return s.captureCloudJobBodies(ctx, head, mediacustody.CaptureRequest{
+		Caller: s.mediaCustodyCaller(ctx, head), Dialect: dialectID, Budget: budget, Inputs: captureInputs,
 	})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = set.Close() }()
-	staged, err := pendingJobBodyInputsFromCapturedSet(ctx, set)
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range staged {
-		if item.input.SourceKind == mediacustody.SourceKindArtifact && item.input.MediaKind == mediacustody.MediaKindAudio && item.input.SizeBytes > 15_000_000 {
-			releasePendingJobBodyInputs(staged)
-			return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
-		}
-	}
-	return staged, nil
 }
 
 func (s *Service) captureCloudWorldInputs(
@@ -696,7 +678,6 @@ func (s *Service) captureCloudWorldInputs(
 	if captureErr != nil {
 		return nil, captureErr
 	}
-	defer func() { _ = set.Close() }()
 	return pendingJobBodyInputsFromCapturedSet(ctx, set)
 }
 
@@ -1016,7 +997,7 @@ func (s *Service) executeCapturedCloudMedia(ctx context.Context, effective *clou
 		defer func() { _ = media.Close() }()
 	}
 
-	if effective.target.Provider() == "pika" || (effective.connector.MediaStorage != nil && nimillm.AlibabaVideoRequiresOSS(effective.request.GetSpec().GetVideoGenerate())) {
+	if effective.target.Provider() == "pika" || effective.target.WireDialect() == nimillm.DialectDashScopeVideo {
 		if jobID, jErr := connector.JobIDForCredentialCustodyRef(effective.connector.CredentialCustodyRef); jErr == nil && jobID != "" {
 			ctx = remoteexecution.WithInputCleanupObserver(ctx, func(result nimillm.InputCleanupResult) error { return s.scenarioJobs.recordInputCleanup(jobID, result) })
 		}
@@ -1030,6 +1011,7 @@ func (s *Service) executeCapturedCloudMedia(ctx context.Context, effective *clou
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		vidReq := buildCloudVideoDialectRequest(effective.request.GetSpec().GetVideoGenerate())
 		vidReq.PikaUploadRecorder = effective.pikaUploadRecorder
+		vidReq.RecordRelayInput = s.relayInputRecorder(effective.jobID)
 		return s.remoteMediaHost.ExecuteVideo(ctx, effective.connector, effective.target, vidReq, media, audit)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		worldReq := buildCloudWorldDialectRequest(effective.request.GetSpec().GetWorldGenerate())

@@ -57,6 +57,7 @@ func (d *OpenAIVideoCompatDialect) Surface(_ *DialectQuirks) WireSurface {
 			mediacustody.RoleReference: {
 				Role:             mediacustody.RoleReference,
 				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindImage, mediacustody.MediaKindVideo, mediacustody.MediaKindAudio},
+				MaxBytesByKind:   map[mediacustody.MediaKind]int64{mediacustody.MediaKindAudio: 15_000_000},
 				MaxItems:         -1,
 				MaxBytes:         50 << 20,
 				AcceptedMIMEs:    refMIMEs,

@@ -31,7 +31,6 @@ func (s *Service) ListProviderCatalog(_ context.Context, _ *runtimev1.ListProvid
 			ExecutionModule:                cap.ExecutionModule,
 			ManagedSupported:               cap.ManagedSupported,
 			InlineSupported:                cap.InlineSupported,
-			SupportsOssMediaStorage:        policy.ConnectorFeatures.OSSMediaStorage,
 			SupportsSvgAuthor:              policy.ConnectorFeatures.SVGAuthor,
 			SupportsAzureDeployments:       policy.ConnectorFeatures.AzureDeployments,
 			SupportsBedrockInvocations:     policy.ConnectorFeatures.BedrockInvocations,

@@ -664,3 +664,44 @@ func TestResolveAccountCloudTargetWithRealtimeCredentialChecksAuthZBeforeSecretR
 		t.Fatalf("owner corrupt secret gRPC code=%v, want FailedPrecondition", status.Code(ownerErr))
 	}
 }
+
+func TestConnectorLegacyKeyEnvelopeCannotBecomeOutboundCredential(t *testing.T) {
+	store := newTestStore(t)
+	record, err := store.Create(ConnectorRecord{Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "fixture", Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE}, ` {"api_key":"provider-fixture","media_storage":{"access_key_secret":"storage-fixture"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := store.LoadSecretPayload(record.ConnectorID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, err := ResolveCredential(record, raw)
+	if code, ok := grpcerr.ExtractReasonCode(err); !ok || code != runtimev1.ReasonCode_AI_CONNECTOR_INVALID || cred.APIKey != "" {
+		t.Fatal("legacy credential admitted")
+	}
+}
+
+func TestConnectorDeleteRetainsPendingRecordUntilSecretRemovalSucceeds(t *testing.T) {
+	store := newTestStore(t)
+	record, err := store.Create(ConnectorRecord{Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "fixture", Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE}, "fixture-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets := store.secretStore
+	failure := errors.New("credential deletion failed")
+	store.secretStore = failingSecretStore{err: failure}
+	if err := store.Delete(record.ConnectorID); !errors.Is(err, failure) {
+		t.Fatalf("lost deletion error: %v", err)
+	}
+	rows, err := store.loadRegistryLocked()
+	if err != nil || len(rows) != 1 || !rows[0].DeletePending {
+		t.Fatal("deletion lost its pending record", err)
+	}
+	store.secretStore = secrets
+	if err := store.Delete(record.ConnectorID); err != nil {
+		t.Fatal(err)
+	}
+	if key, err := store.LoadSecretPayload(record.ConnectorID); err != nil || key != "" {
+		t.Fatal("credential survived successful retry", err)
+	}
+}

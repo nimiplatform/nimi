@@ -5,7 +5,6 @@ import {
   extractNimiExecutionDiagnostic,
   formatNimiExecutionDiagnosticSummary,
 } from './runtime-config-error-diagnostic.js';
-import { CloudMediaStorage } from './runtime-config-media-storage.js';
 import { CloudSVGAuthor } from './runtime-config-svg-author.js';
 import { CloudAzureDeployments } from './runtime-config-azure-deployments.js';
 import { CloudBedrockInvocations } from './runtime-config-bedrock-invocations.js';
@@ -255,7 +254,6 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
         {isBrowserManagedConnector ? <div className="mt-3"><ChatGPTPlanAccountNotice connector={selectedConnector} t={t} /></div> : null}
       </DesktopRecessedWell>
 
-      {selectedProviderCatalogEntry?.supportsOssMediaStorage && !isDraft ? <CloudMediaStorage key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
       {selectedProviderCatalogEntry?.supportsSvgAuthor && !isDraft ? <CloudSVGAuthor key={selectedConnector.id} connector={selectedConnector} providerCatalogEntry={selectedProviderCatalogEntry} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
       {selectedProviderCatalogEntry?.supportsAzureDeployments && !isDraft ? <CloudAzureDeployments key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
       {selectedProviderCatalogEntry?.supportsBedrockInvocations && !isDraft ? <CloudBedrockInvocations key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}

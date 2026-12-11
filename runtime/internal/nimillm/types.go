@@ -2,7 +2,6 @@ package nimillm
 
 import (
 	"context"
-	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
@@ -45,7 +44,6 @@ type RemoteTarget struct {
 	AzureDeploymentName      string
 	BedrockInvocationModelID string
 	SVGAuthorModelID         string
-	MediaStorage             *ossmedia.Credentials
 	ProviderType             string // canonical provider ID
 	Endpoint                 string // resolved endpoint URL
 	APIKey                   string // decrypted API key

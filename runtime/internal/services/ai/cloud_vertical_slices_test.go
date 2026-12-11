@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,7 +31,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
-	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -1131,15 +1131,17 @@ func TestCloudVerticalInputCleanupDispositionBoundary_FirstPartyOnly(t *testing.
 		cloudAssembly: &cloudResolvedAssembly{
 			Connector: connector.ConnectorRecord{
 				Provider: "dashscope",
-				MediaStorage: &ossmedia.Config{
-					Bucket: "cloud-test-bucket",
-					Region: "cn-shanghai",
-				},
 			},
 		},
 	}
+	rec := svc.scenarioJobs.jobs[jobID]
+	for i, id := range []string{"12f65f19-d092-432a-bbba-382aedc51133", "ecc5d6ae-80f5-4ffa-a470-48a00dc84614"} {
+		digest := strings.Repeat(strconv.Itoa(i+1), 64)
+		rec.stagedInputs = append(rec.stagedInputs, nimillm.StagedInputRecord{Mode: "realm_relay", ContentIndex: i, StagingID: id, SHA256: digest, ExpiresAt: now.AsTime().Add(time.Minute).Format(time.RFC3339)})
+		rec.cloudAssembly.Inputs = append(rec.cloudAssembly.Inputs, mediacustody.CapturedInput{SourceKind: mediacustody.SourceKindArtifact, Ordinal: i, SHA256: digest})
+	}
 	svc.scenarioJobs.mu.Unlock()
-	if err := svc.scenarioJobs.recordInputCleanup(jobID, nimillm.InputCleanupResult{
+	if err := svc.scenarioJobs.recordInputCleanup(jobID, nimillm.InputCleanupResult{Scope: "realm_relay",
 		State:       "unconfirmed",
 		Unconfirmed: 2,
 		ReasonCode:  runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED,
@@ -1161,7 +1163,7 @@ func TestCloudVerticalInputCleanupDispositionBoundary_FirstPartyOnly(t *testing.
 	}
 	cleanup := fpResp.GetJob().GetInputCleanup()
 	if cleanup == nil ||
-		cleanup.GetScope() != "oss_input_cleanup" ||
+		cleanup.GetScope() != "realm_relay" ||
 		cleanup.GetState() != runtimev1.InputCleanupState_INPUT_CLEANUP_STATE_UNCONFIRMED ||
 		cleanup.GetReasonCode() != runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED {
 		t.Fatalf("first-party ScenarioJob.InputCleanup = %+v", cleanup)

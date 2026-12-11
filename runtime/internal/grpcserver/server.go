@@ -866,6 +866,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	agentSvc.SetAgentVoiceTranscriptionScenarioExecutor(aiSvc)
 	agentSvc.SetAgentRealtimeAIExecutor(aiSvc)
 	aiSvc.SetRuntimeAccountProjectionProvider(accountSvc)
+	aiSvc.SetAIInputRelay(accountSvc)
 	if g != nil {
 		runtimev1.RegisterRuntimeAgentServiceServer(g, agentSvc)
 	}
@@ -1085,7 +1086,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	}
 	appSvc := appservice.New(logger, appOptions...)
 	s.appService = appSvc
-	aiSvc.SetLocalAppAudioSource(appSvc.OpenOwnedAudioPreparationSource)
+	aiSvc.SetLocalAppAssetSource(appSvc.OpenOwnedAudioPreparationSource)
 	aiSvc.SetAppSlotRoutePolicyResolver(appSvc)
 	if protected != nil && localAppKernel != nil {
 		if err := appSvc.ReconcileLocalDevelopmentKernel(context.Background()); err != nil {

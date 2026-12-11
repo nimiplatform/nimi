@@ -75,7 +75,7 @@ func scenarioJobDiskRecordForWithRegistry(registry *scenarioJobRouteRegistry, jo
 	}
 	diskRow := scenarioJobDiskRecord{
 		InputCleanup:          cloneInputCleanup(record.inputCleanup),
-		PikaUploads:           append([]nimillm.PikaInputUpload(nil), record.pikaUploads...),
+		StagedInputs:          append([]nimillm.StagedInputRecord(nil), record.stagedInputs...),
 		PublicEvicted:         record.publicEvicted,
 		DispatchPossible:      cloneScenarioDispatch(record.dispatchPossible),
 		NativeReceipt:         receipt,

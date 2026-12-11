@@ -112,6 +112,7 @@ const (
 // CustodyBudget is declared by the selected L2 Dialect or EnginePrimitive.
 // services/ai must never hardcode provider byte ceilings or role limits.
 type CustodyBudget struct {
+	MaxBytesByRoleKind  map[Role]map[MediaKind]int64
 	MaxTotalBytes       int64             // <= 0 uses DefaultMaxTotalBytes (256 MiB)
 	MaxItemsPerRole     map[Role]int      // 0 or missing => unsupported role (DialectSurface); < 0 => unlimited
 	MaxBytesPerRole     map[Role]int64    // optional per-role byte ceiling; <= 0 means bounded only by MaxTotalBytes
@@ -311,9 +312,9 @@ type CaptureRequest struct {
 
 // CaptureDeps holds narrow injected collaborators for Capture.
 type CaptureDeps struct {
-	Opener                  ArtifactOpener
-	Stager                  BodyStager    // Optional: non-nil enables async durable staging
-	JobBodyReader           JobBodyReader // Optional: allows ResolvedMedia reads on async staged sets
-	Authz                   AuthzChecker  // Optional: nil defaults to DefaultAuthzChecker{}
-	TempDir string // Optional: custom temp dir for explicit BorrowFile calls
+	Opener        ArtifactOpener
+	Stager        BodyStager    // Optional: non-nil enables async durable staging
+	JobBodyReader JobBodyReader // Optional: allows ResolvedMedia reads on async staged sets
+	Authz         AuthzChecker  // Optional: nil defaults to DefaultAuthzChecker{}
+	TempDir       string        // Optional: custom temp dir for explicit BorrowFile calls
 }

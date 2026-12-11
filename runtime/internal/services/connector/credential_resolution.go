@@ -7,13 +7,11 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"google.golang.org/grpc/codes"
 )
 
 type ResolvedCredential struct {
-	MediaStorage *ossmedia.Credentials
-	APIKey       string
+	APIKey string
 }
 
 func storedConnectorAuthAdmitted(record ConnectorRecord) bool {
@@ -38,11 +36,7 @@ func ResolveCredential(record ConnectorRecord, payload string) (ResolvedCredenti
 	if record.AuthKind == runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_OAUTH_MANAGED {
 		return resolveManagedOAuthCredential(payload)
 	}
-	stored, err := decodeMediaCredential(record, payload)
-	if err != nil {
-		return ResolvedCredential{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
-	}
-	return ResolvedCredential{APIKey: stored.APIKey, MediaStorage: stored.MediaStorage}, nil
+	return decodeStoredAPIKey(payload)
 }
 
 // Managed-token connectors accept a pasted token or a credential document.

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,7 +13,9 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/oklog/ulid/v2"
+	"google.golang.org/grpc/codes"
 )
 
 const (
@@ -56,7 +57,6 @@ type ConnectorRecord struct {
 	// registration; tokens stay only in sealed custody.
 	OAuthRegistration    *OAuthRegistration        `json:"oauth_registration,omitempty"`
 	CredentialCustodyRef string                    `json:"-"`
-	MediaStorage         *ossmedia.Config          `json:"media_storage,omitempty"`
 	SVGAuthor            *SVGAuthorConfig          `json:"svg_author,omitempty"`
 	AzureDeployments     *AzureDeploymentsConfig   `json:"azure_deployments,omitempty"`
 	BedrockInvocations   *BedrockInvocationsConfig `json:"bedrock_invocations,omitempty"`
@@ -70,8 +70,6 @@ type ConnectorMutations struct {
 	AzureDeployments          *AzureDeploymentsConfig
 	ReplaceSVGAuthor          bool
 	SVGAuthor                 *SVGAuthorConfig
-	ReplaceMediaStorage       bool
-	MediaStorage              *ossmedia.Credentials
 	Label                     *string
 	Endpoint                  *string
 	SecretPayload             *string
@@ -320,36 +318,6 @@ func (s *ConnectorStore) updateRecord(connectorID string, mutations ConnectorMut
 	if mutations.ReplaceSVGAuthor {
 		rec.SVGAuthor = CloneSVGAuthor(mutations.SVGAuthor)
 	}
-	// Derive the complete sealed credential under the same store lock as the
-	// non-secret projection. Provider-key updates retain existing OSS custody.
-	if mutations.ReplaceMediaStorage || mutations.SecretPayload != nil && rec.MediaStorage != nil {
-		existing, err := s.readStoredSecretPayloadLocked(connectorID)
-		if err != nil {
-			return ConnectorRecord{}, fmt.Errorf("read media credential custody: %w", err)
-		}
-		stored, err := decodeMediaCredential(*rec, existing)
-		if err != nil {
-			return ConnectorRecord{}, err
-		}
-		storage := stored.MediaStorage
-		if mutations.ReplaceMediaStorage {
-			storage = mutations.MediaStorage
-		}
-		apiKey := stored.APIKey
-		if mutations.SecretPayload != nil {
-			apiKey = *mutations.SecretPayload
-		}
-		payload, err := encodeMediaCredential(apiKey, storage)
-		if err != nil {
-			return ConnectorRecord{}, err
-		}
-		mutations.SecretPayload = &payload
-		rec.MediaStorage = nil
-		if storage != nil {
-			captured := storage.Config
-			rec.MediaStorage = &captured
-		}
-	}
 	checkChanged := mutations.SecretPayload != nil || mutations.SealedCredential != nil ||
 		(mutations.Endpoint != nil && *mutations.Endpoint != rec.Endpoint) ||
 		(mutations.AuthKind != nil && normalizeAuthKind(*mutations.AuthKind) != rec.AuthKind) ||
@@ -443,7 +411,9 @@ func (s *ConnectorStore) Delete(connectorID string) error {
 	}
 
 	// Step 2: delete credential secret (missing = ok)
-	_ = s.deleteSecretPayloadLocked(connectorID)
+	if err := s.deleteSecretPayloadLocked(connectorID); err != nil {
+		return fmt.Errorf("delete connector credential: %w", err)
+	}
 
 	// Step 3: remove from registry and persist
 	records = append(records[:idx], records[idx+1:]...)
@@ -688,7 +658,9 @@ func (s *ConnectorStore) ReconcileStartup() error {
 	filtered := make([]ConnectorRecord, 0, len(records))
 	for _, r := range records {
 		if r.DeletePending {
-			_ = s.deleteSecretPayloadLocked(r.ConnectorID)
+			if err := s.deleteSecretPayloadLocked(r.ConnectorID); err != nil {
+				return fmt.Errorf("finish deleting connector credential: %w", err)
+			}
 			dirty = true
 			continue
 		}
@@ -764,6 +736,14 @@ func (s *ConnectorStore) writeSecretPayloadLocked(connectorID string, payload st
 		return err
 	}
 	return nil
+}
+
+func decodeStoredAPIKey(payload string) (ResolvedCredential, error) {
+	key := strings.TrimSpace(payload)
+	if strings.HasPrefix(key, "{") && strings.Contains(key, `"media_storage"`) {
+		return ResolvedCredential{}, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID, grpcerr.ReasonOptions{Message: "Delete and recreate this connection to replace its retired storage credentials.", ActionHint: "recreate_connector"})
+	}
+	return ResolvedCredential{APIKey: key}, nil
 }
 
 func (s *ConnectorStore) readSecretPayloadLocked(connectorID string) (string, error) {

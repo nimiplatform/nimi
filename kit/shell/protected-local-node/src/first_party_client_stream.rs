@@ -110,7 +110,10 @@ pub async fn desktop_bundled_app_client_stream(
 
 fn validated_input(
     input: NativeFirstPartyProductClientStreamInput,
-) -> Option<(Vec<Vec<u8>>, Option<std::time::Duration>)> {
+) -> Option<(
+    tokio::sync::mpsc::Receiver<Vec<u8>>,
+    Option<std::time::Duration>,
+)> {
     let timeout = input
         .timeout_ms
         .map(u64::from)
@@ -136,10 +139,138 @@ fn validated_input(
     {
         return None;
     }
-    let frames = input
-        .request_frames
-        .into_iter()
-        .map(|frame| frame.to_vec())
-        .collect::<Vec<_>>();
+    let (sender, frames) = tokio::sync::mpsc::channel(input.request_frames.len());
+    for frame in input.request_frames {
+        sender.try_send(frame.to_vec()).ok()?;
+    }
     Some((frames, timeout))
+}
+
+use napi::bindgen_prelude::Buffer;
+use std::sync::Mutex;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+#[napi]
+pub struct DesktopAssetWriter {
+    sender: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
+    task: Mutex<Option<JoinHandle<NativeBytesOutcome>>>,
+    cancel: tokio::task::AbortHandle,
+}
+
+impl Drop for DesktopAssetWriter {
+    fn drop(&mut self) {
+        self.cancel.abort();
+    }
+}
+
+#[napi]
+impl DesktopAssetWriter {
+    #[napi]
+    pub async fn push(&self, frame: Buffer) -> napi::Result<()> {
+        if frame.is_empty() || frame.len() > 1024 * 1024 + 1024 {
+            return Err(napi::Error::from_reason("invalid-payload"));
+        }
+        let sender = self
+            .sender
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| napi::Error::from_reason("stream-closed"))?;
+        sender
+            .send(frame.to_vec())
+            .await
+            .map_err(|_| napi::Error::from_reason("stream-closed"))
+    }
+
+    #[napi]
+    pub async fn commit(&self) -> NativeBytesOutcome {
+        self.sender.lock().unwrap().take();
+        let task = self.task.lock().unwrap().take();
+        match task {
+            Some(task) => task
+                .await
+                .unwrap_or_else(|_| NativeBytesOutcome::error("canceled", false)),
+            None => NativeBytesOutcome::error("stream-closed", false),
+        }
+    }
+
+    #[napi]
+    pub async fn abort(&self) {
+        self.cancel.abort();
+        self.sender.lock().unwrap().take();
+        let task = self.task.lock().unwrap().take();
+        if let Some(task) = task {
+            let _ = task.await;
+        }
+    }
+}
+
+#[napi(js_name = "desktopAssetWriteOpen")]
+pub async fn desktop_asset_write_open(
+    app_id: String,
+    metadata: Buffer,
+) -> napi::Result<DesktopAssetWriter> {
+    if metadata.is_empty() || metadata.len() > 16 * 1024 {
+        return Err(napi::Error::from_reason("invalid-payload"));
+    }
+    let app = match app_id.as_str() {
+        "nimi.desktop" => None,
+        id => Some(
+            nimi_shell_protected_local::BundledApp::from_app_id(id)
+                .ok_or_else(|| napi::Error::from_reason("runtime-service-untrusted"))?,
+        ),
+    };
+    let control = current_or_open_desktop_control()
+        .await
+        .map_err(|err| napi::Error::from_reason(err.reason_code().as_str()))?;
+    let (sender, receiver) = mpsc::channel(1);
+    sender
+        .try_send(metadata.to_vec())
+        .map_err(|_| napi::Error::from_reason("stream-closed"))?;
+    let task = tokio::spawn(async move {
+        let method = DesktopAccountProductStreamMethod::WriteLocalAppAsset;
+        let timeout = Some(std::time::Duration::from_secs(120));
+        if let Some(app) = app {
+            match control
+                .invoke_bundled_app_client_stream(BundledAppRuntimeClientStreamRequest {
+                    app,
+                    method_id: method.method_id().to_string(),
+                    request_frames: receiver,
+                    timeout,
+                })
+                .await
+            {
+                Ok(response) => NativeBytesOutcome::success(response.response_bytes),
+                Err(err) => NativeBytesOutcome::error_with_details(
+                    err.reason_code(),
+                    err.retryable(),
+                    err.reason_metadata(),
+                    err.diagnostic(),
+                ),
+            }
+        } else {
+            match control
+                .invoke_account_product_client_stream(DesktopAccountProductClientStreamRequest {
+                    method,
+                    request_frames: receiver,
+                    timeout,
+                })
+                .await
+            {
+                Ok(response) => NativeBytesOutcome::success(response.response_bytes),
+                Err(err) => NativeBytesOutcome::error_with_details(
+                    err.reason_code(),
+                    err.retryable(),
+                    err.reason_metadata(),
+                    err.diagnostic(),
+                ),
+            }
+        }
+    });
+    Ok(DesktopAssetWriter {
+        sender: Mutex::new(Some(sender)),
+        cancel: task.abort_handle(),
+        task: Mutex::new(Some(task)),
+    })
 }

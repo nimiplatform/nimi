@@ -434,7 +434,7 @@ units:
     kind: rule
     title: Terminal job failures carry strongly typed ExecutionDiagnostic and first-party InputCleanupDisposition
     modality: must
-    statement: Untyped reason_metadata is retired. Every failed ScenarioJob, LocalAppScenarioJob, ScenarioStreamFailed, LocalAppTextTurnFailed, and AiRealtimeFailure carries stable reason_code and reason_detail plus strongly typed 6-layer 7-field ExecutionDiagnostic (layer in REJECTION_LAYER_CONFIG_OR_ROUTING, CUSTODY_OR_INPUT, DIALECT_SURFACE, UPSTREAM_OR_ENGINE, WIRE_DECODE, or TRANSPORT; dialect; field; optional upstream_status; upstream_code; sanitized upstream_message up to 256 UTF-8 bytes; and retryable). First-party ScenarioJob independently mounts typed InputCleanupDisposition (scope oss or provider_upload, state NOT_REQUIRED, DELETED, UNCONFIRMED, or FAILED, reason_code), whereas third-party LocalAppScenarioJob omits input_cleanup. Interrupted failures carry AI_EXECUTION_INTERRUPTED plus dedicated typed interruption cause and resubmit disposition (CALLER_MAY_RESUBMIT only on proven non-dispatch or definitely stopped Local execution, OUTCOME_UNCERTAIN whenever external dispatch outcome is unknown); ExecutionDiagnostic.retryable never overrides OUTCOME_UNCERTAIN, and failure facts never become persisted capability readiness, selection, or configuration state.
+    statement: Untyped reason_metadata is retired. Every failed ScenarioJob, LocalAppScenarioJob, ScenarioStreamFailed, LocalAppTextTurnFailed, and AiRealtimeFailure carries stable reason_code and reason_detail plus strongly typed 6-layer 7-field ExecutionDiagnostic (layer in REJECTION_LAYER_CONFIG_OR_ROUTING, CUSTODY_OR_INPUT, DIALECT_SURFACE, UPSTREAM_OR_ENGINE, WIRE_DECODE, or TRANSPORT; dialect; field; optional upstream_status; upstream_code; sanitized upstream_message up to 256 UTF-8 bytes; and retryable). First-party ScenarioJob independently mounts typed InputCleanupDisposition (scope realm_relay or provider_upload for staged cloud inputs, state NOT_REQUIRED, DELETED, UNCONFIRMED, or FAILED, reason_code), whereas third-party LocalAppScenarioJob omits input_cleanup. Interrupted failures carry AI_EXECUTION_INTERRUPTED plus dedicated typed interruption cause and resubmit disposition (CALLER_MAY_RESUBMIT only on proven non-dispatch or definitely stopped Local execution, OUTCOME_UNCERTAIN whenever external dispatch outcome is unknown); ExecutionDiagnostic.retryable never overrides OUTCOME_UNCERTAIN, and failure facts never become persisted capability readiness, selection, or configuration state.
     condition: Whenever a ScenarioJob or stream reaches a failed terminal outcome.
     failure: Reject untyped reason_metadata, free-text-only failure, missing ExecutionDiagnostic on failed terminals, input_cleanup leaked to LocalAppScenarioJob, or retryable overriding OUTCOME_UNCERTAIN.
     relations:
@@ -966,3 +966,13 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.service-operations.scenario-job-plane
+  - id: rule.nimi.runtime.service-operations.app-asset-media-import
+    kind: rule
+    title: Protected media imports stream from the current App asset store
+    modality: must
+    statement: UploadLocalAppArtifact admits ordinary media from a relative path in the calling Registered App Subject's asset store under the authenticated account. Runtime enforces image, audio and video limits of 32, 64 and 256 MiB, validates the container and streams the artifact into owner custody. Inline App uploads retain their 32 MiB limit.
+    condition: When an App imports an owned asset as a media artifact.
+    failure: Reject an invalid source, MIME mismatch, over-budget data or incomplete upload without publishing a result.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.service-operations.artifact-plane

@@ -181,7 +181,7 @@ func TestPikaUploadPersistenceFailureCannotDispatchGeneration(t *testing.T) {
 			var rejected atomic.Bool
 			f.service.scenarioJobs.persistenceFailure = func(a scenarioJobPersistenceAttempt) error {
 				if a.Operation == scenarioJobPersistTransition {
-					if r := f.service.scenarioJobs.jobs[a.JobID]; r != nil && len(r.pikaUploads) > 0 && r.pikaUploads[0].PutComplete == afterPut && !rejected.Swap(true) {
+					if r := f.service.scenarioJobs.jobs[a.JobID]; r != nil && len(r.stagedInputs) > 0 && r.stagedInputs[0].PutComplete == afterPut && !rejected.Swap(true) {
 						return fmt.Errorf("injected upload journal failure")
 					}
 				}

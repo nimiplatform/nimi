@@ -97,10 +97,7 @@ export interface LabRendererSdkPort {
     readonly creationSource: string;
     readonly status: string;
   }[]>;
-  uploadLocalAppArtifact(input: {
-    readonly bytes: Uint8Array;
-    readonly mimeType: NimiLocalAppArtifactUploadMime;
-  }): Promise<{ readonly artifactId: string; readonly sizeBytes: number; readonly mimeType: NimiLocalAppArtifactUploadMime }>;
+  uploadLocalAppArtifact(input: Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]): Promise<{ readonly artifactId: string; readonly sizeBytes: number; readonly mimeType: NimiLocalAppArtifactUploadMime }>;
   aiConfig: NimiLocalAppAIConfigClient;
   storage: {
     readonly assets: NimiLocalAppAssetsClient;

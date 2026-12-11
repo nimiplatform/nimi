@@ -91,7 +91,7 @@ pub struct DesktopAccountProductStreamRequest {
 
 pub struct DesktopAccountProductClientStreamRequest {
     pub method: DesktopAccountProductStreamMethod,
-    pub request_frames: Vec<Vec<u8>>,
+    pub request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     pub timeout: Option<Duration>,
 }
 

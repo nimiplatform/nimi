@@ -499,31 +499,6 @@ func cloudInputsForSlot(assembly *cloudResolvedAssembly, slot string) []mediacus
 	return out
 }
 
-func cloudVideoMediaMetadataRefs(assembly *cloudResolvedAssembly) []nimillm.CloudVideoMediaReference {
-	items := cloudInputsForSlot(assembly, cloudSlotVideoMediaReference)
-	if len(items) == 0 {
-		return nil
-	}
-	out := make([]nimillm.CloudVideoMediaReference, 0, len(items))
-	for _, in := range items {
-		contentIndex := in.Ordinal
-		if rawIdx, ok := in.Attributes["content_index"]; ok {
-			if parsed, err := strconv.Atoi(rawIdx); err == nil {
-				contentIndex = parsed
-			}
-		}
-		out = append(out, nimillm.CloudVideoMediaReference{
-			ContentIndex: contentIndex,
-			Reference: nimillm.CapturedMediaReference{
-				ArtifactID: in.ArtifactID,
-				MIMEType:   in.MIMEType,
-				SHA256:     in.SHA256,
-			},
-		})
-	}
-	return out
-}
-
 func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provider, providerModelID string) error {
 	unmarshal := protojson.UnmarshalOptions{DiscardUnknown: false}
 	for _, in := range assembly.Inputs {
@@ -614,9 +589,6 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 		imageSpec := request.GetSpec().GetImageGenerate()
 		if provider == "openai" && imageSpec.GetOutputFormat() == "svg" && !connector.ValidSVGAuthor(assembly.Connector.SVGAuthor) {
 			return fmt.Errorf("Cloud SVG has no captured author configuration")
-		}
-		if provider == "dashscope" && nimillm.AlibabaVideoRequiresOSS(request.GetSpec().GetVideoGenerate()) && assembly.Connector.MediaStorage == nil {
-			return fmt.Errorf("Cloud owned video inputs have no captured OSS configuration")
 		}
 		if err := validateCloudMediaCapturedInputs(assembly, request, provider, providerModelID); err != nil {
 			return err
@@ -818,8 +790,8 @@ func validateCloudVideoCapturedInputs(spec *runtimev1.VideoGenerateScenarioSpec,
 		byIndex[idx] = ref
 		totalBytes += ref.SizeBytes
 	}
-	if totalBytes > 64<<20 {
-		return fmt.Errorf("video references exceed 64MB cumulative limit")
+	if totalBytes > 512<<20 {
+		return fmt.Errorf("video references exceed 512 MiB cumulative limit")
 	}
 	for index, item := range videoInputs {
 		if item == nil || item.GetRef() == nil {
@@ -836,14 +808,14 @@ func validateCloudVideoCapturedInputs(spec *runtimev1.VideoGenerateScenarioSpec,
 			expectedPrefix, maxBytes := "image/", int64(32<<20)
 			switch item.GetMediaKind() {
 			case runtimev1.MediaKind_MEDIA_KIND_AUDIO:
-				expectedPrefix, maxBytes = "audio/", 15_000_000
+				expectedPrefix, maxBytes = "audio/", 64<<20
 			case runtimev1.MediaKind_MEDIA_KIND_VIDEO:
-				expectedPrefix = "video/"
+				expectedPrefix, maxBytes = "video/", 256<<20
 			case runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED:
 				if ref.MediaKind == mediacustody.MediaKindAudio {
-					expectedPrefix, maxBytes = "audio/", 15_000_000
+					expectedPrefix, maxBytes = "audio/", 64<<20
 				} else if ref.MediaKind == mediacustody.MediaKindVideo {
-					expectedPrefix = "video/"
+					expectedPrefix, maxBytes = "video/", 256<<20
 				}
 			}
 			if !strings.HasPrefix(ref.MIMEType, expectedPrefix) || ref.SizeBytes <= 0 || ref.SizeBytes > maxBytes {
@@ -1011,9 +983,5 @@ func cloneConnectorRecord(input connector.ConnectorRecord) connector.ConnectorRe
 	input.SVGAuthor = connector.CloneSVGAuthor(input.SVGAuthor)
 	input.AzureDeployments = connector.CloneAzureDeployments(input.AzureDeployments)
 	input.BedrockInvocations = connector.CloneBedrockInvocations(input.BedrockInvocations)
-	if input.MediaStorage != nil {
-		storage := *input.MediaStorage
-		input.MediaStorage = &storage
-	}
 	return input
 }

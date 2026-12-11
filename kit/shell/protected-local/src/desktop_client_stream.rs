@@ -59,7 +59,7 @@ pub(crate) async fn invoke_first_party(
     channel: Channel,
     profile: DesktopFirstPartyProfile,
     method_id: &'static str,
-    request_frames: Vec<Vec<u8>>,
+    request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     timeout: Option<Duration>,
 ) -> Result<Vec<u8>, DesktopFirstPartyProductError> {
     let response = invoke(
@@ -81,7 +81,7 @@ pub(crate) async fn invoke_bundled_app(
     channel: Channel,
     app: crate::BundledApp,
     method_id: &'static str,
-    request_frames: Vec<Vec<u8>>,
+    request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     timeout: Option<Duration>,
 ) -> Result<Vec<u8>, BundledAppRuntimeError> {
     invoke(
@@ -100,7 +100,7 @@ pub(crate) async fn invoke_bundled_app(
 async fn invoke(
     channel: Channel,
     method_id: &'static str,
-    request_frames: Vec<Vec<u8>>,
+    request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     timeout: Option<Duration>,
     profile_header: &'static str,
     profile_marker: &'static str,
@@ -110,7 +110,7 @@ async fn invoke(
     grpc.ready()
         .await
         .map_err(|error| Status::unavailable(error.to_string()))?;
-    let mut request = tonic::Request::new(tokio_stream::iter(request_frames));
+    let mut request = tonic::Request::new(tokio_stream::wrappers::ReceiverStream::new(request_frames));
     request.metadata_mut().insert(
         profile_header,
         tonic::metadata::MetadataValue::from_static(profile_marker),

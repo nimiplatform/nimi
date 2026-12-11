@@ -94,7 +94,7 @@ type Service struct {
 	runtimeArtifacts                       runtimeartifact.Store
 	canonicalAudio                         *audiomedia.Processor
 	canonicalAudioStagingRoot              string
-	localAppAudioSource                    func(context.Context, appstorage.ManagedOwner, string) (*appstorage.AssetSource, error)
+	localAppAssetSource                    func(context.Context, appstorage.ManagedOwner, string) (*appstorage.AssetSource, error)
 	runtimeCustodyIssuer                   *capabilitydriver.RuntimeCustodyIssuer
 	aiConfigStore                          aiconfig.Store
 	appSlotPolicyResolver                  AppSlotRoutePolicyResolver
@@ -484,6 +484,12 @@ func (s *Service) SetAIConfigStore(store aiconfig.Store) {
 		return
 	}
 	s.aiConfigStore = store
+}
+
+func (s *Service) SetAIInputRelay(relay remoteexecution.AIInputRelay) {
+	if host, ok := s.remoteMediaHost.(*remoteexecution.ProviderMediaHost); ok {
+		host.SetAIInputRelay(relay)
+	}
 }
 
 // SetRuntimeAccountProjectionProvider binds protected bundled consumers to
