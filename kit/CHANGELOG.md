@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.25.0-rc.1
+
+Upgrade Kit and App Shell to `0.25.0-rc.1` with SDK `^0.25.0-rc.1`. Kit selects the matching `0.25.0-rc.1` native package on Windows x64 and macOS arm64. For visual sessions, import the visual-presentation entry and add the optional RTC peer to the consuming App.
+
 ## Unreleased — Visual presentation and submitted files
 
 Import `joinAvatarPresentation` from `@nimiplatform/kit/features/avatar/visual-presentation` and install the optional `aliyun-rtc-sdk` peer in Apps that join visual sessions. The general Avatar Runtime entry has no RTC dependency. Protected Apps can stream selected media files directly to Runtime artifact custody.

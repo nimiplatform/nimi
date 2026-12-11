@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## 0.25.0-rc.1
+
+Upgrade the SDK to `0.25.0-rc.1` and the Vercel AI adapter to `0.9.0-rc.1` together. Native hosts using the protected carrier need `nimi-shell-protected-local` `0.13.0`. See the migration notes below for streaming RPCs and unified media inputs.
+
 ## Unreleased — 0.25 Unified media inputs and visual sessions
 
 Supply one source through `MediaUpscaleScenarioSpec.inputs` for image and video super-resolution. Use `scale` for local models and the selected cloud model’s `targetResolution` for cloud video. Video transforms now use `transformKind`. Update Runtime, SDK and the native carrier together.

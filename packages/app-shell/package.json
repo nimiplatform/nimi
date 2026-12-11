@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/app-shell",
-  "version": "0.24.0-rc.32",
+  "version": "0.25.0-rc.1",
   "description": "Zero-framework precompiled Shadow DOM platform shell, session runtime, tunnel preload bridge, and Android Capacitor plugin for Nimi apps.",
   "license": "MIT",
   "private": false,

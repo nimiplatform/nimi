@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "nimi-shell-protected-local"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "base64 0.23.1",
  "cc",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "nimi-shell-protected-local-node"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "base64 0.23.1",
  "napi",
