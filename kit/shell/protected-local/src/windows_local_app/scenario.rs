@@ -2670,9 +2670,11 @@ mod tests {
 
     #[test]
     fn local_upload_audio_mime_set_is_closed() {
-        assert!(valid_upload_mime("audio/wav"));
-        assert!(valid_upload_mime("audio/mpeg"));
-        assert!(!valid_upload_mime("audio/ogg"));
+        for mime in ["audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/mp4",
+                     "audio/aac", "audio/webm", "audio/midi"] {
+            assert!(valid_upload_mime(mime), "{mime}");
+        }
+        assert!(!valid_upload_mime("audio/unknown"));
         assert!(!valid_upload_mime("application/octet-stream"));
     }
 
@@ -3151,12 +3153,14 @@ mod tests {
     }
 
     #[test]
-    fn upload_artifact_mime_is_a_closed_image_set() {
+    fn upload_artifact_mime_accepts_supported_images_and_video_containers() {
         for mime in ["image/png", "image/jpeg", "image/webp", "image/gif"] {
             assert!(valid_upload_mime(mime));
         }
         assert!(valid_upload_mime("video/mp4"));
-        assert!(!valid_upload_mime("video/webm"));
+        assert!(valid_upload_mime("video/webm"));
+        assert!(valid_upload_mime("video/quicktime"));
+        assert!(!valid_upload_mime("video/unknown"));
         assert!(!valid_upload_mime(" IMAGE/PNG "));
     }
 

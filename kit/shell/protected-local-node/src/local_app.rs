@@ -3243,6 +3243,13 @@ fn invalidates_local_app_session(reason: LocalAppReasonCode) -> bool {
     )
 }
 
+impl LocalAppSessionCache {
+    fn invalidate_writes(&mut self, error: &LocalAppOperationError, writes: &mut AssetWriteRegistry) {
+        self.invalidated = Some(error.clone());
+        abort_asset_writes(writes);
+    }
+}
+
 async fn clear_session_on_transport_failure(
     session: &Arc<CachedLocalAppSession>,
     error: &LocalAppOperationError,
@@ -3264,8 +3271,7 @@ async fn clear_session_on_transport_failure(
         {
             return;
         }
-        current.invalidated = Some(error.clone());
-        abort_asset_writes(&mut *asset_write_streams().lock().await);
+        current.invalidate_writes(error, &mut *asset_write_streams().lock().await);
         let drained = std::mem::take(&mut *agent_session_streams());
         let tunnel_entry = {
             let mut slot = local_app_tunnel_slot();
@@ -3303,8 +3309,11 @@ mod asset_write_tests {
             tasks.push(stream.task.take().unwrap());
             registry.insert(id.to_owned(), stream);
         }
-        assert!(invalidates_local_app_session(LocalAppReasonCode::RuntimeServiceUnavailable));
-        abort_asset_writes(&mut registry);
+        let mut cache = LocalAppSessionCache { session: None, invalidated: None };
+        let failure = LocalAppOperationError::new(LocalAppReasonCode::RuntimeServiceUnavailable, true);
+        assert!(invalidates_local_app_session(failure.reason_code()));
+        cache.invalidate_writes(&failure, &mut registry);
+        assert_eq!(cache.invalidated.unwrap().reason_code(), LocalAppReasonCode::RuntimeServiceUnavailable);
         assert!(registry.is_empty());
         for task in tasks { assert!(task.await.unwrap_err().is_cancelled()); }
     }
