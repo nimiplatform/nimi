@@ -179,6 +179,18 @@ func (s *Service) CaptureMemoryEmbedding(ctx context.Context, inputs []string, e
 	if selected.SpaceID != expectedSpaceID {
 		return MemoryEmbeddingDescription{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
+	// Shutdown may cancel a published batch before its AfterFunc is installed.
+	// Count the capture until it has registered every cleanup with the drain.
+	store := s.scenarioJobs
+	store.mu.Lock()
+	if store.runtimeStopping.Load() {
+		store.mu.Unlock()
+		return MemoryEmbeddingDescription{}, nil, runtimeJobStopping()
+	}
+	store.runtimeWorkers.Add(1)
+	store.mu.Unlock()
+	defer store.runtimeWorkers.Done()
+
 	execution := memoryEmbeddingExecution{Owner: owner, Version: 2, ConfigRevision: selected.ConfigRevision, SpaceID: selected.SpaceID, Dimension: selected.Dimension}
 	committed := false
 	defer func() {
@@ -222,7 +234,11 @@ func (s *Service) CaptureMemoryEmbedding(ctx context.Context, inputs []string, e
 		}
 		execution.Jobs = append(execution.Jobs, job.GetJobId())
 		id := job.GetJobId()
-		context.AfterFunc(preparedCtx, func() { s.cancelUnstartedMemoryEmbedding(id) })
+		store.runtimeWorkers.Add(1)
+		context.AfterFunc(preparedCtx, func() {
+			defer store.runtimeWorkers.Done()
+			s.cancelUnstartedMemoryEmbedding(id)
+		})
 	}
 	raw, err := json.Marshal(execution)
 	if err != nil {

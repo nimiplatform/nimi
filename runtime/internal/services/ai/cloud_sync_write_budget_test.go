@@ -508,7 +508,7 @@ func TestImmediateZeroWriteLocalTextAndFortyImageRetrievalAndDurableMemoryEmbedd
 		}
 	})
 
-	t.Run("CaptureMemoryEmbedding remains durable in scenario-jobs.json", func(t *testing.T) {
+	t.Run("CaptureMemoryEmbedding remains durable across shutdown", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"embedding": make([]float64, 1536), "index": 0}}})
@@ -547,15 +547,22 @@ func TestImmediateZeroWriteLocalTextAndFortyImageRetrievalAndDurableMemoryEmbedd
 		if len(ref) == 0 || storeWrites.Load() == 0 {
 			t.Fatalf("CaptureMemoryEmbedding was not durably persisted: writes=%d", storeWrites.Load())
 		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if err := f.service.DrainRuntimeJobs(ctx); err != nil {
+			t.Fatal(err)
+		}
 		reopened, err := newScenarioJobStoreForLocalStatePath(localStatePath)
 		if err != nil {
 			t.Fatalf("reopen durable store: %v", err)
 		}
-		reopened.mu.RLock()
-		reopenedJobs := len(reopened.jobs)
-		reopened.mu.RUnlock()
-		if reopenedJobs != 1 {
-			t.Fatalf("reopened durable memory embedding jobs = %d, want 1", reopenedJobs)
+		if len(reopened.jobs) != 1 {
+			t.Fatalf("reopened durable memory embedding jobs = %d, want 1", len(reopened.jobs))
+		}
+		for _, record := range reopened.jobs {
+			if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || record.payload == nil || record.payload.State != "disposed" {
+				t.Fatal("shutdown returned before the pending embedding was canceled and its payload disposed")
+			}
 		}
 	})
 }
