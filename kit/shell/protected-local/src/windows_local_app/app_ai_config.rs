@@ -1041,6 +1041,10 @@ fn project_image_capability_profile(
     value: ImageCapabilityProfile,
 ) -> Result<JsonValue, LocalAppOperationError> {
     if value.supported_control_types.len() > 16
+        || value.supported_backgrounds.len() > 3
+        || value.supported_backgrounds.iter().any(|background| {
+            !matches!(background.as_str(), "auto" | "transparent" | "opaque")
+        })
         || value.supported_output_formats.len() > 16
         || value.supported_sizes.len() > 64
         || value.supported_aspect_ratios.len() > 64
@@ -1086,6 +1090,7 @@ fn project_image_capability_profile(
     let mut projected = json!({
         "supportedControlTypes": supported_control_types,
         "supportedOutputFormats": supported_output_formats,
+        "supportedBackgrounds": value.supported_backgrounds,
         "supportedSizes": supported_sizes,
         "supportedAspectRatios": supported_aspect_ratios,
         "supportsNegativePrompt": value.supports_negative_prompt,
@@ -2104,6 +2109,7 @@ mod tests {
                     ],
                     supported_output_formats: vec!["png".into(), "webp".into()],
                     supported_sizes: vec!["1024x1024".into()],
+                    supported_backgrounds: vec!["transparent".into()],
                     supported_aspect_ratios: vec!["1:1".into()],
                     max_n: Some(10),
                     supports_negative_prompt: false,
@@ -2133,6 +2139,10 @@ mod tests {
         assert_eq!(
             projected["capabilityProfile"]["detail"]["oneofKind"],
             "image"
+        );
+        assert_eq!(
+            projected["capabilityProfile"]["detail"]["image"]["supportedBackgrounds"],
+            json!(["transparent"])
         );
         assert_eq!(
             projected["capabilityProfile"]["detail"]["image"]["supportedControlTypes"],

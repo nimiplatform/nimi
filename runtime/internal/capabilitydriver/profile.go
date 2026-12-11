@@ -203,6 +203,7 @@ type ImageCapabilityProfileSpec struct {
 	SupportedControlTypes  []runtimev1.ImageControlType
 	SupportedOutputFormats []string
 	SupportedSizes         []string
+	SupportedBackgrounds   []string
 	SupportedAspectRatios  []string
 	MaxN                   *uint32
 	SupportsNegativePrompt bool
@@ -221,6 +222,7 @@ func (img *ImageCapabilityProfileSpec) Clone() *ImageCapabilityProfileSpec {
 		SupportedControlTypes:  append([]runtimev1.ImageControlType(nil), img.SupportedControlTypes...),
 		SupportedOutputFormats: append([]string(nil), img.SupportedOutputFormats...),
 		SupportedSizes:         append([]string(nil), img.SupportedSizes...),
+		SupportedBackgrounds:   append([]string(nil), img.SupportedBackgrounds...),
 		SupportedAspectRatios:  append([]string(nil), img.SupportedAspectRatios...),
 		MaxN:                   cloneUint32Ptr(img.MaxN),
 		SupportsNegativePrompt: img.SupportsNegativePrompt,
@@ -676,6 +678,7 @@ func NormalizeCapabilityProfileSpecWithDialects(spec *CapabilityProfileSpec, isK
 	}
 	if normalized.Image != nil {
 		normalized.Image.SupportedOutputFormats = normalizeLowerStringSet(normalized.Image.SupportedOutputFormats)
+		normalized.Image.SupportedBackgrounds = normalizeLowerStringSet(normalized.Image.SupportedBackgrounds)
 		normalized.Image.SupportedSizes = normalizeUniqueStringList(normalized.Image.SupportedSizes)
 		normalized.Image.SupportedAspectRatios = normalizeUniqueStringList(normalized.Image.SupportedAspectRatios)
 		normalized.Image.SupportedScales = normalizeUniqueUint32List(normalized.Image.SupportedScales)
@@ -1127,6 +1130,7 @@ func (p *CapabilityProfileSpec) ToProto() *runtimev1.CapabilityProfile {
 				SupportedControlTypes:  append([]runtimev1.ImageControlType(nil), img.SupportedControlTypes...),
 				SupportedOutputFormats: append([]string(nil), img.SupportedOutputFormats...),
 				SupportedSizes:         append([]string(nil), img.SupportedSizes...),
+				SupportedBackgrounds:   append([]string(nil), img.SupportedBackgrounds...),
 				SupportedAspectRatios:  append([]string(nil), img.SupportedAspectRatios...),
 				MaxN:                   cloneUint32Ptr(img.MaxN),
 				SupportsNegativePrompt: img.SupportsNegativePrompt,

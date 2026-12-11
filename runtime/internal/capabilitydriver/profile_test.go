@@ -212,6 +212,7 @@ func TestCapabilityProfileMediaRolesAndCarrierModes(t *testing.T) {
 		Image: &ImageCapabilityProfileSpec{
 			SupportedControlTypes:  []runtimev1.ImageControlType{runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_OPENPOSE},
 			SupportedOutputFormats: []string{"PNG", "webp", "png"},
+			SupportedBackgrounds:   []string{"opaque", "transparent", "opaque"},
 			MaxN:                   uint32Ptr(4),
 			SupportsNegativePrompt: true,
 			SupportsSeed:           true,
@@ -234,6 +235,10 @@ func TestCapabilityProfileMediaRolesAndCarrierModes(t *testing.T) {
 	}
 	if want := []string{"png", "webp"}; !reflect.DeepEqual(normalized.Image.SupportedOutputFormats, want) {
 		t.Fatalf("SupportedOutputFormats = %v, want %v", normalized.Image.SupportedOutputFormats, want)
+	}
+
+	if got := normalized.ToProto().GetImage().GetSupportedBackgrounds(); !reflect.DeepEqual(got, []string{"opaque", "transparent"}) {
+		t.Fatalf("projected backgrounds = %v", got)
 	}
 
 	// Reject MaxItems < MinItems.

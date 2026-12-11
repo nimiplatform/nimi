@@ -1216,6 +1216,7 @@ fn parse_image_spec(
             "seed",
             "strength",
             "complexity",
+            "background",
             "outputFormat",
             "frameCount",
             "frameDurationMs",
@@ -1255,10 +1256,12 @@ fn parse_image_spec(
         return Err(invalid_payload());
     }
     let complexity = optional_present_text_field(object, "complexity", 16)?;
+    let background = optional_present_text_field(object, "background", 16)?;
     let output_format = optional_present_text_field(object, "outputFormat", 16)?;
     let frame_count = optional_integer_field(object, "frameCount")?;
     let frame_duration_ms = optional_integer_field(object, "frameDurationMs")?;
-    if !matches!(complexity.as_str(), "" | "low" | "medium" | "high")
+    if !matches!(background.as_str(), "" | "auto" | "transparent" | "opaque")
+        || !matches!(complexity.as_str(), "" | "low" | "medium" | "high")
         || !matches!(
             output_format.as_str(),
             "" | "png" | "jpeg" | "webp" | "gif" | "svg"
@@ -1282,6 +1285,7 @@ fn parse_image_spec(
         strength,
         complexity,
         output_format,
+        background,
         frame_count: frame_count.map(|v| v as i32),
         frame_duration_ms: frame_duration_ms.map(|v| v as i32),
         inputs,
@@ -3020,6 +3024,7 @@ mod tests {
             "quality": "low",
             "complexity": "high",
             "outputFormat": "webp",
+            "background": "transparent",
             "inputs": [
                 { "role": "source", "ref": { "artifactId": "source" } },
                 { "role": "markup", "ref": { "artifactId": "overlay" } },
@@ -3035,6 +3040,10 @@ mod tests {
         };
         assert_eq!(parsed.complexity, "high");
         assert_eq!(parsed.output_format, "webp");
+        assert_eq!(parsed.background, "transparent");
+        let mut bad_background = input;
+        bad_background["background"] = json!("white");
+        assert!(parse_job_spec(bad_background).is_err());
         assert_eq!(parsed.frame_count, None);
         assert_eq!(parsed.inputs[1].role, MediaInputRole::Markup as i32);
         assert_eq!(parsed.inputs[2].role, MediaInputRole::Control as i32);

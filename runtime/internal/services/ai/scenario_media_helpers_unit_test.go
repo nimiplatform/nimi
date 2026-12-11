@@ -633,3 +633,23 @@ func mustStructPB(t *testing.T, values map[string]any) *structpb.Struct {
 	}
 	return out
 }
+
+func TestImageBackgroundDefaultsReachWireRequest(t *testing.T) {
+	defaults, err := structpb.NewStruct(map[string]any{"background": "transparent", "output_format": "png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ requested, expected string }{{"", "transparent"}, {"opaque", "opaque"}} {
+		spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "portrait", Background: tc.requested}
+		if err := applyCloudImageDefaults(spec, defaults); err != nil {
+			t.Fatal(err)
+		}
+		if req := buildCloudImageRequest(spec); req.Background != tc.expected || req.OutputFormat != "png" {
+			t.Fatalf("wire options = %v", req)
+		}
+	}
+	spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "portrait", OutputFormat: "jpeg"}
+	if reason, _ := grpcerr.ExtractReasonCode(applyCloudImageDefaults(spec, defaults)); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+		t.Fatalf("default transparency with JPEG: %v", reason)
+	}
+}

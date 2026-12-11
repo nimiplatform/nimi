@@ -398,6 +398,16 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 		t.Fatalf("expected AI_INPUT_INVALID for ReferenceImages URL, got %v", err)
 	}
+	_, err = stack.aiSvc.SubmitScenarioJob(ownerCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.e2e", SubjectUserId: "acct-e2e"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "portrait", Background: "opaque"},
+		}},
+	})
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+		t.Fatalf("unsupported ComfyUI background: %v", err)
+	}
 	wfPayload, _ := structpb.NewStruct(map[string]any{"workflow": `{"1":{}}`})
 	_, err = stack.aiSvc.SubmitScenarioJob(ownerCtx, &runtimev1.SubmitScenarioJobRequest{
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.e2e", SubjectUserId: "acct-e2e"},

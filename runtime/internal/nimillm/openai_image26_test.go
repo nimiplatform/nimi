@@ -184,6 +184,7 @@ func TestOpenAIImagesFormatsAndNativeControls(t *testing.T) {
 			res, err := dialect.GenerateImage(context.Background(), target, &ImageRequest{
 				Prompt:        "A red boat",
 				Quality:       "low",
+				Background:    "opaque",
 				OutputFormat:  tt.format,
 				RenderOptions: opts,
 			}, nil)
@@ -197,7 +198,7 @@ func TestOpenAIImagesFormatsAndNativeControls(t *testing.T) {
 			if a.GetMimeType() != tt.mime || a.GetWidth() != 8 || a.GetHeight() != 4 || a.GetDurationMs() != tt.duration || !bytes.Equal(a.GetBytes(), tt.data) {
 				t.Fatalf("incorrect output metadata: mime=%q w=%d h=%d dur=%d", a.GetMimeType(), a.GetWidth(), a.GetHeight(), a.GetDurationMs())
 			}
-			if body["complexity"] != "high" || body["quality"] != "low" || body["output_format"] != tt.format {
+			if body["background"] != "opaque" || body["complexity"] != "high" || body["quality"] != "low" || body["output_format"] != tt.format {
 				t.Fatalf("unexpected body: %+v", body)
 			}
 			if tt.format == "svg" {

@@ -82,6 +82,8 @@ func (d *GeminiImagesDialect) Surface(quirks *DialectQuirks) WireSurface {
 			MaxItems: 1, MaxBytes: 20 << 20, AcceptedMIMEs: []string{"image/png"},
 		}
 		surface.SupportedFields["output_format"] = true
+		surface.SupportedFields["background"] = true
+		surface.SupportedBackgrounds = []string{"auto", "transparent", "opaque"}
 		surface.SupportedOutputFormats = []string{"png", "jpeg", "svg"}
 		surface.ArtifactOutputsByFormat = map[string][]ArtifactOutput{"svg": {
 			{Role: runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY, MIMEType: "image/svg+xml"},
@@ -179,6 +181,9 @@ func (d *GeminiImagesDialect) GenerateImage(
 		genConfig["seed"] = *req.Seed
 	}
 	imageConfig := map[string]any{}
+	if req.Background != "" {
+		imageConfig["background"] = req.Background
+	}
 	if outputFormat == "svg" {
 		if req.N > 1 || len(masks) > 0 {
 			return nil, dialectSurfaceError(d.ID(), "svg", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "layered SVG requires a single design without a mask")
@@ -263,6 +268,12 @@ func (d *GeminiImagesDialect) GenerateImage(
 }
 
 func validateGeminiImagesFields(dialectID string, req *ImageRequest, surface WireSurface) error {
+	if err := ValidateImageBackground(req.Background, req.OutputFormat); err != nil {
+		return err
+	}
+	if req.Background != "" && !slices.Contains(surface.SupportedBackgrounds, req.Background) {
+		return dialectSurfaceError(dialectID, "background", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "this Gemini target does not support background")
+	}
 	if strings.TrimSpace(req.NegativePrompt) != "" {
 		return dialectSurfaceError(dialectID, "negative_prompt", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "gemini.images does not support negative_prompt")
 	}

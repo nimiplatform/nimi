@@ -4,6 +4,7 @@ import {
   isRecord,
   normalizeMediaMimeType,
   normalizeOptionalImageSize,
+  normalizeOptionalImageBackground,
   normalizeOptionalOutputFormat,
   normalizeOptionalPositiveInteger,
   normalizeOptionalText,
@@ -23,6 +24,7 @@ export type NormalizedImageGenerationInput = {
   readonly size?: string;
   readonly quality?: string;
   readonly style?: string;
+  readonly background?: 'auto' | 'transparent' | 'opaque';
   readonly outputFormat?: 'png' | 'jpeg' | 'webp';
   readonly responseFormat: 'url' | 'b64_json';
 };
@@ -62,6 +64,7 @@ export function normalizeLocalAppImageGenerationInput(
     size: normalizeOptionalImageSize(body.size),
     quality: normalizeOptionalText(body.quality),
     style: normalizeOptionalText(body.style),
+    background: normalizeOptionalImageBackground(body.background),
     outputFormat: normalizeOptionalOutputFormat(body.output_format),
     responseFormat,
   };

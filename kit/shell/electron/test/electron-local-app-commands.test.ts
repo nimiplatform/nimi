@@ -721,6 +721,7 @@ describe('Electron local-app standard-shell operations', () => {
         ...base,
         complexity: 'high',
         outputFormat: 'webp',
+        background: 'transparent',
         inputs: [
           { role: 'source', mediaKind: 'image', ref: { artifactId: 'source' } },
           { role: 'markup', mediaKind: 'image', ref: { artifactId: 'overlay' } },
@@ -738,6 +739,7 @@ describe('Electron local-app standard-shell operations', () => {
     for (const spec of specs) await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec } });
     expect(calls).toEqual(specs.map(spec => ['scenarioJobSubmit', { spec }]));
     for (const spec of [
+      { ...specs[0], background: 'blue' },
       { ...specs[0], maskArtifactId: 'mask' },
       { ...specs[0], markup: 'https://example.com/overlay.png' },
       { ...specs[0], markupArtifactId: 'overlay' },

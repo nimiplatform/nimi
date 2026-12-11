@@ -93,6 +93,7 @@ export type RuntimeImageGenerateInput = {
   readonly seed?: string | number | bigint;
   readonly inputs?: readonly NimiMediaInputItem[];
   readonly complexity?: '' | 'low' | 'medium' | 'high';
+  readonly background?: '' | 'auto' | 'transparent' | 'opaque';
   readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
@@ -140,6 +141,7 @@ export async function runRuntimeImageGenerate(
       ...(input.seed !== undefined ? { seed: input.seed } : {}),
       ...(input.inputs !== undefined ? { inputs: input.inputs } : {}),
       ...(input.complexity !== undefined ? { complexity: input.complexity } : {}),
+      ...(input.background !== undefined ? { background: input.background } : {}),
       ...(input.outputFormat !== undefined ? { outputFormat: input.outputFormat } : {}),
       ...(input.frameCount !== undefined ? { frameCount: input.frameCount } : {}),
       ...(input.frameDurationMs !== undefined ? { frameDurationMs: input.frameDurationMs } : {}),

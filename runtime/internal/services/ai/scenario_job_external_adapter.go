@@ -507,7 +507,7 @@ func (s *Service) submitExternalMediaScenarioJob(
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
 	}
 	if spec := req.GetSpec().GetImageGenerate(); spec != nil {
-		if err := validateExternalImageControls(spec, resolved.Target.ComfyWorkflow); err != nil {
+		if err := validateExternalImageControls(spec, intent.Defaults, resolved.Target.ComfyWorkflow); err != nil {
 			return nil, err
 		}
 	}
@@ -763,7 +763,10 @@ func rejectForbiddenExternalMediaRequestInputs(req *runtimev1.SubmitScenarioJobR
 }
 
 // Only controls with a mapping in this target can change the rendered image.
-func validateExternalImageControls(spec *runtimev1.ImageGenerateScenarioSpec, tpl *externalexec.ComfyWorkflowTemplate) error {
+func validateExternalImageControls(spec *runtimev1.ImageGenerateScenarioSpec, defaults *structpb.Struct, tpl *externalexec.ComfyWorkflowTemplate) error {
+	if err := rejectUnsupportedImageBackground(spec.GetBackground(), defaults); err != nil {
+		return err
+	}
 	fields := make(map[string]bool, len(tpl.InputBindings))
 	for _, b := range tpl.InputBindings {
 		fields[b.LogicalField] = true

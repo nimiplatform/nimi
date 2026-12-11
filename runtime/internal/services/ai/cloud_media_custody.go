@@ -367,6 +367,11 @@ func validateCloudImageSpecFields(
 		}
 		return nil
 	}
+	if background := spec.GetBackground(); background != "" && (!surface.SupportsField("background") || !slices.Contains(surface.SupportedBackgrounds, background)) {
+		return aidiagnostic.New(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
+			Layer: aidiagnostic.DialectSurface, Dialect: dialectID, Field: "background",
+		}, fmt.Sprintf("%s does not support background %q", dialectID, background))
+	}
 	if err := checkField("negative_prompt", strings.TrimSpace(spec.GetNegativePrompt()) != ""); err != nil {
 		return err
 	}
@@ -504,6 +509,7 @@ func buildCloudImageRequest(spec *runtimev1.ImageGenerateScenarioSpec) *nimillm.
 		Quality:        spec.GetQuality(),
 		Style:          spec.GetStyle(),
 		OutputFormat:   spec.GetOutputFormat(),
+		Background:     spec.GetBackground(),
 	}
 	if spec.Seed != nil {
 		v := spec.GetSeed()
@@ -592,6 +598,37 @@ func applyCloudImageDefaults(spec *runtimev1.ImageGenerateScenarioSpec, defaults
 				}
 			}
 		}
+	}
+	background, err := imageBackgroundWithDefaults(spec.GetBackground(), defaults)
+	if err != nil {
+		return err
+	}
+	spec.Background = background
+	return nimillm.ValidateImageBackground(background, spec.GetOutputFormat())
+}
+
+func imageBackgroundWithDefaults(requested string, defaults *structpb.Struct) (string, error) {
+	if requested != "" {
+		return requested, nil
+	}
+	value, ok := defaults.GetFields()["background"]
+	if !ok {
+		return "", nil
+	}
+	background, ok := value.GetKind().(*structpb.Value_StringValue)
+	if !ok || nimillm.ValidateImageBackground(background.StringValue, "") != nil {
+		return "", invalidAppAIConfigError()
+	}
+	return background.StringValue, nil
+}
+
+func rejectUnsupportedImageBackground(requested string, defaults *structpb.Struct) error {
+	background, err := imageBackgroundWithDefaults(requested, defaults)
+	if err != nil {
+		return err
+	}
+	if background != "" {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	return nil
 }

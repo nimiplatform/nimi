@@ -815,6 +815,10 @@ export interface ImageGenerateScenarioSpec {
      * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 14
      */
     inputs: MediaInputItem[];
+    /**
+     * @generated from protobuf field: string background = 15
+     */
+    background: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.VideoGenerateScenarioSpec
@@ -8170,7 +8174,8 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
             { no: 11, name: "output_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 12, name: "frame_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 13, name: "frame_duration_ms", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 14, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
+            { no: 14, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem },
+            { no: 15, name: "background", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ImageGenerateScenarioSpec>): ImageGenerateScenarioSpec {
@@ -8184,6 +8189,7 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
         message.complexity = "";
         message.outputFormat = "";
         message.inputs = [];
+        message.background = "";
         if (value !== undefined)
             reflectionMergePartial<ImageGenerateScenarioSpec>(this, message, value);
         return message;
@@ -8234,6 +8240,9 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
                     break;
                 case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 14:
                     message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string background */ 15:
+                    message.background = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8289,6 +8298,9 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
         /* repeated nimi.runtime.v1.MediaInputItem inputs = 14; */
         for (let i = 0; i < message.inputs.length; i++)
             MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* string background = 15; */
+        if (message.background !== "")
+            writer.tag(15, WireType.LengthDelimited).string(message.background);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

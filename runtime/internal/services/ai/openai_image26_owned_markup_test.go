@@ -350,3 +350,26 @@ func TestOpenAINativeSVGAndGIFEndToEndLoopback(t *testing.T) {
 	}
 	waitCompletedScenarioJobCleanup(t, f.service, gifResp.GetJob().GetJobId())
 }
+
+func TestCloudImageBackgroundAdmissionBeforeJob(t *testing.T) {
+	for _, tc := range []struct {
+		provider, model, endpoint, background, format string
+		reason                                        runtimev1.ReasonCode
+	}{
+		{"openai", "gpt-image-2.6-flare", "https://api.openai.com", "Transparent", "png", runtimev1.ReasonCode_AI_INPUT_INVALID},
+		{"openai", "gpt-image-2.6-flare", "https://api.openai.com", "transparent", "jpeg", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
+		{"gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta", "auto", "", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
+	} {
+		t.Run(tc.model+"/"+tc.background+"/"+tc.format, func(t *testing.T) {
+			f, ctx := cloudImageArtifactProviderFixture(t, tc.provider, tc.model, tc.endpoint)
+			resp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+				Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+					Prompt: "portrait", Background: tc.background, OutputFormat: tc.format,
+				}},
+			})
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != tc.reason || resp.GetJob() != nil || len(f.service.scenarioJobs.jobs) != 0 {
+				t.Fatalf("admission = %v, %v; expected %v before job creation", resp.GetJob(), err, tc.reason)
+			}
+		})
+	}
+}

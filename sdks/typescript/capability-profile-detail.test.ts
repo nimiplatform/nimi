@@ -28,6 +28,25 @@ import {
 import { createNimiAiRealtimeClient } from './core/app/local-app-runtime-platform-realtime.js';
 import { validateNimiExecutionDiagnostic } from './types/index.js';
 
+test('reviewed image backgrounds survive protobuf and protected JSON projection', () => {
+  const value = CapabilityProfile.create({
+    wireDialect: 'openai.images',
+    detail: { oneofKind: 'image', image: { supportedBackgrounds: ['transparent', 'opaque'] } },
+  });
+  const decoded = CapabilityProfile.fromBinary(CapabilityProfile.toBinary(value));
+  const projected = projectCapabilityProfile(decoded);
+  assert.equal(projected.detail?.oneofKind, 'image');
+  if (projected.detail?.oneofKind !== 'image') throw new Error('expected image');
+  const detail = projected.detail.image;
+  assert.deepEqual(detail.supportedBackgrounds, ['transparent', 'opaque']);
+  assert.deepEqual(projectPlainCapabilityProfile(projected), projected);
+  const plain = (backgrounds: unknown) => projectPlainCapabilityProfile({
+    ...projected, detail: { oneofKind: 'image', image: { ...detail, supportedBackgrounds: backgrounds } },
+  });
+  assert.deepEqual(plain(undefined).detail?.image?.supportedBackgrounds, []);
+  assert.throws(() => plain(['white']), /supportedBackgrounds/);
+});
+
 test('CapabilityProfile.detail video round-trips proto binary, proto projection, and plain JSON projection', () => {
   const protoInput: CapabilityProfileProto = {
     wireDialect: 'dashscope.video',

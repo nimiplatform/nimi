@@ -635,6 +635,9 @@ func normalizeLocalImageRequest(
 	if cloned == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
+	if err := rejectUnsupportedImageBackground(cloned.GetBackground(), defaults); err != nil {
+		return nil, err
+	}
 	if cloned.Seed != nil && (cloned.GetSeed() < -1 || cloned.GetSeed() > math.MaxInt32) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
@@ -643,6 +646,8 @@ func normalizeLocalImageRequest(
 	}
 	for key, value := range defaults.GetFields() {
 		switch key {
+		case "background":
+			// Checked above for both explicit and default values.
 		case "negativePrompt", "negative_prompt":
 			if cloned.GetNegativePrompt() == "" {
 				text, ok := localImageDefaultString(value)

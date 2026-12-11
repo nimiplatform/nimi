@@ -81,6 +81,7 @@ test('media parameter coercers validate canonical MediaInputItem[] and media fie
     strength: 0.65,
     complexity: 'high',
     output_format: 'webp',
+    background: 'transparent',
     inputs: [
       { role: 'reference', ref: { artifactId: 'art-ref-1' } },
       { role: 'mask', mediaKind: 'image', ref: { httpsUrl: 'https://example.test/mask.png' } },
@@ -90,6 +91,8 @@ test('media parameter coercers validate canonical MediaInputItem[] and media fie
   assert.equal(image.strength, 0.65);
   assert.equal(image.complexity, 'high');
   assert.equal(image.outputFormat, 'webp');
+  assert.equal(image.background, 'transparent');
+  assert.throws(() => coerceNimiImageGenerationParams({ background: 'white' }), /background/);
   assert.equal(image.inputs?.length, 2);
   assert.equal(image.inputs?.[0]?.mediaKind, 'image');
   assert.deepEqual(image.inputs?.[0]?.ref, { artifactId: 'art-ref-1' });

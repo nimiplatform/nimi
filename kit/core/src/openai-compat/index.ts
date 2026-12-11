@@ -20,6 +20,7 @@ export {
   normalizeOpenAIPath,
   normalizeOptionalImageSize,
   normalizeOptionalOutputFormat,
+  normalizeOptionalImageBackground,
   normalizeOptionalPositiveInteger,
   normalizeOptionalText,
   normalizePositiveInteger,

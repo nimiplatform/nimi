@@ -132,6 +132,21 @@ func TestLocalAppImageArtifactReferenceReachesQwenEditHostAsImmutableBytes(t *te
 	}
 }
 
+func TestLocalImageBackgroundRejectedBeforeJob(t *testing.T) {
+	svc := newTestService(nil)
+	installLocalAppImageArtifactTestExecution(t, svc, "local-app-image-background")
+	ctx := localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
+	for _, background := range []string{"auto", "opaque", "transparent"} {
+		resp, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+			Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "portrait", Background: background}},
+		})
+		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		if resp.GetJob() != nil || len(svc.scenarioJobs.jobs) != 0 {
+			t.Fatal("unsupported local image background created a job")
+		}
+	}
+}
+
 func TestLocalAppImageHTTPSReferenceCannotBypassRuntimeArtifactCustody(t *testing.T) {
 	svc := newTestService(nil)
 	installLocalAppImageArtifactTestExecution(t, svc, "local-app-qwen-edit-https-reject")

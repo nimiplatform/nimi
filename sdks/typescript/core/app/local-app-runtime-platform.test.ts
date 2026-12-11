@@ -2234,6 +2234,7 @@ test('protected image controls reach the shell and reject invalid animation carr
     ...spec,
     complexity: 'high' as const,
     outputFormat: 'webp' as const,
+    background: 'transparent' as const,
     inputs: [
       { role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'source' } },
       { role: 'markup', mediaKind: 'image' as const, ref: { artifactId: 'overlay' } },
@@ -2244,6 +2245,7 @@ test('protected image controls reach the shell and reject invalid animation carr
   await assert.rejects(jobs.submit(gif), isTypedOwnerUnavailable);
   assert.deepEqual(captured, [markup, gif]);
   for (const invalid of [
+    { ...gif, background: 'white' } as never,
     { ...gif, frameCount: 17 },
     { ...gif, frameDurationMs: 19 },
     { ...gif, outputFormat: 'png' as const },
@@ -2284,6 +2286,7 @@ test('image runner preserves canonical inputs and controls through the Runtime-t
       ],
       complexity: 'low' as const,
       outputFormat: 'webp' as const,
+      background: 'transparent' as const,
     },
     { outputFormat: 'gif' as const, frameCount: 16, frameDurationMs: 36 },
   ];

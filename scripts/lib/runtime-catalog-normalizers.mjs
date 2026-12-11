@@ -68,6 +68,9 @@ export const RETIRED_LOCAL_SLOT_FIELDS = new Set([
 ]);
 
 const allowedCloudProfileKeys = new Set([
+  'image_sizes',
+  'image_aspect_ratios',
+  'image_backgrounds',
   'supports_native_stream_tts',
   'video_modes',
   'video_resolutions',
@@ -466,6 +469,25 @@ export function normalizeCloudModelProfile(raw, provider, modelID, normalizedCap
   const hasTTS = normalizedCapabilities.includes('audio.synthesize');
   const hasVideo = normalizedCapabilities.includes('video.generate');
   const out = {};
+
+  for (const key of ['image_sizes', 'image_aspect_ratios', 'image_backgrounds']) {
+    const values = raw[key];
+    if (values === undefined) continue;
+    const label = `${provider} model ${modelID} profile.${key}`;
+    if (!Array.isArray(values)) throw new Error(`${label} must be an array`);
+    if (values.length === 0) continue;
+    if (!normalizedCapabilities.includes('image.generate')) throw new Error(`${label} requires image.generate`);
+    for (const value of values) {
+      if (typeof value !== 'string' || !value || value !== value.trim()) {
+        throw new Error(`${label} requires nonempty, trimmed strings`);
+      }
+      if (key === 'image_backgrounds' && !['auto', 'transparent', 'opaque'].includes(value)) {
+        throw new Error(`${label} contains unsupported background: ${value}`);
+      }
+    }
+    if (new Set(values).size !== values.length) throw new Error(`${label} contains duplicate entries`);
+    out[key] = values;
+  }
 
   if (raw.supports_native_stream_tts !== undefined) {
     if (typeof raw.supports_native_stream_tts !== 'boolean') {

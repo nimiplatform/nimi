@@ -164,7 +164,15 @@ export interface NimiTextCapabilityProfile {
   readonly acceptedAttachmentMimes: readonly string[];
 }
 
+const IMAGE_BACKGROUNDS = ['auto', 'transparent', 'opaque'] as const;
+export type NimiImageBackground = (typeof IMAGE_BACKGROUNDS)[number];
+
+export function isNimiImageBackground(value: unknown): value is NimiImageBackground {
+  return IMAGE_BACKGROUNDS.some((token) => token === value);
+}
+
 export interface NimiImageCapabilityProfile {
+  readonly supportedBackgrounds: readonly NimiImageBackground[];
   readonly supportedControlTypes: readonly NimiImageControlType[];
   readonly supportedOutputFormats: readonly string[];
   readonly supportedSizes: readonly string[];
@@ -1431,6 +1439,14 @@ function projectPlainTextCapabilityProfile(
   });
 }
 
+function projectImageBackgrounds(raw: unknown, fail: FailureHandler): readonly NimiImageBackground[] {
+  if (raw === undefined) return Object.freeze([]);
+  if (!Array.isArray(raw) || !raw.every(isNimiImageBackground)) {
+    return fail('Invalid ImageCapabilityProfile supportedBackgrounds');
+  }
+  return Object.freeze([...raw]);
+}
+
 function projectProtoImageCapabilityProfile(
   profile: ImageCapabilityProfile,
   fail: FailureHandler,
@@ -1449,6 +1465,7 @@ function projectProtoImageCapabilityProfile(
   const maxN = parseOptionalPositiveSafeInteger(profile.maxN, fail, 'maxN');
   return Object.freeze({
     supportedControlTypes: Object.freeze(supportedControlTypes),
+    supportedBackgrounds: projectImageBackgrounds(profile.supportedBackgrounds, fail),
     supportedOutputFormats: Object.freeze(profile.supportedOutputFormats.map(normalizeText).filter(Boolean)),
     supportedSizes: Object.freeze(profile.supportedSizes.map(normalizeText).filter(Boolean)),
     supportedAspectRatios: Object.freeze(profile.supportedAspectRatios.map(normalizeText).filter(Boolean)),
@@ -1462,6 +1479,7 @@ function projectProtoImageCapabilityProfile(
 }
 
 const IMAGE_CAPABILITY_PROFILE_KEYS = new Set([
+  'supportedBackgrounds',
   'supportedControlTypes',
   'supportedOutputFormats',
   'supportedSizes',
@@ -1515,6 +1533,7 @@ function projectPlainImageCapabilityProfile(
   const maxTotalInputBytes = parseOptionalPositiveSafeInteger(record.maxTotalInputBytes, fail, 'maxTotalInputBytes');
   return Object.freeze({
     supportedControlTypes: Object.freeze(supportedControlTypes),
+    supportedBackgrounds: projectImageBackgrounds(record.supportedBackgrounds, fail),
     supportedOutputFormats: stringArrayField('supportedOutputFormats'),
     supportedSizes: stringArrayField('supportedSizes'),
     supportedAspectRatios: stringArrayField('supportedAspectRatios'),

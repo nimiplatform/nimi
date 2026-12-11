@@ -584,9 +584,10 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     const genOk = await fetch(`${env.NIMI_AI_BASE_URL}/images/generations`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'image', prompt: 'sunset' }),
+      body: JSON.stringify({ model: 'image', prompt: 'sunset', background: 'opaque' }),
     });
     expect(genOk.status).toBe(200);
+    expect(submittedSpecs.at(-1)).toMatchObject({ background: 'opaque' });
     expect(await genOk.json()).toEqual({
       created: 999,
       data: [{ b64_json: Buffer.from([137, 80, 78, 71]).toString('base64') }],
@@ -602,6 +603,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     // 2) /v1/images/edits multipart with image + mask (url rejected with 400, default b64_json succeeds)
     const editForm = new FormData();
     editForm.append('prompt', 'add clouds');
+    editForm.append('background', 'transparent');
     editForm.append('image', new File([Uint8Array.from([137, 80, 78, 71])], 'src.png', { type: 'image/png' }));
     editForm.append('mask', new File([Uint8Array.from([137, 80, 78, 71])], 'mask.png', { type: 'image/png' }));
     const editOk = await fetch(`${env.NIMI_AI_BASE_URL}/images/edits`, {
@@ -612,7 +614,17 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect(editOk.status).toBe(200);
     expect((await editOk.json()).data[0].b64_json).toBe(Buffer.from([137, 80, 78, 71]).toString('base64'));
     const editSpec = submittedSpecs[submittedSpecs.length - 1] as { inputs: Array<{ role: string }> };
+    expect(editSpec).toMatchObject({ background: 'transparent' });
     expect(editSpec.inputs.map((i) => i.role)).toEqual(['source', 'mask']);
+
+    const editJson = async (background: string) => fetch(`${env.NIMI_AI_BASE_URL}/images/edits`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: 'edit', image: 'data:image/png;base64,iVBORw==', background }),
+    });
+    expect((await editJson('transparent')).status).toBe(200);
+    expect(submittedSpecs.at(-1)).toMatchObject({ background: 'transparent' });
+    expect((await editJson('white')).status).toBe(400);
 
     const badEditForm = new FormData();
     badEditForm.append('prompt', 'add clouds');

@@ -10,6 +10,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -365,6 +366,9 @@ func validateLocalAppImageGenerateSpec(spec *runtimev1.ImageGenerateScenarioSpec
 		!localAppOptionalExactText(spec.GetQuality(), maxLocalAppScenarioOptionTextBytes) ||
 		!localAppOptionalExactText(spec.GetStyle(), maxLocalAppScenarioOptionTextBytes) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	if err := nimillm.ValidateImageBackground(spec.GetBackground(), spec.GetOutputFormat()); err != nil {
+		return nil, err
 	}
 	if spec.N != nil && (spec.GetN() < 0 || spec.GetN() > 16) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)

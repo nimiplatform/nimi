@@ -3671,6 +3671,7 @@ type ImageCapabilityProfile struct {
 	SupportsStrength       bool                   `protobuf:"varint,8,opt,name=supports_strength,json=supportsStrength,proto3" json:"supports_strength,omitempty"`
 	MaxTotalInputBytes     *uint64                `protobuf:"varint,9,opt,name=max_total_input_bytes,json=maxTotalInputBytes,proto3,oneof" json:"max_total_input_bytes,omitempty"`
 	SupportedScales        []uint32               `protobuf:"varint,10,rep,packed,name=supported_scales,json=supportedScales,proto3" json:"supported_scales,omitempty"`
+	SupportedBackgrounds   []string               `protobuf:"bytes,11,rep,name=supported_backgrounds,json=supportedBackgrounds,proto3" json:"supported_backgrounds,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -3771,6 +3772,13 @@ func (x *ImageCapabilityProfile) GetMaxTotalInputBytes() uint64 {
 func (x *ImageCapabilityProfile) GetSupportedScales() []uint32 {
 	if x != nil {
 		return x.SupportedScales
+	}
+	return nil
+}
+
+func (x *ImageCapabilityProfile) GetSupportedBackgrounds() []string {
+	if x != nil {
+		return x.SupportedBackgrounds
 	}
 	return nil
 }
@@ -7808,7 +7816,7 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x11structured_output\x18\x03 \x01(\v25.nimi.runtime.v1.StructuredOutputCapabilityProjectionR\x10structuredOutput\x12@\n" +
 	"\x06replay\x18\x04 \x01(\v2(.nimi.runtime.v1.TextReplayCompatibilityR\x06replay\x12-\n" +
 	"\x12supports_streaming\x18\x05 \x01(\bR\x11supportsStreaming\x12:\n" +
-	"\x19accepted_attachment_mimes\x18\x06 \x03(\tR\x17acceptedAttachmentMimes\"\xbb\x04\n" +
+	"\x19accepted_attachment_mimes\x18\x06 \x03(\tR\x17acceptedAttachmentMimes\"\xf0\x04\n" +
 	"\x16ImageCapabilityProfile\x12Y\n" +
 	"\x17supported_control_types\x18\x01 \x03(\x0e2!.nimi.runtime.v1.ImageControlTypeR\x15supportedControlTypes\x128\n" +
 	"\x18supported_output_formats\x18\x02 \x03(\tR\x16supportedOutputFormats\x12'\n" +
@@ -7820,7 +7828,8 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x11supports_strength\x18\b \x01(\bR\x10supportsStrength\x126\n" +
 	"\x15max_total_input_bytes\x18\t \x01(\x04H\x01R\x12maxTotalInputBytes\x88\x01\x01\x12)\n" +
 	"\x10supported_scales\x18\n" +
-	" \x03(\rR\x0fsupportedScalesB\b\n" +
+	" \x03(\rR\x0fsupportedScales\x123\n" +
+	"\x15supported_backgrounds\x18\v \x03(\tR\x14supportedBackgroundsB\b\n" +
 	"\x06_max_nB\x18\n" +
 	"\x16_max_total_input_bytes\"\xbd\x04\n" +
 	"\x16VideoCapabilityProfile\x12'\n" +

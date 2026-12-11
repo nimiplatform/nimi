@@ -509,3 +509,25 @@ test('Spleeter ordinary checkpoints retain tar integrity and symbolic audio fitn
   bad.models.find((x) => x.model_id === 'spleeter-2stems-local').variants[0].archive.root = '../';
   assert.throws(() => generateProviderCatalog(bad), /root/);
 });
+
+test('cloud image profiles retain reviewed options and reject malformed declarations', () => {
+  const source = YAML.parse(fs.readFileSync(path.join(cloudSourceDir, 'openai.yaml'), 'utf8'));
+  const model = source.models.find((row) => row.model_id === 'gpt-image-2.6-flare');
+  const output = () => generateProviderCatalog(source).models.find((row) => row.model_id === model.model_id);
+  assert.deepEqual(output().profile.image_sizes, model.profile.image_sizes);
+  assert.deepEqual(output().profile.image_backgrounds, ['auto', 'transparent', 'opaque']);
+  assert.equal(output().profile.image_aspect_ratios, undefined);
+  for (const [field, values, error] of [
+    ['image_backgrounds', ['green'], /unsupported background/u],
+    ['image_sizes', '1K', /must be an array/u],
+    ['image_sizes', [' '], /trimmed strings/u],
+    ['image_aspect_ratios', ['3:4', '3:4'], /duplicate/u],
+  ]) {
+    model.profile = { [field]: values };
+    assert.throws(output, error);
+  }
+  model.profile = { image_sizes: ['1K'] };
+  model.features = [];
+  model.capabilities = ['text.generate'];
+  assert.throws(output, /requires image.generate/u);
+});

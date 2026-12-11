@@ -305,6 +305,18 @@ export function normalizeResponseFormat(
   );
 }
 
+export function normalizeOptionalImageBackground(
+  value: unknown,
+  label = 'images.generations.background',
+): 'auto' | 'transparent' | 'opaque' | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value === 'auto' || value === 'transparent' || value === 'opaque') return value;
+  throw new OpenAICompatibleGatewayError(
+    'NIMI_GATEWAY_REQUEST_INVALID',
+    `${label} must be auto, transparent, or opaque.`,
+  );
+}
+
 export function normalizeOptionalOutputFormat(
   value: unknown,
   label = 'images.generations.output_format',

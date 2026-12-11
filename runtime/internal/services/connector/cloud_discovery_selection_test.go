@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -1008,4 +1010,31 @@ func TestListConnectorModelsLiveFireworksDeletingGeminiMethodsAndOfficialBareOri
 			t.Fatalf("EffectiveDiscoveryEndpoint(openai_compatible) = %q, want exact endpoint", got)
 		}
 	})
+}
+
+func TestCloudImageProfileAdvertisesOnlyReviewedSupportedOptions(t *testing.T) {
+	row := &aicatalog.CatalogModelRecord{Model: aicatalog.ModelEntry{Profile: &aicatalog.ModelProfile{
+		ImageSizes: []string{"1024x1536"}, ImageAspectRatios: []string{"3:4"}, ImageBackgrounds: []string{"transparent"},
+	}}}
+	verified := runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+	unverified := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
+	image := ProjectCloudCapabilityProfile("openai", "image.generate", "gpt-image-2.6-flare", nimillm.DialectOpenAIImages, verified, row, nil).GetImage()
+	if !slices.Equal(image.GetSupportedSizes(), []string{"1024x1536"}) || len(image.GetSupportedAspectRatios()) != 0 || !slices.Equal(image.GetSupportedBackgrounds(), []string{"transparent"}) {
+		t.Fatalf("projected OpenAI image options: %v", image)
+	}
+	for _, target := range []struct {
+		provider, model, dialect string
+		state                    runtimev1.VerificationState
+		row                      *aicatalog.CatalogModelRecord
+	}{
+		{"openai_compatible", "future-image", nimillm.DialectOpenAIImages, unverified, nil},
+		{"openai", "gpt-image-2.6-flare", nimillm.DialectOpenAIImages, unverified, row},
+		{"openai", "other-image", nimillm.DialectOpenAIImages, verified, &aicatalog.CatalogModelRecord{}},
+		{"gemini", "gemini-3.1-flash-image", nimillm.DialectGeminiImages, verified, row},
+	} {
+		image := ProjectCloudCapabilityProfile(target.provider, "image.generate", target.model, target.dialect, target.state, target.row, nil).GetImage()
+		if len(image.GetSupportedBackgrounds()) != 0 {
+			t.Fatalf("%s/%s unexpectedly advertised %v", target.provider, target.model, image.GetSupportedBackgrounds())
+		}
+	}
 }

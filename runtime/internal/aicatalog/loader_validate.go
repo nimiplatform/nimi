@@ -296,6 +296,31 @@ func validateModelProfile(provider string, modelID string, model ModelEntry) err
 	if profile.SupportsNativeStreamTTS && !modelRequiresVoice(model) {
 		return fmt.Errorf("model %s:%s profile.supports_native_stream_tts requires audio.synthesize support", provider, modelID)
 	}
+	for _, options := range []struct {
+		key    string
+		values []string
+	}{
+		{"image_sizes", profile.ImageSizes},
+		{"image_aspect_ratios", profile.ImageAspectRatios},
+		{"image_backgrounds", profile.ImageBackgrounds},
+	} {
+		if len(options.values) == 0 {
+			continue
+		}
+		if !modelHasCapability(model, "image.generate") {
+			return fmt.Errorf("model %s:%s profile.%s requires image.generate", provider, modelID, options.key)
+		}
+		seen := make(map[string]bool, len(options.values))
+		for _, value := range options.values {
+			if value == "" || value != strings.TrimSpace(value) || seen[value] {
+				return fmt.Errorf("model %s:%s profile.%s has blank, untrimmed or duplicate value %q", provider, modelID, options.key, value)
+			}
+			if options.key == "image_backgrounds" && value != "auto" && value != "opaque" && value != "transparent" {
+				return fmt.Errorf("model %s:%s profile.image_backgrounds has unsupported value %q", provider, modelID, value)
+			}
+			seen[value] = true
+		}
+	}
 	hasVideo := modelHasCapability(model, "video.generate")
 	if len(profile.VideoModes) > 0 {
 		if !hasVideo {

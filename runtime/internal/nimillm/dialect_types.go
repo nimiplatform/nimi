@@ -483,6 +483,7 @@ type WireSurface struct {
 	SupportsThoughtSignature  bool
 	AllowRemoteHTTPS          map[mediacustody.Role]bool
 	SupportedOutputFormats    []string
+	SupportedBackgrounds      []string
 	SupportedInputCodecs      []string
 	SupportedTurnDetections   []string
 	SupportedInteractionModes []string
@@ -566,6 +567,7 @@ func (s WireSurface) Clone() WireSurface {
 	} else {
 		out.AllowRemoteHTTPS = nil
 	}
+	out.SupportedBackgrounds = append([]string(nil), s.SupportedBackgrounds...)
 	if len(s.SupportedOutputFormats) > 0 {
 		out.SupportedOutputFormats = append([]string(nil), s.SupportedOutputFormats...)
 	} else {
@@ -993,6 +995,7 @@ type ImageRequest struct {
 	Quality        string
 	Style          string
 	OutputFormat   string
+	Background     string
 	Seed           *int64
 	Strength       *float32
 	GuidanceScale  *float32

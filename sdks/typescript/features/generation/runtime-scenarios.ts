@@ -12,6 +12,8 @@ import {
 } from '../../core-generated/runtime-typed-client';
 import {
   toRuntimeMediaInputItem,
+  isNimiImageBackground,
+  type NimiImageBackground,
   type NimiMediaInputItem,
 } from '../../core/ai/capability-profile.js';
 import { createNimiError } from '../../types';
@@ -29,6 +31,7 @@ export type NimiRuntimeGenerationScenario =
     readonly seed?: string | number | bigint;
     readonly inputs?: readonly NimiMediaInputItem[];
     readonly complexity?: '' | 'low' | 'medium' | 'high';
+    readonly background?: '' | NimiImageBackground;
     readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
     readonly frameCount?: number;
     readonly frameDurationMs?: number;
@@ -175,10 +178,12 @@ function toRuntimeImageGenerationSpec(
   input: Extract<NimiRuntimeGenerationScenario, { readonly kind: 'image' }>,
 ): ImageGenerateScenarioSpec {
   const complexity = normalizeScenarioText(input.complexity);
+  const background = input.background === undefined ? '' : input.background;
   const outputFormat = normalizeScenarioText(input.outputFormat);
   const frameCount = normalizeOptionalFiniteNumber(input.frameCount, 'image frame count');
   const frameDurationMs = normalizeOptionalFiniteNumber(input.frameDurationMs, 'image frame duration');
   if (!['', 'low', 'medium', 'high'].includes(complexity) || !['', 'png', 'jpeg', 'webp', 'gif', 'svg'].includes(outputFormat)
+    || (background !== '' && !isNimiImageBackground(background))
     || (frameCount !== undefined && (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 16))
     || (frameDurationMs !== undefined && (!Number.isInteger(frameDurationMs) || frameDurationMs < 20 || frameDurationMs > 2000))
     || ((frameCount !== undefined || frameDurationMs !== undefined) && outputFormat !== 'gif')) {
@@ -198,6 +203,7 @@ function toRuntimeImageGenerationSpec(
     strength,
     complexity,
     outputFormat,
+    background,
     frameCount,
     frameDurationMs,
     inputs,

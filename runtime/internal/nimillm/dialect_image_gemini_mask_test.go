@@ -68,7 +68,7 @@ func TestGeminiImageMaskedEdit(t *testing.T) {
 			}
 			GenerationConfig struct {
 				ResponseFormat struct{ Image struct{ MimeType string } }
-				ImageConfig    struct{ ImageSize string }
+				ImageConfig    struct{ ImageSize, Background string }
 			}
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Contents) != 1 {
@@ -78,7 +78,7 @@ func TestGeminiImageMaskedEdit(t *testing.T) {
 		parts := body.Contents[0].Parts
 		if len(parts) != 3 || parts[0].ImageMetadata.ReferenceType != "BASE_IMAGE" || parts[1].ImageMetadata.ReferenceType != "MASK" ||
 			parts[0].InlineData.Data != base64.StdEncoding.EncodeToString(base) || parts[1].InlineData.Data != base64.StdEncoding.EncodeToString(mask) ||
-			parts[2].Text != "paint the masked area" || body.GenerationConfig.ResponseFormat.Image.MimeType != "IMAGE_PNG" || body.GenerationConfig.ImageConfig.ImageSize != "1K" {
+			parts[2].Text != "paint the masked area" || body.GenerationConfig.ResponseFormat.Image.MimeType != "IMAGE_PNG" || body.GenerationConfig.ImageConfig.ImageSize != "1K" || body.GenerationConfig.ImageConfig.Background != "transparent" {
 			t.Error("wrong masked edit roles, payload order, or image config")
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -86,7 +86,7 @@ func TestGeminiImageMaskedEdit(t *testing.T) {
 	}))
 	defer server.Close()
 	target := DialectTarget{Provider: "gemini", ModelID: "gemini-nano-banana-3", Endpoint: server.URL, APIKey: "test-key", Quirks: quirks}
-	result, err := dialect.GenerateImage(cloudLoopbackCtx(), target, &ImageRequest{Prompt: "paint the masked area", OutputFormat: "png", Size: "1K"}, media)
+	result, err := dialect.GenerateImage(cloudLoopbackCtx(), target, &ImageRequest{Prompt: "paint the masked area", OutputFormat: "png", Size: "1K", Background: "transparent"}, media)
 	if err != nil || len(result.Artifacts) != 1 || result.Artifacts[0].GetMimeType() != "image/png" {
 		t.Fatalf("masked edit failed: %v", err)
 	}

@@ -5,7 +5,7 @@ import {
   type ScenarioJob,
   type ScenarioOutput,
 } from '../../core-generated/runtime-typed-client';
-import type { NimiMediaInputItem } from '../../core/ai/capability-profile.js';
+import type { NimiImageBackground, NimiMediaInputItem } from '../../core/ai/capability-profile.js';
 import { runNimiRuntimeScenarioJob, type NimiScenarioJobClient, type NimiRuntimeScenarioJobObservation } from '../../runtime/scenario-jobs';
 import { createNimiError, ReasonCode } from '../../types';
 import { buildNimiRuntimeGenerationSubmitRequest, type NimiRuntimeGenerationHeadInput } from './runtime-generation-build';
@@ -26,6 +26,7 @@ export interface NimiRuntimeImageGenerationInput {
   readonly seed?: string | number | bigint;
   readonly inputs?: readonly NimiMediaInputItem[];
   readonly complexity?: '' | 'low' | 'medium' | 'high';
+  readonly background?: '' | NimiImageBackground;
   readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
@@ -74,6 +75,7 @@ export async function runNimiRuntimeImageGeneration(
         inputs: input.inputs,
         complexity: input.complexity,
         outputFormat: input.outputFormat,
+        background: input.background,
         frameCount: input.frameCount,
         frameDurationMs: input.frameDurationMs,
         strength: input.strength,

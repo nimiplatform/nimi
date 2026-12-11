@@ -458,6 +458,7 @@ message ImageCapabilityProfile {
   bool supports_strength = 8;
   optional uint64 max_total_input_bytes = 9;
   repeated uint32 supported_scales = 10;
+  repeated string supported_backgrounds = 11;
 }
 
 message VideoCapabilityProfile {

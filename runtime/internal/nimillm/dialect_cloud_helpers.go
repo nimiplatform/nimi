@@ -592,6 +592,21 @@ func verifyDialectImageBytes(dialectID string, data []byte, expectedFormat strin
 	return "image/" + info.Format, int32(info.Width), int32(info.Height), nil
 }
 
+// ValidateImageBackground checks the public image option independently of the selected executor.
+func ValidateImageBackground(background, outputFormat string) error {
+	switch background {
+	case "", "auto", "opaque":
+		return nil
+	case "transparent":
+		if normalizeImageFormatToken(outputFormat) == "jpeg" {
+			return dialectSurfaceError("", "background", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "JPEG cannot encode a transparent background")
+		}
+		return nil
+	default:
+		return dialectInputError("", "background", "unknown image background", nil)
+	}
+}
+
 func normalizeImageFormatToken(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "":

@@ -59,6 +59,9 @@ func (s SourceRef) isZero() bool {
 // reviewed Cloud model rows (schema v4, D-04). Every field maps directly into
 // Runtime CapabilityProfile projection without acting as an execution gate.
 type ModelProfile struct {
+	ImageSizes              []string `yaml:"image_sizes,omitempty" json:"image_sizes,omitempty"`
+	ImageAspectRatios       []string `yaml:"image_aspect_ratios,omitempty" json:"image_aspect_ratios,omitempty"`
+	ImageBackgrounds        []string `yaml:"image_backgrounds,omitempty" json:"image_backgrounds,omitempty"`
 	SupportsNativeStreamTTS bool     `yaml:"supports_native_stream_tts,omitempty" json:"supports_native_stream_tts,omitempty"`
 	VideoModes              []string `yaml:"video_modes,omitempty" json:"video_modes,omitempty"`
 	VideoResolutions        []string `yaml:"video_resolutions,omitempty" json:"video_resolutions,omitempty"`

@@ -61,6 +61,17 @@ models:
     features:
       - input.image
       - input.mask
+    profile:
+      image_sizes:
+        - auto
+        - 1024x1024
+        - 1024x1536
+        - 1536x1024
+        - 864x1152
+      image_backgrounds:
+        - auto
+        - transparent
+        - opaque
     pricing:
       unit: token
       input: unknown
@@ -81,6 +92,16 @@ models:
     features:
       - input.image
       - input.mask
+    profile:
+      image_sizes:
+        - auto
+        - 1024x1024
+        - 1024x1536
+        - 1536x1024
+      image_backgrounds:
+        - auto
+        - transparent
+        - opaque
     pricing:
       unit: token
       input: unknown

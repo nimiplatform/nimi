@@ -1154,6 +1154,10 @@ export interface ImageCapabilityProfile {
      * @generated from protobuf field: repeated uint32 supported_scales = 10
      */
     supportedScales: number[];
+    /**
+     * @generated from protobuf field: repeated string supported_backgrounds = 11
+     */
+    supportedBackgrounds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.VideoCapabilityProfile
@@ -5851,7 +5855,8 @@ class ImageCapabilityProfile$Type extends MessageType<ImageCapabilityProfile> {
             { no: 7, name: "supports_seed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 8, name: "supports_strength", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 9, name: "max_total_input_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
-            { no: 10, name: "supported_scales", kind: "scalar", repeat: 1 /*RepeatType.PACKED*/, T: 13 /*ScalarType.UINT32*/ }
+            { no: 10, name: "supported_scales", kind: "scalar", repeat: 1 /*RepeatType.PACKED*/, T: 13 /*ScalarType.UINT32*/ },
+            { no: 11, name: "supported_backgrounds", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ImageCapabilityProfile>): ImageCapabilityProfile {
@@ -5864,6 +5869,7 @@ class ImageCapabilityProfile$Type extends MessageType<ImageCapabilityProfile> {
         message.supportsSeed = false;
         message.supportsStrength = false;
         message.supportedScales = [];
+        message.supportedBackgrounds = [];
         if (value !== undefined)
             reflectionMergePartial<ImageCapabilityProfile>(this, message, value);
         return message;
@@ -5910,6 +5916,9 @@ class ImageCapabilityProfile$Type extends MessageType<ImageCapabilityProfile> {
                             message.supportedScales.push(reader.uint32());
                     else
                         message.supportedScales.push(reader.uint32());
+                    break;
+                case /* repeated string supported_backgrounds */ 11:
+                    message.supportedBackgrounds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5961,6 +5970,9 @@ class ImageCapabilityProfile$Type extends MessageType<ImageCapabilityProfile> {
                 writer.uint32(message.supportedScales[i]);
             writer.join();
         }
+        /* repeated string supported_backgrounds = 11; */
+        for (let i = 0; i < message.supportedBackgrounds.length; i++)
+            writer.tag(11, WireType.LengthDelimited).string(message.supportedBackgrounds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

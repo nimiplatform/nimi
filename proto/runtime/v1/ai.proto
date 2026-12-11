@@ -414,6 +414,7 @@ message ImageGenerateScenarioSpec {
   optional int32 frame_count = 12;
   optional int32 frame_duration_ms = 13;
   repeated MediaInputItem inputs = 14;
+  string background = 15;
 }
 
 message VideoGenerateScenarioSpec {

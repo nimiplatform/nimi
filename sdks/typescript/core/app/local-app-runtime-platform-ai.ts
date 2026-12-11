@@ -30,6 +30,8 @@ import {
   fromRuntimeMediaInputItem,
   toRuntimeMediaInputItem,
   validateMediaInputItem,
+  isNimiImageBackground,
+  type NimiImageBackground,
   type NimiMediaInputItem,
 } from '../ai/capability-profile.js';
 import { NormalMapConvention, TextEmbedPurpose, type LocalAppTextTurnSpec } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
@@ -152,6 +154,7 @@ export type NimiLocalAppImageGenerateSpec = {
   readonly inputs?: readonly NimiMediaInputItem[];
   readonly strength?: number;
   readonly complexity?: '' | 'low' | 'medium' | 'high';
+  readonly background?: '' | NimiImageBackground;
   readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
@@ -1164,7 +1167,7 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       }) as T;
     case 'image-generate': {
       if (execute) invalidAIInput('image-generate requires an async Job');
-      assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'inputs', 'strength', 'complexity', 'outputFormat', 'frameCount', 'frameDurationMs'], 'image spec');
+      assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'inputs', 'strength', 'complexity', 'background', 'outputFormat', 'frameCount', 'frameDurationMs'], 'image spec');
       boundedContent(record.prompt, 'image prompt', 32 * 1024);
       optionalBoundedText(record.negativePrompt, 'image negativePrompt', 32 * 1024);
       optionalBoundedInteger(record.n, 'image n', 0, 16);
@@ -1178,6 +1181,7 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
         : undefined;
       if (record.strength !== undefined && (typeof record.strength !== 'number' || !Number.isFinite(record.strength))) invalidAIInput('image strength is invalid');
       if (record.complexity !== undefined && (typeof record.complexity !== 'string' || !['', 'low', 'medium', 'high'].includes(record.complexity))) invalidAIInput('image complexity is invalid');
+      if (record.background !== undefined && record.background !== '' && !isNimiImageBackground(record.background)) invalidAIInput('image background is invalid');
       if (record.outputFormat !== undefined && (typeof record.outputFormat !== 'string' || !['', 'png', 'jpeg', 'webp', 'gif', 'svg'].includes(record.outputFormat))) invalidAIInput('image outputFormat is invalid');
       optionalBoundedInteger(record.frameCount, 'image frameCount', 2, 16);
       optionalBoundedInteger(record.frameDurationMs, 'image frameDurationMs', 20, 2000);
@@ -2461,6 +2465,7 @@ function runtimeImageSpec(spec: NimiLocalAppImageGenerateSpec) {
     ...(spec.seed === undefined ? {} : { seed: String(spec.seed) }),
     ...(spec.strength === undefined ? {} : { strength: spec.strength }),
     complexity: spec.complexity ?? '',
+    background: spec.background ?? '',
     outputFormat: spec.outputFormat ?? '',
     ...(spec.frameCount === undefined ? {} : { frameCount: spec.frameCount }),
     ...(spec.frameDurationMs === undefined ? {} : { frameDurationMs: spec.frameDurationMs }),
@@ -2832,6 +2837,7 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
           : {}),
         ...(spec.imageGenerate.strength === undefined ? {} : { strength: spec.imageGenerate.strength }),
         ...(spec.imageGenerate.complexity === '' || spec.imageGenerate.complexity === undefined ? {} : { complexity: spec.imageGenerate.complexity as NimiLocalAppImageGenerateSpec['complexity'] }),
+        ...(spec.imageGenerate.background === '' || spec.imageGenerate.background === undefined ? {} : { background: spec.imageGenerate.background as NimiLocalAppImageGenerateSpec['background'] }),
         ...(spec.imageGenerate.outputFormat === '' || spec.imageGenerate.outputFormat === undefined ? {} : { outputFormat: spec.imageGenerate.outputFormat as NimiLocalAppImageGenerateSpec['outputFormat'] }),
         ...(spec.imageGenerate.frameCount === undefined ? {} : { frameCount: spec.imageGenerate.frameCount }),
         ...(spec.imageGenerate.frameDurationMs === undefined ? {} : { frameDurationMs: spec.imageGenerate.frameDurationMs }),

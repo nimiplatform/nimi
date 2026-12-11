@@ -940,7 +940,7 @@ func ProjectCloudCapabilityProfile(
 			}
 		case aicapabilities.ImageGenerate:
 			profile.Detail = &runtimev1.CapabilityProfile_Image{
-				Image: wireSurfaceToImageCapabilityProfile(surface, budget, catalogModel),
+				Image: wireSurfaceToImageCapabilityProfile(surface, budget, verificationState, catalogModel),
 			}
 		case aicapabilities.VideoGenerate:
 			profile.Detail = &runtimev1.CapabilityProfile_Video{
@@ -982,7 +982,7 @@ func ProjectCloudCapabilityProfile(
 		}
 	case aicapabilities.ImageGenerate:
 		profile.Detail = &runtimev1.CapabilityProfile_Image{
-			Image: wireSurfaceToImageCapabilityProfile(nimillm.WireSurface{}, mediacustody.CustodyBudget{}, catalogModel),
+			Image: wireSurfaceToImageCapabilityProfile(nimillm.WireSurface{}, mediacustody.CustodyBudget{}, verificationState, catalogModel),
 		}
 	case aicapabilities.VideoGenerate:
 		profile.Detail = &runtimev1.CapabilityProfile_Video{
@@ -1129,12 +1129,28 @@ func wireSurfaceToTextCapabilityProfile(provider, wireDialect, modelID string, s
 	return out
 }
 
-func wireSurfaceToImageCapabilityProfile(surface nimillm.WireSurface, budget mediacustody.CustodyBudget, _ *aicatalog.CatalogModelRecord) *runtimev1.ImageCapabilityProfile {
+func wireSurfaceToImageCapabilityProfile(surface nimillm.WireSurface, budget mediacustody.CustodyBudget, verification runtimev1.VerificationState, catalogModel *aicatalog.CatalogModelRecord) *runtimev1.ImageCapabilityProfile {
 	out := &runtimev1.ImageCapabilityProfile{
 		SupportedOutputFormats: append([]string(nil), surface.SupportedOutputFormats...),
 		SupportsNegativePrompt: surface.SupportsField("negative_prompt"),
 		SupportsSeed:           surface.SupportsField("seed"),
 		SupportsStrength:       surface.SupportsField("strength"),
+	}
+	if verification == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && catalogModel != nil && catalogModel.Model.Profile != nil {
+		mp := catalogModel.Model.Profile
+		if surface.SupportsField("size") {
+			out.SupportedSizes = slices.Clone(mp.ImageSizes)
+		}
+		if surface.SupportsField("aspect_ratio") {
+			out.SupportedAspectRatios = slices.Clone(mp.ImageAspectRatios)
+		}
+		if surface.SupportsField("background") {
+			for _, background := range mp.ImageBackgrounds {
+				if slices.Contains(surface.SupportedBackgrounds, background) {
+					out.SupportedBackgrounds = append(out.SupportedBackgrounds, background)
+				}
+			}
+		}
 	}
 	if surface.MaxOutputs > 0 {
 		v := uint32(surface.MaxOutputs)

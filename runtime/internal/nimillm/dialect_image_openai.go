@@ -28,7 +28,6 @@ var (
 )
 
 var openAIImagesAllowedRenderOptions = map[string]bool{
-	"background":         true,
 	"moderation":         true,
 	"output_compression": true,
 	"input_fidelity":     true,
@@ -40,6 +39,7 @@ var openAIImagesAllowedRenderOptions = map[string]bool{
 }
 
 var openAIImagesJSONReservedKeys = map[string]bool{
+	"background":       true,
 	"model":            true,
 	"prompt":           true,
 	"negative_prompt":  true,
@@ -121,8 +121,10 @@ func (d *OpenAIImagesDialect) Surface(_ *DialectQuirks) WireSurface {
 			"style":          true,
 			"output_format":  true,
 			"render_options": true,
+			"background":     true,
 		},
 		SupportedOutputFormats: []string{"png", "jpeg", "webp", "svg", "gif"},
+		SupportedBackgrounds:   []string{"auto", "transparent", "opaque"},
 	}
 }
 
@@ -156,6 +158,13 @@ func (d *OpenAIImagesDialect) GenerateImage(
 
 	surface := d.Surface(target.Quirks)
 	if err := validateResolvedMediaAgainstSurface(d.ID(), surface, media); err != nil {
+		return nil, err
+	}
+	outputFormat := req.OutputFormat
+	if outputFormat == "" && target.Quirks != nil {
+		outputFormat = target.Quirks.DefaultOutputFormat
+	}
+	if err := ValidateImageBackground(req.Background, outputFormat); err != nil {
 		return nil, err
 	}
 	if err := validateOpenAIImagesFields(d.ID(), req); err != nil {
@@ -310,6 +319,9 @@ func (d *OpenAIImagesDialect) dispatchJSONGeneration(
 	} else if target.Quirks != nil && strings.TrimSpace(target.Quirks.DefaultOutputFormat) != "" {
 		body["output_format"] = normalizeImageFormatToken(target.Quirks.DefaultOutputFormat)
 	}
+	if req.Background != "" {
+		body["background"] = req.Background
+	}
 	applyOpenAIImageRenderOptionsJSON(body, req.RenderOptions)
 	if outFmt == "svg" {
 		body["svg"] = map[string]string{"model": strings.TrimSpace(target.SVGAuthorModelID)}
@@ -340,6 +352,9 @@ func (d *OpenAIImagesDialect) dispatchMultipartEdit(
 	fields := map[string]string{
 		"model":  wireModelID(target),
 		"prompt": prompt,
+	}
+	if req.Background != "" {
+		fields["background"] = req.Background
 	}
 	if req.N > 0 {
 		fields["n"] = strconv.FormatInt(int64(req.N), 10)

@@ -350,7 +350,7 @@ func TestOpenAIImagesOrderedMultiReferenceMaskN2AndSecurity(t *testing.T) {
 	ref2 := makeCloudTestJPEG(t, 4, 4, color.RGBA{R: 0, G: 0, B: 255, A: 255})
 	mask := makeCloudTestPNG(t, 2, 2, color.NRGBA{R: 255, G: 255, B: 255, A: 0})
 
-	out0 := makeCloudTestPNG(t, 8, 6, color.NRGBA{R: 100, G: 110, B: 120, A: 255})
+	out0 := makeCloudTestPNG(t, 8, 6, color.NRGBA{R: 100, G: 110, B: 120, A: 127})
 	out1 := makeCloudTestJPEG(t, 10, 12, color.RGBA{R: 200, G: 150, B: 50, A: 255})
 
 	// Second server on a separate origin (distinct port) to verify zero auth leakage.
@@ -368,6 +368,7 @@ func TestOpenAIImagesOrderedMultiReferenceMaskN2AndSecurity(t *testing.T) {
 		gotPath       string
 		gotModel      string
 		gotN          string
+		gotBackground string
 		gotImages     [][]byte
 		gotImageMIMEs []string
 		gotMask       []byte
@@ -396,6 +397,8 @@ func TestOpenAIImagesOrderedMultiReferenceMaskN2AndSecurity(t *testing.T) {
 				gotModel = string(data)
 			case "n":
 				gotN = string(data)
+			case "background":
+				gotBackground = string(data)
 			case "image[]":
 				gotImages = append(gotImages, data)
 				gotImageMIMEs = append(gotImageMIMEs, part.Header.Get("Content-Type"))
@@ -438,9 +441,10 @@ func TestOpenAIImagesOrderedMultiReferenceMaskN2AndSecurity(t *testing.T) {
 	}
 
 	res, err := dialect.GenerateImage(cloudLoopbackCtx(), target, &ImageRequest{
-		Prompt: "portrait in studio wearing reference outfit and pose",
-		N:      2,
-		Size:   "1024x1024",
+		Prompt:     "portrait in studio wearing reference outfit and pose",
+		Background: "auto",
+		N:          2,
+		Size:       "1024x1024",
 	}, media)
 	if err != nil {
 		t.Fatalf("GenerateImage failed: %v", err)
@@ -450,6 +454,9 @@ func TestOpenAIImagesOrderedMultiReferenceMaskN2AndSecurity(t *testing.T) {
 	}
 	if gotModel != "gpt-day0-image-2027" || gotN != "2" {
 		t.Fatalf("model=%q n=%q, want gpt-day0-image-2027 / 2", gotModel, gotN)
+	}
+	if gotBackground != "auto" {
+		t.Fatalf("multipart background = %q", gotBackground)
 	}
 	if len(gotImages) != 3 {
 		t.Fatalf("got %d image[] parts, want 3", len(gotImages))

@@ -1,6 +1,8 @@
 import type { NimiJsonObject, NimiJsonValue } from '../../core/contracts';
 import {
   validateMediaInputItem,
+  isNimiImageBackground,
+  type NimiImageBackground,
   type NimiMediaInputItem,
   type NimiMediaKind,
 } from '../../core/ai/capability-profile';
@@ -19,6 +21,7 @@ export interface NimiImageGenerationCoercedParams {
   readonly inputs?: readonly NimiMediaInputItem[];
   readonly strength?: number;
   readonly complexity?: 'low' | 'medium' | 'high';
+  readonly background?: NimiImageBackground;
   readonly outputFormat?: 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
@@ -237,6 +240,10 @@ export function coerceNimiImageGenerationParams(
   const strength = optionalImageStrength(params.strength);
   const complexity = optionalImageComplexity(params.complexity);
   const outputFormat = optionalImageOutputFormat(params.outputFormat ?? params.output_format);
+  const background = params.background;
+  if (background !== undefined && background !== '' && !isNimiImageBackground(background)) {
+    throw mediaParamError('image.generate', 'Generation parameter background must be auto, opaque, or transparent.');
+  }
   const frameCount = optionalPositiveInteger('image.generate', params.frameCount ?? params.frame_count, 'frameCount');
   const frameDurationMs = optionalPositiveInteger('image.generate', params.frameDurationMs ?? params.frame_duration_ms, 'frameDurationMs');
   const steps = optionalPositiveInteger('image.generate', params.steps ?? params.step, 'steps');
@@ -261,6 +268,7 @@ export function coerceNimiImageGenerationParams(
     ...(inputs !== undefined ? { inputs } : {}),
     ...(strength !== undefined ? { strength } : {}),
     ...(complexity !== undefined ? { complexity } : {}),
+    ...(background ? { background } : {}),
     ...(outputFormat !== undefined ? { outputFormat } : {}),
     ...(frameCount !== undefined ? { frameCount } : {}),
     ...(frameDurationMs !== undefined ? { frameDurationMs } : {}),

@@ -4254,6 +4254,7 @@ type ImageGenerateScenarioSpec struct {
 	FrameCount      *int32                 `protobuf:"varint,12,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
 	FrameDurationMs *int32                 `protobuf:"varint,13,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
 	Inputs          []*MediaInputItem      `protobuf:"bytes,14,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	Background      string                 `protobuf:"bytes,15,opt,name=background,proto3" json:"background,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -4384,6 +4385,13 @@ func (x *ImageGenerateScenarioSpec) GetInputs() []*MediaInputItem {
 		return x.Inputs
 	}
 	return nil
+}
+
+func (x *ImageGenerateScenarioSpec) GetBackground() string {
+	if x != nil {
+		return x.Background
+	}
+	return ""
 }
 
 type VideoGenerateScenarioSpec struct {
@@ -17889,7 +17897,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"dimensions\x88\x01\x01\x12;\n" +
 	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurpose\x12,\n" +
 	"\x12image_artifact_ids\x18\x04 \x03(\tR\x10imageArtifactIdsB\r\n" +
-	"\v_dimensions\"\xa7\x04\n" +
+	"\v_dimensions\"\xc7\x04\n" +
 	"\x19ImageGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12\x11\n" +
@@ -17908,7 +17916,10 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vframe_count\x18\f \x01(\x05H\x03R\n" +
 	"frameCount\x88\x01\x01\x12/\n" +
 	"\x11frame_duration_ms\x18\r \x01(\x05H\x04R\x0fframeDurationMs\x88\x01\x01\x127\n" +
-	"\x06inputs\x18\x0e \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\x04\n" +
+	"\x06inputs\x18\x0e \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputs\x12\x1e\n" +
+	"\n" +
+	"background\x18\x0f \x01(\tR\n" +
+	"backgroundB\x04\n" +
 	"\x02_nB\a\n" +
 	"\x05_seedB\v\n" +
 	"\t_strengthB\x0e\n" +

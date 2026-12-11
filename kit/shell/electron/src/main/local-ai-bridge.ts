@@ -29,6 +29,7 @@ import {
   normalizeOpenAIPath,
   normalizeOptionalImageSize,
   normalizeOptionalOutputFormat,
+  normalizeOptionalImageBackground,
   normalizeOptionalText,
   normalizePositiveInteger,
   normalizeRerankInput,
@@ -905,6 +906,7 @@ async function handleImageGeneration(input: {
     aspectRatio: '',
     quality: normalized.quality ?? '',
     style: normalized.style ?? '',
+    ...(normalized.background ? { background: normalized.background } : {}),
     ...(normalized.outputFormat ? { outputFormat: normalized.outputFormat } : {}),
   };
 
@@ -942,6 +944,7 @@ async function handleImageEdit(input: {
   let size: string | undefined;
   let quality: string | undefined;
   let style: string | undefined;
+  let background: NimiLocalAppImageGenerateSpec['background'];
   let outputFormat: 'png' | 'jpeg' | 'webp' | undefined;
 
   if (contentType.toLowerCase().includes('multipart/form-data')) {
@@ -955,6 +958,7 @@ async function handleImageEdit(input: {
     size = normalizeOptionalImageSize(form.get('size'), 'images.edits.size');
     quality = normalizeOptionalText(form.get('quality'));
     style = normalizeOptionalText(form.get('style'));
+    background = normalizeOptionalImageBackground(form.get('background') ?? undefined, 'images.edits.background');
     outputFormat = normalizeOptionalOutputFormat(form.get('output_format'), 'images.edits.output_format');
     // Strictly enforce b64_json only — reject url with 400.
     normalizeResponseFormat(form.get('response_format'), {
@@ -1016,6 +1020,7 @@ async function handleImageEdit(input: {
     size = normalizeOptionalImageSize(parsed.size, 'images.edits.size');
     quality = normalizeOptionalText(parsed.quality);
     style = normalizeOptionalText(parsed.style);
+    background = normalizeOptionalImageBackground(parsed.background, 'images.edits.background');
     outputFormat = normalizeOptionalOutputFormat(parsed.output_format, 'images.edits.output_format');
     normalizeResponseFormat(parsed.response_format, {
       defaultFormat: 'b64_json',
@@ -1086,6 +1091,7 @@ async function handleImageEdit(input: {
     quality: quality ?? '',
     style: style ?? '',
     inputs: mediaInputs,
+    ...(background ? { background } : {}),
     ...(outputFormat ? { outputFormat } : {}),
   };
 
