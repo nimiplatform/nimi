@@ -375,7 +375,7 @@ test('image-conditioned video modes require input.image', () => {
   );
 });
 
-test('video.generate models reject features outside input.image', () => {
+test('video.generate admits audio and video inputs and rejects PDF input', () => {
   const source = {
     source_id: 'provider_documentation',
     source_kind: 'provider_documentation',
@@ -385,11 +385,13 @@ test('video.generate models reject features outside input.image', () => {
   };
   const doc = staticTextProviderWithSource(source);
   doc.models[0].capabilities = ['video.generate'];
-  doc.models[0].features = ['input.video'];
+  doc.models[0].features = ['input.audio', 'input.video'];
+  assert.deepEqual(generateProviderCatalog(doc).models[0].features, ['input.audio', 'input.video']);
 
+  doc.models[0].features = ['input.pdf'];
   assert.throws(
     () => generateProviderCatalog(doc),
-    /feature input\.video is not allowed by its capability contracts/u,
+    /feature input\.pdf is not allowed by its capability contracts/u,
   );
 });
 

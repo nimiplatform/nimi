@@ -13,7 +13,7 @@ Nimi 为图像与视频生成、超分辨率、语音、音乐及视觉推理提
 
 ## 图像与视频超分辨率
 
-`image.upscale` 和 `video.upscale` 是两项独立的能力意图，在原生 App 中对应 `image-upscale` 和 `video-upscale` Job 类型，均不需要提示词。先在 Home 准备匹配的模型，再保存 App 的 Local 意图。请求包含一个已上传的 `sourceArtifactId`、`scale: 2 | 4`，以及可选的整数 `seed`（0～2147483647）。省略种子时使用 42，显式传入 0 也有效。
+`image.upscale` 和 `video.upscale` 是两项独立的能力意图，在原生 App 中对应 `image-upscale` 和 `video-upscale` Job 类型，均不需要提示词。先在 Home 准备匹配的模型，再保存 App 的 Local 意图。请求包含一项 `inputs`，包含 `role: 'source'`、对应的 `mediaKind` 和上传后返回的 `ref.artifactId`、`scale: 2 | 4`，以及可选的整数 `seed`（0～2147483647）。省略种子时使用 42，显式传入 0 也有效。
 
 | 能力 | 输入要求 | 输出与限制 |
 | --- | --- | --- |

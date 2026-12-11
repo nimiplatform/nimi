@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.ui-design-system.remote-app-session","rule.nimi.platform.ui-design-system.android-app-session"],"sources":["kit/package.json","kit/core/src/app-session.ts","kit/auth/src/app","kit/auth/android"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.ui-design-system.remote-app-session","rule.nimi.platform.ui-design-system.android-app-session"],"sources":["kit/package.json","packages/app-shell/src/core/app-session.ts","packages/app-shell/src/core/web.ts","packages/app-shell/src/mobile.ts","packages/app-shell/android"]} -->
 
 # 在 App 中使用 Kit
 
@@ -8,9 +8,9 @@
 
 ## 安装与依赖
 
-通过官方脚手架创建的 Nimi App 已默认预置 Kit 依赖。若是为已有独立项目引入，请与 SDK 一同安装：
+原生 App 的脚手架为 Electron 宿主预置了 Kit。若要为已有项目引入 Kit，请选择与 SDK 匹配的版本。
 
-请[按环境准备选择公开包或完整源码归档](/zh/start/install)，并保留所选组合与 lockfile。下文的 `auth/app/*` 入口需要使用当前的源码交付版本。
+请[按环境准备选择公开包或完整源码归档](/zh/start/install)，并保留所选组合与 lockfile。
 
 Kit 核心基于 React 19 构建。`react-dom`、`react-i18next` 与 `electron` 作为可选 Peer Dependencies，仅在引入特定子路径时按需安装。
 
@@ -113,17 +113,15 @@ pnpm run test
 
 ## Desktop、Web 与 Android 的共享 App 会话
 
-普通 App 使用 `@nimiplatform/kit/auth/app` 的 `NimiAppSessionProvider`、`NimiAccountControl`、`NimiAppAccessGate` 和 `useNimiAppSession`。`@nimiplatform/kit/auth` 的官方账号适配器面向 Home/官网，不是普通 App 的账号客户端。以下新增入口需要[源码包组合](/zh/start/install)。
+普通 App 通过 App Shell 提供账号和连接控件。页面保留 `<nimi-shell>`，从 `@nimiplatform/app-shell` 调用 `waitForNimiShell()` 后读取当前 scope。用 `<nimi-status-pill>` 展示账号与连接状态，用 `<nimi-model-pill slot-id="main">` 展示已声明的 `main` 槽位所选的模型。
 
-| 工厂 | 用途 |
+| 载体 | 接入方式 |
 | --- | --- |
-| `createDesktopNimiAppSession`，来自 `auth/app/desktop` | 复用真实 Host 客户端；账号操作仍由 Home 管理，保留原生客户端类型 |
-| `createWebNimiAppSession`，来自 `auth/app/web` | 配置已准入 HTTPS 来源，处理浏览器登录回调与直连 |
-| `createMobileNimiAppSession`，来自 `auth/app/mobile` | Android 12+ Capacitor 容器，消费已验证的 App Link 或开发 Scheme |
+| 原生 Electron | `@nimiplatform/app-shell/runtime` 提供渲染器桥接和桌面会话工厂。 |
+| 受管网页和托管网页 | App Tools 通过 `nimiAppVitePlugin()` 注入 App Shell。 |
+| Android 12+ Capacitor | `@nimiplatform/app-shell/mobile` 提供 `createMobileNimiAppSession`，该包也包含 `NimiAppAccess` 插件。 |
 
-应用启动时调用 `session.start()`，退出时调用 `session.dispose()`。已获取身份但尚未连接 Runtime 仍是有效的独立状态，可通过 `autoConnect: false` 展示仅需身份的内容。AccessGate 会为依赖 Runtime 的子视图提供当前 scope；业务动作应捕获其 client、signal 和 viewKey，在 scope 结束后不再写回结果，也不重放旧操作。普通 App 的远程退出仅结束自身上下文。
-
-具体准备步骤见 [Web](/zh/start/connect-web-app) 和 [Android](/zh/start/connect-android-app)。拥有自有账号体系的网站可通过 `accountBinding` 提供已验证的当前上下文；请勿将 SDK 的身份回调当作网站后端的认证凭据。
+用户已登录时，主 Runtime 仍可能无法连接。发起业务操作时读取当前 scope 的 client 和 signal。scope 结束时停止观察该操作并丢弃迟到的结果。各端的准备步骤见[网页接入](/zh/start/connect-web-app)和 [Android 接入](/zh/start/connect-android-app)。
 
 ## Source Basis
 
@@ -131,7 +129,7 @@ pnpm run test
 - [`kit/package.json`](https://github.com/nimiplatform/nimi/blob/main/kit/package.json)
 - [`.nimi/spec/platform/ui-design-system.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/ui-design-system.authority.yaml)
 - [`apps/lab/src/lab/lab-ai-config-store.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-config-store.ts)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
-- [`kit/core/src/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/core/src/app-session.ts)
-- [`kit/auth/src/app/web.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/src/app/web.ts)
-- [`kit/auth/src/app/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/src/app/mobile.ts)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
+- [`packages/app-shell/src/core/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/app-session.ts)
+- [`packages/app-shell/src/core/web.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/web.ts)
+- [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)

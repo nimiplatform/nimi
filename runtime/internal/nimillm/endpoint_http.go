@@ -130,11 +130,7 @@ func validateProviderEndpointForContext(ctx context.Context, targetURL string, a
 }
 
 func validateProviderEndpointWithOutbound(ctx context.Context, targetURL string, allowLoopback bool, outbound *endpointsec.OutboundTransport) error {
-	var proxyResolver *endpointsec.ProxyResolver
-	if outbound != nil {
-		proxyResolver = outbound.ProxyResolver()
-	}
-	if err := endpointsec.ValidateEndpointWithProxy(ctx, nil, proxyResolver, targetURL, allowLoopback); err != nil {
+	if err := outbound.ValidateEndpoint(ctx, targetURL, allowLoopback); err != nil {
 		return mapSecuredEndpointValidationError(err)
 	}
 	return nil

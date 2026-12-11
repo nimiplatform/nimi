@@ -267,13 +267,20 @@ const localAppStandardShell: NimiLocalAppStandardShell = {
       subscribe: unavailableCarrier,
       cancel: unavailableCarrier,
     },
-    artifacts: { read: unavailableCarrier, upload: unavailableCarrier },
+    artifacts: { read: unavailableCarrier, upload: unavailableCarrier, uploadStream: unavailableCarrier },
     voiceAssets: { list: unavailableCarrier, delete: unavailableCarrier },
     videoSessions: {
       open: unavailableCarrier,
       submitFrame: unavailableCarrier,
       read: unavailableCarrier,
       close: unavailableCarrier,
+    },
+    visualSessions: {
+      open: unavailableCarrier,
+      append: unavailableCarrier,
+      interrupt: unavailableCarrier,
+      close: unavailableCarrier,
+      waitForEnd: unavailableCarrier,
     },
     realtime: {
       open: unavailableCarrier,

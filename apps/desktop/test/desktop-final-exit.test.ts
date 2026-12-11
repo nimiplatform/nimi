@@ -40,7 +40,7 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
   const listeners = new Map<string, () => void>();
   const launcher = Object.assign(new EventEmitter(), { platform: 'darwin', connected: true });
   const bridge = {
-    disposeFormalAppResources: async (_mode?: 'process-exit') => {},
+    disposeFormalAppResources: async () => {},
     restoreFormalAppResources: async () => false,
     unregister() { registered = false; unregisterCount += 1; },
   };
@@ -52,7 +52,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
   let bundledZhiyuHost: { shutdown(mode?: 'process-exit'): Promise<void>; resumeAfterFailedShutdown?(): void } | undefined;
   let systemEntryHost: { setQuitPhase(phase: 'idle' | 'confirming' | 'stopping' | 'system-ending'): void; dispose(): void | Promise<void> } | undefined;
   let connectorAuthAcquisitionHost: { shutdown(): Promise<void> } | undefined;
-  let productUpdateHost: { stop(): Promise<void>; start(checkNow?: boolean): void } | undefined;
   let stopProductRuntime: (() => Promise<void>) | undefined = async () => {};
   let mainWindow: DesktopShutdownWindowLike | undefined;
   let homeHostProfile: { mode: 'root' | 'bootstrap'; profileRoot: string } | undefined = { mode: 'root', profileRoot: 'root-profile' };
@@ -119,7 +118,7 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
       getConnectorAuthAcquisitionHost: () => connectorAuthAcquisitionHost,
       clearConnectorAuthAcquisitionHost: (expected) => { if (connectorAuthAcquisitionHost === expected) connectorAuthAcquisitionHost = undefined; },
       getRegisteredRuntimeBridge: () => registeredRuntimeBridge,
-      getProductUpdateHost: () => productUpdateHost,
+      getProductUpdateHost: () => undefined,
       getStopProductRuntime: () => stopProductRuntime,
       cleanupSystemEntryObservation() {},
     },

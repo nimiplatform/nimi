@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","kit/core/src/app-session.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","packages/app-shell/src/core/app-session.ts"]} -->
 
 # 常见问题与故障排查
 
@@ -32,11 +32,12 @@
 
 ## 2. 检查 App 与桌面宿主的会话绑定
 
-本机原生 Nimi App 通过脚手架生成的宿主绑定客户端与 Runtime 通信：
+在脚手架创建的 App 中，从 App Shell 读取当前 scope。若 scope 为空，请先检查登录状态和 Runtime 连接。
 
 ```ts
-import { getNimiLocalAppClient } from './shell/auth/local-app-client';
-const client = getNimiLocalAppClient();
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+const shell = await waitForNimiShell();
+const scope = shell.scope;
 ```
 
 - **避免手动直连**：不要在 App 内调用 `createNimiClient({ appId, ... })` 手动传入 gRPC 地址或凭证。App 渲染层必须复用受保护的宿主会话；自行创建的直连客户端无法获取该 App 的受保护访问权限（具体报错取决于被拒绝的操作类型）。

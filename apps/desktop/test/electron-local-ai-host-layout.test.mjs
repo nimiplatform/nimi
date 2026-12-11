@@ -6,7 +6,6 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { createPackage } from '@electron/asar';
-import electron from 'electron';
 import { parseAppManifestV2 } from '../../../app-tools/lib/app-manifest-v2.mjs';
 
 const run = promisify(execFile);
@@ -62,7 +61,10 @@ const entry = `
   })().then(() => app.exit(0), error => { console.error(error.message); app.exit(1); });
 `;
 
-test('Electron main receives the declared slots in development, managed host and app.asar layouts', async () => {
+test('Electron main receives the declared slots in development, managed host and app.asar layouts', {
+  skip: !['win32', 'darwin'].includes(process.platform),
+}, async () => {
+  const { default: electron } = await import('electron');
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'nimi-bridge-layout-'));
   try {
     const manifest = parseAppManifestV2(await readFile(new URL('../../harness/nimi.app.yaml', import.meta.url), 'utf8'));

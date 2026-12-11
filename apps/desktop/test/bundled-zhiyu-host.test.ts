@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { buildZhiyuHomeIntegration } from '@nimiplatform/zhiyu/home/build';
 
 // Exercise native-window lifetime without running a second Electron process.
 // Actual renderer, protected session and model acceptance run separately in Home.
@@ -37,6 +38,7 @@ export function resolveDesktopOpenFetch(){throw Error('unused');}
 export function resolveDesktopOpenPresenceDescriptor(){throw Error('unused');}
 `)} `;
 const moduleUrl = mockUrl.trim();
+await buildZhiyuHomeIntegration();
 const homeIntegration = import.meta.resolve('@nimiplatform/zhiyu/home');
 const placementFixture = 'data:text/javascript,' + encodeURIComponent(
   'export * from ' + JSON.stringify(homeIntegration) + ';\n'

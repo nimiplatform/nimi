@@ -74,7 +74,9 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const storefrontUi = touches(/^packages\/storefront-ui\//u);
   const homeShellUi = touches(/^packages\/home-shell-ui\//u);
   const appShell = touches(/^packages\/app-shell\//u);
-  const desktop = protectedLocalCore || storefrontUi || homeShellUi || appShell || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
+  const desktop = protectedLocalCore || storefrontUi || homeShellUi || appShell
+    || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u)
+    || touches(/^(?:kit\/shell\/electron\/|apps\/harness\/nimi\.app\.yaml$|app-tools\/lib\/app-manifest-v2\.mjs$)/u);
   const macosUpdater = shared || touches(/^(?:apps\/desktop\/macos\/product-updater\/|apps\/desktop\/scripts\/(?:build-macos-(?:product-updater|electron-release)|lib\/(?:macos-release-process|release-source-maps))\.mjs$|config\/product-update-policy\.mjs$)/u);
   // Keep shared Go inputs conservative. Provider catalog data is exercised by
   // runtime-quality and by the Web landing-data generator on Ubuntu.

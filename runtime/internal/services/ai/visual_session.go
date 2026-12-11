@@ -24,7 +24,8 @@ type visualSessionRecord struct {
 
 func (s *Service) RevokeVisualSession(id string) {
 	if value, ok := s.visualSessions.LoadAndDelete(id); ok {
-		go value.(*visualSessionRecord).control.Close()
+		control := value.(*visualSessionRecord).control
+		go func() { _, _ = control.Close() }()
 	}
 }
 

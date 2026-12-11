@@ -316,7 +316,7 @@ test('capability route counts expose local model counts and hover popovers for l
 
   const textDecide = getCapabilityRouteDetails('text.decide');
   assert.equal(textDecide.localModels.length, 3);
-  assert.deepEqual(textDecide.cloudServices.map((service) => service.label), ['TypeSafe']);
+  assert.deepEqual(textDecide.cloudServices.map((service) => service.label), ['Gemini', 'TypeSafe']);
 
   const realtime = getCapabilityRouteDetails('realtime.interact');
   assert.equal(realtime.localModels.length, 0);

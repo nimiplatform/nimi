@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.primary-control"],"sources":["sdks/typescript/realm/runtime-client.ts","kit/core/src/app-session.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.primary-control"],"sources":["sdks/typescript/realm/runtime-client.ts","packages/app-shell/src/core/app-session.ts"]} -->
 
 # Account Authentication and Protected App Sessions
 
@@ -31,7 +31,7 @@ Apps launched through Nimi Home establish a protected session binding through th
 
 Web and Android use official Runtime-client browser login to establish a scoped App context, then discover the account-bound primary Runtime. Registry owns source qualification; Runtime owns first source confirmation and per-operation access. A website domain, App name or self-declared role cannot substitute for those decisions.
 
-Kit separates identity views from Runtime connection scopes: an unavailable PC does not mean the user signed out. Account switch, confirmed identity invalidation, source pause and connection loss retire the corresponding old scope. Confirmation is bound to Account, primary Runtime and source revision, not a separate per-device business grant. Ordinary Apps receive no generic Account bearer; Android retains only the short login transaction and keeps current context in memory. See [Shared App Sessions](/platform/kit/use-kit-in-app).
+App Shell separates identity views from Runtime connection scopes: an unavailable PC does not mean the user signed out. Account switch, confirmed identity invalidation, source pause and connection loss retire the corresponding old scope. Confirmation is bound to Account, primary Runtime and source revision, not a separate per-device business grant. Ordinary Apps receive no generic Account bearer; Android retains only the short login transaction and keeps current context in memory. See [Shared App Sessions](/platform/kit/use-kit-in-app).
 
 ## Source Basis
 
@@ -41,4 +41,4 @@ Kit separates identity views from Runtime connection scopes: an unavailable PC d
 - [`proto/runtime/v1/account.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/account.proto)
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)

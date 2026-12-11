@@ -353,7 +353,7 @@ func (s *ViduVisualSession) Interrupt(ctx context.Context, generation uint64) (u
 	}
 	s.sequence = 0
 	if err := s.control(7, struct{}{}); err != nil {
-		go s.Close()
+		go func() { _, _ = s.Close() }()
 		return 0, err
 	}
 	return s.generation, nil

@@ -107,8 +107,13 @@ test('HomePartnerConversation binds manual retry to the exact failed send payloa
         release = resolve;
       });
       return {
-        async *[Symbol.asyncIterator]() {
-          await done;
+        [Symbol.asyncIterator]() {
+          return {
+            async next() {
+              await done;
+              return { done: true, value: undefined };
+            },
+          };
         },
         cancel: async () => {
           release();

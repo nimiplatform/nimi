@@ -21,7 +21,7 @@ func viduFileURI(ctx context.Context, d BaseDialect, target DialectTarget, media
 	if err != nil {
 		return "", err
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	target.AuthKind = AuthKindToken
 	var ticket struct {
 		ID     string `json:"id"`

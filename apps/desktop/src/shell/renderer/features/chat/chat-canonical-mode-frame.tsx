@@ -1,5 +1,5 @@
 import type { HomeChatMode } from './chat-shell-types.js';
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CanonicalConversationShell } from '@nimiplatform/kit/features/chat/components/canonical-conversation-shell';
 import type { ChatCopy } from '@nimiplatform/kit/features/chat/ui';

@@ -23,7 +23,12 @@ test('media submission examples preserve an explicit zero and omit absent option
   await submitCannyImage(client, 'saved-submission-4', new Uint8Array([4]), 'A yellow mug');
   await submitReferenceImageEdit(client, 'saved-submission-5', new Uint8Array([5]), 'Warm afternoon light');
   assert.equal(requests[0].spec.seed, 0);
-  assert.equal(requests[0].spec.sourceArtifactId, 'owned-source');
+  assert.deepEqual(requests[0].spec.inputs, [{
+    role: 'source', mediaKind: 'image', ref: { artifactId: 'owned-source' },
+  }]);
+  assert.deepEqual(requests[1].spec.inputs, [{
+    role: 'source', mediaKind: 'video', ref: { artifactId: 'owned-source' },
+  }]);
   assert.equal(Object.hasOwn(requests[1].spec, 'seed'), false);
   assert.equal(Object.hasOwn(requests[2].spec, 'controlImage'), false);
   assert.deepEqual(requests[2].spec.inputs, [{

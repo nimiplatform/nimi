@@ -176,4 +176,4 @@ Adapter 配置文件头部固定声明：
 ## Source Basis
 
 - [`.nimi/spec/avatar/embodiment-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/avatar/embodiment-surface.authority.yaml)
-- [`kit/features/avatar/src/live2d-compatibility.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/live2d-compatibility.ts)
+- [`apps/avatar/src/shell/renderer/live2d/live2d-compatibility.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/live2d/live2d-compatibility.ts)

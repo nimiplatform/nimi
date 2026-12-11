@@ -64,6 +64,7 @@ type requestSchemeCtxKey struct{}
 type OutboundTransport struct {
 	allowLoopback bool
 	proxyResolver *ProxyResolver
+	resolver      HostResolver
 	direct        *http.Transport
 	proxied       *http.Transport
 }
@@ -162,9 +163,19 @@ func NewOutboundTransport(opts OutboundTransportOptions) *OutboundTransport {
 	return &OutboundTransport{
 		allowLoopback: opts.AllowLoopback,
 		proxyResolver: proxyResolver,
+		resolver:      resolver,
 		direct:        direct,
 		proxied:       proxied,
 	}
+}
+
+// ValidateEndpoint checks the endpoint with the same DNS and proxy resolvers
+// as the transport. A nil transport uses the system defaults.
+func (t *OutboundTransport) ValidateEndpoint(ctx context.Context, rawURL string, allowLoopback bool) error {
+	if t == nil {
+		return ValidateEndpoint(ctx, rawURL, allowLoopback)
+	}
+	return ValidateEndpointWithProxy(ctx, t.resolver, t.proxyResolver, rawURL, allowLoopback)
 }
 
 // TransportForRequest validates req against the outbound endpoint policy and

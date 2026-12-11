@@ -1,8 +1,8 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["kit/package.json","kit/auth/src/app/mobile.ts","kit/auth/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["kit/package.json","packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs"]} -->
 
 # 接入已有 Android App
 
-Android 12+ App 通过 Kit Capacitor 容器接入主 PC Runtime，底层与 Web 共用同一套远程 Runtime 协议，织羽（`apps/zhiyu`）是参考实现。
+Android 12+ App 通过 App Shell 的 Capacitor 适配器接入主 PC Runtime，底层与 Web 共用同一套远程 Runtime 协议，织羽（`apps/zhiyu`）是参考实现。
 
 使用这条路径时，请从 npm 的 `pre` 通道安装配套版本——App Tools `0.16.0-rc.10`、SDK `0.24.0-rc.10` 与 Kit `0.24.0-rc.16`（与 `latest` 区分），并搭配兼容版本的主机环境，详见[安装指南](/zh/start/install)。这些 `pre` 包已发布仅代表你可以本地构建与调试，不代表所有 Android 或 App Link 路径都已自动通过端到端验证。
 
@@ -19,14 +19,14 @@ Android 12+ App 通过 Kit Capacitor 容器接入主 PC Runtime，底层与 Web 
 
 两点边界需要注意：
 
-- `android-dev-scheme` 不做域名验证。官方生产 Realm 和公共 Registry 会拒绝这种来源，Kit 也不会在两种载体之间自动降级。
+- `android-dev-scheme` 不做域名验证。官方生产 Realm 和公共 Registry 会拒绝这种来源，App Shell 使用已配置的载体。
 - 两种载体都走官方系统浏览器登录、PKCE/state 校验和同一套业务权限模型。
 
 ## 改造你的 Android 工程
 
 从已有的原生 Android 工程出发，接入 Capacitor 的 `App`、`Browser` 和 `NimiAppAccess` 插件：
 
-1. 从 Kit 的 `auth/app/mobile` 引入 `createMobileNimiAppSession`。
+1. 从 `@nimiplatform/app-shell/mobile` 引入 `createMobileNimiAppSession`。
 2. 在会话工厂和 `plugins.NimiAppAccess` 中配置完全一致的已准入客户端与 Realm。
 3. 设置 `loggingBehavior: 'none'`，避免原生桥接记录登录载荷。适配器会在运行时核对安装包名、签名和所选回调载体。
 4. 在 `package.json` 添加真实的 `dev:android` 脚本，并在 `nimi.app.yaml` 中声明 `local_development.mobile.command: pnpm run dev:android`。
@@ -73,6 +73,6 @@ AI 对话和文件传输依然走手机与 PC 之间的直接 peer 通道，所�
 - [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`apps/zhiyu/package.json`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/package.json)
 - [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
-- [`kit/auth/src/app/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/src/app/mobile.ts)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
+- [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)
 - [`app-tools/lib/mobile-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/mobile-development.mjs)

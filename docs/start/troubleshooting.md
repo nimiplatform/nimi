@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","kit/core/src/app-session.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","packages/app-shell/src/core/app-session.ts"]} -->
 
 # Troubleshooting Nimi App Integration
 
@@ -32,11 +32,12 @@ If you installed the official Nimi desktop installer and registered the Windows 
 
 ## 2. Check Host-Bound Client Session
 
-Native Desktop Apps communicate with Runtime through their scaffolded host-bound client:
+In a scaffolded App, read the current scope from App Shell. A missing scope means the App is waiting for sign-in or a Runtime connection.
 
 ```ts
-import { getNimiLocalAppClient } from './shell/auth/local-app-client';
-const client = getNimiLocalAppClient();
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+const shell = await waitForNimiShell();
+const scope = shell.scope;
 ```
 
 - **Avoid standalone gRPC construction**: Never call `createNimiClient({ appId, ... })` with manual gRPC addresses inside an App. The App renderer relies on the protected host session—a standalone client cannot acquire protected access for that App, and requests will fail according to the rejected operation.

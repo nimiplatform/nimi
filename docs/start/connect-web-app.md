@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.hosted-web-publication","rule.nimi.platform.remote-clients.web-registration","rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["app-tools/package.json","app-tools/bin/nimi-app.mjs","app-tools/lib/web-development.mjs","app-tools/lib/web-scaffold.mjs","sdks/typescript/package.json","kit/package.json","kit/auth/src/app/web.ts","sdks/typescript/runtime/remote.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.hosted-web-publication","rule.nimi.platform.remote-clients.web-registration","rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["app-tools/package.json","app-tools/bin/nimi-app.mjs","app-tools/lib/web-development.mjs","app-tools/lib/web-scaffold.mjs","sdks/typescript/package.json","kit/package.json","packages/app-shell/src/core/web.ts","sdks/typescript/runtime/remote.ts"]} -->
 
 # Connect a Web App to Your PC Runtime
 
@@ -56,7 +56,7 @@ Keep your site's existing product entry, test/build commands, and account system
 
 ### Add Web to an existing desktop App
 
-Keep the existing `app_id`, Electron entry and native build profile. Select a Web-capable App Tools, SDK and Kit combination from [Install](/start/install). Add `local_development.web` beside the Electron configuration and point its `command` at your browser dev script. Wire the browser renderer to Kit’s Web session, give it its own Vite entry and add `build:web:release` to run that build in `web-release` mode. In the Vite config, use `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`. Keep product logic shared where it serves both clients. Expose model configuration and recovery from the browser itself.
+Keep the existing `app_id`, Electron entry and native build profile. Select a Web-capable App Tools, SDK and Kit combination from [Install](/start/install). Add `local_development.web` beside the Electron configuration and point its `command` at your browser dev script. Wire the browser renderer to App Shell, give it its own Vite entry and add `build:web:release` to run that build in `web-release` mode. In the Vite config, use `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`. Keep product logic shared where it serves both clients. Expose model configuration and recovery from the browser itself.
 
 Run `pnpm exec nimi-app sync --dry-run --json`, inspect the changes, then run `pnpm exec nimi-app sync`, `pnpm exec nimi-app check` and `pnpm exec nimi-app dev --platform web`. Exercise both entries when shared behavior changes. To upgrade platform packages, follow the [existing-App upgrade guide](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md).
 
@@ -79,7 +79,7 @@ Open the HTTPS URL printed in your terminal:
 
 ## 4. Wire Auth, Scopes, and Disconnects
 
-Kit's `auth/app/web` provides the session factory, while `auth/app` provides `NimiAppSessionProvider`, `NimiAccountControl`, and `NimiAppAccessGate`:
+For the App Shell source package, App Tools injects the session UI through `nimiAppVitePlugin()`. Read the current scope through `waitForNimiShell()` from `@nimiplatform/app-shell`.
 
 - Capture the connected scope's `client` and `signal` for every action. When the scope is lost, unmount the stale view so late responses cannot overwrite UI state.
 - If your site links a Nimi session to its own account system, bind it strictly to the site's verified current user. If your App only uses Nimi sign-in, you do not need a parallel account system.
@@ -113,5 +113,5 @@ Web and native releases can advance independently. Hosted Web delivery and publi
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
 - [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
 - [`examples/remote-runtime-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-web/README.md)

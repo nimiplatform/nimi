@@ -88,11 +88,7 @@ func newSecuredBackendWithOutbound(
 		return nil
 	}
 	started := time.Now()
-	var proxyResolver *endpointsec.ProxyResolver
-	if sharedOutbound != nil {
-		proxyResolver = sharedOutbound.ProxyResolver()
-	}
-	if err := endpointsec.ValidateEndpointWithProxy(context.Background(), nil, proxyResolver, normalized, allowLoopback); err != nil {
+	if err := sharedOutbound.ValidateEndpoint(context.Background(), normalized, allowLoopback); err != nil {
 		// Callers report this as an unavailable provider; the class and time
 		// tell a DNS failure or timeout apart from an endpoint the policy refused.
 		slog.Warn("provider endpoint resolution failed", "backend", name,

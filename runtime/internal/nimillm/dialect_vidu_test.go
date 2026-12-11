@@ -63,10 +63,14 @@ func TestViduSoundEffectTimingAndCancellation(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Duration != 3 || json.Unmarshal(body.Timing, &submitted) != nil {
 			t.Error("invalid timed request")
 		}
-		w.Write([]byte(`{"task_id":"fixture-1","state":"created"}`))
+		_, _ = w.Write([]byte(`{"task_id":"fixture-1","state":"created"}`))
 	})
-	mux.HandleFunc("GET /ent/v2/tasks/fixture-1/creations", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"state":"processing","progress":99}`)) })
-	mux.HandleFunc("POST /ent/v2/tasks/fixture-1/cancel", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"code":400,"reason":"BadRequest"}`)) })
+	mux.HandleFunc("GET /ent/v2/tasks/fixture-1/creations", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"state":"processing","progress":99}`))
+	})
+	mux.HandleFunc("POST /ent/v2/tasks/fixture-1/cancel", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"code":400,"reason":"BadRequest"}`))
+	})
 	s := httptest.NewServer(mux)
 	defer s.Close()
 	driver := newViduSoundEffectDialect()

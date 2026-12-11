@@ -201,6 +201,18 @@ test('Windows Runtime and App Tools changes select the native Windows lane', () 
   assert.throws(() => assertCiResults({ ...unselected, 'windows-runtime-tests': { result: 'success' } }), /windows-runtime-tests/u);
 });
 
+test('Desktop Electron layout inputs select the native Desktop check', () => {
+  for (const file of [
+    'apps/desktop/test/electron-local-ai-host-layout.test.mjs',
+    'apps/harness/nimi.app.yaml',
+    'app-tools/lib/app-manifest-v2.mjs',
+    'kit/shell/electron/src/main/index.ts',
+  ]) {
+    assert.equal(selectCiScope([file]).desktop_changed, true, file);
+  }
+  assert.equal(selectCiScope(['apps/harness/src/product/conversations.tsx']).desktop_changed, false);
+});
+
 test('SDK and adapter changes compile the SDK examples; example edits run the docs gate', async () => {
   const { readFile } = await import('node:fs/promises');
   const examples = JSON.parse(await readFile(new URL('../examples/package.json', import.meta.url), 'utf8'));

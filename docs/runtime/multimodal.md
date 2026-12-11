@@ -13,7 +13,7 @@ When dispatching multimodal requests, use standard SDK client interfaces:
 
 ## Image and Video Upscaling
 
-`image.upscale` and `video.upscale` are separate capability intents. The native App Job types are `image-upscale` and `video-upscale`. Neither takes a prompt. Prepare a compatible model in Home, save the App's Local intent, then submit one uploaded `sourceArtifactId`, `scale: 2 | 4`, and an optional integer `seed` from 0 through 2147483647. Omitting the seed uses 42; zero is a valid fixed seed.
+`image.upscale` and `video.upscale` are separate capability intents. The native App Job types are `image-upscale` and `video-upscale`. Neither takes a prompt. Prepare a compatible model in Home, save the App's Local intent, then submit one `inputs` item with `role: 'source'`, the matching `mediaKind`, and the uploaded `ref.artifactId`, `scale: 2 | 4`, and an optional integer `seed` from 0 through 2147483647. Omitting the seed uses 42; zero is a valid fixed seed.
 
 | Contract | Source | Output and limits |
 | --- | --- | --- |

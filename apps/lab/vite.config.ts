@@ -46,6 +46,10 @@ function chunkName(id: string) {
     // Video playback loads independently from the shared workbench UI.
     return 'vendor-hls';
   }
+  if (normalized.includes('/node_modules/aliyun-rtc-sdk/')) {
+    // Keep the on-demand visual session SDK out of the shared workbench chunk.
+    return 'vendor-aliyun-rtc';
+  }
   if (normalized.includes('/node_modules/@nimiplatform/app-shell/')
     || normalized.startsWith(`${repoRootNormalized}/packages/app-shell/`)) {
     return 'vendor-nimi-app-shell';

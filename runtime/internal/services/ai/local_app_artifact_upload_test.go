@@ -135,14 +135,18 @@ func TestProtectedPDFStreamsAndImportsFromAppAssets(t *testing.T) {
 		return handler(srv, artifactUploadTestServerStream{ServerStream: stream, ctx: ctx})
 	}))
 	runtimev1.RegisterRuntimeAiServiceServer(server, svc)
-	go server.Serve(listener)
+	go func() {
+		if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve artifact upload fixture: %v", err)
+		}
+	}()
 	defer server.Stop()
 	conn, err := grpc.NewClient("passthrough:///local", grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	send := func(payload []byte) (*runtimev1.UploadLocalAppArtifactStreamResponse, error) {

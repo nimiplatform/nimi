@@ -46,7 +46,11 @@ export async function submitUpscale(
   const source = await client.ai.artifacts.upload({ bytes: input.bytes, mimeType: input.mimeType });
   return client.ai.scenarioJobs.submit({
     type: input.type,
-    sourceArtifactId: source.artifactId,
+    inputs: [{
+      role: 'source',
+      mediaKind: input.type === 'image-upscale' ? 'image' : 'video',
+      ref: { artifactId: source.artifactId },
+    }],
     scale: input.scale,
     ...(input.seed === undefined ? {} : { seed: input.seed }),
   }, { clientSubmissionId });

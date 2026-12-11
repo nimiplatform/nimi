@@ -1,8 +1,8 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["kit/package.json","kit/auth/src/app/mobile.ts","kit/auth/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["kit/package.json","packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs"]} -->
 
 # Connect an Existing Android App
 
-Android 12+ Apps connect to your primary PC Runtime through the Kit Capacitor container, using the same remote Runtime protocol as Web. Zhiyu (`apps/zhiyu`) is the reference implementation.
+Android 12+ Apps connect to your primary PC Runtime through App Shell's Capacitor adapter, using the same remote Runtime protocol as Web. Zhiyu (`apps/zhiyu`) is the reference implementation.
 
 To work with this path, install matching versions from the npm `pre` channel—App Tools `0.16.0-rc.10`, SDK `0.24.0-rc.10`, and Kit `0.24.0-rc.16` (separate from `latest`)—alongside a compatible host. See [Install](/start/install) for setup details. Having these `pre` packages published lets you build and test locally, but it does not mean every Android or App Link path is end-to-end verified.
 
@@ -19,14 +19,14 @@ Ordinary Android debug builds default to the **official Realm** and an OS-verifi
 
 Keep two security boundaries in mind:
 
-- `android-dev-scheme` does not verify domain ownership. The official production Realm and public Registry reject it, and Kit never falls back automatically between carriers.
+- `android-dev-scheme` does not verify domain ownership. The official production Realm and public Registry reject it, and App Shell uses the configured carrier.
 - Both carriers use the official system-browser sign-in flow, PKCE/state verification, and the same permission model.
 
 ## Wire Up Your Android Project
 
 Start with an existing native Android project that includes the Capacitor `App`, `Browser`, and `NimiAppAccess` plugins.
 
-1. Import `createMobileNimiAppSession` from Kit's `auth/app/mobile`.
+1. Import `createMobileNimiAppSession` from `@nimiplatform/app-shell/mobile`.
 2. Configure the exact same admitted client and Realm in both the session factory and `plugins.NimiAppAccess`.
 3. Set `loggingBehavior: 'none'` so the native bridge disables Capacitor bridge logging. The adapter checks the installed package name, signing certificate, and selected callback carrier at runtime.
 4. Add a real `dev:android` script in `package.json`, then declare `local_development.mobile.command: pnpm run dev:android` in `nimi.app.yaml`.
@@ -73,6 +73,6 @@ Passing typechecks, building an APK, or succeeding with `android-dev-scheme` doe
 - [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`apps/zhiyu/package.json`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/package.json)
 - [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
-- [`kit/auth/src/app/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/src/app/mobile.ts)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
+- [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)
 - [`app-tools/lib/mobile-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/mobile-development.mjs)

@@ -22,6 +22,7 @@
       "maxLargestAppChunkBytes": 180000,
       "maxLargestVendorChunkBytes": 850000,
       "vendorChunkBudgets": {
+        "vendor-aliyun-rtc-": 1200000,
         "vendor-spark-": 5100000,
         "vendor-rapier-": 4500000
       }

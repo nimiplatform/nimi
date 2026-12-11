@@ -93,7 +93,7 @@ func (s *Service) executeCloudTextDecision(
 		return textDecisionExecution{}, err
 	}
 	if effective.capturedMedia != nil {
-		defer effective.capturedMedia.Close()
+		defer func() { _ = effective.capturedMedia.Close() }()
 	}
 	session, err := s.beginImmediateCloudExecution(
 		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, effective.resolvedAssembly,

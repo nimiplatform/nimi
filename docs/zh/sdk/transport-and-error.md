@@ -8,7 +8,7 @@
 
 远程连接需要当前身份、主 Runtime 绑定、有效来源确认和可直连网络。STUN 用于候选发现，当前没有 TURN/Relay。连接、来源或身份失效时，SDK 结束相应实时调用并返回实际错误。
 
-Kit 可以在规定的浏览器/Android 恢复场景中重新核对身份并建立新的技术连接。它不续接已结束的流，不重新提交旧消息、文件或 Job。原生载体的技术会话维护同样不能改变业务操作的幂等与权限合同。
+App Shell 可以在规定的浏览器/Android 恢复场景中重新核对身份并建立新的技术连接。它不续接已结束的流，不重新提交旧消息、文件或 Job。原生载体的技术会话维护同样不能改变业务操作的幂等与权限合同。
 
 ## 错误与不确定结果
 
@@ -27,5 +27,5 @@ Kit 可以在规定的浏览器/Android 恢复场景中重新核对身份并建�
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
 - [`.nimi/spec/runtime/rpc-foundations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/rpc-foundations.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
-- [`kit/core/src/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/core/src/app-session.ts)
+- [`packages/app-shell/src/core/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/app-session.ts)
 - [`sdks/typescript/runtime/remote-data-channel.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/runtime/remote-data-channel.ts)

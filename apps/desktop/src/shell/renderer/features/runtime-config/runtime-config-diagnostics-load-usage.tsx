@@ -1,8 +1,5 @@
-import { SettingsSectionTitle as SectionTitle, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
-import type { ReactNode } from 'react';
+import { SettingsSectionTitle as SectionTitle, Surface, cn } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
-import { motion } from 'motion/react';
-import type { DesktopI18nResource } from '../../i18n/desktop-i18n.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 
 import {
@@ -14,19 +11,12 @@ import {
 } from './runtime-config-runtime-page-ui';
 import { useSystemResources } from './runtime-config-system-resources';
 import {
-  ActivityIcon,
-  ArrowDownUpIcon,
-  CoinsIcon,
   CpuIcon,
   HardDriveIcon,
   MemoryStickIcon,
   ThermometerIcon,
-  TimerIcon,
 } from './runtime-config-diagnostics-icons';
-import { GaugeRing, useCountUp } from './runtime-config-diagnostics-motion';
-import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion';
-
-const METRIC_CARD_CLASS = 'rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3';
+import { GaugeRing } from './runtime-config-diagnostics-motion';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -34,13 +24,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-}
-
-function formatCount(value: number, i18n: DesktopI18nResource): string {
-  if (!Number.isFinite(value) || value <= 0) {
-    return '0';
-  }
-  return i18n.formatNumber(Math.round(value));
 }
 
 function ResourceStateMessage(props: {
@@ -65,97 +48,6 @@ function ResourceLoadingSkeleton() {
           <div className="h-3 w-14 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-card)]" />
         </div>
       ))}
-    </div>
-  );
-}
-
-function CountUpText({ value, format }: { value: number; format: (n: number) => string }) {
-  const counted = useCountUp(value);
-  return <>{format(counted)}</>;
-}
-
-function UsageMetric({
-  icon,
-  label,
-  numericValue,
-  displayValue,
-  format,
-  emphasize = false,
-  className = '',
-  title,
-}: {
-  icon: ReactNode;
-  label: string;
-  numericValue?: number;
-  displayValue?: string;
-  format?: (n: number) => string;
-  emphasize?: boolean;
-  className?: string;
-  title?: string;
-}) {
-  const card = (
-    <div className={cn(METRIC_CARD_CLASS, className)}>
-      <p className={cn('flex items-center gap-1.5 text-xs', TOKEN_TEXT_MUTED)}>
-        {icon}
-        {label}
-      </p>
-      <p className={cn(
-        'mt-1 font-semibold tabular-nums break-words [overflow-wrap:anywhere]',
-        emphasize ? 'text-lg' : 'text-base',
-        TOKEN_TEXT_PRIMARY,
-      )}>
-        {typeof numericValue === 'number' && format
-          ? <CountUpText value={numericValue} format={format} />
-          : displayValue}
-      </p>
-    </div>
-  );
-  return title ? (
-    <Tooltip content={title} placement="top" contentClassName="max-w-xs text-left">
-      {card}
-    </Tooltip>
-  ) : card;
-}
-
-function TokenSplitBar({ inputTokens, outputTokens, inputLabel, outputLabel }: {
-  inputTokens: number;
-  outputTokens: number;
-  inputLabel: string;
-  outputLabel: string;
-}) {
-  const reduced = useDesktopReducedMotion();
-  const total = inputTokens + outputTokens;
-  if (!Number.isFinite(total) || total <= 0) return null;
-  const inputPercent = Math.max(0, Math.min(100, (inputTokens / total) * 100));
-  const outputPercent = 100 - inputPercent;
-  const inputRatio = inputPercent / 100;
-  const transition = { duration: reduced ? 0 : 0.6, ease: [0.05, 0.7, 0.1, 1] as const };
-  return (
-    <div className="col-span-2 pt-1">
-      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--nimi-border-subtle)]">
-        <motion.div
-          className="absolute inset-0 origin-left bg-[var(--nimi-action-primary-bg)]"
-          initial={reduced ? false : { scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={transition}
-        />
-        <motion.div
-          className="absolute inset-0 origin-left bg-[var(--nimi-status-info)]"
-          initial={reduced ? false : { scaleX: 0 }}
-          animate={{ scaleX: inputRatio }}
-          transition={transition}
-        />
-      </div>
-      <div className={cn('mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--nimi-type-caption-size)]', TOKEN_TEXT_MUTED)}>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--nimi-status-info)]" aria-hidden="true" />
-          {inputLabel} {inputPercent.toFixed(0)}%
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--nimi-action-primary-bg)]" aria-hidden="true" />
-          {outputLabel} {outputPercent.toFixed(0)}%
-        </span>
-      </div>
     </div>
   );
 }

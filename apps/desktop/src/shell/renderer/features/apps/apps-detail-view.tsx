@@ -18,7 +18,6 @@ import {
   Briefcase,
   Check,
   ChevronRight,
-  Clock,
   Code2,
   Compass,
   Copy,

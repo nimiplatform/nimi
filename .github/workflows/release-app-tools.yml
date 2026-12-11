@@ -122,9 +122,7 @@ jobs:
           sdk_floor="$(node scripts/release/component-version.mjs --dependency-floor "${INPUT_OWNER_VERSION}" "${sdk_range}")"
           kit_floor="$(node scripts/release/component-version.mjs --dependency-floor "${INPUT_OWNER_VERSION}" "${kit_range}")"
           app_shell_floor="$(node scripts/release/component-version.mjs --dependency-floor "${INPUT_OWNER_VERSION}" "${app_shell_range}")"
-          echo "sdk=$sdk_floor" >> "$GITHUB_OUTPUT"
-          echo "kit=$kit_floor" >> "$GITHUB_OUTPUT"
-          echo "app_shell=$app_shell_floor" >> "$GITHUB_OUTPUT"
+          printf 'sdk=%s\nkit=%s\napp_shell=%s\n' "$sdk_floor" "$kit_floor" "$app_shell_floor" >> "$GITHUB_OUTPUT"
           echo "Scaffold requires SDK $sdk_floor, Kit $kit_floor, and App Shell $app_shell_floor"
       - name: Verify exact public npm dependencies for tag publication
         if: steps.release.outputs.production == 'true'

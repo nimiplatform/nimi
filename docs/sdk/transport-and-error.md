@@ -8,7 +8,7 @@ Local native Apps use their real Host's protected carrier; remote Web/Android Ap
 
 A remote connection needs current identity, primary binding, valid source confirmation and a reachable direct network. STUN provides candidate discovery; the current carrier has no TURN/Relay. Connection, source or identity loss ends the corresponding live calls with an actual error.
 
-Kit may recheck identity and establish a new technical connection in its defined browser/Android resume paths. It does not continue an ended stream or resubmit messages, files or Jobs. Native technical-session maintenance likewise does not change a business operation's idempotency or permission contract.
+App Shell may recheck identity and establish a new technical connection in its defined browser/Android resume paths. It does not continue an ended stream or resubmit messages, files or Jobs. Native technical-session maintenance likewise does not change a business operation's idempotency or permission contract.
 
 ## Errors and Uncertain Outcomes
 
@@ -27,5 +27,5 @@ Use [Troubleshooting](/start/troubleshooting) to distinguish login, source confi
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
 - [`.nimi/spec/runtime/rpc-foundations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/rpc-foundations.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
-- [`kit/core/src/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/core/src/app-session.ts)
+- [`packages/app-shell/src/core/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/app-session.ts)
 - [`sdks/typescript/runtime/remote-data-channel.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/runtime/remote-data-channel.ts)

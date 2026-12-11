@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.primary-control"],"sources":["sdks/typescript/realm/runtime-client.ts","kit/core/src/app-session.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.primary-control"],"sources":["sdks/typescript/realm/runtime-client.ts","packages/app-shell/src/core/app-session.ts"]} -->
 
 # 账户认证与受保护应用会话
 
@@ -31,7 +31,7 @@
 
 Web 和 Android 通过官方 Runtime-client 浏览器登录获取受限的 App 上下文，进而发现账号绑定的主 Runtime。来源资格由 Registry 判定，首次来源确认和逐操作权限则由 Runtime 控制；网站域名、App 名称或客户端自报角色均不能代替这些判断。
 
-Kit 将身份视图与 Runtime 连接 scope 分开管理：PC 暂时不可达并不等于退出账号；但当账号切换、已确认的身份失效、来源暂停或连接结束时，对应的旧 scope 会随之失效。来源确认按账号、主 Runtime 与来源版本保存，不会按设备另建一套业务许可。普通 App 不获取通用 Account bearer；Android 端仅保存短期登录事务，当前上下文留在内存中。详见[共享 App 会话](/zh/platform/kit/use-kit-in-app)。
+App Shell 将身份视图与 Runtime 连接 scope 分开管理：PC 暂时不可达并不等于退出账号；但当账号切换、已确认的身份失效、来源暂停或连接结束时，对应的旧 scope 会随之失效。来源确认按账号、主 Runtime 与来源版本保存，不会按设备另建一套业务许可。普通 App 不获取通用 Account bearer；Android 端仅保存短期登录事务，当前上下文留在内存中。详见[共享 App 会话](/zh/platform/kit/use-kit-in-app)。
 
 ## Source Basis
 
@@ -41,4 +41,4 @@ Kit 将身份视图与 Runtime 连接 scope 分开管理：PC 暂时不可达并
 - [`proto/runtime/v1/account.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/account.proto)
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)

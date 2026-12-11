@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.hosted-web-publication","rule.nimi.platform.remote-clients.web-registration","rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["app-tools/package.json","app-tools/bin/nimi-app.mjs","app-tools/lib/web-development.mjs","app-tools/lib/web-scaffold.mjs","sdks/typescript/package.json","kit/package.json","kit/auth/src/app/web.ts","sdks/typescript/runtime/remote.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.hosted-web-publication","rule.nimi.platform.remote-clients.web-registration","rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["app-tools/package.json","app-tools/bin/nimi-app.mjs","app-tools/lib/web-development.mjs","app-tools/lib/web-scaffold.mjs","sdks/typescript/package.json","kit/package.json","packages/app-shell/src/core/web.ts","sdks/typescript/runtime/remote.ts"]} -->
 
 # 让 Web App 连接 PC Runtime
 
@@ -56,7 +56,7 @@ pnpm exec nimi-app init --adopt --input ./nimi-adoption.json
 
 ### 已有桌面 App 增加网页入口
 
-沿用桌面工程的 `app_id`、Electron 入口和原生构建配置。先按[安装指南](/zh/start/install)选好支持 Web 的 App Tools、SDK 和 Kit 组合。在 `local_development` 里为 `electron` 并列增加 `web`，让 `web.command` 指向网页开发脚本。浏览器入口使用 Kit 的 Web 会话；为它单独配置 Vite，并提供 `build:web:release` 脚本，以 `web-release` 模式构建。在 Vite 配置中调用 `@nimiplatform/app-tools/vite` 的 `nimiAppVitePlugin()`。两端可以共用业务逻辑。缺少模型配置时，用户应能在网页内找到设置并继续原来的任务。
+沿用桌面工程的 `app_id`、Electron 入口和原生构建配置。先按[安装指南](/zh/start/install)选好支持 Web 的 App Tools、SDK 和 Kit 组合。在 `local_development` 里为 `electron` 并列增加 `web`，让 `web.command` 指向网页开发脚本。浏览器入口使用 App Shell；为它单独配置 Vite，并提供 `build:web:release` 脚本，以 `web-release` 模式构建。在 Vite 配置中调用 `@nimiplatform/app-tools/vite` 的 `nimiAppVitePlugin()`。两端可以共用业务逻辑。缺少模型配置时，用户应能在网页内找到设置并继续原来的任务。
 
 先执行 `pnpm exec nimi-app sync --dry-run --json` 核对变更，再运行 `pnpm exec nimi-app sync`、`pnpm exec nimi-app check`。使用 `pnpm exec nimi-app dev --platform web` 启动网页端。共用逻辑发生变化时，在两个入口各走一次受影响的任务。后续更换平台包，按[已有项目升级指南](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md)更新并锁定依赖。
 
@@ -79,7 +79,7 @@ pnpm dev
 
 ## 4. 处理鉴权、作用域与断线
 
-Kit 的 `auth/app/web` 提供会话工厂，`auth/app` 提供 `NimiAppSessionProvider`、`NimiAccountControl` 和 `NimiAppAccessGate`：
+使用 App Shell 源码包组合时，App Tools 通过 `nimiAppVitePlugin()` 注入会话界面。用 `@nimiplatform/app-shell` 的 `waitForNimiShell()` 读取当前 scope。
 
 - 每次发起业务调用时，捕获当前连接 scope 的 `client` 和 `signal`。当 scope 失效时及时卸载旧视图，防止迟到的结果回写界面。
 - 如果网站启用了可选的本地账号关联，必须严格绑定到网站已验证的当前用户；只用 Nimi 登录时无需另建账号系统。
@@ -113,5 +113,5 @@ Kit 的 `auth/app/web` 提供会话工厂，`auth/app` 提供 `NimiAppSessionPro
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
 - [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
-- [`kit/auth/README.md`](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
 - [`examples/remote-runtime-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-web/README.md)

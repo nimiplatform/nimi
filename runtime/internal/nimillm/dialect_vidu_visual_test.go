@@ -26,10 +26,10 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 		if json.NewDecoder(r.Body).Decode(&body) != nil || body.ImageURI != "data:image/png;base64,AA==" {
 			t.Error("missing captured portrait input")
 		}
-		w.Write([]byte(`{"id":"portrait","status":"success"}`))
+		_, _ = w.Write([]byte(`{"id":"portrait","status":"success"}`))
 	})
 	mux.HandleFunc("DELETE /live/v1/avatars/portrait", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{}`))
 	})
 	mux.HandleFunc("POST /live/s_avatar/component", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Token example-fixture" {
@@ -42,7 +42,7 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "vidu-s3" || req.AvatarID != "portrait" {
 			t.Error("invalid create")
 		}
-		json.NewEncoder(w).Encode(map[string]any{"live": map[string]string{"id": "1234", "model": "vidu-s3", "status": "waiting"}, "managed_rtc": map[string]any{"provider": "artc", "user_id": "viewer", "channel_id": "room", "app_id": "app", "token": "only-for-test", "token_expire_at": time.Now().Add(time.Hour).Unix()}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"live": map[string]string{"id": "1234", "model": "vidu-s3", "status": "waiting"}, "managed_rtc": map[string]any{"provider": "artc", "user_id": "viewer", "channel_id": "room", "app_id": "app", "token": "only-for-test", "token_expire_at": time.Now().Add(time.Hour).Unix()}})
 	})
 	mux.HandleFunc("GET /live/v1/external-lives/1234/stream", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Token example-fixture" || r.URL.Query().Get("conn_id") != "1" {
@@ -53,7 +53,7 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		for {
 			kind, body, err := c.ReadMessage()
 			if err != nil {
@@ -75,7 +75,10 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 			}
 			if frame.Type == 1 {
 				ok := initialized.Add(1) > 1
-				c.WriteJSON(map[string]any{"type": 2, "payload": map[string]any{"conn_init_ack": map[string]any{"success": ok, "error_code": "NOT_READY"}}})
+				if err := c.WriteJSON(map[string]any{"type": 2, "payload": map[string]any{"conn_init_ack": map[string]any{"success": ok, "error_code": "NOT_READY"}}}); err != nil {
+					t.Errorf("write control acknowledgment: %v", err)
+					return
+				}
 				continue
 			}
 			if frame.Type == 5 {
@@ -87,10 +90,10 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 	})
 	mux.HandleFunc("GET /live/v1/lives/1234", func(w http.ResponseWriter, r *http.Request) {
 		if ended.Load() {
-			w.Write([]byte(`{"live":{"id":"1234","status":"ended","billed_seconds":"3","credits_cost":3}}`))
+			_, _ = w.Write([]byte(`{"live":{"id":"1234","status":"ended","billed_seconds":"3","credits_cost":3}}`))
 			return
 		}
-		w.Write([]byte(`{"live":{"id":"1234","status":"on_live"}}`))
+		_, _ = w.Write([]byte(`{"live":{"id":"1234","status":"on_live"}}`))
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -104,7 +107,7 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	defer func() { _, _ = session.Close() }()
 	if presentation.JoinToken != "only-for-test" || presentation.ChannelId != "room" {
 		t.Fatal("incorrect presentation material")
 	}
@@ -160,7 +163,7 @@ func TestViduVisualDisconnectSignalsBeforeRemoteAccountingAndAllowsAnotherSessio
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		if _, _, err := conn.ReadMessage(); err != nil {
 			return
 		}

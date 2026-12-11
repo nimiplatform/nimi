@@ -19,14 +19,14 @@ func TestViduSpeechJobAdoptsSignedOutput(t *testing.T) {
 			t.Error("Connector credential reached the output origin")
 		}
 		w.Header().Set("Content-Type", "audio/mpeg")
-		w.Write(sample)
+		_, _ = w.Write(sample)
 	}))
 	defer cdn.Close()
 	create := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/ent/v2/audio-tts" {
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}
-		json.NewEncoder(w).Encode(map[string]any{"task_id": "voice-test", "state": "success", "file_url": cdn.URL + "/speech.mp3?sig=fixture", "credits": 10})
+		_ = json.NewEncoder(w).Encode(map[string]any{"task_id": "voice-test", "state": "success", "file_url": cdn.URL + "/speech.mp3?sig=fixture", "credits": 10})
 	}))
 	defer create.Close()
 	f := newManagedCloudScenarioTestFixture(t, "vidu", "audio-tts", create.URL, Config{AllowLoopbackEndpoint: true})
