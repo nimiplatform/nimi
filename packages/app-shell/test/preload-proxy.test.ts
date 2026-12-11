@@ -616,8 +616,7 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
     bridge.uninstall();
   });
 
-  it('rejects ASCII control chars and %5c in matchesTunnelRoute and exports installNimiShellPreload from mobile entry', async () => {
-    const { matchesTunnelRoute } = await import('../src/core/tunnel-route-matcher.js');
+  it('rejects ASCII control chars and %5c in matchesTunnelRoute', () => {
     const routes = [{ path: '/api/items/:id', methods: ['GET'] as const, kind: 'http' as const }];
     const baseUrl = new URL('https://demo.nimi.xyz/');
     for (const badPath of [
@@ -637,8 +636,6 @@ describe('shell-preload.js locked 1A single-track fetch / EventSource / WebSocke
         }),
       ).toBe(false);
     }
-    const mobileEntry = await import('../src/mobile.js');
-    expect(typeof mobileEntry.installNimiShellPreload).toBe('function');
   });
 
   it('forwards SPA-resolved absolute URLs to tunnel transport for relative fetch, EventSource, and WebSocket after location changes', async () => {

@@ -750,6 +750,13 @@ func TestMLXSpeechExecutionHostWaitDoneExitOwnershipGate(t *testing.T) {
 			t.Fatal("leaked MLX helper process did not exit after kill")
 		}
 	}
+	if !waitForCondition(5*time.Second, func() bool {
+		host.procMu.Lock()
+		defer host.procMu.Unlock()
+		return host.retiring == nil
+	}) {
+		t.Fatal("MLX runner remained owned after its process tree exited")
+	}
 	res, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{Text: "recovered", BundleDir: bundleDir, VerifiedContentID: "sha256:model-v1", DeclaredFiles: []string{"config.json", "model.safetensors"}}, nil)
 	if nextErr != nil {
 		t.Fatalf("State 3 (exited later): expected host to recover on next synthesis, got %v", nextErr)

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import * as mobile from '../src/mobile.js';
 
 const pkgRoot = path.resolve(import.meta.dirname, '..');
 const distDir = path.join(pkgRoot, 'dist');
@@ -107,7 +108,7 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
   });
 
   it('@nimiplatform/app-shell/mobile registers <nimi-shell>, <nimi-status-pill>, <nimi-model-pill> and mounts shell cleanly without importing ./runtime', async () => {
-    const mobile = await import('../src/mobile.js');
+    expect(typeof mobile.installNimiShellPreload).toBe('function');
     expect(typeof mobile.ensureNimiShellMounted).toBe('function');
     expect(typeof mobile.waitForNimiShell).toBe('function');
     expect(typeof mobile.getNimiShell).toBe('function');
