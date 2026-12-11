@@ -237,10 +237,11 @@ test('speaker representation submits the chosen bytes and preserves its full vec
     submit: () => ({ job: speakerJob('queued') }),
     get: async () => ({ job: speakerJob('completed', { speakerEmbedding: { vector, spaceId: 'opaque:encoder-a' } }), asset: null, voiceReference: null }),
   });
-  const result = await runLabCapability({ capabilityId: 'audio.speaker.embed', prompt: '', parameters: { audio: speakerAudio } }, ready(fake.client));
+  const { signal } = new AbortController();
+  const result = await runLabCapability({ capabilityId: 'audio.speaker.embed', prompt: '', signal, parameters: { audio: speakerAudio } }, ready(fake.client));
   assert.equal(result.ok, true, result.message);
   assert.equal(fake.calls.upload.length, 1);
-  assert.deepEqual(fake.calls.upload[0], { body: speakerAudio.bytes, mimeType: 'audio/wav' });
+  assert.deepEqual(fake.calls.upload[0], { body: speakerAudio.bytes, mimeType: 'audio/wav', signal });
   assert.deepEqual(fake.calls.submit[0].spec, {
     type: 'audio-speaker-embed',
     mimeType: 'audio/wav',
@@ -366,10 +367,11 @@ test('vision locate retains the returned original artifact before exposing a per
     submit: () => ({ job: job('job-locate','completed',{scenarioType:'vision-locate'}) }),
     get: async () => ({ job: job('job-locate','completed',{scenarioType:'vision-locate'}), visionLocate:{...locate,imageArtifactId:`upload-${fake.calls.upload.length}`}, asset:null, voiceReference:null }),
   });
-  const input = { capabilityId:'vision.locate', prompt:'the cup', parameters:{geometry:'box'}, attachments:[{id:'input',kind:'image',name:'cup.png',mimeType:'image/png',dataUrl:'data:image/png;base64,AQID'}] };
+  const input = { capabilityId:'vision.locate', signal: new AbortController().signal, prompt:'the cup', parameters:{geometry:'box'}, attachments:[{id:'input',kind:'image',name:'cup.png',mimeType:'image/png',dataUrl:'data:image/png;base64,AQID'}] };
   const result = await runLabCapability(input,ready(fake.client));
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.equal(fake.calls.adopt.length, 1);
+  assert.equal(fake.calls.upload[0].signal, input.signal);
   assert.equal(fake.calls.adopt[0].artifactId, 'upload-1');
   assert.match(fake.calls.adopt[0].relativePath, /^media\/vision-locate-source\/[a-f0-9]{64}\/result\.asset$/u);
   assert.equal(fake.calls.adopt[0].overwrite, false);
