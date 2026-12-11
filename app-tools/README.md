@@ -67,9 +67,9 @@ export default defineConfig({
 
 <a id="local-development-packages"></a>
 
-### Single Mainline Dependencies & `.tgz` Gate Matrix
+### App dependencies and local archives
 
-Nimi Apps use a **single mainline dependency contract** declared in `nimiScaffoldVersions` (`@nimiplatform/sdk`, `@nimiplatform/app-shell`, plus `@nimiplatform/kit` for `native` or Kit consumers, and exact `@nimiplatform/nimi-coding`).
+New Apps start with the verified defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for `native`) and `@nimiplatform/nimi-coding`. `sync` fills missing declarations. `check` verifies the installed App Shell browser assets and runs the project-local `nimi-coding` selected by the App.
 
 - **Local Tarball Overrides (`.tgz`)**: Complete `.tgz` overrides in `pnpm-workspace.yaml` are explicitly **allowed** in `dev` and local `pack --target <t> --production`, and **hard-blocked** in `check --production`, `build --production`, `check/pack --storefront --production`, and `web-release`.
 - **Unconditional `node_modules` Staleness Check**: `nimi-app check` always verifies that `node_modules/.pnpm/lock.yaml` and installed `node_modules/@nimiplatform/*/package.json` versions exactly match `pnpm-lock.yaml` for BOTH registry and `.tgz` dependencies.

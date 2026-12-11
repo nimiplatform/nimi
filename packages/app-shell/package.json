@@ -51,7 +51,7 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@nimiplatform/sdk": "workspace:*"
+    "@nimiplatform/sdk": "workspace:^"
   },
   "peerDependencies": {
     "@capacitor/app": "^8.0.0",

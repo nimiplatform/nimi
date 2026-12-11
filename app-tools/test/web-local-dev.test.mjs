@@ -213,6 +213,7 @@ test('minimal Web manifest with only local_development.web.command passes check 
   const sdkVer = versions.sdkVersion.replace(/^\^/u, '');
   const shellVer = versions.appShellVersion.replace(/^\^/u, '');
   const toolsVer = versions.appToolsVersion.replace(/^\^/u, '');
+  const codingVer = versions.nimicodingVersion.replace(/^\^/u, '');
   const viteVer = versions.viteVersion.replace(/^\^/u, '');
   const lockDoc = stringifyYaml({
     lockfileVersion: '9.0',
@@ -224,7 +225,7 @@ test('minimal Web manifest with only local_development.web.command passes check 
         },
         devDependencies: {
           '@nimiplatform/app-tools': { specifier: versions.appToolsVersion, version: toolsVer },
-          '@nimiplatform/nimi-coding': { specifier: versions.nimicodingVersion, version: versions.nimicodingVersion },
+          '@nimiplatform/nimi-coding': { specifier: versions.nimicodingVersion, version: codingVer },
           vite: { specifier: versions.viteVersion, version: viteVer },
         },
       },
@@ -238,11 +239,18 @@ test('minimal Web manifest with only local_development.web.command passes check 
     ['@nimiplatform/sdk', sdkVer],
     ['@nimiplatform/app-shell', shellVer],
     ['@nimiplatform/app-tools', toolsVer],
-    ['@nimiplatform/nimi-coding', versions.nimicodingVersion],
+    ['@nimiplatform/nimi-coding', codingVer],
   ]) {
     const pkgDir = path.join(root, 'node_modules', ...pkgName.split('/'));
     mkdirSync(pkgDir, { recursive: true });
-    writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: pkgName, version: ver }));
+    const installed = { name: pkgName, version: ver };
+    if (pkgName === '@nimiplatform/app-shell') {
+      installed.main = './dist/index.js';
+      mkdirSync(path.join(pkgDir, 'dist/browser'), { recursive: true });
+      writeFileSync(path.join(pkgDir, 'dist/index.js'), '');
+      writeFileSync(path.join(pkgDir, 'dist/browser/shell.js'), '');
+    }
+    writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify(installed));
   }
   writeFileSync(path.join(root, 'NIMI_APP.md'), '# Minimal Web Demo\n\nHelps test minimal Web manifests.\n');
   writeFileSync(path.join(root, 'LICENSE'), 'MIT License\n');

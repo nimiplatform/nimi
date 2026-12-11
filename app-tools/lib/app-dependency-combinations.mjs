@@ -1,14 +1,11 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
-import { Range, gt, minVersion, satisfies, subset, valid, validRange } from 'semver';
-
-// Single mainline dependency contract (superseding historical
-// multi-RC compatibility tables). All pre-v1 Apps target the current mainline
-// @nimiplatform/sdk, @nimiplatform/app-shell, and (for native/Kit consumers)
-// @nimiplatform/kit combination declared in app-tools nimiScaffoldVersions.
+import { gt, intersects, minVersion, parse, satisfies, subset, valid, validRange } from 'semver';
 
 export const NIMI_SDK_PACKAGE = '@nimiplatform/sdk';
 export const NIMI_APP_SHELL_PACKAGE = '@nimiplatform/app-shell';
 export const NIMI_KIT_PACKAGE = '@nimiplatform/kit';
+export const NIMI_CODING_PACKAGE = '@nimiplatform/nimi-coding';
+export const NIMI_CODING_SUPPORTED_RANGE = '>=0.7.1';
 
 export function isLocalDependencySpec(value) {
   const normalized = typeof value === 'string' ? value.trim() : '';
@@ -50,116 +47,37 @@ export function appToolsDeclaration(declared, toolRange) {
     : toolRange;
 }
 
-export function defaultMainlineDependencies(versions, { includeKit = false } = {}) {
-  return Object.freeze({
-    sdkVersion: versions.sdkVersion,
-    appShellVersion: versions.appShellVersion,
-    ...(includeKit ? { kitVersion: versions.kitVersion } : {}),
-    source: 'mainline',
-  });
+export function nimicodingDeclaration(declared, fallback) {
+  if (declared === undefined) return fallback;
+  const range = validateAppScaffoldNpmRegistryVersion(declared, NIMI_CODING_PACKAGE);
+  if (!intersects(range, NIMI_CODING_SUPPORTED_RANGE, { includePrerelease: true })) {
+    throw new Error(`package.json devDependencies.${NIMI_CODING_PACKAGE} must allow a supported version (${NIMI_CODING_SUPPORTED_RANGE})`);
+  }
+  return range;
 }
 
-// Keep alias for internal clarity while enforcing the single mainline contract.
-export function defaultDependencyCombination(versions, options = {}) {
-  return defaultMainlineDependencies(versions, options);
-}
-
-function isWithinMainlineRange(spec, mainlineRange) {
-  const range = typeof spec === 'string' && validRange(spec);
-  if (!range || !minVersion(range)) return false;
-  const parsed = new Range(range);
-  if (parsed.set.length !== 1 || parsed.set[0].some((comparator) => comparator.operator === '>')) {
-    return false;
+export function appPackageManager(declared, recommended) {
+  if (declared === undefined) return recommended;
+  const match = typeof declared === 'string' && /^pnpm@(\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?)$/u.exec(declared);
+  const version = match && parse(match[1]);
+  if (!version) throw new Error('package.json packageManager must declare an exact pnpm version');
+  const supportedMajor = parse(recommended.slice('pnpm@'.length)).major;
+  if (version.major !== supportedMajor) {
+    throw new Error(`package.json packageManager must use pnpm ${supportedMajor}.x. Migrate from ${declared} explicitly before continuing.`);
   }
-  const pin = valid(range);
-  return pin ? satisfies(pin, mainlineRange) : subset(range, mainlineRange);
-}
-
-function describeMainline(contract) {
-  const parts = [
-    `${NIMI_SDK_PACKAGE}@${contract.sdkVersion}`,
-    `${NIMI_APP_SHELL_PACKAGE}@${contract.appShellVersion}`,
-  ];
-  if (contract.kitVersion) parts.push(`${NIMI_KIT_PACKAGE}@${contract.kitVersion}`);
-  return parts.join(', ');
-}
-
-export function assertCompatibleLockedDependencies(lockedVersions, versions, { requireKit = false } = {}) {
-  const mainline = defaultMainlineDependencies(versions, { includeKit: true });
-  const sdk = typeof lockedVersions?.sdk === 'string' ? valid(lockedVersions.sdk) : null;
-  const appShell = typeof lockedVersions?.appShell === 'string' ? valid(lockedVersions.appShell) : null;
-  const kit = typeof lockedVersions?.kit === 'string' ? valid(lockedVersions.kit) : null;
-
-  if (!sdk || !isWithinMainlineRange(sdk, mainline.sdkVersion)) {
-    throw new Error(
-      `Unsupported locked ${NIMI_SDK_PACKAGE} version: ${String(lockedVersions?.sdk ?? 'missing')}. `
-      + `Mainline contract requires ${mainline.sdkVersion}.`,
-    );
-  }
-  if (appShell !== null && !isWithinMainlineRange(appShell, mainline.appShellVersion)) {
-    throw new Error(
-      `Unsupported locked ${NIMI_APP_SHELL_PACKAGE} version: ${String(lockedVersions?.appShell)}. `
-      + `Mainline contract requires ${mainline.appShellVersion}.`,
-    );
-  }
-  if (requireKit && !kit) {
-    throw new Error(
-      `Missing locked ${NIMI_KIT_PACKAGE} version for native carrier. `
-      + `Mainline contract requires ${mainline.kitVersion}.`,
-    );
-  }
-  if (kit !== null && !isWithinMainlineRange(kit, mainline.kitVersion)) {
-    throw new Error(
-      `Unsupported locked ${NIMI_KIT_PACKAGE} version: ${String(lockedVersions?.kit)}. `
-      + `Mainline contract requires ${mainline.kitVersion}.`,
-    );
-  }
-  return Object.freeze({
-    sdkVersion: sdk,
-    ...(appShell ? { appShellVersion: appShell } : {}),
-    ...(kit ? { kitVersion: kit } : {}),
-  });
+  return declared;
 }
 
 export function resolveDependencyCombination(packageJson, versions, { requireKit = false } = {}) {
   const section = packageJson?.dependencies || {};
-  const declaredSdk = section[NIMI_SDK_PACKAGE];
-  const declaredAppShell = section[NIMI_APP_SHELL_PACKAGE];
-  const declaredKit = section[NIMI_KIT_PACKAGE];
-  const includeKit = requireKit || declaredKit !== undefined;
-  const mainline = defaultMainlineDependencies(versions, { includeKit });
-
-  const sdk = declaredSdk === undefined || isLocalDependencySpec(declaredSdk) ? mainline.sdkVersion : declaredSdk;
-  const appShell = declaredAppShell === undefined || isLocalDependencySpec(declaredAppShell)
-    ? mainline.appShellVersion
-    : declaredAppShell;
-  const kit = includeKit
-    ? (declaredKit === undefined || isLocalDependencySpec(declaredKit) ? versions.kitVersion : declaredKit)
-    : undefined;
-
-  if (!isWithinMainlineRange(sdk, versions.sdkVersion)) {
-    throw new Error(
-      `Unsupported ${NIMI_SDK_PACKAGE} declaration (${sdk}). `
-      + `Nimi App v2 uses a single mainline contract: ${describeMainline(mainline)}.`,
-    );
-  }
-  if (!isWithinMainlineRange(appShell, versions.appShellVersion)) {
-    throw new Error(
-      `Unsupported ${NIMI_APP_SHELL_PACKAGE} declaration (${appShell}). `
-      + `Nimi App v2 uses a single mainline contract: ${describeMainline(mainline)}.`,
-    );
-  }
-  if (includeKit && !isWithinMainlineRange(kit, versions.kitVersion)) {
-    throw new Error(
-      `Unsupported ${NIMI_KIT_PACKAGE} declaration (${kit}). `
-      + `Nimi App v2 uses a single mainline contract: ${describeMainline(mainline)}.`,
-    );
-  }
-
+  const {
+    [NIMI_SDK_PACKAGE]: sdkVersion = versions.sdkVersion,
+    [NIMI_APP_SHELL_PACKAGE]: appShellVersion = versions.appShellVersion,
+    [NIMI_KIT_PACKAGE]: kitVersion = versions.kitVersion,
+  } = section;
   return Object.freeze({
-    sdkVersion: sdk,
-    appShellVersion: appShell,
-    ...(includeKit ? { kitVersion: kit } : {}),
-    source: 'mainline',
+    sdkVersion,
+    appShellVersion,
+    ...(requireKit || Object.hasOwn(section, NIMI_KIT_PACKAGE) ? { kitVersion } : {}),
   });
 }

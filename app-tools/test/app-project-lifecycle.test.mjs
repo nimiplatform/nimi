@@ -15,14 +15,114 @@ import {
   validateAppInitialization,
 } from '../lib/app-project-lifecycle.mjs';
 import {
+  MANAGED_RELEASE_WORKFLOW_HEADER,
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_RETIRED_INTENT_PATH,
 } from '../lib/app-scaffold.mjs';
-import { appScaffoldVersions, createApp } from '../lib/index.mjs';
+import { appScaffoldVersions, checkApp, createApp, syncApp } from '../lib/index.mjs';
 
 function makeTempDir(prefix = 'nimi-app-lifecycle-') {
   return mkdtempSync(path.join(tmpdir(), prefix));
 }
+
+test('workflow planning refreshes marked files and protects unmarked files for each release target', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const { targetDir, versions } = createAndInitApp(tempRoot, { carrier: 'managed-web,web' });
+    const manifestPath = path.join(targetDir, 'nimi.app.yaml');
+    const manifest = YAML.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.public_slug = 'acme-lifecycle';
+    manifest.metadata = { ...manifest.metadata, storefront: { schema_version: 2, media: {} } };
+    writeFileSync(manifestPath, YAML.stringify(manifest));
+
+    for (const name of ['nimi-app-release.yml', 'nimi-web-release.yml', 'nimi-storefront-release.yml']) {
+      const workflow = path.join(targetDir, '.github/workflows', name);
+      const custom = 'name: App-owned release\n';
+      writeFileSync(workflow, custom);
+      assert.throws(() => validateAppInitialization(targetDir, versions), {
+        message: `Unknown release workflow collision: .github/workflows/${name}`,
+      });
+      assert.equal(readFileSync(workflow, 'utf8'), custom);
+
+      writeFileSync(workflow, `${MANAGED_RELEASE_WORKFLOW_HEADER}\r\nname: Previous release\r\n`);
+      const planned = validateAppInitialization(targetDir, versions).find((entry) => entry.path === workflow);
+      assert.ok(planned.content.startsWith(`${MANAGED_RELEASE_WORKFLOW_HEADER}\n`));
+      assert.match(planned.content, /node-version: '>=24\.24\.0 <25\.0\.0'\n\s+check-latest: true/u);
+    }
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('check verifies the browser assets consumed from the installed App Shell', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const { targetDir, versions, runners } = createAndInitApp(tempRoot);
+    const browser = path.join(targetDir, 'node_modules/@nimiplatform/app-shell/dist/browser');
+    rmSync(path.join(browser, 'shell.js'));
+    assert.throws(() => checkAppProject(targetDir, { json: true }, versions, runners), /missing dist\/browser\/shell\.js/u);
+
+    writeFileSync(path.join(browser, 'shell.js'), '');
+    rmSync(path.join(browser, 'shell-preload.js'));
+    assert.equal(checkAppProject(targetDir, { json: true }, versions, runners).ok, true);
+
+    const manifestPath = path.join(targetDir, 'nimi.app.yaml');
+    const manifest = YAML.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.app_access.push('remote.tunnel');
+    manifest.remote_access = { mode: 'pc-app-tunnel', routes: [{ path: '/api/items', methods: ['GET'] }] };
+    writeFileSync(manifestPath, YAML.stringify(manifest));
+    assert.throws(() => checkAppProject(targetDir, { json: true }, versions, runners), /missing dist\/browser\/shell-preload\.js required by pc-app-tunnel/u);
+    writeFileSync(path.join(browser, 'shell-preload.js'), '');
+    assert.equal(checkAppProject(targetDir, { json: true }, versions, runners).ok, true);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('sync fills a missing pnpm pin and rejects a different major without rewriting the App', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const { targetDir, versions, runners } = createAndInitApp(tempRoot);
+    const pkgPath = path.join(targetDir, 'package.json');
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    delete pkg.packageManager;
+    writeFileSync(pkgPath, JSON.stringify(pkg));
+    syncAppProject(targetDir, { json: true }, versions, runners);
+    assert.equal(JSON.parse(readFileSync(pkgPath, 'utf8')).packageManager, versions.packageManager);
+
+    pkg.packageManager = 'pnpm@11.28.5';
+    const incompatible = JSON.stringify(pkg);
+    writeFileSync(pkgPath, incompatible);
+    assert.throws(() => syncAppProject(targetDir, { json: true }, versions, runners), /must use pnpm 10\.x.*Migrate from pnpm@11\.28\.5 explicitly/u);
+    assert.equal(readFileSync(pkgPath, 'utf8'), incompatible);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('the public lifecycle executes the project-local nimi-coding bin within the declared range', () => {
+  const tempRoot = makeTempDir();
+  try {
+    const { targetDir } = createAndInitApp(tempRoot);
+    assert.equal(syncApp(targetDir, { json: true }).nimicodingSync, 'sync --apply --json');
+    installFakePnpmState(targetDir, { overrideLockedVersions: { '@nimiplatform/nimi-coding': '0.7.2' } });
+    assert.equal(syncApp(targetDir, { json: true }).nimicodingSync, 'sync --apply --json');
+    assert.equal(checkApp(targetDir, { json: true }).ok, true);
+
+    installNimiPackage(targetDir, '@nimiplatform/nimi-coding', '0.8.0');
+    assert.throws(() => syncApp(targetDir, { json: true }), /must satisfy \^0\.7\.1 and >=0\.7\.1, found 0\.8\.0/u);
+
+    const pkgPath = path.join(targetDir, 'package.json');
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    pkg.devDependencies['@nimiplatform/nimi-coding'] = '^0.7.2-rc.1';
+    writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
+    installFakePnpmState(targetDir, { overrideLockedVersions: { '@nimiplatform/nimi-coding': '0.7.2-rc.1' } });
+    assert.equal(syncApp(targetDir, { json: true }).nimicodingSync, 'sync --apply --json');
+    assert.equal(checkApp(targetDir, { json: true }).ok, true);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
 
 function writeValidAppIcon(targetDir, relativePath = 'assets/app-icon.png') {
   const png = new PNG({ width: 256, height: 256 });
@@ -42,6 +142,24 @@ function writeValidAppIcon(targetDir, relativePath = 'assets/app-icon.png') {
 
 function stripRange(spec) {
   return String(spec || '').replace(/^[~^]/u, '');
+}
+
+function installNimiPackage(targetDir, name, version) {
+  const pkgDir = path.join(targetDir, 'node_modules', ...name.split('/'));
+  mkdirSync(pkgDir, { recursive: true });
+  const pkg = { name, version };
+  if (name === '@nimiplatform/nimi-coding') {
+    pkg.bin = { nimicoding: './nimicoding.mjs' };
+    writeFileSync(path.join(pkgDir, 'nimicoding.mjs'), 'console.log(JSON.stringify({ summary: process.argv.slice(2).join(" ") }));\n');
+  }
+  if (name === '@nimiplatform/app-shell') {
+    pkg.main = './dist/index.js';
+    mkdirSync(path.join(pkgDir, 'dist/browser'), { recursive: true });
+    writeFileSync(path.join(pkgDir, 'dist/index.js'), '');
+    writeFileSync(path.join(pkgDir, 'dist/browser/shell.js'), '');
+    writeFileSync(path.join(pkgDir, 'dist/browser/shell-preload.js'), '');
+  }
+  writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify(pkg));
 }
 
 function installFakePnpmState(targetDir, options = {}) {
@@ -67,25 +185,13 @@ function installFakePnpmState(targetDir, options = {}) {
           resolution: { tarball: archiveSpec, integrity },
         };
         if (!missingInstalledPackages.has(name)) {
-          const pkgDir = path.join(targetDir, 'node_modules', ...name.split('/'));
-          mkdirSync(pkgDir, { recursive: true });
-          const installedVer = overrideInstalledVersions[name] ?? localVersion;
-          writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name, version: installedVer }, null, 2));
+          installNimiPackage(targetDir, name, overrideInstalledVersions[name] ?? localVersion);
         }
       } else {
         const resolved = options.overrideLockedVersions?.[name] ?? stripRange(spec);
         importer[section][name] = { specifier: spec, version: resolved };
         if (name.startsWith('@nimiplatform/') && !missingInstalledPackages.has(name)) {
-          const pkgDir = path.join(targetDir, 'node_modules', ...name.split('/'));
-          mkdirSync(pkgDir, { recursive: true });
-          const installedVer = overrideInstalledVersions[name] ?? resolved;
-          const pkgData = { name, version: installedVer };
-          if (name === '@nimiplatform/nimi-coding') {
-            pkgData.bin = { nimicoding: './bin/nimicoding.mjs' };
-            mkdirSync(path.join(pkgDir, 'bin'), { recursive: true });
-            writeFileSync(path.join(pkgDir, 'bin/nimicoding.mjs'), 'console.log(JSON.stringify({ ok: true, summary: {} }));\n');
-          }
-          writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify(pkgData, null, 2));
+          installNimiPackage(targetDir, name, overrideInstalledVersions[name] ?? resolved);
         }
       }
     }
@@ -156,7 +262,7 @@ test('managed-web and web-only full lifecycle: create -> init -> sync -> check -
 
     const synced = syncAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners);
     assert.equal(synced.ok, true);
-    assert.equal(synced.dependencyCombination.source, 'mainline');
+    assert.equal(synced.dependencyCombination.sdk, versions.sdkVersion);
     assert.deepEqual(synced.carriers, ['managed-web']);
 
     const checked = checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners);
@@ -523,27 +629,36 @@ test('AST checks in checkAppProject enforce hard errors, emit non-blocking warni
   }
 });
 
-test('single mainline dependency enforcement, parallel workflow guard, and scripts/pack.mjs rejection', () => {
+test('sync preserves App-owned registry ranges, and check retains the release guards', () => {
   const tempRoot = makeTempDir();
   try {
     const { targetDir, versions, runners } = createAndInitApp(tempRoot, { folder: 'guard-app' });
 
-    // 1. Outdated SDK version in package.json is rejected (no historical multi-RC fallback)
     const pkgPath = path.join(targetDir, 'package.json');
-    const originalPkg = readFileSync(pkgPath, 'utf8');
-    const outdatedPkg = JSON.parse(originalPkg);
-    outdatedPkg.dependencies['@nimiplatform/sdk'] = '0.20.0';
-    writeFileSync(pkgPath, `${JSON.stringify(outdatedPkg, null, 2)}\n`);
-    assert.throws(
-      () => checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners),
-      /single mainline contract|must be/iu,
-    );
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    pkg.dependencies = {
+      '@nimiplatform/sdk': '^0.25.0',
+      '@nimiplatform/app-shell': '^1.0.0',
+      '@nimiplatform/kit': '1.0.0',
+    };
+    pkg.packageManager = 'pnpm@10.34.7';
+    writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 
-    // syncAppProject restores the single mainline contract cleanly
+    const lockPath = path.join(targetDir, SCAFFOLD_LOCK_PATH);
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+    lock.dependencyMatrix = { npm: { '@nimiplatform/sdk': versions.sdkVersion } };
+    writeFileSync(lockPath, JSON.stringify(lock));
+
+    const preview = syncAppProject(tempRoot, { dir: targetDir, dryRun: true, json: true }, versions, runners);
+    assert.deepEqual(preview.dependencyChanges, []);
     const synced = syncAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners);
     assert.equal(synced.ok, true);
-    assert.equal(JSON.parse(readFileSync(pkgPath, 'utf8')).dependencies['@nimiplatform/sdk'], versions.sdkVersion);
+    const syncedPkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    assert.deepEqual(syncedPkg.dependencies, pkg.dependencies);
+    assert.equal(syncedPkg.packageManager, 'pnpm@10.34.7');
+    assert.equal(Object.hasOwn(JSON.parse(readFileSync(lockPath, 'utf8')), 'dependencyMatrix'), false);
     installFakePnpmState(targetDir);
+    assert.equal(checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners).ok, true);
 
     // 2. Parallel GitHub release workflow is rejected
     const parallelWorkflow = path.join(targetDir, '.github/workflows/custom-release.yml');

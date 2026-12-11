@@ -8,10 +8,6 @@ import {
   isCanonicalSafetyProfile,
   normalizeSafetyProfile,
 } from '../lib/app-safety-profile.mjs';
-import { defaultDependencyCombination, resolveDependencyCombination } from '../lib/app-dependency-combinations.mjs';
-import { readFileSync } from 'node:fs';
-
-const versions = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).nimiScaffoldVersions;
 
 export function textAiProfile() {
   return {
@@ -110,33 +106,4 @@ test('declaration diff reports changed fields and undeclared sides only', () => 
   const fromUndeclared = diffSafetyProfiles(undefined, before);
   assert.ok(fromUndeclared.every((entry) => entry.before === 'undeclared'));
   assert.ok(fromUndeclared.some((entry) => entry.field === 'intended_audience' && entry.after === 'general'));
-});
-
-test('the single mainline contract rejects old SDK/Kit combinations before generating new glue', () => {
-  const fallback = defaultDependencyCombination(versions, { includeKit: true });
-  assert.equal(fallback.source, 'mainline');
-  for (const [sdk, kit] of [
-    ['^0.11.0', '^0.7.0'], ['^0.12.0', '^0.8.0'], ['^0.13.0', '^0.9.0'],
-    ['^0.14.0', '^0.10.0'], ['^0.15.0', '^0.11.0'], ['^0.16.0', '^0.12.0'],
-  ]) {
-    assert.throws(() => resolveDependencyCombination({ dependencies: {
-      '@nimiplatform/sdk': sdk, '@nimiplatform/kit': kit,
-    } }, versions, { requireKit: true }), /single mainline contract/u);
-  }
-  assert.equal(resolveDependencyCombination({ dependencies: {
-    '@nimiplatform/sdk': fallback.sdkVersion,
-    '@nimiplatform/app-shell': fallback.appShellVersion,
-    '@nimiplatform/kit': fallback.kitVersion,
-  } }, versions, { requireKit: true }).source, 'mainline');
-  for (const local of [
-    { '@nimiplatform/sdk': 'link:../nimi/sdks/typescript', '@nimiplatform/kit': 'workspace:*' },
-    {},
-  ]) {
-    assert.equal(resolveDependencyCombination({ dependencies: local }, versions).source, 'mainline', 'local or missing selections normalize to the mainline contract');
-  }
-  assert.throws(
-    () => resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': '^0.11.0', '@nimiplatform/kit': fallback.kitVersion } }, versions, { requireKit: true }),
-    /Unsupported @nimiplatform\/sdk declaration/u,
-  );
-  assert.throws(() => resolveDependencyCombination({ dependencies: { '@nimiplatform/sdk': '^0.9.0', '@nimiplatform/kit': '^0.5.0' } }, versions, { requireKit: true }), /single mainline contract/u);
 });

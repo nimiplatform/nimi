@@ -1,7 +1,7 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.scaffold-web-carrier
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-preview-sandbox
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
@@ -114,30 +114,24 @@ export function emitStandaloneShellAssets(pluginContext, { root, shellDistDir, i
   }
 }
 
+export function resolveAppShellBrowserDirFrom(baseFile) {
+  let entry;
+  try {
+    entry = createRequire(baseFile).resolve('@nimiplatform/app-shell');
+  } catch {
+    return null;
+  }
+  const dir = path.join(path.dirname(entry), 'browser');
+  return statSync(path.join(dir, 'shell.js'), { throwIfNoEntry: false })?.isFile() ? dir : null;
+}
+
 export function resolveAppShellBrowserDir(root, explicitDir) {
   if (explicitDir) {
-    const resolved = path.resolve(explicitDir);
-    if (existsSync(path.join(resolved, 'shell.js'))) return resolved;
+    const dir = path.resolve(explicitDir);
+    if (statSync(path.join(dir, 'shell.js'), { throwIfNoEntry: false })?.isFile()) return dir;
   }
-  const candidates = [];
-  const tryResolveFrom = (baseFile) => {
-    try {
-      const req = createRequire(baseFile);
-      const resolvedEntry = req.resolve('@nimiplatform/app-shell');
-      candidates.push(path.resolve(path.dirname(resolvedEntry), 'browser'));
-    } catch {
-      // Continue trying fallback resolution paths.
-    }
-  };
-  if (root) {
-    tryResolveFrom(path.join(path.resolve(root), 'package.json'));
-  }
-  tryResolveFrom(import.meta.url);
-
-  for (const dir of candidates) {
-    if (existsSync(path.join(dir, 'shell.js'))) return dir;
-  }
-  return null;
+  return (root && resolveAppShellBrowserDirFrom(path.resolve(root, 'package.json')))
+    || resolveAppShellBrowserDirFrom(import.meta.url);
 }
 
 function readManifestForRoot(root) {

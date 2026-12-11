@@ -2,7 +2,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { satisfies } from 'semver';
 import { runDevShell } from '../scripts/dev-shell.mjs';
+import { NIMI_CODING_PACKAGE, NIMI_CODING_SUPPORTED_RANGE } from './app-dependency-combinations.mjs';
 import { initApp } from './app-doctor-update.mjs';
 import { parseAppManifestV2 } from './app-manifest-v2.mjs';
 import { aggregateAppTargetCandidates, packAppTarget } from './app-pack.mjs';
@@ -71,17 +73,18 @@ export function appScaffoldVersions() {
   return { ...SCAFFOLD_VERSIONS };
 }
 
-function runNimicodingSync(targetDir, mode) {
+function runNimicodingSync(targetDir, mode, declaredRange) {
   if (!['apply', 'check'].includes(mode)) {
     throw new Error(`Unsupported nimicoding sync mode: ${mode}`);
   }
-  const packagePath = path.join(targetDir, 'node_modules', '@nimiplatform', 'nimi-coding', 'package.json');
-  const expectedVersion = SCAFFOLD_VERSIONS.nimicodingVersion;
+  const packagePath = path.join(targetDir, 'node_modules', NIMI_CODING_PACKAGE, 'package.json');
   let installed;
   try { installed = JSON.parse(readFileSync(packagePath, 'utf8')); }
-  catch { throw new Error(`Install project-local @nimiplatform/nimi-coding@${expectedVersion} before nimi-app ${mode === 'apply' ? 'init/sync' : 'check'}.`); }
-  if (installed.name !== '@nimiplatform/nimi-coding' || installed.version !== expectedVersion) {
-    throw new Error(`Project-local @nimiplatform/nimi-coding must be ${expectedVersion}, found ${installed.version || 'unknown'}. Install the target app-tools/nimi-coding combination before applying projections.`);
+  catch { throw new Error(`Install project-local ${NIMI_CODING_PACKAGE}@${declaredRange} before nimi-app ${mode === 'apply' ? 'init/sync' : 'check'}.`); }
+  if (installed.name !== NIMI_CODING_PACKAGE
+    || !satisfies(installed.version, declaredRange)
+    || !satisfies(installed.version, NIMI_CODING_SUPPORTED_RANGE, { includePrerelease: true })) {
+    throw new Error(`Project-local ${NIMI_CODING_PACKAGE} must satisfy ${declaredRange} and ${NIMI_CODING_SUPPORTED_RANGE}, found ${installed.version || 'unknown'}. Run pnpm install before rerunning the lifecycle command.`);
   }
   let entry;
   try {
@@ -90,7 +93,7 @@ function runNimicodingSync(targetDir, mode) {
     entry = realpathSync(path.resolve(packageRoot, installed.bin.nimicoding));
     if (!entry.startsWith(`${packageRoot}${path.sep}`) || !statSync(entry).isFile()) throw new Error('Invalid bin.nimicoding');
   } catch (cause) {
-    throw new Error(`Project-local @nimiplatform/nimi-coding@${expectedVersion} must declare an existing nimicoding entry inside its package. Reinstall the selected package before init/sync/check.`, { cause });
+    throw new Error(`Project-local ${NIMI_CODING_PACKAGE}@${installed.version} must declare an existing nimicoding entry inside its package. Reinstall the selected package before init/sync/check.`, { cause });
   }
   const flag = mode === 'apply' ? '--apply' : '--check';
   const result = spawnSync(process.execPath, [entry, 'sync', flag, '--json'], {

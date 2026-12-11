@@ -37,10 +37,10 @@ export function buildScaffoldVersionProjection() {
   return Object.freeze({
     ...current,
     appToolsVersion: publicPackageRange(appToolsManifest, '@nimiplatform/app-tools'),
-    nimicodingVersion: requiredString(
+    nimicodingVersion: `^${requiredString(
       rootManifest.devDependencies?.['@nimiplatform/nimi-coding'],
       'root.devDependencies.@nimiplatform/nimi-coding',
-    ),
+    ).replace(/^\^/u, '')}`,
     packageManager: requiredString(rootManifest.packageManager, 'root.packageManager'),
   });
 }

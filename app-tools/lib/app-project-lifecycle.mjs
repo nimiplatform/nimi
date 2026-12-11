@@ -2,25 +2,26 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-009b
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-043a
 
-import { existsSync, globSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, globSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { createRequire, findPackageJSON } from 'node:module';
 import path from 'node:path';
 import { satisfies, validRange } from 'semver';
 import { parse as parseYaml, parseDocument as parseYamlDocument, stringify as stringifyYaml } from 'yaml';
 import {
   NIMI_APP_SHELL_PACKAGE,
+  NIMI_CODING_PACKAGE,
   NIMI_KIT_PACKAGE,
   NIMI_SDK_PACKAGE,
+  appPackageManager,
   appToolsDeclaration,
-  assertCompatibleLockedDependencies,
-  defaultMainlineDependencies,
   isLocalDependencySpec,
+  nimicodingDeclaration,
   resolveDependencyCombination,
   validateAppScaffoldNpmRegistryVersion,
 } from './app-dependency-combinations.mjs';
 import { planManagedAppSync, validateAppProject, validateAppProjectInputs, validateManagedAppFiles } from './app-doctor-update.mjs';
 import { readAppInfo } from './app-info.mjs';
-import { LIFECYCLE_SKILL_PATH, hasLifecycleGuidanceOwner, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
+import { LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
 import {
   SEMVER_PATTERN,
   parseAppManifestV2,
@@ -31,11 +32,12 @@ import { applyProjectFiles, describeChanges, matchesProjectContent, plannedFile 
 import {
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_RETIRED_INTENT_PATH,
-  hashScaffoldContent,
+  MANAGED_RELEASE_WORKFLOW_HEADER,
   managedAppReleaseWorkflowSource,
 } from './app-scaffold.mjs';
 import { lockedRegistryVersion, planToolchainUpdates } from './app-toolchain-updates.mjs';
 import { assertPublishedNimiDependencies } from './release-dependencies.mjs';
+import { resolveAppShellBrowserDirFrom } from './vite-plugin.mjs';
 
 const RETIRED_SCAFFOLD_FILES = Object.freeze([
   '.nimi/scaffold.lock.json',
@@ -64,7 +66,7 @@ const SYNCHRONIZED_NIMI_PACKAGES = new Set([
   NIMI_APP_SHELL_PACKAGE,
   NIMI_KIT_PACKAGE,
   '@nimiplatform/app-tools',
-  '@nimiplatform/nimi-coding',
+  NIMI_CODING_PACKAGE,
   ...KIT_OWNED_NATIVE_CARRIERS,
 ]);
 
@@ -76,30 +78,25 @@ function storefrontWorkflowSource() {
   return readFileSync(new URL('../templates/storefront-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 }
 
-function planStorefrontWorkflow(targetDir) {
-  return planReleaseWorkflow(targetDir, STOREFRONT_WORKFLOW_PATH, storefrontWorkflowSource(), [
-    '17b0191480087f3fe5cb8bd39764ed13f7085d01d211b678c2119e681d724d8b', // pragma: allowlist secret -- public rc.22 template SHA-256
-  ]);
-}
-
 function hostedWorkflowSource() {
   return readFileSync(new URL('../templates/hosted-web-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 }
 
-function planHostedWorkflow(targetDir) {
-  return planReleaseWorkflow(targetDir, HOSTED_WEB_WORKFLOW_PATH, hostedWorkflowSource(), [
-    'c80010a26c4ed010807ec67e79083d04f8ed4345753e7d0bb12e3fe333c3f241', // pragma: allowlist secret -- public rc.9 template SHA-256
-    'd44b5de10df04bcf645c700525c1b818d49a3bdfbf1146bd103d75b3bf3e4bce', // pragma: allowlist secret -- public rc.22 template SHA-256
-  ]);
-}
-
-function planReleaseWorkflow(targetDir, name, content, previousHashes) {
+function planReleaseWorkflow(targetDir, name, content) {
   const file = plannedFile(targetDir, name, content);
-  const previous = file.previous?.toString('utf8').replaceAll('\r\n', '\n');
-  if (previous !== undefined && previous !== content && !previousHashes.includes(hashScaffoldContent(previous))) {
+  const header = file.previous?.toString('utf8').split(/\r?\n/u, 1)[0];
+  if (file.previous !== null && header !== MANAGED_RELEASE_WORKFLOW_HEADER) {
     throw new Error(`Unknown release workflow collision: ${name}`);
   }
   return file;
+}
+
+function planReleaseWorkflows(targetDir, manifest) {
+  const planned = [];
+  if (manifest.hasDesktopCarrier) planned.push(planReleaseWorkflow(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource()));
+  if (manifest.public_slug) planned.push(planReleaseWorkflow(targetDir, HOSTED_WEB_WORKFLOW_PATH, hostedWorkflowSource()));
+  if (manifest.publishesStorefront) planned.push(planReleaseWorkflow(targetDir, STOREFRONT_WORKFLOW_PATH, storefrontWorkflowSource()));
+  return planned;
 }
 
 function resolveTargetDir(cwd, options = {}) {
@@ -176,31 +173,9 @@ function expectedNimiDependencies(versions, combination, packageJson, { requireK
   }
   entries.push(
     Object.freeze({ name: '@nimiplatform/app-tools', section: 'devDependencies', version: appToolsDeclaration(packageJson.devDependencies?.['@nimiplatform/app-tools'], versions.appToolsVersion) }),
-    Object.freeze({ name: '@nimiplatform/nimi-coding', section: 'devDependencies', version: versions.nimicodingVersion }),
+    Object.freeze({ name: NIMI_CODING_PACKAGE, section: 'devDependencies', version: nimicodingDeclaration(packageJson.devDependencies?.[NIMI_CODING_PACKAGE], versions.nimicodingVersion) }),
   );
   return Object.freeze(entries);
-}
-
-function selectDependencyCombination(packageJson, versions, managed, { requireKit = false } = {}) {
-  if (managed) {
-    return defaultMainlineDependencies(versions, { includeKit: requireKit || packageJson?.dependencies?.[NIMI_KIT_PACKAGE] !== undefined });
-  }
-  return resolveDependencyCombination(packageJson, versions, { requireKit });
-}
-
-function managedProjectVersions(targetDir, versions, { upgradeToMainline = false } = {}) {
-  const packagePath = path.join(targetDir, 'package.json');
-  if (!existsSync(packagePath)) return versions;
-  const pkg = readJsonFile(packagePath, 'package.json');
-  const manifest = existsSync(path.join(targetDir, 'nimi.app.yaml'))
-    ? parseAppManifestV2(readFileSync(path.join(targetDir, 'nimi.app.yaml'), 'utf8'))
-    : null;
-  const requireKit = Boolean(manifest?.hasNative);
-  const combination = upgradeToMainline
-    ? defaultMainlineDependencies(versions, { includeKit: requireKit || pkg?.dependencies?.[NIMI_KIT_PACKAGE] !== undefined })
-    : resolveDependencyCombination(pkg, versions, { requireKit });
-  const appToolsVersion = appToolsDeclaration(pkg.devDependencies?.['@nimiplatform/app-tools'], versions.appToolsVersion);
-  return Object.freeze({ ...versions, ...combination, appToolsVersion });
 }
 
 function describeCombination(combination) {
@@ -208,7 +183,6 @@ function describeCombination(combination) {
     sdk: combination.sdkVersion,
     appShell: combination.appShellVersion,
     ...(combination.kitVersion ? { kit: combination.kitVersion } : {}),
-    source: 'mainline',
   };
 }
 
@@ -264,9 +238,10 @@ function assertPackageManifestCurrent(packageJson, versions, combination, manife
   if (packageJson.private !== true || Object.hasOwn(packageJson, 'publishConfig')) {
     throw new Error('Nimi App package.json must be private and must not declare npm publishConfig');
   }
-  if (packageJson.packageManager !== versions.packageManager) {
-    throw new Error(`package.json packageManager must be ${versions.packageManager}`);
+  if (packageJson.packageManager === undefined) {
+    throw new Error('package.json packageManager is required. Run nimi-app sync to add it.');
   }
+  appPackageManager(packageJson.packageManager, versions.packageManager);
   assertPublicNimiDependencySpecs(packageJson);
   for (const expected of expectedNimiDependencies(versions, combination, packageJson, { requireKit: manifest.hasNative })) {
     const section = dependencySection(packageJson, expected.section);
@@ -333,7 +308,7 @@ function normalizePackageManifest(packageJson, manifest, versions, packageSource
       if (section) delete section[carrier];
     }
   }
-  normalized.packageManager = versions.packageManager;
+  normalized.packageManager = appPackageManager(packageJson.packageManager, versions.packageManager);
   normalized.scripts ||= {};
   if (!normalized.scripts || typeof normalized.scripts !== 'object' || Array.isArray(normalized.scripts)) {
     throw new Error('package.json scripts must be an object');
@@ -547,7 +522,7 @@ function localDependencyConsumers(targetDir, importers, packageJson, name, requi
   return consumers;
 }
 
-function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, combination, toolVersions = versions, { requireKit = false } = {}) {
+function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, combination, { requireKit = false } = {}) {
   const lockPath = path.join(targetDir, 'pnpm-lock.yaml');
   if (!existsSync(lockPath)) {
     throw installRequiredError('pnpm-lock.yaml is missing');
@@ -581,7 +556,6 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
   // dependencies (both public registry resolutions and local .tgz overrides).
   const installedLock = readInstalledPnpmLock(targetDir);
   const requiredPackages = expectedNimiDependencies(versions, combination, packageJson, { requireKit });
-  const lockedNimiVersions = new Map();
 
   for (const [name, selected] of localPackages) {
     if (lock.overrides?.[name] !== selected) {
@@ -595,7 +569,6 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
     if (installedResolution.version !== locked.version || installedResolution.resolution.integrity !== locked.resolution.integrity) {
       throw installRequiredError(`Local Nimi package installation is stale: ${name}`);
     }
-    lockedNimiVersions.set(name, locked.version);
     let consumers;
     if (KIT_OWNED_NATIVE_CARRIERS.includes(name)) {
       const kitManifest = path.join(targetDir, 'node_modules', '@nimiplatform', 'kit', 'package.json');
@@ -660,9 +633,6 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
             `Installed Nimi package is stale: ${name} (lock=${resolved}, installed=${String(installedPkg.version || 'missing')})`,
           );
         }
-        if (sectionName === 'dependencies') {
-          lockedNimiVersions.set(name, resolved);
-        }
       }
     }
     for (const name of Object.keys(lockSection || {})) {
@@ -671,16 +641,6 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
       }
     }
   }
-
-  assertCompatibleLockedDependencies(
-    {
-      sdk: lockedNimiVersions.get(NIMI_SDK_PACKAGE),
-      appShell: lockedNimiVersions.get(NIMI_APP_SHELL_PACKAGE),
-      kit: lockedNimiVersions.get(NIMI_KIT_PACKAGE),
-    },
-    toolVersions,
-    { requireKit },
-  );
 
   for (const [importerName, child] of Object.entries(lock.importers)) {
     const dir = importerDirectory(targetDir, importerName);
@@ -890,7 +850,7 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
   const sources = options.sources;
   const manifest = readProjectManifest(targetDir, sources);
   const files = readProjectPackage(targetDir, sources);
-  const combination = selectDependencyCombination(files.packageJson, versions, options.managed === true, { requireKit: manifest.hasNative });
+  const combination = resolveDependencyCombination(files.packageJson, versions, { requireKit: manifest.hasNative });
   assertPackageManifestCurrent(files.packageJson, versions, combination, manifest);
   const version = assertPackageVersion(files.packageJson);
   assertNoStandaloneParentSources(targetDir, sources);
@@ -909,16 +869,24 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
     assertPublishedNimiDependencies(targetDir);
   }
   if (options.requireInstalledLock === true) {
-    assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination, options.toolVersions ?? versions, { requireKit: manifest.hasNative });
+    assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination, { requireKit: manifest.hasNative });
+    const browserDir = resolveAppShellBrowserDirFrom(path.join(targetDir, 'package.json'));
+    if (!browserDir) {
+      throw installRequiredError('Installed @nimiplatform/app-shell is missing dist/browser/shell.js');
+    }
+    if (manifest.remote_access?.mode === 'pc-app-tunnel'
+      && !statSync(path.join(browserDir, 'shell-preload.js'), { throwIfNoEntry: false })?.isFile()) {
+      throw installRequiredError('Installed @nimiplatform/app-shell is missing dist/browser/shell-preload.js required by pc-app-tunnel');
+    }
   }
   return { manifest, files, version, targets, combination };
 }
 
-function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed = false) {
+function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources) {
   const manifest = readProjectManifest(targetDir, sources);
   const files = readProjectPackage(targetDir, sources);
   assertPackageVersion(files.packageJson);
-  const combination = selectDependencyCombination(files.packageJson, versions, managed, { requireKit: manifest.hasNative });
+  const combination = resolveDependencyCombination(files.packageJson, versions, { requireKit: manifest.hasNative });
   const lockPath = path.join(targetDir, 'pnpm-lock.yaml');
   const importer = existsSync(lockPath) ? parseYamlFile(readFileSync(lockPath, 'utf8'), lockPath)?.importers?.['.'] : null;
   const toolchainUpdates = planToolchainUpdates(files.packageJson, importer, versions);
@@ -930,18 +898,8 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed
       previous: files.packageSource,
     },
     ...normalizeStandaloneSourceFiles(targetDir, sources),
+    ...planReleaseWorkflows(targetDir, manifest),
   ];
-
-  if (manifest.hasDesktopCarrier) {
-    const workflowPath = path.join(targetDir, MANAGED_WORKFLOW_PATH);
-    planned.push({
-      path: workflowPath,
-      content: managedAppReleaseWorkflowSource(),
-      previous: existsSync(workflowPath) ? readFileSync(workflowPath, 'utf8') : '',
-    });
-  }
-  if (manifest.public_slug) planned.push(planHostedWorkflow(targetDir));
-  if (manifest.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
   const workspace = normalizePnpmWorkspace(targetDir);
   if (workspace) planned.push(workspace);
 
@@ -954,9 +912,9 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed
   };
 }
 
-function runNimicodingSync(targetDir, mode, runners) {
+function runNimicodingSync(targetDir, mode, range, runners) {
   if (!runners?.runNimicodingSync) throw new Error('Missing nimicoding sync runner');
-  const result = runners.runNimicodingSync(targetDir, mode);
+  const result = runners.runNimicodingSync(targetDir, mode, range);
   if (result && result.ok === false) {
     throw new Error(`nimicoding package-owned projection ${mode} failed`);
   }
@@ -975,7 +933,7 @@ function planSources(targetDir, planned) {
 
 function validateProjectPlan(targetDir, versions, planned, managed) {
   const sources = planSources(targetDir, planned);
-  const current = assertProjectLifecycleCurrent(targetDir, versions, { sources, managed });
+  const current = assertProjectLifecycleCurrent(targetDir, versions, { sources });
   for (const target of Object.keys(current.targets)) selectBuildOwner(current.manifest, current.files.packageJson, target);
   validateAppProjectInputs(targetDir, readProjectText(targetDir, 'nimi.app.yaml', sources), current.files.packageJson, managed, sources);
   return current;
@@ -983,15 +941,9 @@ function validateProjectPlan(targetDir, versions, planned, managed) {
 
 export function validateAppInitialization(targetDir, versions) {
   assertNoRetiredScaffoldState(targetDir);
-  const effective = managedProjectVersions(targetDir, versions);
   const manifest = readProjectManifest(targetDir);
-  const planned = [];
-  if (manifest.hasDesktopCarrier) {
-    planned.push(plannedFile(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource()));
-  }
-  if (manifest.public_slug) planned.push(planHostedWorkflow(targetDir));
-  if (manifest.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
-  const current = assertProjectLifecycleCurrent(targetDir, effective, { managed: true, sources: planSources(targetDir, planned) });
+  const planned = planReleaseWorkflows(targetDir, manifest);
+  const current = assertProjectLifecycleCurrent(targetDir, versions, { sources: planSources(targetDir, planned) });
   for (const target of Object.keys(current.targets)) selectBuildOwner(current.manifest, current.files.packageJson, target);
   return planned;
 }
@@ -1022,13 +974,13 @@ function stableInputJson(value) {
 function executeProjectPlan(targetDir, options, versions, runners, plan, scaffold) {
   const uniquePlanned = [...new Map(plan.planned.map((entry) => [entry.path, entry])).values()];
   if (scaffold) validateManagedAppFiles(targetDir, scaffold.snapshot, planSources(targetDir, uniquePlanned));
-  validateProjectPlan(targetDir, versions, uniquePlanned, Boolean(scaffold));
+  const current = validateProjectPlan(targetDir, versions, uniquePlanned, Boolean(scaffold));
+  const nimicodingRange = current.files.packageJson.devDependencies[NIMI_CODING_PACKAGE];
   const handovers = scaffold?.handovers ?? [];
   const dependencyChanges = expectedNimiDependencies(versions, plan.combination, plan.packageJson, { requireKit: plan.manifest.hasNative })
     .flatMap(({ name, section, version }) => {
-      const declared = plan.packageJson[section]?.[name] ?? null;
-      const from = declared === version ? scaffold?.previousDependencies?.[name] ?? declared : declared;
-      return from === version ? [] : [{ name, from, to: version, kind: section === 'devDependencies' ? 'tool' : 'mainline' }];
+      const from = plan.packageJson[section]?.[name] ?? null;
+      return from === version ? [] : [{ name, from, to: version, kind: section === 'devDependencies' ? 'tool' : 'dependency' }];
     });
   const manual = plan.toolchainUpdates.filter((update) => update.manual);
   const preview = {
@@ -1044,7 +996,7 @@ function executeProjectPlan(targetDir, options, versions, runners, plan, scaffol
     dryRun: options.dryRun === true,
     skillPath: LIFECYCLE_SKILL_PATH,
     changes: describeChanges(targetDir, uniquePlanned),
-    ownerSteps: lifecycleOwnerSteps(versions),
+    ownerSteps: lifecycleOwnerSteps(nimicodingRange),
     nextSteps: [
       ...plan.toolchainUpdates.filter((dep) => dep.lockedAffected && dep.from === dep.to && !dep.manual).map((dep) => `pnpm update ${dep.name}`),
       'pnpm install',
@@ -1068,14 +1020,14 @@ function executeProjectPlan(targetDir, options, versions, runners, plan, scaffol
   if (manual.length) {
     throw new Error(`Select a patched dependency in package.json before sync: ${manual.map((dep) => `${dep.name}@${dep.from} (fixed in ${dep.fixedVersion})`).join(', ')}`);
   }
-  const nimicoding = runNimicodingSync(targetDir, 'apply', runners);
+  const nimicoding = runNimicodingSync(targetDir, 'apply', nimicodingRange, runners);
   const lockPath = path.join(targetDir, SCAFFOLD_LOCK_PATH);
   const lockFile = uniquePlanned.find((file) => file.path === lockPath);
   const synchronizedFiles = applyProjectFiles(targetDir, [
     ...uniquePlanned.filter((file) => file !== lockFile),
     ...planLifecycleGuidance(targetDir),
   ]);
-  assertProjectLifecycleCurrent(targetDir, versions, { managed: Boolean(scaffold) });
+  assertProjectLifecycleCurrent(targetDir, versions);
   if (scaffold && lockFile) {
     validateManagedAppFiles(targetDir, scaffold.snapshot);
     synchronizedFiles.push(...applyProjectFiles(targetDir, [lockFile]));
@@ -1093,12 +1045,11 @@ export function syncAppProject(cwd, options = {}, versions, runners = {}) {
   assertNoRetiredScaffoldState(targetDir);
   const guidance = planLifecycleGuidance(targetDir);
   const managed = existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH));
-  const effective = managed ? managedProjectVersions(targetDir, versions, { upgradeToMainline: true }) : versions;
-  const scaffold = managed ? planManagedAppSync(targetDir, {}, effective) : null;
+  const scaffold = managed ? planManagedAppSync(targetDir, {}, versions) : null;
   const base = scaffold?.planned || [];
-  const plan = buildExistingSubmittedAppSyncPlan(targetDir, effective, planSources(targetDir, base), managed);
+  const plan = buildExistingSubmittedAppSyncPlan(targetDir, versions, planSources(targetDir, base));
   plan.planned = [...base, ...plan.planned, ...guidance];
-  return executeProjectPlan(targetDir, options, effective, runners, plan, scaffold);
+  return executeProjectPlan(targetDir, options, versions, runners, plan, scaffold);
 }
 
 function adoptionSources(targetDir, options) {
@@ -1156,18 +1107,10 @@ export function adoptAppProject(cwd, options = {}, versions, runners = {}) {
       throw new Error(`Adoption requires an actual non-recursive package script: ${script}`);
     }
   }
-  const established = hasLifecycleGuidanceOwner(targetDir);
   plan.planned.push(
     ...[...sources].map(([relativePath, content]) => plannedFile(targetDir, relativePath, content)),
     ...guidance,
   );
-  if (!established) {
-    for (const file of plan.planned.filter((entry) => path.relative(targetDir, entry.path).split(path.sep).join('/') === MANAGED_WORKFLOW_PATH)) {
-      if (file.previous !== null && !matchesProjectContent(file.content, file.previous)) {
-        throw new Error(`Unknown adoption file collision: ${MANAGED_WORKFLOW_PATH}`);
-      }
-    }
-  }
   return executeProjectPlan(targetDir, { ...options, adopt: true }, versions, runners, plan, null);
 }
 
@@ -1175,15 +1118,13 @@ export function checkAppProject(cwd, options = {}, versions, runners = {}) {
   const targetDir = resolveTargetDir(cwd, options);
   assertNoRetiredScaffoldState(targetDir);
   const managed = existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH));
-  const effective = managed ? managedProjectVersions(targetDir, versions) : versions;
-  const existingState = managed
-    ? null
-    : assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
-  const validation = validateAppProject(cwd, { dir: targetDir, silent: true }, effective, runners);
+  const current = assertProjectLifecycleCurrent(targetDir, versions, { requireInstalledLock: true, production: options.production === true });
+  const validation = validateAppProject(cwd, { dir: targetDir, silent: true }, versions, runners);
   let nimicoding = null;
-  if (!managed) nimicoding = runNimicodingSync(targetDir, 'check', runners);
-  const { manifest, targets, combination } = existingState
-    || assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
+  if (!managed) {
+    nimicoding = runNimicodingSync(targetDir, 'check', current.files.packageJson.devDependencies[NIMI_CODING_PACKAGE], runners);
+  }
+  const { manifest, targets, combination } = current;
 
   if (options.production === true) {
     if (!manifest.hasDesktopCarrier && manifest.hasWeb && !manifest.public_slug) {

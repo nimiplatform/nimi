@@ -80,7 +80,10 @@ const GENERATED_GITIGNORE = [
   '',
 ].join('\n');
 
+export const MANAGED_RELEASE_WORKFLOW_HEADER = '# Managed by @nimiplatform/app-tools. Do not edit manually.';
+
 const APP_RELEASE_WORKFLOW = [
+  MANAGED_RELEASE_WORKFLOW_HEADER,
   'name: nimi-app-release',
   'on:',
   '  pull_request:',
@@ -103,7 +106,8 @@ const APP_RELEASE_WORKFLOW = [
   '          submodules: recursive',
   '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
   '        with:',
-  '          node-version: 24.24.0',
+  "          node-version: '>=24.24.0 <25.0.0'",
+  '          check-latest: true',
   '          package-manager-cache: false',
   '      - run: corepack enable',
   '      - run: pnpm install --frozen-lockfile',
@@ -194,7 +198,8 @@ const APP_RELEASE_WORKFLOW = [
   '          submodules: recursive',
   '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
   '        with:',
-  '          node-version: 24.24.0',
+  "          node-version: '>=24.24.0 <25.0.0'",
+  '          check-latest: true',
   '          package-manager-cache: false',
   '      - run: corepack enable',
   '      - run: pnpm install --frozen-lockfile',
@@ -266,7 +271,8 @@ const APP_RELEASE_WORKFLOW = [
   '          submodules: recursive',
   '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
   '        with:',
-  '          node-version: 24.24.0',
+  "          node-version: '>=24.24.0 <25.0.0'",
+  '          check-latest: true',
   '          package-manager-cache: false',
   '      - run: corepack enable',
   '      - run: pnpm install --frozen-lockfile',
@@ -708,19 +714,6 @@ function buildPackageJson(versions, identity) {
   return packageJson;
 }
 
-function buildDependencyMatrix(versions, identity) {
-  return {
-    npm: {
-      ...buildRuntimeDependencies(versions, identity),
-      ...buildDevDependencies(versions, identity),
-    },
-    toolchain: {
-      node: appToolsPackage.engines.node,
-      pnpm: versions.packageManager.replace(/^pnpm@/u, ''),
-    },
-  };
-}
-
 export function buildNimiAppManifest(identity) {
   const localDev = {};
   if (identity.hasDesktopCarrier) {
@@ -986,7 +979,7 @@ function buildIdentityMapping(identity) {
   };
 }
 
-function buildScaffoldLock(identity, versions, files) {
+function buildScaffoldLock(identity, files) {
   const taxonomy = {
     'package-owned projection': [],
     'scaffold-managed glue': [],
@@ -1028,7 +1021,6 @@ function buildScaffoldLock(identity, versions, files) {
     },
     managedFileHashes,
     appOwnedInitialHashes,
-    dependencyMatrix: buildDependencyMatrix(versions, identity),
     semantics: {
       initRole: 'developer-scaffold-initialization-after-install',
       nimicodingProjectionOwner: '@nimiplatform/nimi-coding',
@@ -1111,7 +1103,7 @@ export function buildAppScaffoldSnapshot({
     ...guidanceFiles,
   ];
   const filesWithoutLock = [...createFiles, ...initOnlyManagedFiles];
-  const lock = buildScaffoldLock(identity, versions, filesWithoutLock);
+  const lock = buildScaffoldLock(identity, filesWithoutLock);
   const initFiles = [
     ...initOnlyManagedFiles,
     {
@@ -1189,6 +1181,7 @@ export function buildAppScaffoldCreatePlan({ cwd, options = {}, versions, topolo
     packageName: resolvedInput.packageName,
     author: resolvedInput.author,
   });
+  const { dependencies, devDependencies } = JSON.parse(snapshot.filesByPath.get('package.json').content);
   return Object.freeze({
     resolvedInput,
     snapshot,
@@ -1198,7 +1191,7 @@ export function buildAppScaffoldCreatePlan({ cwd, options = {}, versions, topolo
       carriers: [...resolvedInput.carriers],
       identity: snapshot.lock.appIdentity,
       createFileCount: snapshot.createFiles.length,
-      npmDependencies: snapshot.lock.dependencyMatrix.npm,
+      npmDependencies: { ...dependencies, ...devDependencies },
       topology,
     }),
   });

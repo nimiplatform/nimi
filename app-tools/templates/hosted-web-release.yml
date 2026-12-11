@@ -1,3 +1,4 @@
+# Managed by @nimiplatform/app-tools. Do not edit manually.
 name: Release immutable Nimi Web bundle
 on:
   push:
@@ -18,7 +19,8 @@ jobs:
           submodules: recursive
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.24.0'
+          node-version: '>=24.24.0 <25.0.0'
+          check-latest: true
           package-manager-cache: false
       - id: release
         shell: bash

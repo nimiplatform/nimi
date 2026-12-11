@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { assertManifestAppAccessDeclaration } from './app-access-declaration.mjs';
 import { runAppAstChecks } from './app-ast-checks.mjs';
-import { appToolsDeclaration, resolveDependencyCombination } from './app-dependency-combinations.mjs';
+import { NIMI_CODING_PACKAGE } from './app-dependency-combinations.mjs';
 import { readAppIntroduction, readAppStorefront } from './app-info.mjs';
 import { assertLifecycleGuidanceCurrent, LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
 import { parseAppManifestV2 } from './app-manifest-v2.mjs';
@@ -208,7 +208,6 @@ function ensureLockMatchesCurrentGenerator(lock, snapshot) {
   assertSameJson(lock.cargoPackageName, snapshot.lock.cargoPackageName, 'Cargo package name');
   assertSameJson(lock.nativeBundleIdentifier, snapshot.lock.nativeBundleIdentifier, 'Native bundle identifier');
   assertSameJson(lock.managedFileTaxonomy, snapshot.lock.managedFileTaxonomy, 'Managed file taxonomy');
-  assertSameJson(lock.dependencyMatrix, snapshot.lock.dependencyMatrix, 'Dependency matrix');
   assertSameJson(lock.managedFileHashes, snapshot.lock.managedFileHashes, 'Managed file hashes');
   assertSameJson(
     projectHashClasses(lock.appOwnedInitialHashes),
@@ -486,9 +485,9 @@ function assertOfficialDevelopmentEntrypoints(rendererOrigin, packageJson, manag
   }
 }
 
-function assertNimicodingProjectionCurrent(targetDir, runners) {
+function assertNimicodingProjectionCurrent(targetDir, range, runners) {
   if (!runners?.runNimicodingSync) throw new Error('Missing nimicoding sync runner');
-  const result = runners.runNimicodingSync(targetDir, 'check');
+  const result = runners.runNimicodingSync(targetDir, 'check', range);
   if (result && result.ok === false) {
     throw new Error('nimicoding package-owned projection check failed');
   }
@@ -619,7 +618,8 @@ function validateAppProjectState(targetDir, versions, runners = {}) {
   assertRequiredSupportFiles(targetDir, snapshot);
   const manifest = assertProjectConfiguration(targetDir);
   validateManagedAppFiles(targetDir, snapshot);
-  assertNimicodingProjectionCurrent(targetDir, runners);
+  const pkg = readJsonFile(path.join(targetDir, 'package.json'), 'package.json');
+  assertNimicodingProjectionCurrent(targetDir, pkg.devDependencies?.[NIMI_CODING_PACKAGE], runners);
   const ast = runAppAstChecks(targetDir, manifest);
   if (!ast.ok) {
     throw new Error(`App AST check failed: ${ast.errors.join('; ')}`);
@@ -674,13 +674,11 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
   const currentManifest = readCurrentAppManifest(targetDir);
   const parsedManifest = parseAppManifestV2(currentManifest);
   const pkg = readJsonFile(path.join(targetDir, 'package.json'), 'package.json');
-  const combination = resolveDependencyCombination(pkg, versions, { requireKit: parsedManifest.hasNative });
-  const appToolsVersion = appToolsDeclaration(pkg.devDependencies?.['@nimiplatform/app-tools'], versions.appToolsVersion);
-  const effective = { ...versions, ...combination, appToolsVersion };
+  const nimicodingRange = pkg.devDependencies?.[NIMI_CODING_PACKAGE];
   const snapshot = buildAppScaffoldSnapshotFromProject({
     manifest: parsedManifest,
     packageJson: pkg,
-    versions: effective,
+    versions,
   });
 
   validateAppProjectInputs(targetDir, currentManifest, pkg, true);
@@ -713,14 +711,14 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
     dryRun: options.dryRun === true,
     skillPath: LIFECYCLE_SKILL_PATH,
     changes: describeChanges(targetDir, uniquePlanned),
-    ownerSteps: lifecycleOwnerSteps(versions),
+    ownerSteps: lifecycleOwnerSteps(nimicodingRange),
   };
   if (options.dryRun) {
     process.stdout.write(`${options.json ? JSON.stringify(preview, null, 2) : `[nimi-app] init preview: ${preview.changes.map((file) => `${file.action} ${file.path}`).join(', ')}`}\n`);
     return preview;
   }
   if (!runners?.runNimicodingSync) throw new Error('Missing nimicoding sync runner');
-  const nimicoding = runners.runNimicodingSync(targetDir, 'apply');
+  const nimicoding = runners.runNimicodingSync(targetDir, 'apply', nimicodingRange);
   const lockPath = path.join(targetDir, SCAFFOLD_LOCK_PATH);
   const lockFile = uniquePlanned.find((file) => file.path === lockPath);
   applyProjectFiles(targetDir, [
@@ -729,9 +727,9 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
   ]);
   assertProjectConfiguration(targetDir);
   validateManagedAppFiles(targetDir, snapshot);
-  assertNimicodingProjectionCurrent(targetDir, runners);
+  assertNimicodingProjectionCurrent(targetDir, nimicodingRange, runners);
   applyProjectFiles(targetDir, [lockFile]);
-  validateAppProjectState(targetDir, effective, runners);
+  validateAppProjectState(targetDir, versions, runners);
   const payload = {
     ...preview,
     ok: true,
@@ -858,6 +856,5 @@ export function planManagedAppSync(cwd, options = {}, versions) {
     snapshot,
     planned,
     handovers,
-    previousDependencies: lock.dependencyMatrix.npm,
   };
 }

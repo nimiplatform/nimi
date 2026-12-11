@@ -38,7 +38,7 @@ function writeFakeNimicodingAndLock(target) {
     path.join(codingPackage, 'package.json'),
     JSON.stringify({
       name: '@nimiplatform/nimi-coding',
-      version: pkg.devDependencies['@nimiplatform/nimi-coding'],
+      version: pkg.devDependencies['@nimiplatform/nimi-coding'].replace(/^\^/u, ''),
       bin: { nimicoding: 'bin/nimicoding.mjs' },
     }),
   );
@@ -65,7 +65,14 @@ function writeFakeNimicodingAndLock(target) {
       if (!name.startsWith('@nimiplatform/') || name === '@nimiplatform/nimi-coding') continue;
       const pkgDir = path.join(target, 'node_modules', ...name.split('/'));
       mkdirSync(pkgDir, { recursive: true });
-      writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name, version: specifier.replace(/^[~^]/u, '') }));
+      const installed = { name, version: specifier.replace(/^[~^]/u, '') };
+      if (name === '@nimiplatform/app-shell') {
+        installed.main = './dist/index.js';
+        mkdirSync(path.join(pkgDir, 'dist/browser'), { recursive: true });
+        writeFileSync(path.join(pkgDir, 'dist/index.js'), '');
+        writeFileSync(path.join(pkgDir, 'dist/browser/shell.js'), '');
+      }
+      writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify(installed));
     }
   }
   const lockText = stringifyYaml({ lockfileVersion: '9.0', importers: { '.': importer } });
