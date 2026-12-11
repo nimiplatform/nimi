@@ -9,8 +9,12 @@ import {
 
 test('media submission examples preserve an explicit zero and omit absent optional values', async () => {
   const requests = [];
+  const uploads = [];
   const client = { ai: {
-    artifacts: { upload: async () => ({ artifactId: 'owned-source' }) },
+    artifacts: { uploadStream: async (input) => {
+      uploads.push(input);
+      return { artifactId: 'owned-source' };
+    } },
     scenarioJobs: { submit: async (spec, options) => { requests.push({ spec, options }); } },
   } };
   await submitUpscale(client, 'saved-submission-1', {
@@ -22,6 +26,13 @@ test('media submission examples preserve an explicit zero and omit absent option
   await submitCannyImage(client, 'saved-submission-3', new Uint8Array([3]), 'A yellow mug', 0);
   await submitCannyImage(client, 'saved-submission-4', new Uint8Array([4]), 'A yellow mug');
   await submitReferenceImageEdit(client, 'saved-submission-5', new Uint8Array([5]), 'Warm afternoon light');
+  assert.deepEqual(uploads, [
+    { body: new Uint8Array([1]), mimeType: 'image/png' },
+    { body: new Uint8Array([2]), mimeType: 'video/mp4' },
+    { body: new Uint8Array([3]), mimeType: 'image/png' },
+    { body: new Uint8Array([4]), mimeType: 'image/png' },
+    { body: new Uint8Array([5]), mimeType: 'image/png' },
+  ]);
   assert.equal(requests[0].spec.seed, 0);
   assert.deepEqual(requests[0].spec.inputs, [{
     role: 'source', mediaKind: 'image', ref: { artifactId: 'owned-source' },

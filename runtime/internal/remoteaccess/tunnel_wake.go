@@ -1002,7 +1002,8 @@ func (s *Service) ServeLocalAppTunnel(stream runtimev1.RuntimeRemoteAccessServic
 	case <-hostCtx.Done():
 		return nil
 	case recvErr := <-recvErrCh:
-		if errors.Is(recvErr, io.EOF) {
+		// Recv can observe the canceled stream before the hostCtx case runs.
+		if errors.Is(recvErr, io.EOF) || ctx.Err() != nil {
 			return nil
 		}
 		return recvErr
