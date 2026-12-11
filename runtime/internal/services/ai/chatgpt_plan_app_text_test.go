@@ -861,3 +861,24 @@ func TestChatGPTPlanTextExecuteRejectsCarrierOnlyAndSampling(t *testing.T) {
 		t.Fatalf("carrier-only output = %v", err)
 	}
 }
+
+func TestChatGPTPlanCannotOfferOrExecuteImageGeneration(t *testing.T) {
+	f, appContext := chatGPTPlanAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("image generation reached the text-only subscription")
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog,
+		"user-001", "image.generate", f.connectorID, "", 50)
+	if err != nil || len(options) != 0 {
+		t.Fatalf("image target options = %v, err = %v", options, err)
+	}
+	// A direct image submission using the subscription's committed text selection
+	// must not create a job or implicitly select an API-key connector.
+	response, err := f.service.SubmitLocalAppScenarioJob(appContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
+		&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A transparent animation layer", Background: "transparent"},
+		}})
+	if err == nil || response.GetJob() != nil || len(f.service.scenarioJobs.jobs) != 0 {
+		t.Fatalf("unexpected image admission: response=%v err=%v", response, err)
+	}
+}
