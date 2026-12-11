@@ -100,8 +100,8 @@ func TestUploadArtifactRejectsOversizedChunk(t *testing.T) {
 		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: make([]byte, maxUploadedArtifactChunkBytes+1)}}},
 	}}
 	err := svc.UploadArtifact(stream)
-	if status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("status code mismatch: got=%s want=%s err=%v", status.Code(err), codes.InvalidArgument, err)
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("status code mismatch: got=%s want=%s err=%v", status.Code(err), codes.ResourceExhausted, err)
 	}
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE {
 		t.Fatalf("unexpected reason: got=%v ok=%v", reason, ok)

@@ -79,7 +79,7 @@ func TestRelayOnlyUsesCloudAndRecordsLeaseBeforePUT(t *testing.T) {
 	}))
 	defer server.Close()
 	client := &relayTestAccount{url: server.URL}
-	host := &ProviderMediaHost{relay: client}
+	host := &ProviderMediaHost{relay: client, allowLoopback: true}
 	audit := MediaDispatchAudit{AccountID: "account", AppID: "app", JobID: "job", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, RoutePolicy: runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY}
 	surface := nimillm.NewDashScopeVideoDialect().Surface(nil)
 	record := func(r nimillm.StagedInputRecord) error { journal <- r; return nil }

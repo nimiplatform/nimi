@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -35,23 +34,14 @@ func (s *Service) prepareLocalAppAudioArtifact(ctx context.Context, decision acc
 	invalid := func() (*runtimev1.UploadLocalAppArtifactResponse, error) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	}
-	if req.GetAudioPreparation() == nil {
+	if req.GetAudioPreparation() == nil || len(req.GetBytes()) != 0 || (req.GetAppAssetRelativePath() == "") == (req.GetSourceArtifactId() == "") {
 		return invalid()
-	}
-	sourceCount := 0
-	for _, present := range []bool{len(req.GetBytes()) > 0, req.GetAppAssetRelativePath() != "", req.GetSourceArtifactId() != ""} {
-		if present {
-			sourceCount++
-		}
 	}
 	mime := strings.TrimSpace(req.GetMimeType())
 	rate := req.GetAudioPreparation().GetTargetSampleRateHz()
 	channelMode, ok := mapCanonicalChannelMode(req.GetAudioPreparation().GetChannelMode())
-	if sourceCount != 1 || (mime != "audio/wav" && mime != "audio/mpeg" && mime != "audio/flac") || (rate != 0 && (rate < audiomedia.MinSampleRate || rate > audiomedia.MaxSampleRate)) || !ok {
+	if (mime != "audio/wav" && mime != "audio/mpeg" && mime != "audio/flac") || (rate != 0 && (rate < audiomedia.MinSampleRate || rate > audiomedia.MaxSampleRate)) || !ok {
 		return invalid()
-	}
-	if len(req.GetBytes()) > runtimeartifact.MaxInlineBytes {
-		return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
 	}
 	if req.GetAppAssetRelativePath() != "" {
 		if _, err := appstorage.NormalizeAssetRelativePath(req.GetAppAssetRelativePath()); err != nil {
@@ -80,10 +70,7 @@ func (s *Service) prepareLocalAppAudioArtifact(ctx context.Context, decision acc
 	defer release()
 	var source io.ReadCloser
 	var expectedSize int64
-	switch {
-	case len(req.GetBytes()) != 0:
-		source, expectedSize = io.NopCloser(bytes.NewReader(req.GetBytes())), int64(len(req.GetBytes()))
-	case req.GetAppAssetRelativePath() != "":
+	if req.GetAppAssetRelativePath() != "" {
 		if s.localAppAssetSource == nil {
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 		}
@@ -92,12 +79,16 @@ func (s *Service) prepareLocalAppAudioArtifact(ctx context.Context, decision acc
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 		}
 		source, expectedSize = opened.Body, opened.Record.SizeBytes
-	case req.GetSourceArtifactId() != "":
+	} else {
+		if mime != "audio/wav" {
+			return invalid()
+		}
 		opened, err := s.openAuthorizedLocalAppArtifact(ctx, decision, req.GetSourceArtifactId(), localAppArtifactOperationAudioPreparation)
 		if err != nil {
 			return nil, err
 		}
 		source, expectedSize = opened.Body, opened.Record.SizeBytes
+		mime = opened.Record.MimeType
 	}
 	defer func() { _ = source.Close() }()
 	if expectedSize <= 0 || expectedSize > audiomedia.MaxInputBytes {
@@ -131,11 +122,6 @@ func (s *Service) prepareLocalAppAudioArtifact(ctx context.Context, decision acc
 	}
 	if err := snapshot.Close(); err != nil {
 		return nil, canonicalAudioInternalError(err)
-	}
-	if req.GetSourceArtifactId() != "" {
-		if _, err := audiomedia.InspectCanonical(ctx, snapshot.Name()); err != nil {
-			return invalid()
-		}
 	}
 	prepared, err := s.canonicalAudio.Prepare(ctx, audiomedia.Input{Path: snapshot.Name(), MIMEType: mime, TargetSampleRateHz: rate, ChannelMode: channelMode}, directory)
 	if err != nil {

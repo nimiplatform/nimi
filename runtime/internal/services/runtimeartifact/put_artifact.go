@@ -114,6 +114,17 @@ func (s *Service) putArtifactCallerOwner(ctx context.Context) (*ArtifactOwner, e
 	}, nil
 }
 
+// SupportsMediaUploadMIME lists the containers validated by ValidateUploadedStream.
+func SupportsMediaUploadMIME(mime string) bool {
+	switch mime {
+	case "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp",
+		"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/webm", "audio/mp4", "audio/aac", "audio/midi",
+		"video/mp4", "video/webm", "video/quicktime":
+		return true
+	}
+	return false
+}
+
 // UploadContentMatches verifies the declared MIME type and its container
 // signature fail-closed.
 func UploadContentMatches(declaredMime string, data []byte) bool {
@@ -129,11 +140,11 @@ func UploadContentMatches(declaredMime string, data []byte) bool {
 		return decodesImageHeaderAs(data, "webp")
 	case "application/pdf":
 		return bytes.HasPrefix(data, []byte("%PDF-")) && bytes.HasSuffix(bytes.TrimSpace(data), []byte("%%EOF"))
-	case "video/mp4":
-		return validUploadedMP4(bytes.NewReader(data), int64(len(data)))
+	case "video/mp4", "video/quicktime":
+		return validUploadedBMFF(bytes.NewReader(data), int64(len(data)), normalized)
 	case "video/webm":
 		return mediacustody.IsWebMVideo(data)
-	case "audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/webm", "audio/mp4", "audio/midi":
+	case "audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/webm", "audio/mp4", "audio/midi", "audio/aac":
 		_, err := mediacustody.SniffAudioBytes(data, normalized)
 		return err == nil
 	default:
@@ -148,7 +159,7 @@ func decodesImageHeaderAs(data []byte, expectedFormat string) bool {
 
 // Container admission is independent of a model configuration. The selected
 // video Driver subsequently validates codecs and decodes the entire timeline.
-func validUploadedMP4(source io.ReadSeeker, size int64) bool {
+func validUploadedBMFF(source io.ReadSeeker, size int64, mime string) bool {
 	var head [8]byte
 	var ftyp, moov, mdat bool
 	for offset := int64(0); offset < size; {
@@ -186,8 +197,10 @@ func validUploadedMP4(source io.ReadSeeker, size int64) bool {
 					break
 				}
 				switch string(head[:4]) {
+				case "qt  ":
+					ftyp = mime == "video/quicktime"
 				case "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ":
-					ftyp = true
+					ftyp = mime == "video/mp4"
 				}
 			}
 		case "moov":
@@ -226,8 +239,8 @@ func ValidateUploadedStream(mime string, source io.ReadSeeker, size int64) bool 
 	}
 	var valid bool
 	switch mime {
-	case "video/mp4":
-		valid = validUploadedMP4(source, size)
+	case "video/mp4", "video/quicktime":
+		valid = validUploadedBMFF(source, size, mime)
 	case "application/pdf":
 		var head [5]byte
 		if _, err := io.ReadFull(source, head[:]); err == nil && string(head[:]) == "%PDF-" {

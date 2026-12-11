@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -56,6 +57,48 @@ func canonicalCopyTestService(t *testing.T) *Service {
 	return svc
 }
 
+func stageTestAudio(t *testing.T, svc *Service, payload []byte, mime string) string {
+	t.Helper()
+	artifact, err := streamTestMedia(svc, localAppMediaUploadContext(), mime, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return artifact.GetArtifactId()
+}
+
+func TestStreamedFLACArtifactPreparesAsWAV(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is unavailable")
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe is unavailable")
+	}
+	processor, err := audiomedia.New(ffmpeg, ffprobe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=16000:duration=0.1", "-f", "flac", "pipe:1")
+	flac, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := newTestService(nil)
+	svc.SetCanonicalAudioPreparation(processor, t.TempDir())
+	raw := stageTestAudio(t, svc, flac, "audio/flac")
+	prepared, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
+		SourceArtifactId: raw, MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, ok := svc.runtimeArtifacts.Get(prepared.ArtifactId)
+	if !ok || record.MimeType != "audio/wav" || !bytes.HasPrefix(record.Bytes, []byte("RIFF")) || prepared.ArtifactId == raw || prepared.AudioInfo.GetFrameCount() != 1600 {
+		t.Fatalf("unexpected prepared FLAC result: %+v", prepared)
+	}
+}
+
 func TestCanonicalAudioArtifactRecopyReleasesDiskReadPin(t *testing.T) {
 	svc := canonicalCopyTestService(t)
 	store, err := runtimeartifact.NewDiskStore(t.TempDir())
@@ -63,7 +106,7 @@ func TestCanonicalAudioArtifactRecopyReleasesDiskReadPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.SetRuntimeArtifactStore(store)
-	first, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: canonicalUploadFixture(t), MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}})
+	first, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{SourceArtifactId: stageTestAudio(t, svc, canonicalUploadFixture(t), "audio/wav"), MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +133,7 @@ func TestCanonicalAudioUploadPersistsOnlyDerivedOwnerAndActualFacts(t *testing.T
 	svc := canonicalCopyTestService(t)
 	payload := canonicalUploadFixture(t)
 	result, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
-		Bytes: payload, MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{},
+		SourceArtifactId: stageTestAudio(t, svc, payload, "audio/wav"), MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -125,6 +168,7 @@ func TestCanonicalAudioUploadRejectsForeignAndAmbiguousSources(t *testing.T) {
 	})
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 	for _, req := range []*runtimev1.UploadLocalAppArtifactRequest{
+		{Bytes: payload, MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}},
 		{Bytes: payload, SourceArtifactId: "foreign", MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}},
 		{AppAssetRelativePath: "../outside.wav", MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}},
 		{SourceArtifactId: "foreign", MimeType: "audio/wav"},

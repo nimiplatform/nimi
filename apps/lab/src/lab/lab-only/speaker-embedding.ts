@@ -38,6 +38,7 @@ export async function runLabSpeakerEmbedding(context: StudioCapabilityRuntimeCon
     context.input.signal?.throwIfAborted();
     const uploaded = await host.client.ai.artifacts.uploadStream({
       body: audio.bytes,
+      signal: context.input.signal,
       mimeType: audio.mimeType as (typeof LAB_SPEAKER_AUDIO_MIME_TYPES)[number],
     });
     context.input.signal?.throwIfAborted();

@@ -315,7 +315,7 @@ func TestSecuredHTTPSameOriginSubsequentSendsPoolAndBlockMetadataRedirects(t *te
 
 	// 1. Two subsequent same-origin sends on the SAME client reuse the pooled TCP connection.
 	ctx := mediaAdapterEndpointPolicyContext(context.Background(), MediaAdapterConfig{AllowLoopbackEndpoint: true})
-	client, err := newSecuredHTTPClient(ctx, server.URL, true)
+	client, err := NewSecuredHTTPClient(ctx, server.URL, true)
 	if err != nil {
 		t.Fatalf("newSecuredHTTPClient: %v", err)
 	}

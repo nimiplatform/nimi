@@ -89,7 +89,7 @@ func (s *Service) receiveUploadedMedia(ctx context.Context, owner *runtimeartifa
 		}
 		size += int64(len(data))
 		if len(data) > maxUploadedArtifactChunkBytes || size > limit {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
+			return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
 		}
 		if _, err := payload.Write(data); err != nil {
 			return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "Runtime could not write the media upload"})
@@ -122,14 +122,10 @@ func validateUploadArtifactMetadata(meta *runtimev1.UploadArtifactMetadata) (str
 		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	}
 	mimeType := strings.ToLower(strings.TrimSpace(meta.GetMimeType()))
-	switch {
-	case mimeType == "application/pdf", strings.HasPrefix(mimeType, "image/"),
-		strings.HasPrefix(mimeType, "audio/"),
-		strings.HasPrefix(mimeType, "video/"):
-		return mimeType, nil
-	default:
+	if !runtimeartifact.SupportsMediaUploadMIME(mimeType) {
 		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	}
+	return mimeType, nil
 }
 
 func isGRPCEOF(err error) bool {

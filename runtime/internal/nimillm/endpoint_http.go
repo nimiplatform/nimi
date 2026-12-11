@@ -95,7 +95,7 @@ func originalControlRequest(ctx context.Context) context.Context {
 }
 
 func newSecuredHTTPRequest(ctx context.Context, method string, targetURL string, body io.Reader) (*http.Client, *http.Request, error) {
-	client, err := newSecuredHTTPClient(ctx, targetURL, allowLoopbackProviderEndpointFromContext(ctx))
+	client, err := NewSecuredHTTPClient(ctx, targetURL, allowLoopbackProviderEndpointFromContext(ctx))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,7 +109,8 @@ func newSecuredHTTPRequest(ctx context.Context, method string, targetURL string,
 	return client, request, nil
 }
 
-func newSecuredHTTPClient(ctx context.Context, targetURL string, allowLoopback bool) (*http.Client, error) {
+// NewSecuredHTTPClient applies endpoint validation and the current Job's outbound gate.
+func NewSecuredHTTPClient(ctx context.Context, targetURL string, allowLoopback bool) (*http.Client, error) {
 	outbound := resolvePooledOutboundTransport(ctx, allowLoopback)
 	if err := validateProviderEndpointWithOutbound(ctx, targetURL, allowLoopback, outbound); err != nil {
 		return nil, err

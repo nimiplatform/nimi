@@ -43,7 +43,7 @@ export async function runVisionLocate(context: StudioCapabilityRuntimeContext) {
   const bytes = Uint8Array.from(atob(image.dataUrl.slice(prefix.length)), char => char.charCodeAt(0));
   let upload;
   try {
-    upload = await context.host.client.ai.artifacts.uploadStream({ body: bytes, mimeType: image.mimeType as Parameters<typeof context.host.client.ai.artifacts.uploadStream>[0]['mimeType'] });
+    upload = await context.host.client.ai.artifacts.uploadStream({ body: bytes, signal: context.input.signal, mimeType: image.mimeType as Parameters<typeof context.host.client.ai.artifacts.uploadStream>[0]['mimeType'] });
   } catch (error) {
     if (context.input.signal?.aborted) return abortedBeforeSubmit();
     throw error;

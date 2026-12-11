@@ -22,7 +22,7 @@ func TestRelayUploadGrantIsBoundToTheRequestedInput(t *testing.T) {
 	if !policy.validatePUT(item, grant, now) {
 		t.Fatal("valid grant rejected")
 	}
-	for _, change := range [][2]string{{host, host + ".example"}, {host, host + ":443"}, {id, "other-object"}, {"https://", "http://"}, {"X-Amz-Signature=", "other="}, {"X-Amz-Expires=120", "X-Amz-Expires=9999"}} {
+	for _, change := range [][2]string{{"relay-preview", "relay-production"}, {"/staging/preview/", "/staging/production/"}, {"/staging/", "/ready/"}, {host, host + ".example"}, {host, host + ":443"}, {id, "other-object"}, {"https://", "http://"}, {"X-Amz-Signature=", "other="}, {"X-Amz-Expires=120", "X-Amz-Expires=9999"}} {
 		other := grant
 		other.UploadUrl = strings.Replace(grant.UploadUrl, change[0], change[1], 1)
 		if policy.validatePUT(item, other, now) {
@@ -32,5 +32,17 @@ func TestRelayUploadGrantIsBoundToTheRequestedInput(t *testing.T) {
 	item.SizeBytes++
 	if policy.validatePUT(item, grant, now) {
 		t.Fatal("changed length accepted")
+	}
+}
+
+func TestRelayDownloadRequiresV1Directory(t *testing.T) {
+	policy := newAIInputRelayPolicy("preview", "")
+	now := time.Now()
+	id := "dcc46440-c637-4135-9122-ff3511cd6b6a"
+	for _, dir := range []string{"/v1/", "/", "/v2/", "/prefix/v1/", "/v1/nested/", "/v1/../v1/"} {
+		item := realmv1.ReadyAiInputDto{LeaseId: id, DownloadExpiresAt: now.Add(time.Hour).Format(time.RFC3339), DownloadUrl: policy.downloadOrigin + dir + id + ".mp4"}
+		if policy.validateDownload(item, id, now) != (dir == "/v1/") {
+			t.Errorf("unexpected admission for %s", dir)
+		}
 	}
 }

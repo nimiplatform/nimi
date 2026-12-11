@@ -312,10 +312,13 @@ components:
             - image/png
             - image/jpeg
             - image/webp
+            - image/gif
             - audio/wav
             - audio/mpeg
             - audio/flac
             - audio/ogg
+            - audio/webm
+            - audio/midi
             - audio/mp4
             - audio/aac
             - video/mp4

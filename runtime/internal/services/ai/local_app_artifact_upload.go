@@ -26,9 +26,7 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 	}
 	if path := req.GetAppAssetRelativePath(); path != "" {
 		mime := req.GetMimeType()
-		switch mime {
-		case "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "audio/wav", "audio/mpeg", "audio/flac", "video/mp4":
-		default:
+		if !runtimeartifact.SupportsMediaUploadMIME(mime) {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
 		}
 		if _, err := appstorage.NormalizeAssetRelativePath(path); err != nil || len(req.GetBytes()) != 0 {
@@ -69,9 +67,7 @@ func (s *Service) UploadLocalAppArtifactStream(stream runtimev1.RuntimeAiService
 		return err
 	}
 	mime := strings.ToLower(strings.TrimSpace(first.GetMetadata().GetMimeType()))
-	switch mime {
-	case "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "audio/wav", "audio/mpeg", "audio/flac", "video/mp4":
-	default:
+	if !runtimeartifact.SupportsMediaUploadMIME(mime) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
 	}
 	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: decision.AccountID, AppID: decision.AppID, RegisteredAppSubject: decision.RegisteredAppSubject}

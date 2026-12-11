@@ -500,7 +500,7 @@ pub(super) async fn upload_artifact(
     let mut target_rate = 0;
     let preparation = match request.audio_preparation {
         Some(value) => {
-            if value.profile != "canonical-pcm-v1"
+            if request.source.is_none() || value.profile != "canonical-pcm-v1"
                 || !matches!(expected_mime.as_str(), "audio/wav" | "audio/mpeg" | "audio/flac")
                 || value.target_sample_rate_hz.is_some_and(|rate| !(8000..=96000).contains(&rate) || expected_mime != "audio/wav")
             {
@@ -2504,7 +2504,8 @@ fn valid_mime(value: &str) -> bool {
 fn valid_upload_mime(value: &str) -> bool {
     matches!(
         value,
-        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "audio/wav" | "audio/mpeg" | "audio/flac" | "video/mp4" | "application/pdf" | "text/vnd.abc"
+        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "audio/wav" | "audio/mpeg" | "audio/flac" | "audio/ogg" | "audio/mp4" | "audio/aac" | "audio/webm" | "audio/midi"
+            | "video/mp4" | "video/webm" | "video/quicktime" | "application/pdf" | "text/vnd.abc"
     )
 }
 

@@ -113,7 +113,7 @@ func (h *ProviderMediaHost) prepareRelayInputs(ctx context.Context, audit MediaD
 		}
 	}
 	for i, r := range prepared.Items {
-		if err := putRelayInput(ctx, media, inputs[i], r); err != nil {
+		if err := h.putRelayInput(ctx, media, inputs[i], r); err != nil {
 			return nil, receipts, err
 		}
 		receipts[i].PutComplete = true
@@ -136,7 +136,7 @@ func (h *ProviderMediaHost) prepareRelayInputs(ctx context.Context, audit MediaD
 	return urls, receipts, nil
 }
 
-func putRelayInput(ctx context.Context, media mediacustody.ResolvedMedia, item mediacustody.CapturedInput, prepared realmv1.PreparedAiInputDto) error {
+func (h *ProviderMediaHost) putRelayInput(ctx context.Context, media mediacustody.ResolvedMedia, item mediacustody.CapturedInput, prepared realmv1.PreparedAiInputDto) error {
 	body, err := media.Open(ctx, item)
 	if err != nil {
 		return err
@@ -155,8 +155,13 @@ func putRelayInput(ctx context.Context, media mediacustody.ResolvedMedia, item m
 			req.Header.Set(key, value)
 		}
 	}
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := nimillm.WithJobOutboundHTTP(ctx, &client).Do(req)
+	client, err := nimillm.NewSecuredHTTPClient(ctx, prepared.UploadUrl, h.allowLoopback)
+	if err != nil {
+		_ = body.Close()
+		return err
+	}
+	client.Timeout = 0 // The upload context owns the size-dependent deadline.
+	res, err := client.Do(req)
 	if err == nil {
 		_ = res.Body.Close()
 		if res.StatusCode >= 200 && res.StatusCode < 300 {

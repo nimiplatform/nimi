@@ -163,11 +163,21 @@ func sniffContainerMIME(head []byte, declaredMIME string, role Role, declaredKin
 		if (boxSize == 0 || boxSize == 1 || boxSize >= 12) && isPrintableASCII4(head[8:12]) {
 			brand := strings.ToLower(string(head[8:12]))
 			switch brand {
+			case "qt  ":
+				return "video/quicktime", true
 			case "m4a ", "m4b ", "m4p ", "f4a ", "f4b ":
 				return "audio/mp4", true
 			default:
 				return "video/mp4", true
 			}
+		}
+	}
+	// ADTS sync, layer, frequency index and declared frame length.
+	if len(head) >= 7 && head[0] == 0xff && head[1]&0xf6 == 0xf0 && (head[2]>>2)&15 < 13 {
+		headerSize := 9 - 2*int(head[1]&1)
+		frameSize := int(head[3]&3)<<11 | int(head[4])<<3 | int(head[5]>>5)
+		if frameSize > headerSize {
+			return "audio/aac", true
 		}
 	}
 	// MP3: ID3v2 header or raw MPEG audio frame sync
@@ -440,6 +450,10 @@ func extensionForMIME(mimeType string) string {
 		return ".gif"
 	case "video/mp4":
 		return ".mp4"
+	case "video/quicktime":
+		return ".mov"
+	case "audio/aac":
+		return ".aac"
 	case "video/webm":
 		return ".webm"
 	case "audio/wav":

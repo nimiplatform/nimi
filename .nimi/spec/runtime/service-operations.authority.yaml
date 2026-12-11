@@ -970,7 +970,7 @@ units:
     kind: rule
     title: Protected media imports stream from the current App asset store
     modality: must
-    statement: UploadLocalAppArtifact admits ordinary media from a relative path in the calling Registered App Subject's asset store under the authenticated account. Runtime enforces image, audio and video limits of 32, 64 and 256 MiB, validates the container and streams the artifact into owner custody. Inline App uploads retain their 32 MiB limit.
+    statement: UploadLocalAppArtifact admits ordinary media from a relative path in the calling Registered App Subject's asset store under the authenticated account. Runtime enforces image, audio and video limits of 32, 64 and 256 MiB, validates the container and streams the artifact into owner custody. Ordinary App byte uploads use UploadLocalAppArtifactStream. Canonical audio preparation reads an owned asset path or an authorized audio artifact.
     condition: When an App imports an owned asset as a media artifact.
     failure: Reject an invalid source, MIME mismatch, over-budget data or incomplete upload without publishing a result.
     relations:

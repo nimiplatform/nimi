@@ -272,3 +272,19 @@ func TestUploadContentMatchesCanonicalContainers(t *testing.T) {
 		t.Fatal("accepted unknown MIME")
 	}
 }
+
+func TestUploadedAACAndQuickTimeContainers(t *testing.T) {
+	adts := []byte{0xff, 0xf1, 0x50, 0x80, 0x01, 0x1f, 0xfc, 0x00}
+	mov := []byte("\x00\x00\x00\x10ftypqt  \x00\x00\x00\x00\x00\x00\x00\x09moovx\x00\x00\x00\x09mdaty")
+	for _, tc := range []struct {
+		mime string
+		body []byte
+	}{{"audio/aac", adts}, {"video/quicktime", mov}} {
+		if !SupportsMediaUploadMIME(tc.mime) || !ValidateUploadedStream(tc.mime, bytes.NewReader(tc.body), int64(len(tc.body))) || !UploadContentMatches(tc.mime, tc.body) {
+			t.Errorf("rejected %s", tc.mime)
+		}
+	}
+	if UploadContentMatches("video/mp4", mov) || UploadContentMatches("audio/mpeg", adts) || UploadContentMatches("audio/aac", adts[:4]) {
+		t.Fatal("accepted mismatched/truncated header")
+	}
+}

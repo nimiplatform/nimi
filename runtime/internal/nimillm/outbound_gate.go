@@ -124,8 +124,3 @@ type refusedJobTransport struct{}
 func (refusedJobTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, fmt.Errorf("Job outbound transport has no guarded handoff")
 }
-
-// WithJobOutboundHTTP applies the existing admission gate to a private cloud input transfer.
-func WithJobOutboundHTTP(ctx context.Context, client *http.Client) *http.Client {
-	return httpClientWithOutboundGate(ctx, client)
-}

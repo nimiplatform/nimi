@@ -29,7 +29,7 @@ This function saves one Local intent without changing the machine's model select
 The [multimodal guide](/runtime/multimodal) includes the upload, submission, result-retention, and cancellation functions from the same typechecked example:
 
 - Upload via `client.ai.artifacts.uploadStream`, and pass the returned artifact ID rather than a host file path.
-- Submit `image-upscale` or `video-upscale` with `sourceArtifactId`, `scale: 2 | 4`, and an optional `seed`.
+- Submit `image-upscale` or `video-upscale` with `inputs`, `scale: 2 | 4`, and an optional `seed`.
 - Submit ControlNet through `image-generate` with `controlImage: { imageArtifactId, type, strength? }`. Ordinary H3 editing uses `referenceImageArtifactId` instead.
 - Save the submission ID before submitting, and save the Job ID after it returns. Recover an uncertain submission with `lookupSubmission`, query status with `get`, explicitly call `cancel` when requested, and adopt completed artifacts through `client.storage.assets.adoptArtifact`.
 

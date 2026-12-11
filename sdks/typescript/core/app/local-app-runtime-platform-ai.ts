@@ -398,7 +398,12 @@ export type NimiLocalAppArtifactStreamInput = {
   readonly signal?: AbortSignal;
 };
 
-export type NimiLocalAppArtifactUploadMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'audio/wav' | 'audio/mpeg' | 'audio/flac' | 'video/mp4' | 'application/pdf' | 'text/vnd.abc';
+const artifactUploadMimes = [
+  'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+  'audio/wav', 'audio/mpeg', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/webm', 'audio/midi',
+  'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/vnd.abc',
+] as const;
+export type NimiLocalAppArtifactUploadMime = typeof artifactUploadMimes[number];
 export type NimiLocalAppAudioInfo = {
   readonly sampleRateHz: number;
   readonly channels: number;
@@ -2085,7 +2090,7 @@ export function validateNimiLocalAppArtifactUploadResult(value: unknown, input: 
 }
 
 function isArtifactUploadMime(value: unknown): value is NimiLocalAppArtifactUploadMime {
-  return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp' || value === 'image/gif' || value === 'audio/wav' || value === 'audio/mpeg' || value === 'audio/flac' || value === 'video/mp4' || value === 'application/pdf' || value === 'text/vnd.abc';
+  return artifactUploadMimes.some(mime => mime === value);
 }
 
 function projectArtifactRead(value: unknown): { readonly bytes: Uint8Array; readonly mimeType: string; readonly sizeBytes: number } {

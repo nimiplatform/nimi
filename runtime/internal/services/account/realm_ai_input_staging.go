@@ -125,7 +125,7 @@ func (policy aiInputRelayPolicy) validatePUT(item realmv1.AiInputItemDto, prepar
 		return false
 	}
 	host, ok := strings.CutSuffix(u.Hostname(), policy.uploadHostSuffix)
-	if !ok || !mediaHex32.MatchString(host) || path.Clean(u.Path) != u.Path || path.Base(u.Path) != prepared.LeaseId {
+	if !ok || !mediaHex32.MatchString(host) || u.Path != "/nimi-ai-input-relay-"+env+"/staging/"+env+"/"+prepared.LeaseId {
 		return false
 	}
 	q := u.Query()
@@ -160,6 +160,19 @@ func (s *Service) PrepareAIInputStaging(ctx context.Context, accountID string, i
 	return out, nil
 }
 
+func (policy aiInputRelayPolicy) validateDownload(item realmv1.ReadyAiInputDto, leaseID string, now time.Time) bool {
+	u, err := url.Parse(item.DownloadUrl)
+	expires, e := time.Parse(time.RFC3339Nano, item.DownloadExpiresAt)
+	if err != nil || e != nil || !now.Before(expires) || len(item.DownloadUrl) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Host != u.Hostname() || u.RawPath != "" || "https://"+u.Host != policy.downloadOrigin || item.LeaseId != leaseID || path.Dir(u.Path) != "/v1" || path.Clean(u.Path) != u.Path || !strings.HasPrefix(path.Base(u.Path), item.LeaseId+".") {
+		return false
+	}
+	switch strings.TrimPrefix(path.Base(u.Path), leaseID+".") {
+	case "png", "jpg", "webp", "gif", "mid", "wav", "mp3", "flac", "ogg", "m4a", "aac", "mp4", "webm", "mov":
+		return true
+	}
+	return false
+}
+
 func (s *Service) FinalizeAIInputStaging(ctx context.Context, accountID string, in realmv1.AiInputLeaseSetDto) (realmv1.ReadyAiInputsDto, error) {
 	var out realmv1.ReadyAiInputsDto
 	if err := s.relayCall(ctx, accountID, realmv1.FinalizeAiInputStagingOperation, in, &out); err != nil {
@@ -169,17 +182,9 @@ func (s *Service) FinalizeAIInputStaging(ctx context.Context, accountID string, 
 		return out, relayContractError()
 	}
 	for i, item := range out.Items {
-		u, err := url.Parse(item.DownloadUrl)
-		expires, e := time.Parse(time.RFC3339Nano, item.DownloadExpiresAt)
-		if err != nil || e != nil || !s.now().Before(expires) || len(item.DownloadUrl) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Host != u.Hostname() || u.RawPath != "" || "https://"+u.Host != s.relay.downloadOrigin || item.LeaseId != in.LeaseIds[i] || path.Clean(u.Path) != u.Path || !strings.HasPrefix(path.Base(u.Path), item.LeaseId+".") {
+		if !s.relay.validateDownload(item, in.LeaseIds[i], s.now()) {
 			return realmv1.ReadyAiInputsDto{}, relayContractError()
 		}
-		switch strings.TrimPrefix(path.Base(u.Path), item.LeaseId+".") {
-		case "png", "jpg", "webp", "wav", "mp3", "flac", "ogg", "m4a", "aac", "mp4", "webm", "mov":
-		default:
-			return realmv1.ReadyAiInputsDto{}, relayContractError()
-		}
-
 	}
 	return out, nil
 }
