@@ -15,6 +15,7 @@ import {
   validateAppInitialization,
 } from '../lib/app-project-lifecycle.mjs';
 import {
+  hashScaffoldManagedContent,
   MANAGED_RELEASE_WORKFLOW_HEADER,
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_RETIRED_INTENT_PATH,
@@ -40,7 +41,7 @@ test('workflow planning refreshes marked files and protects unmarked files for e
       const custom = 'name: App-owned release\n';
       writeFileSync(workflow, custom);
       assert.throws(() => validateAppInitialization(targetDir, versions), {
-        message: `Unknown release workflow collision: .github/workflows/${name}`,
+        message: new RegExp(`Unknown release workflow collision: .*${name}.*rerun nimi-app sync`, 'u'),
       });
       assert.equal(readFileSync(workflow, 'utf8'), custom);
 
@@ -51,6 +52,30 @@ test('workflow planning refreshes marked files and protects unmarked files for e
     }
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('sync upgrades a hash-matched release workflow without a header and preserves local edits', () => {
+  const root = makeTempDir();
+  try {
+    const { targetDir } = createAndInitApp(root);
+    const name = '.github/workflows/nimi-app-release.yml';
+    const workflow = path.join(targetDir, name);
+    const current = readFileSync(workflow, 'utf8').replaceAll('\r\n', '\n');
+    const old = current.slice(current.indexOf('\n') + 1);
+    const lockPath = path.join(targetDir, SCAFFOLD_LOCK_PATH);
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+    lock.managedFileHashes[name].sha256 = hashScaffoldManagedContent(name, old);
+    writeFileSync(lockPath, JSON.stringify(lock));
+    writeFileSync(workflow, old + '# local step\n');
+    assert.throws(() => syncApp(targetDir, { json: true }), /Unknown release workflow collision/u);
+    assert.equal(readFileSync(workflow, 'utf8'), old + '# local step\n');
+    writeFileSync(workflow, old);
+    syncApp(targetDir, { json: true });
+    assert.equal(readFileSync(workflow, 'utf8'), current);
+    assert.equal(checkApp(targetDir, { json: true }).ok, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

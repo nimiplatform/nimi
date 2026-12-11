@@ -547,7 +547,7 @@ function assertProjectConfiguration(targetDir, parsedManifest = null, managed = 
   return manifest;
 }
 
-function matchesManagedHash(relativePath, content, expectedHash, isText) {
+export function matchesManagedHash(relativePath, content, expectedHash, isText) {
   if (hashScaffoldManagedContent(relativePath, content) === expectedHash) return true;
   if (!isText) return false;
   const text = normalizedProjectText(content);
@@ -854,6 +854,7 @@ export function planManagedAppSync(cwd, options = {}, versions) {
   return {
     targetDir,
     snapshot,
+    lockedHashes: lock.managedFileHashes,
     planned,
     handovers,
   };

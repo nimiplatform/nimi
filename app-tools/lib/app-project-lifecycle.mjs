@@ -19,7 +19,7 @@ import {
   resolveDependencyCombination,
   validateAppScaffoldNpmRegistryVersion,
 } from './app-dependency-combinations.mjs';
-import { planManagedAppSync, validateAppProject, validateAppProjectInputs, validateManagedAppFiles } from './app-doctor-update.mjs';
+import { matchesManagedHash, planManagedAppSync, validateAppProject, validateAppProjectInputs, validateManagedAppFiles } from './app-doctor-update.mjs';
 import { readAppInfo } from './app-info.mjs';
 import { LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
 import {
@@ -82,21 +82,23 @@ function hostedWorkflowSource() {
   return readFileSync(new URL('../templates/hosted-web-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 }
 
-function planReleaseWorkflow(targetDir, name, content) {
+function planReleaseWorkflow(targetDir, name, content, sources, lockedHashes) {
   const file = plannedFile(targetDir, name, content);
   const header = file.previous?.toString('utf8').split(/\r?\n/u, 1)[0];
+  if (sources?.has(name) && lockedHashes?.[name] && file.previous !== null
+    && matchesManagedHash(name, file.previous, lockedHashes[name].sha256, true)) return null;
   if (file.previous !== null && header !== MANAGED_RELEASE_WORKFLOW_HEADER) {
-    throw new Error(`Unknown release workflow collision: ${name}`);
+    throw new Error(`Unknown release workflow collision: ${name}. After confirming it contains no custom steps, delete it or add ${MANAGED_RELEASE_WORKFLOW_HEADER} as its first line, then rerun nimi-app sync.`);
   }
   return file;
 }
 
-function planReleaseWorkflows(targetDir, manifest) {
+function planReleaseWorkflows(targetDir, manifest, sources, lockedHashes) {
   const planned = [];
-  if (manifest.hasDesktopCarrier) planned.push(planReleaseWorkflow(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource()));
-  if (manifest.public_slug) planned.push(planReleaseWorkflow(targetDir, HOSTED_WEB_WORKFLOW_PATH, hostedWorkflowSource()));
-  if (manifest.publishesStorefront) planned.push(planReleaseWorkflow(targetDir, STOREFRONT_WORKFLOW_PATH, storefrontWorkflowSource()));
-  return planned;
+  if (manifest.hasDesktopCarrier) planned.push(planReleaseWorkflow(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource(), sources, lockedHashes));
+  if (manifest.public_slug) planned.push(planReleaseWorkflow(targetDir, HOSTED_WEB_WORKFLOW_PATH, hostedWorkflowSource(), sources, lockedHashes));
+  if (manifest.publishesStorefront) planned.push(planReleaseWorkflow(targetDir, STOREFRONT_WORKFLOW_PATH, storefrontWorkflowSource(), sources, lockedHashes));
+  return planned.filter(Boolean);
 }
 
 function resolveTargetDir(cwd, options = {}) {
@@ -882,7 +884,7 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
   return { manifest, files, version, targets, combination };
 }
 
-function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources) {
+function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, lockedHashes) {
   const manifest = readProjectManifest(targetDir, sources);
   const files = readProjectPackage(targetDir, sources);
   assertPackageVersion(files.packageJson);
@@ -898,7 +900,7 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources) {
       previous: files.packageSource,
     },
     ...normalizeStandaloneSourceFiles(targetDir, sources),
-    ...planReleaseWorkflows(targetDir, manifest),
+    ...planReleaseWorkflows(targetDir, manifest, sources, lockedHashes),
   ];
   const workspace = normalizePnpmWorkspace(targetDir);
   if (workspace) planned.push(workspace);
@@ -1047,7 +1049,7 @@ export function syncAppProject(cwd, options = {}, versions, runners = {}) {
   const managed = existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH));
   const scaffold = managed ? planManagedAppSync(targetDir, {}, versions) : null;
   const base = scaffold?.planned || [];
-  const plan = buildExistingSubmittedAppSyncPlan(targetDir, versions, planSources(targetDir, base));
+  const plan = buildExistingSubmittedAppSyncPlan(targetDir, versions, planSources(targetDir, base), scaffold?.lockedHashes);
   plan.planned = [...base, ...plan.planned, ...guidance];
   return executeProjectPlan(targetDir, options, versions, runners, plan, scaffold);
 }
