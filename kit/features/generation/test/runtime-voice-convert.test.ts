@@ -10,7 +10,7 @@ function setup() {
     lengthRelation: 2, durationDeltaMs: '34' };
   const job = { jobId: 'convert-job-1', scenarioType: ScenarioType.AUDIO_VOICE_CONVERT, executionMode: ExecutionMode.ASYNC_JOB,
     status: ScenarioJobStatus.COMPLETED, voiceConversion: conversion, traceId: 'trace-1' } as ScenarioJob;
-  const artifact = { artifactId: 'vocal-1', mimeType: 'audio/wav', sizeBytes: '963400', sha256: 'a'.repeat(64), bytes: new Uint8Array(), uri: '',
+  const artifact = { artifactId: 'vocal-1', artifactRole: 0, mimeType: 'audio/wav', sizeBytes: '963400', sha256: 'a'.repeat(64), bytes: new Uint8Array(), uri: '',
     durationMs: '10034', frameCount: '240828', fps: 0, width: 0, height: 0, sampleRateHz: 24000, channels: 1 };
   const artifacts = [artifact];
   const submitScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['submitScenarioJob']>(async () => ({ job }));

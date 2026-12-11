@@ -2,9 +2,9 @@
 
 # Changelog
 
-## 0.25.0-rc.1
+## 0.25.0-rc.2
 
-Upgrade Kit and App Shell to `0.25.0-rc.1` with SDK `^0.25.0-rc.1`. Kit selects the matching `0.25.0-rc.1` native package on Windows x64 and macOS arm64. For visual sessions, import the visual-presentation entry and add the optional RTC peer to the consuming App.
+Upgrade Kit to `0.25.0-rc.2` with App Shell `0.25.0-rc.1` and SDK `^0.25.0-rc.1`. Kit selects the matching `0.25.0-rc.2` native package on Windows x64 and macOS arm64. For visual sessions, import the visual-presentation entry and add the optional RTC peer to the consuming App.
 
 ## Unreleased — Visual presentation and submitted files
 

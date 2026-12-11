@@ -32,7 +32,7 @@ function imageJob(status: ScenarioJobStatus, overrides: Partial<ScenarioJob> = {
 
 function imageArtifact(overrides: Partial<NimiRuntimeScenarioArtifact> = {}): NimiRuntimeScenarioArtifact {
   return {
-    artifactId: 'artifact-image-1', mimeType: 'image/png', bytes: new Uint8Array(), uri: '',
+    artifactId: 'artifact-image-1', artifactRole: 0, mimeType: 'image/png', bytes: new Uint8Array(), uri: '',
     sha256: '', sizeBytes: '0', durationMs: '0', fps: 0, width: 512, height: 512,
     sampleRateHz: 0, channels: 0, frameCount: '0', ...overrides,
   };

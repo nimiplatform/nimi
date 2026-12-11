@@ -8,7 +8,7 @@ function setup() {
     instrumentParts: [{ part: AudioInstrumentPartKind.DRUMS, artifactId: 'drums-1' }] };
   const job = { jobId: 'separate-job-1', scenarioType: ScenarioType.AUDIO_SEPARATE, executionMode: ExecutionMode.ASYNC_JOB,
     status: ScenarioJobStatus.COMPLETED, audioSeparation: separation, traceId: 'trace-1' } as ScenarioJob;
-  const shared = { mimeType: 'audio/wav', bytes: new Uint8Array(), uri: '',
+  const shared = { artifactRole: 0, mimeType: 'audio/wav', bytes: new Uint8Array(), uri: '',
     durationMs: '10034', frameCount: '240828', fps: 0, width: 0, height: 0, sampleRateHz: 24000, channels: 1 };
   const artifacts = [
     { artifactId: 'vocals-1', sizeBytes: '963400', sha256: 'a'.repeat(64), ...shared },
