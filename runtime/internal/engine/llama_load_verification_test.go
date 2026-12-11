@@ -870,10 +870,11 @@ func TestLlamaLoadVerificationHelperProcess(t *testing.T) {
 }
 
 type realSupervisorLlamaManager struct {
-	mu          sync.Mutex
-	supervisor  *Supervisor
-	baseCfg     EngineConfig
-	depChecks   int
+	mu                   sync.Mutex
+	supervisor           *Supervisor
+	baseCfg              EngineConfig
+	depChecks            int
+	omitRestartValidator bool
 }
 
 func (m *realSupervisorLlamaManager) EngineStatus(EngineKind) (SupervisorInfo, error) {
@@ -900,7 +901,9 @@ func (m *realSupervisorLlamaManager) StopEngine(EngineKind) error {
 func (m *realSupervisorLlamaManager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 	merged := m.baseCfg
 	merged.PreSpawnValidated = cfg.PreSpawnValidated
-	merged.PreRestartValidate = cfg.PreRestartValidate
+	if !m.omitRestartValidator {
+		merged.PreRestartValidate = cfg.PreRestartValidate
+	}
 	merged.CommandEnv = make(map[string]string, len(m.baseCfg.CommandEnv)+len(cfg.CommandEnv))
 	for k, v := range m.baseCfg.CommandEnv {
 		merged.CommandEnv[k] = v
@@ -1108,6 +1111,7 @@ func TestLlamaLoadVerificationSupervisorCrashAutoRestart(t *testing.T) {
 
 	t.Run("restart without PreRestartValidate advances instance identity and forces re-verify reload", func(t *testing.T) {
 		mgr, crashTrigger, spawnLog := newHelperManager(t)
+		mgr.omitRestartValidator = true
 		substrate := newManagerLlamaInvocationSubstrate(nil)
 		substrate.manager = mgr
 		var modelChecks atomic.Int32
@@ -1123,11 +1127,6 @@ func TestLlamaLoadVerificationSupervisorCrashAutoRestart(t *testing.T) {
 			t.Fatalf("cold load: %v", err)
 		}
 		info1, _ := mgr.EngineStatus(EngineLlama)
-		// Simulate an unmanaged/unhooked supervisor crash auto-restart by clearing
-		// PreRestartValidate on the running supervisor before crashing it.
-		mgr.mu.Lock()
-		mgr.supervisor.cfg.PreRestartValidate = nil
-		mgr.mu.Unlock()
 
 		if err := os.WriteFile(crashTrigger, []byte("crash"), 0o600); err != nil {
 			t.Fatal(err)
