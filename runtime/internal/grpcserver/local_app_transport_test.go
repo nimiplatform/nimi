@@ -739,10 +739,15 @@ func (stub *localAppAdmissionStub) AuthorizeLocalAppIngress(ctx context.Context,
 }
 
 type localAppRealtimeRevokerStub struct {
-	videoCalls int
-	realmCalls int
-	aiCalls    int
-	agentCalls int
+	revokedVisualID string
+	videoCalls      int
+	realmCalls      int
+	aiCalls         int
+	agentCalls      int
+}
+
+func (stub *localAppRealtimeRevokerStub) RevokeVisualSession(id string) {
+	stub.revokedVisualID = id
 }
 
 func (stub *localAppRealtimeRevokerStub) RevokeProtectedLocalAppVideoSession(string) {

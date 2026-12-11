@@ -516,6 +516,17 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
     {"label":"jev-latest","id":"jev-latest","capabilities":["text.decide"]},
     {"label":"jev-preview","id":"jev-preview","capabilities":["text.decide"]},
   ],
+  "vidu": [
+    {"label":"audio-tts","id":"audio-tts","capabilities":["audio.synthesize","voice.create"]},
+    {"label":"audio1.0","id":"audio1.0","capabilities":["audio.sound_effect.generate"]},
+    {"label":"upscale-new","id":"upscale-new","capabilities":["video.upscale"]},
+    {"label":"vidu-s3","id":"vidu-s3","capabilities":["realtime.interact","video.portrait.animate","video.transform","voice.create"]},
+    {"label":"viduq2","id":"viduq2","capabilities":["image.generate"]},
+    {"label":"viduq4-preview","id":"viduq4-preview","capabilities":["video.generate"]},
+    {"label":"viduq3-pro","id":"viduq3-pro","capabilities":["video.generate"]},
+    {"label":"viduq3-turbo","id":"viduq3-turbo","capabilities":["video.generate"]},
+    {"label":"viduq3-mix","id":"viduq3-mix","capabilities":["video.generate"]},
+  ],
   "volcengine": [
     {"label":"doubao-seedance-2-5-260628","id":"doubao-seedance-2-5-260628","capabilities":["video.generate"]},
     {"label":"doubao-seedance-2-0-260128","id":"doubao-seedance-2-0-260128","capabilities":["video.generate"]},

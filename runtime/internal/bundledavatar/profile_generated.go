@@ -158,6 +158,14 @@ func Method(methodID string) (MethodProfile, bool) {
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession":
+		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput":
+		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession":
+		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
+		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":

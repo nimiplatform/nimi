@@ -50,6 +50,10 @@ const (
 	AppOperationIDConversationVoiceTranscribe    = "runtime.agent.conversation.voice.transcribe"
 	AppOperationIDConversationVoiceRender        = "runtime.agent.conversation.voice.render"
 	AppOperationIDAIRealtimeOpen                 = "runtime.ai.realtime.open"
+	AppOperationIDVisualSessionOpen              = "runtime.ai.visual-session.open"
+	AppOperationIDVisualSessionAppend            = "runtime.ai.visual-session.input.append"
+	AppOperationIDVisualSessionInterrupt         = "runtime.ai.visual-session.interrupt"
+	AppOperationIDVisualSessionClose             = "runtime.ai.visual-session.close"
 	AppOperationIDAIRealtimeInputAppend          = "runtime.ai.realtime.input.append"
 	AppOperationIDAIRealtimeOwnerControlSubmit   = "runtime.ai.realtime.owner-control.submit"
 	AppOperationIDAIRealtimeEventsRead           = "runtime.ai.realtime.events.read"
@@ -262,6 +266,10 @@ const (
 	IngressRemoteAppTunnelServe
 	IngressRemoteAppTunnelStatusGet
 	IngressRemoteAppWakeRequest
+	IngressVisualSessionOpen
+	IngressVisualSessionAppend
+	IngressVisualSessionInterrupt
+	IngressVisualSessionClose
 )
 
 const (
@@ -429,6 +437,10 @@ const (
 	OperationRemoteAppTunnelServe
 	OperationRemoteAppTunnelStatusGet
 	OperationRemoteAppWakeRequest
+	OperationVisualSessionOpen
+	OperationVisualSessionAppend
+	OperationVisualSessionInterrupt
+	OperationVisualSessionClose
 )
 
 const (
@@ -589,6 +601,10 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAIRealtimeOutputInterrupt, OperationAIRealtimeOutputInterrupt, AppOperationIDAIRealtimeOutputInterrupt, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressAIRealtimeClose, OperationAIRealtimeClose, AppOperationIDAIRealtimeClose, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionOpen, OperationVideoSessionOpen, AppOperationIDVideoSessionOpen, AuthorityClassAppAccess, "runtime.consume"},
+	{IngressVisualSessionOpen, OperationVisualSessionOpen, AppOperationIDVisualSessionOpen, AuthorityClassAppAccess, "runtime.consume"},
+	{IngressVisualSessionAppend, OperationVisualSessionAppend, AppOperationIDVisualSessionAppend, AuthorityClassAppAccess, "runtime.consume"},
+	{IngressVisualSessionInterrupt, OperationVisualSessionInterrupt, AppOperationIDVisualSessionInterrupt, AuthorityClassAppAccess, "runtime.consume"},
+	{IngressVisualSessionClose, OperationVisualSessionClose, AppOperationIDVisualSessionClose, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionFrameSubmit, OperationVideoSessionFrameSubmit, AppOperationIDVideoSessionFrameSubmit, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionResultRead, OperationVideoSessionResultRead, AppOperationIDVideoSessionResultRead, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionClose, OperationVideoSessionClose, AppOperationIDVideoSessionClose, AuthorityClassAppAccess, "runtime.consume"},

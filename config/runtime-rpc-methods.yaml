@@ -9,6 +9,7 @@ surfaces:
   - AIService
   - RuntimeAiRealtimeService
   - RuntimeAiVideoSessionService
+  - RuntimeAiVisualSessionService
   - RuntimeRealmRealtimeService
   - ConnectorService
   - RuntimeExternalExecutorService
@@ -177,6 +178,21 @@ services:
       - name: CloseVideoSession
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession
+  - name: RuntimeAiVisualSessionService
+    source_rule: rule.nimi.runtime.ai-provider.visual-performance-media
+    methods:
+      - name: OpenVisualSession
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession
+      - name: AppendVisualSessionInput
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput
+      - name: InterruptVisualSession
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession
+      - name: CloseVisualSession
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
   - name: RuntimeRealmRealtimeService
     source_rule: rule.nimi.runtime.realm-realtime.r002
     methods:

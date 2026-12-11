@@ -943,6 +943,12 @@ func ProjectCloudCapabilityProfile(
 			profile.Detail = &runtimev1.CapabilityProfile_Video{
 				Video: wireSurfaceToVideoCapabilityProfile(surface, budget, catalogModel),
 			}
+		case aicapabilities.VideoUpscale:
+			if catalogModel != nil && catalogModel.Model.Profile != nil {
+				profile.Detail = &runtimev1.CapabilityProfile_Video{Video: &runtimev1.VideoCapabilityProfile{
+					SupportedResolutions: append([]string(nil), catalogModel.Model.Profile.VideoResolutions...),
+				}}
+			}
 		case aicapabilities.TextEmbed:
 			profile.Detail = &runtimev1.CapabilityProfile_Embed{
 				Embed: wireSurfaceToEmbedCapabilityProfile(surface, verificationState, catalogModel),

@@ -1,5 +1,5 @@
 import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
-import { LOCAL_ONLY_STUDIO_PARAMETER, defineStudioParameters } from '../../ai-studio-core/parameters.js';
+import { CLOUD_ONLY_STUDIO_PARAMETER, LOCAL_AND_CLOUD_STUDIO_PARAMETER, LOCAL_ONLY_STUDIO_PARAMETER, defineStudioParameters } from '../../ai-studio-core/parameters.js';
 import { adoptStudioJobArtifact, managedStudioAssetPath, recoverStudioJobAction, submitStudioLocalJob, studioRuntimeErrorMessage, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioCapabilityRunResult, StudioManagedArtifact } from '../../ai-studio-core/runtime-types.js';
 import type { LabMediaFile } from './face-swap.js';
@@ -8,18 +8,20 @@ import { labJobNonSuccess, observeLabScenarioJob } from './lab-scenario-job.js';
 export type LabUpscaleParameters = {
   source?: LabMediaFile;
   scale: 2 | 4;
+  targetResolution?: '1080p'|'2K'|'4K'|'8K';
+  sourceHttpsUrl?: string;
   seed?: number;
 };
 
 export const labUpscaleParameters = defineStudioParameters<LabUpscaleParameters>({
-  initial: () => ({ scale: 2 }),
-  routeMatrix: { source: LOCAL_ONLY_STUDIO_PARAMETER, scale: LOCAL_ONLY_STUDIO_PARAMETER, seed: LOCAL_ONLY_STUDIO_PARAMETER },
-  summarize: ({ source, scale, seed }) => ({
+  initial: () => ({ scale: 2, targetResolution: '1080p' }),
+  routeMatrix: { source: LOCAL_AND_CLOUD_STUDIO_PARAMETER, scale: LOCAL_ONLY_STUDIO_PARAMETER, seed: LOCAL_ONLY_STUDIO_PARAMETER, targetResolution: CLOUD_ONLY_STUDIO_PARAMETER,sourceHttpsUrl:CLOUD_ONLY_STUDIO_PARAMETER },
+  summarize: ({ source, scale, seed, targetResolution }) => ({
     ...(source ? { source: `${source.name} · ${source.mimeType} · ${source.sizeBytes} B` } : {}),
-    scale: String(scale),
+    ...(scale ? {scale:String(scale)} : {}), ...(targetResolution ? {targetResolution} : {}),
     ...(seed === undefined ? {} : { seed: String(seed) }),
   }),
-  hasAlternativeInput: (parameters) => Boolean(parameters.source),
+  hasAlternativeInput: (parameters) => Boolean(parameters.source || parameters.sourceHttpsUrl),
 });
 
 export function isLabUpscaleSource(file: LabMediaFile, video: boolean): boolean {
@@ -36,19 +38,21 @@ export async function runLabUpscale(context: StudioCapabilityRuntimeContext): Pr
   if (!jobId) {
     const parameters = context.input.parameters as LabUpscaleParameters | undefined;
     const source = parameters?.source;
-    if (!source || !isLabUpscaleSource(source, video) || (parameters.scale !== 2 && parameters.scale !== 4)
+    const cloud = video && context.input.recordedRunConfig?.target.source === 'cloud';
+    const remote = cloud ? parameters?.sourceHttpsUrl?.trim() : '';
+    if (!parameters || Boolean(remote)===Boolean(source) || (source && !isLabUpscaleSource(source, video)) || (!cloud && parameters.scale !== 2 && parameters.scale !== 4)
       || (parameters.seed !== undefined && (!Number.isInteger(parameters.seed) || parameters.seed < 0 || parameters.seed > 2147483647))) {
       return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('CapabilityTests.upscale.invalidInput'));
     }
-    const uploaded = await context.host.client.ai.artifacts.upload({
+    const uploaded = source ? await context.host.client.ai.artifacts.upload({
       bytes: source.bytes,
       mimeType: source.mimeType as 'image/png' | 'image/jpeg' | 'video/mp4',
-    });
+    }) : null;
     if (context.input.signal?.aborted) {
       return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
     }
-    const { job } = await submitStudioLocalJob(context, {
-      type: video ? 'video-upscale' : 'image-upscale', sourceArtifactId: uploaded.artifactId,
+    const { job } = await submitStudioLocalJob(context, cloud ? {type:'video-upscale',...(remote?{sourceHttpsUrl:remote}:{sourceArtifactId:uploaded!.artifactId}),targetResolution:parameters.targetResolution??'1080p'} : {
+      type: video ? 'video-upscale' : 'image-upscale', sourceArtifactId: uploaded!.artifactId,
       scale: parameters.scale, ...(parameters.seed === undefined ? {} : { seed: parameters.seed }),
     }, { scenarioType });
     jobId = job.jobId;

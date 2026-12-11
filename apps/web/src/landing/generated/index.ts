@@ -2,9 +2,9 @@
  * @generated
  * Sources:
  *   config/runtime-provider-catalog.yaml
- *     sha256: 5526578495a5f573f5b8bb0c35bfc18c56fafee03104702c2087c53e7a1dddc1
+ *     sha256: d09aa688daa760317b52de9a37d95fd3b0e2ecb0d7f0553e1a154a04bb47a901
  *   config/runtime-provider-capabilities.yaml
- *     sha256: 89aa32c98c3e65def0fd88093ff5a58bdab70322faaa368c2b9c5e4119abbc4b
+ *     sha256: 095fd7620360d5c5ba745d26c7eb0247fda9d17951f8ecbb5ce79c9b889b1b57
  *   runtime/catalog/local/offers.yaml
  *     sha256: 0bc650139357d00cc53d6244d928949ae90b04a989178d68171ee3e272a05bea
  * Generator: apps/web/scripts/generate-landing-data.mjs

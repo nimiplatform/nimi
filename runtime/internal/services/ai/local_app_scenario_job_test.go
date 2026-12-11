@@ -722,6 +722,26 @@ func TestLocalAppJobControlRejectsSameAppIDCrossSubjectAndHistoricalOwner(t *tes
 	}
 }
 
+func TestLocalAppVisualJobProjectsSubmissionAndCompletedArtifact(t *testing.T) {
+	for _, scenario := range []runtimev1.ScenarioType{
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM,
+	} {
+		t.Run(scenario.String(), func(t *testing.T) {
+			job := &runtimev1.ScenarioJob{JobId: "performance", ScenarioType: scenario, Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED}
+			if _, err := projectLocalAppScenarioJob(job); err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED
+			job.Artifacts = []*runtimev1.ScenarioArtifact{{ArtifactId: "performance-mp4", MimeType: "video/mp4"}}
+			result, err := projectLocalAppScenarioJob(job)
+			if err != nil || len(result.GetArtifacts()) != 1 || result.GetArtifacts()[0].GetArtifactId() != "performance-mp4" {
+				t.Fatalf("completion: %v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestProjectLocalAppScenarioJobFailsClosedOnOwnerOnlyShapes(t *testing.T) {
 	if _, err := projectLocalAppScenarioJob(&runtimev1.ScenarioJob{
 		JobId: "job-1", ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,

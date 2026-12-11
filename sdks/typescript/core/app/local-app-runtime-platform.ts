@@ -14,6 +14,7 @@ import { assertSafeWorldCreatorProjection, createNimiLocalAppWorldCreatorClient,
 import type { JsonValue } from '../../types';
 import type { NimiLocalAppTextTurnInput } from './local-app-text.js';
 export type { NimiLocalAppTextTurnInput, NimiLocalAppTextMessage, NimiLocalAppTextTurnItem, NimiLocalAppTextOutputItem, NimiLocalAppFunctionTool, NimiLocalAppToolCall } from './local-app-text.js';
+import {createNimiVisualSessionClient, type NimiVisualSessionClient, type NimiVisualSessionShell} from './visual-session.js';
 import { createNimiVideoSessionClient, type NimiVideoSessionClient, type NimiVideoSessionShell } from './local-app-runtime-platform-video.js';
 export type { NimiVideoSessionClient, NimiVideoSessionFormat, NimiVideoSessionOpened, NimiVideoSessionResult, NimiVideoSessionScope, NimiVideoSessionShell } from './local-app-runtime-platform-video.js';
 import type { RealmModel } from '../../realm/generated.js';
@@ -457,6 +458,7 @@ export type NimiLocalAppStandardShell = {
     readonly voiceAssets: NimiLocalAppAIConsumptionShell['voiceAssets'];
     readonly realtime: NimiAiRealtimeShell;
     readonly videoSessions: NimiVideoSessionShell;
+    readonly visualSessions: NimiVisualSessionShell;
   };
   readonly aiConfig: NimiLocalAppAIConfigShell;
   readonly storage: {
@@ -510,6 +512,7 @@ export type NimiLocalAppClient = {
     readonly voiceAssets: NimiLocalAppAIConsumptionClient['voiceAssets'];
     readonly realtime: NimiAiRealtimeClient;
     readonly videoSessions: NimiVideoSessionClient;
+    readonly visualSessions: NimiVisualSessionClient;
   };
   readonly aiConfig: NimiLocalAppAIConfigClient;
   readonly storage: {
@@ -574,7 +577,7 @@ export function createNimiLocalAppClient(
   assertExactMethodNamespace(standardShell.session, ['status'], 'session');
   assertExactMethodNamespace(standardShell.utopia, ['snapshot', 'update'], 'utopia');
   const ai = asRecord(standardShell.ai);
-  const aiNamespaces = ['text', 'scenario', 'scenarioJobs', 'artifacts', 'voiceAssets', 'realtime', 'videoSessions'] as const;
+  const aiNamespaces = ['text', 'scenario', 'scenarioJobs', 'artifacts', 'voiceAssets', 'realtime', 'videoSessions', 'visualSessions'] as const;
   if (!ai || Object.keys(ai).sort().join('|') !== [...aiNamespaces].sort().join('|')) {
     return localAppError(
       'Host-injected local-app standardShell ai namespace is invalid.',
@@ -589,6 +592,7 @@ export function createNimiLocalAppClient(
   assertExactMethodNamespace(ai.voiceAssets, ['list', 'delete'], 'ai.voiceAssets');
   assertExactMethodNamespace(ai.realtime, ['open', 'appendInput', 'submitOwnerControl', 'subscribe', 'interruptOutput', 'close'], 'ai.realtime');
   assertExactMethodNamespace(ai.videoSessions, ['open', 'submitFrame', 'read', 'close'], 'ai.videoSessions');
+  assertExactMethodNamespace(ai.visualSessions, ['open', 'append', 'interrupt', 'close'], 'ai.visualSessions');
   assertExactMethodNamespace(standardShell.aiConfig, ['get', 'overwrite', 'listOptions', 'seedFromAccountDefault', 'deleteSlot'], 'aiConfig');
   const storage = asRecord(standardShell.storage);
   if (!storage || Object.keys(storage).sort().join('|') !== ['assets', 'readJson', 'removeJson', 'writeJson'].sort().join('|')) {
@@ -686,6 +690,7 @@ function createAIClient(
     ...consumption,
     realtime: createNimiAiRealtimeClient(shell.realtime),
     videoSessions: createNimiVideoSessionClient(shell.videoSessions),
+    visualSessions: createNimiVisualSessionClient(shell.visualSessions),
   });
 }
 

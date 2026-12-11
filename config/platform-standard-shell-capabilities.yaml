@@ -322,6 +322,10 @@ capability_sets:
       - local-app.embodimentSnapshot
       - local-app.embodimentSubscribe
       - local-app.aiRealtimeOpen
+      - local-app.visualSessionOpen
+      - local-app.visualSessionAppend
+      - local-app.visualSessionInterrupt
+      - local-app.visualSessionClose
       - local-app.videoSessionOpen
       - local-app.videoSessionSubmit
       - local-app.videoSessionRead
@@ -1229,6 +1233,38 @@ local_app_operation_contract:
       transport_boundary: unary
       effect_boundary: foreground_compute
       owner: runtime_ai_realtime_service
+    visualSessionOpen:
+      command: local-app.visualSessionOpen
+      operation_id: runtime.ai.visual-session.open
+      request_fields: [ portraitArtifactId, resolution, selection, routePolicy ]
+      response_fields: [ visualSessionId, generation, presentation ]
+      transport_boundary: unary
+      effect_boundary: foreground_compute
+      owner: runtime_ai_visual_session_service
+    visualSessionAppend:
+      command: local-app.visualSessionAppend
+      operation_id: runtime.ai.visual-session.input.append
+      request_fields: [ visualSessionId, generation, sequence, kind, text, pcmBase64 ]
+      response_fields: [  ]
+      transport_boundary: unary
+      effect_boundary: stream_write
+      owner: runtime_ai_visual_session_service
+    visualSessionInterrupt:
+      command: local-app.visualSessionInterrupt
+      operation_id: runtime.ai.visual-session.interrupt
+      request_fields: [ visualSessionId, generation ]
+      response_fields: [ generation, interruptSent, providerAcknowledged ]
+      transport_boundary: unary
+      effect_boundary: stream_write
+      owner: runtime_ai_visual_session_service
+    visualSessionClose:
+      command: local-app.visualSessionClose
+      operation_id: runtime.ai.visual-session.close
+      request_fields: [ visualSessionId ]
+      response_fields: [ ended, billedSeconds, creditsCost ]
+      transport_boundary: unary
+      effect_boundary: lifecycle
+      owner: runtime_ai_visual_session_service
     videoSessionOpen:
       command: local-app.videoSessionOpen
       operation_id: runtime.ai.video-session.open
@@ -2065,6 +2101,18 @@ capabilities:
       - id: aiRealtimeOpen
         command: nimi.shell.localApp.aiRealtimeOpen
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, host-internal-error ]
+      - id: visualSessionOpen
+        command: nimi.shell.localApp.visualSessionOpen
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
+      - id: visualSessionAppend
+        command: nimi.shell.localApp.visualSessionAppend
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
+      - id: visualSessionInterrupt
+        command: nimi.shell.localApp.visualSessionInterrupt
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
+      - id: visualSessionClose
+        command: nimi.shell.localApp.visualSessionClose
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
       - id: videoSessionOpen
         command: nimi.shell.localApp.videoSessionOpen
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]

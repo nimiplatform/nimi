@@ -1,3 +1,4 @@
+import { createNimiError, extractNimiErrorFields } from '../../types';
 import { projectConversationState, validateFollowUpCancelInput, type NimiLocalAppConversationState, type NimiLocalAppConversationFollowUpCancelInput } from './local-app-runtime-platform-proactive.js';
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 import {
@@ -534,6 +535,11 @@ export function createNimiLocalAppConversationClient(
       const value = await shell.interruptTurn({
         ...conversationScope({ agentHandle: input.agentHandle, conversationAnchorId: input.conversationAnchorId }, 'interrupt'),
         ...(input.expectedTurnId !== undefined ? { expectedTurnId: boundedSelector(input.expectedTurnId, 'expectedTurnId') } : {}),
+      }).catch((error: unknown) => {
+        const fields = extractNimiErrorFields(error);
+        if (fields.reasonCode !== 'agent-turn-not-active') throw error;
+        throw createNimiError({ ...fields, reasonCode: 'AGENT_TURN_NOT_ACTIVE',
+          message: fields.message || 'The requested partner turn is no longer active.', cause: error, source: 'runtime' });
       });
       const record = asRecord(value);
       assertExactProjectionKeys(record, ['turnId'], 'conversation interrupt');

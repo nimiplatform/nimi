@@ -1585,6 +1585,11 @@ func (s *Service) ShutdownRealtime() {
 	if s == nil || s.realtimeSessions == nil {
 		return
 	}
+	s.visualSessions.Range(func(key, value any) bool {
+		_, _ = value.(*visualSessionRecord).control.Close()
+		s.visualSessions.Delete(key)
+		return true
+	})
 	for _, record := range s.realtimeSessions.all() {
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_REALTIME_SESSION_CLOSED, realtimecore.TerminalRuntimeShutdown)
 	}

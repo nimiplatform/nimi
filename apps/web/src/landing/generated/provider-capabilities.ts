@@ -2,9 +2,9 @@
  * @generated
  * Sources:
  *   config/runtime-provider-capabilities.yaml
- *     sha256: 89aa32c98c3e65def0fd88093ff5a58bdab70322faaa368c2b9c5e4119abbc4b
+ *     sha256: 095fd7620360d5c5ba745d26c7eb0247fda9d17951f8ecbb5ce79c9b889b1b57
  *   config/runtime-provider-catalog.yaml
- *     sha256: 5526578495a5f573f5b8bb0c35bfc18c56fafee03104702c2087c53e7a1dddc1
+ *     sha256: d09aa688daa760317b52de9a37d95fd3b0e2ecb0d7f0553e1a154a04bb47a901
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -41,6 +41,8 @@ export type AdmittedCapability =
   | "text.generate"
   | "text.rerank"
   | "video.generate"
+  | "video.portrait.animate"
+  | "video.transform"
   | "video.upscale"
   | "vision.hand_landmarks"
   | "vision.locate"
@@ -66,6 +68,8 @@ export const ADMITTED_CAPABILITIES = [
   "text.generate",
   "text.rerank",
   "video.generate",
+  "video.portrait.animate",
+  "video.transform",
   "video.upscale",
   "vision.hand_landmarks",
   "vision.locate",
@@ -579,6 +583,17 @@ export const PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
     endpointRequirement: "default_or_explicit",
     inventoryMode: "static_source",
     capabilities: ["text.decide"],
+    sources: ["K-CONN-008", "K-KEYSRC-001", "K-MCAT-027"],
+  },
+  {
+    provider: "vidu",
+    runtimePlane: "remote",
+    executionModule: "nimillm",
+    managedConnectorSupported: true,
+    inlineSupported: false,
+    endpointRequirement: "default_or_explicit",
+    inventoryMode: "static_source",
+    capabilities: ["audio.sound_effect.generate", "audio.synthesize", "image.generate", "realtime.interact", "video.generate", "video.portrait.animate", "video.transform", "video.upscale", "voice.create"],
     sources: ["K-CONN-008", "K-KEYSRC-001", "K-MCAT-027"],
   },
   {

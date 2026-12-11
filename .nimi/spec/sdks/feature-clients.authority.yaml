@@ -14,6 +14,18 @@ units:
         target: definition.nimi.runtime.ai-provider.face-swap-contract
       - type: applies_to
         target: definition.nimi.sdks.feature-clients.app-client-plane
+  - id: rule.nimi.sdks.feature-clients.visual-session
+    kind: rule
+    title: Portable Apps consume live visual output through an owned Session
+    modality: must
+    statement: The portable App client exposes visual Session open, append, interrupt and close on admitted Desktop and Web carriers. Portrait speech, camera editing and hosted dialogue select video.portrait.animate, video.transform and realtime.interact respectively. Scene changes use owned reference artifacts. The presentation instance holds the channel grant in memory, stops playback locally on interrupt and releases its media resources on Close. Callers resume local playback when the next turn starts supplying input.
+    condition: Whenever a formal App requests live visual output from its configured selection.
+    failure: Reject unsupported forms, unadmitted callers and stale input. Return observed provider closure and supplied billing fields. A signalled interrupt never invents a media-frame generation or provider acknowledgment.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.visual-performance
+      - type: applies_to
+        target: definition.nimi.sdks.feature-clients.app-client-plane
   - id: definition.nimi.sdks.feature-clients.ai-adapter-plane
     kind: definition
     title: SDK AI adapter plane

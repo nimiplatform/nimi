@@ -21,3 +21,11 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
+    posture: protected_origin_required

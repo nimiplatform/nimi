@@ -204,6 +204,10 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents
       - method_id: /nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput
       - method_id: /nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult
@@ -424,6 +428,14 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession
+        capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession
+        capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput
+        capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession
+        capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession
         capability: runtime.consume

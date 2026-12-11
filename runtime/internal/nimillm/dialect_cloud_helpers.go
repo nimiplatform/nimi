@@ -427,6 +427,10 @@ func applyDialectHeadersAndAuth(req *http.Request, target DialectTarget, default
 	}
 
 	switch target.AuthKind {
+	case AuthKindToken:
+		req.Header.Set("Authorization", "Token "+apiKey)
+	case AuthKindRawKey:
+		req.Header.Set("Authorization", apiKey)
 	case AuthKindBearer, AuthKindOAuthBearer:
 		req.Header.Del("api-key")
 		req.Header.Del("x-goog-api-key")
@@ -463,7 +467,7 @@ func doDialectHTTPRequest(
 	defaultAPIKeyHeader string,
 	body io.Reader,
 ) (*http.Response, error) {
-	if (target.AuthKind == AuthKindBearer || target.AuthKind == AuthKindAPIKeyHeader || target.AuthKind == AuthKindOAuthBearer) && strings.TrimSpace(target.APIKey) == "" {
+	if (target.AuthKind == AuthKindBearer || target.AuthKind == AuthKindToken || target.AuthKind == AuthKindRawKey || target.AuthKind == AuthKindAPIKeyHeader || target.AuthKind == AuthKindOAuthBearer) && strings.TrimSpace(target.APIKey) == "" {
 		return nil, aidiagnostic.New(
 			codes.FailedPrecondition,
 			runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED,

@@ -1,4 +1,33 @@
 import { isIP } from 'node:net';
+import type { Session, WebContents } from 'electron';
+
+export function installManagedWebPermissionPolicy(
+  session: Pick<Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>,
+  trustedOrigin: string,
+  authorizeCapture: (contents: WebContents, types: readonly ('audio' | 'video')[]) => Promise<boolean>,
+): void {
+  const trusted = (url: string): boolean => {
+    if (!URL.canParse(url)) return false;
+    const parsed = new URL(url);
+    return (parsed.origin === 'null' ? `${parsed.protocol}//${parsed.host}` : parsed.origin) === trustedOrigin;
+  };
+  session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (!trusted(details.requestingUrl)) return callback(false);
+    if (permission !== 'media') return callback(permission === 'clipboard-sanitized-write');
+    const types = 'mediaTypes' in details && details.mediaTypes;
+    if (!contents || !details.isMainFrame || !types || !types.length ||
+      !types.every(type => type === 'audio' || type === 'video')) return callback(false);
+    void authorizeCapture(contents, types).then(
+      granted => callback(granted && !contents.isDestroyed() && trusted(contents.getURL())),
+      () => callback(false),
+    );
+  });
+  session.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (!trusted(origin)) return false;
+    if (permission !== 'media') return permission === 'clipboard-sanitized-write';
+    return Boolean(contents && details.isMainFrame && (details.mediaType === 'audio' || details.mediaType === 'video'));
+  });
+}
 
 // @nimi-authority: definition.nimi.platform.app-ecosystem.managed-web-desktop-carrier
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-034a

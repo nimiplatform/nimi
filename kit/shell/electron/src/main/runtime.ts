@@ -506,6 +506,10 @@ export async function openElectronRuntimeStream(input: {
 const FORMAL_APP_RUNTIME_METHODS: ReadonlySet<string> = new Set([
   '/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset',
   '/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference',
+  '/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession',
+  '/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput',
+  '/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession',
+  '/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession',
   '/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession',
   '/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame',
   '/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult',

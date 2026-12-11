@@ -281,6 +281,9 @@ func newProtectedDesktopRPCServer(
 	if videoService, ok := aiService.(runtimev1.RuntimeAiVideoSessionServiceServer); ok {
 		runtimev1.RegisterRuntimeAiVideoSessionServiceServer(server, videoService)
 	}
+	if visualService, ok := aiService.(runtimev1.RuntimeAiVisualSessionServiceServer); ok {
+		runtimev1.RegisterRuntimeAiVisualSessionServiceServer(server, visualService)
+	}
 	runtimev1.RegisterRuntimeAgentServiceServer(server, agentService)
 	runtimev1.RegisterRuntimeConnectorServiceServer(server, connectorService)
 	runtimev1.RegisterRuntimeAppServiceServer(server, appService)
@@ -353,7 +356,8 @@ func newUnaryProtectedDesktopTransportInterceptor(desktopSessions *protectedloca
 				return nil, formalErr
 			}
 			if authorized {
-				if !strings.HasPrefix(info.FullMethod, "/nimi.runtime.v1.RuntimeAiVideoSessionService/") {
+				if !strings.HasPrefix(info.FullMethod, "/nimi.runtime.v1.RuntimeAiVideoSessionService/") &&
+					!strings.HasPrefix(info.FullMethod, "/nimi.runtime.v1.RuntimeAiVisualSessionService/") {
 					return handler(formalContext, req)
 				}
 				// Video Sessions retain the same technical-session resource

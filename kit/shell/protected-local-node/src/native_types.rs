@@ -583,6 +583,46 @@ pub struct NativeAiRealtimeOpenInput {
 }
 
 #[napi(object)]
+pub struct NativeVisualSessionOpenInput {
+    pub mode: Option<String>,
+    pub portrait_artifact_id: Option<String>,
+    pub persona: Option<String>,
+    pub voice_asset_id: Option<String>,
+    pub operation: Option<String>,
+    pub instruction: Option<String>,
+    pub image_artifact_ids: Option<Vec<String>>,
+    pub resolution: Option<String>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
+}
+
+#[napi(object)]
+pub struct NativeVisualSessionAppendInput {
+    pub reference_kind: Option<String>,
+    pub image_artifact_id: Option<String>,
+    pub operation: Option<String>,
+    pub instruction: Option<String>,
+    pub image_artifact_ids: Option<Vec<String>>,
+    pub visual_session_id: String,
+    pub generation: String,
+    pub sequence: String,
+    pub kind: String,
+    pub text: Option<String>,
+    pub pcm_base64: Option<String>,
+}
+
+#[napi(object)]
+pub struct NativeVisualSessionInterruptInput {
+    pub visual_session_id: String,
+    pub generation: String,
+}
+
+#[napi(object)]
+pub struct NativeVisualSessionCloseInput {
+    pub visual_session_id: String,
+}
+
+#[napi(object)]
 pub struct NativeVideoSessionOpenInput {
     pub reference_image_artifact_id: String,
     pub width: u32,

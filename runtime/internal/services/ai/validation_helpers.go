@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
@@ -78,6 +79,10 @@ func scenarioTargetCapability(scenarioType runtimev1.ScenarioType) string {
 		return "image.generate"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		return "video.generate"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE:
+		return aicapabilities.VideoPortraitAnimate
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM:
+		return aicapabilities.VideoTransform
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE:
 		return "audio.synthesize"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:

@@ -762,6 +762,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		runtimev1.RegisterRuntimeAiServiceServer(g, aiSvc)
 		runtimev1.RegisterRuntimeAiRealtimeServiceServer(g, aiSvc)
 		runtimev1.RegisterRuntimeAiVideoSessionServiceServer(g, aiSvc)
+		runtimev1.RegisterRuntimeAiVisualSessionServiceServer(g, aiSvc)
 	}
 
 	localSvc, err := localservice.NewRuntimeWithProductControlDataRoot(logger, auditStore, cfg.LocalStatePath, cfg.LocalAuditCapacity, cfg.LocalModelsPath, cfg.DataRootRef)
@@ -1179,6 +1180,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	remoteDispatcher.register(accountSvc, &runtimev1.RuntimeAccountService_ServiceDesc)
 	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiService_ServiceDesc)
 	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiRealtimeService_ServiceDesc)
+	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiVisualSessionService_ServiceDesc)
 	remoteDispatcher.register(appSvc, &runtimev1.RuntimeAppService_ServiceDesc)
 	if agentSessionSvc != nil {
 		remoteDispatcher.register(agentSessionSvc, &runtimev1.AgentSessionService_ServiceDesc)

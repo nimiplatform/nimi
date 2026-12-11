@@ -7,6 +7,7 @@ import {
   toRuntimeCloudModelTarget,
   createNimiAgentRealtimeRuntimeClient,
   createNimiAiRealtimeRuntimeClient,
+  createNimiVisualSessionRuntimeShell,
   createNimiLocalAppAIConsumptionRuntimeClient,
   createNimiLocalAppAgentConfigureRuntimeShell,
   createNimiLocalAppAgentReferencesRuntimeClient,
@@ -175,6 +176,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
   );
   const agentRealtime = createNimiAgentRealtimeRuntimeClient(runtime);
   const aiRealtime = createNimiAiRealtimeRuntimeClient(runtime);
+  const visual = createNimiVisualSessionRuntimeShell(runtime);
   const realmChat = createNimiRealmChatRuntimeClient(runtime);
   const realmRealtime = createNimiRealmRealtimeRuntimeClient(runtime);
   const configure = createNimiLocalAppAgentConfigureRuntimeShell(runtime);
@@ -772,6 +774,17 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       completion: record.completion === 'opened' ? 'opened' : 'object-unavailable',
     }) as Promise<NimiElectronLocalAppRecord>,
     aiRealtimeOpen: (record) => aiRealtime.open(record as never) as Promise<NimiElectronLocalAppRecord>,
+    async visualSessionOpen(record) {
+      const opened = await visual.open(record as never);
+      if (!opened.presentation) {
+        await visual.close({ visualSessionId: opened.visualSessionId });
+        throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
+      }
+      return { ...opened, presentation: { ...opened.presentation } };
+    },
+    visualSessionAppend: async (record) => ({ ...await visual.append(record as never) }) as NimiElectronLocalAppRecord,
+    visualSessionInterrupt: async (record) => ({ ...await visual.interrupt(record as never) }) as NimiElectronLocalAppRecord,
+    visualSessionClose: async (record) => ({ ...await visual.close(record as never) }) as NimiElectronLocalAppRecord,
     async videoSessionOpen(record) {
       const selection = record.selection !== undefined ? validateAppAIConfigSelection(record.selection) : undefined;
       const routePolicy = record.routePolicy !== undefined ? validateRoutePolicyConstraint(record.routePolicy) : 'unspecified';
@@ -1454,6 +1467,7 @@ function createFormalAppResourceScope(
   const realmRealtimeChannels = new Map<string, NimiElectronLocalAppRecord>();
   const aiRealtimeSessions = new Map<string, NimiElectronLocalAppRecord>();
   const videoSessions = new Map<string, NimiElectronLocalAppRecord>();
+  const presentations = new Map<string, NimiElectronLocalAppRecord>();
   const agentRealtimeSessions = new Map<string, NimiElectronLocalAppRecord>();
   let invalidationInFlight: Promise<void> | undefined;
   let disposed = false;
@@ -1694,6 +1708,29 @@ function createFormalAppResourceScope(
       (sessionId, closeInput) => aiRealtimeSessions.set(sessionId, closeInput),
       (closeInput) => closeHost.aiRealtimeClose(closeInput),
     ),
+    visualSessionOpen: (record) => openResource(
+      () => host.visualSessionOpen(record),
+      result => {
+        const visualSessionId = requiredText(result.visualSessionId);
+        return { resourceId: visualSessionId, closeInput: { visualSessionId } };
+      },
+      (id, closeInput) => presentations.set(id, closeInput),
+      closeInput => closeHost.visualSessionClose(closeInput),
+    ),
+    visualSessionAppend: record => {
+      requireScopedResource(presentations, record, 'visualSessionId');
+      return host.visualSessionAppend(record);
+    },
+    visualSessionInterrupt: record => {
+      requireScopedResource(presentations, record, 'visualSessionId');
+      return host.visualSessionInterrupt(record);
+    },
+    async visualSessionClose(record) {
+      const id = requireScopedResource(presentations, record, 'visualSessionId');
+      const result = await host.visualSessionClose(record);
+      if (result.ended === true) presentations.delete(id);
+      return result;
+    },
     videoSessionOpen: (record) => openResource(
       () => host.videoSessionOpen(record),
       (result) => ({ resourceId: requiredText(result.videoSessionId), closeInput: { videoSessionId: result.videoSessionId, generation: result.generation } }),
@@ -1795,6 +1832,7 @@ function createFormalAppResourceScope(
         const realmChannels = [...realmRealtimeChannels.values()];
         const aiSessions = [...aiRealtimeSessions.values()];
         const visualSessions = [...videoSessions.values()];
+        const activePresentations = [...presentations.values()];
         const agentSessions = [...agentRealtimeSessions.values()];
         pullStreams.clear();
         scopedAgentSessionStreams.clear();
@@ -1804,6 +1842,7 @@ function createFormalAppResourceScope(
         realmRealtimeChannels.clear();
         aiRealtimeSessions.clear();
         videoSessions.clear();
+        presentations.clear();
         agentRealtimeSessions.clear();
         const closes = [
           ...takeElectronLocalAppCommandClosers(scopedHost, closeHost),
@@ -1832,6 +1871,7 @@ function createFormalAppResourceScope(
           }),
           ...aiSessions.map((record) => () => closeHost.aiRealtimeClose(record)),
           ...visualSessions.map((record) => () => closeHost.videoSessionClose(record)),
+          ...activePresentations.map(record => () => closeHost.visualSessionClose(record)),
           ...agentSessions.map((record) => () => closeHost.agentRealtimeClose(record)),
         ];
         for (const close of closes) pendingCloses.add(close);

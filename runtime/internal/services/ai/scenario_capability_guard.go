@@ -39,6 +39,10 @@ func localScenarioCapability(scenarioType runtimev1.ScenarioType) (string, bool)
 		return "image.generate", true
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		return "video.generate", true
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE:
+		return aicapabilities.VideoPortraitAnimate, true
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM:
+		return aicapabilities.VideoTransform, true
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE:
 		return "audio.synthesize", true
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE:

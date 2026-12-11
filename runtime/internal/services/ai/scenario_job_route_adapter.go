@@ -524,7 +524,6 @@ func (cloudScenarioJobRouteAdapter) Submit(
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE,
-		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
 		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
@@ -539,6 +538,7 @@ func (cloudScenarioJobRouteAdapter) Submit(
 		}
 		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE,

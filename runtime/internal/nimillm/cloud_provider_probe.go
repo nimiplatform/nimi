@@ -58,6 +58,9 @@ func (p *CloudProvider) ProbeConnector(ctx context.Context, providerID string, e
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
 	ctx = WithOutboundTransportProvider(ctx, p)
+	if strings.TrimSpace(providerID) == "vidu" {
+		return p.probeViduConnector(ctx, endpoint, apiKey)
+	}
 	if strings.TrimSpace(providerID) == "spaitial" {
 		return p.probeSpaitialConnector(ctx, endpoint, apiKey)
 	}

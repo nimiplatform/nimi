@@ -17,7 +17,7 @@ import (
 )
 
 func validateMediaUpscaleSpec(spec *runtimev1.MediaUpscaleScenarioSpec) error {
-	if spec == nil || len(spec.ProtoReflect().GetUnknown()) != 0 || !localAppBoundedIdentifier(spec.SourceArtifactId) ||
+	if spec == nil || spec.SourceHttpsUrl != nil || spec.TargetResolution != "" || len(spec.ProtoReflect().GetUnknown()) != 0 || !localAppBoundedIdentifier(spec.SourceArtifactId) ||
 		(spec.Scale != 2 && spec.Scale != 4) || (spec.Seed != nil && (*spec.Seed < 0 || *spec.Seed > 2147483647)) {
 		return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{Message: "Super-resolution requires an owned source artifact, scale 2 or 4 and a nonnegative signed-int32 seed"})
 	}

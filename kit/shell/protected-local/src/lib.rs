@@ -215,6 +215,8 @@ pub use carrier::{
     LocalAppSharedAgentAIConfigOverwriteRequest, LocalAppStorageDocument,
     LocalAppStorageReadRequest, LocalAppStorageRemoveRequest, LocalAppStorageRemoveResult,
     LocalAppStorageWriteRequest, LocalAppTextMessage, LocalAppTextTurnRequest,
+    LocalAppVisualSessionOpenRequest, LocalAppVisualSessionAppendRequest,
+    LocalAppVisualSessionInterruptRequest, LocalAppVisualSessionCloseRequest,
     LocalAppVideoSessionFrameRequest, LocalAppVideoSessionOpenRequest,
     LocalAppVideoSessionScopeRequest, LocalAppWorldCharacterCreateRequest,
     LocalAppWorldCharacterGetRequest, LocalAppWorldCharacterListRequest,

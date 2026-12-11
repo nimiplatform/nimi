@@ -797,6 +797,28 @@ test('image.normal_map uploads a static image, preserves optional convention/str
   assert.equal(badOutputFake.calls.adopt.length, 0);
 });
 
+for (const [capabilityId,type] of [['video.portrait.animate','video-portrait-animate'],['video.transform','video-transform']]) {
+  test(capabilityId+' routes uploaded inputs and saves the completed video',async()=>{
+    const {runLabCapability}=await load('lab/lab-runtime.js');
+    const fake=fakeClient({adoptedMediaType:'video/mp4',submit:()=>({job:job('visual-job','queued',{scenarioType:type})}),
+      get:async()=>({job:job('visual-job','completed',{scenarioType:type,artifacts:[{artifactId:'visual-output',mimeType:'video/mp4',bytes:[],sizeBytes:1234,sha256:'f'.repeat(64),durationMs:3000,width:720,height:720,sampleRateHz:0,channels:0}]}),asset:null,voiceReference:null})});
+    const parameters=type==='video-transform'?{source:mp4,reference:png,operation:'virtual_tryon'}:{source:png,operation:'style_transfer',cue:'Smile',cueStart:0,cueEnd:1};
+    const result=await runLabCapability({capabilityId,prompt:'Welcome',parameters},ready(fake.client));
+    assert.equal(result.ok,true,result.message);
+    const submitted=fake.calls.submit[0].spec;
+    assert.equal(submitted.type,type);
+    assert.deepEqual(submitted.inputs.map(i=>i.role),type==='video-transform'?['source','reference']:['source']);
+    if(type==='video-transform')assert.equal(submitted.operation,'virtual_tryon');
+    else assert.deepEqual(submitted.timeline,[{startMs:0,endMs:1000,instruction:'Smile'}]);
+    assert.equal(fake.calls.adopt[0].artifactId,'visual-output');
+  });
+}
+test('timed effects keep overlapping intervals and reject a cue outside the selected duration',async()=>{
+  const {parseSoundEffectEvents}=await load('lab/lab-only/sound-effect-timeline.js');
+  assert.deepEqual(parseSoundEffectEvents('0,2,rain\n1,3,footsteps',3),[{startSeconds:0,endSeconds:2,prompt:'rain'},{startSeconds:1,endSeconds:3,prompt:'footsteps'}]);
+  assert.deepEqual(parseSoundEffectEvents('2,4,late bell',3),[null]);
+});
+
 test('sound effects save the audio returned by the completed Job', async () => {
   const { runLabCapability } = await load('lab/lab-runtime.js');
   const type = 'sound-effect-generate';

@@ -167,6 +167,10 @@ func (h *controlledRemoteMediaHost) ExecuteVideo(ctx context.Context, connectorR
 	return h.executeCaptured(ctx, connectorRecord)
 }
 
+func (h *controlledRemoteMediaHost) ExecuteVisualJob(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *runtimev1.ScenarioSpec, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
+}
+
 func (h *controlledRemoteMediaHost) ExecuteWorld(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.WorldRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
 	return h.executeCaptured(ctx, connectorRecord)
 }

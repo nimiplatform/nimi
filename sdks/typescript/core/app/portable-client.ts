@@ -6,7 +6,7 @@ import type { NimiLocalAppClient } from './local-app-runtime-platform.js';
  * assert configured resources, permissions or support for native Host actions. */
 export type NimiAppRuntimeClient = Pick<NimiLocalAppClient,
   'aiConfig' | 'agents' | 'agentWork' | 'conversation' | 'embodiment' | 'agentConfigure'> & {
-  readonly ai: Omit<NimiLocalAppClient['ai'], 'videoSessions'>;
+  readonly ai: Pick<NimiLocalAppClient['ai'], 'text' | 'scenario' | 'scenarioJobs' | 'artifacts' | 'voiceAssets' | 'realtime' | 'visualSessions'>;
   readonly storage: Omit<NimiLocalAppClient['storage'], 'assets'> & {
     readonly assets: Omit<NimiLocalAppClient['storage']['assets'], 'reveal'>;
   };

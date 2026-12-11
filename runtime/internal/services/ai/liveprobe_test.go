@@ -379,7 +379,7 @@ func classifyLiveProbeFailure(err error, job *runtimev1.ScenarioJob, streamFail 
 			info.UpstreamStatus = diag.GetUpstreamStatus()
 		}
 		info.UpstreamCode = strings.TrimSpace(diag.GetUpstreamCode())
-		if info.Detail == "" && strings.TrimSpace(diag.GetUpstreamMessage()) != "" {
+		if strings.TrimSpace(diag.GetUpstreamMessage()) != "" {
 			info.Detail = strings.TrimSpace(diag.GetUpstreamMessage())
 		}
 	}
@@ -518,6 +518,8 @@ func liveProbeProviderAPIKey(providerID string, envToken string) (string, []stri
 	switch strings.ToLower(strings.TrimSpace(providerID)) {
 	case "mimo":
 		keys = append(keys, "MIMO_API_KEY")
+	case "vidu":
+		keys = append(keys, "VIDU_API_KEY")
 	case "openai_chatgpt_plan":
 		keys = append(keys, "NIMI_LIVE_OPENAI_CHATGPT_PLAN_ACCESS_TOKEN")
 	}
@@ -614,6 +616,13 @@ func newLiveProbeProviderHarness(t *testing.T, providerID string, policy connect
 	}, 8, 2)
 	if err != nil {
 		return nil, fmt.Errorf("create liveprobe ai service %s: %w", normalizedProvider, err)
+	}
+	if normalizedProvider == "vidu" {
+		artifacts, err := runtimeartifact.NewDiskStore(t.TempDir())
+		if err != nil {
+			return nil, err
+		}
+		svc.SetRuntimeArtifactStore(artifacts)
 	}
 
 	return &liveProbeProviderHarness{
@@ -993,6 +1002,13 @@ func liveProbeMediaInputHTTPS(role runtimev1.MediaInputRole, kind runtimev1.Medi
 }
 
 func liveProbeVideoGenerateSpec(providerID string, modelID string) *runtimev1.VideoGenerateScenarioSpec {
+	if providerID == "vidu" {
+		return &runtimev1.VideoGenerateScenarioSpec{
+			Prompt:  "A ceramic cup on a sunlit desk, the camera moves slowly.",
+			Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+			Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(5), Resolution: "720p"},
+		}
+	}
 	if strings.EqualFold(strings.TrimSpace(providerID), "volcengine") &&
 		strings.Contains(strings.ToLower(strings.TrimSpace(modelID)), "seedance") {
 		return &runtimev1.VideoGenerateScenarioSpec{
@@ -1025,7 +1041,7 @@ func liveProbeVideoGenerateSpec(providerID string, modelID string) *runtimev1.Vi
 				),
 			},
 			Options: &runtimev1.VideoGenerationOptions{
-				DurationSeconds:     proto.Int32(11),
+				DurationSeconds: proto.Int32(11),
 				Ratio:           "16:9",
 				Resolution:      "480p",
 				GenerateAudio:   proto.Bool(true),
@@ -1063,6 +1079,10 @@ func liveProbeImageGenerateSpec(providerID string) *runtimev1.ImageGenerateScena
 		Prompt: "A tiny planet floating above a calm turquoise sea.",
 	}
 	envToken := liveProbeEnvToken(providerID)
+	if providerID == "vidu" {
+		spec.Prompt = "Studio portrait of one fictional adult performer, face centered, facing the camera, soft light, neutral background."
+		spec.AspectRatio = "1:1"
+	}
 	if refURL := liveProbeEnvFirst("NIMI_LIVE_" + envToken + "_IMAGE_REFERENCE_URL"); refURL != "" {
 		spec.Inputs = append(spec.Inputs, liveProbeMediaInputHTTPS(
 			runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
@@ -1658,7 +1678,11 @@ func (h *liveProbeProviderHarness) probeAsyncScenario(
 			}
 		}
 	}
-	terminalResp, waitErr := waitLiveProbeScenarioJob(h.callerCtx, h.service, jobID, 6*time.Minute)
+	wait := 6 * time.Minute
+	if h.providerID == "vidu" {
+		wait = 20 * time.Minute
+	}
+	terminalResp, waitErr := waitLiveProbeScenarioJob(h.callerCtx, h.service, jobID, wait)
 	job := terminalResp.GetJob()
 	if waitErr != nil {
 		return liveProbeExecResult{err: waitErr, job: job}
@@ -1668,6 +1692,32 @@ func (h *liveProbeProviderHarness) probeAsyncScenario(
 			err: fmt.Errorf("scenario job status=%s", job.GetStatus().String()),
 			job: job,
 		}
+	}
+	if h.providerID == "vidu" {
+		result, err := h.service.GetScenarioArtifacts(h.callerCtx, &runtimev1.GetScenarioArtifactsRequest{JobId: jobID})
+		if err != nil {
+			return liveProbeExecResult{err: err}
+		}
+		if len(result.GetArtifacts()) != 1 {
+			return liveProbeExecResult{err: fmt.Errorf("completed Vidu job did not deliver exactly one artifact")}
+		}
+		artifact := result.GetArtifacts()[0]
+		record, ok := h.service.runtimeArtifacts.Get(artifact.GetArtifactId())
+		if !ok || record.Owner == nil || record.Owner.AppID != liveProbeAppID || record.Owner.SubjectUserID != liveProbeUserID || len(record.Bytes) == 0 {
+			return liveProbeExecResult{err: fmt.Errorf("missing owned artifact bytes for job %s", jobID)}
+		}
+		ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "video/mp4": ".mp4", "audio/wav": ".wav", "audio/mpeg": ".mp3", "audio/mp4": ".m4a"}[artifact.GetMimeType()]
+		if ext == "" {
+			return liveProbeExecResult{err: fmt.Errorf("unexpected Vidu artifact format %q", artifact.GetMimeType())}
+		}
+		dir := resolveLiveProbeReportDir()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return liveProbeExecResult{err: err}
+		}
+		if err := os.WriteFile(filepath.Join(dir, jobID+ext), record.Bytes, 0o600); err != nil {
+			return liveProbeExecResult{err: err}
+		}
+		return liveProbeExecResult{detail: fmt.Sprintf("job_id=%s provider_task_id=%s artifact=%s bytes=%d credits=%v", jobID, job.GetProviderJobId(), jobID+ext, len(record.Bytes), artifact.GetMetadata().AsMap()["credits"])}
 	}
 	return liveProbeExecResult{detail: fmt.Sprintf("completed job_id=%s artifacts=%d", job.GetJobId(), len(job.GetArtifacts()))}
 }
@@ -1911,10 +1961,20 @@ func liveProbeTasksForProvider(providerID string, policy connector.ProviderDiale
 		case aicapabilities.AudioTranscribe:
 			tasks = append(tasks, liveProbeCapabilityTask{capability: capName, probeKind: "stt"})
 		case aicapabilities.VoiceCreate:
-			if !hasRecord || record.SupportsVoiceReferenceAudio || (!record.SupportsVoiceReferenceAudio && !record.SupportsVoiceTextDescription) {
+			reference, description := record.SupportsVoiceReferenceAudio, record.SupportsVoiceTextDescription
+			if !hasRecord || (!reference && !description) {
+				for _, id := range policy.SelectableByCapability[capName] {
+					if d, err := connector.CloudDialectRegistry().ResolveVoice(id); err == nil {
+						ref := d.HandlePolicy()
+						reference = reference || ref.SupportsReferenceAudio
+						description = description || ref.SupportsTextDescription
+					}
+				}
+			}
+			if reference {
 				tasks = append(tasks, liveProbeCapabilityTask{capability: capName, probeKind: "voice_reference_audio"})
 			}
-			if !hasRecord || record.SupportsVoiceTextDescription || (!record.SupportsVoiceReferenceAudio && !record.SupportsVoiceTextDescription) {
+			if description {
 				tasks = append(tasks, liveProbeCapabilityTask{capability: capName, probeKind: "voice_text_description"})
 			}
 		case aicapabilities.MusicGenerate:

@@ -1315,6 +1315,46 @@ pub struct LocalAppAiRealtimeOpenRequest {
     pub route_policy: Option<String>,
 }
 
+#[derive(Clone)]
+pub struct LocalAppVisualSessionOpenRequest {
+    pub mode: Option<String>,
+    pub portrait_artifact_id: Option<String>,
+    pub persona: Option<String>,
+    pub voice_asset_id: Option<String>,
+    pub operation: Option<String>,
+    pub instruction: Option<String>,
+    pub image_artifact_ids: Option<Vec<String>>,
+    pub resolution: Option<String>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct LocalAppVisualSessionAppendRequest {
+    pub reference_kind: Option<String>,
+    pub image_artifact_id: Option<String>,
+    pub operation: Option<String>,
+    pub instruction: Option<String>,
+    pub image_artifact_ids: Option<Vec<String>>,
+    pub visual_session_id: String,
+    pub generation: String,
+    pub sequence: String,
+    pub kind: String,
+    pub text: Option<String>,
+    pub pcm_base64: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct LocalAppVisualSessionInterruptRequest {
+    pub visual_session_id: String,
+    pub generation: String,
+}
+
+#[derive(Clone)]
+pub struct LocalAppVisualSessionCloseRequest {
+    pub visual_session_id: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalAppVideoSessionOpenRequest {
     pub reference_image_artifact_id: String,
@@ -2517,6 +2557,23 @@ pub trait NimiLocalAppSession: Send + Sync {
     fn ai_realtime_open(
         &self,
         request: LocalAppAiRealtimeOpenRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+
+    fn visual_session_open(
+        &self,
+        request: LocalAppVisualSessionOpenRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn visual_session_append(
+        &self,
+        request: LocalAppVisualSessionAppendRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn visual_session_interrupt(
+        &self,
+        request: LocalAppVisualSessionInterruptRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn visual_session_close(
+        &self,
+        request: LocalAppVisualSessionCloseRequest,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
 
     fn video_session_open(

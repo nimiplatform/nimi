@@ -33,6 +33,7 @@ import {
   type NimiMediaInputItem,
 } from '../ai/capability-profile.js';
 import { NormalMapConvention, TextEmbedPurpose, type LocalAppTextTurnSpec } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import { transformOperations } from './visual-session.js';
 import { RoutePolicyConstraint } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import type { NimiUsage } from '../contracts/index.js';
 import { copyNimiLocalAppBytes, exactNimiLocalAppBytes, isNimiLocalAppByteView } from './local-app-bytes.js';
@@ -185,16 +186,20 @@ export type NimiLocalAppScenarioExecuteOptions = {
 };
 
 export type NimiLocalAppScenarioJobSpec =
+  | { readonly type: 'video-portrait-animate'; readonly inputs: readonly NimiMediaInputItem[]; readonly text?: string; readonly resolution?: string; readonly timeline?: readonly {readonly startMs: number; readonly endMs: number; readonly instruction: string}[] }
+  | { readonly type: 'video-transform'; readonly operation: keyof typeof transformOperations; readonly inputs: readonly NimiMediaInputItem[]; readonly instruction?: string; readonly text?: string; readonly voiceRef?: { readonly type: 'preset'; readonly id: string } }
   | NimiLocalAppImageGenerateSpec
   | { readonly type: 'image-face-swap'; readonly referenceImageArtifactId: string; readonly targetImageArtifactId: string }
-  | { readonly type: 'image-upscale' | 'video-upscale'; readonly sourceArtifactId: string; readonly scale: 2 | 4; readonly seed?: number }
+  | { readonly type: 'image-upscale' | 'video-upscale'; readonly sourceArtifactId: string; readonly scale: 2 | 4; readonly seed?: number; readonly targetResolution?: never }
+  | { readonly type: 'video-upscale'; readonly sourceArtifactId: string; readonly targetResolution: '1080p' | '2K' | '4K' | '8K'; readonly scale?: never; readonly seed?: never }
+  | { readonly type: 'video-upscale'; readonly sourceHttpsUrl: string; readonly sourceArtifactId?: never; readonly targetResolution: '1080p' | '2K' | '4K' | '8K'; readonly scale?: never; readonly seed?: never }
   | { readonly type: 'video-face-swap'; readonly referenceImageArtifactId: string; readonly targetVideoArtifactId: string; readonly noFacePolicy: 'fail' | 'preserve-frame' }
   | { readonly type: 'document-layout'; readonly imageArtifactId: string }
   | { readonly type: 'document-ocr'; readonly imageArtifactId: string; readonly languages: readonly string[] }
   | { readonly type: 'vision-hand-landmarks'; readonly imageArtifactId: string }
   | { readonly type: 'image-normal-map'; readonly imageArtifactId: string; readonly convention?: 'opengl' | 'directx'; readonly strength?: number }
   | { readonly type: 'vision-locate'; readonly imageArtifactId: string; readonly query: string; readonly geometry: 'box' | 'point' }
-  | { readonly type: 'sound-effect-generate'; readonly prompt: string; readonly durationSeconds?: number; readonly loop?: boolean; readonly promptInfluence?: number }
+  | { readonly type: 'sound-effect-generate'; readonly prompt: string; readonly durationSeconds?: number; readonly loop?: boolean; readonly promptInfluence?: number; readonly timingCues?: readonly {readonly startSeconds: number; readonly endSeconds: number; readonly prompt: string}[] }
   | { readonly type: 'world-generate'; readonly prompt?: string; readonly displayName: string; readonly image?: { readonly artifactId: string; readonly projection: 'ordinary' | 'equirectangular-360' } }
   | {
       readonly type: 'video-generate';
@@ -331,7 +336,7 @@ export type NimiLocalAppScenarioJob = {
 	readonly recoveryExpiresAt?: NimiLocalAppScenarioTimestamp;
   readonly videoFaceSwapSummary?: NimiLocalAppVideoFaceSwapSummary;
   readonly jobId: string;
-  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'document-layout' | 'document-ocr' | 'vision-hand-landmarks' | 'image-normal-map' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
+  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'document-layout' | 'document-ocr' | 'vision-hand-landmarks' | 'image-normal-map' | 'vision-locate' | 'video-generate' | 'video-portrait-animate' | 'video-transform' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
   readonly status: 'submitted' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled' | 'timeout';
   readonly progressPercent: number;
   readonly progressCurrentStep: number;
@@ -1014,9 +1019,45 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
   assertNoAuthorityMaterial(record);
   switch (record.type) {
     // @nimi-authority: rule.nimi.runtime.ai-provider.media-upscale-contract
+    case 'video-portrait-animate':
+    case 'video-transform': {
+      if (execute) invalidAIInput('Video production requires a Job');
+      const portrait = record.type === 'video-portrait-animate';
+      assertExactKeys(record, portrait ? ['type','inputs','text','resolution','timeline'] : ['type','inputs','text','operation','instruction','voiceRef'], 'video production');
+      validateLocalMediaInputs(record.inputs, 'video production inputs', undefined, true);
+      if (!portrait && (typeof record.operation !== 'string' || !Object.hasOwn(transformOperations,record.operation))) invalidAIInput('Unsupported video transform operation');
+      if (record.text !== undefined) optionalBoundedText(record.text, 'text', 32768);
+      if (record.instruction !== undefined) optionalBoundedText(record.instruction, 'instruction', 32768);
+      if (record.resolution !== undefined) boundedIdentifier(record.resolution, 'resolution');
+      if (record.timeline !== undefined) {
+        if (!Array.isArray(record.timeline)) invalidAIInput('Invalid portrait timeline');
+        for (const cue of record.timeline) {
+          assertExactKeys(cue, ['startMs','endMs','instruction'], 'action cue');
+          if (typeof cue.startMs !== 'number' || typeof cue.endMs !== 'number' || !Number.isInteger(cue.startMs) || !Number.isInteger(cue.endMs) || cue.startMs < 0 || cue.endMs <= cue.startMs || cue.endMs > 4294967295) invalidAIInput('Invalid action cue interval');
+          boundedContent(cue.instruction, 'action', 8192);
+        }
+      }
+      if (record.voiceRef !== undefined) {
+        const voice = asRecord(record.voiceRef);
+        if (!voice || voice.type !== 'preset') invalidAIInput('Expected a preset voice');
+        boundedIdentifier(voice.id, 'voice ID');
+      }
+      break;
+    }
     case 'image-upscale':
     case 'video-upscale':
       if (execute) invalidAIInput('super-resolution requires an async Job');
+      if (record.type === 'video-upscale' && record.targetResolution !== undefined) {
+        if(record.sourceHttpsUrl!==undefined) {
+          assertExactKeys(record,['type','sourceHttpsUrl','targetResolution'],'remote video super-resolution');
+          validateMediaInputItem({role:'source',mediaKind:'video',ref:{httpsUrl:record.sourceHttpsUrl}}, {fail:invalidAIInput});
+        }else{
+          assertExactKeys(record, ['type', 'sourceArtifactId', 'targetResolution'], 'cloud video super-resolution spec');
+          boundedIdentifier(record.sourceArtifactId, 'sourceArtifactId');
+        }
+        if (!['1080p', '2K', '4K', '8K'].includes(String(record.targetResolution))) invalidAIInput('unsupported output resolution');
+        return spec;
+      }
       assertExactKeys(record, ['type', 'sourceArtifactId', 'scale', 'seed'], 'super-resolution spec');
       boundedIdentifier(record.sourceArtifactId, 'sourceArtifactId');
       if (record.scale !== 2 && record.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
@@ -1159,8 +1200,17 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       break;
     case 'sound-effect-generate':
       if (execute) invalidAIInput('Sound effect generation requires a Job');
-      assertExactKeys(record, ['type', 'prompt', 'durationSeconds', 'loop', 'promptInfluence'], 'sound effect spec');
-      boundedContent(record.prompt, 'sound effect prompt', 16 * 1024);
+      assertExactKeys(record, ['type', 'prompt', 'durationSeconds', 'loop', 'promptInfluence', 'timingCues'], 'sound effect spec');
+      if (record.timingCues !== undefined) {
+        if (!Array.isArray(record.timingCues)) invalidAIInput('Invalid sound events');
+        for (const cue of record.timingCues) {
+          assertExactKeys(cue, ['startSeconds','endSeconds','prompt'], 'sound event');
+          if (typeof cue.startSeconds !== 'number' || typeof cue.endSeconds !== 'number' || !Number.isFinite(cue.startSeconds) || !Number.isFinite(cue.endSeconds) || cue.startSeconds < 0 || cue.endSeconds <= cue.startSeconds) invalidAIInput('Invalid sound event interval');
+          boundedContent(cue.prompt, 'sound event prompt', 16384);
+        }
+      }
+      if (Array.isArray(record.timingCues) && record.timingCues.length) optionalBoundedText(record.prompt, 'sound effect prompt', 16384);
+      else boundedContent(record.prompt, 'sound effect prompt', 16384);
       if (record.durationSeconds !== undefined && !(typeof record.durationSeconds === 'number' && record.durationSeconds > 0 && record.durationSeconds <= 600)) invalidAIInput('Invalid sound effect duration');
       if (record.promptInfluence !== undefined && !(typeof record.promptInfluence === 'number' && record.promptInfluence >= 0 && record.promptInfluence <= 1)) invalidAIInput('Invalid sound effect prompt influence');
       if (record.loop !== undefined && typeof record.loop !== 'boolean') invalidAIInput('Invalid sound effect loop intent');
@@ -2118,10 +2168,14 @@ function runtimeLocalJobSpec(
       return { oneofKind: 'videoFaceSwap', videoFaceSwap: { referenceImageArtifactId: spec.referenceImageArtifactId, targetVideoArtifactId: spec.targetVideoArtifactId, noFacePolicy: spec.noFacePolicy === 'fail' ? FaceSwapNoFacePolicy.FAIL : FaceSwapNoFacePolicy.PRESERVE_FRAME } };
     case 'image-face-swap':
       return { oneofKind: 'imageFaceSwap', imageFaceSwap: { referenceImageArtifactId: spec.referenceImageArtifactId, targetImageArtifactId: spec.targetImageArtifactId } };
+    case 'video-portrait-animate':
+      return {oneofKind:'videoPortraitAnimate', videoPortraitAnimate:{inputs:spec.inputs.map(item=>toRuntimeMediaInputItem(item,{fail:invalidAIInput})),text:spec.text??'',resolution:spec.resolution??'',timeline:[...(spec.timeline??[])]}};
+    case 'video-transform':
+      return {oneofKind:'videoTransform',videoTransform:{operation:transformOperations[spec.operation],inputs:spec.inputs.map(item=>toRuntimeMediaInputItem(item,{fail:invalidAIInput})),instruction:spec.instruction??'',text:spec.text??'',voiceRef:spec.voiceRef?runtimeVoiceReference(spec.voiceRef):undefined}};
     case 'image-upscale':
-      return { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: spec.sourceArtifactId, scale: spec.scale, seed: spec.seed === undefined ? undefined : String(spec.seed) } };
+      return { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: spec.sourceArtifactId, scale: spec.scale, targetResolution: '', seed: spec.seed === undefined ? undefined : String(spec.seed) } };
     case 'video-upscale':
-      return { oneofKind: 'videoUpscale', videoUpscale: { sourceArtifactId: spec.sourceArtifactId, scale: spec.scale, seed: spec.seed === undefined ? undefined : String(spec.seed) } };
+      return { oneofKind: 'videoUpscale', videoUpscale: { sourceArtifactId: spec.sourceArtifactId ?? '', sourceHttpsUrl:'sourceHttpsUrl' in spec?spec.sourceHttpsUrl:undefined, scale: spec.scale ?? 0, targetResolution: spec.targetResolution ?? '', seed: spec.seed === undefined ? undefined : String(spec.seed) } };
     case 'document-layout':
       return { oneofKind: 'documentLayout', documentLayout: { imageArtifactId: spec.imageArtifactId } };
     case 'document-ocr':
@@ -2254,6 +2308,7 @@ function runtimeLocalJobSpec(
     case 'sound-effect-generate':
       return { oneofKind: 'soundEffectGenerate', soundEffectGenerate: {
         prompt: spec.prompt, durationSeconds: spec.durationSeconds, loop: spec.loop ?? false, promptInfluence: spec.promptInfluence,
+        timingCues: [...(spec.timingCues ?? [])],
       } };
     case 'world-generate': {
       const inputs: MediaInputItem[] = spec.image
@@ -2492,6 +2547,8 @@ function runtimeScenarioTypeName(value: ScenarioType): NimiLocalAppScenarioJob['
     [ScenarioType.VISION_LOCATE]: 'vision-locate',
     [ScenarioType.IMAGE_GENERATE]: 'image-generate',
     [ScenarioType.VIDEO_GENERATE]: 'video-generate',
+    [ScenarioType.VIDEO_PORTRAIT_ANIMATE]: 'video-portrait-animate',
+    [ScenarioType.VIDEO_TRANSFORM]: 'video-transform',
     [ScenarioType.SPEECH_SYNTHESIZE]: 'speech-synthesize',
     [ScenarioType.SPEECH_TRANSCRIBE]: 'speech-transcribe',
     [ScenarioType.TEXT_ANNOTATE]: 'text-annotate',
@@ -2582,7 +2639,7 @@ function localVoiceCreationSource(source: VoiceCreationSource): NimiLocalAppVoic
   return localAppProjectionError('voice asset creationSource');
 }
 
-const LOCAL_SCENARIO_TYPES = ['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'document-layout', 'document-ocr', 'vision-hand-landmarks', 'image-normal-map', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'] as const;
+const LOCAL_SCENARIO_TYPES = ['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'document-layout', 'document-ocr', 'vision-hand-landmarks', 'image-normal-map', 'vision-locate', 'video-generate', 'video-portrait-animate', 'video-transform', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'] as const;
 const LOCAL_JOB_STATUSES = ['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'] as const;
 
 export function validateNimiLocalAppSpeakerEmbedSpec(value: unknown): Extract<NimiLocalAppScenarioJobSpec, { type: 'audio-speaker-embed' }> {
@@ -2613,10 +2670,23 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
       return validateScenarioSpec({ type: 'image-face-swap', referenceImageArtifactId: spec.imageFaceSwap.referenceImageArtifactId, targetImageArtifactId: spec.imageFaceSwap.targetImageArtifactId }, false);
     case 'imageUpscale':
       requireScenarioType(request, ScenarioType.IMAGE_UPSCALE);
+      if (spec.imageUpscale.sourceHttpsUrl !== undefined || spec.imageUpscale.targetResolution) {
+        return adapterInputError('Image super-resolution requires an owned source and a local scale');
+      }
       if (spec.imageUpscale.scale !== 2 && spec.imageUpscale.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
       return validateScenarioSpec({ type: 'image-upscale', sourceArtifactId: spec.imageUpscale.sourceArtifactId, scale: spec.imageUpscale.scale, ...(spec.imageUpscale.seed === undefined ? {} : { seed: Number(spec.imageUpscale.seed) }) }, false);
     case 'videoUpscale':
       requireScenarioType(request, ScenarioType.VIDEO_UPSCALE);
+      if (spec.videoUpscale.targetResolution) {
+        const { targetResolution, scale, seed, sourceArtifactId } = spec.videoUpscale;
+        if (scale || seed !== undefined || (targetResolution !== '1080p' && targetResolution !== '2K' && targetResolution !== '4K' && targetResolution !== '8K')) invalidAIInput('invalid video upscale size selector');
+        if(spec.videoUpscale.sourceHttpsUrl!==undefined) {
+          if(sourceArtifactId) return adapterInputError('Select exactly one source video');
+          return validateScenarioSpec({type:'video-upscale',sourceHttpsUrl:spec.videoUpscale.sourceHttpsUrl,targetResolution},false);
+        }
+        return validateScenarioSpec({ type: 'video-upscale', sourceArtifactId, targetResolution }, false);
+      }
+      if (spec.videoUpscale.sourceHttpsUrl !== undefined) return adapterInputError('A video URL requires a cloud target resolution');
       if (spec.videoUpscale.scale !== 2 && spec.videoUpscale.scale !== 4) invalidAIInput('super-resolution scale must be 2 or 4');
       return validateScenarioSpec({ type: 'video-upscale', sourceArtifactId: spec.videoUpscale.sourceArtifactId, scale: spec.videoUpscale.scale, ...(spec.videoUpscale.seed === undefined ? {} : { seed: Number(spec.videoUpscale.seed) }) }, false);
     case 'documentLayout':
@@ -2662,6 +2732,20 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
         ...(spec.imageGenerate.frameCount === undefined ? {} : { frameCount: spec.imageGenerate.frameCount }),
         ...(spec.imageGenerate.frameDurationMs === undefined ? {} : { frameDurationMs: spec.imageGenerate.frameDurationMs }),
       }, false);
+    case 'videoPortraitAnimate': {
+      requireScenarioType(request, ScenarioType.VIDEO_PORTRAIT_ANIMATE);
+      const p=spec.videoPortraitAnimate;
+      return validateScenarioSpec({type:'video-portrait-animate',inputs:p.inputs.map(item=>fromRuntimeMediaInputItem(item,adapterInputError)), ...(p.resolution?{resolution:p.resolution}:{}),text:p.text,timeline:p.timeline},false);
+    }
+    case 'videoTransform': {
+      requireScenarioType(request, ScenarioType.VIDEO_TRANSFORM);
+      const t=spec.videoTransform;
+      const operation=(Object.keys(transformOperations) as (keyof typeof transformOperations)[]).find(key=>transformOperations[key]===t.operation);
+      if (!operation) return adapterInputError('Missing video transform operation');
+      if (t.voiceRef && t.voiceRef.reference.oneofKind!=='presetVoiceId') return adapterInputError('Expected a preset voice');
+      return validateScenarioSpec({type:'video-transform',operation,inputs:t.inputs.map(item=>fromRuntimeMediaInputItem(item,adapterInputError)),instruction:t.instruction,text:t.text,
+        ...(t.voiceRef?.reference.oneofKind==='presetVoiceId'?{voiceRef:{type:'preset' as const,id:t.voiceRef.reference.presetVoiceId}}:{})},false);
+    }
     case 'videoGenerate':
       requireScenarioType(request, ScenarioType.VIDEO_GENERATE);
       if (!spec.videoGenerate.options || spec.videoGenerate.options.serviceTier || spec.videoGenerate.options.executionExpiresAfterSeconds) adapterInputError('video private scheduling fields are unavailable to Local Apps');
@@ -2876,6 +2960,8 @@ function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], status: Ni
     case 'image-upscale': return { output: { oneofKind: 'imageUpscale', imageUpscale: { artifacts } } };
     case 'video-upscale': return { output: { oneofKind: 'videoUpscale', videoUpscale: { artifacts } } };
     case 'image-generate': return { output: { oneofKind: 'imageGenerate', imageGenerate: { artifacts } } };
+    case 'video-portrait-animate': return {output:{oneofKind:'videoPortraitAnimate',videoPortraitAnimate:{artifacts}}};
+    case 'video-transform': return {output:{oneofKind:'videoTransform',videoTransform:{artifacts}}};
     case 'video-generate': return { output: { oneofKind: 'videoGenerate', videoGenerate: { artifacts } } };
     case 'speech-synthesize': return { output: { oneofKind: 'speechSynthesize', speechSynthesize: { artifacts } } };
     case 'sound-effect-generate': return { output: { oneofKind: 'soundEffectGenerate', soundEffectGenerate: { artifacts } } };
@@ -2908,7 +2994,7 @@ function runtimeScenarioType(type: NimiLocalAppScenarioJob['scenarioType']): Sce
   if (type === 'video-upscale') return ScenarioType.VIDEO_UPSCALE;
   return ({ 'image-generate': ScenarioType.IMAGE_GENERATE, 'image-face-swap': ScenarioType.IMAGE_FACE_SWAP, 'video-face-swap': ScenarioType.VIDEO_FACE_SWAP, 'document-layout': ScenarioType.DOCUMENT_LAYOUT,
     'document-ocr': ScenarioType.DOCUMENT_OCR,
-    'vision-hand-landmarks': ScenarioType.VISION_HAND_LANDMARKS, 'image-normal-map': ScenarioType.IMAGE_NORMAL_MAP, 'vision-locate': ScenarioType.VISION_LOCATE, 'video-generate': ScenarioType.VIDEO_GENERATE, 'speech-synthesize': ScenarioType.SPEECH_SYNTHESIZE, 'speech-transcribe': ScenarioType.SPEECH_TRANSCRIBE, 'text-annotate': ScenarioType.TEXT_ANNOTATE, 'audio-speaker-embed': ScenarioType.AUDIO_SPEAKER_EMBED, 'audio-separate': ScenarioType.AUDIO_SEPARATE, 'voice-create': ScenarioType.VOICE_CREATE, 'music-generate': ScenarioType.MUSIC_GENERATE, 'music-transcribe': ScenarioType.MUSIC_TRANSCRIBE, 'audio-voice-convert': ScenarioType.AUDIO_VOICE_CONVERT, 'sound-effect-generate': ScenarioType.SOUND_EFFECT_GENERATE, 'world-generate': ScenarioType.WORLD_GENERATE })[type];
+    'vision-hand-landmarks': ScenarioType.VISION_HAND_LANDMARKS, 'image-normal-map': ScenarioType.IMAGE_NORMAL_MAP, 'vision-locate': ScenarioType.VISION_LOCATE, 'video-generate': ScenarioType.VIDEO_GENERATE, 'video-transform': ScenarioType.VIDEO_TRANSFORM, 'video-portrait-animate': ScenarioType.VIDEO_PORTRAIT_ANIMATE, 'speech-synthesize': ScenarioType.SPEECH_SYNTHESIZE, 'speech-transcribe': ScenarioType.SPEECH_TRANSCRIBE, 'text-annotate': ScenarioType.TEXT_ANNOTATE, 'audio-speaker-embed': ScenarioType.AUDIO_SPEAKER_EMBED, 'audio-separate': ScenarioType.AUDIO_SEPARATE, 'voice-create': ScenarioType.VOICE_CREATE, 'music-generate': ScenarioType.MUSIC_GENERATE, 'music-transcribe': ScenarioType.MUSIC_TRANSCRIBE, 'audio-voice-convert': ScenarioType.AUDIO_VOICE_CONVERT, 'sound-effect-generate': ScenarioType.SOUND_EFFECT_GENERATE, 'world-generate': ScenarioType.WORLD_GENERATE })[type];
 }
 
 function runtimeJobStatus(status: NimiLocalAppScenarioJob['status']): ScenarioJobStatus {

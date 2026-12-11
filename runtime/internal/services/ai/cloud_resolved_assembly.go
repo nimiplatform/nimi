@@ -513,8 +513,13 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 				return fmt.Errorf("retrieval image capture belongs to another capability")
 			}
 		case cloudSlotVideoMediaReference:
-			if assembly.RequestKind != cloudResolvedRequestMedia || assembly.CapabilityContract != "video.generate" {
+			if assembly.RequestKind != cloudResolvedRequestMedia {
 				return fmt.Errorf("Cloud video media capture is outside its contract")
+			}
+			switch assembly.CapabilityContract {
+			case aicapabilities.VideoGenerate, aicapabilities.VideoUpscale, aicapabilities.VideoPortraitAnimate, aicapabilities.VideoTransform:
+			default:
+				return fmt.Errorf("Cloud video input belongs to another capability")
 			}
 		case cloudSlotImageReference:
 			if assembly.RequestKind != cloudResolvedRequestMedia || (assembly.CapabilityContract != "image.generate" && assembly.CapabilityContract != "world.generate") {
@@ -613,11 +618,12 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 func validateCloudMediaCapturedInputs(assembly *cloudResolvedAssembly, request *runtimev1.SubmitScenarioJobRequest, provider, providerModelID string) error {
 	hasCustody := strings.TrimSpace(assembly.CredentialCustodyRef) != ""
 	videoRefs := cloudInputsForSlot(assembly, cloudSlotVideoMediaReference)
-	if len(videoRefs) > 0 || (cloudVideoSpecHasArtifactReference(request.GetSpec().GetVideoGenerate()) && hasCustody) {
-		if request.GetSpec().GetVideoGenerate() == nil {
+	videoInputs := visualJobInputs(request.GetSpec())
+	if len(videoRefs) > 0 || (cloudVideoSpecHasArtifactReference(videoInputs) && hasCustody) {
+		if len(videoInputs) == 0 {
 			return fmt.Errorf("Cloud video images have no video request")
 		}
-		if err := validateCloudVideoCapturedInputs(request.GetSpec().GetVideoGenerate(), videoRefs); err != nil {
+		if err := validateCloudVideoCapturedInputs(videoInputs, videoRefs); err != nil {
 			return fmt.Errorf("Cloud video image capture invalid: %w", err)
 		}
 	}
@@ -753,11 +759,8 @@ func validateCloudMediaCapturedInputs(assembly *cloudResolvedAssembly, request *
 	return nil
 }
 
-func cloudVideoSpecHasArtifactReference(spec *runtimev1.VideoGenerateScenarioSpec) bool {
-	if spec == nil {
-		return false
-	}
-	for _, item := range spec.GetInputs() {
+func cloudVideoSpecHasArtifactReference(inputs []*runtimev1.MediaInputItem) bool {
+	for _, item := range inputs {
 		if strings.TrimSpace(item.GetRef().GetArtifactId()) != "" {
 			return true
 		}
@@ -765,13 +768,9 @@ func cloudVideoSpecHasArtifactReference(spec *runtimev1.VideoGenerateScenarioSpe
 	return false
 }
 
-func validateCloudVideoCapturedInputs(spec *runtimev1.VideoGenerateScenarioSpec, refs []mediacustody.CapturedInput) error {
-	if spec == nil {
-		return fmt.Errorf("video spec is required")
-	}
+func validateCloudVideoCapturedInputs(videoInputs []*runtimev1.MediaInputItem, refs []mediacustody.CapturedInput) error {
 	byIndex := make(map[int]mediacustody.CapturedInput, len(refs))
 	var totalBytes int64
-	videoInputs := spec.GetInputs()
 	for _, ref := range refs {
 		idx := ref.Ordinal
 		if rawIdx, ok := ref.Attributes["content_index"]; ok {

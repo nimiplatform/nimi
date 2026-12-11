@@ -325,7 +325,7 @@ units:
     title: Profiles and configuration carry no provider secrets
     modality: must_not
     statement: AIProfile, AIConfig, SDK state, Desktop storage, App manifests, or Kit UI state contains raw provider secrets, API keys, tokens, OAuth payloads, credential JSON, authorization headers, ExternalExecutor base_url, raw external workflow graphs, provider health evidence, quota, billing, or rate-limit state; AIProfile carries no Connector, ExternalExecutor, account, or custody identity, AIConfig carries only its safe exact Connector or ExternalExecutor and ExternalTarget references without account selector or custody content, committed Cloud or External intent remains valid when that Connector, ExternalExecutor, target, or credential later becomes unavailable, and Cloud or External configuration carries no ModelAsset, local binding, selected source, or local process evidence.
-    condition: Whenever cloud or external execution intent is declared or projected outside Runtime custody.
+    condition: Whenever cloud or external execution intent is declared or projected outside Runtime custody. A live visual Session may deliver only its admitted channel join material to the current presentation instance under the visual-performance media rule. The client releases its in-memory reference on Close.
     failure: Reject the secret-bearing or cross-plane payload while preserving valid committed intent and return the existing owner, resource-missing, credential, access-denied, or policy reason when ordinary Cloud or External execution cannot use the exact referenced resource.
     relations:
       - type: applies_to
@@ -1216,9 +1216,9 @@ units:
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
   - id: rule.nimi.runtime.ai-provider.r124
     kind: rule
-    title: Runtime capability completeness covers all 27 canonical capabilities with Day-0 falsification
+    title: Runtime capability completeness covers all 29 canonical capabilities with Day-0 falsification
     modality: must
-    statement: Runtime capability completeness spans all 27 canonical CapabilityContracts from config/platform-canonical-capability-catalog.yaml across their declared supported routes (explicitly rejecting undeclared routes), verified by architectural import/consumption guards (arch_guard_test.go), dynamic 27-capability pipeline matrix tests (pipeline_matrix_test.go), millisecond unit/integration regressions, and frozen-binary Day-0 falsification slices proving unregistered models, weights, and workflows execute faithfully without Go or catalog changes; legacy static model-matrix.yaml and catalog source reports are retired, on-demand live probes emit standard PASS, FAIL, or NOT-VERIFIED outcomes, and unrun hardware or credentialed cells remain honestly marked NOT-VERIFIED without substituting catalog rows, green unit tests, or another platform's evidence.
+    statement: Runtime capability completeness spans all 29 canonical CapabilityContracts from config/platform-canonical-capability-catalog.yaml across their declared supported routes (explicitly rejecting undeclared routes), verified by architectural import/consumption guards (arch_guard_test.go), dynamic canonical-capability pipeline matrix tests (pipeline_matrix_test.go), millisecond unit/integration regressions, and frozen-binary Day-0 falsification slices proving unregistered models, weights, and workflows execute faithfully without Go or catalog changes; legacy static model-matrix.yaml and catalog source reports are retired, on-demand live probes emit standard PASS, FAIL, or NOT-VERIFIED outcomes, and unrun hardware or credentialed cells remain honestly marked NOT-VERIFIED without substituting catalog rows, green unit tests, or another platform's evidence.
     condition: Whenever Runtime capability coverage is defined, verified, or supplied to a release review.
     failure: Reject static model-matrix maintenance, hidden allowlists requiring Go edits for new protocol-compatible models, inferred cross-platform equivalence, or unrun paths presented as PASS instead of NOT-VERIFIED.
     relations:
@@ -1266,6 +1266,30 @@ units:
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.vision-locate-contract
+  - id: definition.nimi.runtime.ai-provider.visual-performance
+    kind: definition
+    title: Portrait animation and source-preserving video transformation
+    meaning: video.portrait.animate drives a single still portrait with supplied speech and optional text, reference images and timed actions. video.transform preserves the source video or camera timeline and motion under an explicitly selected style transfer, virtual try-on, subject replacement, background replacement or lip sync operation. Both contracts support finite artifact Jobs and independent ephemeral audiovisual Sessions. Each form binds its exact selected implementation at admission.
+  - id: rule.nimi.runtime.ai-provider.visual-performance-media
+    kind: rule
+    title: Govern the media and control planes of a visual Session
+    modality: must
+    statement: Runtime owns authenticated provider control, the active input generation and bounded writes. The authorized presentation client receives only channel-scoped media join material and its real expiry in memory. Nimi code excludes that material from logs and storage and clears its references on Close. The media SDK may use its own documented telemetry and caching. The Connector credential and provider control credential stay in Runtime. Hosted conversation optionally negotiates visual output under realtime.interact and owns its dialogue. Portrait animation consumes speech from the caller and creates no conversation turn.
+    condition: Whenever a selected Cloud implementation opens a visual Session.
+    failure: Reject unavailable forms or requested tracks and foreign inputs before media delivery. Refuse stale generations and release the captured resources on invalidation.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.visual-performance
+  - id: rule.nimi.runtime.ai-provider.visual-performance-lifecycle
+    kind: rule
+    title: Observe interruption and final accounting
+    modality: must
+    statement: Interruption distinguishes local playback suspension, fencing old input with the interrupt command sent, and any independently observed provider result. Close or control transport loss releases capture and presentation, ends provider work and checks the terminal provider state. Terminal usage exposes only actual provider-reported values.
+    condition: Whenever a visual Session changes turn, loses transport or closes.
+    failure: Prevent late control or PCM from entering a new turn. Report unconfirmed closure and absent accounting when the provider has not supplied those facts.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.visual-performance
   - id: definition.nimi.runtime.ai-provider.face-swap-contract
     kind: definition
     title: Runtime face replacement contracts
@@ -1852,7 +1876,7 @@ units:
     kind: rule
     title: Super-resolution uses owned media and complete artifacts
     modality: must
-    statement: image.upscale and video.upscale use the existing protected ScenarioJob, AIConfig, cancellation and artifact ownership contracts. Apps submit one owned source artifact, an exact scale of two or four and an optional nonnegative signed-int32 seed. An omitted seed resolves to 42. The image form accepts one PNG or JPEG, at most 32 MiB, and returns a decoded PNG with exact multiplied dimensions bounded to 4096 on each axis. The video form accepts one complete MP4, at most 32 MiB, with one H264 video stream, a bounded strictly increasing zero-origin timeline with nominal 24, 25 or 30 FPS, at most 300 frames and ten seconds, and zero or one AAC audio stream. It preserves frame count, order, presentation timeline, frame rate and the complete source audio stream, returns an independently inspected MP4, and bounds the output frame dimensions to 4096 with at most 512 MiB of decoded RGB frames. Failed, canceled, malformed or partial outputs never publish success. The Runtime implementation uses the admitted Windows NVIDIA and Apple Silicon Metal stable-diffusion.cpp packages with independent transformer and VAE slots for RelayVSR 2x, RelayVSR 4x, SeedVR2 3B and SeedVR2 7B Sharp. Native inference and codecs run under Runtime-owned captured dependencies; RelayVSR VAE admission jointly checks its tensor architecture and model-authored upscale_factor for the exact requested scale, model sources and filenames never bypass architecture checks, and Apps receive no arbitrary command, path or provider interface.
+    statement: image.upscale and video.upscale use the existing protected ScenarioJob, AIConfig, cancellation and artifact ownership contracts. The Local branch takes one owned source artifact, an exact scale of two or four and an optional nonnegative signed-int32 seed. An omitted seed resolves to 42. The image form accepts one PNG or JPEG, at most 32 MiB, and returns a decoded PNG with exact multiplied dimensions bounded to 4096 on each axis. The video form accepts one complete MP4, at most 32 MiB, with one H264 video stream, a bounded strictly increasing zero-origin timeline with nominal 24, 25 or 30 FPS, at most 300 frames and ten seconds, and zero or one AAC audio stream. It preserves frame count, order, presentation timeline, frame rate and the complete source audio stream, returns an independently inspected MP4, and bounds the output frame dimensions to 4096 with at most 512 MiB of decoded RGB frames. Failed, canceled, malformed or partial outputs never publish success. The Cloud video branch admits exactly one source and one target resolution offered by the selected implementation. The source is either an owned video or an explicit HTTPS video URL accepted by that implementation. Runtime captures the selected source in the Job, sends the URL only to the selected Connector provider for retrieval without caller credentials, and commits the resulting MP4 locally. An unsupported size selector fails before dispatch. The Local implementation uses the admitted Windows NVIDIA and Apple Silicon Metal stable-diffusion.cpp packages with independent transformer and VAE slots for RelayVSR 2x, RelayVSR 4x, SeedVR2 3B and SeedVR2 7B Sharp. Native inference and codecs run under Runtime-owned captured dependencies; RelayVSR VAE admission jointly checks its tensor architecture and model-authored upscale_factor for the exact requested scale, model sources and filenames never bypass architecture checks, and Apps receive no arbitrary command, path or provider interface.
     condition: Whenever an image.upscale or video.upscale Job is admitted or executed.
     failure: Reject unsupported routes, factors, model contracts or media limits and preserve the typed failure and publish no partial completed artifact.
     relations:

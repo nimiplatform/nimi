@@ -1,6 +1,7 @@
 import { runDocumentAnalysis } from './document-analysis.js';
 import { runLabHandLandmarks, runLabNormalMap } from './image-analysis.js';
 import { runSoundEffect } from './sound-effect.js';
+import {runLabVisualJob} from './visual-jobs.js';
 import { runTextRerank } from './text-rerank.js';
 import { runLabSpeakerEmbedding } from './speaker-embedding.js';
 import type { StudioCapabilityRuntimeHandlers } from '../../ai-studio-core/runtime-dispatcher.js';
@@ -13,6 +14,8 @@ import { runLabTextExchange } from './text-exchange.js';
 // Lab-only handlers. Direct AI Realtime and the video Session run from their
 // own pages, because a Session is not a single request/result exchange.
 export const labCapabilityTestRuntimeHandlers: StudioCapabilityRuntimeHandlers = Object.freeze({
+  'video.portrait.animate':runLabVisualJob,
+  'video.transform':runLabVisualJob,
   'audio.sound_effect.generate': runSoundEffect,
   'document.layout': runDocumentAnalysis,
   'document.ocr': runDocumentAnalysis,

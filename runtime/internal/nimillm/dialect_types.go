@@ -97,6 +97,8 @@ type AuthKind string
 const (
 	AuthKindUnspecified  AuthKind = ""
 	AuthKindBearer       AuthKind = "bearer"
+	AuthKindToken        AuthKind = "token"
+	AuthKindRawKey       AuthKind = "raw_key"
 	AuthKindAPIKeyHeader AuthKind = "api_key_header"
 	AuthKindOAuthBearer  AuthKind = "oauth_bearer"
 	AuthKindSigV4        AuthKind = "sigv4"
@@ -108,6 +110,8 @@ func (k AuthKind) IsValid() bool {
 	switch k {
 	case AuthKindUnspecified,
 		AuthKindBearer,
+		AuthKindToken,
+		AuthKindRawKey,
 		AuthKindAPIKeyHeader,
 		AuthKindOAuthBearer,
 		AuthKindSigV4,
@@ -703,6 +707,17 @@ type SoundEffectDialect interface {
 	GenerateSoundEffect(ctx context.Context, target DialectTarget, req *SoundEffectRequest) (*MediaResult, error)
 }
 
+type AsyncSoundEffectDialect interface {
+	AsyncTaskDialect
+	SubmitSoundEffect(context.Context, DialectTarget, *SoundEffectRequest) (*AsyncTaskReceipt, error)
+}
+
+// Finite transformed video, portrait animation and upscaling share Job observation and artifact custody.
+type VisualJobDialect interface {
+	AsyncTaskDialect
+	SubmitVisualJob(context.Context, DialectTarget, *runtimev1.ScenarioSpec, mediacustody.ResolvedMedia) (*AsyncTaskReceipt, error)
+}
+
 // VideoDialect handles asynchronous video.generate wire exchanges.
 type VideoDialect interface {
 	AsyncTaskDialect
@@ -1133,6 +1148,7 @@ type MusicRequest struct {
 
 // SoundEffectRequest is the typed input for SoundEffectDialect.
 type SoundEffectRequest struct {
+	TimingCues      []*runtimev1.SoundEffectTimingCue
 	Prompt          string
 	DurationSec     *float32
 	PromptInfluence *float32

@@ -28,6 +28,7 @@ mod shared_agent_ai_config;
 mod storage;
 mod text_behavior;
 mod video_session;
+mod visual_session;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -1556,6 +1557,43 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         Box::pin(async move {
             let _operation = self.operation_gate.read().await;
             realtime::ai_open(self.checked_channel()?, request).await
+        })
+    }
+
+    fn visual_session_open(
+        &self,
+        request: crate::LocalAppVisualSessionOpenRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            visual_session::open(self.checked_channel()?, request).await
+        })
+    }
+    fn visual_session_append(
+        &self,
+        request: crate::LocalAppVisualSessionAppendRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            visual_session::append(self.checked_channel()?, request).await
+        })
+    }
+    fn visual_session_interrupt(
+        &self,
+        request: crate::LocalAppVisualSessionInterruptRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            visual_session::interrupt(self.checked_channel()?, request).await
+        })
+    }
+    fn visual_session_close(
+        &self,
+        request: crate::LocalAppVisualSessionCloseRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            visual_session::close(self.checked_channel()?, request).await
         })
     }
 

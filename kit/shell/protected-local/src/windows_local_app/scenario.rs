@@ -704,6 +704,39 @@ fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperation
 fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
     let object = exact_object(value)?;
     match string_field(&object, "type")? {
+        "video-portrait-animate" => {
+            allowed_keys(&object, &["type","inputs","text","timeline","resolution"], &["type","inputs"])?;
+            let inputs = parse_media_input_items(field(&object,"inputs")?, &[MediaInputRole::Source,MediaInputRole::Performance,MediaInputRole::Reference], &[MediaKind::Image,MediaKind::Audio], DEFAULT_MAX_AUDIO_END_FRAME)?;
+            let mut timeline = Vec::new();
+            if let Some(raw) = object.get("timeline") {
+                for entry in raw.as_array().ok_or_else(invalid_payload)? {
+                    let cue = entry.as_object().ok_or_else(invalid_payload)?;
+                    exact_keys(cue, &["startMs","endMs","instruction"])?;
+                    let start_ms = field(cue,"startMs")?.as_u64().and_then(|n|u32::try_from(n).ok()).ok_or_else(invalid_payload)?;
+                    let end_ms = field(cue,"endMs")?.as_u64().and_then(|n|u32::try_from(n).ok()).ok_or_else(invalid_payload)?;
+                    timeline.push(crate::generated::PortraitActionCue {start_ms,end_ms,instruction:required_text_field(cue,"instruction",8192)?});
+                }
+            }
+            Ok(JobSpec::VideoPortraitAnimate(crate::generated::VideoPortraitAnimateScenarioSpec {
+                inputs, timeline, text:optional_present_text_field(&object,"text",32768)?, resolution:optional_present_text_field(&object,"resolution",16)?,
+            }))
+        }
+        "video-transform" => {
+            allowed_keys(&object,&["type","inputs","operation","instruction","text","voiceRef"],&["type","inputs","operation"])?;
+            let op = match string_field(&object,"operation")? {
+                "style_transfer"=>crate::generated::VideoTransformOperation::StyleTransfer,
+                "virtual_tryon"=>crate::generated::VideoTransformOperation::VirtualTryon,
+                "subject_replacement"=>crate::generated::VideoTransformOperation::SubjectReplacement,
+                "background_replacement"=>crate::generated::VideoTransformOperation::BackgroundReplacement,
+                "lip_sync"=>crate::generated::VideoTransformOperation::LipSync,
+                _=>return Err(invalid_payload()),
+            };
+            let inputs = parse_media_input_items(field(&object,"inputs")?, &[MediaInputRole::Source,MediaInputRole::Performance,MediaInputRole::Reference,MediaInputRole::Identity], &[MediaKind::Image,MediaKind::Audio,MediaKind::Video], DEFAULT_MAX_AUDIO_END_FRAME)?;
+            let voice_ref = object.get("voiceRef").map(parse_voice_ref).transpose()?.flatten();
+            Ok(JobSpec::VideoTransform(crate::generated::VideoTransformScenarioSpec {
+                inputs, operation:op as i32, voice_ref, instruction:optional_present_text_field(&object,"instruction",32768)?, text:optional_present_text_field(&object,"text",32768)?,
+            }))
+        }
         "text-annotate" => {
             exact_keys(&object, &["type", "language", "texts"])?;
             let language = string_field(&object, "language")?;
@@ -730,6 +763,15 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             Ok(JobSpec::VideoFaceSwap(VideoFaceSwapScenarioSpec { reference_image_artifact_id, target_video_artifact_id, no_face_policy: no_face_policy as i32 }))
         }
         "image-upscale" | "video-upscale" => {
+            if string_field(&object, "type")? == "video-upscale" && object.contains_key("targetResolution") {
+                allowed_keys(&object, &["type", "sourceArtifactId", "sourceHttpsUrl","targetResolution"], &["type", "targetResolution"])?;
+                let source_artifact_id = optional_present_text_field(&object, "sourceArtifactId", MAX_IDENTIFIER_BYTES)?;
+                let source_https_url = object.get("sourceHttpsUrl").map(|_|required_text_field(&object,"sourceHttpsUrl",16384)).transpose()?;
+                if source_artifact_id.is_empty() == source_https_url.is_none() {return Err(invalid_payload());}
+                let target_resolution = required_text_field(&object, "targetResolution", 8)?;
+                if !matches!(target_resolution.as_str(), "1080p" | "2K" | "4K" | "8K") { return Err(invalid_payload()); }
+                return Ok(JobSpec::VideoUpscale(MediaUpscaleScenarioSpec { source_artifact_id, source_https_url, target_resolution, ..Default::default() }));
+            }
             allowed_keys(&object, &["type", "sourceArtifactId", "scale", "seed"], &["type", "sourceArtifactId", "scale"])?;
             let source_artifact_id = required_text_field(&object, "sourceArtifactId", MAX_IDENTIFIER_BYTES)?;
             require_identifier(&source_artifact_id)?;
@@ -737,7 +779,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             if scale != 2 && scale != 4 { return Err(invalid_payload()); }
             let seed = optional_integer_field(&object, "seed")?;
             if seed.is_some_and(|value| value < 0 || value > i32::MAX as i64) { return Err(invalid_payload()); }
-            let spec = MediaUpscaleScenarioSpec { source_artifact_id, scale: scale as u32, seed };
+            let spec = MediaUpscaleScenarioSpec { source_artifact_id, scale: scale as u32, seed, ..Default::default() };
             if string_field(&object, "type")? == "image-upscale" {
                 Ok(JobSpec::ImageUpscale(spec))
             } else {
@@ -869,7 +911,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
         "music-transcribe" => Ok(JobSpec::MusicTranscribe(music_transcription::parse(&object)?)),
         "audio-voice-convert" => Ok(JobSpec::AudioVoiceConvert(voice_convert::parse(&object)?)),
         "sound-effect-generate" => {
-            allowed_keys(&object, &["type", "prompt", "loop", "durationSeconds", "promptInfluence"], &["type", "prompt"])?;
+            allowed_keys(&object, &["type", "prompt", "loop", "durationSeconds", "promptInfluence", "timingCues"], &["type", "prompt"])?;
             let number = |key: &str| object.get(key).map(|v| v.as_f64().filter(|n| n.is_finite()).ok_or_else(invalid_payload)).transpose();
             let duration_seconds = number("durationSeconds")?;
             let prompt_influence = number("promptInfluence")?;
@@ -877,8 +919,21 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
                 return Err(invalid_payload());
             }
             let prompt = optional_text_field(&object, "prompt", 16384)?;
-            if prompt.trim().is_empty() { return Err(invalid_payload()); }
+            let mut timing_cues = Vec::new();
+            if let Some(raw) = object.get("timingCues") {
+                for entry in raw.as_array().ok_or_else(invalid_payload)? {
+                    let cue = entry.as_object().ok_or_else(invalid_payload)?;
+                    exact_keys(cue,&["startSeconds","endSeconds","prompt"])?;
+                    timing_cues.push(crate::generated::SoundEffectTimingCue {
+                        start_seconds:field(cue,"startSeconds")?.as_f64().ok_or_else(invalid_payload)?,
+                        end_seconds:field(cue,"endSeconds")?.as_f64().ok_or_else(invalid_payload)?,
+                        prompt:required_text_field(cue,"prompt",16384)?,
+                    });
+                }
+            }
+            if prompt.trim().is_empty() && timing_cues.is_empty() { return Err(invalid_payload()); }
             Ok(JobSpec::SoundEffectGenerate(SoundEffectGenerateScenarioSpec {
+                timing_cues,
                 prompt, duration_seconds, r#loop: optional_bool_field(&object, "loop")?.unwrap_or(false), prompt_influence,
             }))
         }
@@ -1627,6 +1682,8 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         ScenarioType::ImageFaceSwap => "image-face-swap",
         ScenarioType::ImageUpscale => "image-upscale",
         ScenarioType::VideoUpscale => "video-upscale",
+        ScenarioType::VideoPortraitAnimate => "video-portrait-animate",
+        ScenarioType::VideoTransform => "video-transform",
         ScenarioType::VideoFaceSwap => "video-face-swap",
         ScenarioType::DocumentLayout => "document-layout",
         ScenarioType::DocumentOcr => "document-ocr",

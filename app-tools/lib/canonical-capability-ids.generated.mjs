@@ -25,6 +25,8 @@ export const CANONICAL_CAPABILITY_IDS = Object.freeze([
   "text.rerank",
   "video.face_swap",
   "video.generate",
+  "video.portrait.animate",
+  "video.transform",
   "video.upscale",
   "vision.hand_landmarks",
   "vision.locate",

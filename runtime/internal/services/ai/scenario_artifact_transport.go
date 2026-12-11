@@ -70,6 +70,8 @@ func scenarioResponseBinaryArtifactsByID(scenarioType runtimev1.ScenarioType) bo
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE, runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE:
 		return true

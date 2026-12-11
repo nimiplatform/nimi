@@ -31,9 +31,37 @@ import {
   createManagedWebLifecycleController,
   createRollingWindowRateLimiter,
   evaluateManagedWebExternalOpenRequest,
+  installManagedWebPermissionPolicy,
   parseManagedWebExternalUrl,
 } from '../src-electron/managed-web-carrier-policy.js';
 import { resolveLocalDevelopmentElectronHostLaunch } from '../src-electron/local-development-host-arguments.js';
+
+test('managed capture requires the current App main frame, requested devices and host consent', async () => {
+  const origin = 'nimi-app://nimi.stage';
+  let request!: NonNullable<Parameters<Electron.Session['setPermissionRequestHandler']>[0]>;
+  let check!: NonNullable<Parameters<Electron.Session['setPermissionCheckHandler']>[0]>;
+  let allow = true;
+  let calls = 0;
+  installManagedWebPermissionPolicy({
+    setPermissionRequestHandler: handler => { request = handler!; },
+    setPermissionCheckHandler: handler => { check = handler!; },
+  }, origin, async () => { calls++; return allow; });
+  const wc = { getURL: () => origin + '/index.html', isDestroyed: () => false } as Electron.WebContents;
+  const ask = (url: string, isMainFrame: boolean, mediaTypes: ('audio' | 'video')[]) =>
+    new Promise<boolean>(resolve => request(wc, 'media', resolve, { requestingUrl: url, isMainFrame, mediaTypes }));
+  assert.equal(await ask(origin, true, ['audio', 'video']), true);
+  allow = false;
+  assert.equal(await ask(origin, true, ['audio']), false);
+  assert.equal(await ask(origin, false, ['video']), false);
+  assert.equal(await ask(origin + '.other', true, ['video']), false);
+  assert.equal(await ask(origin, true, []), false);
+  assert.equal(calls, 2);
+  for (const type of ['audio', 'video'] as const) {
+    assert.equal(check(wc, 'media', origin, { mediaType: type, isMainFrame: true }), true);
+    assert.equal(check(wc, 'media', origin, { mediaType: type, isMainFrame: false }), false);
+  }
+  assert.equal(check(wc, 'display-capture', origin, { isMainFrame: true }), false);
+});
 
 const TEST_PLATFORM_SHELL: ManagedWebPlatformShellAsset = {
   version: '0.24.0-test',

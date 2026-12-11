@@ -35,6 +35,36 @@ import type { LabTextAnnotateParameters } from './text-annotate.js';
 import { supportsLabTextExchange, type LabTextExchangeParameters } from './text-exchange.js';
 import { LabReasoningControls } from './reasoning-controls.js';
 import { isLabUpscaleSource, type LabUpscaleParameters } from './upscale.js';
+import type { LabVisualParameters } from './visual-jobs.js';
+import type {SoundEffectEvents} from './sound-effect-timeline.js';
+
+export function LabSoundEffectPanel(props:StudioParameterPanelProps){
+  const {t}=useTranslation(),value=props.parameters as SoundEffectEvents;
+  return <Frame {...props}><StudioParameterField label={t('CapabilityTests.soundEffect.duration')}><TextField type="number" min={2} max={10} value={value.duration??3} disabled={props.disabled} onChange={e=>props.onChange({...value,duration:Number(e.currentTarget.value)})}/></StudioParameterField>
+    <StudioParameterField label={t('CapabilityTests.soundEffect.events')}><TextareaField rows={3} value={value.timing??''} disabled={props.disabled} onChange={e=>props.onChange({...value,timing:e.currentTarget.value})}/></StudioParameterField>
+    <p>{t('CapabilityTests.soundEffect.eventHint')}</p></Frame>;
+}
+
+const editOperations = ['style_transfer','virtual_tryon','subject_replacement','background_replacement','lip_sync'] as const;
+export function LabVisualJobPanel(props: StudioParameterPanelProps) {
+  const {t}=useTranslation();
+  const value=props.parameters as LabVisualParameters, portrait=props.capabilityId==='video.portrait.animate';
+  const set=(patch:Partial<LabVisualParameters>)=>props.onChange({...value,...patch});
+  const locked=props.disabled || props.source==='local';
+  const picker=(key:'source'|'audio'|'reference',label:string,accept:string)=><MediaFilePicker label={t(label)} file={value[key]} accept={accept} disabled={locked}
+    valid={file=>file.sizeBytes>0 && accept.split(',').includes(file.mimeType)} invalidMessage={t('CapabilityTests.visualJob.inputs')} onChange={file=>set({[key]:file})} />;
+  return <Frame {...props}>
+    {picker('source',portrait?'CapabilityTests.visualJob.portrait':'CapabilityTests.visualJob.video',portrait?'image/png,image/jpeg,image/webp':'video/mp4')}
+    {!portrait && <StudioParameterField label={t('CapabilityTests.visualJob.operation')}><SelectField value={value.operation} disabled={locked}
+      options={editOperations.map(v=>({value:v,label:t('CapabilityTests.visualJob.'+v)}))}
+      onValueChange={v=>set({operation:v as LabVisualParameters['operation'],audio:undefined,reference:undefined})}/></StudioParameterField>}
+    {(portrait || value.operation==='lip_sync') && picker('audio','CapabilityTests.visualJob.audio','audio/wav,audio/mpeg')}
+    {!portrait && picker('reference',value.operation==='lip_sync'?'CapabilityTests.visualJob.identity':'CapabilityTests.visualJob.reference','image/png,image/jpeg,image/webp')}
+    {portrait && <><StudioParameterField label={t('CapabilityTests.visualJob.cue')}><TextField value={value.cue??''} disabled={locked} onChange={e=>set({cue:e.currentTarget.value})}/></StudioParameterField>
+      {value.cue && <><StudioParameterField label={t('CapabilityTests.visualJob.start')}><TextField type="number" min={0} value={value.cueStart??0} disabled={locked} onChange={e=>set({cueStart:Number(e.currentTarget.value)})}/></StudioParameterField>
+      <StudioParameterField label={t('CapabilityTests.visualJob.end')}><TextField type="number" min={1} value={value.cueEnd??1} disabled={locked} onChange={e=>set({cueEnd:Number(e.currentTarget.value)})}/></StudioParameterField></>}</>}
+  </Frame>;
+}
 
 function Frame(props: StudioParameterPanelProps & {
   readonly children: ReactNode;
@@ -305,7 +335,8 @@ export function LabVideoUpscaleParameterPanel(props: StudioParameterPanelProps) 
 function LabUpscaleParameterPanel(props: StudioParameterPanelProps & { readonly video: boolean }) {
   const { t } = useTranslation();
   const parameters = props.parameters as LabUpscaleParameters;
-  const locked = localInputsLocked(props);
+  const cloud = props.video && props.source === 'cloud';
+  const locked = props.disabled || (!props.video && props.source === 'cloud');
   const update = (patch: Partial<LabUpscaleParameters>) => {
     const next = { ...parameters, ...patch };
     if (!next.source) delete next.source;
@@ -313,15 +344,18 @@ function LabUpscaleParameterPanel(props: StudioParameterPanelProps & { readonly 
     props.onChange(next);
   };
   return (
-    <Frame {...props} localRouteOnly>
+      <Frame {...props} localRouteOnly={!props.video}>
       <MediaFilePicker label={t('CapabilityTests.upscale.source')} accept={props.video ? 'video/mp4' : 'image/png,image/jpeg'} file={parameters.source} disabled={locked} valid={(file) => isLabUpscaleSource(file, props.video)} invalidMessage={t('CapabilityTests.upscale.invalidInput')} onChange={(source) => update({ source })} />
-      <StudioParameterField label={t('CapabilityTests.upscale.scale')}>
+      {cloud ? <StudioParameterField label={t('CapabilityTests.visualJob.resolution')}>
+        <label>{t('CapabilityTests.visualJob.sourceUrl')}<TextField type="url" value={parameters.sourceHttpsUrl??''} disabled={locked} onChange={e=>update({sourceHttpsUrl:e.currentTarget.value})}/></label>
+        <SelectField disabled={locked} value={parameters.targetResolution??'1080p'} options={['1080p','2K','4K','8K'].map(value=>({value,label:value}))} onValueChange={value=>update({targetResolution:value as LabUpscaleParameters['targetResolution']})}/>
+      </StudioParameterField> : <><StudioParameterField label={t('CapabilityTests.upscale.scale')}>
         <SelectField value={String(parameters.scale)} disabled={locked} options={[{ value: '2', label: '2×' }, { value: '4', label: '4×' }]} onValueChange={(value) => update({ scale: value === '4' ? 4 : 2 })} />
       </StudioParameterField>
       <StudioParameterField label={t('CapabilityTests.upscale.seed')}>
         <TextField type="number" min={0} max={2147483647} value={parameters.seed ?? ''} placeholder="42" disabled={locked} onChange={(event) => update({ seed: event.currentTarget.value === '' ? undefined : Number(event.currentTarget.value) })} />
       </StudioParameterField>
-      <p className="text-sm opacity-70">{t(props.video ? 'CapabilityTests.upscale.videoHint' : 'CapabilityTests.upscale.imageHint')}</p>
+      <p className="text-sm opacity-70">{t(props.video ? 'CapabilityTests.upscale.videoHint' : 'CapabilityTests.upscale.imageHint')}</p></>}
     </Frame>
   );
 }

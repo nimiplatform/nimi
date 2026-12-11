@@ -364,6 +364,18 @@ func (r *DialectRegistry) ResolveSoundEffect(id string) (SoundEffectDialect, err
 	return typed, nil
 }
 
+func (r *DialectRegistry) ResolveAsyncSoundEffect(id string) (AsyncSoundEffectDialect, error) {
+	base, err := r.Resolve(id, aicapabilities.SoundEffectGenerate)
+	if err != nil {
+		return nil, err
+	}
+	dialect, ok := base.(AsyncSoundEffectDialect)
+	if !ok {
+		return nil, dialectFamilyMismatchError(id, aicapabilities.SoundEffectGenerate, "AsyncSoundEffectDialect")
+	}
+	return dialect, nil
+}
+
 // ResolveVideo resolves a VideoDialect registered for video.generate.
 func (r *DialectRegistry) ResolveVideo(id string) (VideoDialect, error) {
 	base, err := r.Resolve(id, aicapabilities.VideoGenerate)

@@ -133,6 +133,10 @@ const (
 	protectedInterruptAIRealtimeOutputMethod      = "/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput"
 	protectedCloseAIRealtimeMethod                = "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession"
 	protectedOpenVideoSessionMethod               = "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession"
+	protectedVisualSessionOpenMethod              = "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession"
+	protectedVisualSessionAppendMethod            = "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput"
+	protectedVisualSessionInterruptMethod         = "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession"
+	protectedVisualSessionCloseMethod             = "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession"
 	protectedSubmitVideoSessionFrameMethod        = "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame"
 	protectedReadVideoSessionResultMethod         = "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult"
 	protectedCloseVideoSessionMethod              = "/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession"
@@ -280,6 +284,10 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedInterruptAIRealtimeOutputMethod:      localAppSessionMethodPolicy(),
 	protectedCloseAIRealtimeMethod:                localAppSessionMethodPolicy(),
 	protectedOpenVideoSessionMethod:               localAppSessionMethodPolicy(),
+	protectedVisualSessionOpenMethod:              localAppSessionMethodPolicy(),
+	protectedVisualSessionAppendMethod:            localAppSessionMethodPolicy(),
+	protectedVisualSessionInterruptMethod:         localAppSessionMethodPolicy(),
+	protectedVisualSessionCloseMethod:             localAppSessionMethodPolicy(),
 	protectedSubmitVideoSessionFrameMethod:        localAppSessionMethodPolicy(),
 	protectedReadVideoSessionResultMethod:         localAppSessionMethodPolicy(),
 	protectedCloseVideoSessionMethod:              localAppSessionMethodPolicy(),
@@ -441,6 +449,9 @@ func newProtectedLocalAppRPCServer(runtimeControlService runtimev1.RuntimeServic
 	runtimev1.RegisterRuntimeAiServiceServer(server, aiService)
 	if realtimeService, ok := aiService.(runtimev1.RuntimeAiRealtimeServiceServer); ok {
 		runtimev1.RegisterRuntimeAiRealtimeServiceServer(server, realtimeService)
+	}
+	if visualService, ok := aiService.(runtimev1.RuntimeAiVisualSessionServiceServer); ok {
+		runtimev1.RegisterRuntimeAiVisualSessionServiceServer(server, visualService)
 	}
 	if videoService, ok := aiService.(runtimev1.RuntimeAiVideoSessionServiceServer); ok {
 		runtimev1.RegisterRuntimeAiVideoSessionServiceServer(server, videoService)
@@ -691,6 +702,14 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 	case protectedIntegrationConnectionSetupCancelMethod:
 		return localappop.IngressIntegrationConnectionSetupCancel
 
+	case protectedVisualSessionOpenMethod:
+		return localappop.IngressVisualSessionOpen
+	case protectedVisualSessionAppendMethod:
+		return localappop.IngressVisualSessionAppend
+	case protectedVisualSessionInterruptMethod:
+		return localappop.IngressVisualSessionInterrupt
+	case protectedVisualSessionCloseMethod:
+		return localappop.IngressVisualSessionClose
 	case protectedOpenVideoSessionMethod:
 		return localappop.IngressVideoSessionOpen
 	case protectedSubmitVideoSessionFrameMethod:
@@ -910,6 +929,8 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 	case protectedAgentWorkReferenceListMethod, protectedAgentWorkStartMethod, protectedAgentWorkGetMethod, protectedAgentWorkStatusGetMethod, protectedAgentWorkToolCallsListMethod, protectedAgentWorkToolResultSubmitMethod, protectedAgentWorkCancelMethod, protectedIntegrationCatalogListMethod, protectedIntegrationConnectionListMethod, protectedIntegrationCallInvokeMethod, protectedIntegrationCallGetMethod, protectedIntegrationCallListMethod, protectedIntegrationCallCancelMethod, protectedIntegrationProviderRegisterMethod, protectedIntegrationProviderUnregisterMethod, protectedIntegrationProviderPollMethod, protectedIntegrationProviderCompleteMethod, protectedIntegrationManagementGetMethod, protectedIntegrationConnectionPutMethod, protectedIntegrationConnectionRemoveMethod, protectedIntegrationPermissionSetMethod, protectedIntegrationConnectionSetupStartMethod, protectedIntegrationConnectionSetupGetMethod, protectedIntegrationConnectionSetupSubmitMethod, protectedIntegrationConnectionSetupCancelMethod:
 		return true
 
+	case protectedVisualSessionOpenMethod, protectedVisualSessionAppendMethod, protectedVisualSessionInterruptMethod, protectedVisualSessionCloseMethod:
+		return true
 	case protectedOpenVideoSessionMethod, protectedSubmitVideoSessionFrameMethod, protectedReadVideoSessionResultMethod, protectedCloseVideoSessionMethod:
 		return true
 	case protectedReadLocalAppStorageJSONMethod, protectedWriteLocalAppStorageJSONMethod, protectedRemoveLocalAppStorageJSONMethod,
@@ -1123,6 +1144,10 @@ func protectedLocalAppMessageHasCallerAssertion(message protoreflect.Message, al
 	}
 	found := false
 	message.Range(func(field protoreflect.FieldDescriptor, value protoreflect.Value) bool {
+		// This closed enum describes a media edit and carries no authorization.
+		if field.FullName() == "nimi.runtime.v1.VideoTransformScenarioSpec.operation" {
+			return true
+		}
 		if !businessJSON && (protectedLocalAppCallerAssertionFieldExceptRealtimeGeneration(string(field.Name()), allowRealtimeGeneration) ||
 			protectedLocalAppCallerAssertionFieldExceptRealtimeGeneration(field.JSONName(), allowRealtimeGeneration)) {
 			found = true
@@ -1183,6 +1208,8 @@ func protectedLocalAppCallerAssertionFieldExceptRealtimeGeneration(value string,
 
 func protectedLocalAppMethodAllowsRealtimeGeneration(method string) bool {
 	switch method {
+	case protectedVisualSessionAppendMethod, protectedVisualSessionInterruptMethod:
+		return true
 	case protectedSubmitVideoSessionFrameMethod, protectedReadVideoSessionResultMethod, protectedCloseVideoSessionMethod:
 		return true
 	case protectedAppendAIRealtimeInputMethod,

@@ -75,6 +75,14 @@ function loadCapabilityVocabulary() {
   if (canonicalCapabilityTokens.size !== canonicalTokens.length) {
     fail(`${path.relative(repoRoot, capabilityVocabularyPath)} canonical_tokens must be unique`);
   }
+  const platformCatalog = readYaml(path.join(repoRoot, 'config', 'platform-canonical-capability-catalog.yaml'));
+  const platformTokens = new Set(platformCatalog.capabilities.map((row) => row.capabilityId));
+  for (const token of platformTokens.difference(canonicalCapabilityTokens)) {
+    fail(`Runtime vocabulary is missing platform capability: ${token}`);
+  }
+  for (const token of canonicalCapabilityTokens.difference(platformTokens)) {
+    fail(`Runtime vocabulary contains an undeclared platform capability: ${token}`);
+  }
   if (localManifestTokens.some((token) => canonicalCapabilityTokens.has(token.toLowerCase()))) {
     fail(`${path.relative(repoRoot, capabilityVocabularyPath)} local_manifest_tokens must not duplicate canonical_tokens`);
   }
@@ -153,15 +161,6 @@ function main() {
   sourceProviders.forEach((sourceEntry) => checkSourceProviderDoc(sourceEntry, vocabulary));
   snapshotFiles.forEach((snapshotFile) => checkSnapshotFile(snapshotFile, vocabulary));
   goldFixtureFiles.forEach((fixtureFile) => checkGoldFixtureFile(fixtureFile, vocabulary));
-
-  // The retired prose checks lived here: banned legacy phrasings and "the doc
-  // must mention these tokens", read out of runtime/catalog/source/README.md
-  // and the model-catalog rationale archive. Neither was a constraint over
-  // data. The closed vocabulary is now tied to authority structurally --
-  // authority closed-sets pairs rule.nimi.runtime.model-catalog.r011 against
-  // this file's canonical_tokens sequence with zero delta in both directions
-  // -- and every catalog source, snapshot and gold fixture above is checked
-  // against that vocabulary directly.
 
   if (failed) {
     process.exit(1);

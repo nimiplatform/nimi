@@ -11,6 +11,7 @@ import {
   protocol,
   session,
   shell,
+  systemPreferences,
   webContents,
 } from 'electron';
 import {
@@ -31,6 +32,7 @@ import {
   createManagedWebExternalOpener,
   createManagedWebLifecycleController,
   createRollingWindowRateLimiter,
+  installManagedWebPermissionPolicy,
 } from './managed-web-carrier-policy.js';
 import {
   createManagedWebProtocolHandler,
@@ -312,7 +314,19 @@ export function startManagedWebCarrier(input: {
   });
 
   void app.whenReady().then(async () => {
-    installManagedWebPermissionPolicy(session.defaultSession, trustedOrigin);
+    installManagedWebPermissionPolicy(session.defaultSession, trustedOrigin, async (contents, types) => {
+      if (contents !== mainWindow?.webContents || !mainWindow.isFocused()) return false;
+      const frame = contents.mainFrame;
+      // Read Chromium's transient activation in an isolated world. App scripts
+      // cannot replace the property and this call does not synthesize a gesture.
+      if (await contents.executeJavaScriptInIsolatedWorld(1001, [{ code: 'navigator.userActivation.isActive' }]) !== true) return false;
+      for (const type of types) {
+        const device = type === 'audio' ? 'microphone' : 'camera';
+        if (process.platform === 'darwin' && !await systemPreferences.askForMediaAccess(device)) return false;
+        if (process.platform === 'win32' && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus(device))) return false;
+      }
+      return !contents.isDestroyed() && contents.mainFrame === frame && mainWindow?.isFocused() === true;
+    });
     if (process.platform === 'darwin' && validIcon) {
       app.dock?.setIcon(validIcon);
     }
@@ -347,27 +361,4 @@ export function startManagedWebCarrier(input: {
     process.stderr.write(`[managed-web-carrier] startup failed: ${error instanceof Error ? error.message : String(error)}\n`);
     app.exit(78);
   });
-}
-
-function installManagedWebPermissionPolicy(
-  targetSession: Pick<Electron.Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>,
-  trustedOrigin: string,
-): void {
-  const isTrusted = (url: string | undefined): boolean => {
-    if (!url) return false;
-    try {
-      const parsed = new URL(url);
-      const origin = parsed.origin === 'null' ? `${parsed.protocol}//${parsed.host}` : parsed.origin;
-      return origin.toLowerCase() === trustedOrigin.toLowerCase();
-    } catch {
-      return false;
-    }
-  };
-  targetSession.setPermissionRequestHandler((wc, permission, callback, details) => {
-    const requestingUrl = details.requestingUrl || wc?.getURL();
-    callback(isTrusted(requestingUrl) && permission === 'clipboard-sanitized-write');
-  });
-  targetSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => (
-    isTrusted(requestingOrigin) && permission === 'clipboard-sanitized-write'
-  ));
 }

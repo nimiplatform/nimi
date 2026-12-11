@@ -47,6 +47,7 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewLumaAgentsImageDialect(),
 		NewKlingAsyncImageDialect(),
 		NewMiniMaxImagesDialect(),
+		&viduImageDialect{viduTaskDialect{id: "vidu.async_image", capability: "image.generate", mime: "image/png", maxBytes: maxDialectImageRespBytes}},
 
 		// Video (14)
 		NewOpenAIVideoCompatDialect(),
@@ -63,6 +64,10 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewFluxAsyncVideoDialect(),
 		NewLumaAgentsVideoDialect(),
 		NewKlingAsyncVideoDialect(),
+		NewViduPortraitDialect(),
+		newViduTransformDialect(),
+		newViduUpscaleDialect(),
+		&viduVideoDialect{viduTaskDialect{id: "vidu.async_video", capability: "video.generate", mime: "video/mp4", maxBytes: maxDialectVideoRespBytes}},
 
 		// World (2)
 		NewWorldLabsWorldsDialect(),
@@ -83,6 +88,7 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewOpenSpeechTTSDialect(),
 		NewMistralTTSDialect(),
 		NewXAITTSDialect(),
+		newViduSpeechDialect(),
 
 		// STT (7)
 		NewOpenAIAudioTranscriptionsDialect(),
@@ -101,6 +107,8 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewGeminiVoiceDialect(),
 		NewStepFunVoiceDialect(),
 		NewMiMoVoiceDialect(),
+		&viduVoiceDialect{},
+		&viduVoiceDialect{live: true},
 
 		// Music & Sound Effects (10)
 		NewOpenAIMusicCompatDialect(),
@@ -113,12 +121,14 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewMubertMusicDialect(),
 		NewSoundverseMusicDialect(),
 		NewElevenLabsSoundEffectsDialect(),
+		newViduSoundEffectDialect(),
 
 		// Realtime (4)
 		NewOpenAIRealtimeWSDialect(),
 		NewDashScopeRealtime38WSDialect(),
 		NewOpenAILiveWSDialect(),
 		NewGeminiBidiWSDialect(),
+		&viduHostedAvatar{},
 	}
 	for _, dialect := range dialects {
 		if err := reg.Register(dialect); err != nil {

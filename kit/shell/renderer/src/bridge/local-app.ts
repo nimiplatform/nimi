@@ -213,6 +213,7 @@ export type NimiLocalAppStandardShellSurface = {
       readonly interruptOutput: (input: JsonObject) => Promise<JsonObject>;
       readonly close: (input: JsonObject) => Promise<JsonObject>;
     };
+    readonly visualSessions: import('@nimiplatform/kit/core/sdk-contract').NimiVisualSessionShell;
     readonly videoSessions: {
       readonly open: (input: JsonObject) => Promise<JsonObject>;
       readonly submitFrame: (input: JsonObject) => Promise<JsonObject>;
@@ -350,6 +351,12 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
         subscribe: subscribeNimiLocalAppAiRealtime,
         interruptOutput: interruptNimiLocalAppAiRealtimeOutput,
         close: closeNimiLocalAppAiRealtime,
+      },
+      visualSessions: {
+        open: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionOpen'], { ...input }),
+        append: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionAppend'], { ...input }),
+        interrupt: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionInterrupt'], { ...input }),
+        close: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionClose'], { ...input }),
       },
       videoSessions: {
         open: (input) => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionOpen'], input),

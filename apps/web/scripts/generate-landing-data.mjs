@@ -67,6 +67,8 @@ const ADMITTED_CAPABILITIES_ALLOWLIST = new Set([
   'text.generate',
   'text.rerank',
   'video.generate',
+  'video.portrait.animate',
+  'video.transform',
   'video.upscale',
   'vision.hand_landmarks',
   'vision.locate',

@@ -109,6 +109,14 @@ export const CAPABILITY_COPY_KEYS: Readonly<Record<string, {
     label: 'Apps.aiConfig.capability.imageFaceSwap.label',
     description: 'Apps.aiConfig.capability.imageFaceSwap.description',
   },
+  'video.portrait.animate': {
+    label: 'Apps.aiConfig.capability.videoPortraitAnimate.label',
+    description: 'Apps.aiConfig.capability.videoPortraitAnimate.description',
+  },
+  'video.transform': {
+    label: 'Apps.aiConfig.capability.videoTransform.label',
+    description: 'Apps.aiConfig.capability.videoTransform.description',
+  },
   'video.face_swap': {
     label: 'Apps.aiConfig.capability.videoFaceSwap.label',
     description: 'Apps.aiConfig.capability.videoFaceSwap.description',

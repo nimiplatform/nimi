@@ -1,3 +1,4 @@
+import { createNimiVisualSessionRuntimeShell, createNimiVisualSessionClient } from '../core/app/visual-session.js';
 import { createNimiAiRealtimeRuntimeClient } from '../core/app/local-app-runtime-platform-direct-ai-realtime.js';
 import type { RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
 import { createNimiAppCharacterDiscoveryRuntimeClient } from '../core/app/local-app-character-discovery.js';
@@ -24,7 +25,7 @@ import { createNimiIntegrationConsumerRuntimeClient } from '../core/app/local-ap
 export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId: string) {
   const ai = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
   return Object.freeze({
-    ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime) }),
+    ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime), visualSessions: createNimiVisualSessionClient(createNimiVisualSessionRuntimeShell(runtime)) }),
     aiConfig: createNimiLocalAppAIConfigRuntimeClient({ appId, runtime }),
     storage: createRemoteRuntimeStorage(runtime),
     agentWork: createNimiLocalAppAgentWorkRuntimeClient(runtime),

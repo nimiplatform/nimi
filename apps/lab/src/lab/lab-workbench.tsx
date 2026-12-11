@@ -66,6 +66,7 @@ const LabChatSessionPage = lazy(async () => ({
 const LabVideoFaceSwapSessionLauncher = lazy(async () => ({
   default: (await import('./lab-only/video-face-swap-session-panel.js')).LabVideoFaceSwapSessionLauncher,
 }));
+const LabVisualSessionLauncher = lazy(async()=>({default:(await import('./lab-only/visual-session-panel.js')).LabVisualSessionLauncher}));
 
 type LabWorkbenchProps = { title: string };
 type LabWorkbenchNavigationId = LabCapabilityId
@@ -313,6 +314,7 @@ export function LabWorkbench(_props: LabWorkbenchProps) {
         <Suspense fallback={<LoadingFallback />}>
           <div className="h-full overflow-y-auto p-5">
             <LabAiRealtimePage controller={studioController} runtime={summary?.runtime ?? null} />
+            <LabVisualSessionLauncher capability="realtime.interact"/>
           </div>
         </Suspense>
       ) : view.kind === 'capability' && view.capabilityId === 'text.conversation' ? (
@@ -355,6 +357,11 @@ export function LabWorkbench(_props: LabWorkbenchProps) {
               {!('role' in rendererHost.sdk.localAppClient) && activeCapabilityId === 'video.face_swap' ? (
                 <Suspense fallback={null}>
                   <LabVideoFaceSwapSessionLauncher controller={studioController} runtime={summary?.runtime ?? null} />
+                </Suspense>
+              ) : null}
+              {activeCapabilityId === 'video.portrait.animate' || activeCapabilityId === 'video.transform' ? (
+                <Suspense fallback={null}>
+                  <LabVisualSessionLauncher key={activeCapabilityId} capability={activeCapabilityId} />
                 </Suspense>
               ) : null}
               {ecosystemReference ? (

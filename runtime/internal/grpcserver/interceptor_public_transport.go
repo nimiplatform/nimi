@@ -168,6 +168,7 @@ func publicTransportDenial(fullMethod string) (runtimev1.ReasonCode, bool) {
 		return runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED, true
 	}
 	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAiRealtimeService/") ||
+		strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAiVisualSessionService/") ||
 		strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeArtifactService/") {
 		return runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH, true
 	}

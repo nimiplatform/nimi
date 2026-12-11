@@ -6,39 +6,41 @@ import (
 )
 
 const (
-	TextGenerate        = "text.generate"
-	FeatureInputImage   = "input.image"
-	FeatureInputMask    = "input.mask"
-	FeatureInputAudio   = "input.audio"
-	FeatureInputText    = "input.text"
-	FeatureInputVideo   = "input.video"
-	FeatureInputPDF     = "input.pdf"
-	TextEmbed           = "text.embed"
-	TextAnnotate        = "text.annotate"
-	TextDecide          = "text.decide"
-	TextRerank          = "text.rerank"
-	ImageGenerate       = "image.generate"
-	VideoGenerate       = "video.generate"
-	SoundEffectGenerate = "audio.sound_effect.generate"
-	WorldGenerate       = "world.generate"
-	AudioSynthesize     = "audio.synthesize"
-	AudioTranscribe     = "audio.transcribe"
-	AudioSeparate       = "audio.separate"
-	AudioSpeakerEmbed   = "audio.speaker.embed"
-	VoiceCreate         = "voice.create"
-	MusicGenerate       = "music.generate"
-	MusicTranscribe     = "music.transcribe"
-	AudioVoiceConvert   = "audio.voice.convert"
-	RealtimeInteract    = "realtime.interact"
-	VisionLocate        = "vision.locate"
-	DocumentLayout      = "document.layout"
-	DocumentOCR         = "document.ocr"
-	ImageFaceSwap       = "image.face_swap"
-	VideoFaceSwap       = "video.face_swap"
-	ImageUpscale        = "image.upscale"
-	VideoUpscale        = "video.upscale"
-	HandLandmarks       = "vision.hand_landmarks"
-	MaterialNormals     = "image.normal_map"
+	TextGenerate         = "text.generate"
+	FeatureInputImage    = "input.image"
+	FeatureInputMask     = "input.mask"
+	FeatureInputAudio    = "input.audio"
+	FeatureInputText     = "input.text"
+	FeatureInputVideo    = "input.video"
+	FeatureInputPDF      = "input.pdf"
+	TextEmbed            = "text.embed"
+	TextAnnotate         = "text.annotate"
+	TextDecide           = "text.decide"
+	TextRerank           = "text.rerank"
+	ImageGenerate        = "image.generate"
+	VideoGenerate        = "video.generate"
+	VideoPortraitAnimate = "video.portrait.animate"
+	VideoTransform       = "video.transform"
+	SoundEffectGenerate  = "audio.sound_effect.generate"
+	WorldGenerate        = "world.generate"
+	AudioSynthesize      = "audio.synthesize"
+	AudioTranscribe      = "audio.transcribe"
+	AudioSeparate        = "audio.separate"
+	AudioSpeakerEmbed    = "audio.speaker.embed"
+	VoiceCreate          = "voice.create"
+	MusicGenerate        = "music.generate"
+	MusicTranscribe      = "music.transcribe"
+	AudioVoiceConvert    = "audio.voice.convert"
+	RealtimeInteract     = "realtime.interact"
+	VisionLocate         = "vision.locate"
+	DocumentLayout       = "document.layout"
+	DocumentOCR          = "document.ocr"
+	ImageFaceSwap        = "image.face_swap"
+	VideoFaceSwap        = "video.face_swap"
+	ImageUpscale         = "image.upscale"
+	VideoUpscale         = "video.upscale"
+	HandLandmarks        = "vision.hand_landmarks"
+	MaterialNormals      = "image.normal_map"
 )
 
 var ErrUnknownCatalogCapability = errors.New("unknown catalog capability")
@@ -69,6 +71,8 @@ var canonicalCatalog = []string{
 	DocumentOCR,
 	VisionLocate,
 	ImageFaceSwap,
+	VideoTransform,
+	VideoPortraitAnimate,
 	VideoFaceSwap,
 	ImageUpscale,
 	VideoUpscale,
@@ -92,6 +96,8 @@ var standardizedFeaturesByCapability = map[string]map[string]struct{}{
 	},
 	VideoGenerate: {
 		FeatureInputImage: {},
+		FeatureInputAudio: {},
+		FeatureInputVideo: {},
 	},
 	WorldGenerate: {
 		FeatureInputImage: {},

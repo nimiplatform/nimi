@@ -57,6 +57,10 @@ func buildScenarioOutputFromArtifacts(
 				},
 			},
 		}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE:
+		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_VideoPortraitAnimate{VideoPortraitAnimate: &runtimev1.VideoGenerateResult{Artifacts: clonedArtifacts}}}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM:
+		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_VideoTransform{VideoTransform: &runtimev1.VideoGenerateResult{Artifacts: clonedArtifacts}}}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		return &runtimev1.ScenarioOutput{
 			Output: &runtimev1.ScenarioOutput_VideoGenerate{

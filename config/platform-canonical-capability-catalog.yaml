@@ -448,6 +448,40 @@ capabilities:
       auditSource: runtime-scenario-job-evidence
     source_rule: P-CAPCAT-001
 
+  - capabilityId: video.transform
+    section: video
+    editorKind: video
+    sourceRef: {table: provider-capabilities, capability: video.transform}
+    i18nKeys:
+      title: AIConfig.capability.videoTransform.title
+      subtitle: AIConfig.capability.videoTransform.subtitle
+      detail: AIConfig.capability.videoTransform.detail
+    runtimeEvidenceClass: job-and-session
+    governance:
+      owner: runtime-media-route
+      dataMovement: cloud-by-selected-route
+      retention: job-artifacts-and-session-ephemeral
+      revocation: job-or-session-owner
+      auditSource: scenario-job-and-video-session-lifecycle
+    source_rule: P-CAPCAT-001
+  - capabilityId: video.portrait.animate
+    section: video
+    editorKind: video
+    sourceRef:
+      table: provider-capabilities
+      capability: video.portrait.animate
+    i18nKeys:
+      title: AIConfig.capability.videoPortraitAnimate.title
+      subtitle: AIConfig.capability.videoPortraitAnimate.subtitle
+      detail: AIConfig.capability.videoPortraitAnimate.detail
+    runtimeEvidenceClass: job-and-session
+    governance:
+      owner: runtime-media-route
+      dataMovement: cloud-by-selected-route
+      retention: job-artifacts-and-session-ephemeral
+      revocation: job-or-session-owner
+      auditSource: scenario-job-and-video-session-lifecycle
+    source_rule: P-CAPCAT-001
   - capabilityId: video.face_swap
     section: video
     editorKind: null
@@ -500,7 +534,7 @@ capabilities:
     runtimeEvidenceClass: job
     governance:
       owner: runtime-video-route
-      dataMovement: local-by-selected-route
+      dataMovement: local-or-cloud-by-selected-route
       retention: runtime-scenario-job-policy
       revocation: route-or-job-owner
       auditSource: runtime-scenario-job-evidence

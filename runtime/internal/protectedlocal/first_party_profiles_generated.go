@@ -391,6 +391,14 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":
@@ -657,6 +665,14 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 			return FirstPartyMethodUnary, true
@@ -1009,6 +1025,10 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult", Kind: FirstPartyMethodUnary},
@@ -1144,6 +1164,10 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult", Kind: FirstPartyMethodUnary},

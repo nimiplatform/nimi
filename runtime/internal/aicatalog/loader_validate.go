@@ -312,7 +312,10 @@ func validateModelProfile(provider string, modelID string, model ModelEntry) err
 			seenModes[mode] = struct{}{}
 		}
 	}
-	if (len(profile.VideoResolutions) > 0 || len(profile.VideoAspectRatios) > 0 || len(profile.VideoDurationSecs) > 0 || profile.VideoReturnLastFrame) && !hasVideo {
+	if len(profile.VideoResolutions) > 0 && !hasVideo && !modelHasCapability(model, "video.upscale") {
+		return fmt.Errorf("model %s:%s profile.video_resolutions requires video.generate or video.upscale", provider, modelID)
+	}
+	if (len(profile.VideoAspectRatios) > 0 || len(profile.VideoDurationSecs) > 0 || profile.VideoReturnLastFrame) && !hasVideo {
 		return fmt.Errorf("model %s:%s profile video fields require video.generate support", provider, modelID)
 	}
 	return nil

@@ -905,6 +905,14 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		capability = localappop.AppOperationIDVoiceAssetsList
 	case localappop.OperationVoiceAssetsDelete:
 		capability = localappop.AppOperationIDVoiceAssetsDelete
+	case localappop.OperationVisualSessionOpen:
+		capability = localappop.AppOperationIDVisualSessionOpen
+	case localappop.OperationVisualSessionAppend:
+		capability = localappop.AppOperationIDVisualSessionAppend
+	case localappop.OperationVisualSessionInterrupt:
+		capability = localappop.AppOperationIDVisualSessionInterrupt
+	case localappop.OperationVisualSessionClose:
+		capability = localappop.AppOperationIDVisualSessionClose
 	case localappop.OperationVideoSessionOpen:
 		capability = localappop.AppOperationIDVideoSessionOpen
 	case localappop.OperationVideoSessionFrameSubmit:

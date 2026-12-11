@@ -149,6 +149,14 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":

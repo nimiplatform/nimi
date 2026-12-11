@@ -51,6 +51,8 @@ const STUDIO_JOB_RECOVERY_CAPABILITY_LIST = [
   'image.normal_map',
   'image.upscale',
   'video.upscale',
+  'video.portrait.animate',
+  'video.transform',
   'audio.speaker.embed',
   'image.generate',
   'video.generate',

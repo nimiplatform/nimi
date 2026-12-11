@@ -1237,6 +1237,8 @@ export interface MediaUpscaleScenarioSpec {
      */
     sourceArtifactId: string;
     /**
+     * Exactly one size selector is required by the selected implementation.
+     *
      * @generated from protobuf field: uint32 scale = 2
      */
     scale: number;
@@ -1244,6 +1246,80 @@ export interface MediaUpscaleScenarioSpec {
      * @generated from protobuf field: optional int64 seed = 3
      */
     seed?: string;
+    /**
+     * @generated from protobuf field: string target_resolution = 4
+     */
+    targetResolution: string;
+    /**
+     * Cloud video may pass a caller-supplied HTTPS source through to the selected provider.
+     * This and source_artifact_id are mutually exclusive.
+     *
+     * @generated from protobuf field: optional string source_https_url = 5
+     */
+    sourceHttpsUrl?: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.PortraitActionCue
+ */
+export interface PortraitActionCue {
+    /**
+     * @generated from protobuf field: uint32 start_ms = 1
+     */
+    startMs: number;
+    /**
+     * @generated from protobuf field: uint32 end_ms = 2
+     */
+    endMs: number;
+    /**
+     * @generated from protobuf field: string instruction = 3
+     */
+    instruction: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.VideoPortraitAnimateScenarioSpec
+ */
+export interface VideoPortraitAnimateScenarioSpec {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 1
+     */
+    inputs: MediaInputItem[];
+    /**
+     * @generated from protobuf field: string text = 2
+     */
+    text: string;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.PortraitActionCue timeline = 3
+     */
+    timeline: PortraitActionCue[];
+    /**
+     * @generated from protobuf field: string resolution = 4
+     */
+    resolution: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.VideoTransformScenarioSpec
+ */
+export interface VideoTransformScenarioSpec {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VideoTransformOperation operation = 1
+     */
+    operation: VideoTransformOperation;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 2
+     */
+    inputs: MediaInputItem[];
+    /**
+     * @generated from protobuf field: string instruction = 3
+     */
+    instruction: string;
+    /**
+     * @generated from protobuf field: string text = 4
+     */
+    text: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice_ref = 5
+     */
+    voiceRef?: VoiceReference;
 }
 /**
  * Both artifacts belong to the current protected App caller.
@@ -2060,6 +2136,27 @@ export interface SoundEffectGenerateScenarioSpec {
      * @generated from protobuf field: optional double prompt_influence = 4
      */
     promptInfluence?: number;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.SoundEffectTimingCue timing_cues = 5
+     */
+    timingCues: SoundEffectTimingCue[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SoundEffectTimingCue
+ */
+export interface SoundEffectTimingCue {
+    /**
+     * @generated from protobuf field: double start_seconds = 1
+     */
+    startSeconds: number;
+    /**
+     * @generated from protobuf field: double end_seconds = 2
+     */
+    endSeconds: number;
+    /**
+     * @generated from protobuf field: string prompt = 3
+     */
+    prompt: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.DocumentLayoutScenarioSpec
@@ -2369,6 +2466,18 @@ export interface ScenarioSpec {
          * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 26
          */
         imageNormalMap: NormalMapScenarioSpec;
+    } | {
+        oneofKind: "videoPortraitAnimate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoPortraitAnimateScenarioSpec video_portrait_animate = 27
+         */
+        videoPortraitAnimate: VideoPortraitAnimateScenarioSpec;
+    } | {
+        oneofKind: "videoTransform";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 28
+         */
+        videoTransform: VideoTransformScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -2965,6 +3074,18 @@ export interface ScenarioOutput {
          */
         soundEffectGenerate: SoundEffectGenerateResult;
     } | {
+        oneofKind: "videoPortraitAnimate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoGenerateResult video_portrait_animate = 21
+         */
+        videoPortraitAnimate: VideoGenerateResult;
+    } | {
+        oneofKind: "videoTransform";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoGenerateResult video_transform = 22
+         */
+        videoTransform: VideoGenerateResult;
+    } | {
         oneofKind: undefined;
     };
 }
@@ -3457,6 +3578,18 @@ export interface SubmitLocalAppScenarioJobRequest {
          * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 22
          */
         imageNormalMap: NormalMapScenarioSpec;
+    } | {
+        oneofKind: "videoPortraitAnimate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoPortraitAnimateScenarioSpec video_portrait_animate = 26
+         */
+        videoPortraitAnimate: VideoPortraitAnimateScenarioSpec;
+    } | {
+        oneofKind: "videoTransform";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 27
+         */
+        videoTransform: VideoTransformScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -5099,7 +5232,15 @@ export enum ScenarioType {
     /**
      * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_NORMAL_MAP = 26;
      */
-    IMAGE_NORMAL_MAP = 26
+    IMAGE_NORMAL_MAP = 26,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE = 27;
+     */
+    VIDEO_PORTRAIT_ANIMATE = 27,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_TRANSFORM = 28;
+     */
+    VIDEO_TRANSFORM = 28
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -5527,6 +5668,35 @@ export enum VisionLocateGeometry {
      * @generated from protobuf enum value: VISION_LOCATE_GEOMETRY_POINT = 2;
      */
     POINT = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.VideoTransformOperation
+ */
+export enum VideoTransformOperation {
+    /**
+     * @generated from protobuf enum value: VIDEO_TRANSFORM_OPERATION_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: VIDEO_TRANSFORM_OPERATION_STYLE_TRANSFER = 1;
+     */
+    STYLE_TRANSFER = 1,
+    /**
+     * @generated from protobuf enum value: VIDEO_TRANSFORM_OPERATION_VIRTUAL_TRYON = 2;
+     */
+    VIRTUAL_TRYON = 2,
+    /**
+     * @generated from protobuf enum value: VIDEO_TRANSFORM_OPERATION_SUBJECT_REPLACEMENT = 3;
+     */
+    SUBJECT_REPLACEMENT = 3,
+    /**
+     * @generated from protobuf enum value: VIDEO_TRANSFORM_OPERATION_BACKGROUND_REPLACEMENT = 4;
+     */
+    BACKGROUND_REPLACEMENT = 4,
+    /**
+     * @generated from protobuf enum value: VIDEO_TRANSFORM_OPERATION_LIP_SYNC = 5;
+     */
+    LIP_SYNC = 5
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.FaceSwapNoFacePolicy
@@ -9240,13 +9410,16 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
         super("nimi.runtime.v1.MediaUpscaleScenarioSpec", [
             { no: 1, name: "source_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "scale", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ }
+            { no: 3, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
+            { no: 4, name: "target_resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "source_https_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<MediaUpscaleScenarioSpec>): MediaUpscaleScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.sourceArtifactId = "";
         message.scale = 0;
+        message.targetResolution = "";
         if (value !== undefined)
             reflectionMergePartial<MediaUpscaleScenarioSpec>(this, message, value);
         return message;
@@ -9264,6 +9437,12 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
                     break;
                 case /* optional int64 seed */ 3:
                     message.seed = reader.int64().toString();
+                    break;
+                case /* string target_resolution */ 4:
+                    message.targetResolution = reader.string();
+                    break;
+                case /* optional string source_https_url */ 5:
+                    message.sourceHttpsUrl = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9286,6 +9465,12 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
         /* optional int64 seed = 3; */
         if (message.seed !== undefined)
             writer.tag(3, WireType.Varint).int64(message.seed);
+        /* string target_resolution = 4; */
+        if (message.targetResolution !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.targetResolution);
+        /* optional string source_https_url = 5; */
+        if (message.sourceHttpsUrl !== undefined)
+            writer.tag(5, WireType.LengthDelimited).string(message.sourceHttpsUrl);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9296,6 +9481,218 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
  * @generated MessageType for protobuf message nimi.runtime.v1.MediaUpscaleScenarioSpec
  */
 export const MediaUpscaleScenarioSpec = new MediaUpscaleScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class PortraitActionCue$Type extends MessageType<PortraitActionCue> {
+    constructor() {
+        super("nimi.runtime.v1.PortraitActionCue", [
+            { no: 1, name: "start_ms", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "end_ms", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "instruction", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PortraitActionCue>): PortraitActionCue {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.startMs = 0;
+        message.endMs = 0;
+        message.instruction = "";
+        if (value !== undefined)
+            reflectionMergePartial<PortraitActionCue>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PortraitActionCue): PortraitActionCue {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint32 start_ms */ 1:
+                    message.startMs = reader.uint32();
+                    break;
+                case /* uint32 end_ms */ 2:
+                    message.endMs = reader.uint32();
+                    break;
+                case /* string instruction */ 3:
+                    message.instruction = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PortraitActionCue, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint32 start_ms = 1; */
+        if (message.startMs !== 0)
+            writer.tag(1, WireType.Varint).uint32(message.startMs);
+        /* uint32 end_ms = 2; */
+        if (message.endMs !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.endMs);
+        /* string instruction = 3; */
+        if (message.instruction !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.instruction);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.PortraitActionCue
+ */
+export const PortraitActionCue = new PortraitActionCue$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VideoPortraitAnimateScenarioSpec$Type extends MessageType<VideoPortraitAnimateScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.VideoPortraitAnimateScenarioSpec", [
+            { no: 1, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem },
+            { no: 2, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "timeline", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => PortraitActionCue },
+            { no: 4, name: "resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<VideoPortraitAnimateScenarioSpec>): VideoPortraitAnimateScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.inputs = [];
+        message.text = "";
+        message.timeline = [];
+        message.resolution = "";
+        if (value !== undefined)
+            reflectionMergePartial<VideoPortraitAnimateScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoPortraitAnimateScenarioSpec): VideoPortraitAnimateScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 1:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string text */ 2:
+                    message.text = reader.string();
+                    break;
+                case /* repeated nimi.runtime.v1.PortraitActionCue timeline */ 3:
+                    message.timeline.push(PortraitActionCue.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string resolution */ 4:
+                    message.resolution = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VideoPortraitAnimateScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 1; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* string text = 2; */
+        if (message.text !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.text);
+        /* repeated nimi.runtime.v1.PortraitActionCue timeline = 3; */
+        for (let i = 0; i < message.timeline.length; i++)
+            PortraitActionCue.internalBinaryWrite(message.timeline[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* string resolution = 4; */
+        if (message.resolution !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.resolution);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VideoPortraitAnimateScenarioSpec
+ */
+export const VideoPortraitAnimateScenarioSpec = new VideoPortraitAnimateScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VideoTransformScenarioSpec$Type extends MessageType<VideoTransformScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.VideoTransformScenarioSpec", [
+            { no: 1, name: "operation", kind: "enum", T: () => ["nimi.runtime.v1.VideoTransformOperation", VideoTransformOperation, "VIDEO_TRANSFORM_OPERATION_"] },
+            { no: 2, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem },
+            { no: 3, name: "instruction", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "voice_ref", kind: "message", T: () => VoiceReference }
+        ]);
+    }
+    create(value?: PartialMessage<VideoTransformScenarioSpec>): VideoTransformScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.operation = 0;
+        message.inputs = [];
+        message.instruction = "";
+        message.text = "";
+        if (value !== undefined)
+            reflectionMergePartial<VideoTransformScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoTransformScenarioSpec): VideoTransformScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.VideoTransformOperation operation */ 1:
+                    message.operation = reader.int32();
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 2:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string instruction */ 3:
+                    message.instruction = reader.string();
+                    break;
+                case /* string text */ 4:
+                    message.text = reader.string();
+                    break;
+                case /* nimi.runtime.v1.VoiceReference voice_ref */ 5:
+                    message.voiceRef = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voiceRef);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VideoTransformScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.VideoTransformOperation operation = 1; */
+        if (message.operation !== 0)
+            writer.tag(1, WireType.Varint).int32(message.operation);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 2; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* string instruction = 3; */
+        if (message.instruction !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.instruction);
+        /* string text = 4; */
+        if (message.text !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.text);
+        /* nimi.runtime.v1.VoiceReference voice_ref = 5; */
+        if (message.voiceRef)
+            VoiceReference.internalBinaryWrite(message.voiceRef, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VideoTransformScenarioSpec
+ */
+export const VideoTransformScenarioSpec = new VideoTransformScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ImageFaceSwapScenarioSpec$Type extends MessageType<ImageFaceSwapScenarioSpec> {
     constructor() {
@@ -12011,13 +12408,15 @@ class SoundEffectGenerateScenarioSpec$Type extends MessageType<SoundEffectGenera
             { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "duration_seconds", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
             { no: 3, name: "loop", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 4, name: "prompt_influence", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+            { no: 4, name: "prompt_influence", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 5, name: "timing_cues", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => SoundEffectTimingCue }
         ]);
     }
     create(value?: PartialMessage<SoundEffectGenerateScenarioSpec>): SoundEffectGenerateScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.prompt = "";
         message.loop = false;
+        message.timingCues = [];
         if (value !== undefined)
             reflectionMergePartial<SoundEffectGenerateScenarioSpec>(this, message, value);
         return message;
@@ -12038,6 +12437,9 @@ class SoundEffectGenerateScenarioSpec$Type extends MessageType<SoundEffectGenera
                     break;
                 case /* optional double prompt_influence */ 4:
                     message.promptInfluence = reader.double();
+                    break;
+                case /* repeated nimi.runtime.v1.SoundEffectTimingCue timing_cues */ 5:
+                    message.timingCues.push(SoundEffectTimingCue.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -12063,6 +12465,9 @@ class SoundEffectGenerateScenarioSpec$Type extends MessageType<SoundEffectGenera
         /* optional double prompt_influence = 4; */
         if (message.promptInfluence !== undefined)
             writer.tag(4, WireType.Bit64).double(message.promptInfluence);
+        /* repeated nimi.runtime.v1.SoundEffectTimingCue timing_cues = 5; */
+        for (let i = 0; i < message.timingCues.length; i++)
+            SoundEffectTimingCue.internalBinaryWrite(message.timingCues[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -12073,6 +12478,69 @@ class SoundEffectGenerateScenarioSpec$Type extends MessageType<SoundEffectGenera
  * @generated MessageType for protobuf message nimi.runtime.v1.SoundEffectGenerateScenarioSpec
  */
 export const SoundEffectGenerateScenarioSpec = new SoundEffectGenerateScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SoundEffectTimingCue$Type extends MessageType<SoundEffectTimingCue> {
+    constructor() {
+        super("nimi.runtime.v1.SoundEffectTimingCue", [
+            { no: 1, name: "start_seconds", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 2, name: "end_seconds", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 3, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SoundEffectTimingCue>): SoundEffectTimingCue {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.startSeconds = 0;
+        message.endSeconds = 0;
+        message.prompt = "";
+        if (value !== undefined)
+            reflectionMergePartial<SoundEffectTimingCue>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SoundEffectTimingCue): SoundEffectTimingCue {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* double start_seconds */ 1:
+                    message.startSeconds = reader.double();
+                    break;
+                case /* double end_seconds */ 2:
+                    message.endSeconds = reader.double();
+                    break;
+                case /* string prompt */ 3:
+                    message.prompt = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SoundEffectTimingCue, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* double start_seconds = 1; */
+        if (message.startSeconds !== 0)
+            writer.tag(1, WireType.Bit64).double(message.startSeconds);
+        /* double end_seconds = 2; */
+        if (message.endSeconds !== 0)
+            writer.tag(2, WireType.Bit64).double(message.endSeconds);
+        /* string prompt = 3; */
+        if (message.prompt !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.prompt);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SoundEffectTimingCue
+ */
+export const SoundEffectTimingCue = new SoundEffectTimingCue$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class DocumentLayoutScenarioSpec$Type extends MessageType<DocumentLayoutScenarioSpec> {
     constructor() {
@@ -12605,7 +13073,9 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 23, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
             { no: 24, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
             { no: 25, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
-            { no: 26, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec }
+            { no: 26, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
+            { no: 27, name: "video_portrait_animate", kind: "message", oneof: "spec", T: () => VideoPortraitAnimateScenarioSpec },
+            { no: 28, name: "video_transform", kind: "message", oneof: "spec", T: () => VideoTransformScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -12776,6 +13246,18 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         imageNormalMap: NormalMapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageNormalMap)
                     };
                     break;
+                case /* nimi.runtime.v1.VideoPortraitAnimateScenarioSpec video_portrait_animate */ 27:
+                    message.spec = {
+                        oneofKind: "videoPortraitAnimate",
+                        videoPortraitAnimate: VideoPortraitAnimateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoPortraitAnimate)
+                    };
+                    break;
+                case /* nimi.runtime.v1.VideoTransformScenarioSpec video_transform */ 28:
+                    message.spec = {
+                        oneofKind: "videoTransform",
+                        videoTransform: VideoTransformScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoTransform)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -12866,6 +13348,12 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 26; */
         if (message.spec.oneofKind === "imageNormalMap")
             NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoPortraitAnimateScenarioSpec video_portrait_animate = 27; */
+        if (message.spec.oneofKind === "videoPortraitAnimate")
+            VideoPortraitAnimateScenarioSpec.internalBinaryWrite(message.spec.videoPortraitAnimate, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 28; */
+        if (message.spec.oneofKind === "videoTransform")
+            VideoTransformScenarioSpec.internalBinaryWrite(message.spec.videoTransform, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14499,7 +14987,9 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
             { no: 17, name: "image_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult },
             { no: 18, name: "video_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult },
             { no: 19, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput },
-            { no: 20, name: "sound_effect_generate", kind: "message", oneof: "output", T: () => SoundEffectGenerateResult }
+            { no: 20, name: "sound_effect_generate", kind: "message", oneof: "output", T: () => SoundEffectGenerateResult },
+            { no: 21, name: "video_portrait_animate", kind: "message", oneof: "output", T: () => VideoGenerateResult },
+            { no: 22, name: "video_transform", kind: "message", oneof: "output", T: () => VideoGenerateResult }
         ]);
     }
     create(value?: PartialMessage<ScenarioOutput>): ScenarioOutput {
@@ -14634,6 +15124,18 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
                         soundEffectGenerate: SoundEffectGenerateResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).soundEffectGenerate)
                     };
                     break;
+                case /* nimi.runtime.v1.VideoGenerateResult video_portrait_animate */ 21:
+                    message.output = {
+                        oneofKind: "videoPortraitAnimate",
+                        videoPortraitAnimate: VideoGenerateResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).videoPortraitAnimate)
+                    };
+                    break;
+                case /* nimi.runtime.v1.VideoGenerateResult video_transform */ 22:
+                    message.output = {
+                        oneofKind: "videoTransform",
+                        videoTransform: VideoGenerateResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).videoTransform)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -14706,6 +15208,12 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
         /* nimi.runtime.v1.SoundEffectGenerateResult sound_effect_generate = 20; */
         if (message.output.oneofKind === "soundEffectGenerate")
             SoundEffectGenerateResult.internalBinaryWrite(message.output.soundEffectGenerate, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoGenerateResult video_portrait_animate = 21; */
+        if (message.output.oneofKind === "videoPortraitAnimate")
+            VideoGenerateResult.internalBinaryWrite(message.output.videoPortraitAnimate, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoGenerateResult video_transform = 22; */
+        if (message.output.oneofKind === "videoTransform")
+            VideoGenerateResult.internalBinaryWrite(message.output.videoTransform, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15511,6 +16019,8 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
             { no: 20, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
             { no: 21, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
             { no: 22, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
+            { no: 26, name: "video_portrait_animate", kind: "message", oneof: "spec", T: () => VideoPortraitAnimateScenarioSpec },
+            { no: 27, name: "video_transform", kind: "message", oneof: "spec", T: () => VideoTransformScenarioSpec },
             { no: 23, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 24, name: "selection", kind: "message", T: () => AppAIConfigSelection },
             { no: 25, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
@@ -15662,6 +16172,18 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
                         imageNormalMap: NormalMapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageNormalMap)
                     };
                     break;
+                case /* nimi.runtime.v1.VideoPortraitAnimateScenarioSpec video_portrait_animate */ 26:
+                    message.spec = {
+                        oneofKind: "videoPortraitAnimate",
+                        videoPortraitAnimate: VideoPortraitAnimateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoPortraitAnimate)
+                    };
+                    break;
+                case /* nimi.runtime.v1.VideoTransformScenarioSpec video_transform */ 27:
+                    message.spec = {
+                        oneofKind: "videoTransform",
+                        videoTransform: VideoTransformScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoTransform)
+                    };
+                    break;
                 case /* string client_submission_id */ 23:
                     message.clientSubmissionId = reader.string();
                     break;
@@ -15758,6 +16280,12 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 25; */
         if (message.routePolicy !== 0)
             writer.tag(25, WireType.Varint).int32(message.routePolicy);
+        /* nimi.runtime.v1.VideoPortraitAnimateScenarioSpec video_portrait_animate = 26; */
+        if (message.spec.oneofKind === "videoPortraitAnimate")
+            VideoPortraitAnimateScenarioSpec.internalBinaryWrite(message.spec.videoPortraitAnimate, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 27; */
+        if (message.spec.oneofKind === "videoTransform")
+            VideoTransformScenarioSpec.internalBinaryWrite(message.spec.videoTransform, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

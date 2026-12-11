@@ -237,7 +237,12 @@ func lookupCloudMediaBaseDialect(capabilityContract, wireDialect string) (nimill
 		}
 		return reg.ResolveAsyncMusic(wireDialect)
 	case aicapabilities.SoundEffectGenerate:
-		return reg.ResolveSoundEffect(wireDialect)
+		if d, err := reg.ResolveSoundEffect(wireDialect); err == nil {
+			return d, nil
+		}
+		return reg.ResolveAsyncSoundEffect(wireDialect)
+	case aicapabilities.VideoPortraitAnimate, aicapabilities.VideoTransform, aicapabilities.VideoUpscale:
+		return reg.Resolve(wireDialect, capabilityContract)
 	default:
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
@@ -361,6 +366,14 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			}
 		}
 
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
+		if u := effectiveRequest.GetSpec().GetVideoUpscale(); u != nil && u.TargetResolution == "" {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		stagedInputs, err = s.captureVisualJobInputs(ctx, effectiveRequest.GetHead(), visualJobInputs(effectiveRequest.GetSpec()), baseDialect.ID(), baseDialect.CustodyBudget(quirks))
+		if err != nil {
+			return nil, err
+		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		videoSpec := effectiveRequest.GetSpec().GetVideoGenerate()
 		if videoSpec == nil {
@@ -518,8 +531,11 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
 		sfxSpec := effectiveRequest.GetSpec().GetSoundEffectGenerate()
-		if sfxSpec == nil || strings.TrimSpace(sfxSpec.GetPrompt()) == "" {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		if err := validateSoundEffectSpec(sfxSpec); err != nil {
+			return nil, err
+		}
+		if len(sfxSpec.TimingCues) > 0 && !surface.SupportsField("timing_cues") {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
 
 	default:
@@ -1008,6 +1024,8 @@ func (s *Service) executeCapturedCloudMedia(ctx context.Context, effective *clou
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE:
 		imgReq := buildCloudImageRequest(effective.request.GetSpec().GetImageGenerate())
 		return s.remoteMediaHost.ExecuteImage(ctx, effective.connector, effective.target, imgReq, media, audit)
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
+		return s.remoteMediaHost.ExecuteVisualJob(ctx, effective.connector, effective.target, effective.request.GetSpec(), media, audit)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		vidReq := buildCloudVideoDialectRequest(effective.request.GetSpec().GetVideoGenerate())
 		vidReq.PikaUploadRecorder = effective.pikaUploadRecorder
@@ -1309,8 +1327,9 @@ func validateCloudMusicSpecAgainstSurface(surface nimillm.WireSurface, spec *run
 
 func buildCloudSoundEffectDialectRequest(spec *runtimev1.SoundEffectGenerateScenarioSpec) *nimillm.SoundEffectRequest {
 	req := &nimillm.SoundEffectRequest{
-		Prompt: spec.GetPrompt(),
-		Loop:   spec.GetLoop(),
+		TimingCues: spec.GetTimingCues(),
+		Prompt:     spec.GetPrompt(),
+		Loop:       spec.GetLoop(),
 	}
 	if spec.DurationSeconds != nil {
 		v := float32(spec.GetDurationSeconds())

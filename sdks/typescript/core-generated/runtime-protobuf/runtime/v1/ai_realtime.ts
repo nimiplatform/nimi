@@ -17,8 +17,10 @@ import { FinishReason } from "./ai";
 import { ReasonCode } from "./common";
 import { Ack } from "./common";
 import { RealtimeControlStatus } from "./realtime_control";
+import { VideoTransformScenarioSpec } from "./ai";
 import { RoutePolicyConstraint } from "./common";
 import { AppAIConfigSelection } from "./ai";
+import { VoiceReference } from "./voice";
 /**
  * @generated from protobuf message nimi.runtime.v1.AiRealtimeAudioFormat
  */
@@ -43,6 +45,266 @@ export interface AiRealtimeAudioFormat {
      * @generated from protobuf field: uint32 maximum_frame_bytes = 5
      */
     maximumFrameBytes: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.VisualPresentation
+ */
+export interface VisualPresentation {
+    /**
+     * @generated from protobuf field: string channel_id = 1
+     */
+    channelId: string;
+    /**
+     * @generated from protobuf field: string application_id = 2
+     */
+    applicationId: string;
+    /**
+     * @generated from protobuf field: string participant_id = 3
+     */
+    participantId: string;
+    /**
+     * @generated from protobuf field: string join_token = 4
+     */
+    joinToken: string;
+    /**
+     * @generated from protobuf field: int64 expires_at_unix_seconds = 5
+     */
+    expiresAtUnixSeconds: string;
+    /**
+     * @generated from protobuf field: string render_participant_id = 6
+     */
+    renderParticipantId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.PortraitSessionInput
+ */
+export interface PortraitSessionInput {
+    /**
+     * @generated from protobuf field: string portrait_artifact_id = 1
+     */
+    portraitArtifactId: string;
+    /**
+     * @generated from protobuf field: string resolution = 2
+     */
+    resolution: string;
+}
+/**
+ * Optional visual form of realtime.interact. The selected implementation owns the dialogue.
+ *
+ * @generated from protobuf message nimi.runtime.v1.HostedVisualConversation
+ */
+export interface HostedVisualConversation {
+    /**
+     * @generated from protobuf field: string portrait_artifact_id = 1
+     */
+    portraitArtifactId: string;
+    /**
+     * @generated from protobuf field: string persona = 2
+     */
+    persona: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice = 3
+     */
+    voice?: VoiceReference;
+    /**
+     * @generated from protobuf field: string resolution = 4
+     */
+    resolution: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.VisualSceneChange
+ */
+export interface VisualSceneChange {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisualReferenceKind kind = 1
+     */
+    kind: VisualReferenceKind;
+    /**
+     * @generated from protobuf field: string image_artifact_id = 2
+     */
+    imageArtifactId: string;
+    /**
+     * @generated from protobuf field: string instruction = 3
+     */
+    instruction: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.OpenVisualSessionRequest
+ */
+export interface OpenVisualSessionRequest {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 1
+     */
+    selection?: AppAIConfigSelection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 2
+     */
+    routePolicy: RoutePolicyConstraint;
+    /**
+     * @generated from protobuf oneof: source
+     */
+    source: {
+        oneofKind: "portrait";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.PortraitSessionInput portrait = 3
+         */
+        portrait: PortraitSessionInput;
+    } | {
+        oneofKind: "cameraTransform";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoTransformScenarioSpec camera_transform = 4
+         */
+        cameraTransform: VideoTransformScenarioSpec;
+    } | {
+        oneofKind: "hostedConversation";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.HostedVisualConversation hosted_conversation = 5
+         */
+        hostedConversation: HostedVisualConversation;
+    } | {
+        oneofKind: undefined;
+    };
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.OpenVisualSessionResponse
+ */
+export interface OpenVisualSessionResponse {
+    /**
+     * @generated from protobuf field: string visual_session_id = 1
+     */
+    visualSessionId: string;
+    /**
+     * @generated from protobuf field: uint64 generation = 2
+     */
+    generation: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisualPresentation presentation = 3
+     */
+    presentation?: VisualPresentation;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AiRealtimeAudioFormat input_audio = 4
+     */
+    inputAudio?: AiRealtimeAudioFormat;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AppendVisualSessionInputRequest
+ */
+export interface AppendVisualSessionInputRequest {
+    /**
+     * @generated from protobuf field: string visual_session_id = 1
+     */
+    visualSessionId: string;
+    /**
+     * @generated from protobuf field: uint64 generation = 2
+     */
+    generation: string;
+    /**
+     * @generated from protobuf field: uint64 sequence = 3
+     */
+    sequence: string;
+    /**
+     * @generated from protobuf oneof: input
+     */
+    input: {
+        oneofKind: "replyText";
+        /**
+         * @generated from protobuf field: string reply_text = 4
+         */
+        replyText: string;
+    } | {
+        oneofKind: "pcmAudio";
+        /**
+         * @generated from protobuf field: bytes pcm_audio = 5
+         */
+        pcmAudio: Uint8Array;
+    } | {
+        oneofKind: "action";
+        /**
+         * @generated from protobuf field: string action = 6
+         */
+        action: string;
+    } | {
+        oneofKind: "userText";
+        /**
+         * @generated from protobuf field: string user_text = 7
+         */
+        userText: string;
+    } | {
+        oneofKind: "scene";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VisualSceneChange scene = 8
+         */
+        scene: VisualSceneChange;
+    } | {
+        oneofKind: "cameraEdit";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoTransformScenarioSpec camera_edit = 9
+         */
+        cameraEdit: VideoTransformScenarioSpec;
+    } | {
+        oneofKind: undefined;
+    };
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AppendVisualSessionInputResponse
+ */
+export interface AppendVisualSessionInputResponse {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.InterruptVisualSessionRequest
+ */
+export interface InterruptVisualSessionRequest {
+    /**
+     * @generated from protobuf field: string visual_session_id = 1
+     */
+    visualSessionId: string;
+    /**
+     * @generated from protobuf field: uint64 generation = 2
+     */
+    generation: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.InterruptVisualSessionResponse
+ */
+export interface InterruptVisualSessionResponse {
+    /**
+     * @generated from protobuf field: uint64 generation = 1
+     */
+    generation: string;
+    /**
+     * @generated from protobuf field: bool interrupt_sent = 2
+     */
+    interruptSent: boolean;
+    /**
+     * @generated from protobuf field: optional bool provider_acknowledged = 3
+     */
+    providerAcknowledged?: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CloseVisualSessionRequest
+ */
+export interface CloseVisualSessionRequest {
+    /**
+     * @generated from protobuf field: string visual_session_id = 1
+     */
+    visualSessionId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CloseVisualSessionResponse
+ */
+export interface CloseVisualSessionResponse {
+    /**
+     * @generated from protobuf field: bool ended = 1
+     */
+    ended: boolean;
+    /**
+     * @generated from protobuf field: optional uint64 billed_seconds = 2
+     */
+    billedSeconds?: string;
+    /**
+     * @generated from protobuf field: optional double credits_cost = 3
+     */
+    creditsCost?: number;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.OpenRealtimeSessionRequest
@@ -759,6 +1021,27 @@ export enum AiRealtimeInteractionMode {
     CONTINUOUS = 2
 }
 /**
+ * @generated from protobuf enum nimi.runtime.v1.VisualReferenceKind
+ */
+export enum VisualReferenceKind {
+    /**
+     * @generated from protobuf enum value: VISUAL_REFERENCE_KIND_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: VISUAL_REFERENCE_KIND_OBJECT = 1;
+     */
+    OBJECT = 1,
+    /**
+     * @generated from protobuf enum value: VISUAL_REFERENCE_KIND_GARMENT = 2;
+     */
+    GARMENT = 2,
+    /**
+     * @generated from protobuf enum value: VISUAL_REFERENCE_KIND_BACKGROUND = 3;
+     */
+    BACKGROUND = 3
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.AiRealtimeOwnerContextKind
  */
 export enum AiRealtimeOwnerContextKind {
@@ -954,6 +1237,822 @@ class AiRealtimeAudioFormat$Type extends MessageType<AiRealtimeAudioFormat> {
  * @generated MessageType for protobuf message nimi.runtime.v1.AiRealtimeAudioFormat
  */
 export const AiRealtimeAudioFormat = new AiRealtimeAudioFormat$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VisualPresentation$Type extends MessageType<VisualPresentation> {
+    constructor() {
+        super("nimi.runtime.v1.VisualPresentation", [
+            { no: 1, name: "channel_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "application_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "participant_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "join_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "expires_at_unix_seconds", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
+            { no: 6, name: "render_participant_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<VisualPresentation>): VisualPresentation {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.channelId = "";
+        message.applicationId = "";
+        message.participantId = "";
+        message.joinToken = "";
+        message.expiresAtUnixSeconds = "0";
+        message.renderParticipantId = "";
+        if (value !== undefined)
+            reflectionMergePartial<VisualPresentation>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VisualPresentation): VisualPresentation {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string channel_id */ 1:
+                    message.channelId = reader.string();
+                    break;
+                case /* string application_id */ 2:
+                    message.applicationId = reader.string();
+                    break;
+                case /* string participant_id */ 3:
+                    message.participantId = reader.string();
+                    break;
+                case /* string join_token */ 4:
+                    message.joinToken = reader.string();
+                    break;
+                case /* int64 expires_at_unix_seconds */ 5:
+                    message.expiresAtUnixSeconds = reader.int64().toString();
+                    break;
+                case /* string render_participant_id */ 6:
+                    message.renderParticipantId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VisualPresentation, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string channel_id = 1; */
+        if (message.channelId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.channelId);
+        /* string application_id = 2; */
+        if (message.applicationId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.applicationId);
+        /* string participant_id = 3; */
+        if (message.participantId !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.participantId);
+        /* string join_token = 4; */
+        if (message.joinToken !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.joinToken);
+        /* int64 expires_at_unix_seconds = 5; */
+        if (message.expiresAtUnixSeconds !== "0")
+            writer.tag(5, WireType.Varint).int64(message.expiresAtUnixSeconds);
+        /* string render_participant_id = 6; */
+        if (message.renderParticipantId !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.renderParticipantId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VisualPresentation
+ */
+export const VisualPresentation = new VisualPresentation$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class PortraitSessionInput$Type extends MessageType<PortraitSessionInput> {
+    constructor() {
+        super("nimi.runtime.v1.PortraitSessionInput", [
+            { no: 1, name: "portrait_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PortraitSessionInput>): PortraitSessionInput {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.portraitArtifactId = "";
+        message.resolution = "";
+        if (value !== undefined)
+            reflectionMergePartial<PortraitSessionInput>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PortraitSessionInput): PortraitSessionInput {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string portrait_artifact_id */ 1:
+                    message.portraitArtifactId = reader.string();
+                    break;
+                case /* string resolution */ 2:
+                    message.resolution = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PortraitSessionInput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string portrait_artifact_id = 1; */
+        if (message.portraitArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.portraitArtifactId);
+        /* string resolution = 2; */
+        if (message.resolution !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.resolution);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.PortraitSessionInput
+ */
+export const PortraitSessionInput = new PortraitSessionInput$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class HostedVisualConversation$Type extends MessageType<HostedVisualConversation> {
+    constructor() {
+        super("nimi.runtime.v1.HostedVisualConversation", [
+            { no: 1, name: "portrait_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "persona", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "voice", kind: "message", T: () => VoiceReference },
+            { no: 4, name: "resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<HostedVisualConversation>): HostedVisualConversation {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.portraitArtifactId = "";
+        message.persona = "";
+        message.resolution = "";
+        if (value !== undefined)
+            reflectionMergePartial<HostedVisualConversation>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HostedVisualConversation): HostedVisualConversation {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string portrait_artifact_id */ 1:
+                    message.portraitArtifactId = reader.string();
+                    break;
+                case /* string persona */ 2:
+                    message.persona = reader.string();
+                    break;
+                case /* nimi.runtime.v1.VoiceReference voice */ 3:
+                    message.voice = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voice);
+                    break;
+                case /* string resolution */ 4:
+                    message.resolution = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: HostedVisualConversation, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string portrait_artifact_id = 1; */
+        if (message.portraitArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.portraitArtifactId);
+        /* string persona = 2; */
+        if (message.persona !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.persona);
+        /* nimi.runtime.v1.VoiceReference voice = 3; */
+        if (message.voice)
+            VoiceReference.internalBinaryWrite(message.voice, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* string resolution = 4; */
+        if (message.resolution !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.resolution);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.HostedVisualConversation
+ */
+export const HostedVisualConversation = new HostedVisualConversation$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VisualSceneChange$Type extends MessageType<VisualSceneChange> {
+    constructor() {
+        super("nimi.runtime.v1.VisualSceneChange", [
+            { no: 1, name: "kind", kind: "enum", T: () => ["nimi.runtime.v1.VisualReferenceKind", VisualReferenceKind, "VISUAL_REFERENCE_KIND_"] },
+            { no: 2, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "instruction", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<VisualSceneChange>): VisualSceneChange {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.kind = 0;
+        message.imageArtifactId = "";
+        message.instruction = "";
+        if (value !== undefined)
+            reflectionMergePartial<VisualSceneChange>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VisualSceneChange): VisualSceneChange {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.VisualReferenceKind kind */ 1:
+                    message.kind = reader.int32();
+                    break;
+                case /* string image_artifact_id */ 2:
+                    message.imageArtifactId = reader.string();
+                    break;
+                case /* string instruction */ 3:
+                    message.instruction = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VisualSceneChange, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.VisualReferenceKind kind = 1; */
+        if (message.kind !== 0)
+            writer.tag(1, WireType.Varint).int32(message.kind);
+        /* string image_artifact_id = 2; */
+        if (message.imageArtifactId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.imageArtifactId);
+        /* string instruction = 3; */
+        if (message.instruction !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.instruction);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VisualSceneChange
+ */
+export const VisualSceneChange = new VisualSceneChange$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class OpenVisualSessionRequest$Type extends MessageType<OpenVisualSessionRequest> {
+    constructor() {
+        super("nimi.runtime.v1.OpenVisualSessionRequest", [
+            { no: 1, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 2, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] },
+            { no: 3, name: "portrait", kind: "message", oneof: "source", T: () => PortraitSessionInput },
+            { no: 4, name: "camera_transform", kind: "message", oneof: "source", T: () => VideoTransformScenarioSpec },
+            { no: 5, name: "hosted_conversation", kind: "message", oneof: "source", T: () => HostedVisualConversation }
+        ]);
+    }
+    create(value?: PartialMessage<OpenVisualSessionRequest>): OpenVisualSessionRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.routePolicy = 0;
+        message.source = { oneofKind: undefined };
+        if (value !== undefined)
+            reflectionMergePartial<OpenVisualSessionRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: OpenVisualSessionRequest): OpenVisualSessionRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 1:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 2:
+                    message.routePolicy = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.PortraitSessionInput portrait */ 3:
+                    message.source = {
+                        oneofKind: "portrait",
+                        portrait: PortraitSessionInput.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).portrait)
+                    };
+                    break;
+                case /* nimi.runtime.v1.VideoTransformScenarioSpec camera_transform */ 4:
+                    message.source = {
+                        oneofKind: "cameraTransform",
+                        cameraTransform: VideoTransformScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).cameraTransform)
+                    };
+                    break;
+                case /* nimi.runtime.v1.HostedVisualConversation hosted_conversation */ 5:
+                    message.source = {
+                        oneofKind: "hostedConversation",
+                        hostedConversation: HostedVisualConversation.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).hostedConversation)
+                    };
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: OpenVisualSessionRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 1; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 2; */
+        if (message.routePolicy !== 0)
+            writer.tag(2, WireType.Varint).int32(message.routePolicy);
+        /* nimi.runtime.v1.PortraitSessionInput portrait = 3; */
+        if (message.source.oneofKind === "portrait")
+            PortraitSessionInput.internalBinaryWrite(message.source.portrait, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoTransformScenarioSpec camera_transform = 4; */
+        if (message.source.oneofKind === "cameraTransform")
+            VideoTransformScenarioSpec.internalBinaryWrite(message.source.cameraTransform, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HostedVisualConversation hosted_conversation = 5; */
+        if (message.source.oneofKind === "hostedConversation")
+            HostedVisualConversation.internalBinaryWrite(message.source.hostedConversation, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.OpenVisualSessionRequest
+ */
+export const OpenVisualSessionRequest = new OpenVisualSessionRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class OpenVisualSessionResponse$Type extends MessageType<OpenVisualSessionResponse> {
+    constructor() {
+        super("nimi.runtime.v1.OpenVisualSessionResponse", [
+            { no: 1, name: "visual_session_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 3, name: "presentation", kind: "message", T: () => VisualPresentation },
+            { no: 4, name: "input_audio", kind: "message", T: () => AiRealtimeAudioFormat }
+        ]);
+    }
+    create(value?: PartialMessage<OpenVisualSessionResponse>): OpenVisualSessionResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.visualSessionId = "";
+        message.generation = "0";
+        if (value !== undefined)
+            reflectionMergePartial<OpenVisualSessionResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: OpenVisualSessionResponse): OpenVisualSessionResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string visual_session_id */ 1:
+                    message.visualSessionId = reader.string();
+                    break;
+                case /* uint64 generation */ 2:
+                    message.generation = reader.uint64().toString();
+                    break;
+                case /* nimi.runtime.v1.VisualPresentation presentation */ 3:
+                    message.presentation = VisualPresentation.internalBinaryRead(reader, reader.uint32(), options, message.presentation);
+                    break;
+                case /* nimi.runtime.v1.AiRealtimeAudioFormat input_audio */ 4:
+                    message.inputAudio = AiRealtimeAudioFormat.internalBinaryRead(reader, reader.uint32(), options, message.inputAudio);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: OpenVisualSessionResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string visual_session_id = 1; */
+        if (message.visualSessionId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.visualSessionId);
+        /* uint64 generation = 2; */
+        if (message.generation !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.generation);
+        /* nimi.runtime.v1.VisualPresentation presentation = 3; */
+        if (message.presentation)
+            VisualPresentation.internalBinaryWrite(message.presentation, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AiRealtimeAudioFormat input_audio = 4; */
+        if (message.inputAudio)
+            AiRealtimeAudioFormat.internalBinaryWrite(message.inputAudio, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.OpenVisualSessionResponse
+ */
+export const OpenVisualSessionResponse = new OpenVisualSessionResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AppendVisualSessionInputRequest$Type extends MessageType<AppendVisualSessionInputRequest> {
+    constructor() {
+        super("nimi.runtime.v1.AppendVisualSessionInputRequest", [
+            { no: 1, name: "visual_session_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 3, name: "sequence", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 4, name: "reply_text", kind: "scalar", oneof: "input", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "pcm_audio", kind: "scalar", oneof: "input", T: 12 /*ScalarType.BYTES*/ },
+            { no: 6, name: "action", kind: "scalar", oneof: "input", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "user_text", kind: "scalar", oneof: "input", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "scene", kind: "message", oneof: "input", T: () => VisualSceneChange },
+            { no: 9, name: "camera_edit", kind: "message", oneof: "input", T: () => VideoTransformScenarioSpec }
+        ]);
+    }
+    create(value?: PartialMessage<AppendVisualSessionInputRequest>): AppendVisualSessionInputRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.visualSessionId = "";
+        message.generation = "0";
+        message.sequence = "0";
+        message.input = { oneofKind: undefined };
+        if (value !== undefined)
+            reflectionMergePartial<AppendVisualSessionInputRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppendVisualSessionInputRequest): AppendVisualSessionInputRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string visual_session_id */ 1:
+                    message.visualSessionId = reader.string();
+                    break;
+                case /* uint64 generation */ 2:
+                    message.generation = reader.uint64().toString();
+                    break;
+                case /* uint64 sequence */ 3:
+                    message.sequence = reader.uint64().toString();
+                    break;
+                case /* string reply_text */ 4:
+                    message.input = {
+                        oneofKind: "replyText",
+                        replyText: reader.string()
+                    };
+                    break;
+                case /* bytes pcm_audio */ 5:
+                    message.input = {
+                        oneofKind: "pcmAudio",
+                        pcmAudio: reader.bytes()
+                    };
+                    break;
+                case /* string action */ 6:
+                    message.input = {
+                        oneofKind: "action",
+                        action: reader.string()
+                    };
+                    break;
+                case /* string user_text */ 7:
+                    message.input = {
+                        oneofKind: "userText",
+                        userText: reader.string()
+                    };
+                    break;
+                case /* nimi.runtime.v1.VisualSceneChange scene */ 8:
+                    message.input = {
+                        oneofKind: "scene",
+                        scene: VisualSceneChange.internalBinaryRead(reader, reader.uint32(), options, (message.input as any).scene)
+                    };
+                    break;
+                case /* nimi.runtime.v1.VideoTransformScenarioSpec camera_edit */ 9:
+                    message.input = {
+                        oneofKind: "cameraEdit",
+                        cameraEdit: VideoTransformScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.input as any).cameraEdit)
+                    };
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AppendVisualSessionInputRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string visual_session_id = 1; */
+        if (message.visualSessionId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.visualSessionId);
+        /* uint64 generation = 2; */
+        if (message.generation !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.generation);
+        /* uint64 sequence = 3; */
+        if (message.sequence !== "0")
+            writer.tag(3, WireType.Varint).uint64(message.sequence);
+        /* string reply_text = 4; */
+        if (message.input.oneofKind === "replyText")
+            writer.tag(4, WireType.LengthDelimited).string(message.input.replyText);
+        /* bytes pcm_audio = 5; */
+        if (message.input.oneofKind === "pcmAudio")
+            writer.tag(5, WireType.LengthDelimited).bytes(message.input.pcmAudio);
+        /* string action = 6; */
+        if (message.input.oneofKind === "action")
+            writer.tag(6, WireType.LengthDelimited).string(message.input.action);
+        /* string user_text = 7; */
+        if (message.input.oneofKind === "userText")
+            writer.tag(7, WireType.LengthDelimited).string(message.input.userText);
+        /* nimi.runtime.v1.VisualSceneChange scene = 8; */
+        if (message.input.oneofKind === "scene")
+            VisualSceneChange.internalBinaryWrite(message.input.scene, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoTransformScenarioSpec camera_edit = 9; */
+        if (message.input.oneofKind === "cameraEdit")
+            VideoTransformScenarioSpec.internalBinaryWrite(message.input.cameraEdit, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AppendVisualSessionInputRequest
+ */
+export const AppendVisualSessionInputRequest = new AppendVisualSessionInputRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AppendVisualSessionInputResponse$Type extends MessageType<AppendVisualSessionInputResponse> {
+    constructor() {
+        super("nimi.runtime.v1.AppendVisualSessionInputResponse", []);
+    }
+    create(value?: PartialMessage<AppendVisualSessionInputResponse>): AppendVisualSessionInputResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<AppendVisualSessionInputResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppendVisualSessionInputResponse): AppendVisualSessionInputResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AppendVisualSessionInputResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AppendVisualSessionInputResponse
+ */
+export const AppendVisualSessionInputResponse = new AppendVisualSessionInputResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class InterruptVisualSessionRequest$Type extends MessageType<InterruptVisualSessionRequest> {
+    constructor() {
+        super("nimi.runtime.v1.InterruptVisualSessionRequest", [
+            { no: 1, name: "visual_session_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<InterruptVisualSessionRequest>): InterruptVisualSessionRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.visualSessionId = "";
+        message.generation = "0";
+        if (value !== undefined)
+            reflectionMergePartial<InterruptVisualSessionRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: InterruptVisualSessionRequest): InterruptVisualSessionRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string visual_session_id */ 1:
+                    message.visualSessionId = reader.string();
+                    break;
+                case /* uint64 generation */ 2:
+                    message.generation = reader.uint64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: InterruptVisualSessionRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string visual_session_id = 1; */
+        if (message.visualSessionId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.visualSessionId);
+        /* uint64 generation = 2; */
+        if (message.generation !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.generation);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.InterruptVisualSessionRequest
+ */
+export const InterruptVisualSessionRequest = new InterruptVisualSessionRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class InterruptVisualSessionResponse$Type extends MessageType<InterruptVisualSessionResponse> {
+    constructor() {
+        super("nimi.runtime.v1.InterruptVisualSessionResponse", [
+            { no: 1, name: "generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 2, name: "interrupt_sent", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "provider_acknowledged", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<InterruptVisualSessionResponse>): InterruptVisualSessionResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.generation = "0";
+        message.interruptSent = false;
+        if (value !== undefined)
+            reflectionMergePartial<InterruptVisualSessionResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: InterruptVisualSessionResponse): InterruptVisualSessionResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint64 generation */ 1:
+                    message.generation = reader.uint64().toString();
+                    break;
+                case /* bool interrupt_sent */ 2:
+                    message.interruptSent = reader.bool();
+                    break;
+                case /* optional bool provider_acknowledged */ 3:
+                    message.providerAcknowledged = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: InterruptVisualSessionResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint64 generation = 1; */
+        if (message.generation !== "0")
+            writer.tag(1, WireType.Varint).uint64(message.generation);
+        /* bool interrupt_sent = 2; */
+        if (message.interruptSent !== false)
+            writer.tag(2, WireType.Varint).bool(message.interruptSent);
+        /* optional bool provider_acknowledged = 3; */
+        if (message.providerAcknowledged !== undefined)
+            writer.tag(3, WireType.Varint).bool(message.providerAcknowledged);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.InterruptVisualSessionResponse
+ */
+export const InterruptVisualSessionResponse = new InterruptVisualSessionResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CloseVisualSessionRequest$Type extends MessageType<CloseVisualSessionRequest> {
+    constructor() {
+        super("nimi.runtime.v1.CloseVisualSessionRequest", [
+            { no: 1, name: "visual_session_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CloseVisualSessionRequest>): CloseVisualSessionRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.visualSessionId = "";
+        if (value !== undefined)
+            reflectionMergePartial<CloseVisualSessionRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloseVisualSessionRequest): CloseVisualSessionRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string visual_session_id */ 1:
+                    message.visualSessionId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloseVisualSessionRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string visual_session_id = 1; */
+        if (message.visualSessionId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.visualSessionId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CloseVisualSessionRequest
+ */
+export const CloseVisualSessionRequest = new CloseVisualSessionRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CloseVisualSessionResponse$Type extends MessageType<CloseVisualSessionResponse> {
+    constructor() {
+        super("nimi.runtime.v1.CloseVisualSessionResponse", [
+            { no: 1, name: "ended", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 2, name: "billed_seconds", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 3, name: "credits_cost", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CloseVisualSessionResponse>): CloseVisualSessionResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.ended = false;
+        if (value !== undefined)
+            reflectionMergePartial<CloseVisualSessionResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloseVisualSessionResponse): CloseVisualSessionResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bool ended */ 1:
+                    message.ended = reader.bool();
+                    break;
+                case /* optional uint64 billed_seconds */ 2:
+                    message.billedSeconds = reader.uint64().toString();
+                    break;
+                case /* optional double credits_cost */ 3:
+                    message.creditsCost = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloseVisualSessionResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bool ended = 1; */
+        if (message.ended !== false)
+            writer.tag(1, WireType.Varint).bool(message.ended);
+        /* optional uint64 billed_seconds = 2; */
+        if (message.billedSeconds !== undefined)
+            writer.tag(2, WireType.Varint).uint64(message.billedSeconds);
+        /* optional double credits_cost = 3; */
+        if (message.creditsCost !== undefined)
+            writer.tag(3, WireType.Bit64).double(message.creditsCost);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CloseVisualSessionResponse
+ */
+export const CloseVisualSessionResponse = new CloseVisualSessionResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class OpenRealtimeSessionRequest$Type extends MessageType<OpenRealtimeSessionRequest> {
     constructor() {

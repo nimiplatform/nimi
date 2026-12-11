@@ -10,6 +10,8 @@ export const canonicalModelCapabilities = new Set([
   'vision.hand_landmarks',
   'image.normal_map',
   'video.generate',
+  'video.portrait.animate',
+  'video.transform',
   'audio.sound_effect.generate',
   'world.generate',
   'audio.synthesize',
@@ -510,8 +512,8 @@ export function normalizeCloudModelProfile(raw, provider, modelID, normalizedCap
   }
 
   if (raw.video_resolutions !== undefined) {
-    if (!hasVideo) {
-      throw new Error(`${provider} model ${modelID} profile.video_resolutions requires video.generate`);
+    if (!hasVideo && !normalizedCapabilities.includes('video.upscale')) {
+      throw new Error(`${provider} model ${modelID} profile.video_resolutions requires video.generate or video.upscale`);
     }
     const resolutions = normalizeStringArray(raw.video_resolutions);
     if (resolutions.length > 0) {

@@ -635,6 +635,52 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     }),
   }),
   Object.freeze({
+    capabilityId: 'video.portrait.animate',
+    section: 'video',
+    editorKind: 'video',
+    sourceRef: Object.freeze({
+      table: 'provider-capabilities',
+      capability: 'video.portrait.animate',
+    }),
+    additionalRuntimeTables: Object.freeze([]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.videoPortraitAnimate.title',
+      subtitle: 'AIConfig.capability.videoPortraitAnimate.subtitle',
+      detail: 'AIConfig.capability.videoPortraitAnimate.detail',
+    }),
+    runtimeEvidenceClass: 'job-and-session',
+    governance: Object.freeze({
+      owner: 'runtime-media-route',
+      dataMovement: 'cloud-by-selected-route',
+      retention: 'job-artifacts-and-session-ephemeral',
+      revocation: 'job-or-session-owner',
+      auditSource: 'scenario-job-and-video-session-lifecycle',
+    }),
+  }),
+  Object.freeze({
+    capabilityId: 'video.transform',
+    section: 'video',
+    editorKind: 'video',
+    sourceRef: Object.freeze({
+      table: 'provider-capabilities',
+      capability: 'video.transform',
+    }),
+    additionalRuntimeTables: Object.freeze([]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.videoTransform.title',
+      subtitle: 'AIConfig.capability.videoTransform.subtitle',
+      detail: 'AIConfig.capability.videoTransform.detail',
+    }),
+    runtimeEvidenceClass: 'job-and-session',
+    governance: Object.freeze({
+      owner: 'runtime-media-route',
+      dataMovement: 'cloud-by-selected-route',
+      retention: 'job-artifacts-and-session-ephemeral',
+      revocation: 'job-or-session-owner',
+      auditSource: 'scenario-job-and-video-session-lifecycle',
+    }),
+  }),
+  Object.freeze({
     capabilityId: 'video.upscale',
     section: 'video',
     editorKind: null,
@@ -656,7 +702,7 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     runtimeEvidenceClass: 'job',
     governance: Object.freeze({
       owner: 'runtime-video-route',
-      dataMovement: 'local-by-selected-route',
+      dataMovement: 'local-or-cloud-by-selected-route',
       retention: 'runtime-scenario-job-policy',
       revocation: 'route-or-job-owner',
       auditSource: 'runtime-scenario-job-evidence',

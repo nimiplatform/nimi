@@ -311,6 +311,14 @@
         "label": "文本生成",
         "description": "选择此 App 如何生成文本。"
       },
+      "videoPortraitAnimate": {
+        "label": "人像驱动",
+        "description": "用语音和动作指令驱动形象。"
+      },
+      "videoTransform": {
+        "label": "视频变换",
+        "description": "保留源视频时间轴，调整风格、换装、替换背景或对口型。"
+      },
       "videoFaceSwap": {
         "label": "视频换脸",
         "description": "选择此 App 如何替换视频中的人脸。"

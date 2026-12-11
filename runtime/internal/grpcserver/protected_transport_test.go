@@ -46,6 +46,7 @@ type recordingFormalAppAdmission struct {
 type protectedDesktopVideoAITestService struct {
 	runtimev1.UnimplementedRuntimeAiServiceServer
 	runtimev1.UnimplementedRuntimeAiVideoSessionServiceServer
+	runtimev1.UnimplementedRuntimeAiVisualSessionServiceServer
 }
 
 func (admission *recordingFormalAppAdmission) AuthorizeFormalAppIngress(ctx context.Context, appID string, bindingSlot string, boot protectedlocal.Identifier, ingress localappop.Ingress) (context.Context, error) {
@@ -223,7 +224,18 @@ func TestFormalVideoSessionBindsExistingTechnicalSessionCleanup(t *testing.T) {
 			if err != nil || !connection.SessionOwnsResource(handle, protectedLocalAppVideoResourcePrefix+"video-1") {
 				t.Fatalf("formal video resource was not bound: %v", err)
 			}
+			_, err = newUnaryProtectedDesktopTransportInterceptor(manager, nil, nil, admission)(entry.ctx, &runtimev1.OpenVisualSessionRequest{}, &grpc.UnaryServerInfo{
+				Server: owner, FullMethod: protectedVisualSessionOpenMethod,
+			}, func(context.Context, any) (any, error) {
+				return &runtimev1.OpenVisualSessionResponse{VisualSessionId: "visual-1", Generation: 1}, nil
+			})
+			if err != nil || !connection.SessionOwnsResource(handle, protectedLocalAppVisualResourcePrefix+"visual-1") {
+				t.Fatalf("formal visual resource was not bound: %v", err)
+			}
 			connection.Revoke()
+			if owner.revokedVisualID != "visual-1" {
+				t.Fatalf("revoked visual session = %q", owner.revokedVisualID)
+			}
 			if owner.videoCalls != 1 {
 				t.Fatalf("connection loss cleanup count = %d", owner.videoCalls)
 			}
@@ -399,6 +411,7 @@ func TestProtectedDesktopRPCTransportBindsVerifiedConnectionAndGatesAdmittedServ
 		"nimi.runtime.v1.RuntimeLocalService",
 		"nimi.runtime.v1.RuntimeAiService",
 		"nimi.runtime.v1.RuntimeAiVideoSessionService",
+		"nimi.runtime.v1.RuntimeAiVisualSessionService",
 		"nimi.runtime.v1.RuntimeAgentService",
 		"nimi.runtime.v1.RuntimeConnectorService",
 	} {

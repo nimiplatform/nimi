@@ -26,19 +26,22 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 	}
 
 	expectedCounts := map[string]int{
-		aicapabilities.TextGenerate:        6,
-		aicapabilities.TextDecide:          2,  // typesafe.systemone, gemini.decisions
-		aicapabilities.TextEmbed:           5,  // openai, gemini, cohere, volcengine, qianfan
-		aicapabilities.TextRerank:          2,  // cohere, dashscope
-		aicapabilities.ImageGenerate:       13, // 8 sync + 5 async
-		aicapabilities.VideoGenerate:       14, // 11 video-only + 3 shared async
-		aicapabilities.WorldGenerate:       2,  // worldlabs, spaitial
-		aicapabilities.AudioSynthesize:     14, // 14 TTS dialects (incl. dashscope.tts_ws)
-		aicapabilities.AudioTranscribe:     7,  // 7 STT dialects (incl. dashscope.asr_ws)
-		aicapabilities.VoiceCreate:         7,  // 7 Voice CRUD dialects
-		aicapabilities.MusicGenerate:       9,  // 9 Music dialects (incl. stability.audio_async)
-		aicapabilities.SoundEffectGenerate: 1,  // elevenlabs.sound_effects
-		aicapabilities.RealtimeInteract:    4,  // 4 Realtime WS dialects (incl. dashscope.realtime_38_ws)
+		aicapabilities.VideoPortraitAnimate: 1,
+		aicapabilities.VideoTransform:       1,
+		aicapabilities.VideoUpscale:         1,
+		aicapabilities.TextGenerate:         6,
+		aicapabilities.TextDecide:           2,  // typesafe.systemone, gemini.decisions
+		aicapabilities.TextEmbed:            5,  // openai, gemini, cohere, volcengine, qianfan
+		aicapabilities.TextRerank:           2,  // cohere, dashscope
+		aicapabilities.ImageGenerate:        14, // 8 sync + 6 async
+		aicapabilities.VideoGenerate:        15, // 12 video-only + 3 shared async
+		aicapabilities.WorldGenerate:        2,  // worldlabs, spaitial
+		aicapabilities.AudioSynthesize:      15,
+		aicapabilities.AudioTranscribe:      7, // 7 STT dialects (incl. dashscope.asr_ws)
+		aicapabilities.VoiceCreate:          9,
+		aicapabilities.MusicGenerate:        9, // 9 Music dialects (incl. stability.audio_async)
+		aicapabilities.SoundEffectGenerate:  2,
+		aicapabilities.RealtimeInteract:     5,
 	}
 
 	quirkVariants := []*DialectQuirks{
@@ -132,11 +135,19 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 				}
 			case aicapabilities.SoundEffectGenerate:
 				if _, err := reg.ResolveSoundEffect(d.ID()); err != nil {
-					t.Fatalf("ResolveSoundEffect(%q) failed: %v", d.ID(), err)
+					if _, err := reg.ResolveAsyncSoundEffect(d.ID()); err != nil {
+						t.Fatal(err)
+					}
 				}
 			case aicapabilities.RealtimeInteract:
 				if _, err := reg.ResolveRealtime(d.ID()); err != nil {
-					t.Fatalf("ResolveRealtime(%q) failed: %v", d.ID(), err)
+					if _, ok := d.(VisualSessionDialect); !ok {
+						t.Fatal(err)
+					}
+				}
+			case aicapabilities.VideoUpscale, aicapabilities.VideoPortraitAnimate, aicapabilities.VideoTransform:
+				if _, ok := d.(VisualJobDialect); !ok {
+					t.Fatalf("missing finite visual job dialect %s", d.ID())
 				}
 			}
 
@@ -164,30 +175,36 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 			if asyncDialect, ok := d.(AsyncTaskDialect); ok {
 				asyncCount++
 				queryTemplates := map[string]string{
-					DialectDashScopeImages + ":" + aicapabilities.ImageGenerate:    dashScopeTaskQueryPathTemplate,
-					DialectFluxAsync + ":" + aicapabilities.ImageGenerate:          fluxAsyncQueryPathTemplate,
-					DialectFluxAsync + ":" + aicapabilities.VideoGenerate:          fluxAsyncQueryPathTemplate,
-					DialectLumaAgents + ":" + aicapabilities.ImageGenerate:         lumaAgentsQueryPathTemplate,
-					DialectLumaAgents + ":" + aicapabilities.VideoGenerate:         lumaAgentsQueryPathTemplate,
-					DialectKlingAsync + ":" + aicapabilities.ImageGenerate:         klingAsyncImageQueryPathTemplate,
-					DialectKlingAsync + ":" + aicapabilities.VideoGenerate:         klingAsyncVideoQueryPathTemplate,
-					DialectOpenAIVideoCompat + ":" + aicapabilities.VideoGenerate:  openAIVideoCompatQueryTemplate,
-					DialectDashScopeVideo + ":" + aicapabilities.VideoGenerate:     dashScopeTaskQueryPathTemplate,
-					DialectVolcengineArkVideo + ":" + aicapabilities.VideoGenerate: volcengineArkQueryTemplate,
-					DialectGeminiOmniVideo + ":" + aicapabilities.VideoGenerate:    geminiOmniVideoQueryPathTemplate,
-					DialectMiniMaxVideo + ":" + aicapabilities.VideoGenerate:       miniMaxV1QueryPathTemplate,
-					DialectRunwayVideo + ":" + aicapabilities.VideoGenerate:        runwayVideoQueryPathTemplate,
-					DialectPikaVideo + ":" + aicapabilities.VideoGenerate:          pikaVideoQueryPathTemplate,
-					DialectXAIImages + ":" + aicapabilities.ImageGenerate:          xaiImageQueryPath,
-					DialectXAIVideo + ":" + aicapabilities.VideoGenerate:           xaiVideoQueryPathTemplate,
-					DialectTogetherVideo + ":" + aicapabilities.VideoGenerate:      togetherVideoQueryTemplate,
-					DialectOpenRouterVideo + ":" + aicapabilities.VideoGenerate:    openRouterVideoQueryTemplate,
-					DialectGLMAsyncVideo + ":" + aicapabilities.VideoGenerate:      glmVideoDefaultQueryTemplate,
-					DialectWorldLabsWorlds + ":" + aicapabilities.WorldGenerate:    worldLabsQueryPathTemplate,
-					DialectSpAItialWorlds + ":" + aicapabilities.WorldGenerate:     spaitialQueryPathTemplate,
-					DialectStabilityAudioAsync + ":" + aicapabilities.MusicGenerate: stabilityAudioQueryPath,
-					DialectMubertMusic + ":" + aicapabilities.MusicGenerate:        "/public/tracks/{task_id}",
-					DialectSoundverseMusic + ":" + aicapabilities.MusicGenerate:    "/v7/status?job_id={task_id}",
+					ViduPortraitDialectID + ":" + aicapabilities.VideoPortraitAnimate:   viduQueryPath,
+					ViduTransformDialectID + ":" + aicapabilities.VideoTransform:        viduQueryPath,
+					ViduUpscaleDialectID + ":" + aicapabilities.VideoUpscale:            viduQueryPath,
+					ViduSoundEffectDialectID + ":" + aicapabilities.SoundEffectGenerate: viduQueryPath,
+					"vidu.async_image:" + aicapabilities.ImageGenerate:                  viduQueryPath,
+					"vidu.async_video:" + aicapabilities.VideoGenerate:                  viduQueryPath,
+					DialectDashScopeImages + ":" + aicapabilities.ImageGenerate:         dashScopeTaskQueryPathTemplate,
+					DialectFluxAsync + ":" + aicapabilities.ImageGenerate:               fluxAsyncQueryPathTemplate,
+					DialectFluxAsync + ":" + aicapabilities.VideoGenerate:               fluxAsyncQueryPathTemplate,
+					DialectLumaAgents + ":" + aicapabilities.ImageGenerate:              lumaAgentsQueryPathTemplate,
+					DialectLumaAgents + ":" + aicapabilities.VideoGenerate:              lumaAgentsQueryPathTemplate,
+					DialectKlingAsync + ":" + aicapabilities.ImageGenerate:              klingAsyncImageQueryPathTemplate,
+					DialectKlingAsync + ":" + aicapabilities.VideoGenerate:              klingAsyncVideoQueryPathTemplate,
+					DialectOpenAIVideoCompat + ":" + aicapabilities.VideoGenerate:       openAIVideoCompatQueryTemplate,
+					DialectDashScopeVideo + ":" + aicapabilities.VideoGenerate:          dashScopeTaskQueryPathTemplate,
+					DialectVolcengineArkVideo + ":" + aicapabilities.VideoGenerate:      volcengineArkQueryTemplate,
+					DialectGeminiOmniVideo + ":" + aicapabilities.VideoGenerate:         geminiOmniVideoQueryPathTemplate,
+					DialectMiniMaxVideo + ":" + aicapabilities.VideoGenerate:            miniMaxV1QueryPathTemplate,
+					DialectRunwayVideo + ":" + aicapabilities.VideoGenerate:             runwayVideoQueryPathTemplate,
+					DialectPikaVideo + ":" + aicapabilities.VideoGenerate:               pikaVideoQueryPathTemplate,
+					DialectXAIImages + ":" + aicapabilities.ImageGenerate:               xaiImageQueryPath,
+					DialectXAIVideo + ":" + aicapabilities.VideoGenerate:                xaiVideoQueryPathTemplate,
+					DialectTogetherVideo + ":" + aicapabilities.VideoGenerate:           togetherVideoQueryTemplate,
+					DialectOpenRouterVideo + ":" + aicapabilities.VideoGenerate:         openRouterVideoQueryTemplate,
+					DialectGLMAsyncVideo + ":" + aicapabilities.VideoGenerate:           glmVideoDefaultQueryTemplate,
+					DialectWorldLabsWorlds + ":" + aicapabilities.WorldGenerate:         worldLabsQueryPathTemplate,
+					DialectSpAItialWorlds + ":" + aicapabilities.WorldGenerate:          spaitialQueryPathTemplate,
+					DialectStabilityAudioAsync + ":" + aicapabilities.MusicGenerate:     stabilityAudioQueryPath,
+					DialectMubertMusic + ":" + aicapabilities.MusicGenerate:             "/public/tracks/{task_id}",
+					DialectSoundverseMusic + ":" + aicapabilities.MusicGenerate:         "/v7/status?job_id={task_id}",
 				}
 				queryTemplate, hasTemplate := queryTemplates[d.ID()+":"+capability]
 				if !hasTemplate {
@@ -263,16 +280,15 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 		}
 	}
 
-	if totalRegistrations != 86 {
-		t.Fatalf("total Cloud dialect registrations = %d, want 86", totalRegistrations)
+	if totalRegistrations != 96 {
+		t.Fatalf("total Cloud dialect registrations = %d, want 96", totalRegistrations)
 	}
 	// Shared async IDs (flux.async, luma.agents, kling.async) each register under
-	// image.generate + video.generate -> 86 registrations across 83 unique IDs.
-	if len(uniqueIDs) != 83 {
-		t.Fatalf("unique Cloud dialect IDs = %d, want 83", len(uniqueIDs))
+	// image.generate + video.generate.
+	if len(uniqueIDs) != 93 {
+		t.Fatalf("unique Cloud dialect IDs = %d, want 93", len(uniqueIDs))
 	}
-	// 5 async image + 14 async video + 2 async world + 3 async music = 24 AsyncTaskDialects.
-	if asyncCount != 24 {
-		t.Fatalf("AsyncTaskDialect count = %d, want 24", asyncCount)
+	if asyncCount != 30 {
+		t.Fatalf("AsyncTaskDialect count = %d, want 30", asyncCount)
 	}
 }

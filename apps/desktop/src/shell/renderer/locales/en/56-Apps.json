@@ -311,6 +311,14 @@
         "label": "Text generation",
         "description": "Choose how this app generates text."
       },
+      "videoPortraitAnimate": {
+        "label": "Portrait animation",
+        "description": "Animate a portrait with speech and timed actions."
+      },
+      "videoTransform": {
+        "label": "Video transformation",
+        "description": "Restyle a video, change a subject or background, or align speech to the lips."
+      },
       "videoFaceSwap": {
         "label": "Video face swap",
         "description": "Choose how this app swaps faces in videos."

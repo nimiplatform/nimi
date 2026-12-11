@@ -108,6 +108,19 @@ for (const type of ['image-upscale', 'video-upscale'] as const) {
       requestId: '', idempotencyKey: '', labels: {}, extensions: [],
     };
     await adapter.submitScenarioJob(request);
+    const mixedSource = { sourceArtifactId: 'owned-source', sourceHttpsUrl: 'https://media.example/source.mp4', scale: 2, targetResolution: '' };
+    await assert.rejects(() => adapter.submitScenarioJob({
+      ...request,
+      spec: { spec: type === 'image-upscale'
+        ? { oneofKind: 'imageUpscale', imageUpscale: mixedSource }
+        : { oneofKind: 'videoUpscale', videoUpscale: mixedSource } },
+    }));
+    if (type === 'image-upscale') {
+      await assert.rejects(() => adapter.submitScenarioJob({
+        ...request,
+        spec: { spec: { oneofKind: 'imageUpscale', imageUpscale: { sourceArtifactId: 'owned-source', scale: 2, targetResolution: '4K' } } },
+      }));
+    }
     await assert.rejects(() => adapter.submitScenarioJob({
       ...request,
       scenarioType: type === 'image-upscale' ? ScenarioType.VIDEO_UPSCALE : ScenarioType.IMAGE_UPSCALE,
@@ -735,6 +748,7 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
         upload: touched('ai.artifacts.upload'),
       },
       voiceAssets: { list: touched('ai.voiceAssets.list'), delete: touched('ai.voiceAssets.delete') },
+      visualSessions: { open: touched('ai.visualSessions.open'), append: touched('ai.visualSessions.append'), interrupt: touched('ai.visualSessions.interrupt'), close: touched('ai.visualSessions.close') },
       videoSessions: { open: touched('ai.videoSessions.open'), submitFrame: touched('ai.videoSessions.submitFrame'), read: touched('ai.videoSessions.read'), close: touched('ai.videoSessions.close') },
       realtime: {
         open: touched('ai.realtime.open'),
@@ -983,7 +997,7 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.deepEqual(Object.keys(client.activity).sort(), ['list', 'markRead', 'onOpenRequest', 'open', 'put', 'subscribe']);
   assert.equal('permissions' in client, false);
   assert.equal('artifacts' in client, false);
-  assert.deepEqual(Object.keys(client.ai).sort(), ['artifacts', 'realtime', 'scenario', 'scenarioJobs', 'text', 'videoSessions', 'voiceAssets']);
+  assert.deepEqual(Object.keys(client.ai).sort(), ['artifacts', 'realtime', 'scenario', 'scenarioJobs', 'text', 'videoSessions', 'visualSessions', 'voiceAssets']);
   assert.deepEqual(Object.keys(client.ai.text).sort(), ['streamTurn']);
   assert.deepEqual(Object.keys(client.aiConfig).sort(), ['deleteSlot', 'get', 'listOptions', 'overwrite', 'seedFromAccountDefault']);
   assert.deepEqual(Object.keys(client.ai.artifacts).sort(), ['read', 'upload']);
@@ -2940,6 +2954,18 @@ test('work interruption preserves the expected turn fence and rejects malformed 
   await client.conversation.interruptTurn(scope);
   assert.deepEqual(inputs, [{ ...scope, expectedTurnId: 'turn-current' }, scope]);
   await assert.rejects(() => client.conversation.interruptTurn({ ...scope, expectedTurnId: '' }));
+});
+
+test('a native stale-turn refusal has the same public reason as remote interruption', async () => {
+  const base = standardShell([]);
+  const client = createNimiLocalAppClient({ standardShell: { ...base, conversation: {
+    ...base.conversation,
+    interruptTurn: async () => { throw Object.assign(new Error('agent-turn-not-active'), { reasonCode: 'agent-turn-not-active', retryable: false }); },
+  } } });
+  await assert.rejects(() => client.conversation.interruptTurn({
+    agentHandle: 'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' as NimiLocalAppAgentHandle,
+    conversationAnchorId: 'anchor-1', expectedTurnId: 'turn-1',
+  }), { reasonCode: 'AGENT_TURN_NOT_ACTIVE', retryable: false });
 });
 
 

@@ -189,6 +189,10 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.activityOpenRequestsSubscribe'], 'activityOpenDeliveriesSubscribe'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.activityOpenRequestComplete'], 'activityOpenDeliveryComplete'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiRealtimeOpen'], 'aiRealtimeOpen'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionOpen'], 'visualSessionOpen'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionAppend'], 'visualSessionAppend'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionInterrupt'], 'visualSessionInterrupt'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.visualSessionClose'], 'visualSessionClose'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionOpen'], 'videoSessionOpen'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionSubmit'], 'videoSessionSubmit'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.videoSessionRead'], 'videoSessionRead'],
@@ -970,6 +974,58 @@ function validatePayload(
         ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
       };
     }
+    case 'visualSessionOpen': {
+      const mode = payload.mode ?? 'portrait';
+      const common = ['mode','selection','routePolicy'];
+      if (mode !== 'portrait' && mode !== 'hosted-conversation' && mode !== 'camera-transform') throw invalidPayload(command, 'Unknown visual session mode');
+      const selection = optionalSelection(payload.selection, command);
+      const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
+      const route = {...(selection ? {selection}:{}),...(routePolicy ? {routePolicy}:{})};
+      if (mode === 'camera-transform') {
+        assertAllowedKeys(payload,[...common,'operation','instruction','imageArtifactIds'],['operation','instruction'],command);
+        return {...route,mode,...visualCameraEditing(payload,command)};
+      }
+      const hostedFields = mode === 'hosted-conversation' ? ['persona','voiceAssetId'] : [];
+      assertAllowedKeys(payload,[...common,'portraitArtifactId','resolution',...hostedFields],['portraitArtifactId',...(mode==='hosted-conversation'?['persona']:[])],command);
+      return {
+        ...route, mode,
+        portraitArtifactId: requiredText(payload.portraitArtifactId, 'portraitArtifactId', command, 128),
+        ...(payload.resolution !== undefined ? { resolution: requiredText(payload.resolution, 'resolution', command, 16) } : {}),
+        ...(mode === 'hosted-conversation' ? {persona:requiredText(payload.persona,'persona',command,50000)} : {}),
+        ...(payload.voiceAssetId !== undefined ? {voiceAssetId:requiredText(payload.voiceAssetId,'voiceAssetId',command,128)} : {}),
+      };
+    }
+    case 'visualSessionAppend': {
+      const { kind } = payload;
+      const fields = ['visualSessionId','generation','sequence','kind'];
+      const scope = {
+        visualSessionId: requiredText(payload.visualSessionId, 'visualSessionId', command, 128),
+        generation: videoInteger(payload.generation, false, command),
+        sequence: videoInteger(payload.sequence, false, command),
+      };
+      if (kind === 'camera-edit') {
+        assertAllowedKeys(payload,[...fields,'operation','instruction','imageArtifactIds'],[...fields,'operation','instruction'],command);
+        return {...scope,kind,...visualCameraEditing(payload,command)};
+      }
+      if (kind === 'scene') {
+        assertAllowedKeys(payload,[...fields,'referenceKind','imageArtifactId','instruction'],[...fields,'referenceKind','imageArtifactId'],command);
+        const ref=payload.referenceKind;
+        if(ref!=='object' && ref!=='garment' && ref!=='background') throw invalidPayload(command,'Unknown reference kind');
+        return {...scope,kind,referenceKind:ref,imageArtifactId:requiredText(payload.imageArtifactId,'imageArtifactId',command,128),
+          ...(payload.instruction!==undefined?{instruction:optionalExactText(payload.instruction,'instruction',command,8192)}:{})};
+      }
+      if (kind !== 'pcm' && kind !== 'reply-text' && kind !== 'user-text' && kind !== 'action') throw invalidPayload(command, 'Unknown visual input');
+      assertExactKeys(payload, [...fields,kind === 'pcm' ? 'pcmBase64' : 'text'], command);
+      return {...scope, kind,
+        ...(kind === 'pcm' ? { pcmBase64: requiredText(payload.pcmBase64, 'pcmBase64', command, 6400) }
+          : { text: requiredText(payload.text, 'text', command, 32768) }),
+      };
+    }
+    case 'visualSessionInterrupt':
+      assertExactKeys(payload, ['visualSessionId', 'generation'], command);
+      return { visualSessionId: requiredText(payload.visualSessionId, 'visualSessionId', command, 128), generation: videoInteger(payload.generation, false, command) };
+    case 'visualSessionClose':
+      return identifiers(payload, ['visualSessionId'], command);
     case 'videoSessionOpen': {
       assertAllowedKeys(payload, ['referenceImageArtifactId', 'width', 'height', 'pixelFormat', 'selection', 'routePolicy'], ['referenceImageArtifactId', 'width', 'height', 'pixelFormat'], command);
       if (payload.width !== 1280 || payload.height !== 720 || payload.pixelFormat !== 'rgb8') throw invalidPayload(command, 'video format is invalid');
@@ -1855,6 +1911,14 @@ function boundedImageMime(value: unknown, command: string): string {
     throw invalidPayload(command, 'image MIME is invalid');
   }
   return mimeType;
+}
+
+function visualCameraEditing(payload: Readonly<Record<string,unknown>>, command:string): NimiElectronLocalAppRecord {
+  const operation=payload.operation;
+  if(operation!=='style_transfer' && operation!=='virtual_tryon' && operation!=='subject_replacement' && operation!=='background_replacement') throw invalidPayload(command,'Unknown camera operation');
+  const ids=payload.imageArtifactIds??[];
+  if(!Array.isArray(ids) || ids.length>2) throw invalidPayload(command,'Expected up to two reference images');
+  return {operation,instruction:optionalExactText(payload.instruction,'instruction',command,8192),imageArtifactIds:ids.map(id=>requiredText(id,'imageArtifactId',command,128))};
 }
 
 function videoInteger(value: unknown, zero: boolean, command: string): string {

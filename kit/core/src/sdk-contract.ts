@@ -393,6 +393,8 @@ export {
   createNimiAgentRealtimeRuntimeClient,
   validateNimiLocalAppSpeechAlignment,
   createNimiAiRealtimeRuntimeClient,
+  createNimiVisualSessionRuntimeShell,
+  type NimiVisualSessionShell,
   createNimiLocalAppAIConsumptionRuntimeClient,
   createNimiLocalAppAgentConfigureRuntimeShell,
   createNimiLocalAppAgentReferencesClient,

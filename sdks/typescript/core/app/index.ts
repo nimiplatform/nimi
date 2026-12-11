@@ -505,6 +505,7 @@ export { projectLocalAppSpeechAlignment as validateNimiLocalAppSpeechAlignment }
 
 export type { NimiLocalAppConversationState, NimiLocalAppConversationFollowUpCancelInput, NimiLocalAppScheduledTime } from './local-app-runtime-platform-proactive.js';
 export type { NimiLocalAppAgentLifePhase, NimiLocalAppAgentLifeFrame, NimiLocalAppAgentLifeActivity, NimiLocalAppAgentLife } from './local-app-runtime-platform-life.js';
+export { createNimiVisualSessionRuntimeShell, type NimiVisualSessionShell, type NimiVisualSessionClient, type NimiVisualSessionOpened } from './visual-session.js';
 export type { NimiAppRuntimeClient } from './portable-client.js';
 export { validateHabitatSpecV1 } from './local-app-runtime-platform-utopia.js';
 export type {

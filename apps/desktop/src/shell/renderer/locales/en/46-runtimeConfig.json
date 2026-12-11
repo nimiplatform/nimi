@@ -547,6 +547,8 @@
     },
     "capability": {
       "imageFaceSwap": "Image face replacement",
+      "videoPortraitAnimate": "Portrait animation",
+      "videoTransform": "Video transformation",
       "videoFaceSwap": "Video face replacement",
       "documentLayout": "Document layout analysis",
       "documentOcr": "Document OCR",
@@ -575,6 +577,8 @@
     },
     "capabilityDescription": {
       "imageFaceSwap": "Replace one face in an image using a reference face",
+      "videoPortraitAnimate": "Animate a portrait with speech and timed actions.",
+      "videoTransform": "Restyle a video, change a subject or background, or align speech to the lips.",
       "videoFaceSwap": "Replace one face throughout a video while preserving its timeline and audio",
       "documentLayout": "Identify text, figures, tables and formulas on a page",
       "documentOcr": "Read words from a scanned page with their locations",
@@ -2288,6 +2292,8 @@
   },
   "capabilityLabels": {
     "imageFaceSwap": "Image face replacement",
+    "videoPortraitAnimate": "Portrait animation",
+    "videoTransform": "Video transformation",
     "videoFaceSwap": "Video face replacement",
     "documentLayout": "Document layout analysis",
     "documentOcr": "Document OCR",

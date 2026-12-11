@@ -177,6 +177,27 @@ func TestSingleConnectionEndRemainsHomeOnly(t *testing.T) {
 	}
 }
 
+func TestRemoteUpscaleValidatesExplicitVideoSource(t *testing.T) {
+	source := &runtimev1.MediaUpscaleScenarioSpec{SourceHttpsUrl: proto.String("https://media.example.com/source.mp4"), TargetResolution: "1080p"}
+	video := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoUpscale{VideoUpscale: source}}
+	if remoteMediaReference(video.ProtoReflect()) {
+		t.Fatal("validated HTTPS source was rejected for cloud video upscaling")
+	}
+	image := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageUpscale{ImageUpscale: source}}
+	if !remoteMediaReference(image.ProtoReflect()) {
+		t.Fatal("video source was admitted for image upscaling")
+	}
+	source.SourceArtifactId = "other-source"
+	if !remoteMediaReference(video.ProtoReflect()) {
+		t.Fatal("ambiguous source was admitted")
+	}
+	source.SourceArtifactId = ""
+	source.SourceHttpsUrl = proto.String("http://media.example.com/source.mp4")
+	if !remoteMediaReference(video.ProtoReflect()) {
+		t.Fatal("insecure source was admitted")
+	}
+}
+
 func TestRemoteMediaBoundaryPreservesBusinessContentAndOwnedArtifacts(t *testing.T) {
 	business, err := structpb.NewStruct(map[string]any{"url": "http://192.168.1.1/private", "nested": map[string]any{"image_url": "https://business.example"}})
 	if err != nil {

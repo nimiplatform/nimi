@@ -27,7 +27,7 @@ export const MANAGED_WEB_CONTENT_SECURITY_POLICY = [
   "img-src 'self' https: data: blob: nimi-app-asset:",
   "media-src 'self' https: data: blob: nimi-app-asset:",
   "font-src 'self' data:",
-  "connect-src 'self' https: data: blob: nimi-app-asset:",
+  "connect-src 'self' https: wss: data: blob: nimi-app-asset:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",

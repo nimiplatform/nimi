@@ -19,6 +19,220 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	RuntimeAiVisualSessionService_OpenVisualSession_FullMethodName        = "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession"
+	RuntimeAiVisualSessionService_AppendVisualSessionInput_FullMethodName = "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput"
+	RuntimeAiVisualSessionService_InterruptVisualSession_FullMethodName   = "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession"
+	RuntimeAiVisualSessionService_CloseVisualSession_FullMethodName       = "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession"
+)
+
+// RuntimeAiVisualSessionServiceClient is the client API for RuntimeAiVisualSessionService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+type RuntimeAiVisualSessionServiceClient interface {
+	OpenVisualSession(ctx context.Context, in *OpenVisualSessionRequest, opts ...grpc.CallOption) (*OpenVisualSessionResponse, error)
+	AppendVisualSessionInput(ctx context.Context, in *AppendVisualSessionInputRequest, opts ...grpc.CallOption) (*AppendVisualSessionInputResponse, error)
+	InterruptVisualSession(ctx context.Context, in *InterruptVisualSessionRequest, opts ...grpc.CallOption) (*InterruptVisualSessionResponse, error)
+	CloseVisualSession(ctx context.Context, in *CloseVisualSessionRequest, opts ...grpc.CallOption) (*CloseVisualSessionResponse, error)
+}
+
+type runtimeAiVisualSessionServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewRuntimeAiVisualSessionServiceClient(cc grpc.ClientConnInterface) RuntimeAiVisualSessionServiceClient {
+	return &runtimeAiVisualSessionServiceClient{cc}
+}
+
+func (c *runtimeAiVisualSessionServiceClient) OpenVisualSession(ctx context.Context, in *OpenVisualSessionRequest, opts ...grpc.CallOption) (*OpenVisualSessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OpenVisualSessionResponse)
+	err := c.cc.Invoke(ctx, RuntimeAiVisualSessionService_OpenVisualSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAiVisualSessionServiceClient) AppendVisualSessionInput(ctx context.Context, in *AppendVisualSessionInputRequest, opts ...grpc.CallOption) (*AppendVisualSessionInputResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppendVisualSessionInputResponse)
+	err := c.cc.Invoke(ctx, RuntimeAiVisualSessionService_AppendVisualSessionInput_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAiVisualSessionServiceClient) InterruptVisualSession(ctx context.Context, in *InterruptVisualSessionRequest, opts ...grpc.CallOption) (*InterruptVisualSessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InterruptVisualSessionResponse)
+	err := c.cc.Invoke(ctx, RuntimeAiVisualSessionService_InterruptVisualSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAiVisualSessionServiceClient) CloseVisualSession(ctx context.Context, in *CloseVisualSessionRequest, opts ...grpc.CallOption) (*CloseVisualSessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CloseVisualSessionResponse)
+	err := c.cc.Invoke(ctx, RuntimeAiVisualSessionService_CloseVisualSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RuntimeAiVisualSessionServiceServer is the server API for RuntimeAiVisualSessionService service.
+// All implementations should embed UnimplementedRuntimeAiVisualSessionServiceServer
+// for forward compatibility.
+type RuntimeAiVisualSessionServiceServer interface {
+	OpenVisualSession(context.Context, *OpenVisualSessionRequest) (*OpenVisualSessionResponse, error)
+	AppendVisualSessionInput(context.Context, *AppendVisualSessionInputRequest) (*AppendVisualSessionInputResponse, error)
+	InterruptVisualSession(context.Context, *InterruptVisualSessionRequest) (*InterruptVisualSessionResponse, error)
+	CloseVisualSession(context.Context, *CloseVisualSessionRequest) (*CloseVisualSessionResponse, error)
+}
+
+// UnimplementedRuntimeAiVisualSessionServiceServer should be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedRuntimeAiVisualSessionServiceServer struct{}
+
+func (UnimplementedRuntimeAiVisualSessionServiceServer) OpenVisualSession(context.Context, *OpenVisualSessionRequest) (*OpenVisualSessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method OpenVisualSession not implemented")
+}
+func (UnimplementedRuntimeAiVisualSessionServiceServer) AppendVisualSessionInput(context.Context, *AppendVisualSessionInputRequest) (*AppendVisualSessionInputResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AppendVisualSessionInput not implemented")
+}
+func (UnimplementedRuntimeAiVisualSessionServiceServer) InterruptVisualSession(context.Context, *InterruptVisualSessionRequest) (*InterruptVisualSessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method InterruptVisualSession not implemented")
+}
+func (UnimplementedRuntimeAiVisualSessionServiceServer) CloseVisualSession(context.Context, *CloseVisualSessionRequest) (*CloseVisualSessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CloseVisualSession not implemented")
+}
+func (UnimplementedRuntimeAiVisualSessionServiceServer) testEmbeddedByValue() {}
+
+// UnsafeRuntimeAiVisualSessionServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to RuntimeAiVisualSessionServiceServer will
+// result in compilation errors.
+type UnsafeRuntimeAiVisualSessionServiceServer interface {
+	mustEmbedUnimplementedRuntimeAiVisualSessionServiceServer()
+}
+
+func RegisterRuntimeAiVisualSessionServiceServer(s grpc.ServiceRegistrar, srv RuntimeAiVisualSessionServiceServer) {
+	// If the following call panics, it indicates UnimplementedRuntimeAiVisualSessionServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&RuntimeAiVisualSessionService_ServiceDesc, srv)
+}
+
+func _RuntimeAiVisualSessionService_OpenVisualSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OpenVisualSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAiVisualSessionServiceServer).OpenVisualSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAiVisualSessionService_OpenVisualSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAiVisualSessionServiceServer).OpenVisualSession(ctx, req.(*OpenVisualSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAiVisualSessionService_AppendVisualSessionInput_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppendVisualSessionInputRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAiVisualSessionServiceServer).AppendVisualSessionInput(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAiVisualSessionService_AppendVisualSessionInput_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAiVisualSessionServiceServer).AppendVisualSessionInput(ctx, req.(*AppendVisualSessionInputRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAiVisualSessionService_InterruptVisualSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InterruptVisualSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAiVisualSessionServiceServer).InterruptVisualSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAiVisualSessionService_InterruptVisualSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAiVisualSessionServiceServer).InterruptVisualSession(ctx, req.(*InterruptVisualSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAiVisualSessionService_CloseVisualSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CloseVisualSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAiVisualSessionServiceServer).CloseVisualSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAiVisualSessionService_CloseVisualSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAiVisualSessionServiceServer).CloseVisualSession(ctx, req.(*CloseVisualSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// RuntimeAiVisualSessionService_ServiceDesc is the grpc.ServiceDesc for RuntimeAiVisualSessionService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var RuntimeAiVisualSessionService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "nimi.runtime.v1.RuntimeAiVisualSessionService",
+	HandlerType: (*RuntimeAiVisualSessionServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "OpenVisualSession",
+			Handler:    _RuntimeAiVisualSessionService_OpenVisualSession_Handler,
+		},
+		{
+			MethodName: "AppendVisualSessionInput",
+			Handler:    _RuntimeAiVisualSessionService_AppendVisualSessionInput_Handler,
+		},
+		{
+			MethodName: "InterruptVisualSession",
+			Handler:    _RuntimeAiVisualSessionService_InterruptVisualSession_Handler,
+		},
+		{
+			MethodName: "CloseVisualSession",
+			Handler:    _RuntimeAiVisualSessionService_CloseVisualSession_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "runtime/v1/ai_realtime.proto",
+}
+
+const (
 	RuntimeAiRealtimeService_OpenRealtimeSession_FullMethodName        = "/nimi.runtime.v1.RuntimeAiRealtimeService/OpenRealtimeSession"
 	RuntimeAiRealtimeService_AppendRealtimeInput_FullMethodName        = "/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput"
 	RuntimeAiRealtimeService_SubmitRealtimeOwnerControl_FullMethodName = "/nimi.runtime.v1.RuntimeAiRealtimeService/SubmitRealtimeOwnerControl"

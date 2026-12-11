@@ -225,7 +225,7 @@ func methodDescriptor(fullMethod string) (string, string, string) {
 
 	domain := "runtime.rpc"
 	switch {
-	case strings.Contains(service, "RuntimeAiRealtimeService"):
+	case strings.Contains(service, "RuntimeAiRealtimeService"), strings.Contains(service, "RuntimeAiVisualSessionService"):
 		domain = "runtime.ai"
 	case strings.Contains(service, "RuntimeAiService"):
 		domain = "runtime.ai"

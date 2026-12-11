@@ -1558,10 +1558,10 @@ units:
         target: definition.nimi.platform.app-ecosystem.scaffold-custody
   - id: rule.nimi.platform.app-ecosystem.p-scaf-017
     kind: rule
-    title: P-SCAF-017 Realtime microphone permission stays with the OS Host
+    title: P-SCAF-017 Realtime device permission stays with the capture Host
     modality: must
-    statement: A formal App may begin microphone capture for an exact admitted Agent or AI Realtime operation only through its verified native Host after explicit user intent and the current operating-system microphone decision; the Host owns OS permission request and denial, device selection and change observation, capture framing, and physical playback, Runtime owns only the admitted channel, negotiated media contract, bounded frames, pressure, track, and terminal execution after protected dispatch, and manifest declaration, AppOperation, AppAccess, CapabilityContract, AIConfig, Realm authorization, and OS permission remain separate facts. Denial or device loss projects a readable typed state and permits recovery only after a new user or OS state permits capture, without creating a PermissionGrant store, approval UI, first-party whitelist, sandbox, attestation, or per-frame security protocol.
-    condition: Whenever a formal App requests, denies, recovers, changes, or closes microphone or playback resources for Realtime.
+    statement: A formal App begins microphone or camera capture for an admitted Agent or visual AI operation through its verified native Host or admitted Web origin after explicit user intent and the current device permission decision; the Host owns OS permission request and denial, device selection and change observation, capture framing, and physical playback, Runtime owns only the admitted channel, negotiated media contract, bounded frames, pressure, track, and terminal execution after protected dispatch, and manifest declaration, AppOperation, AppAccess, CapabilityContract, AIConfig, Realm authorization, and OS permission remain separate facts. Denial or device loss projects a readable typed state and permits recovery only after a new user or OS state permits capture, without creating a PermissionGrant store, approval UI, first-party whitelist, sandbox, attestation, or per-frame security protocol.
+    condition: Whenever a formal App requests, denies, recovers, changes, or closes microphone, camera or playback resources for Realtime.
     failure: Start no capture and send no audio before OS admission, stop and release the exact device on loss or close, and expose the typed permission or device result without bypass, silent downgrade, mock audio, or text-only success.
     relations:
       - type: applies_to

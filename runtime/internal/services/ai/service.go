@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -90,6 +91,7 @@ type Service struct {
 	scenarioJobRoutes                      *scenarioJobRouteRegistry
 	realtimeSessions                       *realtimeSessionStore
 	videoSessions                          *videoSessionStore
+	visualSessions                         sync.Map // Runtime-issued session ID -> *visualSessionRecord
 	voiceAssets                            *voiceAssetStore
 	runtimeArtifacts                       runtimeartifact.Store
 	canonicalAudio                         *audiomedia.Processor

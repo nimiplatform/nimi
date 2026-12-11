@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	protectedLocalAppRealmResourcePrefix = "realm-channel:"
-	protectedLocalAppAIResourcePrefix    = "ai-realtime:"
-	protectedLocalAppVideoResourcePrefix = "video-session:"
-	protectedLocalAppAgentResourcePrefix = "agent-realtime:"
+	protectedLocalAppRealmResourcePrefix  = "realm-channel:"
+	protectedLocalAppAIResourcePrefix     = "ai-realtime:"
+	protectedLocalAppVideoResourcePrefix  = "video-session:"
+	protectedLocalAppVisualResourcePrefix = "visual-session:"
+	protectedLocalAppAgentResourcePrefix  = "agent-realtime:"
 )
 
 type protectedLocalAppRealmRealtimeRevoker interface {
@@ -113,6 +114,12 @@ func updateProtectedLocalAppRealtimeResource(
 
 func protectedLocalAppRealtimeCleanup(server any, key string) func() {
 	switch {
+	case strings.HasPrefix(key, protectedLocalAppVisualResourcePrefix):
+		owner, ok := server.(interface{ RevokeVisualSession(string) })
+		if !ok {
+			return nil
+		}
+		return func() { owner.RevokeVisualSession(strings.TrimPrefix(key, protectedLocalAppVisualResourcePrefix)) }
 	case strings.HasPrefix(key, protectedLocalAppVideoResourcePrefix):
 		owner, ok := server.(protectedLocalAppVideoSessionRevoker)
 		if !ok {
@@ -147,15 +154,25 @@ func protectedLocalAppRealtimeCleanup(server any, key string) func() {
 }
 
 func protectedLocalAppRealtimeOpenMethod(method string) bool {
+	if method == protectedVisualSessionOpenMethod {
+		return true
+	}
 	return method == protectedOpenRealmRealtimeChannelMethod || method == protectedOpenAIRealtimeMethod || method == protectedOpenAgentRealtimeMethod || method == protectedOpenVideoSessionMethod
 }
 
 func protectedLocalAppRealtimeCloseMethod(method string) bool {
+	if method == protectedVisualSessionCloseMethod {
+		return true
+	}
 	return method == protectedCloseRealmRealtimeChannelMethod || method == protectedCloseAIRealtimeMethod || method == protectedCloseAgentRealtimeMethod || method == protectedCloseVideoSessionMethod
 }
 
 func protectedLocalAppRealtimeResourceKey(method string, message any) string {
 	switch method {
+	case protectedVisualSessionOpenMethod, protectedVisualSessionAppendMethod, protectedVisualSessionInterruptMethod, protectedVisualSessionCloseMethod:
+		if scoped, ok := message.(interface{ GetVisualSessionId() string }); ok {
+			return protectedLocalAppRealtimeKey(protectedLocalAppVisualResourcePrefix, scoped.GetVisualSessionId())
+		}
 	case protectedOpenVideoSessionMethod:
 		if response, ok := message.(*runtimev1.OpenVideoSessionResponse); ok {
 			return protectedLocalAppRealtimeKey(protectedLocalAppVideoResourcePrefix, response.GetVideoSessionId())

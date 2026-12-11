@@ -14,10 +14,13 @@ entries:
   - text.rerank
   - image.generate
   - video.generate
+  - video.portrait.animate
+  - video.transform
   - world.generate
   - audio.synthesize
   - audio.transcribe
   - audio.separate
+  - audio.speaker.embed
   - audio.sound_effect.generate
   - music.generate
   - music.transcribe
@@ -61,6 +64,8 @@ entries:
   - canonical_only_2
   - canonical_only_3
   - canonical_only_4
+  - canonical_only_5
+  - canonical_only_6
   - huggingface_inference_1
   - huggingface_inference_2
   - huggingface_inference_3
@@ -93,10 +98,13 @@ canonical_tokens:
   - text.rerank
   - image.generate
   - video.generate
+  - video.portrait.animate
+  - video.transform
   - world.generate
   - audio.synthesize
   - audio.transcribe
   - audio.separate
+  - audio.speaker.embed
   - audio.sound_effect.generate
   - music.generate
   - music.transcribe
@@ -204,6 +212,10 @@ canonical_only:
     note: Prompted sound effects use the selected cloud implementation.
   - canonical_token: text.rerank
     note: Document reranking uses the selected cloud implementation.
+  - canonical_token: video.portrait.animate
+    note: Portrait animation uses the selected cloud implementation.
+  - canonical_token: video.transform
+    note: Video transformation uses the selected cloud implementation.
 
 # HuggingFace pipeline_tag -> local manifest token (K-LOCAL-023)
 huggingface_inference:

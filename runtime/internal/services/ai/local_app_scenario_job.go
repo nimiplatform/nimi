@@ -286,6 +286,8 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE,
@@ -515,7 +517,7 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageUpscale{ImageUpscale: proto.Clone(spec.ImageUpscale).(*runtimev1.MediaUpscaleScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE, nil
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_VideoUpscale:
-		if err := validateMediaUpscaleSpec(spec.VideoUpscale); err != nil {
+		if err := validateVideoUpscaleSpec(spec.VideoUpscale); err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoUpscale{VideoUpscale: proto.Clone(spec.VideoUpscale).(*runtimev1.MediaUpscaleScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE, nil
@@ -545,6 +547,12 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextAnnotate{TextAnnotate: cloneTextAnnotationSpec(spec.TextAnnotate)}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE, nil
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_VideoPortraitAnimate:
+		mapped := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoPortraitAnimate{VideoPortraitAnimate: spec.VideoPortraitAnimate}}
+		return mapped, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, validateVisualJobSpec(runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, mapped)
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_VideoTransform:
+		mapped := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: spec.VideoTransform}}
+		return mapped, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM, validateVisualJobSpec(runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM, mapped)
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_SoundEffectGenerate:
 		if err := validateSoundEffectSpec(spec.SoundEffectGenerate); err != nil {
 			return nil, 0, err

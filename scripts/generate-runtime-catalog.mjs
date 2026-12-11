@@ -58,7 +58,7 @@ const allowedFeaturesByCapability = new Map([
   ['text.embed', new Set(['input.image'])],
   ['text.rerank', new Set(['input.image'])],
   ['image.generate', new Set(['input.image', 'input.mask'])],
-  ['video.generate', new Set(['input.image'])],
+  ['video.generate', new Set(['input.image', 'input.audio', 'input.video'])],
   ['world.generate', new Set(['input.image'])],
   ['music.generate', new Set(['input.audio'])],
   ['voice.create', new Set(['input.text', 'input.audio'])],

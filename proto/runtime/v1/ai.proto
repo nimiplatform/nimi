@@ -39,6 +39,8 @@ enum ScenarioType {
   SCENARIO_TYPE_DOCUMENT_OCR = 24;
   SCENARIO_TYPE_VISION_HAND_LANDMARKS = 25;
   SCENARIO_TYPE_IMAGE_NORMAL_MAP = 26;
+  SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE = 27;
+  SCENARIO_TYPE_VIDEO_TRANSFORM = 28;
 }
 
 enum ExecutionMode {
@@ -580,8 +582,43 @@ enum VisionLocateGeometry {
 // The source artifact belongs to the current protected App caller.
 message MediaUpscaleScenarioSpec {
   string source_artifact_id = 1;
+  // Exactly one size selector is required by the selected implementation.
   uint32 scale = 2;
   optional int64 seed = 3;
+  string target_resolution = 4;
+  // Cloud video may pass a caller-supplied HTTPS source through to the selected provider.
+  // This and source_artifact_id are mutually exclusive.
+  optional string source_https_url = 5;
+}
+
+message PortraitActionCue {
+  uint32 start_ms = 1;
+  uint32 end_ms = 2;
+  string instruction = 3;
+}
+
+message VideoPortraitAnimateScenarioSpec {
+  repeated MediaInputItem inputs = 1;
+  string text = 2;
+  repeated PortraitActionCue timeline = 3;
+  string resolution = 4;
+}
+
+enum VideoTransformOperation {
+  VIDEO_TRANSFORM_OPERATION_UNSPECIFIED = 0;
+  VIDEO_TRANSFORM_OPERATION_STYLE_TRANSFER = 1;
+  VIDEO_TRANSFORM_OPERATION_VIRTUAL_TRYON = 2;
+  VIDEO_TRANSFORM_OPERATION_SUBJECT_REPLACEMENT = 3;
+  VIDEO_TRANSFORM_OPERATION_BACKGROUND_REPLACEMENT = 4;
+  VIDEO_TRANSFORM_OPERATION_LIP_SYNC = 5;
+}
+
+message VideoTransformScenarioSpec {
+  VideoTransformOperation operation = 1;
+  repeated MediaInputItem inputs = 2;
+  string instruction = 3;
+  string text = 4;
+  VoiceReference voice_ref = 5;
 }
 
 // Both artifacts belong to the current protected App caller.
@@ -895,6 +932,13 @@ message SoundEffectGenerateScenarioSpec {
   optional double duration_seconds = 2;
   bool loop = 3;
   optional double prompt_influence = 4;
+  repeated SoundEffectTimingCue timing_cues = 5;
+}
+
+message SoundEffectTimingCue {
+  double start_seconds = 1;
+  double end_seconds = 2;
+  string prompt = 3;
 }
 
 message DocumentLayoutScenarioSpec {
@@ -992,6 +1036,8 @@ message ScenarioSpec {
     DocumentOcrScenarioSpec document_ocr = 24;
     HandLandmarksScenarioSpec vision_hand_landmarks = 25;
     NormalMapScenarioSpec image_normal_map = 26;
+    VideoPortraitAnimateScenarioSpec video_portrait_animate = 27;
+    VideoTransformScenarioSpec video_transform = 28;
   }
 }
 
@@ -1217,6 +1263,8 @@ message ScenarioOutput {
     MediaUpscaleResult video_upscale = 18;
     TextRerankOutput text_rerank = 19;
     SoundEffectGenerateResult sound_effect_generate = 20;
+    VideoGenerateResult video_portrait_animate = 21;
+    VideoGenerateResult video_transform = 22;
   }
 }
 
@@ -1366,6 +1414,8 @@ message SubmitLocalAppScenarioJobRequest {
     DocumentOcrScenarioSpec document_ocr = 20;
     HandLandmarksScenarioSpec vision_hand_landmarks = 21;
     NormalMapScenarioSpec image_normal_map = 22;
+    VideoPortraitAnimateScenarioSpec video_portrait_animate = 26;
+    VideoTransformScenarioSpec video_transform = 27;
   }
   // Optional owner-scoped action identity for every supported ASYNC_JOB.
   // Different complete input conflicts; pure identity lookup never executes.

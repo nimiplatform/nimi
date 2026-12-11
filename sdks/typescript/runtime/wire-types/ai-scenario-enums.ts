@@ -663,6 +663,8 @@ export enum ScenarioType {
   DOCUMENT_OCR = 24,
   VISION_HAND_LANDMARKS = 25,
   IMAGE_NORMAL_MAP = 26,
+  VIDEO_PORTRAIT_ANIMATE = 27,
+  VIDEO_TRANSFORM = 28,
 }
 
 export enum SchedulingState {
@@ -769,10 +771,26 @@ export enum VideoMode {
   I2V_REFERENCE = 4,
 }
 
+export enum VideoTransformOperation {
+  UNSPECIFIED = 0,
+  STYLE_TRANSFER = 1,
+  VIRTUAL_TRYON = 2,
+  SUBJECT_REPLACEMENT = 3,
+  BACKGROUND_REPLACEMENT = 4,
+  LIP_SYNC = 5,
+}
+
 export enum VisionLocateGeometry {
   UNSPECIFIED = 0,
   BOX = 1,
   POINT = 2,
+}
+
+export enum VisualReferenceKind {
+  UNSPECIFIED = 0,
+  OBJECT = 1,
+  GARMENT = 2,
+  BACKGROUND = 3,
 }
 
 export enum VoiceAssetPersistence {

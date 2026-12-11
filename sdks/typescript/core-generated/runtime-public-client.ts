@@ -1134,6 +1134,38 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "SubmitVideoSessionFrameResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput",
+    "service": "RuntimeAiVisualSessionService",
+    "method": "AppendVisualSessionInput",
+    "kind": "unary",
+    "requestType": "AppendVisualSessionInputRequest",
+    "responseType": "AppendVisualSessionInputResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession",
+    "service": "RuntimeAiVisualSessionService",
+    "method": "CloseVisualSession",
+    "kind": "unary",
+    "requestType": "CloseVisualSessionRequest",
+    "responseType": "CloseVisualSessionResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession",
+    "service": "RuntimeAiVisualSessionService",
+    "method": "InterruptVisualSession",
+    "kind": "unary",
+    "requestType": "InterruptVisualSessionRequest",
+    "responseType": "InterruptVisualSessionResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession",
+    "service": "RuntimeAiVisualSessionService",
+    "method": "OpenVisualSession",
+    "kind": "unary",
+    "requestType": "OpenVisualSessionRequest",
+    "responseType": "OpenVisualSessionResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAppActivityService/CompleteAppActivityOpenRequest",
     "service": "RuntimeAppActivityService",
     "method": "CompleteAppActivityOpenRequest",

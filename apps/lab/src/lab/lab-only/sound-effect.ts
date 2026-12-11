@@ -2,6 +2,7 @@ import { ScenarioType } from '@nimiplatform/sdk/runtime/wire-types';
 import { adoptStudioJobArtifact, managedStudioAssetPath, recoverStudioJobAction, submitStudioLocalJob, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioCapabilityRunResult } from '../../ai-studio-core/runtime-types.js';
 import { observeLabScenarioJob } from './lab-scenario-job.js';
+import {parseSoundEffectEvents,type SoundEffectEvents} from './sound-effect-timeline.js';
 
 export async function runSoundEffect(context: StudioCapabilityRuntimeContext): Promise<StudioCapabilityRunResult> {
   const { host, capability, input } = context;
@@ -10,8 +11,11 @@ export async function runSoundEffect(context: StudioCapabilityRuntimeContext): P
   if (recovery?.saved) return recovery.saved;
   let jobId = recovery?.jobId;
   if (!jobId) {
-    if (!context.prompt) return host.nonSuccess(capability, 'input-invalid', host.translate('CapabilityTests.soundEffect.hint'));
-    const { job } = await submitStudioLocalJob(context, { type: 'sound-effect-generate', prompt: context.prompt }, { scenarioType });
+    const parameters=input.parameters as SoundEffectEvents|undefined;
+    const durationSeconds=parameters?.duration;
+    const cues=parseSoundEffectEvents(parameters?.timing??'',durationSeconds??10);
+    if (cues.some(c=>c===null) || (!context.prompt && !cues.length) || (context.prompt && cues.length)) return host.nonSuccess(capability,'input-invalid',host.translate('CapabilityTests.soundEffect.eventHint'));
+    const {job}=await submitStudioLocalJob(context,{type:'sound-effect-generate',prompt:context.prompt,...(durationSeconds!==undefined?{durationSeconds}:{}),...(cues.length?{timingCues:cues.filter(c=>c!==null)}:{})},{scenarioType});
     jobId = job.jobId;
   }
   const outcome = await observeLabScenarioJob({

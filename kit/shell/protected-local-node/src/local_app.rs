@@ -56,6 +56,62 @@ static SCENARIO_JOB_STREAMS: OnceLock<Mutex<ScenarioStreamRegistry>> = OnceLock:
 static TEXT_TURN_STREAMS: OnceLock<Mutex<ScenarioStreamRegistry>> = OnceLock::new();
 static SCENARIO_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
+#[napi(js_name = "localAppVisualSessionOpen")]
+pub async fn local_app_visual_session_open(input: NativeVisualSessionOpenInput) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session.visual_session_open(nimi_shell_protected_local::LocalAppVisualSessionOpenRequest {
+            mode: input.mode,
+            persona: input.persona,
+            voice_asset_id: input.voice_asset_id,
+            operation: input.operation,
+            instruction: input.instruction,
+            image_artifact_ids: input.image_artifact_ids,
+            portrait_artifact_id: input.portrait_artifact_id,
+            resolution: input.resolution,
+            selection: input.selection,
+            route_policy: input.route_policy,
+        }).await
+    }).await
+}
+
+#[napi(js_name = "localAppVisualSessionAppend")]
+pub async fn local_app_visual_session_append(input: NativeVisualSessionAppendInput) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session.visual_session_append(nimi_shell_protected_local::LocalAppVisualSessionAppendRequest {
+            reference_kind: input.reference_kind,
+            image_artifact_id: input.image_artifact_id,
+            operation: input.operation,
+            instruction: input.instruction,
+            image_artifact_ids: input.image_artifact_ids,
+            visual_session_id: input.visual_session_id,
+            generation: input.generation,
+            sequence: input.sequence,
+            kind: input.kind,
+            text: input.text,
+            pcm_base64: input.pcm_base64,
+        }).await
+    }).await
+}
+
+#[napi(js_name = "localAppVisualSessionInterrupt")]
+pub async fn local_app_visual_session_interrupt(input: NativeVisualSessionInterruptInput) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session.visual_session_interrupt(nimi_shell_protected_local::LocalAppVisualSessionInterruptRequest {
+            visual_session_id: input.visual_session_id,
+            generation: input.generation,
+        }).await
+    }).await
+}
+
+#[napi(js_name = "localAppVisualSessionClose")]
+pub async fn local_app_visual_session_close(input: NativeVisualSessionCloseInput) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session.visual_session_close(nimi_shell_protected_local::LocalAppVisualSessionCloseRequest {
+            visual_session_id: input.visual_session_id,
+        }).await
+    }).await
+}
+
 #[napi(js_name = "localAppVideoSessionOpen")]
 pub async fn local_app_video_session_open(input: NativeVideoSessionOpenInput) -> NativeJsonOutcome {
     invoke_agent(|session| async move {

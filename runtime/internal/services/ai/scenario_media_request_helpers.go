@@ -65,7 +65,9 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE:
 		return validateMediaUpscaleSpec(req.GetSpec().GetImageUpscale())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
-		return validateMediaUpscaleSpec(req.GetSpec().GetVideoUpscale())
+		return validateVideoUpscaleSpec(req.GetSpec().GetVideoUpscale())
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM:
+		return validateVisualJobSpec(req.GetScenarioType(), req.GetSpec())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT:
 		if req.GetSpec().GetDocumentLayout() == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
@@ -148,7 +150,7 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.sound-effect-generation
 func validateSoundEffectSpec(spec *runtimev1.SoundEffectGenerateScenarioSpec) error {
-	if spec == nil || strings.TrimSpace(spec.Prompt) == "" || len(spec.Prompt) > 16384 {
+	if spec == nil || (strings.TrimSpace(spec.Prompt) == "" && len(spec.TimingCues) == 0) || len(spec.Prompt) > 16384 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 	if d := spec.DurationSeconds; d != nil && !(*d > 0 && *d <= 600) {
@@ -156,6 +158,11 @@ func validateSoundEffectSpec(spec *runtimev1.SoundEffectGenerateScenarioSpec) er
 	}
 	if p := spec.PromptInfluence; p != nil && !(*p >= 0 && *p <= 1) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	for _, cue := range spec.TimingCues {
+		if cue == nil || strings.TrimSpace(cue.Prompt) == "" || !(cue.StartSeconds >= 0 && cue.EndSeconds > cue.StartSeconds) || (spec.DurationSeconds != nil && cue.EndSeconds > *spec.DurationSeconds) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
 	}
 	return nil
 }

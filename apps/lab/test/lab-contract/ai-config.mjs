@@ -123,6 +123,8 @@ test('lab shared Model Config inventory covers every Lab entry and deduplicates 
     'text.decide',
     'image.face_swap',
     'video.face_swap',
+    'video.portrait.animate',
+    'video.transform',
     'realtime.interact',
     'audio.sound_effect.generate',
     'document.layout',
@@ -159,6 +161,8 @@ test('lab-only capability tests join the existing section-based navigation witho
   assert.equal(groupOf('video.face_swap'), 'image-video');
   assert.equal(groupOf('image.upscale'), 'image-video');
   assert.equal(groupOf('video.upscale'), 'image-video');
+  assert.equal(groupOf('video.portrait.animate'), 'image-video');
+  assert.equal(groupOf('video.transform'), 'image-video');
   assert.equal(groupOf('vision.hand_landmarks'), 'image-video');
   assert.equal(groupOf('image.normal_map'), 'image-video');
   assert.equal(groupOf('realtime.interact'), 'voice-music');

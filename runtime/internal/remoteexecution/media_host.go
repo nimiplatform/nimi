@@ -86,6 +86,7 @@ type VoiceWorkflowResponse struct {
 // Cloud media and voice capabilities (image, video, world, TTS, STT,
 // music, sound effects, voice create/inspect/delete).
 type MediaHost interface {
+	ExecuteVisualJob(context.Context, connector.ConnectorRecord, CloudDialectTarget, *runtimev1.ScenarioSpec, mediacustody.ResolvedMedia, MediaDispatchAudit) (MediaResponse, error)
 	ExecuteImage(context.Context, connector.ConnectorRecord, CloudDialectTarget, *nimillm.ImageRequest, mediacustody.ResolvedMedia, MediaDispatchAudit) (MediaResponse, error)
 	ExecuteVideo(context.Context, connector.ConnectorRecord, CloudDialectTarget, *nimillm.VideoRequest, mediacustody.ResolvedMedia, MediaDispatchAudit) (MediaResponse, error)
 	ExecuteWorld(context.Context, connector.ConnectorRecord, CloudDialectTarget, *nimillm.WorldRequest, mediacustody.ResolvedMedia, MediaDispatchAudit) (MediaResponse, error)
@@ -799,10 +800,7 @@ func (h *ProviderMediaHost) ExecuteSoundEffect(
 		err := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 		return MediaResponse{}, h.auditedError(audit, "error", err)
 	}
-	sfxDialect, err := h.dialectRegistry().ResolveSoundEffect(target.WireDialect())
-	if err != nil {
-		return MediaResponse{}, h.auditedError(audit, "error", err)
-	}
+	reg := h.dialectRegistry()
 	ctx = h.jobOutboundContext(ctx, connectorRecord, audit)
 	remoteTarget, err := requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, audit.AccountID, connectorRecord, target)
 	if err != nil {
@@ -818,6 +816,20 @@ func (h *ProviderMediaHost) ExecuteSoundEffect(
 	var reportedUsage *runtimev1.UsageStats
 	defer func() { finishCloudAttempt(attempt, reportedUsage, executionErr) }()
 
+	sfxDialect, err := reg.ResolveSoundEffect(target.WireDialect())
+	if err != nil {
+		async, err := reg.ResolveAsyncSoundEffect(target.WireDialect())
+		if err != nil {
+			return MediaResponse{}, h.auditedError(audit, "error", err)
+		}
+		receipt, err := async.SubmitSoundEffect(dispatchCtx, dialectTarget, req)
+		if err != nil {
+			return MediaResponse{}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
+		}
+		result, err := h.completeAsyncMedia(dispatchCtx, reg, dialectTarget, receipt, audit)
+		reportedUsage = result.Usage
+		return result, err
+	}
 	res, genErr := sfxDialect.GenerateSoundEffect(dispatchCtx, dialectTarget, req)
 	if res != nil {
 		reportedUsage = res.Usage

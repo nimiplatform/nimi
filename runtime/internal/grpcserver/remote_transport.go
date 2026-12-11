@@ -79,6 +79,8 @@ func (d *remoteDispatcher) register(service any, descriptor *grpc.ServiceDesc) {
 // @nimi-authority: rule.nimi.runtime.remote-access.operation-carrier
 func remoteAppMethodSupported(method string) bool {
 	switch method {
+	case protectedVisualSessionOpenMethod, protectedVisualSessionAppendMethod, protectedVisualSessionInterruptMethod, protectedVisualSessionCloseMethod:
+		return true
 	case protectedOpenAIRealtimeMethod, protectedAppendAIRealtimeInputMethod, protectedSubmitAIRealtimeOwnerControlMethod,
 		protectedReadAIRealtimeEventsMethod, protectedInterruptAIRealtimeOutputMethod, protectedCloseAIRealtimeMethod:
 		return true
@@ -361,7 +363,19 @@ func remoteMediaReference(message protoreflect.Message) bool {
 				name := string(field.Name())
 				return value.String() != "" && (name == "url" || name == "uri" || strings.HasSuffix(name, "_url") || strings.HasSuffix(name, "_uri"))
 			}
-			return field.Kind() == protoreflect.MessageKind && remoteMediaReference(value.Message())
+			if field.Kind() != protoreflect.MessageKind {
+				return false
+			}
+			if field.Name() == "video_upscale" {
+				if spec, ok := value.Message().Interface().(*runtimev1.MediaUpscaleScenarioSpec); ok && spec.SourceHttpsUrl != nil {
+					if spec.GetTargetResolution() == "" || spec.GetScale() != 0 || spec.GetSourceArtifactId() != "" {
+						return true
+					}
+					_, _, err := mediacustody.ValidateRemoteHTTPSURL(spec.GetSourceHttpsUrl(), mediacustody.MediaKindVideo)
+					return err != nil
+				}
+			}
+			return remoteMediaReference(value.Message())
 		}
 		if field.IsList() {
 			list := value.List()

@@ -1,7 +1,7 @@
 /**
  * @generated
  * Source: config/runtime-provider-catalog.yaml
- *   sha256: 5526578495a5f573f5b8bb0c35bfc18c56fafee03104702c2087c53e7a1dddc1
+ *   sha256: d09aa688daa760317b52de9a37d95fd3b0e2ecb0d7f0553e1a154a04bb47a901
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -366,6 +366,14 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "typesafe",
     defaultEndpoint: "https://api.typesafe.ai",
+    defaultTextModel: null,
+    requiresExplicitEndpoint: false,
+    inventoryMode: "static_source",
+    sourceRule: "K-MCAT-027",
+  },
+  {
+    provider: "vidu",
+    defaultEndpoint: "https://api.vidu.cn",
     defaultTextModel: null,
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",

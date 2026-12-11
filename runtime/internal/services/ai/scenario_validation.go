@@ -38,6 +38,7 @@ func scenarioAllowedModes(scenarioType runtimev1.ScenarioType) []runtimev1.Execu
 			runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
@@ -105,6 +106,10 @@ func scenarioRequiredCapabilities(scenarioType runtimev1.ScenarioType) []string 
 		return []string{aicapabilities.ImageGenerate}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		return []string{aicapabilities.VideoGenerate}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE:
+		return []string{aicapabilities.VideoPortraitAnimate}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_TRANSFORM:
+		return []string{aicapabilities.VideoTransform}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE:
 		return []string{aicapabilities.AudioSynthesize}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE:

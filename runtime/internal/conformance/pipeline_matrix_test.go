@@ -114,6 +114,7 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		CloudSupported: true,
 		LocalSupported: true,
 		CloudDialects: []string{
+			nimillm.DialectGeminiDecisions,
 			nimillm.DialectTypeSafeSystemOne,
 		},
 		CloudProfileSample: struct {
@@ -129,6 +130,7 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		LocalSupported: true,
 		ExternalKind:   "comfyui",
 		CloudDialects: []string{
+			"vidu.async_image",
 			nimillm.DialectDashScopeImages,
 			nimillm.DialectFluxAsync,
 			nimillm.DialectGeminiImages,
@@ -153,6 +155,7 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		LocalSupported: true,
 		ExternalKind:   "comfyui",
 		CloudDialects: []string{
+			"vidu.async_video",
 			nimillm.DialectDashScopeVideo,
 			nimillm.DialectFluxAsync,
 			nimillm.DialectGeminiOmniVideo,
@@ -177,6 +180,7 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		CloudSupported: true,
 		LocalSupported: true,
 		CloudDialects: []string{
+			nimillm.ViduTTSDialectID,
 			nimillm.DialectAWSPollyTTS,
 			nimillm.DialectAzureSpeechTTS,
 			nimillm.DialectDashScopeTTS,
@@ -218,6 +222,8 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		CloudSupported: true,
 		LocalSupported: true,
 		CloudDialects: []string{
+			"vidu.s3_voice",
+			"vidu.voice",
 			nimillm.DialectDashScopeVoice,
 			nimillm.DialectElevenLabsVoice,
 			nimillm.DialectFishAudioVoice,
@@ -254,6 +260,7 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		CloudSupported: true,
 		LocalSupported: false,
 		CloudDialects: []string{
+			nimillm.ViduSoundEffectDialectID,
 			nimillm.DialectElevenLabsSoundEffects,
 		},
 		CloudProfileSample: struct {
@@ -277,6 +284,7 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		CloudSupported: true,
 		LocalSupported: false,
 		CloudDialects: []string{
+			"vidu.hosted_avatar",
 			nimillm.DialectDashScopeRealtime38WS,
 			nimillm.DialectGeminiBidiWS,
 			nimillm.DialectOpenAILiveWS,
@@ -297,12 +305,23 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 	aicapabilities.ImageFaceSwap:     {LocalSupported: true},
 	aicapabilities.VideoFaceSwap:     {LocalSupported: true},
 	aicapabilities.ImageUpscale:      {LocalSupported: true},
-	aicapabilities.VideoUpscale:      {LocalSupported: true},
-	aicapabilities.HandLandmarks:     {LocalSupported: true},
-	aicapabilities.MaterialNormals:   {LocalSupported: true},
+	aicapabilities.VideoUpscale: {LocalSupported: true, CloudSupported: true, CloudDialects: []string{nimillm.ViduUpscaleDialectID}, CloudProfileSample: struct {
+		Provider string
+		Dialect  string
+	}{"vidu", nimillm.ViduUpscaleDialectID}},
+	aicapabilities.VideoPortraitAnimate: {CloudSupported: true, CloudDialects: []string{nimillm.ViduPortraitDialectID}, CloudProfileSample: struct {
+		Provider string
+		Dialect  string
+	}{"vidu", nimillm.ViduPortraitDialectID}},
+	aicapabilities.VideoTransform: {CloudSupported: true, CloudDialects: []string{nimillm.ViduTransformDialectID}, CloudProfileSample: struct {
+		Provider string
+		Dialect  string
+	}{"vidu", nimillm.ViduTransformDialectID}},
+	aicapabilities.HandLandmarks:   {LocalSupported: true},
+	aicapabilities.MaterialNormals: {LocalSupported: true},
 }
 
-// TestPipelineMatrix is the canonical 27-capability × 3-route (Cloud, Local, External)
+// TestPipelineMatrix is the canonical 29-capability × 3-route (Cloud, Local, External)
 // end-to-end conformance matrix. It dynamically parses
 // config/platform-canonical-capability-catalog.yaml and verifies all declared
 // supported routes and all fail-closed unsupported route rejections without
@@ -311,9 +330,9 @@ func TestPipelineMatrix(t *testing.T) {
 	runtimeRoot := runtimeModuleRoot(t)
 	catalogCaps := loadCanonicalCapabilityCatalogFromYAML(t, runtimeRoot)
 
-	t.Run("CatalogParity27Capabilities", func(t *testing.T) {
-		if len(catalogCaps) != 27 {
-			t.Fatalf("catalog YAML capability count = %d, want 27 (%v)", len(catalogCaps), catalogCaps)
+	t.Run("CatalogParity29Capabilities", func(t *testing.T) {
+		if len(catalogCaps) != 29 {
+			t.Fatalf("catalog YAML capability count = %d, want 29 (%v)", len(catalogCaps), catalogCaps)
 		}
 		goCaps := aicapabilities.CanonicalCatalog()
 		sortedYAML := append([]string(nil), catalogCaps...)
@@ -347,7 +366,7 @@ func TestPipelineMatrix(t *testing.T) {
 	}
 
 	t.Run("GlobalRouteInvariants", func(t *testing.T) {
-		// 1. Cloud: exact 85 (dialect_id, capability) pairs across 13 Cloud-supported capabilities.
+		// 1. Cloud: exact 96 (dialect_id, capability) pairs across 16 Cloud-supported capabilities.
 		totalCloudPairs := 0
 		cloudCapCount := 0
 		for _, capID := range catalogCaps {
@@ -357,11 +376,11 @@ func TestPipelineMatrix(t *testing.T) {
 				cloudCapCount++
 			}
 		}
-		if cloudCapCount != 13 {
-			t.Fatalf("Cloud-supported capability count = %d, want 13", cloudCapCount)
+		if cloudCapCount != 16 {
+			t.Fatalf("Cloud-supported capability count = %d, want 16", cloudCapCount)
 		}
-		if totalCloudPairs != 85 {
-			t.Fatalf("total Cloud (dialect_id, capability) pairs = %d, want 85", totalCloudPairs)
+		if totalCloudPairs != 96 {
+			t.Fatalf("total Cloud (dialect_id, capability) pairs = %d, want 96", totalCloudPairs)
 		}
 
 		// 2. Local: ValidateTopology passes with zero aicatalog imports in capabilitydriver/,
@@ -646,7 +665,9 @@ func verifyCloudDialectFamilyResolution(t *testing.T, reg *nimillm.DialectRegist
 		}
 	case aicapabilities.SoundEffectGenerate:
 		if _, err := reg.ResolveSoundEffect(dialectID); err != nil {
-			t.Fatalf("ResolveSoundEffect(%q): %v", dialectID, err)
+			if _, asyncErr := reg.ResolveAsyncSoundEffect(dialectID); asyncErr != nil {
+				t.Fatal(asyncErr)
+			}
 		}
 	case aicapabilities.WorldGenerate:
 		if _, err := reg.ResolveWorld(dialectID); err != nil {
@@ -654,7 +675,15 @@ func verifyCloudDialectFamilyResolution(t *testing.T, reg *nimillm.DialectRegist
 		}
 	case aicapabilities.RealtimeInteract:
 		if _, err := reg.ResolveRealtime(dialectID); err != nil {
-			t.Fatalf("ResolveRealtime(%q): %v", dialectID, err)
+			d, _ := reg.Resolve(dialectID, capID)
+			if _, ok := d.(nimillm.VisualSessionDialect); !ok {
+				t.Fatal(err)
+			}
+		}
+	case aicapabilities.VideoTransform, aicapabilities.VideoPortraitAnimate, aicapabilities.VideoUpscale:
+		d, err := reg.Resolve(dialectID, capID)
+		if _, ok := d.(nimillm.VisualJobDialect); err != nil || !ok {
+			t.Fatalf("invalid visual job dialect %s", dialectID)
 		}
 	default:
 		t.Fatalf("unhandled Cloud capability %q", capID)
@@ -686,6 +715,46 @@ func exerciseCloudCapabilityLiveDay0AndWireHonesty(t *testing.T, reg *nimillm.Di
 	ctx := context.Background()
 
 	switch capID {
+	case aicapabilities.VideoTransform, aicapabilities.VideoUpscale, aicapabilities.VideoPortraitAnimate:
+		spec := &runtimev1.ScenarioSpec{}
+		kind := mediacustody.MediaKindVideo
+		mime := "video/mp4"
+		switch capID {
+		case aicapabilities.VideoUpscale:
+			spec.Spec = &runtimev1.ScenarioSpec_VideoUpscale{VideoUpscale: &runtimev1.MediaUpscaleScenarioSpec{TargetResolution: "1080p"}}
+		case aicapabilities.VideoTransform:
+			spec.Spec = &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: &runtimev1.VideoTransformScenarioSpec{Operation: runtimev1.VideoTransformOperation_VIDEO_TRANSFORM_OPERATION_STYLE_TRANSFER, Instruction: "painted"}}
+		case aicapabilities.VideoPortraitAnimate:
+			kind = mediacustody.MediaKindImage
+			mime = "image/png"
+			spec.Spec = &runtimev1.ScenarioSpec_VideoPortraitAnimate{VideoPortraitAnimate: &runtimev1.VideoPortraitAnimateScenarioSpec{Text: "Hello"}}
+		}
+		var reply atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			if capID != aicapabilities.VideoUpscale && body["model"] != matrixDay0UnlistedModel {
+				t.Errorf("model changed: %v", body["model"])
+			}
+			if reply.Load() == 1 {
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"task_id":"day0","state":"created"}`))
+		}))
+		defer srv.Close()
+		d := reg.ListByCapability(capID)[0].(nimillm.VisualJobDialect)
+		target := matrixCloudTarget("vidu", srv.URL)
+		media := &matrixMemResolvedMedia{byRole: map[mediacustody.Role][]mediacustody.CapturedInput{mediacustody.RoleSource: {{Role: mediacustody.RoleSource, MediaKind: kind, MIMEType: mime, SourceKind: mediacustody.SourceKindHTTPSURL, RemoteURL: "https://example.com/source"}}}}
+		receipt, err := d.SubmitVisualJob(ctx, target, spec, media)
+		if err != nil || receipt == nil || receipt.TaskID != "day0" {
+			t.Fatal("visual creation failed", err)
+		}
+		reply.Store(1)
+		_, err = d.SubmitVisualJob(ctx, target, spec, media)
+		assertDiagnosticLayer(t, d.ID(), err, aidiagnostic.WireDecode)
 	case aicapabilities.TextGenerate:
 		d, err := reg.ResolveText(nimillm.DialectOpenAIChatCompletions)
 		if err != nil {

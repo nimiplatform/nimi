@@ -1,0 +1,161 @@
+schema_version: 4
+provider: vidu
+catalog_version: 2026-12-10-vidu
+generated_target: runtime/catalog/cloud/vidu.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: false
+  default_endpoint: https://api.vidu.cn
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery: {transport: none, path: "", cache_ttl_sec: 0}
+  dialects:
+    realtime.interact:
+      default: vidu.hosted_avatar
+      selectable: [vidu.hosted_avatar]
+    audio.synthesize:
+      default: vidu.tts
+      selectable: [vidu.tts]
+    audio.sound_effect.generate:
+      default: vidu.async_sound_effect
+      selectable: [vidu.async_sound_effect]
+    voice.create:
+      default: vidu.voice
+      selectable: [vidu.voice, vidu.s3_voice]
+    video.transform:
+      default: vidu.transform
+      selectable: [vidu.transform]
+    video.upscale:
+      default: vidu.video_upscale
+      selectable: [vidu.video_upscale]
+    video.portrait.animate:
+      default: vidu.portrait
+      selectable: [vidu.portrait]
+    image.generate:
+      default: vidu.async_image
+      selectable: [vidu.async_image]
+    video.generate:
+      default: vidu.async_video
+      selectable: [vidu.async_video]
+defaults:
+  model_type: video
+sources:
+  - source_id: vidu_tts
+    url: https://platform.vidu.cn/docs/api-reference/audio-generation/text-to-speech.md
+    retrieved_at: 2026-12-11
+  - source_id: vidu_voice
+    url: https://platform.vidu.cn/docs/api-reference/audio-generation/voice-clone.md
+    retrieved_at: 2026-12-11
+  - source_id: vidu_s3_voice
+    url: https://platform.vidu.cn/vidu-stream/doc/s3-resources/voice-assets/voice-assets-details
+    retrieved_at: 2026-12-11
+  - source_id: vidu_effects
+    url: https://platform.vidu.cn/docs/api-reference/audio-generation/timing-to-audio.md
+    retrieved_at: 2026-12-11
+  - source_id: vidu_editing
+    url: https://platform.vidu.cn/vidu-stream/doc/s3-editing/async/steps/create
+    retrieved_at: 2026-12-11
+  - source_id: vidu_lipsync
+    url: https://platform.vidu.cn/docs/api-reference/solutions/general/lip-sync.md
+    retrieved_at: 2026-12-11
+  - source_id: vidu_upscale
+    url: https://platform.vidu.cn/docs/api-reference/solutions/general/upscale.md
+    retrieved_at: 2026-12-11
+  - source_id: vidu_s3_avatar
+    url: https://platform.vidu.cn/vidu-stream/doc/s3-avatar/component/steps/create
+    retrieved_at: 2026-12-10
+  - source_id: vidu_images
+    url: https://platform.vidu.cn/docs/api-reference/image-generation.md
+    retrieved_at: 2026-12-10
+  - source_id: vidu_q4
+    url: https://platform.vidu.cn/docs/api-reference/video-models/vidu-q4-preview/reference-to-video.md
+    retrieved_at: 2026-12-10
+  - source_id: vidu_q3
+    url: https://platform.vidu.cn/docs/overview/model-map.md
+    retrieved_at: 2026-12-10
+language_profiles:
+  mandarin: [zh]
+models:
+  - model_id: audio-tts
+    model_type: tts
+    updated_at: 2026-12-11
+    capabilities: [audio.synthesize, voice.create]
+    features: [input.audio]
+    voice:
+      discovery_mode: dynamic_user_scoped
+      supports_voice_ref_kinds: [preset_voice_id, voice_asset_id]
+      langs_ref: mandarin
+    source_ids: [vidu_tts, vidu_voice]
+  - model_id: audio1.0
+    model_type: audio
+    updated_at: 2026-12-11
+    capabilities: [audio.sound_effect.generate]
+    source_ids: [vidu_effects]
+  - model_id: upscale-new
+    model_type: video
+    updated_at: 2026-12-11
+    capabilities: [video.upscale]
+    profile:
+      video_resolutions: [1080p, 2K, 4K, 8K]
+    source_ids: [vidu_upscale]
+  - model_id: vidu-s3
+    model_type: video
+    updated_at: 2026-12-10
+    capabilities: [video.portrait.animate, video.transform, realtime.interact, voice.create]
+    features: [input.audio]
+    voice:
+      discovery_mode: dynamic_user_scoped
+      supports_voice_ref_kinds: [voice_asset_id]
+      langs_ref: mandarin
+    wire_dialect_overrides:
+      voice.create: vidu.s3_voice
+    source_ids: [vidu_s3_avatar, vidu_editing, vidu_s3_voice, vidu_lipsync]
+  - model_id: viduq2
+    model_type: image
+    updated_at: 2026-12-10
+    capabilities: [image.generate]
+    features: [input.image]
+    source_ids: [vidu_images]
+  - model_id: viduq4-preview
+    model_type: video
+    updated_at: 2026-12-10
+    capabilities: [video.generate]
+    features: [input.image, input.audio]
+    profile:
+      video_modes: [t2v, i2v_first_frame, i2v_first_last, i2v_reference]
+      video_resolutions: [720p, 1080p, 2K, 4K]
+    source_ids: [vidu_q4]
+  - model_id: viduq3-pro
+    model_type: video
+    updated_at: 2026-12-11
+    capabilities: [video.generate]
+    features: [input.image]
+    profile:
+      video_modes: [t2v, i2v_first_frame, i2v_first_last]
+      video_resolutions: [540p, 720p, 1080p]
+    source_ids: [vidu_q3]
+  - model_id: viduq3-turbo
+    model_type: video
+    updated_at: 2026-12-11
+    capabilities: [video.generate]
+    features: [input.image]
+    profile:
+      video_modes: [t2v, i2v_first_frame, i2v_first_last, i2v_reference]
+      video_resolutions: [540p, 720p, 1080p]
+    source_ids: [vidu_q3]
+  - model_id: viduq3-mix
+    model_type: video
+    updated_at: 2026-12-11
+    capabilities: [video.generate]
+    features: [input.image]
+    profile:
+      video_modes: [i2v_reference]
+      video_resolutions: [540p, 720p, 1080p]
+    source_ids: [vidu_q3]

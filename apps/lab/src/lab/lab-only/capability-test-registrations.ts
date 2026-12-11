@@ -13,6 +13,8 @@ import {
   LabVideoFaceSwapParameterPanel,
   LabImageUpscaleParameterPanel,
   LabVideoUpscaleParameterPanel,
+  LabVisualJobPanel,
+  LabSoundEffectPanel,
 } from './capability-test-panels.js';
 import {
   labSoundEffectDescriptor,
@@ -32,12 +34,15 @@ import {
   labVideoFaceSwapDescriptor,
   labImageUpscaleDescriptor,
   labVideoUpscaleDescriptor,
+  labPortraitDescriptor, labTransformDescriptor,
   type LabCapabilityTestId,
 } from './capability-test-descriptors.js';
 import { labImageFaceSwapParameters, labVideoFaceSwapParameters } from './face-swap.js';
 import { documentPageParameters } from './document-analysis.js';
 import { labHandLandmarksParameters, labNormalMapParameters } from './image-analysis.js';
 import { labUpscaleParameters } from './upscale.js';
+import {labVisualParameters} from './visual-jobs.js';
+import {labSoundEffectParameters} from './sound-effect-timeline.js';
 import { labTextAnnotateParameters } from './text-annotate.js';
 import { labTextDecideParameters } from './text-decide.js';
 import { LabTextDecideParameterPanel } from './text-decide-panel.js';
@@ -275,8 +280,11 @@ export const labCapabilityTestRegistrations = Object.freeze([
   labChatSessionCapability,
   labImageFaceSwapCapability,
   labVideoFaceSwapCapability,
+  ...[labPortraitDescriptor,labTransformDescriptor].map(descriptor=>({
+    ...registerAnalysisCapability(descriptor,'prompt','artifacts'),parameters:labVisualParameters,parameterPanel:LabVisualJobPanel,
+  })),
   labAiRealtimeCapability,
-  registerAnalysisCapability(labSoundEffectDescriptor, 'prompt', 'artifacts'),
+  {...registerAnalysisCapability(labSoundEffectDescriptor,'prompt','artifacts'), parameters:labSoundEffectParameters, parameterPanel:LabSoundEffectPanel},
   registerAnalysisCapability(labDocumentLayoutDescriptor, 'page', 'artifacts'),
   registerAnalysisCapability(labDocumentOcrDescriptor, 'page', 'artifacts'),
   registerAnalysisCapability(labTextRerankDescriptor, 'prompt', 'text'),

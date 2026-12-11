@@ -8,6 +8,7 @@ use crate::generated::runtime_local_service_client::RuntimeLocalServiceClient;
 use crate::generated::runtime_agent_service_client::RuntimeAgentServiceClient;
 use crate::generated::runtime_integration_service_client::RuntimeIntegrationServiceClient;
 use crate::generated::runtime_ai_realtime_service_client::RuntimeAiRealtimeServiceClient;
+use crate::generated::runtime_ai_visual_session_service_client::RuntimeAiVisualSessionServiceClient;
 use crate::generated::runtime_ai_video_session_service_client::RuntimeAiVideoSessionServiceClient;
 use crate::generated::runtime_ai_service_client::RuntimeAiServiceClient;
 use crate::generated::runtime_app_activity_service_client::RuntimeAppActivityServiceClient;
@@ -55,6 +56,7 @@ limited_runtime_client!(runtime_agent_client, RuntimeAgentServiceClient);
 limited_runtime_client!(runtime_integration_client, RuntimeIntegrationServiceClient);
 limited_runtime_client!(runtime_ai_client, RuntimeAiServiceClient);
 limited_runtime_client!(runtime_ai_realtime_client, RuntimeAiRealtimeServiceClient);
+limited_runtime_client!(runtime_ai_visual_session_client, RuntimeAiVisualSessionServiceClient);
 limited_runtime_client!(runtime_ai_video_session_client, RuntimeAiVideoSessionServiceClient);
 limited_runtime_client!(runtime_app_client, RuntimeAppServiceClient);
 limited_runtime_client!(

@@ -547,6 +547,8 @@
     },
     "capability": {
       "imageFaceSwap": "图片换脸",
+      "videoPortraitAnimate": "人像驱动",
+      "videoTransform": "视频变换",
       "videoFaceSwap": "视频换脸",
       "documentLayout": "文档版面分析",
       "documentOcr": "扫描文字识别",
@@ -575,6 +577,8 @@
     },
     "capabilityDescription": {
       "imageFaceSwap": "使用参考人脸替换目标图片中的单个人脸",
+      "videoPortraitAnimate": "用语音和动作指令驱动形象。",
+      "videoTransform": "保留源视频时间轴，调整风格、换装、替换背景或对口型。",
       "videoFaceSwap": "使用参考人脸替换视频中的单个人脸，保留时间轴和音频",
       "documentLayout": "识别页面上的正文、图表和公式",
       "documentOcr": "识别扫描页面上的词语及其位置",
@@ -2288,6 +2292,8 @@
   },
   "capabilityLabels": {
     "imageFaceSwap": "图片换脸",
+    "videoPortraitAnimate": "人像驱动",
+    "videoTransform": "视频变换",
     "videoFaceSwap": "视频换脸",
     "documentLayout": "文档版面分析",
     "documentOcr": "扫描文字识别",
