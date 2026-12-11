@@ -140,6 +140,8 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset

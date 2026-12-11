@@ -217,6 +217,55 @@ func (VisualReferenceKind) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{3}
 }
 
+type VisualSessionEndReason int32
+
+const (
+	VisualSessionEndReason_VISUAL_SESSION_END_REASON_UNSPECIFIED         VisualSessionEndReason = 0
+	VisualSessionEndReason_VISUAL_SESSION_END_REASON_CLOSED              VisualSessionEndReason = 1
+	VisualSessionEndReason_VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED VisualSessionEndReason = 2
+)
+
+// Enum value maps for VisualSessionEndReason.
+var (
+	VisualSessionEndReason_name = map[int32]string{
+		0: "VISUAL_SESSION_END_REASON_UNSPECIFIED",
+		1: "VISUAL_SESSION_END_REASON_CLOSED",
+		2: "VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED",
+	}
+	VisualSessionEndReason_value = map[string]int32{
+		"VISUAL_SESSION_END_REASON_UNSPECIFIED":         0,
+		"VISUAL_SESSION_END_REASON_CLOSED":              1,
+		"VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED": 2,
+	}
+)
+
+func (x VisualSessionEndReason) Enum() *VisualSessionEndReason {
+	p := new(VisualSessionEndReason)
+	*p = x
+	return p
+}
+
+func (x VisualSessionEndReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VisualSessionEndReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_ai_realtime_proto_enumTypes[4].Descriptor()
+}
+
+func (VisualSessionEndReason) Type() protoreflect.EnumType {
+	return &file_runtime_v1_ai_realtime_proto_enumTypes[4]
+}
+
+func (x VisualSessionEndReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VisualSessionEndReason.Descriptor instead.
+func (VisualSessionEndReason) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{4}
+}
+
 type AiRealtimeOwnerContextKind int32
 
 const (
@@ -253,11 +302,11 @@ func (x AiRealtimeOwnerContextKind) String() string {
 }
 
 func (AiRealtimeOwnerContextKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_realtime_proto_enumTypes[4].Descriptor()
+	return file_runtime_v1_ai_realtime_proto_enumTypes[5].Descriptor()
 }
 
 func (AiRealtimeOwnerContextKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_realtime_proto_enumTypes[4]
+	return &file_runtime_v1_ai_realtime_proto_enumTypes[5]
 }
 
 func (x AiRealtimeOwnerContextKind) Number() protoreflect.EnumNumber {
@@ -266,7 +315,7 @@ func (x AiRealtimeOwnerContextKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AiRealtimeOwnerContextKind.Descriptor instead.
 func (AiRealtimeOwnerContextKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{5}
 }
 
 type AiRealtimeOwnerControlKind int32
@@ -317,11 +366,11 @@ func (x AiRealtimeOwnerControlKind) String() string {
 }
 
 func (AiRealtimeOwnerControlKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_realtime_proto_enumTypes[5].Descriptor()
+	return file_runtime_v1_ai_realtime_proto_enumTypes[6].Descriptor()
 }
 
 func (AiRealtimeOwnerControlKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_realtime_proto_enumTypes[5]
+	return &file_runtime_v1_ai_realtime_proto_enumTypes[6]
 }
 
 func (x AiRealtimeOwnerControlKind) Number() protoreflect.EnumNumber {
@@ -330,7 +379,7 @@ func (x AiRealtimeOwnerControlKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AiRealtimeOwnerControlKind.Descriptor instead.
 func (AiRealtimeOwnerControlKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{6}
 }
 
 type AiRealtimeSpeechState int32
@@ -366,11 +415,11 @@ func (x AiRealtimeSpeechState) String() string {
 }
 
 func (AiRealtimeSpeechState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_realtime_proto_enumTypes[6].Descriptor()
+	return file_runtime_v1_ai_realtime_proto_enumTypes[7].Descriptor()
 }
 
 func (AiRealtimeSpeechState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_realtime_proto_enumTypes[6]
+	return &file_runtime_v1_ai_realtime_proto_enumTypes[7]
 }
 
 func (x AiRealtimeSpeechState) Number() protoreflect.EnumNumber {
@@ -379,7 +428,7 @@ func (x AiRealtimeSpeechState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AiRealtimeSpeechState.Descriptor instead.
 func (AiRealtimeSpeechState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{7}
 }
 
 type AiRealtimeOutputTrackLifecycle int32
@@ -421,11 +470,11 @@ func (x AiRealtimeOutputTrackLifecycle) String() string {
 }
 
 func (AiRealtimeOutputTrackLifecycle) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_realtime_proto_enumTypes[7].Descriptor()
+	return file_runtime_v1_ai_realtime_proto_enumTypes[8].Descriptor()
 }
 
 func (AiRealtimeOutputTrackLifecycle) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_realtime_proto_enumTypes[7]
+	return &file_runtime_v1_ai_realtime_proto_enumTypes[8]
 }
 
 func (x AiRealtimeOutputTrackLifecycle) Number() protoreflect.EnumNumber {
@@ -434,7 +483,7 @@ func (x AiRealtimeOutputTrackLifecycle) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AiRealtimeOutputTrackLifecycle.Descriptor instead.
 func (AiRealtimeOutputTrackLifecycle) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{8}
 }
 
 type AiRealtimeTranscriptDirection int32
@@ -470,11 +519,11 @@ func (x AiRealtimeTranscriptDirection) String() string {
 }
 
 func (AiRealtimeTranscriptDirection) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_realtime_proto_enumTypes[8].Descriptor()
+	return file_runtime_v1_ai_realtime_proto_enumTypes[9].Descriptor()
 }
 
 func (AiRealtimeTranscriptDirection) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_realtime_proto_enumTypes[8]
+	return &file_runtime_v1_ai_realtime_proto_enumTypes[9]
 }
 
 func (x AiRealtimeTranscriptDirection) Number() protoreflect.EnumNumber {
@@ -483,7 +532,7 @@ func (x AiRealtimeTranscriptDirection) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AiRealtimeTranscriptDirection.Descriptor instead.
 func (AiRealtimeTranscriptDirection) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{9}
 }
 
 type AiRealtimeAudioFormat struct {
@@ -570,6 +619,7 @@ type VisualPresentation struct {
 	JoinToken            string                 `protobuf:"bytes,4,opt,name=join_token,json=joinToken,proto3" json:"join_token,omitempty"`
 	ExpiresAtUnixSeconds int64                  `protobuf:"varint,5,opt,name=expires_at_unix_seconds,json=expiresAtUnixSeconds,proto3" json:"expires_at_unix_seconds,omitempty"`
 	RenderParticipantId  string                 `protobuf:"bytes,6,opt,name=render_participant_id,json=renderParticipantId,proto3" json:"render_participant_id,omitempty"`
+	Transport            string                 `protobuf:"bytes,7,opt,name=transport,proto3" json:"transport,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -642,6 +692,13 @@ func (x *VisualPresentation) GetExpiresAtUnixSeconds() int64 {
 func (x *VisualPresentation) GetRenderParticipantId() string {
 	if x != nil {
 		return x.RenderParticipantId
+	}
+	return ""
+}
+
+func (x *VisualPresentation) GetTransport() string {
+	if x != nil {
+		return x.Transport
 	}
 	return ""
 }
@@ -1268,12 +1325,11 @@ func (x *InterruptVisualSessionRequest) GetGeneration() uint64 {
 }
 
 type InterruptVisualSessionResponse struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	Generation           uint64                 `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
-	InterruptSent        bool                   `protobuf:"varint,2,opt,name=interrupt_sent,json=interruptSent,proto3" json:"interrupt_sent,omitempty"`
-	ProviderAcknowledged *bool                  `protobuf:"varint,3,opt,name=provider_acknowledged,json=providerAcknowledged,proto3,oneof" json:"provider_acknowledged,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Generation    uint64                 `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
+	InterruptSent bool                   `protobuf:"varint,2,opt,name=interrupt_sent,json=interruptSent,proto3" json:"interrupt_sent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InterruptVisualSessionResponse) Reset() {
@@ -1316,13 +1372,6 @@ func (x *InterruptVisualSessionResponse) GetGeneration() uint64 {
 func (x *InterruptVisualSessionResponse) GetInterruptSent() bool {
 	if x != nil {
 		return x.InterruptSent
-	}
-	return false
-}
-
-func (x *InterruptVisualSessionResponse) GetProviderAcknowledged() bool {
-	if x != nil && x.ProviderAcknowledged != nil {
-		return *x.ProviderAcknowledged
 	}
 	return false
 }
@@ -1374,8 +1423,6 @@ func (x *CloseVisualSessionRequest) GetVisualSessionId() string {
 type CloseVisualSessionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ended         bool                   `protobuf:"varint,1,opt,name=ended,proto3" json:"ended,omitempty"`
-	BilledSeconds *uint64                `protobuf:"varint,2,opt,name=billed_seconds,json=billedSeconds,proto3,oneof" json:"billed_seconds,omitempty"`
-	CreditsCost   *float64               `protobuf:"fixed64,3,opt,name=credits_cost,json=creditsCost,proto3,oneof" json:"credits_cost,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1417,18 +1464,92 @@ func (x *CloseVisualSessionResponse) GetEnded() bool {
 	return false
 }
 
-func (x *CloseVisualSessionResponse) GetBilledSeconds() uint64 {
-	if x != nil && x.BilledSeconds != nil {
-		return *x.BilledSeconds
-	}
-	return 0
+type ReadVisualSessionEventsRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	VisualSessionId string                 `protobuf:"bytes,1,opt,name=visual_session_id,json=visualSessionId,proto3" json:"visual_session_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
-func (x *CloseVisualSessionResponse) GetCreditsCost() float64 {
-	if x != nil && x.CreditsCost != nil {
-		return *x.CreditsCost
+func (x *ReadVisualSessionEventsRequest) Reset() {
+	*x = ReadVisualSessionEventsRequest{}
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadVisualSessionEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadVisualSessionEventsRequest) ProtoMessage() {}
+
+func (x *ReadVisualSessionEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
 	}
-	return 0
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadVisualSessionEventsRequest.ProtoReflect.Descriptor instead.
+func (*ReadVisualSessionEventsRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ReadVisualSessionEventsRequest) GetVisualSessionId() string {
+	if x != nil {
+		return x.VisualSessionId
+	}
+	return ""
+}
+
+type VisualSessionEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EndReason     VisualSessionEndReason `protobuf:"varint,1,opt,name=end_reason,json=endReason,proto3,enum=nimi.runtime.v1.VisualSessionEndReason" json:"end_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VisualSessionEvent) Reset() {
+	*x = VisualSessionEvent{}
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VisualSessionEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VisualSessionEvent) ProtoMessage() {}
+
+func (x *VisualSessionEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VisualSessionEvent.ProtoReflect.Descriptor instead.
+func (*VisualSessionEvent) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *VisualSessionEvent) GetEndReason() VisualSessionEndReason {
+	if x != nil {
+		return x.EndReason
+	}
+	return VisualSessionEndReason_VISUAL_SESSION_END_REASON_UNSPECIFIED
 }
 
 type OpenRealtimeSessionRequest struct {
@@ -1446,7 +1567,7 @@ type OpenRealtimeSessionRequest struct {
 
 func (x *OpenRealtimeSessionRequest) Reset() {
 	*x = OpenRealtimeSessionRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[13]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1458,7 +1579,7 @@ func (x *OpenRealtimeSessionRequest) String() string {
 func (*OpenRealtimeSessionRequest) ProtoMessage() {}
 
 func (x *OpenRealtimeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[13]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1471,7 +1592,7 @@ func (x *OpenRealtimeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenRealtimeSessionRequest.ProtoReflect.Descriptor instead.
 func (*OpenRealtimeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OpenRealtimeSessionRequest) GetInputAudio() *AiRealtimeAudioFormat {
@@ -1538,7 +1659,7 @@ type OpenRealtimeSessionResponse struct {
 
 func (x *OpenRealtimeSessionResponse) Reset() {
 	*x = OpenRealtimeSessionResponse{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[14]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1550,7 +1671,7 @@ func (x *OpenRealtimeSessionResponse) String() string {
 func (*OpenRealtimeSessionResponse) ProtoMessage() {}
 
 func (x *OpenRealtimeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[14]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1563,7 +1684,7 @@ func (x *OpenRealtimeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenRealtimeSessionResponse.ProtoReflect.Descriptor instead.
 func (*OpenRealtimeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *OpenRealtimeSessionResponse) GetRealtimeSessionId() string {
@@ -1625,7 +1746,7 @@ type AiRealtimeTextInput struct {
 
 func (x *AiRealtimeTextInput) Reset() {
 	*x = AiRealtimeTextInput{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[15]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1637,7 +1758,7 @@ func (x *AiRealtimeTextInput) String() string {
 func (*AiRealtimeTextInput) ProtoMessage() {}
 
 func (x *AiRealtimeTextInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[15]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1650,7 +1771,7 @@ func (x *AiRealtimeTextInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeTextInput.ProtoReflect.Descriptor instead.
 func (*AiRealtimeTextInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AiRealtimeTextInput) GetRequestId() string {
@@ -1679,7 +1800,7 @@ type AiRealtimeAudioFrameInput struct {
 
 func (x *AiRealtimeAudioFrameInput) Reset() {
 	*x = AiRealtimeAudioFrameInput{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[16]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1691,7 +1812,7 @@ func (x *AiRealtimeAudioFrameInput) String() string {
 func (*AiRealtimeAudioFrameInput) ProtoMessage() {}
 
 func (x *AiRealtimeAudioFrameInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[16]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1704,7 +1825,7 @@ func (x *AiRealtimeAudioFrameInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeAudioFrameInput.ProtoReflect.Descriptor instead.
 func (*AiRealtimeAudioFrameInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AiRealtimeAudioFrameInput) GetInputTrackId() string {
@@ -1748,7 +1869,7 @@ type AiRealtimeOwnerContextInput struct {
 
 func (x *AiRealtimeOwnerContextInput) Reset() {
 	*x = AiRealtimeOwnerContextInput{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[17]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1760,7 +1881,7 @@ func (x *AiRealtimeOwnerContextInput) String() string {
 func (*AiRealtimeOwnerContextInput) ProtoMessage() {}
 
 func (x *AiRealtimeOwnerContextInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[17]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1773,7 +1894,7 @@ func (x *AiRealtimeOwnerContextInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeOwnerContextInput.ProtoReflect.Descriptor instead.
 func (*AiRealtimeOwnerContextInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AiRealtimeOwnerContextInput) GetRequestId() string {
@@ -1820,7 +1941,7 @@ type AppendRealtimeInputRequest struct {
 
 func (x *AppendRealtimeInputRequest) Reset() {
 	*x = AppendRealtimeInputRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[18]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1832,7 +1953,7 @@ func (x *AppendRealtimeInputRequest) String() string {
 func (*AppendRealtimeInputRequest) ProtoMessage() {}
 
 func (x *AppendRealtimeInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[18]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1845,7 +1966,7 @@ func (x *AppendRealtimeInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendRealtimeInputRequest.ProtoReflect.Descriptor instead.
 func (*AppendRealtimeInputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AppendRealtimeInputRequest) GetRealtimeSessionId() string {
@@ -1928,7 +2049,7 @@ type AppendRealtimeInputResponse struct {
 
 func (x *AppendRealtimeInputResponse) Reset() {
 	*x = AppendRealtimeInputResponse{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[19]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1940,7 +2061,7 @@ func (x *AppendRealtimeInputResponse) String() string {
 func (*AppendRealtimeInputResponse) ProtoMessage() {}
 
 func (x *AppendRealtimeInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[19]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1953,7 +2074,7 @@ func (x *AppendRealtimeInputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendRealtimeInputResponse.ProtoReflect.Descriptor instead.
 func (*AppendRealtimeInputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AppendRealtimeInputResponse) GetAck() *Ack {
@@ -1982,7 +2103,7 @@ type SubmitRealtimeOwnerControlRequest struct {
 
 func (x *SubmitRealtimeOwnerControlRequest) Reset() {
 	*x = SubmitRealtimeOwnerControlRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[20]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1994,7 +2115,7 @@ func (x *SubmitRealtimeOwnerControlRequest) String() string {
 func (*SubmitRealtimeOwnerControlRequest) ProtoMessage() {}
 
 func (x *SubmitRealtimeOwnerControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[20]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2007,7 +2128,7 @@ func (x *SubmitRealtimeOwnerControlRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SubmitRealtimeOwnerControlRequest.ProtoReflect.Descriptor instead.
 func (*SubmitRealtimeOwnerControlRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SubmitRealtimeOwnerControlRequest) GetRealtimeSessionId() string {
@@ -2048,7 +2169,7 @@ type SubmitRealtimeOwnerControlResponse struct {
 
 func (x *SubmitRealtimeOwnerControlResponse) Reset() {
 	*x = SubmitRealtimeOwnerControlResponse{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[21]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2060,7 +2181,7 @@ func (x *SubmitRealtimeOwnerControlResponse) String() string {
 func (*SubmitRealtimeOwnerControlResponse) ProtoMessage() {}
 
 func (x *SubmitRealtimeOwnerControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[21]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2073,7 +2194,7 @@ func (x *SubmitRealtimeOwnerControlResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SubmitRealtimeOwnerControlResponse.ProtoReflect.Descriptor instead.
 func (*SubmitRealtimeOwnerControlResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SubmitRealtimeOwnerControlResponse) GetAck() *Ack {
@@ -2100,7 +2221,7 @@ type ReadRealtimeEventsRequest struct {
 
 func (x *ReadRealtimeEventsRequest) Reset() {
 	*x = ReadRealtimeEventsRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[22]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2112,7 +2233,7 @@ func (x *ReadRealtimeEventsRequest) String() string {
 func (*ReadRealtimeEventsRequest) ProtoMessage() {}
 
 func (x *ReadRealtimeEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[22]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2125,7 +2246,7 @@ func (x *ReadRealtimeEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadRealtimeEventsRequest.ProtoReflect.Descriptor instead.
 func (*ReadRealtimeEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReadRealtimeEventsRequest) GetRealtimeSessionId() string {
@@ -2154,7 +2275,7 @@ type AiRealtimeSessionOpened struct {
 
 func (x *AiRealtimeSessionOpened) Reset() {
 	*x = AiRealtimeSessionOpened{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[23]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2166,7 +2287,7 @@ func (x *AiRealtimeSessionOpened) String() string {
 func (*AiRealtimeSessionOpened) ProtoMessage() {}
 
 func (x *AiRealtimeSessionOpened) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[23]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2179,7 +2300,7 @@ func (x *AiRealtimeSessionOpened) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeSessionOpened.ProtoReflect.Descriptor instead.
 func (*AiRealtimeSessionOpened) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *AiRealtimeSessionOpened) GetInputAudio() *AiRealtimeAudioFormat {
@@ -2222,7 +2343,7 @@ type AiRealtimeInputAccepted struct {
 
 func (x *AiRealtimeInputAccepted) Reset() {
 	*x = AiRealtimeInputAccepted{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[24]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2234,7 +2355,7 @@ func (x *AiRealtimeInputAccepted) String() string {
 func (*AiRealtimeInputAccepted) ProtoMessage() {}
 
 func (x *AiRealtimeInputAccepted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[24]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2247,7 +2368,7 @@ func (x *AiRealtimeInputAccepted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeInputAccepted.ProtoReflect.Descriptor instead.
 func (*AiRealtimeInputAccepted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *AiRealtimeInputAccepted) GetInputTrackId() string {
@@ -2289,7 +2410,7 @@ type AiRealtimeSpeechStatus struct {
 
 func (x *AiRealtimeSpeechStatus) Reset() {
 	*x = AiRealtimeSpeechStatus{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[25]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2301,7 +2422,7 @@ func (x *AiRealtimeSpeechStatus) String() string {
 func (*AiRealtimeSpeechStatus) ProtoMessage() {}
 
 func (x *AiRealtimeSpeechStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[25]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2314,7 +2435,7 @@ func (x *AiRealtimeSpeechStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeSpeechStatus.ProtoReflect.Descriptor instead.
 func (*AiRealtimeSpeechStatus) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AiRealtimeSpeechStatus) GetInputTrackId() string {
@@ -2350,7 +2471,7 @@ type AiRealtimeTranscript struct {
 
 func (x *AiRealtimeTranscript) Reset() {
 	*x = AiRealtimeTranscript{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[26]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2362,7 +2483,7 @@ func (x *AiRealtimeTranscript) String() string {
 func (*AiRealtimeTranscript) ProtoMessage() {}
 
 func (x *AiRealtimeTranscript) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[26]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2375,7 +2496,7 @@ func (x *AiRealtimeTranscript) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeTranscript.ProtoReflect.Descriptor instead.
 func (*AiRealtimeTranscript) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AiRealtimeTranscript) GetInputTrackId() string {
@@ -2418,7 +2539,7 @@ type AiRealtimeTextOutput struct {
 
 func (x *AiRealtimeTextOutput) Reset() {
 	*x = AiRealtimeTextOutput{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[27]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2430,7 +2551,7 @@ func (x *AiRealtimeTextOutput) String() string {
 func (*AiRealtimeTextOutput) ProtoMessage() {}
 
 func (x *AiRealtimeTextOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[27]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2443,7 +2564,7 @@ func (x *AiRealtimeTextOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeTextOutput.ProtoReflect.Descriptor instead.
 func (*AiRealtimeTextOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AiRealtimeTextOutput) GetRequestId() string {
@@ -2487,7 +2608,7 @@ type AiRealtimeAudioFrameOutput struct {
 
 func (x *AiRealtimeAudioFrameOutput) Reset() {
 	*x = AiRealtimeAudioFrameOutput{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[28]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2499,7 +2620,7 @@ func (x *AiRealtimeAudioFrameOutput) String() string {
 func (*AiRealtimeAudioFrameOutput) ProtoMessage() {}
 
 func (x *AiRealtimeAudioFrameOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[28]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2512,7 +2633,7 @@ func (x *AiRealtimeAudioFrameOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeAudioFrameOutput.ProtoReflect.Descriptor instead.
 func (*AiRealtimeAudioFrameOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AiRealtimeAudioFrameOutput) GetRequestId() string {
@@ -2562,7 +2683,7 @@ type AiRealtimeOutputTrackStatus struct {
 
 func (x *AiRealtimeOutputTrackStatus) Reset() {
 	*x = AiRealtimeOutputTrackStatus{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[29]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2574,7 +2695,7 @@ func (x *AiRealtimeOutputTrackStatus) String() string {
 func (*AiRealtimeOutputTrackStatus) ProtoMessage() {}
 
 func (x *AiRealtimeOutputTrackStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[29]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2587,7 +2708,7 @@ func (x *AiRealtimeOutputTrackStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeOutputTrackStatus.ProtoReflect.Descriptor instead.
 func (*AiRealtimeOutputTrackStatus) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AiRealtimeOutputTrackStatus) GetRequestId() string {
@@ -2630,7 +2751,7 @@ type AiRealtimeRequestTerminal struct {
 
 func (x *AiRealtimeRequestTerminal) Reset() {
 	*x = AiRealtimeRequestTerminal{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[30]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2642,7 +2763,7 @@ func (x *AiRealtimeRequestTerminal) String() string {
 func (*AiRealtimeRequestTerminal) ProtoMessage() {}
 
 func (x *AiRealtimeRequestTerminal) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[30]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2655,7 +2776,7 @@ func (x *AiRealtimeRequestTerminal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeRequestTerminal.ProtoReflect.Descriptor instead.
 func (*AiRealtimeRequestTerminal) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *AiRealtimeRequestTerminal) GetRequestId() string {
@@ -2697,7 +2818,7 @@ type AiRealtimeSessionTerminal struct {
 
 func (x *AiRealtimeSessionTerminal) Reset() {
 	*x = AiRealtimeSessionTerminal{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[31]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2709,7 +2830,7 @@ func (x *AiRealtimeSessionTerminal) String() string {
 func (*AiRealtimeSessionTerminal) ProtoMessage() {}
 
 func (x *AiRealtimeSessionTerminal) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[31]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2722,7 +2843,7 @@ func (x *AiRealtimeSessionTerminal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeSessionTerminal.ProtoReflect.Descriptor instead.
 func (*AiRealtimeSessionTerminal) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AiRealtimeSessionTerminal) GetReasonCode() ReasonCode {
@@ -2757,7 +2878,7 @@ type AiRealtimeSessionClosure struct {
 
 func (x *AiRealtimeSessionClosure) Reset() {
 	*x = AiRealtimeSessionClosure{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[32]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2769,7 +2890,7 @@ func (x *AiRealtimeSessionClosure) String() string {
 func (*AiRealtimeSessionClosure) ProtoMessage() {}
 
 func (x *AiRealtimeSessionClosure) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[32]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2782,7 +2903,7 @@ func (x *AiRealtimeSessionClosure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeSessionClosure.ProtoReflect.Descriptor instead.
 func (*AiRealtimeSessionClosure) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AiRealtimeSessionClosure) GetLocalResourcesReleased() bool {
@@ -2812,7 +2933,7 @@ type AiRealtimeContinuousTranscript struct {
 
 func (x *AiRealtimeContinuousTranscript) Reset() {
 	*x = AiRealtimeContinuousTranscript{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[33]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2824,7 +2945,7 @@ func (x *AiRealtimeContinuousTranscript) String() string {
 func (*AiRealtimeContinuousTranscript) ProtoMessage() {}
 
 func (x *AiRealtimeContinuousTranscript) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[33]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2837,7 +2958,7 @@ func (x *AiRealtimeContinuousTranscript) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeContinuousTranscript.ProtoReflect.Descriptor instead.
 func (*AiRealtimeContinuousTranscript) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AiRealtimeContinuousTranscript) GetDirection() AiRealtimeTranscriptDirection {
@@ -2878,7 +2999,7 @@ type AiRealtimeContinuousInterruption struct {
 
 func (x *AiRealtimeContinuousInterruption) Reset() {
 	*x = AiRealtimeContinuousInterruption{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[34]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2890,7 +3011,7 @@ func (x *AiRealtimeContinuousInterruption) String() string {
 func (*AiRealtimeContinuousInterruption) ProtoMessage() {}
 
 func (x *AiRealtimeContinuousInterruption) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[34]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2903,7 +3024,7 @@ func (x *AiRealtimeContinuousInterruption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeContinuousInterruption.ProtoReflect.Descriptor instead.
 func (*AiRealtimeContinuousInterruption) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AiRealtimeContinuousInterruption) GetOutputTrackId() string {
@@ -2923,7 +3044,7 @@ type AiRealtimeContextRequest struct {
 
 func (x *AiRealtimeContextRequest) Reset() {
 	*x = AiRealtimeContextRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[35]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2935,7 +3056,7 @@ func (x *AiRealtimeContextRequest) String() string {
 func (*AiRealtimeContextRequest) ProtoMessage() {}
 
 func (x *AiRealtimeContextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[35]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2948,7 +3069,7 @@ func (x *AiRealtimeContextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeContextRequest.ProtoReflect.Descriptor instead.
 func (*AiRealtimeContextRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AiRealtimeContextRequest) GetContextRequestId() string {
@@ -2977,7 +3098,7 @@ type AiRealtimeSessionUsage struct {
 
 func (x *AiRealtimeSessionUsage) Reset() {
 	*x = AiRealtimeSessionUsage{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[36]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2989,7 +3110,7 @@ func (x *AiRealtimeSessionUsage) String() string {
 func (*AiRealtimeSessionUsage) ProtoMessage() {}
 
 func (x *AiRealtimeSessionUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[36]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3002,7 +3123,7 @@ func (x *AiRealtimeSessionUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeSessionUsage.ProtoReflect.Descriptor instead.
 func (*AiRealtimeSessionUsage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AiRealtimeSessionUsage) GetAudioSeconds() float64 {
@@ -3031,7 +3152,7 @@ type AiRealtimeFailure struct {
 
 func (x *AiRealtimeFailure) Reset() {
 	*x = AiRealtimeFailure{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[37]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3043,7 +3164,7 @@ func (x *AiRealtimeFailure) String() string {
 func (*AiRealtimeFailure) ProtoMessage() {}
 
 func (x *AiRealtimeFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[37]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3056,7 +3177,7 @@ func (x *AiRealtimeFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeFailure.ProtoReflect.Descriptor instead.
 func (*AiRealtimeFailure) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AiRealtimeFailure) GetRequestId() string {
@@ -3113,7 +3234,7 @@ type AiRealtimeEvent struct {
 
 func (x *AiRealtimeEvent) Reset() {
 	*x = AiRealtimeEvent{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[38]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3125,7 +3246,7 @@ func (x *AiRealtimeEvent) String() string {
 func (*AiRealtimeEvent) ProtoMessage() {}
 
 func (x *AiRealtimeEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[38]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3138,7 +3259,7 @@ func (x *AiRealtimeEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiRealtimeEvent.ProtoReflect.Descriptor instead.
 func (*AiRealtimeEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AiRealtimeEvent) GetControl() *RealtimeControlStatus {
@@ -3380,7 +3501,7 @@ type InterruptRealtimeOutputRequest struct {
 
 func (x *InterruptRealtimeOutputRequest) Reset() {
 	*x = InterruptRealtimeOutputRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[39]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3392,7 +3513,7 @@ func (x *InterruptRealtimeOutputRequest) String() string {
 func (*InterruptRealtimeOutputRequest) ProtoMessage() {}
 
 func (x *InterruptRealtimeOutputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[39]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3405,7 +3526,7 @@ func (x *InterruptRealtimeOutputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptRealtimeOutputRequest.ProtoReflect.Descriptor instead.
 func (*InterruptRealtimeOutputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *InterruptRealtimeOutputRequest) GetRealtimeSessionId() string {
@@ -3439,7 +3560,7 @@ type InterruptRealtimeOutputResponse struct {
 
 func (x *InterruptRealtimeOutputResponse) Reset() {
 	*x = InterruptRealtimeOutputResponse{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[40]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3451,7 +3572,7 @@ func (x *InterruptRealtimeOutputResponse) String() string {
 func (*InterruptRealtimeOutputResponse) ProtoMessage() {}
 
 func (x *InterruptRealtimeOutputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[40]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3464,7 +3585,7 @@ func (x *InterruptRealtimeOutputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptRealtimeOutputResponse.ProtoReflect.Descriptor instead.
 func (*InterruptRealtimeOutputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *InterruptRealtimeOutputResponse) GetAck() *Ack {
@@ -3491,7 +3612,7 @@ type CloseRealtimeSessionRequest struct {
 
 func (x *CloseRealtimeSessionRequest) Reset() {
 	*x = CloseRealtimeSessionRequest{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[41]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3503,7 +3624,7 @@ func (x *CloseRealtimeSessionRequest) String() string {
 func (*CloseRealtimeSessionRequest) ProtoMessage() {}
 
 func (x *CloseRealtimeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[41]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3516,7 +3637,7 @@ func (x *CloseRealtimeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseRealtimeSessionRequest.ProtoReflect.Descriptor instead.
 func (*CloseRealtimeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *CloseRealtimeSessionRequest) GetRealtimeSessionId() string {
@@ -3545,7 +3666,7 @@ type CloseRealtimeSessionResponse struct {
 
 func (x *CloseRealtimeSessionResponse) Reset() {
 	*x = CloseRealtimeSessionResponse{}
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[42]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3557,7 +3678,7 @@ func (x *CloseRealtimeSessionResponse) String() string {
 func (*CloseRealtimeSessionResponse) ProtoMessage() {}
 
 func (x *CloseRealtimeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[42]
+	mi := &file_runtime_v1_ai_realtime_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3570,7 +3691,7 @@ func (x *CloseRealtimeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseRealtimeSessionResponse.ProtoReflect.Descriptor instead.
 func (*CloseRealtimeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_ai_realtime_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CloseRealtimeSessionResponse) GetAck() *Ack {
@@ -3611,7 +3732,7 @@ const file_runtime_v1_ai_realtime_proto_rawDesc = "" +
 	"\x0esample_rate_hz\x18\x02 \x01(\rR\fsampleRateHz\x12#\n" +
 	"\rchannel_count\x18\x03 \x01(\rR\fchannelCount\x12*\n" +
 	"\x11frame_duration_ms\x18\x04 \x01(\rR\x0fframeDurationMs\x12.\n" +
-	"\x13maximum_frame_bytes\x18\x05 \x01(\rR\x11maximumFrameBytes\"\x8b\x02\n" +
+	"\x13maximum_frame_bytes\x18\x05 \x01(\rR\x11maximumFrameBytes\"\xa9\x02\n" +
 	"\x12VisualPresentation\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x01 \x01(\tR\tchannelId\x12%\n" +
@@ -3620,7 +3741,8 @@ const file_runtime_v1_ai_realtime_proto_rawDesc = "" +
 	"\n" +
 	"join_token\x18\x04 \x01(\tR\tjoinToken\x125\n" +
 	"\x17expires_at_unix_seconds\x18\x05 \x01(\x03R\x14expiresAtUnixSeconds\x122\n" +
-	"\x15render_participant_id\x18\x06 \x01(\tR\x13renderParticipantId\"h\n" +
+	"\x15render_participant_id\x18\x06 \x01(\tR\x13renderParticipantId\x12\x1c\n" +
+	"\ttransport\x18\a \x01(\tR\ttransport\"h\n" +
 	"\x14PortraitSessionInput\x120\n" +
 	"\x14portrait_artifact_id\x18\x01 \x01(\tR\x12portraitArtifactId\x12\x1e\n" +
 	"\n" +
@@ -3672,22 +3794,21 @@ const file_runtime_v1_ai_realtime_proto_rawDesc = "" +
 	"\x11visual_session_id\x18\x01 \x01(\tR\x0fvisualSessionId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x02 \x01(\x04R\n" +
-	"generation\"\xbb\x01\n" +
+	"generation\"\x84\x01\n" +
 	"\x1eInterruptVisualSessionResponse\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x01 \x01(\x04R\n" +
 	"generation\x12%\n" +
-	"\x0einterrupt_sent\x18\x02 \x01(\bR\rinterruptSent\x128\n" +
-	"\x15provider_acknowledged\x18\x03 \x01(\bH\x00R\x14providerAcknowledged\x88\x01\x01B\x18\n" +
-	"\x16_provider_acknowledged\"G\n" +
+	"\x0einterrupt_sent\x18\x02 \x01(\bR\rinterruptSentJ\x04\b\x03\x10\x04R\x15provider_acknowledged\"G\n" +
 	"\x19CloseVisualSessionRequest\x12*\n" +
-	"\x11visual_session_id\x18\x01 \x01(\tR\x0fvisualSessionId\"\xaa\x01\n" +
+	"\x11visual_session_id\x18\x01 \x01(\tR\x0fvisualSessionId\"\\\n" +
 	"\x1aCloseVisualSessionResponse\x12\x14\n" +
-	"\x05ended\x18\x01 \x01(\bR\x05ended\x12*\n" +
-	"\x0ebilled_seconds\x18\x02 \x01(\x04H\x00R\rbilledSeconds\x88\x01\x01\x12&\n" +
-	"\fcredits_cost\x18\x03 \x01(\x01H\x01R\vcreditsCost\x88\x01\x01B\x11\n" +
-	"\x0f_billed_secondsB\x0f\n" +
-	"\r_credits_cost\"\x84\x04\n" +
+	"\x05ended\x18\x01 \x01(\bR\x05endedJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\x0ebilled_secondsR\fcredits_cost\"L\n" +
+	"\x1eReadVisualSessionEventsRequest\x12*\n" +
+	"\x11visual_session_id\x18\x01 \x01(\tR\x0fvisualSessionId\"\\\n" +
+	"\x12VisualSessionEvent\x12F\n" +
+	"\n" +
+	"end_reason\x18\x01 \x01(\x0e2'.nimi.runtime.v1.VisualSessionEndReasonR\tendReason\"\x84\x04\n" +
 	"\x1aOpenRealtimeSessionRequest\x12G\n" +
 	"\vinput_audio\x18\x01 \x01(\v2&.nimi.runtime.v1.AiRealtimeAudioFormatR\n" +
 	"inputAudio\x120\n" +
@@ -3890,7 +4011,11 @@ const file_runtime_v1_ai_realtime_proto_rawDesc = "" +
 	"!VISUAL_REFERENCE_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cVISUAL_REFERENCE_KIND_OBJECT\x10\x01\x12!\n" +
 	"\x1dVISUAL_REFERENCE_KIND_GARMENT\x10\x02\x12$\n" +
-	" VISUAL_REFERENCE_KIND_BACKGROUND\x10\x03*\xdd\x01\n" +
+	" VISUAL_REFERENCE_KIND_BACKGROUND\x10\x03*\x9c\x01\n" +
+	"\x16VisualSessionEndReason\x12)\n" +
+	"%VISUAL_SESSION_END_REASON_UNSPECIFIED\x10\x00\x12$\n" +
+	" VISUAL_SESSION_END_REASON_CLOSED\x10\x01\x121\n" +
+	"-VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED\x10\x02*\xdd\x01\n" +
 	"\x1aAiRealtimeOwnerContextKind\x12.\n" +
 	"*AI_REALTIME_OWNER_CONTEXT_KIND_UNSPECIFIED\x10\x00\x12.\n" +
 	"*AI_REALTIME_OWNER_CONTEXT_KIND_INSTRUCTION\x10\x01\x12*\n" +
@@ -3918,12 +4043,13 @@ const file_runtime_v1_ai_realtime_proto_rawDesc = "" +
 	"\x1dAiRealtimeTranscriptDirection\x120\n" +
 	",AI_REALTIME_TRANSCRIPT_DIRECTION_UNSPECIFIED\x10\x00\x12*\n" +
 	"&AI_REALTIME_TRANSCRIPT_DIRECTION_INPUT\x10\x01\x12+\n" +
-	"'AI_REALTIME_TRANSCRIPT_DIRECTION_OUTPUT\x10\x022\xf6\x03\n" +
+	"'AI_REALTIME_TRANSCRIPT_DIRECTION_OUTPUT\x10\x022\xe9\x04\n" +
 	"\x1dRuntimeAiVisualSessionService\x12j\n" +
 	"\x11OpenVisualSession\x12).nimi.runtime.v1.OpenVisualSessionRequest\x1a*.nimi.runtime.v1.OpenVisualSessionResponse\x12\x7f\n" +
 	"\x18AppendVisualSessionInput\x120.nimi.runtime.v1.AppendVisualSessionInputRequest\x1a1.nimi.runtime.v1.AppendVisualSessionInputResponse\x12y\n" +
 	"\x16InterruptVisualSession\x12..nimi.runtime.v1.InterruptVisualSessionRequest\x1a/.nimi.runtime.v1.InterruptVisualSessionResponse\x12m\n" +
-	"\x12CloseVisualSession\x12*.nimi.runtime.v1.CloseVisualSessionRequest\x1a+.nimi.runtime.v1.CloseVisualSessionResponse2\xdf\x05\n" +
+	"\x12CloseVisualSession\x12*.nimi.runtime.v1.CloseVisualSessionRequest\x1a+.nimi.runtime.v1.CloseVisualSessionResponse\x12q\n" +
+	"\x17ReadVisualSessionEvents\x12/.nimi.runtime.v1.ReadVisualSessionEventsRequest\x1a#.nimi.runtime.v1.VisualSessionEvent0\x012\xdf\x05\n" +
 	"\x18RuntimeAiRealtimeService\x12p\n" +
 	"\x13OpenRealtimeSession\x12+.nimi.runtime.v1.OpenRealtimeSessionRequest\x1a,.nimi.runtime.v1.OpenRealtimeSessionResponse\x12p\n" +
 	"\x13AppendRealtimeInput\x12+.nimi.runtime.v1.AppendRealtimeInputRequest\x1a,.nimi.runtime.v1.AppendRealtimeInputResponse\x12\x85\x01\n" +
@@ -3944,166 +4070,172 @@ func file_runtime_v1_ai_realtime_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_ai_realtime_proto_rawDescData
 }
 
-var file_runtime_v1_ai_realtime_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_runtime_v1_ai_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
+var file_runtime_v1_ai_realtime_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
+var file_runtime_v1_ai_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_runtime_v1_ai_realtime_proto_goTypes = []any{
 	(AiRealtimeAudioCodec)(0),                  // 0: nimi.runtime.v1.AiRealtimeAudioCodec
 	(AiRealtimeTurnDetectionMode)(0),           // 1: nimi.runtime.v1.AiRealtimeTurnDetectionMode
 	(AiRealtimeInteractionMode)(0),             // 2: nimi.runtime.v1.AiRealtimeInteractionMode
 	(VisualReferenceKind)(0),                   // 3: nimi.runtime.v1.VisualReferenceKind
-	(AiRealtimeOwnerContextKind)(0),            // 4: nimi.runtime.v1.AiRealtimeOwnerContextKind
-	(AiRealtimeOwnerControlKind)(0),            // 5: nimi.runtime.v1.AiRealtimeOwnerControlKind
-	(AiRealtimeSpeechState)(0),                 // 6: nimi.runtime.v1.AiRealtimeSpeechState
-	(AiRealtimeOutputTrackLifecycle)(0),        // 7: nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
-	(AiRealtimeTranscriptDirection)(0),         // 8: nimi.runtime.v1.AiRealtimeTranscriptDirection
-	(*AiRealtimeAudioFormat)(nil),              // 9: nimi.runtime.v1.AiRealtimeAudioFormat
-	(*VisualPresentation)(nil),                 // 10: nimi.runtime.v1.VisualPresentation
-	(*PortraitSessionInput)(nil),               // 11: nimi.runtime.v1.PortraitSessionInput
-	(*HostedVisualConversation)(nil),           // 12: nimi.runtime.v1.HostedVisualConversation
-	(*VisualSceneChange)(nil),                  // 13: nimi.runtime.v1.VisualSceneChange
-	(*OpenVisualSessionRequest)(nil),           // 14: nimi.runtime.v1.OpenVisualSessionRequest
-	(*OpenVisualSessionResponse)(nil),          // 15: nimi.runtime.v1.OpenVisualSessionResponse
-	(*AppendVisualSessionInputRequest)(nil),    // 16: nimi.runtime.v1.AppendVisualSessionInputRequest
-	(*AppendVisualSessionInputResponse)(nil),   // 17: nimi.runtime.v1.AppendVisualSessionInputResponse
-	(*InterruptVisualSessionRequest)(nil),      // 18: nimi.runtime.v1.InterruptVisualSessionRequest
-	(*InterruptVisualSessionResponse)(nil),     // 19: nimi.runtime.v1.InterruptVisualSessionResponse
-	(*CloseVisualSessionRequest)(nil),          // 20: nimi.runtime.v1.CloseVisualSessionRequest
-	(*CloseVisualSessionResponse)(nil),         // 21: nimi.runtime.v1.CloseVisualSessionResponse
-	(*OpenRealtimeSessionRequest)(nil),         // 22: nimi.runtime.v1.OpenRealtimeSessionRequest
-	(*OpenRealtimeSessionResponse)(nil),        // 23: nimi.runtime.v1.OpenRealtimeSessionResponse
-	(*AiRealtimeTextInput)(nil),                // 24: nimi.runtime.v1.AiRealtimeTextInput
-	(*AiRealtimeAudioFrameInput)(nil),          // 25: nimi.runtime.v1.AiRealtimeAudioFrameInput
-	(*AiRealtimeOwnerContextInput)(nil),        // 26: nimi.runtime.v1.AiRealtimeOwnerContextInput
-	(*AppendRealtimeInputRequest)(nil),         // 27: nimi.runtime.v1.AppendRealtimeInputRequest
-	(*AppendRealtimeInputResponse)(nil),        // 28: nimi.runtime.v1.AppendRealtimeInputResponse
-	(*SubmitRealtimeOwnerControlRequest)(nil),  // 29: nimi.runtime.v1.SubmitRealtimeOwnerControlRequest
-	(*SubmitRealtimeOwnerControlResponse)(nil), // 30: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse
-	(*ReadRealtimeEventsRequest)(nil),          // 31: nimi.runtime.v1.ReadRealtimeEventsRequest
-	(*AiRealtimeSessionOpened)(nil),            // 32: nimi.runtime.v1.AiRealtimeSessionOpened
-	(*AiRealtimeInputAccepted)(nil),            // 33: nimi.runtime.v1.AiRealtimeInputAccepted
-	(*AiRealtimeSpeechStatus)(nil),             // 34: nimi.runtime.v1.AiRealtimeSpeechStatus
-	(*AiRealtimeTranscript)(nil),               // 35: nimi.runtime.v1.AiRealtimeTranscript
-	(*AiRealtimeTextOutput)(nil),               // 36: nimi.runtime.v1.AiRealtimeTextOutput
-	(*AiRealtimeAudioFrameOutput)(nil),         // 37: nimi.runtime.v1.AiRealtimeAudioFrameOutput
-	(*AiRealtimeOutputTrackStatus)(nil),        // 38: nimi.runtime.v1.AiRealtimeOutputTrackStatus
-	(*AiRealtimeRequestTerminal)(nil),          // 39: nimi.runtime.v1.AiRealtimeRequestTerminal
-	(*AiRealtimeSessionTerminal)(nil),          // 40: nimi.runtime.v1.AiRealtimeSessionTerminal
-	(*AiRealtimeSessionClosure)(nil),           // 41: nimi.runtime.v1.AiRealtimeSessionClosure
-	(*AiRealtimeContinuousTranscript)(nil),     // 42: nimi.runtime.v1.AiRealtimeContinuousTranscript
-	(*AiRealtimeContinuousInterruption)(nil),   // 43: nimi.runtime.v1.AiRealtimeContinuousInterruption
-	(*AiRealtimeContextRequest)(nil),           // 44: nimi.runtime.v1.AiRealtimeContextRequest
-	(*AiRealtimeSessionUsage)(nil),             // 45: nimi.runtime.v1.AiRealtimeSessionUsage
-	(*AiRealtimeFailure)(nil),                  // 46: nimi.runtime.v1.AiRealtimeFailure
-	(*AiRealtimeEvent)(nil),                    // 47: nimi.runtime.v1.AiRealtimeEvent
-	(*InterruptRealtimeOutputRequest)(nil),     // 48: nimi.runtime.v1.InterruptRealtimeOutputRequest
-	(*InterruptRealtimeOutputResponse)(nil),    // 49: nimi.runtime.v1.InterruptRealtimeOutputResponse
-	(*CloseRealtimeSessionRequest)(nil),        // 50: nimi.runtime.v1.CloseRealtimeSessionRequest
-	(*CloseRealtimeSessionResponse)(nil),       // 51: nimi.runtime.v1.CloseRealtimeSessionResponse
-	(*VoiceReference)(nil),                     // 52: nimi.runtime.v1.VoiceReference
-	(*AppAIConfigSelection)(nil),               // 53: nimi.runtime.v1.AppAIConfigSelection
-	(RoutePolicyConstraint)(0),                 // 54: nimi.runtime.v1.RoutePolicyConstraint
-	(*VideoTransformScenarioSpec)(nil),         // 55: nimi.runtime.v1.VideoTransformScenarioSpec
-	(*RealtimeControlStatus)(nil),              // 56: nimi.runtime.v1.RealtimeControlStatus
-	(*Ack)(nil),                                // 57: nimi.runtime.v1.Ack
-	(ReasonCode)(0),                            // 58: nimi.runtime.v1.ReasonCode
-	(FinishReason)(0),                          // 59: nimi.runtime.v1.FinishReason
-	(*UsageStats)(nil),                         // 60: nimi.runtime.v1.UsageStats
-	(*ExecutionDiagnostic)(nil),                // 61: nimi.runtime.v1.ExecutionDiagnostic
+	(VisualSessionEndReason)(0),                // 4: nimi.runtime.v1.VisualSessionEndReason
+	(AiRealtimeOwnerContextKind)(0),            // 5: nimi.runtime.v1.AiRealtimeOwnerContextKind
+	(AiRealtimeOwnerControlKind)(0),            // 6: nimi.runtime.v1.AiRealtimeOwnerControlKind
+	(AiRealtimeSpeechState)(0),                 // 7: nimi.runtime.v1.AiRealtimeSpeechState
+	(AiRealtimeOutputTrackLifecycle)(0),        // 8: nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
+	(AiRealtimeTranscriptDirection)(0),         // 9: nimi.runtime.v1.AiRealtimeTranscriptDirection
+	(*AiRealtimeAudioFormat)(nil),              // 10: nimi.runtime.v1.AiRealtimeAudioFormat
+	(*VisualPresentation)(nil),                 // 11: nimi.runtime.v1.VisualPresentation
+	(*PortraitSessionInput)(nil),               // 12: nimi.runtime.v1.PortraitSessionInput
+	(*HostedVisualConversation)(nil),           // 13: nimi.runtime.v1.HostedVisualConversation
+	(*VisualSceneChange)(nil),                  // 14: nimi.runtime.v1.VisualSceneChange
+	(*OpenVisualSessionRequest)(nil),           // 15: nimi.runtime.v1.OpenVisualSessionRequest
+	(*OpenVisualSessionResponse)(nil),          // 16: nimi.runtime.v1.OpenVisualSessionResponse
+	(*AppendVisualSessionInputRequest)(nil),    // 17: nimi.runtime.v1.AppendVisualSessionInputRequest
+	(*AppendVisualSessionInputResponse)(nil),   // 18: nimi.runtime.v1.AppendVisualSessionInputResponse
+	(*InterruptVisualSessionRequest)(nil),      // 19: nimi.runtime.v1.InterruptVisualSessionRequest
+	(*InterruptVisualSessionResponse)(nil),     // 20: nimi.runtime.v1.InterruptVisualSessionResponse
+	(*CloseVisualSessionRequest)(nil),          // 21: nimi.runtime.v1.CloseVisualSessionRequest
+	(*CloseVisualSessionResponse)(nil),         // 22: nimi.runtime.v1.CloseVisualSessionResponse
+	(*ReadVisualSessionEventsRequest)(nil),     // 23: nimi.runtime.v1.ReadVisualSessionEventsRequest
+	(*VisualSessionEvent)(nil),                 // 24: nimi.runtime.v1.VisualSessionEvent
+	(*OpenRealtimeSessionRequest)(nil),         // 25: nimi.runtime.v1.OpenRealtimeSessionRequest
+	(*OpenRealtimeSessionResponse)(nil),        // 26: nimi.runtime.v1.OpenRealtimeSessionResponse
+	(*AiRealtimeTextInput)(nil),                // 27: nimi.runtime.v1.AiRealtimeTextInput
+	(*AiRealtimeAudioFrameInput)(nil),          // 28: nimi.runtime.v1.AiRealtimeAudioFrameInput
+	(*AiRealtimeOwnerContextInput)(nil),        // 29: nimi.runtime.v1.AiRealtimeOwnerContextInput
+	(*AppendRealtimeInputRequest)(nil),         // 30: nimi.runtime.v1.AppendRealtimeInputRequest
+	(*AppendRealtimeInputResponse)(nil),        // 31: nimi.runtime.v1.AppendRealtimeInputResponse
+	(*SubmitRealtimeOwnerControlRequest)(nil),  // 32: nimi.runtime.v1.SubmitRealtimeOwnerControlRequest
+	(*SubmitRealtimeOwnerControlResponse)(nil), // 33: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse
+	(*ReadRealtimeEventsRequest)(nil),          // 34: nimi.runtime.v1.ReadRealtimeEventsRequest
+	(*AiRealtimeSessionOpened)(nil),            // 35: nimi.runtime.v1.AiRealtimeSessionOpened
+	(*AiRealtimeInputAccepted)(nil),            // 36: nimi.runtime.v1.AiRealtimeInputAccepted
+	(*AiRealtimeSpeechStatus)(nil),             // 37: nimi.runtime.v1.AiRealtimeSpeechStatus
+	(*AiRealtimeTranscript)(nil),               // 38: nimi.runtime.v1.AiRealtimeTranscript
+	(*AiRealtimeTextOutput)(nil),               // 39: nimi.runtime.v1.AiRealtimeTextOutput
+	(*AiRealtimeAudioFrameOutput)(nil),         // 40: nimi.runtime.v1.AiRealtimeAudioFrameOutput
+	(*AiRealtimeOutputTrackStatus)(nil),        // 41: nimi.runtime.v1.AiRealtimeOutputTrackStatus
+	(*AiRealtimeRequestTerminal)(nil),          // 42: nimi.runtime.v1.AiRealtimeRequestTerminal
+	(*AiRealtimeSessionTerminal)(nil),          // 43: nimi.runtime.v1.AiRealtimeSessionTerminal
+	(*AiRealtimeSessionClosure)(nil),           // 44: nimi.runtime.v1.AiRealtimeSessionClosure
+	(*AiRealtimeContinuousTranscript)(nil),     // 45: nimi.runtime.v1.AiRealtimeContinuousTranscript
+	(*AiRealtimeContinuousInterruption)(nil),   // 46: nimi.runtime.v1.AiRealtimeContinuousInterruption
+	(*AiRealtimeContextRequest)(nil),           // 47: nimi.runtime.v1.AiRealtimeContextRequest
+	(*AiRealtimeSessionUsage)(nil),             // 48: nimi.runtime.v1.AiRealtimeSessionUsage
+	(*AiRealtimeFailure)(nil),                  // 49: nimi.runtime.v1.AiRealtimeFailure
+	(*AiRealtimeEvent)(nil),                    // 50: nimi.runtime.v1.AiRealtimeEvent
+	(*InterruptRealtimeOutputRequest)(nil),     // 51: nimi.runtime.v1.InterruptRealtimeOutputRequest
+	(*InterruptRealtimeOutputResponse)(nil),    // 52: nimi.runtime.v1.InterruptRealtimeOutputResponse
+	(*CloseRealtimeSessionRequest)(nil),        // 53: nimi.runtime.v1.CloseRealtimeSessionRequest
+	(*CloseRealtimeSessionResponse)(nil),       // 54: nimi.runtime.v1.CloseRealtimeSessionResponse
+	(*VoiceReference)(nil),                     // 55: nimi.runtime.v1.VoiceReference
+	(*AppAIConfigSelection)(nil),               // 56: nimi.runtime.v1.AppAIConfigSelection
+	(RoutePolicyConstraint)(0),                 // 57: nimi.runtime.v1.RoutePolicyConstraint
+	(*VideoTransformScenarioSpec)(nil),         // 58: nimi.runtime.v1.VideoTransformScenarioSpec
+	(*RealtimeControlStatus)(nil),              // 59: nimi.runtime.v1.RealtimeControlStatus
+	(*Ack)(nil),                                // 60: nimi.runtime.v1.Ack
+	(ReasonCode)(0),                            // 61: nimi.runtime.v1.ReasonCode
+	(FinishReason)(0),                          // 62: nimi.runtime.v1.FinishReason
+	(*UsageStats)(nil),                         // 63: nimi.runtime.v1.UsageStats
+	(*ExecutionDiagnostic)(nil),                // 64: nimi.runtime.v1.ExecutionDiagnostic
 }
 var file_runtime_v1_ai_realtime_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.AiRealtimeAudioFormat.codec:type_name -> nimi.runtime.v1.AiRealtimeAudioCodec
-	52, // 1: nimi.runtime.v1.HostedVisualConversation.voice:type_name -> nimi.runtime.v1.VoiceReference
+	55, // 1: nimi.runtime.v1.HostedVisualConversation.voice:type_name -> nimi.runtime.v1.VoiceReference
 	3,  // 2: nimi.runtime.v1.VisualSceneChange.kind:type_name -> nimi.runtime.v1.VisualReferenceKind
-	53, // 3: nimi.runtime.v1.OpenVisualSessionRequest.selection:type_name -> nimi.runtime.v1.AppAIConfigSelection
-	54, // 4: nimi.runtime.v1.OpenVisualSessionRequest.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
-	11, // 5: nimi.runtime.v1.OpenVisualSessionRequest.portrait:type_name -> nimi.runtime.v1.PortraitSessionInput
-	55, // 6: nimi.runtime.v1.OpenVisualSessionRequest.camera_transform:type_name -> nimi.runtime.v1.VideoTransformScenarioSpec
-	12, // 7: nimi.runtime.v1.OpenVisualSessionRequest.hosted_conversation:type_name -> nimi.runtime.v1.HostedVisualConversation
-	10, // 8: nimi.runtime.v1.OpenVisualSessionResponse.presentation:type_name -> nimi.runtime.v1.VisualPresentation
-	9,  // 9: nimi.runtime.v1.OpenVisualSessionResponse.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	13, // 10: nimi.runtime.v1.AppendVisualSessionInputRequest.scene:type_name -> nimi.runtime.v1.VisualSceneChange
-	55, // 11: nimi.runtime.v1.AppendVisualSessionInputRequest.camera_edit:type_name -> nimi.runtime.v1.VideoTransformScenarioSpec
-	9,  // 12: nimi.runtime.v1.OpenRealtimeSessionRequest.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	1,  // 13: nimi.runtime.v1.OpenRealtimeSessionRequest.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
-	2,  // 14: nimi.runtime.v1.OpenRealtimeSessionRequest.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
-	53, // 15: nimi.runtime.v1.OpenRealtimeSessionRequest.selection:type_name -> nimi.runtime.v1.AppAIConfigSelection
-	54, // 16: nimi.runtime.v1.OpenRealtimeSessionRequest.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
-	9,  // 17: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	9,  // 18: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	56, // 19: nimi.runtime.v1.OpenRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	2,  // 20: nimi.runtime.v1.OpenRealtimeSessionResponse.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
-	4,  // 21: nimi.runtime.v1.AiRealtimeOwnerContextInput.kind:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextKind
-	24, // 22: nimi.runtime.v1.AppendRealtimeInputRequest.text:type_name -> nimi.runtime.v1.AiRealtimeTextInput
-	25, // 23: nimi.runtime.v1.AppendRealtimeInputRequest.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameInput
-	26, // 24: nimi.runtime.v1.AppendRealtimeInputRequest.owner_context:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextInput
-	57, // 25: nimi.runtime.v1.AppendRealtimeInputResponse.ack:type_name -> nimi.runtime.v1.Ack
-	56, // 26: nimi.runtime.v1.AppendRealtimeInputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	5,  // 27: nimi.runtime.v1.SubmitRealtimeOwnerControlRequest.control:type_name -> nimi.runtime.v1.AiRealtimeOwnerControlKind
-	57, // 28: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.ack:type_name -> nimi.runtime.v1.Ack
-	56, // 29: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	9,  // 30: nimi.runtime.v1.AiRealtimeSessionOpened.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	9,  // 31: nimi.runtime.v1.AiRealtimeSessionOpened.output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	1,  // 32: nimi.runtime.v1.AiRealtimeSessionOpened.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
-	2,  // 33: nimi.runtime.v1.AiRealtimeSessionOpened.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
-	6,  // 34: nimi.runtime.v1.AiRealtimeSpeechStatus.state:type_name -> nimi.runtime.v1.AiRealtimeSpeechState
-	9,  // 35: nimi.runtime.v1.AiRealtimeAudioFrameOutput.format:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	7,  // 36: nimi.runtime.v1.AiRealtimeOutputTrackStatus.lifecycle:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
-	58, // 37: nimi.runtime.v1.AiRealtimeOutputTrackStatus.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59, // 38: nimi.runtime.v1.AiRealtimeRequestTerminal.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	60, // 39: nimi.runtime.v1.AiRealtimeRequestTerminal.usage:type_name -> nimi.runtime.v1.UsageStats
-	58, // 40: nimi.runtime.v1.AiRealtimeRequestTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	58, // 41: nimi.runtime.v1.AiRealtimeSessionTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	45, // 42: nimi.runtime.v1.AiRealtimeSessionTerminal.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
-	41, // 43: nimi.runtime.v1.AiRealtimeSessionTerminal.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
-	8,  // 44: nimi.runtime.v1.AiRealtimeContinuousTranscript.direction:type_name -> nimi.runtime.v1.AiRealtimeTranscriptDirection
-	58, // 45: nimi.runtime.v1.AiRealtimeFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	61, // 46: nimi.runtime.v1.AiRealtimeFailure.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
-	56, // 47: nimi.runtime.v1.AiRealtimeEvent.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	32, // 48: nimi.runtime.v1.AiRealtimeEvent.opened:type_name -> nimi.runtime.v1.AiRealtimeSessionOpened
-	33, // 49: nimi.runtime.v1.AiRealtimeEvent.input_accepted:type_name -> nimi.runtime.v1.AiRealtimeInputAccepted
-	34, // 50: nimi.runtime.v1.AiRealtimeEvent.speech_status:type_name -> nimi.runtime.v1.AiRealtimeSpeechStatus
-	35, // 51: nimi.runtime.v1.AiRealtimeEvent.transcript:type_name -> nimi.runtime.v1.AiRealtimeTranscript
-	36, // 52: nimi.runtime.v1.AiRealtimeEvent.text_output:type_name -> nimi.runtime.v1.AiRealtimeTextOutput
-	37, // 53: nimi.runtime.v1.AiRealtimeEvent.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameOutput
-	38, // 54: nimi.runtime.v1.AiRealtimeEvent.output_track:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackStatus
-	39, // 55: nimi.runtime.v1.AiRealtimeEvent.request_terminal:type_name -> nimi.runtime.v1.AiRealtimeRequestTerminal
-	40, // 56: nimi.runtime.v1.AiRealtimeEvent.session_terminal:type_name -> nimi.runtime.v1.AiRealtimeSessionTerminal
-	46, // 57: nimi.runtime.v1.AiRealtimeEvent.failure:type_name -> nimi.runtime.v1.AiRealtimeFailure
-	42, // 58: nimi.runtime.v1.AiRealtimeEvent.continuous_transcript:type_name -> nimi.runtime.v1.AiRealtimeContinuousTranscript
-	44, // 59: nimi.runtime.v1.AiRealtimeEvent.context_request:type_name -> nimi.runtime.v1.AiRealtimeContextRequest
-	45, // 60: nimi.runtime.v1.AiRealtimeEvent.session_usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
-	43, // 61: nimi.runtime.v1.AiRealtimeEvent.continuous_interruption:type_name -> nimi.runtime.v1.AiRealtimeContinuousInterruption
-	57, // 62: nimi.runtime.v1.InterruptRealtimeOutputResponse.ack:type_name -> nimi.runtime.v1.Ack
-	56, // 63: nimi.runtime.v1.InterruptRealtimeOutputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	57, // 64: nimi.runtime.v1.CloseRealtimeSessionResponse.ack:type_name -> nimi.runtime.v1.Ack
-	56, // 65: nimi.runtime.v1.CloseRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	45, // 66: nimi.runtime.v1.CloseRealtimeSessionResponse.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
-	41, // 67: nimi.runtime.v1.CloseRealtimeSessionResponse.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
-	14, // 68: nimi.runtime.v1.RuntimeAiVisualSessionService.OpenVisualSession:input_type -> nimi.runtime.v1.OpenVisualSessionRequest
-	16, // 69: nimi.runtime.v1.RuntimeAiVisualSessionService.AppendVisualSessionInput:input_type -> nimi.runtime.v1.AppendVisualSessionInputRequest
-	18, // 70: nimi.runtime.v1.RuntimeAiVisualSessionService.InterruptVisualSession:input_type -> nimi.runtime.v1.InterruptVisualSessionRequest
-	20, // 71: nimi.runtime.v1.RuntimeAiVisualSessionService.CloseVisualSession:input_type -> nimi.runtime.v1.CloseVisualSessionRequest
-	22, // 72: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:input_type -> nimi.runtime.v1.OpenRealtimeSessionRequest
-	27, // 73: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:input_type -> nimi.runtime.v1.AppendRealtimeInputRequest
-	29, // 74: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:input_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlRequest
-	31, // 75: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:input_type -> nimi.runtime.v1.ReadRealtimeEventsRequest
-	48, // 76: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:input_type -> nimi.runtime.v1.InterruptRealtimeOutputRequest
-	50, // 77: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:input_type -> nimi.runtime.v1.CloseRealtimeSessionRequest
-	15, // 78: nimi.runtime.v1.RuntimeAiVisualSessionService.OpenVisualSession:output_type -> nimi.runtime.v1.OpenVisualSessionResponse
-	17, // 79: nimi.runtime.v1.RuntimeAiVisualSessionService.AppendVisualSessionInput:output_type -> nimi.runtime.v1.AppendVisualSessionInputResponse
-	19, // 80: nimi.runtime.v1.RuntimeAiVisualSessionService.InterruptVisualSession:output_type -> nimi.runtime.v1.InterruptVisualSessionResponse
-	21, // 81: nimi.runtime.v1.RuntimeAiVisualSessionService.CloseVisualSession:output_type -> nimi.runtime.v1.CloseVisualSessionResponse
-	23, // 82: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:output_type -> nimi.runtime.v1.OpenRealtimeSessionResponse
-	28, // 83: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:output_type -> nimi.runtime.v1.AppendRealtimeInputResponse
-	30, // 84: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:output_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlResponse
-	47, // 85: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:output_type -> nimi.runtime.v1.AiRealtimeEvent
-	49, // 86: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:output_type -> nimi.runtime.v1.InterruptRealtimeOutputResponse
-	51, // 87: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:output_type -> nimi.runtime.v1.CloseRealtimeSessionResponse
-	78, // [78:88] is the sub-list for method output_type
-	68, // [68:78] is the sub-list for method input_type
-	68, // [68:68] is the sub-list for extension type_name
-	68, // [68:68] is the sub-list for extension extendee
-	0,  // [0:68] is the sub-list for field type_name
+	56, // 3: nimi.runtime.v1.OpenVisualSessionRequest.selection:type_name -> nimi.runtime.v1.AppAIConfigSelection
+	57, // 4: nimi.runtime.v1.OpenVisualSessionRequest.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
+	12, // 5: nimi.runtime.v1.OpenVisualSessionRequest.portrait:type_name -> nimi.runtime.v1.PortraitSessionInput
+	58, // 6: nimi.runtime.v1.OpenVisualSessionRequest.camera_transform:type_name -> nimi.runtime.v1.VideoTransformScenarioSpec
+	13, // 7: nimi.runtime.v1.OpenVisualSessionRequest.hosted_conversation:type_name -> nimi.runtime.v1.HostedVisualConversation
+	11, // 8: nimi.runtime.v1.OpenVisualSessionResponse.presentation:type_name -> nimi.runtime.v1.VisualPresentation
+	10, // 9: nimi.runtime.v1.OpenVisualSessionResponse.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	14, // 10: nimi.runtime.v1.AppendVisualSessionInputRequest.scene:type_name -> nimi.runtime.v1.VisualSceneChange
+	58, // 11: nimi.runtime.v1.AppendVisualSessionInputRequest.camera_edit:type_name -> nimi.runtime.v1.VideoTransformScenarioSpec
+	4,  // 12: nimi.runtime.v1.VisualSessionEvent.end_reason:type_name -> nimi.runtime.v1.VisualSessionEndReason
+	10, // 13: nimi.runtime.v1.OpenRealtimeSessionRequest.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	1,  // 14: nimi.runtime.v1.OpenRealtimeSessionRequest.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
+	2,  // 15: nimi.runtime.v1.OpenRealtimeSessionRequest.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
+	56, // 16: nimi.runtime.v1.OpenRealtimeSessionRequest.selection:type_name -> nimi.runtime.v1.AppAIConfigSelection
+	57, // 17: nimi.runtime.v1.OpenRealtimeSessionRequest.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
+	10, // 18: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	10, // 19: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	59, // 20: nimi.runtime.v1.OpenRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	2,  // 21: nimi.runtime.v1.OpenRealtimeSessionResponse.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
+	5,  // 22: nimi.runtime.v1.AiRealtimeOwnerContextInput.kind:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextKind
+	27, // 23: nimi.runtime.v1.AppendRealtimeInputRequest.text:type_name -> nimi.runtime.v1.AiRealtimeTextInput
+	28, // 24: nimi.runtime.v1.AppendRealtimeInputRequest.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameInput
+	29, // 25: nimi.runtime.v1.AppendRealtimeInputRequest.owner_context:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextInput
+	60, // 26: nimi.runtime.v1.AppendRealtimeInputResponse.ack:type_name -> nimi.runtime.v1.Ack
+	59, // 27: nimi.runtime.v1.AppendRealtimeInputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	6,  // 28: nimi.runtime.v1.SubmitRealtimeOwnerControlRequest.control:type_name -> nimi.runtime.v1.AiRealtimeOwnerControlKind
+	60, // 29: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.ack:type_name -> nimi.runtime.v1.Ack
+	59, // 30: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	10, // 31: nimi.runtime.v1.AiRealtimeSessionOpened.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	10, // 32: nimi.runtime.v1.AiRealtimeSessionOpened.output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	1,  // 33: nimi.runtime.v1.AiRealtimeSessionOpened.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
+	2,  // 34: nimi.runtime.v1.AiRealtimeSessionOpened.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
+	7,  // 35: nimi.runtime.v1.AiRealtimeSpeechStatus.state:type_name -> nimi.runtime.v1.AiRealtimeSpeechState
+	10, // 36: nimi.runtime.v1.AiRealtimeAudioFrameOutput.format:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	8,  // 37: nimi.runtime.v1.AiRealtimeOutputTrackStatus.lifecycle:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
+	61, // 38: nimi.runtime.v1.AiRealtimeOutputTrackStatus.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	62, // 39: nimi.runtime.v1.AiRealtimeRequestTerminal.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	63, // 40: nimi.runtime.v1.AiRealtimeRequestTerminal.usage:type_name -> nimi.runtime.v1.UsageStats
+	61, // 41: nimi.runtime.v1.AiRealtimeRequestTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	61, // 42: nimi.runtime.v1.AiRealtimeSessionTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	48, // 43: nimi.runtime.v1.AiRealtimeSessionTerminal.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
+	44, // 44: nimi.runtime.v1.AiRealtimeSessionTerminal.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
+	9,  // 45: nimi.runtime.v1.AiRealtimeContinuousTranscript.direction:type_name -> nimi.runtime.v1.AiRealtimeTranscriptDirection
+	61, // 46: nimi.runtime.v1.AiRealtimeFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	64, // 47: nimi.runtime.v1.AiRealtimeFailure.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	59, // 48: nimi.runtime.v1.AiRealtimeEvent.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	35, // 49: nimi.runtime.v1.AiRealtimeEvent.opened:type_name -> nimi.runtime.v1.AiRealtimeSessionOpened
+	36, // 50: nimi.runtime.v1.AiRealtimeEvent.input_accepted:type_name -> nimi.runtime.v1.AiRealtimeInputAccepted
+	37, // 51: nimi.runtime.v1.AiRealtimeEvent.speech_status:type_name -> nimi.runtime.v1.AiRealtimeSpeechStatus
+	38, // 52: nimi.runtime.v1.AiRealtimeEvent.transcript:type_name -> nimi.runtime.v1.AiRealtimeTranscript
+	39, // 53: nimi.runtime.v1.AiRealtimeEvent.text_output:type_name -> nimi.runtime.v1.AiRealtimeTextOutput
+	40, // 54: nimi.runtime.v1.AiRealtimeEvent.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameOutput
+	41, // 55: nimi.runtime.v1.AiRealtimeEvent.output_track:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackStatus
+	42, // 56: nimi.runtime.v1.AiRealtimeEvent.request_terminal:type_name -> nimi.runtime.v1.AiRealtimeRequestTerminal
+	43, // 57: nimi.runtime.v1.AiRealtimeEvent.session_terminal:type_name -> nimi.runtime.v1.AiRealtimeSessionTerminal
+	49, // 58: nimi.runtime.v1.AiRealtimeEvent.failure:type_name -> nimi.runtime.v1.AiRealtimeFailure
+	45, // 59: nimi.runtime.v1.AiRealtimeEvent.continuous_transcript:type_name -> nimi.runtime.v1.AiRealtimeContinuousTranscript
+	47, // 60: nimi.runtime.v1.AiRealtimeEvent.context_request:type_name -> nimi.runtime.v1.AiRealtimeContextRequest
+	48, // 61: nimi.runtime.v1.AiRealtimeEvent.session_usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
+	46, // 62: nimi.runtime.v1.AiRealtimeEvent.continuous_interruption:type_name -> nimi.runtime.v1.AiRealtimeContinuousInterruption
+	60, // 63: nimi.runtime.v1.InterruptRealtimeOutputResponse.ack:type_name -> nimi.runtime.v1.Ack
+	59, // 64: nimi.runtime.v1.InterruptRealtimeOutputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	60, // 65: nimi.runtime.v1.CloseRealtimeSessionResponse.ack:type_name -> nimi.runtime.v1.Ack
+	59, // 66: nimi.runtime.v1.CloseRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	48, // 67: nimi.runtime.v1.CloseRealtimeSessionResponse.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
+	44, // 68: nimi.runtime.v1.CloseRealtimeSessionResponse.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
+	15, // 69: nimi.runtime.v1.RuntimeAiVisualSessionService.OpenVisualSession:input_type -> nimi.runtime.v1.OpenVisualSessionRequest
+	17, // 70: nimi.runtime.v1.RuntimeAiVisualSessionService.AppendVisualSessionInput:input_type -> nimi.runtime.v1.AppendVisualSessionInputRequest
+	19, // 71: nimi.runtime.v1.RuntimeAiVisualSessionService.InterruptVisualSession:input_type -> nimi.runtime.v1.InterruptVisualSessionRequest
+	21, // 72: nimi.runtime.v1.RuntimeAiVisualSessionService.CloseVisualSession:input_type -> nimi.runtime.v1.CloseVisualSessionRequest
+	23, // 73: nimi.runtime.v1.RuntimeAiVisualSessionService.ReadVisualSessionEvents:input_type -> nimi.runtime.v1.ReadVisualSessionEventsRequest
+	25, // 74: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:input_type -> nimi.runtime.v1.OpenRealtimeSessionRequest
+	30, // 75: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:input_type -> nimi.runtime.v1.AppendRealtimeInputRequest
+	32, // 76: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:input_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlRequest
+	34, // 77: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:input_type -> nimi.runtime.v1.ReadRealtimeEventsRequest
+	51, // 78: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:input_type -> nimi.runtime.v1.InterruptRealtimeOutputRequest
+	53, // 79: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:input_type -> nimi.runtime.v1.CloseRealtimeSessionRequest
+	16, // 80: nimi.runtime.v1.RuntimeAiVisualSessionService.OpenVisualSession:output_type -> nimi.runtime.v1.OpenVisualSessionResponse
+	18, // 81: nimi.runtime.v1.RuntimeAiVisualSessionService.AppendVisualSessionInput:output_type -> nimi.runtime.v1.AppendVisualSessionInputResponse
+	20, // 82: nimi.runtime.v1.RuntimeAiVisualSessionService.InterruptVisualSession:output_type -> nimi.runtime.v1.InterruptVisualSessionResponse
+	22, // 83: nimi.runtime.v1.RuntimeAiVisualSessionService.CloseVisualSession:output_type -> nimi.runtime.v1.CloseVisualSessionResponse
+	24, // 84: nimi.runtime.v1.RuntimeAiVisualSessionService.ReadVisualSessionEvents:output_type -> nimi.runtime.v1.VisualSessionEvent
+	26, // 85: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:output_type -> nimi.runtime.v1.OpenRealtimeSessionResponse
+	31, // 86: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:output_type -> nimi.runtime.v1.AppendRealtimeInputResponse
+	33, // 87: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:output_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlResponse
+	50, // 88: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:output_type -> nimi.runtime.v1.AiRealtimeEvent
+	52, // 89: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:output_type -> nimi.runtime.v1.InterruptRealtimeOutputResponse
+	54, // 90: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:output_type -> nimi.runtime.v1.CloseRealtimeSessionResponse
+	80, // [80:91] is the sub-list for method output_type
+	69, // [69:80] is the sub-list for method input_type
+	69, // [69:69] is the sub-list for extension type_name
+	69, // [69:69] is the sub-list for extension extendee
+	0,  // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_ai_realtime_proto_init() }
@@ -4128,15 +4260,13 @@ func file_runtime_v1_ai_realtime_proto_init() {
 		(*AppendVisualSessionInputRequest_Scene)(nil),
 		(*AppendVisualSessionInputRequest_CameraEdit)(nil),
 	}
-	file_runtime_v1_ai_realtime_proto_msgTypes[10].OneofWrappers = []any{}
-	file_runtime_v1_ai_realtime_proto_msgTypes[12].OneofWrappers = []any{}
-	file_runtime_v1_ai_realtime_proto_msgTypes[18].OneofWrappers = []any{
+	file_runtime_v1_ai_realtime_proto_msgTypes[20].OneofWrappers = []any{
 		(*AppendRealtimeInputRequest_Text)(nil),
 		(*AppendRealtimeInputRequest_AudioFrame)(nil),
 		(*AppendRealtimeInputRequest_OwnerContext)(nil),
 	}
-	file_runtime_v1_ai_realtime_proto_msgTypes[33].OneofWrappers = []any{}
-	file_runtime_v1_ai_realtime_proto_msgTypes[38].OneofWrappers = []any{
+	file_runtime_v1_ai_realtime_proto_msgTypes[35].OneofWrappers = []any{}
+	file_runtime_v1_ai_realtime_proto_msgTypes[40].OneofWrappers = []any{
 		(*AiRealtimeEvent_Opened)(nil),
 		(*AiRealtimeEvent_InputAccepted)(nil),
 		(*AiRealtimeEvent_SpeechStatus)(nil),
@@ -4157,8 +4287,8 @@ func file_runtime_v1_ai_realtime_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_ai_realtime_proto_rawDesc), len(file_runtime_v1_ai_realtime_proto_rawDesc)),
-			NumEnums:      9,
-			NumMessages:   43,
+			NumEnums:      10,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

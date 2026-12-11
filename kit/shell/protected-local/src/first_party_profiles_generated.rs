@@ -1248,7 +1248,7 @@ pub const DESKTOP_ACCOUNT_PRODUCT_UNARY_METHODS: &[DesktopAccountProductUnaryMet
 
 #[rustfmt::skip]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DesktopAccountProductStreamMethod { SubscribeRemoteAppWakeRequests, SubscribeDesktopAiActivity, StreamScenario, SubscribeAppMessages, WriteLocalAppAsset, ReadLocalAppAsset, StreamLocalAppTextTurn, SubscribeLocalAppScenarioJobEvents, GetAgentPresentationAsset, CommitLocalAppAgentPresentation, SubscribeRealmRealtimeEvents, ReadRealtimeEvents, SubscribeLocalAppAgentRealtimeEvents, SubscribeLocalAppConversationEvents, SubscribeLocalAppEmbodimentEvents, SubscribeAppActivityChanges, OpenAppActivity, SubscribeAppActivityOpenRequests, WatchSessionOverview, SubscribeBrainSessionEvents }
+pub enum DesktopAccountProductStreamMethod { SubscribeRemoteAppWakeRequests, SubscribeDesktopAiActivity, StreamScenario, SubscribeAppMessages, WriteLocalAppAsset, ReadLocalAppAsset, StreamLocalAppTextTurn, SubscribeLocalAppScenarioJobEvents, UploadLocalAppArtifactStream, GetAgentPresentationAsset, CommitLocalAppAgentPresentation, SubscribeRealmRealtimeEvents, ReadRealtimeEvents, ReadVisualSessionEvents, SubscribeLocalAppAgentRealtimeEvents, SubscribeLocalAppConversationEvents, SubscribeLocalAppEmbodimentEvents, SubscribeAppActivityChanges, OpenAppActivity, SubscribeAppActivityOpenRequests, WatchSessionOverview, SubscribeBrainSessionEvents }
 
 impl DesktopAccountProductStreamMethod {
     pub fn from_method_id(method_id: &str) -> Option<Self> {
@@ -1269,6 +1269,9 @@ impl DesktopAccountProductStreamMethod {
             "/nimi.runtime.v1.RuntimeAiService/SubscribeLocalAppScenarioJobEvents" => {
                 Self::SubscribeLocalAppScenarioJobEvents
             }
+            "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream" => {
+                Self::UploadLocalAppArtifactStream
+            }
             "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset" => {
                 Self::GetAgentPresentationAsset
             }
@@ -1280,6 +1283,9 @@ impl DesktopAccountProductStreamMethod {
             }
             "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents" => {
                 Self::ReadRealtimeEvents
+            }
+            "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents" => {
+                Self::ReadVisualSessionEvents
             }
             "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentRealtimeEvents" => {
                 Self::SubscribeLocalAppAgentRealtimeEvents
@@ -1325,6 +1331,9 @@ impl DesktopAccountProductStreamMethod {
             Self::SubscribeLocalAppScenarioJobEvents => {
                 "/nimi.runtime.v1.RuntimeAiService/SubscribeLocalAppScenarioJobEvents"
             }
+            Self::UploadLocalAppArtifactStream => {
+                "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream"
+            }
             Self::GetAgentPresentationAsset => {
                 "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset"
             }
@@ -1336,6 +1345,9 @@ impl DesktopAccountProductStreamMethod {
             }
             Self::ReadRealtimeEvents => {
                 "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents"
+            }
+            Self::ReadVisualSessionEvents => {
+                "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents"
             }
             Self::SubscribeLocalAppAgentRealtimeEvents => {
                 "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentRealtimeEvents"
@@ -1364,7 +1376,7 @@ impl DesktopAccountProductStreamMethod {
 }
 
 #[rustfmt::skip]
-pub const DESKTOP_ACCOUNT_PRODUCT_STREAM_METHODS: &[DesktopAccountProductStreamMethod] = &[DesktopAccountProductStreamMethod::SubscribeRemoteAppWakeRequests, DesktopAccountProductStreamMethod::SubscribeDesktopAiActivity, DesktopAccountProductStreamMethod::StreamScenario, DesktopAccountProductStreamMethod::SubscribeAppMessages, DesktopAccountProductStreamMethod::WriteLocalAppAsset, DesktopAccountProductStreamMethod::ReadLocalAppAsset, DesktopAccountProductStreamMethod::StreamLocalAppTextTurn, DesktopAccountProductStreamMethod::SubscribeLocalAppScenarioJobEvents, DesktopAccountProductStreamMethod::GetAgentPresentationAsset, DesktopAccountProductStreamMethod::CommitLocalAppAgentPresentation, DesktopAccountProductStreamMethod::SubscribeRealmRealtimeEvents, DesktopAccountProductStreamMethod::ReadRealtimeEvents, DesktopAccountProductStreamMethod::SubscribeLocalAppAgentRealtimeEvents, DesktopAccountProductStreamMethod::SubscribeLocalAppConversationEvents, DesktopAccountProductStreamMethod::SubscribeLocalAppEmbodimentEvents, DesktopAccountProductStreamMethod::SubscribeAppActivityChanges, DesktopAccountProductStreamMethod::OpenAppActivity, DesktopAccountProductStreamMethod::SubscribeAppActivityOpenRequests, DesktopAccountProductStreamMethod::WatchSessionOverview, DesktopAccountProductStreamMethod::SubscribeBrainSessionEvents];
+pub const DESKTOP_ACCOUNT_PRODUCT_STREAM_METHODS: &[DesktopAccountProductStreamMethod] = &[DesktopAccountProductStreamMethod::SubscribeRemoteAppWakeRequests, DesktopAccountProductStreamMethod::SubscribeDesktopAiActivity, DesktopAccountProductStreamMethod::StreamScenario, DesktopAccountProductStreamMethod::SubscribeAppMessages, DesktopAccountProductStreamMethod::WriteLocalAppAsset, DesktopAccountProductStreamMethod::ReadLocalAppAsset, DesktopAccountProductStreamMethod::StreamLocalAppTextTurn, DesktopAccountProductStreamMethod::SubscribeLocalAppScenarioJobEvents, DesktopAccountProductStreamMethod::UploadLocalAppArtifactStream, DesktopAccountProductStreamMethod::GetAgentPresentationAsset, DesktopAccountProductStreamMethod::CommitLocalAppAgentPresentation, DesktopAccountProductStreamMethod::SubscribeRealmRealtimeEvents, DesktopAccountProductStreamMethod::ReadRealtimeEvents, DesktopAccountProductStreamMethod::ReadVisualSessionEvents, DesktopAccountProductStreamMethod::SubscribeLocalAppAgentRealtimeEvents, DesktopAccountProductStreamMethod::SubscribeLocalAppConversationEvents, DesktopAccountProductStreamMethod::SubscribeLocalAppEmbodimentEvents, DesktopAccountProductStreamMethod::SubscribeAppActivityChanges, DesktopAccountProductStreamMethod::OpenAppActivity, DesktopAccountProductStreamMethod::SubscribeAppActivityOpenRequests, DesktopAccountProductStreamMethod::WatchSessionOverview, DesktopAccountProductStreamMethod::SubscribeBrainSessionEvents];
 
 pub const BUNDLED_AVATAR_APP_ID: &str = "nimi.avatar";
 pub const BUNDLED_AVATAR_NATIVE_PROFILE_MARKER: &str = "avatar-v1";
@@ -1415,6 +1427,7 @@ pub fn bundled_avatar_method_profile(method_id: &str) -> Option<BundledAvatarMet
         "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
+        "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream", kind: BundledAvatarMethodKind::ClientStream, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot", kind: BundledAvatarMethodKind::Unary, capability: "agent.configure" }),
@@ -1456,6 +1469,7 @@ pub fn bundled_avatar_method_profile(method_id: &str) -> Option<BundledAvatarMet
         "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
+        "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents", kind: BundledAvatarMethodKind::ServerStream, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),
         "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult" => Some(BundledAvatarMethodProfile { method_id: "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult", kind: BundledAvatarMethodKind::Unary, capability: "runtime.consume" }),

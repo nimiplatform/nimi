@@ -74,6 +74,10 @@ export interface VisualPresentation {
      * @generated from protobuf field: string render_participant_id = 6
      */
     renderParticipantId: string;
+    /**
+     * @generated from protobuf field: string transport = 7
+     */
+    transport: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.PortraitSessionInput
@@ -275,10 +279,6 @@ export interface InterruptVisualSessionResponse {
      * @generated from protobuf field: bool interrupt_sent = 2
      */
     interruptSent: boolean;
-    /**
-     * @generated from protobuf field: optional bool provider_acknowledged = 3
-     */
-    providerAcknowledged?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CloseVisualSessionRequest
@@ -297,14 +297,24 @@ export interface CloseVisualSessionResponse {
      * @generated from protobuf field: bool ended = 1
      */
     ended: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ReadVisualSessionEventsRequest
+ */
+export interface ReadVisualSessionEventsRequest {
     /**
-     * @generated from protobuf field: optional uint64 billed_seconds = 2
+     * @generated from protobuf field: string visual_session_id = 1
      */
-    billedSeconds?: string;
+    visualSessionId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.VisualSessionEvent
+ */
+export interface VisualSessionEvent {
     /**
-     * @generated from protobuf field: optional double credits_cost = 3
+     * @generated from protobuf field: nimi.runtime.v1.VisualSessionEndReason end_reason = 1
      */
-    creditsCost?: number;
+    endReason: VisualSessionEndReason;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.OpenRealtimeSessionRequest
@@ -1042,6 +1052,23 @@ export enum VisualReferenceKind {
     BACKGROUND = 3
 }
 /**
+ * @generated from protobuf enum nimi.runtime.v1.VisualSessionEndReason
+ */
+export enum VisualSessionEndReason {
+    /**
+     * @generated from protobuf enum value: VISUAL_SESSION_END_REASON_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: VISUAL_SESSION_END_REASON_CLOSED = 1;
+     */
+    CLOSED = 1,
+    /**
+     * @generated from protobuf enum value: VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED = 2;
+     */
+    REMOTE_DISCONNECTED = 2
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.AiRealtimeOwnerContextKind
  */
 export enum AiRealtimeOwnerContextKind {
@@ -1246,7 +1273,8 @@ class VisualPresentation$Type extends MessageType<VisualPresentation> {
             { no: 3, name: "participant_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "join_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "expires_at_unix_seconds", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 6, name: "render_participant_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 6, name: "render_participant_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "transport", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<VisualPresentation>): VisualPresentation {
@@ -1257,6 +1285,7 @@ class VisualPresentation$Type extends MessageType<VisualPresentation> {
         message.joinToken = "";
         message.expiresAtUnixSeconds = "0";
         message.renderParticipantId = "";
+        message.transport = "";
         if (value !== undefined)
             reflectionMergePartial<VisualPresentation>(this, message, value);
         return message;
@@ -1283,6 +1312,9 @@ class VisualPresentation$Type extends MessageType<VisualPresentation> {
                     break;
                 case /* string render_participant_id */ 6:
                     message.renderParticipantId = reader.string();
+                    break;
+                case /* string transport */ 7:
+                    message.transport = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1314,6 +1346,9 @@ class VisualPresentation$Type extends MessageType<VisualPresentation> {
         /* string render_participant_id = 6; */
         if (message.renderParticipantId !== "")
             writer.tag(6, WireType.LengthDelimited).string(message.renderParticipantId);
+        /* string transport = 7; */
+        if (message.transport !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.transport);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1888,8 +1923,7 @@ class InterruptVisualSessionResponse$Type extends MessageType<InterruptVisualSes
     constructor() {
         super("nimi.runtime.v1.InterruptVisualSessionResponse", [
             { no: 1, name: "generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 2, name: "interrupt_sent", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "provider_acknowledged", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
+            { no: 2, name: "interrupt_sent", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<InterruptVisualSessionResponse>): InterruptVisualSessionResponse {
@@ -1911,9 +1945,6 @@ class InterruptVisualSessionResponse$Type extends MessageType<InterruptVisualSes
                 case /* bool interrupt_sent */ 2:
                     message.interruptSent = reader.bool();
                     break;
-                case /* optional bool provider_acknowledged */ 3:
-                    message.providerAcknowledged = reader.bool();
-                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1932,9 +1963,6 @@ class InterruptVisualSessionResponse$Type extends MessageType<InterruptVisualSes
         /* bool interrupt_sent = 2; */
         if (message.interruptSent !== false)
             writer.tag(2, WireType.Varint).bool(message.interruptSent);
-        /* optional bool provider_acknowledged = 3; */
-        if (message.providerAcknowledged !== undefined)
-            writer.tag(3, WireType.Varint).bool(message.providerAcknowledged);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1996,9 +2024,7 @@ export const CloseVisualSessionRequest = new CloseVisualSessionRequest$Type();
 class CloseVisualSessionResponse$Type extends MessageType<CloseVisualSessionResponse> {
     constructor() {
         super("nimi.runtime.v1.CloseVisualSessionResponse", [
-            { no: 1, name: "ended", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "billed_seconds", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
-            { no: 3, name: "credits_cost", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+            { no: 1, name: "ended", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<CloseVisualSessionResponse>): CloseVisualSessionResponse {
@@ -2016,12 +2042,6 @@ class CloseVisualSessionResponse$Type extends MessageType<CloseVisualSessionResp
                 case /* bool ended */ 1:
                     message.ended = reader.bool();
                     break;
-                case /* optional uint64 billed_seconds */ 2:
-                    message.billedSeconds = reader.uint64().toString();
-                    break;
-                case /* optional double credits_cost */ 3:
-                    message.creditsCost = reader.double();
-                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2037,12 +2057,6 @@ class CloseVisualSessionResponse$Type extends MessageType<CloseVisualSessionResp
         /* bool ended = 1; */
         if (message.ended !== false)
             writer.tag(1, WireType.Varint).bool(message.ended);
-        /* optional uint64 billed_seconds = 2; */
-        if (message.billedSeconds !== undefined)
-            writer.tag(2, WireType.Varint).uint64(message.billedSeconds);
-        /* optional double credits_cost = 3; */
-        if (message.creditsCost !== undefined)
-            writer.tag(3, WireType.Bit64).double(message.creditsCost);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2053,6 +2067,100 @@ class CloseVisualSessionResponse$Type extends MessageType<CloseVisualSessionResp
  * @generated MessageType for protobuf message nimi.runtime.v1.CloseVisualSessionResponse
  */
 export const CloseVisualSessionResponse = new CloseVisualSessionResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReadVisualSessionEventsRequest$Type extends MessageType<ReadVisualSessionEventsRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ReadVisualSessionEventsRequest", [
+            { no: 1, name: "visual_session_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ReadVisualSessionEventsRequest>): ReadVisualSessionEventsRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.visualSessionId = "";
+        if (value !== undefined)
+            reflectionMergePartial<ReadVisualSessionEventsRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReadVisualSessionEventsRequest): ReadVisualSessionEventsRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string visual_session_id */ 1:
+                    message.visualSessionId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReadVisualSessionEventsRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string visual_session_id = 1; */
+        if (message.visualSessionId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.visualSessionId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReadVisualSessionEventsRequest
+ */
+export const ReadVisualSessionEventsRequest = new ReadVisualSessionEventsRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VisualSessionEvent$Type extends MessageType<VisualSessionEvent> {
+    constructor() {
+        super("nimi.runtime.v1.VisualSessionEvent", [
+            { no: 1, name: "end_reason", kind: "enum", T: () => ["nimi.runtime.v1.VisualSessionEndReason", VisualSessionEndReason, "VISUAL_SESSION_END_REASON_"] }
+        ]);
+    }
+    create(value?: PartialMessage<VisualSessionEvent>): VisualSessionEvent {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.endReason = 0;
+        if (value !== undefined)
+            reflectionMergePartial<VisualSessionEvent>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VisualSessionEvent): VisualSessionEvent {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.VisualSessionEndReason end_reason */ 1:
+                    message.endReason = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VisualSessionEvent, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.VisualSessionEndReason end_reason = 1; */
+        if (message.endReason !== 0)
+            writer.tag(1, WireType.Varint).int32(message.endReason);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VisualSessionEvent
+ */
+export const VisualSessionEvent = new VisualSessionEvent$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class OpenRealtimeSessionRequest$Type extends MessageType<OpenRealtimeSessionRequest> {
     constructor() {

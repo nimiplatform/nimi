@@ -3857,12 +3857,9 @@ components:
           type: array
         jobId:
           type: string
-        requestId:
-          type: string
       required:
         - appId
         - jobId
-        - requestId
         - items
       type: object
     PreparedAiInputDto:

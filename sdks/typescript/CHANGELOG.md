@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 Unified media inputs and visual sessions
+
+Supply one source through `MediaUpscaleScenarioSpec.inputs` for image and video super-resolution. Use `scale` for local models and the selected cloud model’s `targetResolution` for cloud video. Video transforms now use `transformKind`. Update Runtime, SDK and the native carrier together.
+
 ## Unreleased — 0.25 Platform-managed cloud reference media
 
 DashScope reference video and CosyVoice enrollment can consume owned Runtime artifacts through the private Realm relay. Connector setup uses the provider API key. Recreate a connection if Runtime reports that its stored credential uses the retired format. An App can import streamed video up to 256 MiB or audio up to 64 MiB from its own asset store. Inline uploads remain limited to 32 MiB.

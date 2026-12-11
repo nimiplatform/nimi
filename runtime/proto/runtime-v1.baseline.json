@@ -7904,6 +7904,16 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
       }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/ai.proto",
+      "message": "Previously present field \"1\" with name \"source_artifact_id\" on message \"MediaUpscaleScenarioSpec\" was deleted.",
+      "reason": "Super-resolution uses the shared MediaInputItem contract. The old field number and name are reserved.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Unified media inputs and visual sessions"
+      }
     }
   ]
 }

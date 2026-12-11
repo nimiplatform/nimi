@@ -29,3 +29,5 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents
+    posture: protected_origin_required

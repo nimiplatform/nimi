@@ -178,6 +178,9 @@ import type {
   UploadArtifactResponse,
   UploadLocalAppArtifactRequest,
   UploadLocalAppArtifactResponse,
+  UploadLocalAppArtifactStreamMetadata,
+  UploadLocalAppArtifactStreamRequest,
+  UploadLocalAppArtifactStreamResponse,
   VideoFaceSwapResult,
   VideoFaceSwapScenarioSpec,
   VideoFaceSwapSummary,
@@ -378,6 +381,9 @@ export type {
   UploadArtifactResponse,
   UploadLocalAppArtifactRequest,
   UploadLocalAppArtifactResponse,
+  UploadLocalAppArtifactStreamMetadata,
+  UploadLocalAppArtifactStreamRequest,
+  UploadLocalAppArtifactStreamResponse,
   VideoFaceSwapResult,
   VideoFaceSwapScenarioSpec,
   VideoFaceSwapSummary,
@@ -441,10 +447,12 @@ import type {
   OpenVisualSessionResponse,
   PortraitSessionInput,
   ReadRealtimeEventsRequest,
+  ReadVisualSessionEventsRequest,
   SubmitRealtimeOwnerControlRequest,
   SubmitRealtimeOwnerControlResponse,
   VisualPresentation,
   VisualSceneChange,
+  VisualSessionEvent,
 } from "../../core-generated/runtime-protobuf/runtime/v1/ai_realtime";
 
 export type {
@@ -487,10 +495,12 @@ export type {
   OpenVisualSessionResponse,
   PortraitSessionInput,
   ReadRealtimeEventsRequest,
+  ReadVisualSessionEventsRequest,
   SubmitRealtimeOwnerControlRequest,
   SubmitRealtimeOwnerControlResponse,
   VisualPresentation,
   VisualSceneChange,
+  VisualSessionEvent,
 };
 
 import type {

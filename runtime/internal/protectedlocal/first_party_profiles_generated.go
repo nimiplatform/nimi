@@ -331,6 +331,8 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream":
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":
@@ -399,6 +401,8 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents":
+			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":
@@ -592,6 +596,8 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream":
+			return FirstPartyMethodClientStream, true
 		case "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":
@@ -674,6 +680,8 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents":
+			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":
@@ -995,6 +1003,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot", Kind: FirstPartyMethodUnary},
@@ -1029,6 +1038,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult", Kind: FirstPartyMethodUnary},
@@ -1127,6 +1137,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream", Kind: FirstPartyMethodClientStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot", Kind: FirstPartyMethodUnary},
@@ -1168,6 +1179,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult", Kind: FirstPartyMethodUnary},

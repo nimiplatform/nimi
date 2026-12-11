@@ -41,6 +41,7 @@ message VisualPresentation {
   string join_token = 4;
   int64 expires_at_unix_seconds = 5;
   string render_participant_id = 6;
+  string transport = 7;
 }
 
 message PortraitSessionInput {
@@ -110,7 +111,8 @@ message InterruptVisualSessionRequest {
 message InterruptVisualSessionResponse {
   uint64 generation = 1;
   bool interrupt_sent = 2;
-  optional bool provider_acknowledged = 3;
+  reserved 3;
+  reserved "provider_acknowledged";
 }
 
 message CloseVisualSessionRequest {
@@ -119,8 +121,22 @@ message CloseVisualSessionRequest {
 
 message CloseVisualSessionResponse {
   bool ended = 1;
-  optional uint64 billed_seconds = 2;
-  optional double credits_cost = 3;
+  reserved 2, 3;
+  reserved "billed_seconds", "credits_cost";
+}
+
+message ReadVisualSessionEventsRequest {
+  string visual_session_id = 1;
+}
+
+enum VisualSessionEndReason {
+  VISUAL_SESSION_END_REASON_UNSPECIFIED = 0;
+  VISUAL_SESSION_END_REASON_CLOSED = 1;
+  VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED = 2;
+}
+
+message VisualSessionEvent {
+  VisualSessionEndReason end_reason = 1;
 }
 
 service RuntimeAiVisualSessionService {
@@ -128,6 +144,7 @@ service RuntimeAiVisualSessionService {
   rpc AppendVisualSessionInput(AppendVisualSessionInputRequest) returns (AppendVisualSessionInputResponse);
   rpc InterruptVisualSession(InterruptVisualSessionRequest) returns (InterruptVisualSessionResponse);
   rpc CloseVisualSession(CloseVisualSessionRequest) returns (CloseVisualSessionResponse);
+  rpc ReadVisualSessionEvents(ReadVisualSessionEventsRequest) returns (stream VisualSessionEvent);
 }
 
 message OpenRealtimeSessionRequest {

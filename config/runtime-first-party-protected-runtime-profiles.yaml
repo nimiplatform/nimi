@@ -170,6 +170,7 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob
       - method_id: /nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact
       - method_id: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact
+      - method_id: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream
       - method_id: /nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets
       - method_id: /nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot
@@ -208,6 +209,7 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput
       - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession
       - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult
@@ -347,6 +349,8 @@ profiles:
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact
         capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream
+        capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset
@@ -436,6 +440,8 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
+        capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession
         capability: runtime.consume

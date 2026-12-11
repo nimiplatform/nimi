@@ -579,16 +579,14 @@ enum VisionLocateGeometry {
   VISION_LOCATE_GEOMETRY_POINT = 2;
 }
 
-// The source artifact belongs to the current protected App caller.
 message MediaUpscaleScenarioSpec {
-  string source_artifact_id = 1;
+  reserved 1, 5;
+  reserved "source_artifact_id", "source_https_url";
   // Exactly one size selector is required by the selected implementation.
   uint32 scale = 2;
   optional int64 seed = 3;
   string target_resolution = 4;
-  // Cloud video may pass a caller-supplied HTTPS source through to the selected provider.
-  // This and source_artifact_id are mutually exclusive.
-  optional string source_https_url = 5;
+  repeated MediaInputItem inputs = 6;
 }
 
 message PortraitActionCue {
@@ -614,7 +612,8 @@ enum VideoTransformOperation {
 }
 
 message VideoTransformScenarioSpec {
-  VideoTransformOperation operation = 1;
+  VideoTransformOperation transform_kind = 1;
+  reserved "operation";
   repeated MediaInputItem inputs = 2;
   string instruction = 3;
   string text = 4;
@@ -1342,6 +1341,7 @@ message LocalAppScenarioArtifact {
   // Actual synthesis alignment from the same owner audio artifact. No
   // provider metadata or estimated timing crosses the protected boundary.
   SpeechAlignment speech_alignment = 13;
+  ArtifactRole artifact_role = 14;
 }
 
 // Synchronous closed-set scenario specs admitted for ExecuteLocalAppScenario.
@@ -1648,6 +1648,23 @@ message UploadLocalAppArtifactRequest {
   LocalAppCanonicalAudioPreparation audio_preparation = 5;
 }
 
+message UploadLocalAppArtifactStreamResponse {
+  string artifact_id = 1;
+  int64 size_bytes = 2;
+  string mime_type = 3;
+}
+
+message UploadLocalAppArtifactStreamMetadata {
+  string mime_type = 1;
+}
+
+message UploadLocalAppArtifactStreamRequest {
+  oneof payload {
+    UploadLocalAppArtifactStreamMetadata metadata = 1;
+    UploadArtifactChunk chunk = 2;
+  }
+}
+
 message UploadLocalAppArtifactResponse {
   string artifact_id = 1;
   int64 size_bytes = 2;
@@ -1786,6 +1803,12 @@ enum ScenarioJobEventType {
   SCENARIO_JOB_EVENT_TIMEOUT = 7;
 }
 
+enum ArtifactRole {
+  ARTIFACT_ROLE_UNSPECIFIED = 0;
+  ARTIFACT_ROLE_PRIMARY = 1;
+  ARTIFACT_ROLE_PREVIEW = 2;
+}
+
 message ScenarioArtifact {
   string artifact_id = 1;
   string mime_type = 2;
@@ -1805,6 +1828,7 @@ message ScenarioArtifact {
   // non-image artifacts and is the canonical seed result, not metadata.
   optional int32 seed = 15;
   uint64 frame_count = 16;
+  ArtifactRole artifact_role = 17;
 }
 
 message ScenarioJob {
@@ -1996,6 +2020,7 @@ service RuntimeAiService {
   rpc StreamLocalAppTextTurn(StreamLocalAppTextTurnRequest) returns (stream StreamLocalAppTextTurnEvent);
   rpc ReadLocalAppArtifact(ReadLocalAppArtifactRequest) returns (ReadLocalAppArtifactResponse);
   rpc UploadLocalAppArtifact(UploadLocalAppArtifactRequest) returns (UploadLocalAppArtifactResponse);
+  rpc UploadLocalAppArtifactStream(stream UploadLocalAppArtifactStreamRequest) returns (UploadLocalAppArtifactStreamResponse);
   rpc ListLocalAppVoiceAssets(ListLocalAppVoiceAssetsRequest) returns (ListLocalAppVoiceAssetsResponse);
   rpc DeleteLocalAppVoiceAsset(DeleteLocalAppVoiceAssetRequest) returns (DeleteLocalAppVoiceAssetResponse);
   rpc ExecuteScenario(ExecuteScenarioRequest) returns (ExecuteScenarioResponse);

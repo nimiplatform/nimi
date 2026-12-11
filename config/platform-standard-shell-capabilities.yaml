@@ -277,6 +277,7 @@ capability_sets:
       - local-app.scenarioJobCancel
       - local-app.artifactRead
       - local-app.artifactUpload
+      - local-app.artifactUploadStream
       - local-app.voiceAssetsList
       - local-app.voiceAssetsDelete
       - local-app.agentIntroductionGet
@@ -326,6 +327,7 @@ capability_sets:
       - local-app.visualSessionAppend
       - local-app.visualSessionInterrupt
       - local-app.visualSessionClose
+      - local-app.visualSessionEventsRead
       - local-app.videoSessionOpen
       - local-app.videoSessionSubmit
       - local-app.videoSessionRead
@@ -842,6 +844,14 @@ local_app_operation_contract:
       transport_boundary: unary
       effect_boundary: write
       owner: runtime_ai_service
+    artifactUploadStream:
+      command: local-app.artifactUploadStream
+      operation_id: runtime.ai.artifact.upload-stream
+      request_fields: [ action, mimeType, streamId, bodyChunk ]
+      response_fields: [ streamId, accepted, closed, artifactId, sizeBytes, mimeType ]
+      transport_boundary: stream
+      effect_boundary: stream_write
+      owner: runtime_ai_service
     voiceAssetsList:
       command: local-app.voiceAssetsList
       operation_id: runtime.ai.voice-assets.list
@@ -1236,15 +1246,15 @@ local_app_operation_contract:
     visualSessionOpen:
       command: local-app.visualSessionOpen
       operation_id: runtime.ai.visual-session.open
-      request_fields: [ portraitArtifactId, resolution, selection, routePolicy ]
-      response_fields: [ visualSessionId, generation, presentation ]
+      request_fields: [ mode, portraitArtifactId, resolution, selection, routePolicy, transformKind, instruction, imageArtifactIds, persona, voiceAssetId ]
+      response_fields: [ visualSessionId, generation, presentation, inputAudio ]
       transport_boundary: unary
       effect_boundary: foreground_compute
       owner: runtime_ai_visual_session_service
     visualSessionAppend:
       command: local-app.visualSessionAppend
       operation_id: runtime.ai.visual-session.input.append
-      request_fields: [ visualSessionId, generation, sequence, kind, text, pcmBase64 ]
+      request_fields: [ visualSessionId, generation, sequence, kind, text, pcmBase64, referenceKind, imageArtifactId, transformKind, instruction, imageArtifactIds ]
       response_fields: [  ]
       transport_boundary: unary
       effect_boundary: stream_write
@@ -1253,7 +1263,7 @@ local_app_operation_contract:
       command: local-app.visualSessionInterrupt
       operation_id: runtime.ai.visual-session.interrupt
       request_fields: [ visualSessionId, generation ]
-      response_fields: [ generation, interruptSent, providerAcknowledged ]
+      response_fields: [ generation, interruptSent ]
       transport_boundary: unary
       effect_boundary: stream_write
       owner: runtime_ai_visual_session_service
@@ -1261,9 +1271,17 @@ local_app_operation_contract:
       command: local-app.visualSessionClose
       operation_id: runtime.ai.visual-session.close
       request_fields: [ visualSessionId ]
-      response_fields: [ ended, billedSeconds, creditsCost ]
+      response_fields: [ ended ]
       transport_boundary: unary
       effect_boundary: lifecycle
+      owner: runtime_ai_visual_session_service
+    visualSessionEventsRead:
+      command: local-app.visualSessionEventsRead
+      operation_id: runtime.ai.visual-session.events.read
+      request_fields: [ visualSessionId ]
+      response_fields: [ endReason ]
+      transport_boundary: server_stream
+      effect_boundary: stream_read
       owner: runtime_ai_visual_session_service
     videoSessionOpen:
       command: local-app.videoSessionOpen
@@ -1891,6 +1909,9 @@ capabilities:
       - id: artifactUpload
         command: nimi.shell.localApp.artifactUpload
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, host-internal-error ]
+      - id: artifactUploadStream
+        command: nimi.shell.localApp.artifactUploadStream
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, host-internal-error ]
       - id: voiceAssetsList
         command: nimi.shell.localApp.voiceAssetsList
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, host-internal-error ]
@@ -2112,6 +2133,9 @@ capabilities:
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
       - id: visualSessionClose
         command: nimi.shell.localApp.visualSessionClose
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
+      - id: visualSessionEventsRead
+        command: nimi.shell.localApp.visualSessionEventsRead
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-unauthenticated, runtime-permission-denied, invalid-payload, resource-exhausted, host-internal-error ]
       - id: videoSessionOpen
         command: nimi.shell.localApp.videoSessionOpen

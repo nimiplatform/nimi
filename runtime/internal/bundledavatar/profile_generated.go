@@ -84,6 +84,8 @@ func Method(methodID string) (MethodProfile, bool) {
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream":
+		return MethodProfile{Kind: MethodClientStream, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":
@@ -166,6 +168,8 @@ func Method(methodID string) (MethodProfile, bool) {
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents":
+		return MethodProfile{Kind: MethodServerStream, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":

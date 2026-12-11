@@ -1227,15 +1227,9 @@ export interface WorldGenerateScenarioSpec {
     inputs: MediaInputItem[];
 }
 /**
- * The source artifact belongs to the current protected App caller.
- *
  * @generated from protobuf message nimi.runtime.v1.MediaUpscaleScenarioSpec
  */
 export interface MediaUpscaleScenarioSpec {
-    /**
-     * @generated from protobuf field: string source_artifact_id = 1
-     */
-    sourceArtifactId: string;
     /**
      * Exactly one size selector is required by the selected implementation.
      *
@@ -1251,12 +1245,9 @@ export interface MediaUpscaleScenarioSpec {
      */
     targetResolution: string;
     /**
-     * Cloud video may pass a caller-supplied HTTPS source through to the selected provider.
-     * This and source_artifact_id are mutually exclusive.
-     *
-     * @generated from protobuf field: optional string source_https_url = 5
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 6
      */
-    sourceHttpsUrl?: string;
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.PortraitActionCue
@@ -1301,9 +1292,9 @@ export interface VideoPortraitAnimateScenarioSpec {
  */
 export interface VideoTransformScenarioSpec {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoTransformOperation operation = 1
+     * @generated from protobuf field: nimi.runtime.v1.VideoTransformOperation transform_kind = 1
      */
-    operation: VideoTransformOperation;
+    transformKind: VideoTransformOperation;
     /**
      * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 2
      */
@@ -3299,6 +3290,10 @@ export interface LocalAppScenarioArtifact {
      * @generated from protobuf field: nimi.runtime.v1.SpeechAlignment speech_alignment = 13
      */
     speechAlignment?: SpeechAlignment;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ArtifactRole artifact_role = 14
+     */
+    artifactRole: ArtifactRole;
 }
 /**
  * Synchronous closed-set scenario specs admitted for ExecuteLocalAppScenario.
@@ -4212,6 +4207,55 @@ export interface UploadLocalAppArtifactRequest {
     audioPreparation?: LocalAppCanonicalAudioPreparation;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.UploadLocalAppArtifactStreamResponse
+ */
+export interface UploadLocalAppArtifactStreamResponse {
+    /**
+     * @generated from protobuf field: string artifact_id = 1
+     */
+    artifactId: string;
+    /**
+     * @generated from protobuf field: int64 size_bytes = 2
+     */
+    sizeBytes: string;
+    /**
+     * @generated from protobuf field: string mime_type = 3
+     */
+    mimeType: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.UploadLocalAppArtifactStreamMetadata
+ */
+export interface UploadLocalAppArtifactStreamMetadata {
+    /**
+     * @generated from protobuf field: string mime_type = 1
+     */
+    mimeType: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.UploadLocalAppArtifactStreamRequest
+ */
+export interface UploadLocalAppArtifactStreamRequest {
+    /**
+     * @generated from protobuf oneof: payload
+     */
+    payload: {
+        oneofKind: "metadata";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.UploadLocalAppArtifactStreamMetadata metadata = 1
+         */
+        metadata: UploadLocalAppArtifactStreamMetadata;
+    } | {
+        oneofKind: "chunk";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.UploadArtifactChunk chunk = 2
+         */
+        chunk: UploadArtifactChunk;
+    } | {
+        oneofKind: undefined;
+    };
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.UploadLocalAppArtifactResponse
  */
 export interface UploadLocalAppArtifactResponse {
@@ -4572,6 +4616,10 @@ export interface ScenarioArtifact {
      * @generated from protobuf field: uint64 frame_count = 16
      */
     frameCount: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ArtifactRole artifact_role = 17
+     */
+    artifactRole: ArtifactRole;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ScenarioJob
@@ -6042,6 +6090,23 @@ export enum ScenarioJobEventType {
      * @generated from protobuf enum value: SCENARIO_JOB_EVENT_TIMEOUT = 7;
      */
     SCENARIO_JOB_EVENT_TIMEOUT = 7
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.ArtifactRole
+ */
+export enum ArtifactRole {
+    /**
+     * @generated from protobuf enum value: ARTIFACT_ROLE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: ARTIFACT_ROLE_PRIMARY = 1;
+     */
+    PRIMARY = 1,
+    /**
+     * @generated from protobuf enum value: ARTIFACT_ROLE_PREVIEW = 2;
+     */
+    PREVIEW = 2
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class ExecutionInterruption$Type extends MessageType<ExecutionInterruption> {
@@ -9408,18 +9473,17 @@ export const WorldGenerateScenarioSpec = new WorldGenerateScenarioSpec$Type();
 class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.MediaUpscaleScenarioSpec", [
-            { no: 1, name: "source_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "scale", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 3, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
             { no: 4, name: "target_resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "source_https_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 6, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<MediaUpscaleScenarioSpec>): MediaUpscaleScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.sourceArtifactId = "";
         message.scale = 0;
         message.targetResolution = "";
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<MediaUpscaleScenarioSpec>(this, message, value);
         return message;
@@ -9429,9 +9493,6 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string source_artifact_id */ 1:
-                    message.sourceArtifactId = reader.string();
-                    break;
                 case /* uint32 scale */ 2:
                     message.scale = reader.uint32();
                     break;
@@ -9441,8 +9502,8 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
                 case /* string target_resolution */ 4:
                     message.targetResolution = reader.string();
                     break;
-                case /* optional string source_https_url */ 5:
-                    message.sourceHttpsUrl = reader.string();
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 6:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9456,9 +9517,6 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
         return message;
     }
     internalBinaryWrite(message: MediaUpscaleScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string source_artifact_id = 1; */
-        if (message.sourceArtifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.sourceArtifactId);
         /* uint32 scale = 2; */
         if (message.scale !== 0)
             writer.tag(2, WireType.Varint).uint32(message.scale);
@@ -9468,9 +9526,9 @@ class MediaUpscaleScenarioSpec$Type extends MessageType<MediaUpscaleScenarioSpec
         /* string target_resolution = 4; */
         if (message.targetResolution !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.targetResolution);
-        /* optional string source_https_url = 5; */
-        if (message.sourceHttpsUrl !== undefined)
-            writer.tag(5, WireType.LengthDelimited).string(message.sourceHttpsUrl);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 6; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9619,7 +9677,7 @@ export const VideoPortraitAnimateScenarioSpec = new VideoPortraitAnimateScenario
 class VideoTransformScenarioSpec$Type extends MessageType<VideoTransformScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.VideoTransformScenarioSpec", [
-            { no: 1, name: "operation", kind: "enum", T: () => ["nimi.runtime.v1.VideoTransformOperation", VideoTransformOperation, "VIDEO_TRANSFORM_OPERATION_"] },
+            { no: 1, name: "transform_kind", kind: "enum", T: () => ["nimi.runtime.v1.VideoTransformOperation", VideoTransformOperation, "VIDEO_TRANSFORM_OPERATION_"] },
             { no: 2, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem },
             { no: 3, name: "instruction", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
@@ -9628,7 +9686,7 @@ class VideoTransformScenarioSpec$Type extends MessageType<VideoTransformScenario
     }
     create(value?: PartialMessage<VideoTransformScenarioSpec>): VideoTransformScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.operation = 0;
+        message.transformKind = 0;
         message.inputs = [];
         message.instruction = "";
         message.text = "";
@@ -9641,8 +9699,8 @@ class VideoTransformScenarioSpec$Type extends MessageType<VideoTransformScenario
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.VideoTransformOperation operation */ 1:
-                    message.operation = reader.int32();
+                case /* nimi.runtime.v1.VideoTransformOperation transform_kind */ 1:
+                    message.transformKind = reader.int32();
                     break;
                 case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 2:
                     message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
@@ -9668,9 +9726,9 @@ class VideoTransformScenarioSpec$Type extends MessageType<VideoTransformScenario
         return message;
     }
     internalBinaryWrite(message: VideoTransformScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.VideoTransformOperation operation = 1; */
-        if (message.operation !== 0)
-            writer.tag(1, WireType.Varint).int32(message.operation);
+        /* nimi.runtime.v1.VideoTransformOperation transform_kind = 1; */
+        if (message.transformKind !== 0)
+            writer.tag(1, WireType.Varint).int32(message.transformKind);
         /* repeated nimi.runtime.v1.MediaInputItem inputs = 2; */
         for (let i = 0; i < message.inputs.length; i++)
             MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
@@ -15553,7 +15611,8 @@ class LocalAppScenarioArtifact$Type extends MessageType<LocalAppScenarioArtifact
             { no: 10, name: "channels", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 11, name: "seed", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 12, name: "frame_count", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 13, name: "speech_alignment", kind: "message", T: () => SpeechAlignment }
+            { no: 13, name: "speech_alignment", kind: "message", T: () => SpeechAlignment },
+            { no: 14, name: "artifact_role", kind: "enum", T: () => ["nimi.runtime.v1.ArtifactRole", ArtifactRole, "ARTIFACT_ROLE_"] }
         ]);
     }
     create(value?: PartialMessage<LocalAppScenarioArtifact>): LocalAppScenarioArtifact {
@@ -15569,6 +15628,7 @@ class LocalAppScenarioArtifact$Type extends MessageType<LocalAppScenarioArtifact
         message.sampleRateHz = 0;
         message.channels = 0;
         message.frameCount = "0";
+        message.artifactRole = 0;
         if (value !== undefined)
             reflectionMergePartial<LocalAppScenarioArtifact>(this, message, value);
         return message;
@@ -15616,6 +15676,9 @@ class LocalAppScenarioArtifact$Type extends MessageType<LocalAppScenarioArtifact
                     break;
                 case /* nimi.runtime.v1.SpeechAlignment speech_alignment */ 13:
                     message.speechAlignment = SpeechAlignment.internalBinaryRead(reader, reader.uint32(), options, message.speechAlignment);
+                    break;
+                case /* nimi.runtime.v1.ArtifactRole artifact_role */ 14:
+                    message.artifactRole = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -15668,6 +15731,9 @@ class LocalAppScenarioArtifact$Type extends MessageType<LocalAppScenarioArtifact
         /* nimi.runtime.v1.SpeechAlignment speech_alignment = 13; */
         if (message.speechAlignment)
             SpeechAlignment.internalBinaryWrite(message.speechAlignment, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ArtifactRole artifact_role = 14; */
+        if (message.artifactRole !== 0)
+            writer.tag(14, WireType.Varint).int32(message.artifactRole);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -18003,6 +18069,176 @@ class UploadLocalAppArtifactRequest$Type extends MessageType<UploadLocalAppArtif
  */
 export const UploadLocalAppArtifactRequest = new UploadLocalAppArtifactRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class UploadLocalAppArtifactStreamResponse$Type extends MessageType<UploadLocalAppArtifactStreamResponse> {
+    constructor() {
+        super("nimi.runtime.v1.UploadLocalAppArtifactStreamResponse", [
+            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "size_bytes", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
+            { no: 3, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<UploadLocalAppArtifactStreamResponse>): UploadLocalAppArtifactStreamResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.artifactId = "";
+        message.sizeBytes = "0";
+        message.mimeType = "";
+        if (value !== undefined)
+            reflectionMergePartial<UploadLocalAppArtifactStreamResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UploadLocalAppArtifactStreamResponse): UploadLocalAppArtifactStreamResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string artifact_id */ 1:
+                    message.artifactId = reader.string();
+                    break;
+                case /* int64 size_bytes */ 2:
+                    message.sizeBytes = reader.int64().toString();
+                    break;
+                case /* string mime_type */ 3:
+                    message.mimeType = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: UploadLocalAppArtifactStreamResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string artifact_id = 1; */
+        if (message.artifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
+        /* int64 size_bytes = 2; */
+        if (message.sizeBytes !== "0")
+            writer.tag(2, WireType.Varint).int64(message.sizeBytes);
+        /* string mime_type = 3; */
+        if (message.mimeType !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.mimeType);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.UploadLocalAppArtifactStreamResponse
+ */
+export const UploadLocalAppArtifactStreamResponse = new UploadLocalAppArtifactStreamResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class UploadLocalAppArtifactStreamMetadata$Type extends MessageType<UploadLocalAppArtifactStreamMetadata> {
+    constructor() {
+        super("nimi.runtime.v1.UploadLocalAppArtifactStreamMetadata", [
+            { no: 1, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<UploadLocalAppArtifactStreamMetadata>): UploadLocalAppArtifactStreamMetadata {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.mimeType = "";
+        if (value !== undefined)
+            reflectionMergePartial<UploadLocalAppArtifactStreamMetadata>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UploadLocalAppArtifactStreamMetadata): UploadLocalAppArtifactStreamMetadata {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string mime_type */ 1:
+                    message.mimeType = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: UploadLocalAppArtifactStreamMetadata, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string mime_type = 1; */
+        if (message.mimeType !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.mimeType);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.UploadLocalAppArtifactStreamMetadata
+ */
+export const UploadLocalAppArtifactStreamMetadata = new UploadLocalAppArtifactStreamMetadata$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class UploadLocalAppArtifactStreamRequest$Type extends MessageType<UploadLocalAppArtifactStreamRequest> {
+    constructor() {
+        super("nimi.runtime.v1.UploadLocalAppArtifactStreamRequest", [
+            { no: 1, name: "metadata", kind: "message", oneof: "payload", T: () => UploadLocalAppArtifactStreamMetadata },
+            { no: 2, name: "chunk", kind: "message", oneof: "payload", T: () => UploadArtifactChunk }
+        ]);
+    }
+    create(value?: PartialMessage<UploadLocalAppArtifactStreamRequest>): UploadLocalAppArtifactStreamRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.payload = { oneofKind: undefined };
+        if (value !== undefined)
+            reflectionMergePartial<UploadLocalAppArtifactStreamRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UploadLocalAppArtifactStreamRequest): UploadLocalAppArtifactStreamRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.UploadLocalAppArtifactStreamMetadata metadata */ 1:
+                    message.payload = {
+                        oneofKind: "metadata",
+                        metadata: UploadLocalAppArtifactStreamMetadata.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).metadata)
+                    };
+                    break;
+                case /* nimi.runtime.v1.UploadArtifactChunk chunk */ 2:
+                    message.payload = {
+                        oneofKind: "chunk",
+                        chunk: UploadArtifactChunk.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).chunk)
+                    };
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: UploadLocalAppArtifactStreamRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.UploadLocalAppArtifactStreamMetadata metadata = 1; */
+        if (message.payload.oneofKind === "metadata")
+            UploadLocalAppArtifactStreamMetadata.internalBinaryWrite(message.payload.metadata, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.UploadArtifactChunk chunk = 2; */
+        if (message.payload.oneofKind === "chunk")
+            UploadArtifactChunk.internalBinaryWrite(message.payload.chunk, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.UploadLocalAppArtifactStreamRequest
+ */
+export const UploadLocalAppArtifactStreamRequest = new UploadLocalAppArtifactStreamRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class UploadLocalAppArtifactResponse$Type extends MessageType<UploadLocalAppArtifactResponse> {
     constructor() {
         super("nimi.runtime.v1.UploadLocalAppArtifactResponse", [
@@ -18890,7 +19126,8 @@ class ScenarioArtifact$Type extends MessageType<ScenarioArtifact> {
             { no: 13, name: "speech_alignment", kind: "message", T: () => SpeechAlignment },
             { no: 14, name: "metadata", kind: "message", T: () => Struct },
             { no: 15, name: "seed", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 16, name: "frame_count", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+            { no: 16, name: "frame_count", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 17, name: "artifact_role", kind: "enum", T: () => ["nimi.runtime.v1.ArtifactRole", ArtifactRole, "ARTIFACT_ROLE_"] }
         ]);
     }
     create(value?: PartialMessage<ScenarioArtifact>): ScenarioArtifact {
@@ -18908,6 +19145,7 @@ class ScenarioArtifact$Type extends MessageType<ScenarioArtifact> {
         message.sampleRateHz = 0;
         message.channels = 0;
         message.frameCount = "0";
+        message.artifactRole = 0;
         if (value !== undefined)
             reflectionMergePartial<ScenarioArtifact>(this, message, value);
         return message;
@@ -18964,6 +19202,9 @@ class ScenarioArtifact$Type extends MessageType<ScenarioArtifact> {
                     break;
                 case /* uint64 frame_count */ 16:
                     message.frameCount = reader.uint64().toString();
+                    break;
+                case /* nimi.runtime.v1.ArtifactRole artifact_role */ 17:
+                    message.artifactRole = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -19025,6 +19266,9 @@ class ScenarioArtifact$Type extends MessageType<ScenarioArtifact> {
         /* uint64 frame_count = 16; */
         if (message.frameCount !== "0")
             writer.tag(16, WireType.Varint).uint64(message.frameCount);
+        /* nimi.runtime.v1.ArtifactRole artifact_role = 17; */
+        if (message.artifactRole !== 0)
+            writer.tag(17, WireType.Varint).int32(message.artifactRole);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

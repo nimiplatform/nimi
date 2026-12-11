@@ -75,6 +75,8 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodClientStream, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":
@@ -157,6 +159,8 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodServerStream, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":

@@ -134,6 +134,9 @@ services:
       - name: UploadLocalAppArtifact
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact
+      - name: UploadLocalAppArtifactStream
+        type: client_stream
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream
       - name: DeleteVoiceAsset
         type: unary
       - name: ListPresetVoices
@@ -193,6 +196,9 @@ services:
       - name: CloseVisualSession
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession
+      - name: ReadVisualSessionEvents
+        type: server_stream
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents
   - name: RuntimeRealmRealtimeService
     source_rule: rule.nimi.runtime.realm-realtime.r002
     methods:

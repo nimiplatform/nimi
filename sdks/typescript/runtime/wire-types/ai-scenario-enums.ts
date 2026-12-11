@@ -69,6 +69,12 @@ export enum AiVideoPixelFormat {
   RGB8 = 1,
 }
 
+export enum ArtifactRole {
+  UNSPECIFIED = 0,
+  PRIMARY = 1,
+  PREVIEW = 2,
+}
+
 export enum AudioInstrumentPartKind {
   UNSPECIFIED = 0,
   DRUMS = 1,
@@ -791,6 +797,12 @@ export enum VisualReferenceKind {
   OBJECT = 1,
   GARMENT = 2,
   BACKGROUND = 3,
+}
+
+export enum VisualSessionEndReason {
+  UNSPECIFIED = 0,
+  CLOSED = 1,
+  REMOTE_DISCONNECTED = 2,
 }
 
 export enum VoiceAssetPersistence {

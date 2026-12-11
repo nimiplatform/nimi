@@ -247,6 +247,7 @@ const (
 	RuntimeAiService_StreamLocalAppTextTurn_FullMethodName             = "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn"
 	RuntimeAiService_ReadLocalAppArtifact_FullMethodName               = "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact"
 	RuntimeAiService_UploadLocalAppArtifact_FullMethodName             = "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact"
+	RuntimeAiService_UploadLocalAppArtifactStream_FullMethodName       = "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream"
 	RuntimeAiService_ListLocalAppVoiceAssets_FullMethodName            = "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets"
 	RuntimeAiService_DeleteLocalAppVoiceAsset_FullMethodName           = "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset"
 	RuntimeAiService_ExecuteScenario_FullMethodName                    = "/nimi.runtime.v1.RuntimeAiService/ExecuteScenario"
@@ -282,6 +283,7 @@ type RuntimeAiServiceClient interface {
 	StreamLocalAppTextTurn(ctx context.Context, in *StreamLocalAppTextTurnRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[StreamLocalAppTextTurnEvent], error)
 	ReadLocalAppArtifact(ctx context.Context, in *ReadLocalAppArtifactRequest, opts ...grpc.CallOption) (*ReadLocalAppArtifactResponse, error)
 	UploadLocalAppArtifact(ctx context.Context, in *UploadLocalAppArtifactRequest, opts ...grpc.CallOption) (*UploadLocalAppArtifactResponse, error)
+	UploadLocalAppArtifactStream(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse], error)
 	ListLocalAppVoiceAssets(ctx context.Context, in *ListLocalAppVoiceAssetsRequest, opts ...grpc.CallOption) (*ListLocalAppVoiceAssetsResponse, error)
 	DeleteLocalAppVoiceAsset(ctx context.Context, in *DeleteLocalAppVoiceAssetRequest, opts ...grpc.CallOption) (*DeleteLocalAppVoiceAssetResponse, error)
 	ExecuteScenario(ctx context.Context, in *ExecuteScenarioRequest, opts ...grpc.CallOption) (*ExecuteScenarioResponse, error)
@@ -466,6 +468,19 @@ func (c *runtimeAiServiceClient) UploadLocalAppArtifact(ctx context.Context, in 
 	return out, nil
 }
 
+func (c *runtimeAiServiceClient) UploadLocalAppArtifactStream(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[2], RuntimeAiService_UploadLocalAppArtifactStream_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAiService_UploadLocalAppArtifactStreamClient = grpc.ClientStreamingClient[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse]
+
 func (c *runtimeAiServiceClient) ListLocalAppVoiceAssets(ctx context.Context, in *ListLocalAppVoiceAssetsRequest, opts ...grpc.CallOption) (*ListLocalAppVoiceAssetsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListLocalAppVoiceAssetsResponse)
@@ -498,7 +513,7 @@ func (c *runtimeAiServiceClient) ExecuteScenario(ctx context.Context, in *Execut
 
 func (c *runtimeAiServiceClient) StreamScenario(ctx context.Context, in *StreamScenarioRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[StreamScenarioEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[2], RuntimeAiService_StreamScenario_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[3], RuntimeAiService_StreamScenario_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -547,7 +562,7 @@ func (c *runtimeAiServiceClient) CancelScenarioJob(ctx context.Context, in *Canc
 
 func (c *runtimeAiServiceClient) SubscribeScenarioJobEvents(ctx context.Context, in *SubscribeScenarioJobEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ScenarioJobEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[3], RuntimeAiService_SubscribeScenarioJobEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[4], RuntimeAiService_SubscribeScenarioJobEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -616,7 +631,7 @@ func (c *runtimeAiServiceClient) ListPresetVoices(ctx context.Context, in *ListP
 
 func (c *runtimeAiServiceClient) UploadArtifact(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadArtifactRequest, UploadArtifactResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[4], RuntimeAiService_UploadArtifact_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAiService_ServiceDesc.Streams[5], RuntimeAiService_UploadArtifact_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -655,6 +670,7 @@ type RuntimeAiServiceServer interface {
 	StreamLocalAppTextTurn(*StreamLocalAppTextTurnRequest, grpc.ServerStreamingServer[StreamLocalAppTextTurnEvent]) error
 	ReadLocalAppArtifact(context.Context, *ReadLocalAppArtifactRequest) (*ReadLocalAppArtifactResponse, error)
 	UploadLocalAppArtifact(context.Context, *UploadLocalAppArtifactRequest) (*UploadLocalAppArtifactResponse, error)
+	UploadLocalAppArtifactStream(grpc.ClientStreamingServer[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse]) error
 	ListLocalAppVoiceAssets(context.Context, *ListLocalAppVoiceAssetsRequest) (*ListLocalAppVoiceAssetsResponse, error)
 	DeleteLocalAppVoiceAsset(context.Context, *DeleteLocalAppVoiceAssetRequest) (*DeleteLocalAppVoiceAssetResponse, error)
 	ExecuteScenario(context.Context, *ExecuteScenarioRequest) (*ExecuteScenarioResponse, error)
@@ -721,6 +737,9 @@ func (UnimplementedRuntimeAiServiceServer) ReadLocalAppArtifact(context.Context,
 }
 func (UnimplementedRuntimeAiServiceServer) UploadLocalAppArtifact(context.Context, *UploadLocalAppArtifactRequest) (*UploadLocalAppArtifactResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UploadLocalAppArtifact not implemented")
+}
+func (UnimplementedRuntimeAiServiceServer) UploadLocalAppArtifactStream(grpc.ClientStreamingServer[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse]) error {
+	return status.Error(codes.Unimplemented, "method UploadLocalAppArtifactStream not implemented")
 }
 func (UnimplementedRuntimeAiServiceServer) ListLocalAppVoiceAssets(context.Context, *ListLocalAppVoiceAssetsRequest) (*ListLocalAppVoiceAssetsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLocalAppVoiceAssets not implemented")
@@ -1024,6 +1043,13 @@ func _RuntimeAiService_UploadLocalAppArtifact_Handler(srv interface{}, ctx conte
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _RuntimeAiService_UploadLocalAppArtifactStream_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(RuntimeAiServiceServer).UploadLocalAppArtifactStream(&grpc.GenericServerStream[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAiService_UploadLocalAppArtifactStreamServer = grpc.ClientStreamingServer[UploadLocalAppArtifactStreamRequest, UploadLocalAppArtifactStreamResponse]
 
 func _RuntimeAiService_ListLocalAppVoiceAssets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListLocalAppVoiceAssetsRequest)
@@ -1384,6 +1410,11 @@ var RuntimeAiService_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "StreamLocalAppTextTurn",
 			Handler:       _RuntimeAiService_StreamLocalAppTextTurn_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "UploadLocalAppArtifactStream",
+			Handler:       _RuntimeAiService_UploadLocalAppArtifactStream_Handler,
+			ClientStreams: true,
 		},
 		{
 			StreamName:    "StreamScenario",

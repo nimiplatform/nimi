@@ -52,10 +52,9 @@ type AiInputLeaseSetDto struct {
 }
 
 type PrepareAiInputStagingDto struct {
-	AppId     string           `json:"appId"`
-	Items     []AiInputItemDto `json:"items"`
-	JobId     string           `json:"jobId"`
-	RequestId string           `json:"requestId"`
+	AppId string           `json:"appId"`
+	Items []AiInputItemDto `json:"items"`
+	JobId string           `json:"jobId"`
 }
 
 type PreparedAiInputDto struct {

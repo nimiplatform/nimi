@@ -54,6 +54,7 @@ const (
 	AppOperationIDVisualSessionAppend            = "runtime.ai.visual-session.input.append"
 	AppOperationIDVisualSessionInterrupt         = "runtime.ai.visual-session.interrupt"
 	AppOperationIDVisualSessionClose             = "runtime.ai.visual-session.close"
+	AppOperationIDVisualSessionEventsRead        = "runtime.ai.visual-session.events.read"
 	AppOperationIDAIRealtimeInputAppend          = "runtime.ai.realtime.input.append"
 	AppOperationIDAIRealtimeOwnerControlSubmit   = "runtime.ai.realtime.owner-control.submit"
 	AppOperationIDAIRealtimeEventsRead           = "runtime.ai.realtime.events.read"
@@ -85,6 +86,7 @@ const (
 	AppOperationIDScenarioJobCancel    = "runtime.ai.scenario-job.cancel"
 	AppOperationIDArtifactRead         = "runtime.ai.artifact.read"
 	AppOperationIDArtifactUpload       = "runtime.ai.artifact.upload"
+	AppOperationIDArtifactUploadStream = "runtime.ai.artifact.upload-stream"
 	AppOperationIDVoiceAssetsList      = "runtime.ai.voice-assets.list"
 	AppOperationIDVoiceAssetsDelete    = "runtime.ai.voice-assets.delete"
 )
@@ -270,6 +272,8 @@ const (
 	IngressVisualSessionAppend
 	IngressVisualSessionInterrupt
 	IngressVisualSessionClose
+	IngressVisualSessionEventsRead
+	IngressArtifactUploadStream
 )
 
 const (
@@ -441,6 +445,8 @@ const (
 	OperationVisualSessionAppend
 	OperationVisualSessionInterrupt
 	OperationVisualSessionClose
+	OperationVisualSessionEventsRead
+	OperationArtifactUploadStream
 )
 
 const (
@@ -592,6 +598,7 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressScenarioJobCancel, OperationScenarioJobCancel, AppOperationIDScenarioJobCancel, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressArtifactRead, OperationArtifactRead, AppOperationIDArtifactRead, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressArtifactUpload, OperationArtifactUpload, AppOperationIDArtifactUpload, AuthorityClassAppAccess, "runtime.consume"},
+	{IngressArtifactUploadStream, OperationArtifactUploadStream, AppOperationIDArtifactUploadStream, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVoiceAssetsList, OperationVoiceAssetsList, AppOperationIDVoiceAssetsList, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVoiceAssetsDelete, OperationVoiceAssetsDelete, AppOperationIDVoiceAssetsDelete, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressAIRealtimeOpen, OperationAIRealtimeOpen, AppOperationIDAIRealtimeOpen, AuthorityClassAppAccess, "runtime.consume"},
@@ -605,6 +612,7 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressVisualSessionAppend, OperationVisualSessionAppend, AppOperationIDVisualSessionAppend, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVisualSessionInterrupt, OperationVisualSessionInterrupt, AppOperationIDVisualSessionInterrupt, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVisualSessionClose, OperationVisualSessionClose, AppOperationIDVisualSessionClose, AuthorityClassAppAccess, "runtime.consume"},
+	{IngressVisualSessionEventsRead, OperationVisualSessionEventsRead, AppOperationIDVisualSessionEventsRead, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionFrameSubmit, OperationVideoSessionFrameSubmit, AppOperationIDVideoSessionFrameSubmit, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionResultRead, OperationVideoSessionResultRead, AppOperationIDVideoSessionResultRead, AuthorityClassAppAccess, "runtime.consume"},
 	{IngressVideoSessionClose, OperationVideoSessionClose, AppOperationIDVideoSessionClose, AuthorityClassAppAccess, "runtime.consume"},

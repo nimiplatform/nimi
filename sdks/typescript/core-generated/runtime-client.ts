@@ -1119,6 +1119,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "UploadLocalAppArtifactResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream",
+    "service": "RuntimeAiService",
+    "method": "UploadLocalAppArtifactStream",
+    "kind": "client_stream",
+    "requestType": "UploadLocalAppArtifactStreamRequest",
+    "responseType": "UploadLocalAppArtifactStreamResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession",
     "service": "RuntimeAiVideoSessionService",
     "method": "CloseVideoSession",
@@ -1181,6 +1189,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "OpenVisualSessionRequest",
     "responseType": "OpenVisualSessionResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents",
+    "service": "RuntimeAiVisualSessionService",
+    "method": "ReadVisualSessionEvents",
+    "kind": "server_stream",
+    "requestType": "ReadVisualSessionEventsRequest",
+    "responseType": "VisualSessionEvent"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAppActivityService/CompleteAppActivityOpenRequest",

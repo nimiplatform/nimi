@@ -23,6 +23,7 @@ const (
 	RuntimeAiVisualSessionService_AppendVisualSessionInput_FullMethodName = "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput"
 	RuntimeAiVisualSessionService_InterruptVisualSession_FullMethodName   = "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession"
 	RuntimeAiVisualSessionService_CloseVisualSession_FullMethodName       = "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession"
+	RuntimeAiVisualSessionService_ReadVisualSessionEvents_FullMethodName  = "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents"
 )
 
 // RuntimeAiVisualSessionServiceClient is the client API for RuntimeAiVisualSessionService service.
@@ -33,6 +34,7 @@ type RuntimeAiVisualSessionServiceClient interface {
 	AppendVisualSessionInput(ctx context.Context, in *AppendVisualSessionInputRequest, opts ...grpc.CallOption) (*AppendVisualSessionInputResponse, error)
 	InterruptVisualSession(ctx context.Context, in *InterruptVisualSessionRequest, opts ...grpc.CallOption) (*InterruptVisualSessionResponse, error)
 	CloseVisualSession(ctx context.Context, in *CloseVisualSessionRequest, opts ...grpc.CallOption) (*CloseVisualSessionResponse, error)
+	ReadVisualSessionEvents(ctx context.Context, in *ReadVisualSessionEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[VisualSessionEvent], error)
 }
 
 type runtimeAiVisualSessionServiceClient struct {
@@ -83,6 +85,25 @@ func (c *runtimeAiVisualSessionServiceClient) CloseVisualSession(ctx context.Con
 	return out, nil
 }
 
+func (c *runtimeAiVisualSessionServiceClient) ReadVisualSessionEvents(ctx context.Context, in *ReadVisualSessionEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[VisualSessionEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeAiVisualSessionService_ServiceDesc.Streams[0], RuntimeAiVisualSessionService_ReadVisualSessionEvents_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ReadVisualSessionEventsRequest, VisualSessionEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAiVisualSessionService_ReadVisualSessionEventsClient = grpc.ServerStreamingClient[VisualSessionEvent]
+
 // RuntimeAiVisualSessionServiceServer is the server API for RuntimeAiVisualSessionService service.
 // All implementations should embed UnimplementedRuntimeAiVisualSessionServiceServer
 // for forward compatibility.
@@ -91,6 +112,7 @@ type RuntimeAiVisualSessionServiceServer interface {
 	AppendVisualSessionInput(context.Context, *AppendVisualSessionInputRequest) (*AppendVisualSessionInputResponse, error)
 	InterruptVisualSession(context.Context, *InterruptVisualSessionRequest) (*InterruptVisualSessionResponse, error)
 	CloseVisualSession(context.Context, *CloseVisualSessionRequest) (*CloseVisualSessionResponse, error)
+	ReadVisualSessionEvents(*ReadVisualSessionEventsRequest, grpc.ServerStreamingServer[VisualSessionEvent]) error
 }
 
 // UnimplementedRuntimeAiVisualSessionServiceServer should be embedded to have
@@ -111,6 +133,9 @@ func (UnimplementedRuntimeAiVisualSessionServiceServer) InterruptVisualSession(c
 }
 func (UnimplementedRuntimeAiVisualSessionServiceServer) CloseVisualSession(context.Context, *CloseVisualSessionRequest) (*CloseVisualSessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CloseVisualSession not implemented")
+}
+func (UnimplementedRuntimeAiVisualSessionServiceServer) ReadVisualSessionEvents(*ReadVisualSessionEventsRequest, grpc.ServerStreamingServer[VisualSessionEvent]) error {
+	return status.Error(codes.Unimplemented, "method ReadVisualSessionEvents not implemented")
 }
 func (UnimplementedRuntimeAiVisualSessionServiceServer) testEmbeddedByValue() {}
 
@@ -204,6 +229,17 @@ func _RuntimeAiVisualSessionService_CloseVisualSession_Handler(srv interface{}, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeAiVisualSessionService_ReadVisualSessionEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ReadVisualSessionEventsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(RuntimeAiVisualSessionServiceServer).ReadVisualSessionEvents(m, &grpc.GenericServerStream[ReadVisualSessionEventsRequest, VisualSessionEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeAiVisualSessionService_ReadVisualSessionEventsServer = grpc.ServerStreamingServer[VisualSessionEvent]
+
 // RuntimeAiVisualSessionService_ServiceDesc is the grpc.ServiceDesc for RuntimeAiVisualSessionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,7 +264,13 @@ var RuntimeAiVisualSessionService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeAiVisualSessionService_CloseVisualSession_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ReadVisualSessionEvents",
+			Handler:       _RuntimeAiVisualSessionService_ReadVisualSessionEvents_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "runtime/v1/ai_realtime.proto",
 }
 
