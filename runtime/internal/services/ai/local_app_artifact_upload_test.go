@@ -25,12 +25,50 @@ func localAppArtifactUploadContext() context.Context {
 	return localAppScenarioDecisionContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
 }
 
+func localAppMediaUploadContext() context.Context {
+	return localAppScenarioDecisionContext(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream)
+}
+
+type testMediaUpload struct {
+	artifactUploadTestServerStream
+	frames   []*runtimev1.UploadLocalAppArtifactStreamRequest
+	response *runtimev1.UploadLocalAppArtifactStreamResponse
+}
+
+func (s *testMediaUpload) Recv() (*runtimev1.UploadLocalAppArtifactStreamRequest, error) {
+	if len(s.frames) == 0 {
+		return nil, io.EOF
+	}
+	frame := s.frames[0]
+	s.frames = s.frames[1:]
+	return frame, nil
+}
+
+func (s *testMediaUpload) SendAndClose(response *runtimev1.UploadLocalAppArtifactStreamResponse) error {
+	s.response = response
+	return nil
+}
+
+func streamTestMedia(svc *Service, ctx context.Context, mime string, data []byte) (*runtimev1.UploadLocalAppArtifactStreamResponse, error) {
+	stream := &testMediaUpload{artifactUploadTestServerStream: artifactUploadTestServerStream{ctx: ctx}}
+	stream.frames = append(stream.frames, &runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Metadata{
+		Metadata: &runtimev1.UploadLocalAppArtifactStreamMetadata{MimeType: mime},
+	}})
+	for seq := uint64(0); len(data) > 0; seq++ {
+		n := min(len(data), 1<<20)
+		stream.frames = append(stream.frames, &runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Chunk{
+			Chunk: &runtimev1.UploadArtifactChunk{Sequence: seq, Bytes: data[:n]},
+		}})
+		data = data[n:]
+	}
+	err := svc.UploadLocalAppArtifactStream(stream)
+	return stream.response, err
+}
+
 func TestUploadLocalAppArtifactStoresSessionOwnerCustody(t *testing.T) {
 	svc := newTestService(nil)
 	payload := l1CarrierPNGBytes(t)
-	response, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
-		Bytes: payload, MimeType: " IMAGE/PNG ",
-	})
+	response, err := streamTestMedia(svc, localAppMediaUploadContext(), " IMAGE/PNG ", payload)
 	if err != nil {
 		t.Fatalf("UploadLocalAppArtifact: %v", err)
 	}
@@ -54,34 +92,26 @@ func TestUploadLocalAppArtifactStoresSessionOwnerCustody(t *testing.T) {
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 }
 
-func TestUploadLocalAppArtifactRejectsDecisionMimeAndSizeViolations(t *testing.T) {
+func TestUnaryUploadRejectsOrdinaryMedia(t *testing.T) {
 	svc := newTestService(nil)
-	_, err := svc.UploadLocalAppArtifact(context.Background(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: []byte{1}, MimeType: "image/png"})
+	req := &runtimev1.UploadLocalAppArtifactRequest{Bytes: l1CarrierPNGBytes(t), MimeType: "image/png"}
+	_, err := svc.UploadLocalAppArtifact(context.Background(), req)
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
-
-	_, err = svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: []byte{1}, MimeType: "video/mp4"})
-	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-	_, err = svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: []byte{1}, MimeType: "video/webm"})
-	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
-
-	_, err = svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: make([]byte, runtimeartifact.MaxInlineBytes+1), MimeType: "image/png"})
-	assertLocalAppTextCandidateError(t, err, codes.ResourceExhausted, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE)
-
-	_, err = svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{MimeType: "image/png"})
+	_, err = svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), req)
 	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 }
 
 func TestUploadLocalAppAudioArtifactUsesExistingOwnerCustody(t *testing.T) {
-	for _, mime := range []string{"audio/wav", "audio/mpeg"} {
+	for _, mime := range []string{"audio/wav", "audio/mpeg", "audio/flac"} {
 		t.Run(mime, func(t *testing.T) {
 			svc := newTestService(nil)
 			payload := mediaBudgetTestWAV()
 			if mime == "audio/mpeg" {
 				payload = []byte{0xff, 0xfb, 0x90, 0x64}
+			} else if mime == "audio/flac" {
+				payload = []byte("fLaC\x00\x00\x00\x22\x10\x00")
 			}
-			response, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
-				Bytes: payload, MimeType: mime,
-			})
+			response, err := streamTestMedia(svc, localAppMediaUploadContext(), mime, payload)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +127,7 @@ func TestUploadLocalAppAudioArtifactUsesExistingOwnerCustody(t *testing.T) {
 	}
 	for _, mime := range []string{"audio/ogg", "application/octet-stream"} {
 		svc := newTestService(nil)
-		_, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: []byte{1}, MimeType: mime})
+		_, err := streamTestMedia(svc, localAppMediaUploadContext(), mime, []byte{1})
 		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)
 	}
 }
@@ -149,7 +179,7 @@ func TestProtectedPDFStreamsAndImportsFromAppAssets(t *testing.T) {
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	send := func(payload []byte) (*runtimev1.UploadLocalAppArtifactStreamResponse, error) {
+	send := func(payload []byte, secondSequence uint64) (*runtimev1.UploadLocalAppArtifactStreamResponse, error) {
 		stream, err := runtimev1.NewRuntimeAiServiceClient(conn).UploadLocalAppArtifactStream(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -159,16 +189,23 @@ func TestProtectedPDFStreamsAndImportsFromAppAssets(t *testing.T) {
 		}}); err != nil {
 			t.Fatal(err)
 		}
+		sequences := [2]uint64{0, secondSequence}
 		for i, chunk := range [][]byte{payload[:1024], payload[1024:]} {
 			if err := stream.Send(&runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Chunk{
-				Chunk: &runtimev1.UploadArtifactChunk{Sequence: uint64(i), Bytes: chunk},
+				Chunk: &runtimev1.UploadArtifactChunk{Sequence: sequences[i], Bytes: chunk},
 			}}); err != nil {
 				t.Fatal(err)
 			}
 		}
+		if secondSequence != 1 {
+			// Read the early status while the send side is still open.
+			return nil, stream.RecvMsg(new(runtimev1.UploadLocalAppArtifactStreamResponse))
+		}
 		return stream.CloseAndRecv()
 	}
-	streamed, err := send(payload)
+	_, err = send(payload, 2)
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+	streamed, err := send(payload, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +221,7 @@ func TestProtectedPDFStreamsAndImportsFromAppAssets(t *testing.T) {
 			t.Fatalf("owned PDF round trip for %s: %v", id, err)
 		}
 	}
-	_, err = send(bytes.TrimSuffix(payload, []byte("%%EOF\n")))
+	_, err = send(bytes.TrimSuffix(payload, []byte("%%EOF\n")), 1)
 	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 	t.Logf("%d-byte PDF preserved over client streaming and App asset import", len(payload))
 }

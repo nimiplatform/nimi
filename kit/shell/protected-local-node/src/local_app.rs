@@ -208,9 +208,17 @@ const MAX_SCENARIO_STREAMS: usize = 8;
 const MAX_ASSET_STREAMS: usize = 8;
 const MAX_ASSET_CHUNK_BYTES: usize = 1024 * 1024;
 
+type AssetWriteTask = JoinHandle<Result<serde_json::Value, LocalAppOperationError>>;
+
 struct AssetWriteStream {
-    sender: tokio::sync::mpsc::Sender<Vec<u8>>,
-    task: JoinHandle<Result<serde_json::Value, LocalAppOperationError>>,
+    sender: Option<tokio::sync::mpsc::Sender<Vec<u8>>>,
+    task: Option<AssetWriteTask>,
+    cancel: tokio::task::AbortHandle,
+}
+impl AssetWriteStream {
+    fn new(sender: tokio::sync::mpsc::Sender<Vec<u8>>, task: AssetWriteTask) -> Self {
+        Self { sender: Some(sender), cancel: task.abort_handle(), task: Some(task) }
+    }
 }
 type AssetWriteRegistry = HashMap<String, AssetWriteStream>;
 type AssetReadRegistry = HashMap<String, Arc<Mutex<LocalAppAssetReadReceiver>>>;
@@ -371,8 +379,7 @@ pub async fn local_app_session_rebind() -> NativeJsonOutcome {
             // this cleanup acquires the session-cache lock or sends an RPC.
             let writes = std::mem::take(&mut *asset_write_streams().lock().await);
             for (_, stream) in writes {
-                stream.task.abort();
-                drop(stream.sender);
+                stream.cancel.abort();
             }
             close_all_agent_session_streams().await;
             close_all_local_app_tunnels().await;
@@ -851,7 +858,7 @@ pub async fn local_app_asset_write_open(input: NativeAssetWriteOpenInput) -> Nat
         expected_sha256: input.expected_sha256,
     };
     let task = tokio::spawn(async move { session.storage_asset_write(request, body).await.map(project_asset_record) });
-    streams.insert(stream_id.clone(), AssetWriteStream { sender, task });
+    streams.insert(stream_id.clone(), AssetWriteStream::new(sender, task));
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
 
@@ -868,7 +875,7 @@ pub async fn local_app_artifact_stream_open(mime_type: String) -> NativeJsonOutc
     let stream_id = format!("artifact-write-{}", ASSET_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed));
     let (sender, body) = tokio::sync::mpsc::channel(2);
     let task = tokio::spawn(async move { session.upload_scenario_artifact_stream(mime_type, body).await });
-    streams.insert(stream_id.clone(), AssetWriteStream { sender, task });
+    streams.insert(stream_id.clone(), AssetWriteStream::new(sender, task));
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
 
@@ -884,7 +891,7 @@ pub async fn local_app_asset_write_chunk(input: NativeAssetWriteChunkInput) -> N
         .lock()
         .await
         .get(input.stream_id.as_str())
-        .map(|stream| stream.sender.clone());
+        .and_then(|stream| stream.sender.clone());
     let Some(sender) = sender else {
         return NativeJsonOutcome::error(LocalAppOperationError::new(
             LocalAppReasonCode::NotFound,
@@ -893,34 +900,31 @@ pub async fn local_app_asset_write_chunk(input: NativeAssetWriteChunkInput) -> N
     };
     match sender.send(input.body_chunk.to_vec()).await {
         Ok(()) => NativeJsonOutcome::success(json!({ "accepted": true })),
-        Err(_) => NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::Canceled,
-            false,
-        )),
+        Err(_) => NativeJsonOutcome::error(
+            finish_asset_write(&input.stream_id).await.err().unwrap_or_else(native_invalid_payload)
+        ),
     }
 }
 
 #[napi(js_name = "localAppAssetWriteCommit")]
 pub async fn local_app_asset_write_commit(input: NativeScenarioStreamInput) -> NativeJsonOutcome {
-    let stream = asset_write_streams()
-        .lock()
-        .await
-        .remove(input.stream_id.as_str());
-    let Some(stream) = stream else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
+    finish_asset_write(&input.stream_id).await.map_or_else(NativeJsonOutcome::error, NativeJsonOutcome::success)
+}
+
+async fn finish_asset_write(stream_id: &str) -> Result<serde_json::Value, LocalAppOperationError> {
+    let task = asset_write_streams().lock().await.get_mut(stream_id).and_then(|stream| {
+        stream.sender.take();
+        stream.task.take()
+    });
+    let Some(task) = task else {
+        return Err(LocalAppOperationError::new(
             LocalAppReasonCode::NotFound,
             false,
         ));
     };
-    drop(stream.sender);
-    match stream.task.await {
-        Ok(Ok(result)) => NativeJsonOutcome::success(result),
-        Ok(Err(error)) => NativeJsonOutcome::error(error),
-        Err(_) => NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::Canceled,
-            false,
-        )),
-    }
+    let result = task.await;
+    asset_write_streams().lock().await.remove(stream_id);
+    result.unwrap_or_else(|_| Err(LocalAppOperationError::new(LocalAppReasonCode::Canceled, false)))
 }
 
 #[napi(js_name = "localAppAssetWriteAbort")]
@@ -930,8 +934,7 @@ pub async fn local_app_asset_write_abort(input: NativeScenarioStreamInput) -> Na
         .await
         .remove(input.stream_id.as_str());
     if let Some(stream) = stream {
-        stream.task.abort();
-        drop(stream.sender);
+        stream.cancel.abort();
         NativeJsonOutcome::success(json!({ "closed": true }))
     } else {
         NativeJsonOutcome::success(json!({ "closed": false }))
@@ -3256,6 +3259,57 @@ async fn clear_session_on_transport_failure(
         close_local_app_tunnel_entry(entry).await;
     }
     close_drained_agent_session_streams(drained).await;
+}
+
+#[cfg(test)]
+mod asset_write_tests {
+    use super::*;
+
+    fn stream(id: &str) -> NativeScenarioStreamInput {
+        NativeScenarioStreamInput { stream_id: id.to_owned() }
+    }
+
+    fn chunk(id: &str) -> NativeAssetWriteChunkInput {
+        NativeAssetWriteChunkInput { stream_id: id.to_owned(), body_chunk: vec![1].into() }
+    }
+
+    #[tokio::test]
+    async fn second_chunk_receives_the_upload_task_rejection() {
+        let id = "test-artifact-write-rejected";
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let closed = sender.clone();
+        let task = tokio::spawn(async move {
+            assert_eq!(receiver.recv().await, Some(vec![1]));
+            Err(LocalAppOperationError::new(LocalAppReasonCode::ResourceExhausted, false))
+        });
+        asset_write_streams().lock().await.insert(id.into(), AssetWriteStream::new(sender, task));
+        assert_eq!(local_app_asset_write_chunk(chunk(id)).await.status, "ok");
+        closed.closed().await;
+        let error = local_app_asset_write_chunk(chunk(id)).await;
+        assert_eq!(error.reason_code.as_deref(), Some("resource-exhausted"));
+        assert!(!asset_write_streams().lock().await.contains_key(id));
+    }
+
+    #[tokio::test]
+    async fn abort_interrupts_commit_after_the_last_chunk() {
+        let id = "test-artifact-write-committing";
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let (drained, waiting) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            assert_eq!(receiver.recv().await, Some(vec![1]));
+            assert_eq!(receiver.recv().await, None);
+            drained.send(()).unwrap();
+            std::future::pending().await
+        });
+        asset_write_streams().lock().await.insert(id.into(), AssetWriteStream::new(sender, task));
+        assert_eq!(local_app_asset_write_chunk(chunk(id)).await.status, "ok");
+        let commit = tokio::spawn(local_app_asset_write_commit(stream(id)));
+        waiting.await.unwrap();
+        let abort = local_app_asset_write_abort(stream(id)).await;
+        assert_eq!(abort.value, Some(json!({ "closed": true })));
+        assert_eq!(commit.await.unwrap().reason_code.as_deref(), Some("canceled"));
+        assert!(!asset_write_streams().lock().await.contains_key(id));
+    }
 }
 
 #[cfg(test)]

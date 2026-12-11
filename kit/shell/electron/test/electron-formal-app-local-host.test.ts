@@ -1680,6 +1680,27 @@ describe('Electron formal App local host', () => {
     await owner.dispose();
   });
 
+  it('keeps a committing artifact writer reachable for abort through the scoped Desktop host', async () => {
+    const entered = Promise.withResolvers<void>();
+    const result = Promise.withResolvers<Uint8Array>();
+    const host = createNimiElectronFormalAppLocalHost({
+      profile: 'desktop', appId: 'nimi.desktop', control: {
+        ...control('desktop').host,
+        openAssetWriter: async () => ({
+          push: async () => {},
+          commit: () => { entered.resolve(); return result.promise; },
+          abort: async () => { result.reject(new NimiElectronDesktopControlHostError('canceled', false)); },
+        }),
+      },
+    });
+    const { streamId } = await host.artifactUploadStream({ action: 'open', mimeType: 'video/mp4' });
+    await host.artifactUploadStream({ action: 'chunk', streamId, bodyChunk: Uint8Array.of(1) });
+    const pending = expect(host.artifactUploadStream({ action: 'commit', streamId })).rejects.toMatchObject({ reasonCode: 'canceled' });
+    await entered.promise;
+    await expect(host.artifactUploadStream({ action: 'abort', streamId })).resolves.toEqual({ closed: true });
+    await pending;
+  });
+
   it.each([['desktop', 'nimi.desktop'], ['avatar', 'nimi.avatar']] as const)(
     'streams 81 MiB through the %s formal asset host with per-frame acknowledgement', async (profile, appId) => {
     const chunk = new Uint8Array(1024 * 1024).fill(89);

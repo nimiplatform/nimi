@@ -143,7 +143,7 @@ func TestRunwayProtectedVideoExactModesAndOwnedFrames(t *testing.T) {
 				if tc.url {
 					s.Inputs = []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/frame.png")}
 				} else {
-					asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture.Bytes(), MimeType: "image/png"})
+					asset, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", picture.Bytes())
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -168,7 +168,7 @@ func TestRunwayProtectedVideoExactModesAndOwnedFrames(t *testing.T) {
 				t.Fatal("model matrix accepted an unknown ratio", err)
 			}
 			if tc.image && !tc.url {
-				oversized, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: large.Bytes(), MimeType: "image/png"})
+				oversized, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", large.Bytes())
 				if err != nil {
 					t.Fatal(err)
 				}

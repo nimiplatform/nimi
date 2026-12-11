@@ -608,8 +608,9 @@ async function handleChatCompletions(input: {
   const uploadedArtifactIds = new Map<string, string>();
   for (const pending of normalized.pendingUploads) {
     input.signal.throwIfAborted();
-    const uploaded = await input.services.ai.artifacts.upload({
-      bytes: pending.bytes,
+    const uploaded = await input.services.ai.artifacts.uploadStream({
+      body: pending.bytes,
+      signal: input.signal,
       mimeType: pending.mimeType,
     });
     uploadedArtifactIds.set(pending.placeholderId, uploaded.artifactId);
@@ -1063,8 +1064,9 @@ async function handleImageEdit(input: {
   const mediaInputs: NimiMediaInputItem[] = [];
   for (const upload of imageUploads) {
     input.signal.throwIfAborted();
-    const uploaded = await input.services.ai.artifacts.upload({
-      bytes: upload.bytes,
+    const uploaded = await input.services.ai.artifacts.uploadStream({
+      body: upload.bytes,
+      signal: input.signal,
       mimeType: upload.mimeType,
     });
     mediaInputs.push({
@@ -1228,11 +1230,7 @@ async function handleAudioTranscriptions(input: {
 
   const selection = resolveSlotSelection(input.incoming, model, input.declaredSlotIds);
   input.signal.throwIfAborted();
-  const uploaded = await input.services.ai.artifacts.upload(
-    uploadMime === 'audio/flac'
-      ? { bytes: audioBytes, mimeType: uploadMime, audioPreparation: { profile: 'canonical-pcm-v1' } }
-      : { bytes: audioBytes, mimeType: uploadMime },
-  );
+  const uploaded = await input.services.ai.artifacts.uploadStream({ body: audioBytes, mimeType: uploadMime, signal: input.signal });
 
   const completed = await submitAndObserveJob({
     services: input.services,

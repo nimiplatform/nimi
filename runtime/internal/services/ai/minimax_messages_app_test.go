@@ -143,7 +143,7 @@ func TestMiniMaxProtectedOwnedImageAndVideoKeepBytesAndOwner(t *testing.T) {
 		mime string
 		data []byte
 	}{{"image/png", image}, {"video/mp4", video}} {
-		uploaded, err := fixture.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: media.data, MimeType: media.mime})
+		uploaded, err := streamTestMedia(fixture.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), media.mime, media.data)
 		if err != nil {
 			t.Fatal(err)
 		}

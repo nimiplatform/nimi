@@ -118,7 +118,7 @@ Every canonical AI capability has a formal Lab entry that invokes the SDK Local 
 
 | Capability Entry | Contract | What It Exercises |
 | --- | --- | --- |
-| **Speaker Representation** | `audio.speaker.embed` | Short audio (WAV, MP3, FLAC) processed through a Local Scenario Job. The resulting vector and opaque `spaceId` persist across history and submission recovery. Inputs must be re-selected for new runs; only vectors sharing the same space are comparable (this represents feature space, not identity/authentication). |
+| **Speaker Representation** | `audio.speaker.embed` | Lab streams the selected WAV, MP3, or FLAC recording and passes its artifact ID to a Local Scenario Job. The resulting vector and opaque `spaceId` persist across history and submission recovery. Inputs must be re-selected for new runs; only vectors sharing the same space are comparable (this represents feature space, not identity/authentication). |
 | **Text Annotation** | `text.annotate` | Scenario Job outputting tokens with Unicode scalar offsets and sentence boundaries. Saved as an App JSON document linked to history. |
 | **Tools & Structured Output** | `text.generate` | Exercises side-effect-free test tools with ordered items and matching `ToolResult`, JSON object output, or fixed JSON Schema constraints. The JSON modes are explicit choices and both validate the complete final result. |
 | **Video Generation** | `video.generate` | Text, one first frame, ordered first/last frames, and ordered reference images through the existing protected Job carrier. Frames accept an uploaded App-owned artifact or an HTTPS URL; reference uploads retain their order. Runtime decides each exact target's admitted modes and limits. |

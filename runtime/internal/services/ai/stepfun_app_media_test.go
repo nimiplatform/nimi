@@ -43,7 +43,7 @@ func TestStepFunProtectedOwnedImageAndSubjectFence(t *testing.T) {
 		mime  string
 		bytes []byte
 	}{{"image/png", pngBytes}} {
-		uploaded, err := fixture.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: asset.bytes, MimeType: asset.mime})
+		uploaded, err := streamTestMedia(fixture.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), asset.mime, asset.bytes)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,8 +57,8 @@ func TestStepFunProtectedOwnedImageAndSubjectFence(t *testing.T) {
 	if err != nil || len(result.GetTextGenerate().GetItems()) != 1 || result.GetTextGenerate().GetItems()[0].GetText().GetText() != "Observed content." {
 		t.Fatalf("owned media: %v %v", result, err)
 	}
-	foreignCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.glm53", RegisteredAppSubject: "other-subject", Operation: accountservice.LocalAppOperationArtifactUpload, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUpload})
-	foreign, err := fixture.service.UploadLocalAppArtifact(foreignCtx, &runtimev1.UploadLocalAppArtifactRequest{Bytes: pngBytes, MimeType: "image/png"})
+	foreignCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.glm53", RegisteredAppSubject: "other-subject", Operation: localappop.OperationArtifactUploadStream, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUploadStream})
+	foreign, err := streamTestMedia(fixture.service, foreignCtx, "image/png", pngBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

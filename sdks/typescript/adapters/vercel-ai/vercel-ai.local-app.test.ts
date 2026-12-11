@@ -26,11 +26,13 @@ function fixture(
     scenario: { execute: unused }, scenarioJobs: { submit: unused, get: unused, subscribe: unused, cancel: unused },
     artifacts: {
       read: unused,
-      upload: async (input) => {
-        // The adapter uploads inline attachment bytes; a source upload is a failure here.
-        if (!input.bytes) throw new Error('expected an inline byte upload');
-        uploads.push(input);
-        return { artifactId: `uploaded-${uploads.length}`, mimeType: input.mimeType, sizeBytes: input.bytes.length };
+      upload: unused,
+      async uploadStream(mimeType, chunks) {
+        const received = [];
+        for await (const chunk of chunks) received.push(chunk);
+        const bytes = new Uint8Array(Buffer.concat(received));
+        uploads.push({ mimeType, bytes });
+        return { artifactId: `uploaded-${uploads.length}`, mimeType, sizeBytes: bytes.length };
       },
     },
     voiceAssets: { list: unused, delete: unused },
@@ -84,7 +86,7 @@ test('explicit SYNC Vercel tool steps wait for complete Scenario output and forw
       return { output: { type: 'text-generate', items: [{ type: 'text', text: 'Done.' }], finishReason: 'stop' }, traceId: 'sync-final' };
     } },
     scenarioJobs: { submit: unused, get: unused, subscribe: unused, cancel: unused },
-    artifacts: { read: unused, upload: unused },
+    artifacts: { read: unused, upload: unused, uploadStream: unused },
     voiceAssets: { list: unused, delete: unused },
   });
   const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync', slotId: 'fast' });

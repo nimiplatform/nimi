@@ -490,12 +490,11 @@ pub(super) async fn upload_artifact(
     let canonical = request.audio_preparation.is_some();
     let from_asset = matches!(&request.source, Some(LocalAppArtifactUploadSource::AppAsset { .. }));
     let asset_limit = match expected_mime.split_once('/').map(|pair| pair.0) {
-        Some("image") => 32 << 20,
         Some("audio") => 64 << 20,
         Some("video") => 256 << 20,
-        _ => 0,
+        _ => 32 << 20,
     };
-    if from_asset && asset_limit == 0 || !from_asset && (request.source.is_some() || expected_mime == "audio/flac") && !canonical {
+    if !from_asset && !canonical && expected_mime != "text/vnd.abc" {
         return Err(invalid_payload());
     }
     let mut target_rate = 0;
@@ -578,8 +577,7 @@ pub(super) async fn upload_artifact(
     } else if expected_mime == "text/vnd.abc" {
         if response.size_bytes != expected_size as i64 || response.mime_type != expected_mime || response.audio_info.is_some() || response.expires_at.is_none() { return Err(untrusted()); }
         projected["expiresAt"] = project_timestamp(response.expires_at)?;
-    } else if (from_asset && !(1..=asset_limit).contains(&response.size_bytes))
-        || (!from_asset && response.size_bytes != expected_size as i64)
+    } else if !(1..=asset_limit).contains(&response.size_bytes)
         || response.mime_type != expected_mime || response.audio_info.is_some() || response.expires_at.is_some()
     {
         return Err(untrusted());

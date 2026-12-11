@@ -67,10 +67,7 @@ func TestOpenAITranscriptionLanguageSurvivesProtectedJobReopen(t *testing.T) {
 			Operation: operation, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability,
 		})
 	}
-	uploaded, err := fixture.service.UploadLocalAppArtifact(caller(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{
-		MimeType: "audio/wav",
-		Bytes:    []byte("RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00"),
-	})
+	uploaded, err := streamTestMedia(fixture.service, caller(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "audio/wav", []byte("RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00"))
 	if err != nil {
 		t.Fatal(err)
 	}

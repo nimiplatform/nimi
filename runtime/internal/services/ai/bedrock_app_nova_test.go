@@ -91,7 +91,7 @@ func TestBedrockProtectedNovaConverseToolsAndOwnedImages(t *testing.T) {
 				})
 				parts := []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Look up Beijing"}}}
 				if model != "amazon.nova-micro-v1:0" {
-					uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: source, MimeType: "image/png"})
+					uploaded, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", source)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -166,7 +166,7 @@ func TestBedrockNovaOwnedVideoKeepsBytesAndRejectsAnotherSubject(t *testing.T) {
 		}
 		writeBedrockConverse(t, w, []map[string]any{{"text": "Media received."}}, "end_turn", false)
 	})
-	uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: video, MimeType: "video/mp4"})
+	uploaded, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "video/mp4", video)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,8 +178,8 @@ func TestBedrockNovaOwnedVideoKeepsBytesAndRejectsAnotherSubject(t *testing.T) {
 	if err := execute(input); err != nil {
 		t.Fatal(err)
 	}
-	foreignContext := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.bedrock", RegisteredAppSubject: "another-subject", Operation: accountservice.LocalAppOperationArtifactUpload, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUpload})
-	foreign, err := f.service.UploadLocalAppArtifact(foreignContext, &runtimev1.UploadLocalAppArtifactRequest{Bytes: video, MimeType: "video/mp4"})
+	foreignContext := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.bedrock", RegisteredAppSubject: "another-subject", Operation: localappop.OperationArtifactUploadStream, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUploadStream})
+	foreign, err := streamTestMedia(f.service, foreignContext, "video/mp4", video)
 	if err != nil {
 		t.Fatal(err)
 	}

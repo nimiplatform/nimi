@@ -398,21 +398,22 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
         await state.writer.push(codec.encodeRequest({ payload: { oneofKind: 'chunk', chunk: { sequence: String(state.sequence++), bytes: record.bodyChunk } } }));
         return { accepted: true };
       }
-      artifactWrites.delete(streamId);
       if (record.action === 'abort') {
+        artifactWrites.delete(streamId);
         await state.writer.abort();
         return { closed: true };
       }
       if (record.action !== 'commit') throw new NimiElectronLocalAppHostError('invalid-payload', false);
-      const result = codec.decodeResponse(await state.writer.commit()) as { artifactId: string; sizeBytes: string; mimeType: string };
-      return { ...result, sizeBytes: Number(result.sizeBytes) };
+      try {
+        const result = codec.decodeResponse(await state.writer.commit()) as { artifactId: string; sizeBytes: string; mimeType: string };
+        return { ...result, sizeBytes: Number(result.sizeBytes) };
+      } finally {
+        artifactWrites.delete(streamId);
+      }
     },
     artifactUpload: (record) => {
       const prepared = validateNimiLocalAppArtifactUploadShellInput(record);
-      return ai.artifacts.upload(prepared.source
-        ? { source: prepared.source, mimeType: prepared.mimeType, audioPreparation: prepared.audioPreparation! }
-        : { bytes: prepared.bytes!, mimeType: prepared.mimeType, ...(prepared.audioPreparation ? { audioPreparation: prepared.audioPreparation } : {}) }
-      ) as Promise<NimiElectronLocalAppRecord>;
+      return ai.artifacts.upload(prepared) as Promise<NimiElectronLocalAppRecord>;
     },
     voiceAssetsDelete: (record) => voiceAssets.delete(requiredText(record.voiceAssetId)) as Promise<NimiElectronLocalAppRecord>,
     voiceAssetsList: (record) => voiceAssets.list(record as never) as Promise<NimiElectronLocalAppRecord>,
@@ -1675,8 +1676,8 @@ function createFormalAppResourceScope(
         (closeInput) => closeHost.artifactUploadStream(closeInput),
       );
       const streamId = requireScopedAsset(scopedArtifactWrites, record);
-      if (record.action !== 'chunk') scopedArtifactWrites.delete(streamId);
-      return host.artifactUploadStream(record);
+      const result = host.artifactUploadStream(record);
+      return record.action === 'chunk' ? result : result.finally(() => scopedArtifactWrites.delete(streamId));
     },
     assetWriteOpen: (record) => openResource(
       () => host.assetWriteOpen(record),

@@ -143,18 +143,28 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
     artifacts: {
       read: (artifactId) => request('artifactRead', { artifactId }),
       upload: (input) => request('artifactUpload', input),
-      async uploadStream(mimeType, chunks) {
+      async uploadStream(mimeType, chunks, signal) {
         const { streamId } = await request('artifactUploadStream', { action: 'open', mimeType });
-        let committed = false;
+        const abort = () => request('artifactUploadStream', { action: 'abort', streamId }).catch(() => undefined);
+        const onAbort = () => { void abort(); };
+        signal?.addEventListener('abort', onAbort, { once: true });
         try {
+          if (signal?.aborted) {
+            onAbort();
+            signal.throwIfAborted();
+          }
           for await (const bodyChunk of chunks) {
             await request('artifactUploadStream', { action: 'chunk', streamId, bodyChunk });
           }
           const result = await request('artifactUploadStream', { action: 'commit', streamId });
-          committed = true;
+          signal?.throwIfAborted();
           return result;
+        } catch (error) {
+          signal?.throwIfAborted();
+          await abort();
+          throw error;
         } finally {
-          if (!committed) await request('artifactUploadStream', { action: 'abort', streamId }).catch(() => undefined);
+          signal?.removeEventListener('abort', onAbort);
         }
       },
     },

@@ -279,3 +279,27 @@ pub async fn desktop_asset_write_open(
         task: Mutex::new(Some(task)),
     })
 }
+
+#[cfg(test)]
+mod asset_writer_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn closed_push_leaves_the_runtime_rejection_available_to_the_host() {
+        let (sender, mut receiver) = mpsc::channel(1);
+        let closed = sender.clone();
+        let task = tokio::spawn(async move {
+            assert_eq!(receiver.recv().await, Some(vec![1]));
+            NativeBytesOutcome::error("resource-exhausted", false)
+        });
+        let writer = DesktopAssetWriter {
+            sender: Mutex::new(Some(sender)),
+            cancel: task.abort_handle(),
+            task: Mutex::new(Some(task)),
+        };
+        writer.push(vec![1].into()).await.unwrap();
+        closed.closed().await;
+        assert_eq!(writer.push(vec![2].into()).await.unwrap_err().reason, "stream-closed");
+        assert_eq!(writer.commit().await.reason_code.as_deref(), Some("resource-exhausted"));
+    }
+}

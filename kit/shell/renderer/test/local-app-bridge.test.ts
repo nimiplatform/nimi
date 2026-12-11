@@ -1246,18 +1246,46 @@ describe('renderer local-app standard-shell surface', () => {
     }]);
   });
 
-  it.each(['image/png', 'audio/wav', 'audio/mpeg'] as const)('uploads bounded %s bytes through the typed artifact surface', async (mimeType) => {
+  it('aborts the native stream during commit and rejects a late artifact ID', async () => {
+    const controller = new AbortController();
+    const actions: string[] = [];
+    const committing = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<{ artifactId: string }>();
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async (_command: string, { payload }: { payload: { action: string } }) => {
+        actions.push(payload.action);
+        switch (payload.action) {
+          case 'open': return { streamId: 'write-1' };
+          case 'chunk': return { accepted: true };
+          case 'commit': committing.resolve(); return response.promise;
+          case 'abort': response.resolve({ artifactId: 'late-artifact' }); return { closed: true };
+        }
+      },
+      listen: () => () => {},
+    };
+    const upload = createNimiLocalAppStandardShellSurface().ai.artifacts.uploadStream(
+      'audio/flac', (async function* () { yield Uint8Array.of(1); })(), controller.signal,
+    );
+    await committing.promise;
+    controller.abort();
+    await expect(upload).rejects.toMatchObject({ name: 'AbortError' });
+    expect(actions).toEqual(['open', 'chunk', 'commit', 'abort']);
+  });
+
+  it('uploads ABC bytes through the typed unary artifact surface', async () => {
+    const mimeType = 'text/vnd.abc';
+    const expiresAt = { seconds: '1800000000', nanos: 0 };
     const invocations: Array<{ command: string; payload: unknown }> = [];
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string, payload: unknown) => {
         invocations.push({ command, payload });
-        return { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType };
+        return { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType, expiresAt };
       },
       listen: () => () => {},
     };
     await expect(createNimiLocalAppStandardShellSurface().ai.artifacts.upload({
       bytes: new Uint8Array([1, 2]), mimeType,
-    })).resolves.toEqual({ artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType });
+    })).resolves.toEqual({ artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType, expiresAt });
     expect(invocations).toEqual([{
       command: 'nimi.shell.localApp.artifactUpload',
       payload: { payload: { bytes: new Uint8Array([1, 2]), mimeType } },

@@ -76,7 +76,7 @@ func TestSeedanceOwnedAudioPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	decision := func(op accountservice.LocalAppOperation, capability, subject string) context.Context {
 		return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.seedance", RegisteredAppSubject: subject, Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability})
 	}
-	upload := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "seedance-subject")
+	upload := decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "seedance-subject")
 	submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "seedance-subject")
 	file := filepath.Join(t.TempDir(), "voice.wav")
 	if err := writeLocalMusicTestWAV(file, 16000, 1, 4); err != nil {
@@ -86,7 +86,7 @@ func TestSeedanceOwnedAudioPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "foreign"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: data, MimeType: "audio/wav"})
+	foreign, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "foreign"), "audio/wav", data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestSeedanceOwnedAudioPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	if len(f.service.scenarioJobs.jobs) != 0 {
 		t.Fatal("foreign audio published a Job")
 	}
-	owned, err := f.service.UploadLocalAppArtifact(upload, &runtimev1.UploadLocalAppArtifactRequest{Bytes: data, MimeType: "audio/wav"})
+	owned, err := streamTestMedia(f.service, upload, "audio/wav", data)
 	if err != nil {
 		t.Fatal(err)
 	}

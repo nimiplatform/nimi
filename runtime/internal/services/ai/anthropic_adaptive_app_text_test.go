@@ -184,12 +184,12 @@ func TestAnthropicOriginalPDF(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	uploadCtx := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
-	uploaded, err := fixture.service.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
+	uploadCtx := decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream)
+	uploaded, err := streamTestMedia(fixture.service, uploadCtx, "application/pdf", document)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = fixture.service.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: []byte("not a PDF")}); err == nil {
+	if _, err = streamTestMedia(fixture.service, uploadCtx, "application/pdf", []byte("not a PDF")); err == nil {
 		t.Fatal("invalid header accepted")
 	}
 	ref := &runtimev1.ChatContentArtifactRef{MimeType: "application/pdf", ArtifactId: uploaded.ArtifactId}
@@ -211,8 +211,8 @@ func TestAnthropicOriginalPDF(t *testing.T) {
 	if len(stream.events) == 0 || stream.events[len(stream.events)-1].GetCompleted() == nil {
 		t.Fatalf("PDF-only stream did not complete: %v", stream.events)
 	}
-	foreignCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.anthropic", RegisteredAppSubject: "different-registration", Operation: accountservice.LocalAppOperationArtifactUpload, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUpload})
-	foreign, err := fixture.service.UploadLocalAppArtifact(foreignCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
+	foreignCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.anthropic", RegisteredAppSubject: "different-registration", Operation: localappop.OperationArtifactUploadStream, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUploadStream})
+	foreign, err := streamTestMedia(fixture.service, foreignCtx, "application/pdf", document)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,8 +242,7 @@ func TestAnthropicPDFAdmissionBeforeReadingBody(t *testing.T) {
 			svc.runtimeArtifacts = store
 			document := []byte("%PDF-1.7\n%%EOF")
 			svc.cloudPDFDocumentLimit = int64(base64.StdEncoding.EncodedLen(len(document)))
-			upload, err := svc.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload),
-				&runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
+			upload, err := streamTestMedia(svc, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "application/pdf", document)
 			if err != nil {
 				t.Fatal(err)
 			}

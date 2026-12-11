@@ -1245,7 +1245,6 @@ for (const item of [
         projectRunTarget: () => target, runStatusLabel: value => value }, events: { subscribeAIConfigRefresh: () => () => {} },
         commands: { openAssetMediaUrl: unavailableMedia, savePromptDraft: async () => {}, copyText: async () => ({ ok: true }), exportText: async () => ({ ok: false }) } },
       sdk: { aiConfig: { getSnapshot: async () => ({ config: null, effectiveSelections: [] }) },
-        uploadLocalAppArtifact: upload,
         uploadLocalAppArtifactStream: upload,
         runCapability: async input => {
           calls.push(input);

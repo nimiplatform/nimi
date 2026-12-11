@@ -28,7 +28,7 @@ AI 生成请求仅需携带业务提示词内容与标准参数。持久化的 A
 
 [多模态指南](/zh/runtime/multimodal)引用同一个经过类型检查的示例文件，展示上传、提交、保存结果和取消操作：
 
-- 使用 `client.ai.artifacts.upload` 上传输入，传递返回的产物 ID，不传主机文件路径。
+- 使用 `client.ai.artifacts.uploadStream` 上传输入，传递返回的产物 ID，不传主机文件路径。
 - 提交 `image-upscale` 或 `video-upscale`，字段为 `sourceArtifactId`、`scale: 2 | 4` 和可选 `seed`。
 - ControlNet 使用 `image-generate` 的 `controlImage: { imageArtifactId, type, strength? }`；普通 H3 编辑则使用 `referenceImageArtifactId`。
 - 提交前保存提交标识，返回后保存 Job ID。提交结果不明确时用 `lookupSubmission` 查询原请求，通过 `get` 观察任务，在用户要求时显式 `cancel`，完成后用 `client.storage.assets.adoptArtifact` 保存产物。

@@ -271,7 +271,7 @@ func TestChatGPTPlanAppImageInputSendsOwnedBytesInOrder(t *testing.T) {
 		writeChatGPTPlanMetadata(w)
 		writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
 	})
-	uploaded, err := fixture.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: payload, MimeType: "image/png"})
+	uploaded, err := streamTestMedia(fixture.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", payload)
 	if err != nil {
 		t.Fatal(err)
 	}

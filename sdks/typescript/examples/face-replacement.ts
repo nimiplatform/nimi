@@ -1,6 +1,6 @@
 import type { NimiLocalAppClient, NimiLocalAppScenarioJob, NimiVideoSessionResult } from '@nimiplatform/sdk/app';
 
-type ImageInput = { readonly bytes: Uint8Array; readonly mimeType: 'image/png' | 'image/jpeg' };
+type ImageInput = { readonly body: Uint8Array; readonly mimeType: 'image/png' | 'image/jpeg' };
 
 // The caller supplies its already admitted formal App client. Resource
 // selection remains in App AIConfig and the machine's selected Loadout.
@@ -19,16 +19,16 @@ async function completedJob(client: NimiLocalAppClient, job: NimiLocalAppScenari
 }
 
 export async function imageFaceReplacement(client: NimiLocalAppClient, reference: ImageInput, target: ImageInput) {
-  const referenceArtifact = await client.ai.artifacts.upload(reference);
-  const targetArtifact = await client.ai.artifacts.upload(target);
+  const referenceArtifact = await client.ai.artifacts.uploadStream(reference);
+  const targetArtifact = await client.ai.artifacts.uploadStream(target);
   const submitted = await client.ai.scenarioJobs.submit({ type: 'image-face-swap', referenceImageArtifactId: referenceArtifact.artifactId, targetImageArtifactId: targetArtifact.artifactId });
   const job = await completedJob(client, submitted.job);
   return { job, image: await client.ai.artifacts.read(job.artifacts[0]!.artifactId) };
 }
 
 export async function videoFaceReplacement(client: NimiLocalAppClient, reference: ImageInput, video: Uint8Array, noFacePolicy: 'fail' | 'preserve-frame', destination: string) {
-  const referenceArtifact = await client.ai.artifacts.upload(reference);
-  const videoArtifact = await client.ai.artifacts.upload({ bytes: video, mimeType: 'video/mp4' });
+  const referenceArtifact = await client.ai.artifacts.uploadStream(reference);
+  const videoArtifact = await client.ai.artifacts.uploadStream({ body: video, mimeType: 'video/mp4' });
   const submitted = await client.ai.scenarioJobs.submit({ type: 'video-face-swap', referenceImageArtifactId: referenceArtifact.artifactId, targetVideoArtifactId: videoArtifact.artifactId, noFacePolicy });
   const job = await completedJob(client, submitted.job);
   // Adoption supports full results above the inline 32-MiB read ceiling.
@@ -37,7 +37,7 @@ export async function videoFaceReplacement(client: NimiLocalAppClient, reference
 }
 
 export async function* videoFrameReplacement(client: NimiLocalAppClient, reference: ImageInput, frames: AsyncIterable<{ readonly frame: Uint8Array; readonly timestampUs: string }>): AsyncGenerator<NimiVideoSessionResult> {
-  const referenceArtifact = await client.ai.artifacts.upload(reference);
+  const referenceArtifact = await client.ai.artifacts.uploadStream(reference);
   const opened = await client.ai.videoSessions.open({ referenceImageArtifactId: referenceArtifact.artifactId, format: { width: 1280, height: 720, pixelFormat: 'rgb8' } });
   const scope = { videoSessionId: opened.videoSessionId, generation: opened.generation };
   let sequence = 0n;

@@ -43,7 +43,7 @@ export async function submitUpscale(
   clientSubmissionId: string,
   input: UpscaleInput,
 ) {
-  const source = await client.ai.artifacts.upload({ bytes: input.bytes, mimeType: input.mimeType });
+  const source = await client.ai.artifacts.uploadStream({ body: input.bytes, mimeType: input.mimeType });
   return client.ai.scenarioJobs.submit({
     type: input.type,
     inputs: [{
@@ -66,7 +66,7 @@ export async function submitCannyImage(
   prompt: string,
   strength?: number,
 ) {
-  const control = await client.ai.artifacts.upload({ bytes: controlPng, mimeType: 'image/png' });
+  const control = await client.ai.artifacts.uploadStream({ body: controlPng, mimeType: 'image/png' });
   return client.ai.scenarioJobs.submit({
     type: 'image-generate',
     prompt,
@@ -96,7 +96,7 @@ export async function submitReferenceImageEdit(
   sourcePng: Uint8Array,
   prompt: string,
 ) {
-  const reference = await client.ai.artifacts.upload({ bytes: sourcePng, mimeType: 'image/png' });
+  const reference = await client.ai.artifacts.uploadStream({ body: sourcePng, mimeType: 'image/png' });
   return client.ai.scenarioJobs.submit({
     type: 'image-generate',
     prompt,

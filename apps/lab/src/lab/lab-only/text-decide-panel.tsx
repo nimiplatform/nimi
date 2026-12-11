@@ -90,8 +90,8 @@ export function LabTextDecideParameterPanel(props: StudioParameterPanelProps) {
         const mime = file.type === 'audio/x-wav' ? 'audio/wav' : file.type;
         if (!Object.hasOwn(decisionMediaKinds, mime)) throw new Error(t(K + '.attachmentType'));
         const mimeType = mime as keyof typeof decisionMediaKinds;
-        const { artifactId } = await host.sdk.uploadLocalAppArtifact({
-          bytes: new Uint8Array(await file.arrayBuffer()),
+        const { artifactId } = await host.sdk.uploadLocalAppArtifactStream({
+          body: file,
           mimeType,
         });
         attachments.push({ artifactId, mediaKind: decisionMediaKinds[mimeType], name: file.name });

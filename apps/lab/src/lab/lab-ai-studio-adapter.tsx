@@ -80,7 +80,6 @@ export function LabAIStudioAdapter({ children }: { readonly children: ReactNode 
       deleteLocalAppVoiceAsset: (voiceAssetId) => rendererHost.sdk.deleteLocalAppVoiceAsset(voiceAssetId),
       listLocalAppVoiceAssets: () => rendererHost.sdk.listLocalAppVoiceAssets(),
       uploadLocalAppArtifactStream: (input) => rendererHost.sdk.uploadLocalAppArtifactStream(input),
-      uploadLocalAppArtifact: (input) => rendererHost.sdk.uploadLocalAppArtifact(input),
       assets: rendererHost.sdk.storage.assets,
       storage: rendererHost.sdk.localAppClient.storage,
       aiConfig: {

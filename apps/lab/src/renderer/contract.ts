@@ -32,7 +32,6 @@ import type {
   ResolveWorldTourFixtureInput,
 } from '../lab/world-tour/world-tour-shared.js';
 
-type NimiLocalAppArtifactUploadMime = Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]['mimeType'];
 
 export interface LabEcosystemReferenceProjection {
   readonly ecosystemRevision: number;
@@ -98,7 +97,6 @@ export interface LabRendererSdkPort {
     readonly status: string;
   }[]>;
   readonly uploadLocalAppArtifactStream: NimiLocalAppClient['ai']['artifacts']['uploadStream'];
-  uploadLocalAppArtifact(input: Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]): Promise<{ readonly artifactId: string; readonly sizeBytes: number; readonly mimeType: NimiLocalAppArtifactUploadMime }>;
   aiConfig: NimiLocalAppAIConfigClient;
   storage: {
     readonly assets: NimiLocalAppAssetsClient;

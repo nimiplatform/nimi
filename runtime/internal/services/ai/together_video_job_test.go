@@ -125,7 +125,7 @@ func TestTogetherProtectedVideoOriginalJobAndCredentialFreeArtifact(t *testing.T
 			get := decision(accountservice.LocalAppOperationScenarioJobGet, localappop.AppOperationIDScenarioJobGet, "together-subject")
 			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: tc.mode, Prompt: "Animate the blue scene.", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(2), Resolution: "720p"}}}}
 			if tc.mode != runtimev1.VideoMode_VIDEO_MODE_T2V {
-				asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "together-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture, MimeType: "image/png"})
+				asset, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "together-subject"), "image/png", picture)
 				if err != nil {
 					t.Fatal(err)
 				}

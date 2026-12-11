@@ -40,7 +40,7 @@ function ImageLayerField(props: { parameters: StudioImageGenerationParameters; f
     const finishPreparation = props.onInputPreparationStart?.();
     setBusy(true); setError('');
     try {
-      const asset = await host.sdk.uploadLocalAppArtifact({bytes:new Uint8Array(await file.arrayBuffer()),mimeType:'image/png'});
+      const asset = await host.sdk.uploadLocalAppArtifactStream({body: file,mimeType:'image/png'});
       const next = {...props.parameters,[props.field]:asset.artifactId}; delete next[props.urlField]; props.onChange(next); setUploaded({artifactId:asset.artifactId,name:file.name});
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
     finally { setBusy(false); finishPreparation?.(); }
@@ -87,8 +87,8 @@ function ImageFields(props: StudioParameterPanelProps) {
     try {
       const ids: string[] = [];
       for (const file of files) {
-        const result = await host.sdk.uploadLocalAppArtifact({
-          bytes: new Uint8Array(await file.arrayBuffer()),
+        const result = await host.sdk.uploadLocalAppArtifactStream({
+          body: file,
           mimeType: file.type as StudioImageMimeType,
         });
         ids.push(result.artifactId);
@@ -305,7 +305,7 @@ function ControlImageField(props: {
     setBusy(true);
     setError('');
     try {
-      const asset = await host.sdk.uploadLocalAppArtifact({ bytes: new Uint8Array(await file.arrayBuffer()), mimeType: file.type as 'image/png' | 'image/jpeg' });
+      const asset = await host.sdk.uploadLocalAppArtifactStream({ body: file, mimeType: file.type as 'image/png' | 'image/jpeg' });
       props.onChange({ ...props.parameters, controlImageArtifactId: asset.artifactId });
       setName(file.name);
     } catch (failure) {

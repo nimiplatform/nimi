@@ -49,7 +49,7 @@ func TestGemma412BPublicOwnedAudioAndVideoCapture(t *testing.T) {
 			svc.SetLocalExecutionResolver(resolver)
 			host := &localTextHostStub{result: localexecution.TextResult{Text: "test transport result", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}}
 			svc.SetLocalTextExecutionHost(host)
-			uploaded, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: tc.payload, MimeType: tc.mime})
+			uploaded, err := streamTestMedia(svc, localAppMediaUploadContext(), tc.mime, tc.payload)
 			if err != nil {
 				t.Fatal(err)
 			}

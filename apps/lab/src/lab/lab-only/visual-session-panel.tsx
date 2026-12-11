@@ -51,6 +51,7 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
   const [refKind, setKind] = useState<'garment' | 'background' | 'object'>('garment');
   const video = useRef<HTMLVideoElement>(null),
     active = useRef<Session | null>(null),
+    imageUpload = useRef<AbortController | null>(null),
     epoch = useRef(0),
     closureSequence = useRef(0),
     turn = useRef(0);
@@ -59,6 +60,7 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
   const msg = (key: string) => t('CapabilityTests.visualSession.' + key);
   const showError = (e: unknown) => setNotice(e instanceof Error ? e.message : String(e));
   function stopLocal() {
+    imageUpload.current?.abort();
     epoch.current++;
     turn.current++;
     const session = active.current;
@@ -77,6 +79,7 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
     if (sequence === closureSequence.current) setClosure(msg(result.ended ? 'closed' : 'notEnded'));
   }
   useEffect(() => () => {
+    imageUpload.current?.abort();
     const session = active.current;
     active.current = null;
     epoch.current++;
@@ -89,12 +92,19 @@ export function LabVisualSessionLauncher({ capability }: { capability: Capabilit
   }, [capability, client]);
   async function uploadImage(file: File) {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error(msg('input'));
-    return (
-      await client.ai.artifacts.uploadStream({
+    imageUpload.current?.abort();
+    const controller = new AbortController();
+    imageUpload.current = controller;
+    try {
+      const uploaded = await client.ai.artifacts.uploadStream({
         body: file,
         mimeType: file.type as 'image/png' | 'image/jpeg' | 'image/webp',
-      })
-    ).artifactId;
+        signal: controller.signal,
+      });
+      return uploaded.artifactId;
+    } finally {
+      if (imageUpload.current === controller) imageUpload.current = null;
+    }
   }
   async function start() {
     if (busy || active.current) return;

@@ -98,7 +98,7 @@ function makeBindings(readJson, onWrite) {
       runCapability: async () => { throw new Error('unused'); },
       deleteLocalAppVoiceAsset: async () => { throw new Error('unused'); },
       listLocalAppVoiceAssets: async () => [],
-      uploadLocalAppArtifact: async () => { throw new Error('unused'); },
+      uploadLocalAppArtifactStream: async () => { throw new Error('unused'); },
       aiConfig: {
         get: async () => ({
           config: { owner: { owner: { oneofKind: 'app', app: { appId: 'nimi.lab' } } }, capabilities: [] },

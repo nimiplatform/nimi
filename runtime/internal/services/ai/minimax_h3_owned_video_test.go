@@ -45,13 +45,13 @@ func TestMiniMaxH3OwnedVideoPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	decision := func(op accountservice.LocalAppOperation, capability, subject string) context.Context {
 		return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.minimax-h3", RegisteredAppSubject: subject, Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability})
 	}
-	upload := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "h3-subject")
+	upload := decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "h3-subject")
 	submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "h3-subject")
 	// Minimal container envelope for custody and exact byte projection;
 	// the HTTP fixture fails intentionally and cannot certify video decoding.
 	data := []byte("\x00\x00\x00\x10ftypisom0000\x00\x00\x00\x09moovx\x00\x00\x00\x09mdatx")
 
-	foreign, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "foreign"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: data, MimeType: "video/mp4"})
+	foreign, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "foreign"), "video/mp4", data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestMiniMaxH3OwnedVideoPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	if len(f.service.scenarioJobs.jobs) != 0 {
 		t.Fatal("foreign video published a Job")
 	}
-	owned, err := f.service.UploadLocalAppArtifact(upload, &runtimev1.UploadLocalAppArtifactRequest{Bytes: data, MimeType: "video/mp4"})
+	owned, err := streamTestMedia(f.service, upload, "video/mp4", data)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -659,7 +659,7 @@ test('vision.locate cleans up freshly adopted sourceImage on pre-submit abort an
       },
       ai: {
         artifacts: {
-          async upload() { return { artifactId: 'art-vis-1', mimeType: 'image/png', sizeBytes: 3 }; },
+          async uploadStream() { return { artifactId: 'art-vis-1', mimeType: 'image/png', sizeBytes: 3 }; },
         },
         scenarioJobs: {
           async submit() {
@@ -879,7 +879,7 @@ test('ImageFields distinguishes input support and StudioResult presents Job prog
       runCapability: async () => ({ ok: false }),
       deleteLocalAppVoiceAsset: async () => ({ deleted: true }),
       listLocalAppVoiceAssets: async () => [],
-      uploadLocalAppArtifact: async () => ({ artifactId: 'a', sizeBytes: 1, mimeType: 'image/png' }),
+      uploadLocalAppArtifactStream: async () => ({ artifactId: 'a', sizeBytes: 1, mimeType: 'image/png' }),
       assets: { list: async () => ({ assets: [], nextCursor: '' }), read: async () => {}, stat: async () => {}, write: async () => {}, remove: async () => ({ removed: true }), adoptArtifact: async () => {} },
       storage: { readJson: async () => ({ value: [] }), writeJson: async () => {} },
       aiConfig: { getSnapshot: async () => ({ config: null, revision: '1', effectiveSelections: [] }), get: async () => null },
@@ -1066,7 +1066,7 @@ test('SectionAITesting sessionScopeKey preserves snapshot on focus refresh and w
       runCapability: async () => { runCalls += 1; return { ok: true, capabilityId: 'image.generate', capabilityLabel: 'Image', message: 'ok', output: { kind: 'artifacts', jobId: 'j', jobState: 'completed', artifactCount: 0, artifacts: [] } }; },
       deleteLocalAppVoiceAsset: async () => ({ deleted: true }),
       listLocalAppVoiceAssets: async () => [],
-      uploadLocalAppArtifact: async () => ({ artifactId: 'a', sizeBytes: 1, mimeType: 'image/png' }),
+      uploadLocalAppArtifactStream: async () => ({ artifactId: 'a', sizeBytes: 1, mimeType: 'image/png' }),
       assets: { list: async () => ({ assets: [], nextCursor: '' }), read: async () => {}, stat: async () => {}, write: async () => {}, remove: async () => ({ removed: true }), adoptArtifact: async () => {} },
       storage: { readJson: async () => ({ value: [] }), writeJson: async () => {} },
       aiConfig: {

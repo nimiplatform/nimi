@@ -194,7 +194,7 @@ function LabVideoFaceSwapSessionPanel({
     sessionRef.current = session;
     try {
       // The reference must be an artifact owned by this App before Open.
-      const uploaded = await client.ai.artifacts.upload({ bytes: new Uint8Array(await reference.arrayBuffer()), mimeType: reference.type as UploadMime });
+      const uploaded = await client.ai.artifacts.uploadStream({ body: reference, mimeType: reference.type as UploadMime });
       await session.open(uploaded.artifactId);
     } catch (error) {
       await record({

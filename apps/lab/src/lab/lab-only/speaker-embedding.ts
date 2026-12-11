@@ -36,8 +36,8 @@ export async function runLabSpeakerEmbedding(context: StudioCapabilityRuntimeCon
       return host.nonSuccess(capability, 'input-invalid', host.translate('CapabilityTests.speakerEmbedding.inputInvalid'));
     }
     context.input.signal?.throwIfAborted();
-    const uploaded = await host.client.ai.artifacts.upload({
-      bytes: audio.bytes,
+    const uploaded = await host.client.ai.artifacts.uploadStream({
+      body: audio.bytes,
       mimeType: audio.mimeType as (typeof LAB_SPEAKER_AUDIO_MIME_TYPES)[number],
     });
     context.input.signal?.throwIfAborted();

@@ -1075,22 +1075,22 @@ describe('Electron local-app standard-shell operations', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('routes bounded media artifact upload and rejects MIME or authority expansion', async () => {
+  it('routes ABC score upload and rejects MIME or authority expansion', async () => {
     const calls: unknown[] = [];
     const host = localAppHost(calls);
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.artifactUpload'];
     await expect(dispatchElectronLocalAppCommand({
-      host, command, payload: { bytes: new Uint8Array([1, 2]), mimeType: 'image/png' },
-    })).resolves.toEqual({ artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'image/png' });
-    expect(calls).toEqual([['artifactUpload', { bytes: new Uint8Array([1, 2]), mimeType: 'image/png' }]]);
+      host, command, payload: { bytes: new Uint8Array([1, 2]), mimeType: 'text/vnd.abc' },
+    })).resolves.toEqual({ artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'text/vnd.abc' });
+    expect(calls).toEqual([['artifactUpload', { bytes: new Uint8Array([1, 2]), mimeType: 'text/vnd.abc' }]]);
     await expect(dispatchElectronLocalAppCommand({
-      host, command, payload: { bytes: [1, 2], mimeType: 'image/png' },
+      host, command, payload: { bytes: [1, 2], mimeType: 'text/vnd.abc' },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     await expect(dispatchElectronLocalAppCommand({
       host, command, payload: { bytes: new Uint8Array([1]), mimeType: 'video/webm' },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     await expect(dispatchElectronLocalAppCommand({
-      host, command, payload: { bytes: new Uint8Array([1]), mimeType: 'image/png', appId: 'forged' },
+      host, command, payload: { bytes: new Uint8Array([1]), mimeType: 'text/vnd.abc', appId: 'forged' },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
   });
 
@@ -1942,7 +1942,7 @@ function localAppHost(calls: unknown[]) {
     artifactRead: async () => ({ bytes: new Uint8Array([1]), mimeType: 'image/png', sizeBytes: 1 }),
     artifactUpload: async (input: unknown) => {
       calls.push(['artifactUpload', input]);
-      return { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'image/png' };
+      return { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'text/vnd.abc' };
     },
     voiceAssetsList: async () => ({ assets: [], nextPageToken: '' }),
     voiceAssetsDelete: async () => ({ deleted: true }),

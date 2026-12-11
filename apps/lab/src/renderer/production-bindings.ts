@@ -120,7 +120,6 @@ export function createLabProductionBindings(
         return listLabVoiceAssets(labLocalAppClient.ai.voiceAssets);
       },
       uploadLocalAppArtifactStream: (input: Parameters<LabRendererSdkPort['uploadLocalAppArtifactStream']>[0]) => labLocalAppClient.ai.artifacts.uploadStream(input),
-      uploadLocalAppArtifact: (input: Parameters<LabRendererSdkPort['uploadLocalAppArtifact']>[0]) => labLocalAppClient.ai.artifacts.upload(input),
       aiConfig: labLocalAppClient.aiConfig,
       storage: Object.freeze({ assets: labLocalAppClient.storage.assets }),
     }),

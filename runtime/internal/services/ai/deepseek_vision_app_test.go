@@ -54,7 +54,7 @@ func TestDeepseekFlashPublicAppOwnedImageUsesCapturedNativeBytes(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"index": 0, "message": map[string]any{"content": "A small diagram."}, "finish_reason": "stop"}}})
 		}
 	})
-	uploaded, err := fixture.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: payload, MimeType: "image/png"})
+	uploaded, err := streamTestMedia(fixture.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", payload)
 	if err != nil {
 		t.Fatal(err)
 	}

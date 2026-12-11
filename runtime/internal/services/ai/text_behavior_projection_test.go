@@ -101,11 +101,8 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	namedSlot := created.Record.GetSlotId()
 
 	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
-	uploadCtx := localAppScenarioJobContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
-	uploaded, err := svc.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{
-		MimeType: "audio/wav",
-		Bytes:    p12TestWAVBytes("CONFIG-REF-STT-"),
-	})
+	uploadCtx := localAppScenarioJobContext(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream)
+	uploaded, err := streamTestMedia(svc, uploadCtx, "audio/wav", p12TestWAVBytes("CONFIG-REF-STT-"))
 	if err != nil {
 		t.Fatalf("UploadLocalAppArtifact: %v", err)
 	}

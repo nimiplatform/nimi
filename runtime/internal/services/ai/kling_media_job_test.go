@@ -178,7 +178,7 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 			if imageModel {
 				s := &runtimev1.ImageGenerateScenarioSpec{Prompt: "A blue cup", N: proto.Int32(2), Size: "1k", AspectRatio: "16:9"}
 				if tc.edit {
-					uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{MimeType: "image/png", Bytes: pixels.Bytes()})
+					uploaded, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", pixels.Bytes())
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -192,7 +192,7 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 				}
 				s := &runtimev1.VideoGenerateScenarioSpec{Mode: tc.mode, Prompt: "A blue cup", Options: opts}
 				if tc.mode != runtimev1.VideoMode_VIDEO_MODE_T2V {
-					uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{MimeType: "image/png", Bytes: pixels.Bytes()})
+					uploaded, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", pixels.Bytes())
 					if err != nil {
 						t.Fatal(err)
 					}

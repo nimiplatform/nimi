@@ -206,7 +206,7 @@ func TestGLM53ProtectedOwnedImageAndUnsupportedOff(t *testing.T) {
 		}
 		_, _ = fmt.Fprint(w, `{"choices":[{"index":0,"message":{"reasoning_content":"private","content":"Diagram"},"finish_reason":"stop"}]}`)
 	})
-	uploaded, err := fixture.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: payload, MimeType: "image/png"})
+	uploaded, err := streamTestMedia(fixture.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", payload)
 	if err != nil {
 		t.Fatal(err)
 	}

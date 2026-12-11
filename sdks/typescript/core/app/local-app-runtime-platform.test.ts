@@ -1059,6 +1059,33 @@ test('artifact uploadStream stops reading chunks and never commits after signal 
   assert.equal(aborted, true);
 });
 
+test('artifact uploadStream rejects a late commit result after the shell receives the abort signal', async () => {
+  const controller = new AbortController();
+  const base = standardShell([]);
+  const entered = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<void>();
+  const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, artifacts: {
+    ...base.ai.artifacts,
+    async uploadStream(mimeType, chunks, signal) {
+      const received = [];
+      for await (const chunk of chunks) received.push(...chunk);
+      assert.deepEqual(received, [1, 2]);
+      assert.equal(signal, controller.signal);
+      signal!.addEventListener('abort', () => reply.resolve(), { once: true });
+      entered.resolve();
+      await reply.promise;
+      return { artifactId: 'late-artifact', mimeType, sizeBytes: received.length };
+    },
+  } } } });
+  const body = new ReadableStream<Uint8Array>({
+    start(stream) { stream.enqueue(Uint8Array.of(1, 2)); stream.close(); },
+  });
+  const pending = client.ai.artifacts.uploadStream({ mimeType: 'audio/flac', body, signal: controller.signal });
+  await entered.promise;
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+});
+
 test('artifact uploadStream aborts while an async source is waiting for bytes', { timeout: 2000 }, async () => {
   const controller = new AbortController();
   const base = standardShell([]);
@@ -2043,7 +2070,7 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
     () => client.ai.scenarioJobs.subscribe('job-1'),
     () => client.ai.scenarioJobs.cancel('job-1'),
     () => client.ai.artifacts.read('artifact-1'),
-    () => client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType: 'image/png' }),
+    () => client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType: 'text/vnd.abc' }),
     () => client.ai.voiceAssets.list(),
     () => client.aiConfig.get(),
     () => client.aiConfig.seedFromAccountDefault({ slots: [{ slotId: 'fast', capabilityContracts: ['text.generate'], routePolicy: 'local-only' }] }),
@@ -2301,6 +2328,7 @@ test('local-app image generation admits ordered MediaInputItem[] without 2..=14 
 });
 
 test('local-app artifact upload validates the closed media input and exact custody projection', async () => {
+  const expiresAt = { seconds: '1800000000', nanos: 0 };
   const calls: unknown[] = [];
   const base = standardShell([]);
   const shell: NimiLocalAppStandardShell = {
@@ -2312,39 +2340,34 @@ test('local-app artifact upload validates the closed media input and exact custo
         async upload(input) {
           calls.push(input);
           assert.ok(input.bytes, 'this fixture models only inline uploads');
-          return { artifactId: 'artifact-upload-1', sizeBytes: input.bytes.length, mimeType: input.mimeType };
+          return { artifactId: 'artifact-upload-1', expiresAt, sizeBytes: input.bytes.length, mimeType: input.mimeType };
         },
       },
     },
   };
   const client = createNimiLocalAppClient({ standardShell: shell });
   await assert.deepEqual(
-    await client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType: 'image/png' }),
-    { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'image/png' },
+    await client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType: 'text/vnd.abc' }),
+    { artifactId: 'artifact-upload-1', expiresAt, sizeBytes: 2, mimeType: 'text/vnd.abc' },
   );
   // The carrier receives a detached exact byte range, never a JSON number array.
-  assert.deepEqual(calls, [{ bytes: new Uint8Array([1, 2]), mimeType: 'image/png' }]);
+  assert.deepEqual(calls, [{ bytes: new Uint8Array([1, 2]), mimeType: 'text/vnd.abc' }]);
   const window = new Uint8Array([9, 1, 2, 9]).subarray(1, 3);
-  await client.ai.artifacts.upload({ bytes: window, mimeType: 'image/png' });
+  await client.ai.artifacts.upload({ bytes: window, mimeType: 'text/vnd.abc' });
   const sent = (calls.at(-1) as { bytes: Uint8Array }).bytes;
   assert.deepEqual([...sent], [1, 2]);
   assert.equal(sent.byteOffset, 0);
   assert.equal(sent.buffer.byteLength, 2);
   for (const bytes of [[1, 2], new Float64Array([1, 2]), new DataView(new ArrayBuffer(2)), new Uint8ClampedArray([1, 2])]) {
     await assert.rejects(
-      () => client.ai.artifacts.upload({ bytes: bytes as never, mimeType: 'image/png' }),
+      () => client.ai.artifacts.upload({ bytes: bytes as never, mimeType: 'text/vnd.abc' }),
       (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
     );
   }
-  for (const mimeType of ['audio/wav', 'audio/mpeg'] as const) {
-    assert.deepEqual(await client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType }),
-      { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType });
+  for (const mimeType of ['image/png', 'audio/wav', 'audio/mpeg', 'audio/flac', 'video/mp4', 'application/pdf']) {
+    await assert.rejects(client.ai.artifacts.upload({ bytes: window, mimeType } as never),
+      { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
   }
-  assert.deepEqual(await client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType: 'video/mp4' }), { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'video/mp4' });
-  await assert.rejects(
-    () => client.ai.artifacts.upload({ bytes: new Uint8Array([1]), mimeType: 'video/webm' as never }),
-    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
-  );
 });
 
 test('video face replacement requires an explicit policy through both App and Runtime SDK inputs', async () => {
@@ -2968,26 +2991,27 @@ test('completed sound effect exposes the owned audio in the typed Runtime result
   assert.deepEqual(result.output?.output, { oneofKind: 'soundEffectGenerate', soundEffectGenerate: { artifacts: result.artifacts } });
 });
 
-test('large audio upload reaches the carrier at the declared 32 MiB limit and speech-transcribe uses inputs[]', async () => {
+test('large audio streams the selected byte range in bounded chunks and preserves carrier errors', async () => {
   const base = standardShell([]);
   const boundary = new Error('carrier intentionally refuses upload');
   let calls = 0;
-  let sent: Uint8Array | undefined;
+  let received = 0;
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, artifacts: { ...base.ai.artifacts,
-    async upload(input) { calls++; sent = input.bytes; throw boundary; },
+    async uploadStream(_mime, chunks) {
+      calls++;
+      for await (const chunk of chunks) {
+        assert.ok(chunk.length <= 1024 * 1024);
+        assert.equal(chunk[0], 255);
+        assert.equal(chunk.at(-1), 255);
+        received += chunk.length;
+      }
+      throw boundary;
+    },
   } } } });
-  // The supported bound travels as one detached byte view, never a number array.
-  const backing = new Uint8Array(32 * 1024 * 1024 + 2).fill(255);
-  const bytes = backing.subarray(1, 1 + 32 * 1024 * 1024);
-  await assert.rejects(client.ai.artifacts.upload({ mimeType: 'audio/wav', bytes }), error => error === boundary);
-  assert.equal(calls, 1);
-  assert.equal(sent?.byteLength, 32 * 1024 * 1024);
-  assert.equal(sent?.byteOffset, 0);
-  assert.equal(sent?.buffer.byteLength, 32 * 1024 * 1024);
-  assert.notEqual(sent, bytes);
-  for (const invalid of [backing.subarray(0, 32 * 1024 * 1024 + 1), Array.from(bytes.subarray(0, 4)), new Float64Array(4), new DataView(new ArrayBuffer(4))]) {
-    await assert.rejects(client.ai.artifacts.upload({ mimeType: 'audio/wav', bytes: invalid as Uint8Array }), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
-  }
+  const backing = new Uint8Array(32 * 1024 * 1024 + 2);
+  const body = backing.subarray(1, -1).fill(255);
+  await assert.rejects(client.ai.artifacts.uploadStream({ mimeType: 'audio/wav', body }), error => error === boundary);
+  assert.equal(received, body.length);
   await assert.rejects(client.ai.scenarioJobs.submit({
     type: 'speech-transcribe', mimeType: 'audio/wav', language: '', prompt: '', responseFormat: '',
     audioSource: { type: 'bytes', bytes: new Uint8Array([1]) },

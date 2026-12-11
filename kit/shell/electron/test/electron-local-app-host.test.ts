@@ -1242,10 +1242,10 @@ describe('Electron protected local-app host', () => {
         return { status: 'ok' as const, value: { artifactId: 'audio-import-1', mimeType, sizeBytes: 2 } };
       },
     });
-    await expect(host.artifactUpload({ bytes: new Uint8Array([1, 2]), mimeType })).resolves.toEqual({
+    await expect(host.artifactUpload({ source: { kind: 'app-asset', relativePath: 'recording' }, mimeType })).resolves.toEqual({
       artifactId: 'audio-import-1', mimeType, sizeBytes: 2,
     });
-    expect(calls).toEqual([{ bytes: Buffer.from([1, 2]), mimeType }]);
+    expect(calls).toEqual([{ source: { kind: 'app-asset', relativePath: 'recording' }, mimeType }]);
   });
 
   it('passes canonical audio references and validates the native sample facts', async () => {
@@ -1310,12 +1310,12 @@ describe('Electron protected local-app host', () => {
         localAppArtifactRead: async () => ({ status: 'ok' as const, value: { bytes, mimeType: 'image/png', sizeBytes: 2 } }) });
       await expect(strict.artifactRead({ artifactId: 'artifact-1' })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
     }
-    await expect(host.artifactUpload({ bytes: new Uint8Array([1, 2]), mimeType: 'image/png' })).resolves.toEqual({
+    await expect(host.artifactUpload({ source: { kind: 'app-asset', relativePath: 'picture.png' }, mimeType: 'image/png' })).resolves.toEqual({
       artifactId: 'artifact-upload-1', mimeType: 'image/png', sizeBytes: 2,
     });
     await expect(host.assetReveal({ relativePath: 'media/run.wav' })).resolves.toEqual({ revealed: true });
     expect(calls.find(({ method }) => method === 'localAppArtifactUpload')?.input).toEqual({
-      bytes: Buffer.from([1, 2]), mimeType: 'image/png',
+      source: { kind: 'app-asset', relativePath: 'picture.png' }, mimeType: 'image/png',
     });
 
     const untrusted = {

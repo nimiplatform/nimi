@@ -230,7 +230,19 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
 
   async openAssetWriter(appId: string, metadata: Uint8Array, artifact?: boolean): Promise<DesktopAssetWriteStream> {
     const writer = await this.binding.desktopAssetWriteOpen(appId, metadata, artifact);
-    return { push: frame => writer.push(frame), commit: () => this.invokeNative(() => writer.commit()), abort: () => writer.abort() };
+    const commit = () => this.invokeNative(() => writer.commit());
+    return {
+      async push(frame) {
+        try {
+          await writer.push(frame);
+        } catch (error) {
+          if (error instanceof Error && error.message === 'stream-closed') await commit();
+          throw error;
+        }
+      },
+      commit,
+      abort: () => writer.abort(),
+    };
   }
 
   async accountProductClientStream(

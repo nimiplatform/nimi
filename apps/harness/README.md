@@ -2,6 +2,8 @@
 
 Nimi Harness runs a Pi durable conversation in a Desktop-supervised Electron host. Runtime supplies the partner’s configured model. Harness owns the local transcript, tasks and tool approvals.
 
+When transcription is approved, Harness streams the selected WAV, MP3, or FLAC recording to Runtime and submits the resulting artifact ID to the transcription slot. Stopping the tool also cancels an active upload.
+
 ## Workspace development
 
 Run the following from the Nimi repository root with Node 24, the pnpm version pinned in `package.json`, and the Rust toolchain and native linker for your host. Harness uses the SDK, Kit and App Tools from this workspace.

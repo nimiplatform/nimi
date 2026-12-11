@@ -65,7 +65,7 @@ func TestGroqProtectedAppHiddenToolsOwnedImagesAndSeparateStrictSchema(t *testin
 				})
 				parts := []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "Use lookup, then return a JSON object."}}}
 				if vision {
-					a, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: image, MimeType: "image/png"})
+					a, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", image)
 					if err != nil {
 						t.Fatal(err)
 					}

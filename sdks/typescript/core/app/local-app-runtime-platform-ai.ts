@@ -393,7 +393,7 @@ export type NimiLocalAppScenarioJobGetResult = {
 };
 
 export type NimiLocalAppArtifactStreamInput = {
-  readonly body: NimiLocalAppAssetBody;
+  readonly body: NimiLocalAppAssetBody | ReadableStream<Uint8Array>;
   readonly mimeType: Exclude<NimiLocalAppArtifactUploadMime, 'text/vnd.abc'>;
   readonly signal?: AbortSignal;
 };
@@ -416,16 +416,11 @@ export type NimiLocalAppArtifactUploadSource =
 export type NimiLocalAppArtifactUploadInput = {
   readonly mimeType: NimiLocalAppArtifactUploadMime;
 } & (
-  | { readonly bytes: Uint8Array; readonly source?: never; readonly audioPreparation?: NimiLocalAppCanonicalAudioPreparation }
+  | { readonly mimeType: 'text/vnd.abc'; readonly bytes: Uint8Array; readonly source?: never; readonly audioPreparation?: never }
   | { readonly source: Extract<NimiLocalAppArtifactUploadSource, { kind: 'app-asset' }>; readonly bytes?: never; readonly audioPreparation?: NimiLocalAppCanonicalAudioPreparation }
   | { readonly source: Extract<NimiLocalAppArtifactUploadSource, { kind: 'artifact' }>; readonly bytes?: never; readonly audioPreparation: NimiLocalAppCanonicalAudioPreparation }
 );
-export type NimiLocalAppArtifactUploadShellInput = {
-  readonly bytes?: Uint8Array;
-  readonly source?: NimiLocalAppArtifactUploadSource;
-  readonly mimeType: NimiLocalAppArtifactUploadMime;
-  readonly audioPreparation?: NimiLocalAppCanonicalAudioPreparation;
-};
+export type NimiLocalAppArtifactUploadShellInput = NimiLocalAppArtifactUploadInput;
 export type NimiLocalAppArtifactUploadResult = {
   readonly artifactId: string;
   readonly sizeBytes: number;
@@ -481,7 +476,7 @@ export type NimiLocalAppAIConsumptionShell = {
   readonly artifacts: {
     readonly read: (artifactId: string) => Promise<unknown>;
     readonly upload: (input: NimiLocalAppArtifactUploadShellInput) => Promise<unknown>;
-    readonly uploadStream: (mimeType: NimiLocalAppArtifactStreamInput['mimeType'], chunks: AsyncIterable<Uint8Array>) => Promise<unknown>;
+    readonly uploadStream: (mimeType: NimiLocalAppArtifactStreamInput['mimeType'], chunks: AsyncIterable<Uint8Array>, signal?: AbortSignal) => Promise<unknown>;
   };
   readonly voiceAssets: NimiLocalAppVoiceAssetsShell;
 };
@@ -571,7 +566,7 @@ export type NimiLocalAppAIConsumptionRuntime = {
     request: ReadLocalAppArtifactRequest,
     options?: RuntimeTypedCallOptions,
   ) => Promise<ReadLocalAppArtifactResponse>;
-  readonly uploadLocalAppArtifactStream: (request: AsyncIterable<UploadLocalAppArtifactStreamRequest>) => Promise<UploadLocalAppArtifactStreamResponse>;
+  readonly uploadLocalAppArtifactStream: (request: AsyncIterable<UploadLocalAppArtifactStreamRequest>, options?: RuntimeTypedCallOptions) => Promise<UploadLocalAppArtifactStreamResponse>;
   readonly uploadLocalAppArtifact: (
     request: UploadLocalAppArtifactRequest,
     options?: RuntimeTypedCallOptions,
@@ -711,7 +706,13 @@ export function createNimiLocalAppAIConsumptionClient(
       uploadStream: async ({ mimeType, body, signal }) => {
         if (!isArtifactUploadMime(mimeType) || String(mimeType) === 'text/vnd.abc') invalidAIInput('Unsupported stream MIME type');
         signal?.throwIfAborted();
-        return projectArtifactUpload(await shell.artifacts.uploadStream(mimeType, artifactChunks(body, signal)), undefined, mimeType, undefined);
+        try {
+          return projectArtifactUpload(
+            await shell.artifacts.uploadStream(mimeType, artifactChunks(body, signal), signal), undefined, mimeType,
+          );
+        } finally {
+          signal?.throwIfAborted();
+        }
       },
       upload: async (input) => {
         const prepared = prepareArtifactUploadInput(input);
@@ -819,7 +820,7 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
           sizeBytes: runtimeSafeInteger(response.sizeBytes, 'artifact size'),
         };
       },
-      async uploadStream(mimeType, chunks) {
+      async uploadStream(mimeType, chunks, signal) {
         async function* frames(): AsyncGenerator<UploadLocalAppArtifactStreamRequest> {
           yield { payload: { oneofKind: 'metadata', metadata: { mimeType } } };
           let sequence = 0;
@@ -827,7 +828,7 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
             yield { payload: { oneofKind: 'chunk', chunk: { sequence: String(sequence++), bytes } } };
           }
         }
-        const response = await runtime.uploadLocalAppArtifactStream(frames());
+        const response = await runtime.uploadLocalAppArtifactStream(frames(), { signal });
         return { artifactId: response.artifactId, sizeBytes: runtimeSafeInteger(response.sizeBytes, 'artifact size'), mimeType: response.mimeType };
       },
       async upload(input) {
@@ -1905,14 +1906,15 @@ function projectArtifacts(
   }));
 }
 
-async function* artifactChunks(body: NimiLocalAppAssetBody, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+async function* artifactChunks(body: NimiLocalAppArtifactStreamInput['body'], signal?: AbortSignal): AsyncGenerator<Uint8Array> {
   signal?.throwIfAborted();
-  if (body instanceof Uint8Array) {
+  if (isNimiLocalAppByteView(body)) {
     yield* splitArtifactChunk(body, signal);
     return;
   }
-  if (typeof Blob !== 'undefined' && body instanceof Blob) {
-    const reader = body.stream().getReader();
+  const stream = typeof Blob !== 'undefined' && body instanceof Blob ? body.stream() : body;
+  if (typeof ReadableStream !== 'undefined' && stream instanceof ReadableStream) {
+    const reader = stream.getReader();
     const onAbort = () => { void reader.cancel().catch(() => undefined); };
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
@@ -1929,6 +1931,7 @@ async function* artifactChunks(body: NimiLocalAppAssetBody, signal?: AbortSignal
       reader.releaseLock();
     }
   }
+  if (!body || !(Symbol.asyncIterator in Object(body))) invalidAIInput('Artifact stream requires a byte source');
   const iterator = (body as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
   let finished = false;
   try {
@@ -1962,7 +1965,7 @@ function readArtifactChunk(iterator: AsyncIterator<Uint8Array>, signal: AbortSig
 }
 
 function* splitArtifactChunk(bytes: Uint8Array, signal?: AbortSignal): Generator<Uint8Array> {
-  if (!(bytes instanceof Uint8Array)) invalidAIInput('Artifact stream chunks must contain bytes');
+  if (!isNimiLocalAppByteView(bytes)) invalidAIInput('Artifact stream chunks must contain bytes');
   const limit = 1024 * 1024;
   for (let offset = 0; offset < bytes.length; offset += limit) {
     signal?.throwIfAborted();
@@ -2040,10 +2043,14 @@ function prepareArtifactUploadInput(input: NimiLocalAppArtifactUploadInput): Nim
       assertExactKeys(input.source, ['kind', 'artifactId'], 'artifact source');
       source = { kind: 'artifact', artifactId: boundedIdentifier(input.source.artifactId, 'artifactId') };
     } else invalidAIInput('artifact source kind is invalid');
-  } else if (!isNimiLocalAppByteView(input.bytes) || input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_ARTIFACT_BYTES) {
-    invalidAIInput('artifact upload bytes are invalid');
+  } else {
+    if (input.mimeType !== 'text/vnd.abc') invalidAIInput('Use uploadStream for media bytes');
+    if (!isNimiLocalAppByteView(input.bytes) || !input.bytes.byteLength || input.bytes.byteLength > 1048576 || input.audioPreparation !== undefined) {
+      invalidAIInput('ABC requires inline bytes up to 1 MiB');
+    }
+    return { mimeType: 'text/vnd.abc', bytes: copyNimiLocalAppBytes(input.bytes) };
   }
-  if (input.mimeType === 'text/vnd.abc' && (!input.bytes || input.bytes.byteLength > 1048576 || source || input.audioPreparation)) invalidAIInput('ABC requires inline bytes up to 1 MiB');
+  if (input.mimeType === 'text/vnd.abc') invalidAIInput('ABC requires inline bytes');
   let audioPreparation: NimiLocalAppCanonicalAudioPreparation | undefined;
   if (input.audioPreparation !== undefined) {
     const candidate = input.audioPreparation;
@@ -2058,10 +2065,11 @@ function prepareArtifactUploadInput(input: NimiLocalAppArtifactUploadInput): Nim
       ...(candidate.targetSampleRateHz !== undefined ? { targetSampleRateHz: candidate.targetSampleRateHz } : {}),
       ...(candidate.channelMode !== undefined ? { channelMode: candidate.channelMode } : {}) };
   }
-  if (source?.kind === 'app-asset' && !/^(image|audio|video)\//.test(input.mimeType)) invalidAIInput('asset source requires media');
-  if ((source?.kind === 'artifact' || (!source && input.mimeType === 'audio/flac')) && !audioPreparation) invalidAIInput('this source requires canonical audio preparation');
-  if (source?.kind === 'artifact' && input.mimeType !== 'audio/wav') invalidAIInput('artifact source must already be canonical WAV');
-  return { mimeType: input.mimeType, ...(source ? { source } : { bytes: copyNimiLocalAppBytes(input.bytes!) }), ...(audioPreparation ? { audioPreparation } : {}) };
+  if (source.kind === 'artifact') {
+    if (!audioPreparation || input.mimeType !== 'audio/wav') invalidAIInput('artifact source requires canonical WAV preparation');
+    return { mimeType: input.mimeType, source, audioPreparation };
+  }
+  return { mimeType: input.mimeType, source, ...(audioPreparation ? { audioPreparation } : {}) };
 }
 
 // Shared protected-carrier validation; this projects no ownership or readiness.

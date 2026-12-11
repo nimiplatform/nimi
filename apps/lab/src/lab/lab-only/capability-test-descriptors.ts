@@ -88,7 +88,7 @@ export const labImageFaceSwapDescriptor = Object.freeze({
   section: 'image',
   summary: 'Reference + target image → image.face_swap Scenario Job → adopted PNG.',
   summaryKey: 'CapabilityTests.imageFaceSwap.summary',
-  surface: 'sdk.localApp.ai.artifacts.upload → scenarioJobs:image-face-swap → storage.assets.adoptArtifact',
+  surface: 'sdk.localApp.ai.artifacts.uploadStream → scenarioJobs:image-face-swap → storage.assets.adoptArtifact',
   execution: 'runtime-sdk', capabilityContract: 'image.face_swap',
 } as const);
 

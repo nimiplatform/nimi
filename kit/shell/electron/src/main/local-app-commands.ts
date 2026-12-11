@@ -636,7 +636,7 @@ function validatePayload(
     }
     case 'artifactUpload': {
       try {
-        return validateNimiLocalAppArtifactUploadShellInput(payload) as NimiElectronLocalAppRecord;
+        return validateNimiLocalAppArtifactUploadShellInput(payload) as unknown as NimiElectronLocalAppRecord;
       } catch {
         throw invalidPayload(command, 'artifact upload is invalid');
       }

@@ -204,7 +204,7 @@ func TestPikaOwnedInputsAreDurableBeforePUTAndCleanedAfterOriginalCompletion(t *
 			}
 			s := &runtimev1.VideoGenerateScenarioSpec{Mode: mode, Prompt: "A blue cup", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(5), Resolution: "1080p"}}
 			for i, payload := range payloads {
-				asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{MimeType: mimes[i], Bytes: payload})
+				asset, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), mimes[i], payload)
 				if err != nil {
 					t.Fatal(err)
 				}

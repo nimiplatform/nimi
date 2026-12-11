@@ -458,11 +458,7 @@ function uploadStudioAudioArtifact(
   bytes: Uint8Array,
   mimeType: 'audio/wav' | 'audio/mpeg' | 'audio/flac',
 ) {
-  return client.ai.artifacts.upload(
-    mimeType === 'audio/flac'
-      ? { bytes, mimeType, audioPreparation: { profile: 'canonical-pcm-v1' } }
-      : { bytes, mimeType },
-  );
+  return client.ai.artifacts.uploadStream({ body: bytes, mimeType });
 }
 
 function isCredentialFreeHttpsUrl(value: string): boolean {

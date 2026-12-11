@@ -94,7 +94,7 @@ export async function labFaceSwapInput(role: StudioFaceSwapInputRole, file: LabM
   };
 }
 
-type UploadMime = Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]['mimeType'];
+type UploadMime = Parameters<NimiLocalAppClient['ai']['artifacts']['uploadStream']>[0]['mimeType'];
 
 export async function runLabImageFaceSwap(context: StudioCapabilityRuntimeContext): Promise<StudioCapabilityRunResult> {
   const recovery = await recoverStudioJobAction(context, ScenarioType.IMAGE_FACE_SWAP);
@@ -159,7 +159,7 @@ export async function runLabVideoFaceSwap(context: StudioCapabilityRuntimeContex
 
 async function uploadUnlessAborted(context: StudioCapabilityRuntimeContext, file: LabMediaFile): Promise<string | null> {
   if (context.input.signal?.aborted) return null;
-  const uploaded = await context.host.client.ai.artifacts.upload({ bytes: file.bytes, mimeType: file.mimeType as UploadMime });
+  const uploaded = await context.host.client.ai.artifacts.uploadStream({ body: file.bytes, mimeType: file.mimeType as UploadMime });
   return context.input.signal?.aborted ? null : uploaded.artifactId;
 }
 

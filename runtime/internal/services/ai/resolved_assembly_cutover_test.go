@@ -195,9 +195,7 @@ func TestCutoverLocalV5ZeroRawMediaBytesAndRehydration(t *testing.T) {
 		svc.SetLocalImageExecutionHost(host)
 
 		payload := distinctiveCutoverPNG(t, 2)
-		uploaded, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
-			Bytes: payload, MimeType: "image/png",
-		})
+		uploaded, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", payload)
 		if err != nil {
 			t.Fatalf("UploadLocalAppArtifact: %v", err)
 		}
@@ -962,11 +960,11 @@ func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 
 		payloadV4 := distinctiveCutoverPNG(t, 21)
 		payloadV5 := distinctiveCutoverPNG(t, 22)
-		upV4, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: payloadV4, MimeType: "image/png"})
+		upV4, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", payloadV4)
 		if err != nil {
 			t.Fatal(err)
 		}
-		upV5, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{Bytes: payloadV5, MimeType: "image/png"})
+		upV5, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", payloadV5)
 		if err != nil {
 			t.Fatal(err)
 		}

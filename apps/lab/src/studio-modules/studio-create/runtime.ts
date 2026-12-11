@@ -97,8 +97,8 @@ async function uploadStudioTextAttachments(
         result: context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped')),
       };
     }
-    const asset = await context.host.client.ai.artifacts.upload({
-      bytes: item.bytes,
+    const asset = await context.host.client.ai.artifacts.uploadStream({
+      body: item.bytes,
       mimeType: item.mediaType,
     });
     if (signal?.aborted) {

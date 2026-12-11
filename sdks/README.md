@@ -91,9 +91,10 @@ export async function locateImage(
     && mimeType !== 'image/webp' && mimeType !== 'image/gif') {
     throw new Error('Choose a static PNG, JPEG, WebP, or GIF image.');
   }
-  const uploaded = await client.ai.artifacts.upload({
-    bytes: new Uint8Array(await image.arrayBuffer()),
+  const uploaded = await client.ai.artifacts.uploadStream({
+    body: image,
     mimeType,
+    signal,
   });
   signal?.throwIfAborted();
   const result = await runNimiRuntimeScenarioJob({

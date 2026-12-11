@@ -6,7 +6,6 @@ import type { StudioCapabilityDescriptor } from './module-registration.js';
 import type { StudioRunTargetSummary } from './history.js';
 import type { StudioPromptDraftKey } from './prompt-drafts.js';
 
-type NimiLocalAppArtifactUploadMime = Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]['mimeType'];
 
 export type StudioHostCommandResult<TValue extends object = Record<string, never>> =
   | { readonly ok: true; readonly value?: TValue }
@@ -67,11 +66,6 @@ export type AIStudioHostPort = {
       readonly status: string;
     }[]>;
     readonly uploadLocalAppArtifactStream: NimiLocalAppClient['ai']['artifacts']['uploadStream'];
-    readonly uploadLocalAppArtifact: (input: Parameters<NimiLocalAppClient['ai']['artifacts']['upload']>[0]) => Promise<{
-      readonly artifactId: string;
-      readonly sizeBytes: number;
-      readonly mimeType: NimiLocalAppArtifactUploadMime;
-    }>;
     readonly assets: Omit<NimiLocalAppClient['storage']['assets'], 'reveal'>;
     readonly storage: Pick<NimiLocalAppClient['storage'], 'readJson' | 'writeJson'>;
     readonly aiConfig: {

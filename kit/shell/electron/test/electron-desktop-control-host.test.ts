@@ -28,6 +28,19 @@ const FORMAL_AGENT_METHOD = '/nimi.runtime.v1.RuntimeAgentService/InspectLocalAp
 const AVATAR_TARGET_RESOLVE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget';
 const AVATAR_TARGET_REVALIDATE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget';
 
+it('returns the native upload rejection when the second chunk finds the receiver closed', async () => {
+  const push = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('stream-closed'));
+  const control = createNimiElectronDesktopControlHostForBinding(binding({
+    desktopAssetWriteOpen: async () => ({
+      push, abort: async () => {},
+      commit: async () => ({ status: 'error', reasonCode: 'resource-exhausted', retryable: false }),
+    }),
+  }));
+  const writer = await control.openAssetWriter('nimi.desktop', Uint8Array.of(1), true);
+  await writer.push(Uint8Array.of(2));
+  await expect(writer.push(Uint8Array.of(3))).rejects.toMatchObject({ reasonCode: 'resource-exhausted' });
+});
+
 function binding(overrides: Partial<NimiElectronDesktopControlBinding> = {}): NimiElectronDesktopControlBinding {
   const bytesError = async () => ({
     status: 'error' as const,

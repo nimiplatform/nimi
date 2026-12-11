@@ -11,6 +11,8 @@ The module is host-neutral. Renderer code calls injected bridge hooks and SDK
 transports; it must not import Electron main/preload code, app stores,
 navigation, or product UI.
 
+For protected App media uploads, pass a file, byte array, readable stream, or async byte iterable to `client.ai.artifacts.uploadStream({ body, mimeType, signal })`. The signal can cancel an in-flight commit. Use `artifacts.upload` to import an App asset, prepare audio from a source, or upload an ABC score.
+
 ## Boundary
 
 - Bridge helpers normalize command invocation, Runtime defaults, auth session

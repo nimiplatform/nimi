@@ -81,9 +81,7 @@ func TestLocalAppImageArtifactReferenceReachesQwenEditHostAsImmutableBytes(t *te
 	host := &localImageHostStub{entered: make(chan struct{})}
 	svc.SetLocalImageExecutionHost(host)
 	payload := l1CarrierPNGBytes(t)
-	uploaded, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
-		Bytes: payload, MimeType: "image/png",
-	})
+	uploaded, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", payload)
 	if err != nil {
 		t.Fatalf("UploadLocalAppArtifact: %v", err)
 	}

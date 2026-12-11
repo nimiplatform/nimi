@@ -114,29 +114,6 @@ func (s *Service) storeUploadedMediaStream(ctx context.Context, owner *runtimear
 	return artifact, nil
 }
 
-// storeUploadedArtifact commits bounded inline bytes under the admitted App owner.
-func (s *Service) storeUploadedArtifact(
-	ctx context.Context,
-	appID string,
-	subjectUserID string,
-	registeredAppSubject string,
-	mimeType string,
-	payload []byte,
-) (*runtimev1.ScenarioArtifact, string, error) {
-	if !runtimeartifact.UploadContentMatches(mimeType, payload) {
-		return nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
-	}
-	if s.runtimeArtifacts == nil {
-		return nil, "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
-	}
-	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: subjectUserID, RegisteredAppSubject: registeredAppSubject, AppID: appID}
-	artifact, err := runtimeartifact.CommitUpload(ctx, s.runtimeArtifacts, owner, mimeType, payload)
-	if err != nil {
-		return nil, "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "uploaded runtime artifact could not be stored"})
-	}
-	return artifact, ulid.Make().String(), nil
-}
-
 func validateUploadArtifactMetadata(meta *runtimev1.UploadArtifactMetadata) (string, error) {
 	if meta == nil {
 		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)

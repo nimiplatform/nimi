@@ -334,7 +334,8 @@ function fakeLocalAppClient(overrides = {}) {
       },
       artifacts: {
         read: overrides.readArtifact ?? unavailable('artifacts.read'),
-        upload: overrides.uploadArtifact ?? unavailable('artifacts.upload'),
+        upload: unavailable('artifacts.upload'),
+        uploadStream: overrides.uploadArtifact ?? unavailable('artifacts.uploadStream'),
       },
       voiceAssets: {
         list: overrides.listVoiceAssets ?? unavailable('voiceAssets.list'),
@@ -968,7 +969,7 @@ test('Lab text.generate uploads one image and sends ordered text plus owned arti
     attachments: [{ id: 'selected-image', kind: 'image', name: 'cats.jpg', mimeType: 'image/jpeg', dataUrl }],
   }, readyRuntimeDependencies(client));
   assert.equal(result.ok, true, result.message);
-  assert.deepEqual(calls[0], ['upload', { bytes, mimeType: 'image/jpeg' }]);
+  assert.deepEqual(calls[0], ['upload', { body: bytes, mimeType: 'image/jpeg' }]);
   assert.deepEqual(calls[1], ['execute', {
     type: 'text-generate',
     messages: [{ role: 'user', text: '', parts: [
@@ -1316,7 +1317,7 @@ test('Lab audio.transcribe uploads local audio to unified artifact_id and forwar
   const client = fakeLocalAppClient({
     async uploadArtifact(input) {
       uploads.push(input);
-      return { artifactId: 'artifact-stt-1', sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+      return { artifactId: 'artifact-stt-1', sizeBytes: input.body.byteLength, mimeType: input.mimeType };
     },
   });
   const calls = [];
@@ -1344,7 +1345,7 @@ test('Lab audio.transcribe uploads local audio to unified artifact_id and forwar
   }));
   assert.equal(result.ok, true, result.message);
   assert.equal(uploads.length, 1);
-  assert.deepEqual(uploads[0], { bytes, mimeType: 'audio/wav' });
+  assert.deepEqual(uploads[0], { body: bytes, mimeType: 'audio/wav' });
   assert.equal(calls[0].audio, undefined);
   assert.deepEqual(calls[0].inputs, [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'artifact-stt-1' } }]);
   assert.equal(calls[0].mimeType, 'audio/wav');
@@ -1382,7 +1383,7 @@ test('Lab voice.create uploads reference audio to unified artifact_id, waits for
   const client = fakeLocalAppClient({
     async uploadArtifact(input) {
       calls.push(['upload', input]);
-      return { artifactId: 'artifact-voice-ref-1', sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+      return { artifactId: 'artifact-voice-ref-1', sizeBytes: input.body.byteLength, mimeType: input.mimeType };
     },
     async submitScenarioJob(spec) {
       calls.push(['submit', spec]);
@@ -1414,7 +1415,7 @@ test('Lab voice.create uploads reference audio to unified artifact_id, waits for
     },
   }, readyRuntimeDependencies(client));
   assert.equal(result.ok, true, result.message);
-  assert.deepEqual(calls[0], ['upload', { bytes: new Uint8Array([1, 2, 3]), mimeType: 'audio/wav' }]);
+  assert.deepEqual(calls[0], ['upload', { body: new Uint8Array([1, 2, 3]), mimeType: 'audio/wav' }]);
   assert.deepEqual(calls[1], ['submit', {
     type: 'voice-create',
     creationSource: source,
@@ -2493,7 +2494,7 @@ test('Lab: chat.stream and text.generate support ordered multi-attachment upload
     async uploadArtifact(input) {
       const id = `owned-stream-${uploads.length + 1}`;
       uploads.push(input);
-      return { artifactId: id, sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+      return { artifactId: id, sizeBytes: input.body.byteLength, mimeType: input.mimeType };
     },
     async streamTurn(input) {
       streamInputs.push(input);
@@ -2530,7 +2531,7 @@ test('Lab: chat.stream and text.generate support ordered multi-attachment upload
   const executeInputs = [];
   const textClient = fakeLocalAppClient({
     async uploadArtifact(input) {
-      return { artifactId: `owned-text-${input.mimeType}`, sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+      return { artifactId: `owned-text-${input.mimeType}`, sizeBytes: input.body.byteLength, mimeType: input.mimeType };
     },
     async executeScenario(input) {
       executeInputs.push(input);
@@ -2782,24 +2783,12 @@ test('Lab: voice.create HTTPS reference URI and audio.transcribe FLAC upload use
     text: 'Reference voice transcript',
   }]);
 
-  const {
-    createNimiLocalAppAIConsumptionClient,
-    validateNimiLocalAppArtifactUploadResult,
-    validateNimiLocalAppArtifactUploadShellInput,
-  } = await import('@nimiplatform/sdk/app');
   const transcribeCalls = [];
   const flacBytes = new Uint8Array([0x66, 0x4c, 0x61, 0x43]);
   const flacClient = fakeLocalAppClient({
     async uploadArtifact(input) {
-      const validatedInput = validateNimiLocalAppArtifactUploadShellInput(input);
-      assert.deepEqual(validatedInput.audioPreparation, { profile: 'canonical-pcm-v1' });
-      return validateNimiLocalAppArtifactUploadResult({
-        artifactId: 'artifact-flac-1',
-        sizeBytes: 6444,
-        mimeType: 'audio/wav',
-        expiresAt: { seconds: '1800000000', nanos: 0 },
-        audioInfo: { sampleRateHz: 16000, channels: 1, frameCount: 1600, durationMs: 100 },
-      }, validatedInput);
+      assert.deepEqual(input, { body: flacBytes, mimeType: 'audio/flac' });
+      return { artifactId: 'artifact-flac-1', sizeBytes: flacBytes.length, mimeType: input.mimeType };
     },
   });
   const flacResult = await runLabCapability({
@@ -2825,7 +2814,7 @@ test('Lab: voice.create HTTPS reference URI and audio.transcribe FLAC upload use
   }));
   assert.equal(flacResult.ok, true, flacResult.message);
   assert.deepEqual(transcribeCalls[0].inputs, [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'artifact-flac-1' } }]);
-  assert.equal(transcribeCalls[0].mimeType, 'audio/wav');
+  assert.equal(transcribeCalls[0].mimeType, 'audio/flac');
   assert.equal(transcribeCalls[0].audio, undefined);
   assert.equal(transcribeCalls[0].audioUrl, undefined);
 
@@ -2843,7 +2832,7 @@ test('Lab: voice.create HTTPS reference URI and audio.transcribe FLAC upload use
   assert.equal(badMime.reason, 'input-invalid');
 });
 
-test('Lab studio-voice FLAC transcription and reference-voice creation pass real SDK canonical-pcm-v1 validation end-to-end', async () => {
+test('Lab studio-voice FLAC transcription and reference-voice creation pass real SDK stream validation', async () => {
   const { runLabCapability } = await importLabRuntime();
   const { createNimiLocalAppAIConsumptionClient } = await import('@nimiplatform/sdk/app');
 
@@ -2884,17 +2873,15 @@ test('Lab studio-voice FLAC transcription and reference-voice creation pass real
     },
     artifacts: {
       read: unavailable(),
-      async upload(shellInput) {
-        shellUploads.push(shellInput);
-        assert.equal(shellInput.mimeType, 'audio/flac');
-        assert.deepEqual(shellInput.audioPreparation, { profile: 'canonical-pcm-v1' });
-        return {
-          artifactId: `artifact-flac-canonical-${shellUploads.length}`,
-          sizeBytes: 6444,
-          mimeType: 'audio/wav',
-          expiresAt: { seconds: '1800000000', nanos: 0 },
-          audioInfo: { sampleRateHz: 16000, channels: 1, frameCount: 1600, durationMs: 100 },
-        };
+      upload: unavailable(),
+      async uploadStream(mimeType, chunks) {
+        assert.equal(mimeType, 'audio/flac');
+        const buffers = [];
+        for await (const chunk of chunks) buffers.push(chunk);
+        const bytes = Buffer.concat(buffers);
+        assert.deepEqual(new Uint8Array(bytes), flacBytes);
+        shellUploads.push(bytes);
+        return { artifactId: 'artifact-flac-' + shellUploads.length, sizeBytes: bytes.length, mimeType };
       },
     },
     voiceAssets: {
@@ -2919,10 +2906,10 @@ test('Lab studio-voice FLAC transcription and reference-voice creation pass real
     },
   });
 
-  // Prove the real SDK validator is active and rejects raw FLAC without canonical-pcm-v1 preparation.
+  // Ordinary FLAC bytes must enter through the streaming surface.
   await assert.rejects(
     () => realAi.artifacts.upload({ bytes: flacBytes, mimeType: 'audio/flac' }),
-    /canonical audio preparation/u,
+    /uploadStream/u,
   );
   assert.equal(shellUploads.length, 0);
 
@@ -2957,13 +2944,12 @@ test('Lab studio-voice FLAC transcription and reference-voice creation pass real
   }));
   assert.equal(sttResult.ok, true, sttResult.message);
   assert.equal(shellUploads.length, 1);
-  assert.deepEqual(shellUploads[0].audioPreparation, { profile: 'canonical-pcm-v1' });
   assert.equal(transcribeCalls.length, 1);
-  assert.equal(transcribeCalls[0].mimeType, 'audio/wav');
+  assert.equal(transcribeCalls[0].mimeType, 'audio/flac');
   assert.deepEqual(transcribeCalls[0].inputs, [{
     role: 'source',
     mediaKind: 'audio',
-    ref: { artifactId: 'artifact-flac-canonical-1' },
+    ref: { artifactId: 'artifact-flac-1' },
   }]);
 
   // 2. Reference voice creation with real FLAC input through real SDK validation
@@ -2980,12 +2966,11 @@ test('Lab studio-voice FLAC transcription and reference-voice creation pass real
   }, readyRuntimeDependencies(client));
   assert.equal(voiceResult.ok, true, voiceResult.message);
   assert.equal(shellUploads.length, 2);
-  assert.deepEqual(shellUploads[1].audioPreparation, { profile: 'canonical-pcm-v1' });
   assert.equal(submittedJobs.length, 1);
   assert.deepEqual(submittedJobs[0], {
     type: 'voice-create',
     creationSource: source,
-    inputs: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'artifact-flac-canonical-2' } }],
+    inputs: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'artifact-flac-2' } }],
     languageHints: ['en'],
     preferredName: 'Canonical FLAC Voice',
     text: 'FLAC reference voice sample.',

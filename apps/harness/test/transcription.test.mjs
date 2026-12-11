@@ -14,8 +14,8 @@ test('approved recording uses the declared transcription slot and returns the te
   };
   const ai = {
     artifacts: {
-      async upload(input) {
-        assert.deepEqual(input, { bytes, mimeType: 'audio/wav' });
+      async uploadStream(input) {
+        assert.deepEqual(input, { body: bytes, signal, mimeType: 'audio/wav' });
         return { artifactId: 'source-recording', mimeType: input.mimeType };
       },
     },
@@ -35,7 +35,8 @@ test('approved recording uses the declared transcription slot and returns the te
   const env = { async openBinaryReader() {
     return ok({ async info() { return ok({ size: bytes.byteLength }); }, async read() { return ok(bytes); }, async close() {} });
   } };
-  const { tools } = transcriptionTools(ai, '.', 'recording-session', new AbortController().signal);
+  const { signal } = new AbortController();
+  const { tools } = transcriptionTools(ai, '.', 'recording-session', signal);
   const result = await tools[0].execute({ path: 'session.wav' }, { env, taskId: '1' }, {});
   assert.deepEqual(result.output, [{ type: 'text', text: 'Meeting notes.' }]);
   assert.equal(result.details.jobId, job.jobId);

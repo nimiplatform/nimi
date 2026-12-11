@@ -98,8 +98,9 @@ export async function runLabHandLandmarks(context: StudioCapabilityRuntimeContex
       return host.nonSuccess(capability, 'operation-aborted', host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
     }
     signal.throwIfAborted();
-    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.upload({
-      bytes: image.bytes,
+    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.uploadStream({
+      signal,
+      body: image.bytes,
       mimeType: image.mimeType as LabImageAnalysisMimeType,
     });
     if (input.signal?.aborted) {
@@ -218,8 +219,9 @@ export async function runLabNormalMap(context: StudioCapabilityRuntimeContext): 
       return host.nonSuccess(capability, 'operation-aborted', host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
     }
     signal.throwIfAborted();
-    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.upload({
-      bytes: image.bytes,
+    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.uploadStream({
+      signal,
+      body: image.bytes,
       mimeType: image.mimeType as LabImageAnalysisMimeType,
     });
     if (input.signal?.aborted) {

@@ -71,7 +71,7 @@ func TestOpenRouterProtectedVideoOwnedFrames(t *testing.T) {
 				if role == runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME && mode != runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
 					break
 				}
-				asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "openrouter-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture, MimeType: "image/png"})
+				asset, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "openrouter-subject"), "image/png", picture)
 				if err != nil {
 					t.Fatal(err)
 				}

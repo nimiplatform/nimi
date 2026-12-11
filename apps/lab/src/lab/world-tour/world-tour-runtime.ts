@@ -251,7 +251,7 @@ async function runWorldTourAction(input: StudioCapabilityRunInput): Promise<Stud
   if (source) {
     const bytes = await readWorldInput(source);
     abortIfNeeded(input.signal);
-    const uploaded = await client.ai.artifacts.upload({ bytes, mimeType: source.mediaType as 'image/png' | 'image/jpeg' | 'image/webp' });
+    const uploaded = await client.ai.artifacts.uploadStream({ body: bytes, mimeType: source.mediaType as 'image/png' | 'image/jpeg' | 'image/webp' });
     if (uploaded.sizeBytes !== source.sizeBytes || uploaded.mimeType !== source.mediaType) throw new Error(t('WorldTour.sourceUnavailable'));
     image = { artifactId: uploaded.artifactId, projection: mode as 'ordinary' | 'equirectangular-360' };
   }

@@ -78,7 +78,7 @@ func TestBedrockProtectedAppCurrentClaudeSyncStreamAndOwnedImage(t *testing.T) {
 						}
 					}
 				})
-				uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: source, MimeType: "image/png"})
+				uploaded, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", source)
 				if err != nil {
 					t.Fatal(err)
 				}

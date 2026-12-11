@@ -63,14 +63,14 @@ func TestAlibabaCurrentPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *te
 				return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.alibaba", RegisteredAppSubject: subject, Operation: operation, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability})
 			}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "alibaba-subject")
-			upload := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "alibaba-subject")
+			upload := decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "alibaba-subject")
 			imageItem := func(id string, role runtimev1.MediaInputRole) *runtimev1.MediaInputItem {
 				return mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id)
 			}
 			request := func(mode runtimev1.VideoMode, items []*runtimev1.MediaInputItem) *runtimev1.SubmitLocalAppScenarioJobRequest {
 				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: mode, Prompt: "Animate the images.", Inputs: items, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(3), Resolution: "720p"}}}}
 			}
-			foreign, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "foreign-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: l1CarrierPNGBytes(t), MimeType: "image/png"})
+			foreign, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream, "foreign-subject"), "image/png", l1CarrierPNGBytes(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,7 +99,7 @@ func TestAlibabaCurrentPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *te
 				if err := png.Encode(&encoded, picture); err != nil {
 					t.Fatal(err)
 				}
-				asset, err := f.service.UploadLocalAppArtifact(upload, &runtimev1.UploadLocalAppArtifactRequest{Bytes: encoded.Bytes(), MimeType: "image/png"})
+				asset, err := streamTestMedia(f.service, upload, "image/png", encoded.Bytes())
 				if err != nil {
 					t.Fatal(err)
 				}

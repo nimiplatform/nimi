@@ -91,7 +91,7 @@ func TestKimiK3ProtectedToolsSchemaAndOwnedMedia(t *testing.T) {
 					mime string
 					data []byte
 				}{{"image/png", image}, {"video/mp4", video}} {
-					uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: item.data, MimeType: item.mime})
+					uploaded, err := streamTestMedia(f.service, decision(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), item.mime, item.data)
 					if err != nil {
 						t.Fatal(err)
 					}

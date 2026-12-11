@@ -178,7 +178,7 @@ function fakeClient(overrides = {}) {
       },
       artifacts: {
         read: missing('artifacts.read'),
-        uploadStream: async (input) => { calls.upload.push(input); return { artifactId: `upload-${calls.upload.length}`, sizeBytes: input.body.size, mimeType: input.mimeType }; },
+        uploadStream: async (input) => { calls.upload.push(input); return { artifactId: `upload-${calls.upload.length}`, sizeBytes: input.body.size ?? input.body.byteLength, mimeType: input.mimeType }; },
         upload: async (input) => { calls.upload.push(input); return { artifactId: `upload-${calls.upload.length}`, sizeBytes: input.bytes.byteLength, mimeType: input.mimeType }; },
       },
       voiceAssets: { list: missing('voiceAssets.list') },
@@ -202,7 +202,7 @@ function fakeClient(overrides = {}) {
           calls.adopt.push(input);
           const source = input.artifactId.startsWith('upload-') ? calls.upload[Number(input.artifactId.slice(7)) - 1] : undefined;
           const mediaType = source?.mimeType ?? overrides.adoptedMediaType ?? 'image/png';
-          const record = { relativePath: input.relativePath.replace(/\.asset$/u, mediaType === 'video/mp4' ? '.mp4' : '.png'), mediaType, sizeBytes: source?.bytes.byteLength ?? 1234, sha256: source ? sha256(source.bytes) : `sha256:${'f'.repeat(64)}`, createdAt: 'now', updatedAt: 'now' };
+          const record = { relativePath: input.relativePath.replace(/\.asset$/u, mediaType === 'video/mp4' ? '.mp4' : '.png'), mediaType, sizeBytes: source?.body.byteLength ?? 1234, sha256: source ? sha256(source.body) : `sha256:${'f'.repeat(64)}`, createdAt: 'now', updatedAt: 'now' };
           assets.set(record.relativePath, { record, bytes: new Uint8Array(record.sizeBytes) });
           return record;
         },
@@ -240,7 +240,7 @@ test('speaker representation submits the chosen bytes and preserves its full vec
   const result = await runLabCapability({ capabilityId: 'audio.speaker.embed', prompt: '', parameters: { audio: speakerAudio } }, ready(fake.client));
   assert.equal(result.ok, true, result.message);
   assert.equal(fake.calls.upload.length, 1);
-  assert.deepEqual(fake.calls.upload[0], { bytes: speakerAudio.bytes, mimeType: 'audio/wav' });
+  assert.deepEqual(fake.calls.upload[0], { body: speakerAudio.bytes, mimeType: 'audio/wav' });
   assert.deepEqual(fake.calls.submit[0].spec, {
     type: 'audio-speaker-embed',
     mimeType: 'audio/wav',

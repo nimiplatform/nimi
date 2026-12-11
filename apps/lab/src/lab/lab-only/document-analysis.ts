@@ -83,8 +83,9 @@ export async function runDocumentAnalysis(context: StudioCapabilityRuntimeContex
       return host.nonSuccess(capability, 'operation-aborted', host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
     }
     signal.throwIfAborted();
-    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.upload({
-      bytes: page.bytes,
+    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.uploadStream({
+      signal,
+      body: page.bytes,
       mimeType: page.mimeType as 'image/png' | 'image/jpeg',
     });
     if (input.signal?.aborted) {

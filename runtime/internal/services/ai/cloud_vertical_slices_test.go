@@ -329,9 +329,7 @@ func TestCloudVerticalSliceA_ThreeOrderedMediaInputsAndMaskAcrossAllPlanes(t *te
 		svc.SetLocalImageExecutionHost(host)
 
 		upload := func(data []byte) string {
-			resp, err := svc.UploadLocalAppArtifact(localAppArtifactUploadContext(), &runtimev1.UploadLocalAppArtifactRequest{
-				Bytes: data, MimeType: "image/png",
-			})
+			resp, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", data)
 			if err != nil {
 				t.Fatalf("UploadLocalAppArtifact: %v", err)
 			}

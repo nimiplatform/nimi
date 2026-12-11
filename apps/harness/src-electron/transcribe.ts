@@ -36,11 +36,7 @@ export function transcriptionTools(
         if (bytes.byteLength !== size) throw new Error('The recording changed while reading. Choose it again.');
       } finally { await reader.close(context); }
       signal.throwIfAborted();
-      const uploaded = await ai.artifacts.upload(
-        mimeType === 'audio/flac'
-          ? { bytes, mimeType, audioPreparation: { profile: 'canonical-pcm-v1' } }
-          : { bytes, mimeType },
-      );
+      const uploaded = await ai.artifacts.uploadStream({ body: bytes, mimeType, signal });
       signal.throwIfAborted();
       const runtime = { ai: createNimiLocalAppRuntimeScenarioJobClient(ai, { slotId: 'transcription' }) };
       const result = await runRuntimeSpeechTranscribe({

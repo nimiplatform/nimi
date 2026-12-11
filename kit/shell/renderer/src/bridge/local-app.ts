@@ -200,7 +200,7 @@ export type NimiLocalAppStandardShellSurface = {
     readonly artifacts: {
       readonly read: (artifactId: string) => Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sizeBytes: number }>;
       readonly upload: (input: NimiLocalAppArtifactUploadShellInput) => Promise<NimiLocalAppArtifactUploadResult>;
-      readonly uploadStream: (mimeType: Exclude<NimiLocalAppArtifactUploadShellInput['mimeType'], 'text/vnd.abc'>, chunks: AsyncIterable<Uint8Array>) => Promise<unknown>;
+      readonly uploadStream: (mimeType: Exclude<NimiLocalAppArtifactUploadShellInput['mimeType'], 'text/vnd.abc'>, chunks: AsyncIterable<Uint8Array>, signal?: AbortSignal) => Promise<unknown>;
     };
     readonly voiceAssets: {
       readonly delete: (voiceAssetId: string) => Promise<{ readonly deleted: true }>;
@@ -340,13 +340,19 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       artifacts: {
         read: readNimiLocalAppScenarioArtifact,
         upload: uploadNimiLocalAppScenarioArtifact,
-        async uploadStream(mimeType, chunks) {
+        async uploadStream(mimeType, chunks, signal) {
           const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.artifactUploadStream'];
           const opened = await invokeLocalAppRecord(command, { action: 'open', mimeType });
           const streamId = opened.streamId;
           if (typeof streamId !== 'string' || !streamId) throw new Error('Invalid artifact upload stream');
-          let committed = false;
+          const abort = () => invokeLocalAppRecord(command, { action: 'abort', streamId }).catch(() => undefined);
+          const onAbort = () => { void abort(); };
+          signal?.addEventListener('abort', onAbort, { once: true });
           try {
+            if (signal?.aborted) {
+              onAbort();
+              signal.throwIfAborted();
+            }
             for await (const bodyChunk of chunks) {
               await invokeChecked(command, { payload: { action: 'chunk', streamId, bodyChunk } }, value => {
                 if (typeof value !== 'object' || value === null || !('accepted' in value) || value.accepted !== true) {
@@ -355,10 +361,14 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
               });
             }
             const result = await invokeLocalAppRecord(command, { action: 'commit', streamId });
-            committed = true;
+            signal?.throwIfAborted();
             return result;
+          } catch (error) {
+            signal?.throwIfAborted();
+            await abort();
+            throw error;
           } finally {
-            if (!committed) await invokeLocalAppRecord(command, { action: 'abort', streamId }).catch(() => undefined);
+            signal?.removeEventListener('abort', onAbort);
           }
         },
       },

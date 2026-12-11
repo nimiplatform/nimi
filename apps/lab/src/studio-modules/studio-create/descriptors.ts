@@ -6,7 +6,7 @@ export const studioCreateDescriptors = Object.freeze([
     section: 'chat',
     summary: 'Prompt → text.generate CapabilityContract → typed Runtime result.',
     summaryKey: 'Capabilities.textGenerate.summary',
-		surface: 'sdk.localApp.ai.scenario.execute:text-generate (media input uses artifacts.upload)',
+		surface: 'sdk.localApp.ai.scenario.execute:text-generate (media input uses artifacts.uploadStream)',
     execution: 'runtime-sdk', capabilityContract: 'text.generate',
   },
   {

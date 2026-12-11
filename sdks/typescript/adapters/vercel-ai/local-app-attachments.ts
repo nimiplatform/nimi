@@ -1,5 +1,5 @@
 import type { NimiGenerateTextRequest } from '@nimiplatform/sdk/ai';
-import type { NimiLocalAppAIConsumptionClient, NimiLocalAppArtifactUploadMime } from '@nimiplatform/sdk/app';
+import type { NimiLocalAppAIConsumptionClient, NimiLocalAppArtifactStreamInput } from '@nimiplatform/sdk/app';
 import type { NimiMessage, NimiMessagePart } from '@nimiplatform/sdk/contracts';
 import { createNimiError } from '@nimiplatform/sdk';
 
@@ -48,7 +48,7 @@ export async function prepareLocalAppAttachments(request: NimiGenerateTextReques
       for (let index = 0; index < bytes.length; index++) {
         bytes[index] = binary.charCodeAt(index);
       }
-      const uploaded = await ai.artifacts.upload({ bytes, mimeType: part.mediaType as NimiLocalAppArtifactUploadMime });
+      const uploaded = await ai.artifacts.uploadStream({ body: bytes, mimeType: part.mediaType as NimiLocalAppArtifactStreamInput['mimeType'], signal: request.signal });
       request.signal?.throwIfAborted();
       content.push({ type: 'artifact-ref', artifactId: uploaded.artifactId, mediaType: uploaded.mimeType, ...(part.filename ? { displayName: part.filename } : {}) });
     }

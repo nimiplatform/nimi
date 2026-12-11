@@ -1361,13 +1361,11 @@ async function runLocalMock(options) {
       );
 
       // 3b: Protected LocalApp SubmitLocalAppScenarioJob with localOnly: true (single inputs[] rail)
-      const localAppWavUp = await localAppClient.uploadLocalAppArtifact({
-        bytes: wavBytes,
-        mimeType: 'audio/wav',
-        appAssetRelativePath: '',
-        sourceArtifactId: '',
-      });
-      assert.ok(localAppWavUp.artifactId, 'UploadLocalAppArtifact(audio/wav) returned empty artifactId');
+      const localAppWavUp = await localAppClient.uploadLocalAppArtifactStream((async function* () {
+        yield { payload: { oneofKind: 'metadata', metadata: { mimeType: 'audio/wav' } } };
+        yield { payload: { oneofKind: 'chunk', chunk: { sequence: '0', bytes: wavBytes } } };
+      })());
+      assert.ok(localAppWavUp.artifactId, 'UploadLocalAppArtifactStream(audio/wav) returned empty artifactId');
       await assert.rejects(
         () => localAppClient.submitLocalAppScenarioJob({
           spec: {

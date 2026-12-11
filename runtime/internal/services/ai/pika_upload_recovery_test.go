@@ -134,7 +134,7 @@ func pikaOwnedLifecycleFixture(t *testing.T, endpoint string) (managedCloudScena
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 512, 512))); err != nil {
 		t.Fatal(err)
 	}
-	asset, err := f.service.UploadLocalAppArtifact(pikaOwnedContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture.Bytes(), MimeType: "image/png"})
+	asset, err := streamTestMedia(f.service, pikaOwnedContext(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream), "image/png", picture.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}

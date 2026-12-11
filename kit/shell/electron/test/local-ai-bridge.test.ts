@@ -190,9 +190,9 @@ function createFakeServices(overrides: Partial<{
         cancel: overrides.jobCancel ?? (async () => ({ job: {} })),
       },
       artifacts: {
-        upload: overrides.artifactUpload ?? (async (input: { bytes: Uint8Array; mimeType: string }) => ({
+        uploadStream: overrides.artifactUpload ?? (async (input: { body: Uint8Array; mimeType: string }) => ({
           artifactId: `uploaded-${input.mimeType.replace('/', '-')}`,
-          sizeBytes: input.bytes.byteLength,
+          sizeBytes: input.body.byteLength,
           mimeType: input.mimeType,
         })),
         read: overrides.artifactRead ?? (async () => ({
@@ -327,7 +327,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     const services = createFakeServices({
       artifactUpload: async (input) => {
         uploaded.push(input);
-        return { artifactId: `art-${uploaded.length}`, sizeBytes: (input as { bytes: Uint8Array }).bytes.byteLength, mimeType: (input as { mimeType: string }).mimeType };
+        return { artifactId: `art-${uploaded.length}`, sizeBytes: (input as { body: Uint8Array }).body.byteLength, mimeType: (input as { mimeType: string }).mimeType };
       },
       execute: async (spec, options) => {
         executed.push({ spec, options });
@@ -1060,7 +1060,7 @@ describe('Electron in-process loopback OpenAI bridge', () => {
 
   it('rejects an undeclared multipart model before uploading or submitting', async () => {
     const services = createFakeServices();
-    const upload = vi.spyOn(services.ai.artifacts, 'upload');
+    const upload = vi.spyOn(services.ai.artifacts, 'uploadStream');
     const submit = vi.spyOn(services.ai.scenarioJobs, 'submit');
     const bridge = createLocalAiBridgeWithDeclaredSlots({ appId: 'fixture.local-ai-bridge', getServices: () => services, declaredSlotIds: new Set(['main']) });
     bridgesToClose.push(bridge);

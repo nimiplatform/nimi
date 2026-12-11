@@ -239,13 +239,10 @@ func TestP14LabArtifactInputsTranscribeAndVoiceCreateZeroRawBytesComplete(t *tes
 		// Upload owned audio artifact via protected LocalApp UploadLocalAppArtifact RPC.
 		uploadCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 			AccountID: "user-001", AppID: appID, RegisteredAppSubject: "lab-principal",
-			Operation: accountservice.LocalAppOperationArtifactUpload, AuthorityClass: localappop.AuthorityClassAppAccess,
-			OperationCapability: localappop.AppOperationIDArtifactUpload,
+			Operation: localappop.OperationArtifactUploadStream, AuthorityClass: localappop.AuthorityClassAppAccess,
+			OperationCapability: localappop.AppOperationIDArtifactUploadStream,
 		})
-		uploaded, err := fixture.service.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{
-			MimeType: "audio/wav",
-			Bytes:    wavBytes,
-		})
+		uploaded, err := streamTestMedia(fixture.service, uploadCtx, "audio/wav", wavBytes)
 		if err != nil {
 			t.Fatalf("UploadLocalAppArtifact: %v", err)
 		}
