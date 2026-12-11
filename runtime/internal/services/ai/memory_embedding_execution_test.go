@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -731,5 +732,87 @@ func TestP23UnverifiedCustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t 
 	verifiedDesc, err := f.service.DescribeMemoryEmbedding(f.context)
 	if err != nil || verifiedDesc.Dimension != 1536 {
 		t.Fatalf("VERIFIED official endpoint DescribeMemoryEmbedding = %+v err=%v, want Dimension=1536", verifiedDesc, err)
+	}
+}
+
+type blockingMemoryHost struct {
+	*localTextHostStub
+	started, canceled, release chan struct{}
+}
+
+func (h *blockingMemoryHost) ExecuteEmbed(ctx context.Context, _ *capabilitydriver.EmbedInvocationPlan, _ localexecution.TextProgressFunc) (localexecution.EmbedResult, error) {
+	close(h.started)
+	<-ctx.Done()
+	close(h.canceled)
+	<-h.release
+	return localexecution.EmbedResult{}, ctx.Err()
+}
+
+func TestParentCancellationKeepsClaimedMemoryWorkerInDrain(t *testing.T) {
+	parent, cancel := context.WithCancel(scenarioJobUserContext("nimi.runtime.memory", "user-001"))
+	defer cancel()
+	s, _, base, _, raw, _ := newCapturedLocalMemoryTest(t, parent)
+	host := &blockingMemoryHost{base, make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	s.SetLocalTextExecutionHost(host)
+	release := sync.OnceFunc(func() { close(host.release) })
+	defer release()
+	executed := make(chan error, 1)
+	go func() { _, err := s.ExecuteMemoryEmbedding(context.WithoutCancel(parent), raw); executed <- err }()
+	select {
+	case <-host.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("worker never claimed execution")
+	}
+	cancel()
+	select {
+	case <-host.canceled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("capture cancellation did not reach worker")
+	}
+	probe, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer stop()
+	if err := s.DrainRuntimeJobs(probe); err != context.DeadlineExceeded {
+		t.Fatalf("drain lost live worker: %v", err)
+	}
+	release()
+	if err := <-executed; err == nil {
+		t.Fatal("canceled execution succeeded")
+	}
+	drain, stopDrain := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stopDrain()
+	if err := s.DrainRuntimeJobs(drain); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestParentCancellationRacesMemoryEmbeddingClaim(t *testing.T) {
+	parent, cancel := context.WithCancel(scenarioJobUserContext("nimi.runtime.memory", "user-001"))
+	defer cancel()
+	s, _, _, _, raw, _ := newCapturedLocalMemoryTest(t, parent)
+	start := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		<-start
+		_, _ = s.ExecuteMemoryEmbedding(context.WithoutCancel(parent), raw)
+		close(done)
+	}()
+	close(start)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("concurrent claim did not finish")
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if err := s.DrainRuntimeJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.scenarioJobs.mu.RLock()
+	defer s.scenarioJobs.mu.RUnlock()
+	for _, r := range s.scenarioJobs.jobs {
+		if r.executionStarted || r.runtimeWorkTracked || !isTerminalScenarioJobStatus(r.job.Status) || r.payload.State != "disposed" {
+			t.Fatalf("canceled capture retained work: status=%s payload=%s", r.job.Status, r.payload.State)
+		}
 	}
 }

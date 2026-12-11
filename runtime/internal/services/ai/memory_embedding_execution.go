@@ -384,20 +384,37 @@ func (s *Service) discardMemoryEmbeddingJobs(ctx context.Context, ids []string, 
 }
 
 func (s *Service) cancelUnstartedMemoryEmbedding(id string) {
-	s.scenarioJobs.mu.RLock()
-	record := s.scenarioJobs.jobs[id]
-	pending := record != nil && record.job != nil && record.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED && !record.executionStarted
-	s.scenarioJobs.mu.RUnlock()
-	if pending {
-		_, _, _ = s.scenarioJobs.requestCancel(id, "Memory embedding context ended before execution")
-		s.finishScenarioJobExecution(id)
-		if job, found := s.scenarioJobs.get(id); found && isTerminalScenarioJobStatus(job.GetStatus()) {
-			s.releaseRouteCredentialCustodyForJob(id)
-			if record.payload != nil {
-				if err := s.disposeEmbeddingJob(context.Background(), id, job.GetHead().GetSubjectUserId(), record.payload.Owner); err != nil {
-					s.logScenarioJobPersistenceFailure("embedding payload cleanup pending", "job_id", id, "error", err)
-				}
-			}
+	store := s.scenarioJobs
+	store.mu.Lock()
+	record := store.jobs[id]
+	if record == nil || record.job == nil {
+		store.mu.Unlock()
+		return
+	}
+	cancel := record.cancel
+	if record.executionStarted {
+		store.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+		return
+	}
+	if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED {
+		store.mu.Unlock()
+		return
+	}
+	record.cancelRequested = true
+	record.cancelReason = "Memory embedding context ended before execution"
+	account := record.job.GetHead().GetSubjectUserId()
+	payload := cloneEmbeddingPayload(record.payload)
+	store.mu.Unlock()
+
+	s.finishScenarioJobExecution(id)
+	if job, found := store.get(id); payload != nil && found && isTerminalScenarioJobStatus(job.GetStatus()) {
+		ctx, cancelCleanup := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancelCleanup()
+		if err := s.disposeEmbeddingJob(ctx, id, account, payload.Owner); err != nil {
+			s.logScenarioJobPersistenceFailure("embedding payload cleanup pending", "job_id", id, "error", err)
 		}
 	}
 }

@@ -211,13 +211,14 @@ const MAX_ASSET_CHUNK_BYTES: usize = 1024 * 1024;
 type AssetWriteTask = JoinHandle<Result<serde_json::Value, LocalAppOperationError>>;
 
 struct AssetWriteStream {
+    session: std::sync::Weak<CachedLocalAppSession>,
     sender: Option<tokio::sync::mpsc::Sender<Vec<u8>>>,
     task: Option<AssetWriteTask>,
     cancel: tokio::task::AbortHandle,
 }
 impl AssetWriteStream {
-    fn new(sender: tokio::sync::mpsc::Sender<Vec<u8>>, task: AssetWriteTask) -> Self {
-        Self { sender: Some(sender), cancel: task.abort_handle(), task: Some(task) }
+    fn new(session: std::sync::Weak<CachedLocalAppSession>, sender: tokio::sync::mpsc::Sender<Vec<u8>>, task: AssetWriteTask) -> Self {
+        Self { session, sender: Some(sender), cancel: task.abort_handle(), task: Some(task) }
     }
 }
 type AssetWriteRegistry = HashMap<String, AssetWriteStream>;
@@ -228,6 +229,12 @@ static ASSET_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 fn asset_write_streams() -> &'static Mutex<AssetWriteRegistry> {
     ASSET_WRITE_STREAMS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn abort_asset_writes(streams: &mut AssetWriteRegistry) {
+    for (_, stream) in streams.drain() {
+        stream.cancel.abort();
+    }
 }
 
 fn asset_read_streams() -> &'static Mutex<AssetReadRegistry> {
@@ -377,10 +384,7 @@ pub async fn local_app_session_rebind() -> NativeJsonOutcome {
             // Input producers may otherwise hold the native client-write
             // guard forever. Drop only these local receivers/tasks; none of
             // this cleanup acquires the session-cache lock or sends an RPC.
-            let writes = std::mem::take(&mut *asset_write_streams().lock().await);
-            for (_, stream) in writes {
-                stream.cancel.abort();
-            }
+            abort_asset_writes(&mut *asset_write_streams().lock().await);
             close_all_agent_session_streams().await;
             close_all_local_app_tunnels().await;
             let status = if session.can_retry_initial_bootstrap() {
@@ -833,19 +837,30 @@ pub async fn local_app_asset_list(input: NativeAssetListInput) -> NativeJsonOutc
     }
 }
 
+async fn register_asset_writer(session: &Arc<CachedLocalAppSession>) -> Result<tokio::sync::MutexGuard<'static, AssetWriteRegistry>, LocalAppOperationError> {
+    let cache = LOCAL_APP_SESSION.lock().await;
+    if let Some(error) = &cache.invalidated { return Err(error.clone()); }
+    if !cache.session.as_ref().is_some_and(|current| Arc::ptr_eq(current, session)) {
+        return Err(LocalAppOperationError::new(LocalAppReasonCode::RuntimeUnauthenticated, false));
+    }
+    let streams = asset_write_streams().lock().await;
+    if streams.len() >= MAX_ASSET_STREAMS {
+        return Err(LocalAppOperationError::new(LocalAppReasonCode::ResourceExhausted, false));
+    }
+    Ok(streams)
+}
+
 #[napi(js_name = "localAppAssetWriteOpen")]
 pub async fn local_app_asset_write_open(input: NativeAssetWriteOpenInput) -> NativeJsonOutcome {
     let session = match current_or_open_session().await {
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    let mut streams = asset_write_streams().lock().await;
-    if streams.len() >= MAX_ASSET_STREAMS {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::ResourceExhausted,
-            false,
-        ));
-    }
+    let mut streams = match register_asset_writer(&session).await {
+        Ok(streams) => streams,
+        Err(error) => return NativeJsonOutcome::error(error),
+    };
+    let owner = Arc::downgrade(&session);
     let stream_id = format!(
         "asset-write-{}",
         ASSET_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed)
@@ -858,7 +873,7 @@ pub async fn local_app_asset_write_open(input: NativeAssetWriteOpenInput) -> Nat
         expected_sha256: input.expected_sha256,
     };
     let task = tokio::spawn(async move { session.storage_asset_write(request, body).await.map(project_asset_record) });
-    streams.insert(stream_id.clone(), AssetWriteStream::new(sender, task));
+    streams.insert(stream_id.clone(), AssetWriteStream::new(owner, sender, task));
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
 
@@ -868,14 +883,15 @@ pub async fn local_app_artifact_stream_open(mime_type: String) -> NativeJsonOutc
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    let mut streams = asset_write_streams().lock().await;
-    if streams.len() >= MAX_ASSET_STREAMS {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(LocalAppReasonCode::ResourceExhausted, false));
-    }
+    let mut streams = match register_asset_writer(&session).await {
+        Ok(streams) => streams,
+        Err(error) => return NativeJsonOutcome::error(error),
+    };
+    let owner = Arc::downgrade(&session);
     let stream_id = format!("artifact-write-{}", ASSET_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed));
     let (sender, body) = tokio::sync::mpsc::channel(2);
     let task = tokio::spawn(async move { session.upload_scenario_artifact_stream(mime_type, body).await });
-    streams.insert(stream_id.clone(), AssetWriteStream::new(sender, task));
+    streams.insert(stream_id.clone(), AssetWriteStream::new(owner, sender, task));
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
 
@@ -914,17 +930,20 @@ pub async fn local_app_asset_write_commit(input: NativeScenarioStreamInput) -> N
 async fn finish_asset_write(stream_id: &str) -> Result<serde_json::Value, LocalAppOperationError> {
     let task = asset_write_streams().lock().await.get_mut(stream_id).and_then(|stream| {
         stream.sender.take();
-        stream.task.take()
+        stream.task.take().map(|task| (task, stream.session.clone()))
     });
-    let Some(task) = task else {
+    let Some((task, session)) = task else {
         return Err(LocalAppOperationError::new(
             LocalAppReasonCode::NotFound,
             false,
         ));
     };
-    let result = task.await;
+    let result = task.await.unwrap_or_else(|_| Err(LocalAppOperationError::new(LocalAppReasonCode::Canceled, false)));
     asset_write_streams().lock().await.remove(stream_id);
-    result.unwrap_or_else(|_| Err(LocalAppOperationError::new(LocalAppReasonCode::Canceled, false)))
+    if let (Err(error), Some(session)) = (&result, session.upgrade()) {
+        clear_session_on_transport_failure(&session, error).await;
+    }
+    result
 }
 
 #[napi(js_name = "localAppAssetWriteAbort")]
@@ -3246,6 +3265,7 @@ async fn clear_session_on_transport_failure(
             return;
         }
         current.invalidated = Some(error.clone());
+        abort_asset_writes(&mut *asset_write_streams().lock().await);
         let drained = std::mem::take(&mut *agent_session_streams());
         let tunnel_entry = {
             let mut slot = local_app_tunnel_slot();
@@ -3274,6 +3294,22 @@ mod asset_write_tests {
     }
 
     #[tokio::test]
+    async fn transport_invalidation_drains_open_and_committing_writes() {
+        let mut registry = AssetWriteRegistry::new();
+        let mut tasks = Vec::new();
+        for id in ["open", "committing"] {
+            let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+            let mut stream = AssetWriteStream::new(std::sync::Weak::new(), sender, tokio::spawn(std::future::pending()));
+            tasks.push(stream.task.take().unwrap());
+            registry.insert(id.to_owned(), stream);
+        }
+        assert!(invalidates_local_app_session(LocalAppReasonCode::RuntimeServiceUnavailable));
+        abort_asset_writes(&mut registry);
+        assert!(registry.is_empty());
+        for task in tasks { assert!(task.await.unwrap_err().is_cancelled()); }
+    }
+
+    #[tokio::test]
     async fn second_chunk_receives_the_upload_task_rejection() {
         let id = "test-artifact-write-rejected";
         let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
@@ -3282,7 +3318,7 @@ mod asset_write_tests {
             assert_eq!(receiver.recv().await, Some(vec![1]));
             Err(LocalAppOperationError::new(LocalAppReasonCode::ResourceExhausted, false))
         });
-        asset_write_streams().lock().await.insert(id.into(), AssetWriteStream::new(sender, task));
+        asset_write_streams().lock().await.insert(id.into(), AssetWriteStream::new(std::sync::Weak::new(), sender, task));
         assert_eq!(local_app_asset_write_chunk(chunk(id)).await.status, "ok");
         closed.closed().await;
         let error = local_app_asset_write_chunk(chunk(id)).await;
@@ -3301,7 +3337,7 @@ mod asset_write_tests {
             drained.send(()).unwrap();
             std::future::pending().await
         });
-        asset_write_streams().lock().await.insert(id.into(), AssetWriteStream::new(sender, task));
+        asset_write_streams().lock().await.insert(id.into(), AssetWriteStream::new(std::sync::Weak::new(), sender, task));
         assert_eq!(local_app_asset_write_chunk(chunk(id)).await.status, "ok");
         let commit = tokio::spawn(local_app_asset_write_commit(stream(id)));
         waiting.await.unwrap();
@@ -3508,6 +3544,7 @@ mod scenario_execute_cancellation_tests {
             LocalAppReasonCode::Timeout,
             LocalAppReasonCode::Canceled,
             LocalAppReasonCode::AiInputLimitExceeded,
+            LocalAppReasonCode::ResourceExhausted,
         ] {
             assert!(!invalidates_local_app_session(reason), "{reason:?}");
         }

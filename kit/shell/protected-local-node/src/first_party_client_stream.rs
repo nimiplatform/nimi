@@ -235,41 +235,40 @@ pub async fn desktop_asset_write_open(
         } else {
             DesktopAccountProductStreamMethod::WriteLocalAppAsset
         };
-        let timeout = Some(std::time::Duration::from_secs(120));
         if let Some(app) = app {
             match control
                 .invoke_bundled_app_client_stream(BundledAppRuntimeClientStreamRequest {
                     app,
                     method_id: method.method_id().to_string(),
                     request_frames: receiver,
-                    timeout,
+                    timeout: None,
                 })
                 .await
             {
                 Ok(response) => NativeBytesOutcome::success(response.response_bytes),
-                Err(err) => NativeBytesOutcome::error_with_details(
-                    err.reason_code(),
-                    err.retryable(),
-                    err.reason_metadata(),
-                    err.diagnostic(),
-                ),
+                Err(err) => {
+                    clear_desktop_control_on_transport_reason(
+                        &control, err.reason_code(), err.reason_metadata(),
+                    ).await;
+                    NativeBytesOutcome::error_with_details(err.reason_code(), err.retryable(), err.reason_metadata(), err.diagnostic())
+                }
             }
         } else {
             match control
                 .invoke_account_product_client_stream(DesktopAccountProductClientStreamRequest {
                     method,
                     request_frames: receiver,
-                    timeout,
+                    timeout: None,
                 })
                 .await
             {
                 Ok(response) => NativeBytesOutcome::success(response.response_bytes),
-                Err(err) => NativeBytesOutcome::error_with_details(
-                    err.reason_code(),
-                    err.retryable(),
-                    err.reason_metadata(),
-                    err.diagnostic(),
-                ),
+                Err(err) => {
+                    clear_desktop_control_on_transport_reason(
+                        &control, err.reason_code(), err.reason_metadata(),
+                    ).await;
+                    NativeBytesOutcome::error_with_details(err.reason_code(), err.retryable(), err.reason_metadata(), err.diagnostic())
+                }
             }
         }
     });

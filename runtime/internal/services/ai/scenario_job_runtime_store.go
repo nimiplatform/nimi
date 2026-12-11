@@ -2011,8 +2011,11 @@ func (s *scenarioJobStore) claimPreparedEmbedding(ctx context.Context, id string
 	record.cancel = cancel
 	s.startClaimLocked(record)
 	s.mu.Unlock()
-	if oldCancel != nil {
-		oldCancel()
-	}
-	return jobCtx, cancel, nil
+	// The capture parent can still cancel this worker after the claim.
+	return jobCtx, func() {
+		cancel()
+		if oldCancel != nil {
+			oldCancel()
+		}
+	}, nil
 }
