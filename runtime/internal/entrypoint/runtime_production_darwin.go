@@ -91,6 +91,9 @@ func runProductionDaemon(version string) (resultErr error) {
 	// caller-supplied account identifier enters protected service construction.
 	logger.Info("waiting for Desktop connection", "status", "waiting-for-desktop")
 	if err := desktopListener.Prime(ctx); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
 		return fmt.Errorf("verify initial macOS Desktop connection: %w", err)
 	}
 	logger.Info("Desktop connection verified; initializing Runtime", "status", "starting")

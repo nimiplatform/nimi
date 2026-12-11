@@ -2,7 +2,37 @@
 
 package protectedlocal
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"net"
+	"testing"
+	"time"
+)
+
+func TestMacOSDesktopPrimeStopsWithoutFirstConnection(t *testing.T) {
+	t.Chdir(t.TempDir())
+	raw, err := net.ListenUnix("unix", &net.UnixAddr{Name: "desktop.sock", Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listenerCtx, closeListener := context.WithCancel(t.Context())
+	listener := &MacOSVerifiedDesktopListener{ctx: listenerCtx, cancel: closeListener, raw: raw}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- listener.Prime(ctx) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Prime returned %v, want context deadline", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Prime remained blocked with no Desktop connection")
+	}
+}
 
 func TestMacOSDesktopListenerReplacesOnlyTheSameVerifiedPeer(t *testing.T) {
 	listener := &MacOSVerifiedDesktopListener{}

@@ -62,17 +62,28 @@ func (listener *MacOSVerifiedDesktopListener) Prime(ctx context.Context) error {
 	if listener == nil {
 		return net.ErrClosed
 	}
+	// No daemon owns the listener yet. Wake AcceptUnix if startup is canceled
+	// before the first Desktop connects.
+	stopClose := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer stopClose()
 	connection, err := listener.acceptVerified(ctx)
 	if err != nil {
+		if errors.Is(err, net.ErrClosed) && ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return err
 	}
 	listener.mu.Lock()
-	defer listener.mu.Unlock()
 	if listener.closed || listener.primed != nil {
+		listener.mu.Unlock()
 		_ = connection.Close()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return fail(ReasonDesktopProcessVerificationUnavailable, false, "restart_runtime_service", fmt.Errorf("macOS Desktop listener cannot be primed twice"))
 	}
 	listener.primed = connection
+	listener.mu.Unlock()
 	return nil
 }
 
