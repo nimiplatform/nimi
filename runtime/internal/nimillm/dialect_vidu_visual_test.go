@@ -107,7 +107,7 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = session.Close() }()
+	defer func() { _, _ = session.Close(context.Background()) }()
 	if presentation.JoinToken != "only-for-test" || presentation.ChannelId != "room" {
 		t.Fatal("incorrect presentation material")
 	}
@@ -137,7 +137,7 @@ func TestViduPortraitControlLifecycle(t *testing.T) {
 			t.Fatal(ctx.Err())
 		}
 	}
-	bill, err := session.Close()
+	bill, err := session.Close(context.Background())
 	if err != nil || !bill.Ended || bill.BilledSeconds == nil || *bill.BilledSeconds != 3 || bill.CreditsCost == nil || *bill.CreditsCost != 3 {
 		t.Fatal("unconfirmed closure", err)
 	}
@@ -225,8 +225,36 @@ func TestViduVisualDisconnectSignalsBeforeRemoteAccountingAndAllowsAnotherSessio
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result, err := second.Close(); err != nil || !result.Ended {
+	if result, err := second.Close(context.Background()); err != nil || !result.Ended {
 		t.Fatalf("replacement session did not close: %+v %v", result, err)
 	}
 	t.Log("terminal event arrived immediately and another session opened while first provider accounting was unavailable")
+}
+
+func TestViduVisualHandshakeUsesTargetAuthKind(t *testing.T) {
+	for _, tc := range []struct {
+		kind AuthKind
+		want string
+	}{{AuthKindRawKey, "fixture"}, {AuthKindToken, "Token fixture"}} {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			seen := make(chan string, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				seen <- r.Header.Get("Authorization")
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer server.Close()
+			session := &ViduVisualSession{liveID: "fixture", target: DialectTarget{AuthKind: tc.kind, APIKey: "fixture", Endpoint: server.URL, AllowLoopback: true}}
+			if err := session.connect(t.Context()); err == nil {
+				t.Fatal("expected fixture to reject handshake")
+			}
+			select {
+			case header := <-seen:
+				if header != tc.want {
+					t.Errorf("got %q, want %q", header, tc.want)
+				}
+			default:
+				t.Fatal("handshake never reached endpoint")
+			}
+		})
+	}
 }

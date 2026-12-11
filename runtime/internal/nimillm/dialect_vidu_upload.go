@@ -105,7 +105,7 @@ func prepareViduAvatar(ctx context.Context, d BaseDialect, target DialectTarget,
 	}
 	defer func() {
 		if prepareErr != nil {
-			_ = releaseViduAvatar(d, target, id)
+			_ = releaseViduAvatar(context.Background(), d, target, id)
 		}
 	}()
 	for avatar.Status == "processing" || avatar.Status == "created" {
@@ -128,8 +128,8 @@ func prepareViduAvatar(ctx context.Context, d BaseDialect, target DialectTarget,
 	return id, nil
 }
 
-func releaseViduAvatar(d BaseDialect, target DialectTarget, id string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func releaseViduAvatar(parent context.Context, d BaseDialect, target DialectTarget, id string) error {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
 	target.AuthKind = AuthKindToken
 	_, _, err := doDialectJSONRequest(ctx, d, target, http.MethodDelete, JoinURL(target.Endpoint, "/live/v1/avatars/"+url.PathEscape(id)), "", nil, nil)

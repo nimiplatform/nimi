@@ -92,6 +92,9 @@ func TestRealtimeObservationCountsProviderRoundsAndRawUsageOnce(t *testing.T) {
 
 func TestRealtimeObservationDoesNotCountInventedResponseIdentity(t *testing.T) {
 	svc, record, owner := realtimeObservationTestOwner(t)
+	// Flush orders durable writes, not clock ticks. Put the observed session
+	// inside the half-open summary window even on a coarse wall clock.
+	record.aiObservationStarted = time.Now().Add(-time.Second)
 	for i := 0; i < 2; i++ {
 		svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventOutputStarted})
 	}

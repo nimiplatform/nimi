@@ -25,7 +25,7 @@ type visualSessionRecord struct {
 func (s *Service) RevokeVisualSession(id string) {
 	if value, ok := s.visualSessions.LoadAndDelete(id); ok {
 		control := value.(*visualSessionRecord).control
-		go func() { _, _ = control.Close() }()
+		go func() { _, _ = control.Close(context.Background()) }()
 	}
 }
 
@@ -106,7 +106,7 @@ func (s *Service) OpenVisualSession(ctx context.Context, req *runtimev1.OpenVisu
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		_, closeErr := control.Close()
+		_, closeErr := control.Close(context.Background())
 		if closeErr != nil {
 			return nil, closeErr
 		}
@@ -127,7 +127,7 @@ func (s *Service) OpenVisualSession(ctx context.Context, req *runtimev1.OpenVisu
 		case <-control.Done():
 			time.AfterFunc(5*time.Minute, func() { s.visualSessions.Delete(id) })
 		}
-		accounting, closeErr := control.Close()
+		accounting, closeErr := control.Close(context.Background())
 		if s.logger != nil {
 			attrs := []any{"session_id", id, "ended", accounting.Ended}
 			if accounting.BilledSeconds != nil {
@@ -236,7 +236,7 @@ func (s *Service) CloseVisualSession(ctx context.Context, req *runtimev1.CloseVi
 	if err != nil {
 		return nil, err
 	}
-	accounting, _ := control.Close()
+	accounting, _ := control.Close(context.Background())
 	return &runtimev1.CloseVisualSessionResponse{Ended: accounting.Ended}, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -1585,11 +1586,9 @@ func (s *Service) ShutdownRealtime() {
 	if s == nil || s.realtimeSessions == nil {
 		return
 	}
-	s.visualSessions.Range(func(key, value any) bool {
-		_, _ = value.(*visualSessionRecord).control.Close()
-		s.visualSessions.Delete(key)
-		return true
-	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.closeVisualSessions(ctx)
 	for _, record := range s.realtimeSessions.all() {
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_REALTIME_SESSION_CLOSED, realtimecore.TerminalRuntimeShutdown)
 	}
@@ -1598,5 +1597,22 @@ func (s *Service) ShutdownRealtime() {
 			_ = s.terminateVideoSession(record, runtimev1.ReasonCode_AI_REALTIME_SESSION_CLOSED, realtimecore.TerminalRuntimeShutdown)
 			s.videoSessions.remove(record.id)
 		}
+	}
+}
+
+// Start every provider close before waiting so one slow session cannot consume
+// another session's opportunity to send its hangup.
+func (s *Service) closeVisualSessions(ctx context.Context) {
+	var closes sync.WaitGroup
+	s.visualSessions.Range(func(key, value any) bool {
+		s.visualSessions.Delete(key)
+		closes.Go(func() { _, _ = value.(*visualSessionRecord).control.Close(ctx) })
+		return true
+	})
+	done := make(chan struct{})
+	go func() { closes.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
 }

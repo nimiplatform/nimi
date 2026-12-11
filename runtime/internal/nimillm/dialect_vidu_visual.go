@@ -50,7 +50,7 @@ type VisualControl interface {
 	ChangeScene(context.Context, *runtimev1.AppendVisualSessionInputRequest, []string) error
 	Append(context.Context, *runtimev1.AppendVisualSessionInputRequest) error
 	Interrupt(context.Context, uint64) (uint64, error)
-	Close() (VisualAccounting, error)
+	Close(ctx context.Context) (VisualAccounting, error)
 	InputAudio() *runtimev1.AiRealtimeAudioFormat
 	EndReason() runtimev1.VisualSessionEndReason
 	Done() <-chan struct{}
@@ -94,19 +94,19 @@ func openViduLive(ctx context.Context, d BaseDialect, target DialectTarget, path
 	}
 	if _, _, err := doDialectJSONRequest(ctx, d, target, http.MethodPost, JoinURL(target.Endpoint, path), "", body, &reply); err != nil {
 		if ownedID != "" {
-			_ = releaseViduAvatar(d, target, ownedID)
+			_ = releaseViduAvatar(context.Background(), d, target, ownedID)
 		}
 		return nil, nil, err
 	}
 	if err := ValidateAsyncTaskID(reply.Live.ID); err != nil {
 		if ownedID != "" {
-			_ = releaseViduAvatar(d, target, ownedID)
+			_ = releaseViduAvatar(context.Background(), d, target, ownedID)
 		}
 		return nil, nil, dialectWireDecodeError(d.ID(), "live.id", "missing or invalid visual session id", nil)
 	}
 	s := &ViduVisualSession{dialect: d, target: target, form: form, liveID: reply.Live.ID, clientSecret: reply.ClientSecret, ownedAvatar: ownedID, connID: 1, generation: 1, done: make(chan struct{})}
 	fail := func(err error) (VisualControl, *runtimev1.VisualPresentation, error) {
-		_, closeErr := s.Close()
+		_, closeErr := s.Close(context.Background())
 		return nil, nil, errors.Join(err, closeErr)
 	}
 	var rtc viduRTC
@@ -158,6 +158,8 @@ func (s *ViduVisualSession) connect(ctx context.Context) error {
 	headers := make(http.Header)
 	if s.clientSecret != "" {
 		query.Set("client_secret", s.clientSecret)
+	} else if s.target.AuthKind == AuthKindRawKey {
+		headers.Set("Authorization", s.target.APIKey)
 	} else {
 		headers.Set("Authorization", "Token "+s.target.APIKey)
 	}
@@ -262,7 +264,7 @@ func (s *ViduVisualSession) readControl(conn *websocket.Conn) {
 		}
 		s.mu.Unlock()
 	}
-	_, _ = s.end(runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED)
+	_, _ = s.end(context.Background(), runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_REMOTE_DISCONNECTED)
 }
 
 func (s *ViduVisualSession) Done() <-chan struct{} { return s.done }
@@ -353,19 +355,19 @@ func (s *ViduVisualSession) Interrupt(ctx context.Context, generation uint64) (u
 	}
 	s.sequence = 0
 	if err := s.control(7, struct{}{}); err != nil {
-		go func() { _, _ = s.Close() }()
+		go func() { _, _ = s.Close(context.Background()) }()
 		return 0, err
 	}
 	return s.generation, nil
 }
 
-func (s *ViduVisualSession) Close() (VisualAccounting, error) {
-	return s.end(runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_CLOSED)
+func (s *ViduVisualSession) Close(ctx context.Context) (VisualAccounting, error) {
+	return s.end(ctx, runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_CLOSED)
 }
 
-func (s *ViduVisualSession) end(reason runtimev1.VisualSessionEndReason) (VisualAccounting, error) {
+func (s *ViduVisualSession) end(parent context.Context, reason runtimev1.VisualSessionEndReason) (VisualAccounting, error) {
 	s.once.Do(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 40*time.Second)
 		defer cancel()
 		s.mu.Lock()
 		s.closed = true
@@ -428,7 +430,7 @@ func (s *ViduVisualSession) end(reason runtimev1.VisualSessionEndReason) (Visual
 			s.closeErr = errors.New("remote end unconfirmed")
 		}
 		if s.ownedAvatar != "" {
-			if err := releaseViduAvatar(s.dialect, s.target, s.ownedAvatar); err != nil {
+			if err := releaseViduAvatar(parent, s.dialect, s.target, s.ownedAvatar); err != nil {
 				s.closeErr = errors.Join(s.closeErr, err)
 			}
 			s.ownedAvatar = ""

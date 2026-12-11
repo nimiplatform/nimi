@@ -77,30 +77,29 @@ export async function joinAvatarPresentation(
   return {
     async startCapture(kind, onDeviceLost) {
       if (closed) throw new Error('The presentation channel has closed');
-      if (kind === 'microphone') {
-        await engine.startAudioCapture();
+      const audio = kind === 'microphone';
+      if (audio) await engine.startAudioCapture();
+      else await engine.startPreview();
+      let track: MediaStreamTrack | undefined;
+      try {
+        track = audio
+          ? await engine.getAudioTrack()
+          : await engine.getVideoTrack({ streamType: AliRtcRawDataStreamType.AliRtcSdkStreamTypeCapture });
         await engine.setClientRole(AliRtcSdkClientRole.AliRtcSdkInteractive);
-        await engine.publishLocalAudioStream(true);
-        const track = await engine.getAudioTrack();
+        if (audio) await engine.publishLocalAudioStream(true);
+        else await engine.publishLocalVideoStream(true);
         if (track) {
           if (closed) track.stop();
           else {
-            captureTracks.add(track);
             track.addEventListener('ended', onDeviceLost, { once: true });
+            captureTracks.add(track);
           }
         }
-      } else {
-        await engine.startPreview();
-        await engine.setClientRole(AliRtcSdkClientRole.AliRtcSdkInteractive);
-        await engine.publishLocalVideoStream(true);
-        const track = await engine.getVideoTrack({ streamType: AliRtcRawDataStreamType.AliRtcSdkStreamTypeCapture });
-        if (track) {
-          if (closed) track.stop();
-          else {
-            captureTracks.add(track);
-            track.addEventListener('ended', onDeviceLost, { once: true });
-          }
-        }
+      } catch (error) {
+        track?.stop();
+        if (audio) await engine.stopAudioCapture();
+        else await engine.stopPreview();
+        throw error;
       }
     },
     suspend() {

@@ -318,7 +318,7 @@ export function withTempDir(prefix, callback) {
 export function extractProtoAtCommit(repoRoot, commit, targetDir) {
   const archive = path.join(targetDir, 'proto.tar');
   git(repoRoot, ['archive', '--format=tar', `--output=${archive}`, commit, 'proto']);
-  const result = run('tar', ['-xf', archive, '-C', targetDir]);
+  const result = run('tar', ['-xf', 'proto.tar'], { cwd: targetDir });
   if (result.error || result.status !== 0) fail(`cannot extract proto from ${commit}: ${describeFailure(result)}`);
   fs.rmSync(archive);
   return path.join(targetDir, 'proto');

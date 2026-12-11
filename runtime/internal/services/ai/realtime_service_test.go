@@ -1107,3 +1107,42 @@ func TestAgentRealtimeCustomEndpointDoesNotLeakOfficialContextWindow(t *testing.
 		})
 	}
 }
+
+type waitingVisualControl struct {
+	nimillm.VisualControl
+	started chan context.Context
+}
+
+func (v waitingVisualControl) Close(ctx context.Context) (nimillm.VisualAccounting, error) {
+	v.started <- ctx
+	<-ctx.Done()
+	return nimillm.VisualAccounting{}, ctx.Err()
+}
+
+func TestShutdownVisualSessionsShareOneBudget(t *testing.T) {
+	s := &Service{}
+	started := make(chan context.Context, 3)
+	for i := range 3 {
+		s.visualSessions.Store(i, &visualSessionRecord{control: waitingVisualControl{started: started}})
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { s.closeVisualSessions(ctx); close(done) }()
+	for range 3 {
+		select {
+		case actual := <-started:
+			if actual != ctx {
+				t.Fatal("session has a different close budget")
+			}
+		case <-ctx.Done():
+			t.Fatal("close waited for one session before starting the others")
+		}
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("close exceeded shared budget")
+	}
+}

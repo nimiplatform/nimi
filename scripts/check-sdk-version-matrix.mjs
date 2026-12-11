@@ -20,6 +20,7 @@ const SDK_PACKAGES = [
   { id: 'sdk', path: SDK_PACKAGE_PATH },
   { id: 'kit', path: 'kit' },
   { id: 'app-tools', path: 'app-tools' },
+  { id: 'app-shell', path: 'packages/app-shell' },
 ];
 const KIT_NATIVE_PACKAGES = [
   {
@@ -382,7 +383,7 @@ async function main() {
       parsed,
       name,
       pkgPath,
-      name === '@nimiplatform/kit' ? 'MIT' : 'Apache-2.0',
+      ['@nimiplatform/kit', '@nimiplatform/app-shell'].includes(name) ? 'MIT' : 'Apache-2.0',
     );
   }
 
@@ -518,7 +519,7 @@ async function main() {
   }
 
   const scaffoldVersions = packageVersions.get('@nimiplatform/app-tools')?.pkg?.nimiScaffoldVersions;
-  for (const field of ['sdkVersion', 'kitVersion']) {
+  for (const field of ['sdkVersion', 'kitVersion', 'appShellVersion']) {
     // A selected local RC is a complete versioned package, not a publication claim.
     if (!/^\^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.(0|[1-9]\d*))?$/u.test(scaffoldVersions?.[field] ?? '')) {
       violations.push(`app-tools/package.json nimiScaffoldVersions.${field} must be a stable or numbered RC package range`);
