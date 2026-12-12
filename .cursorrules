@@ -1,5 +1,3 @@
-# Nimi Cursor Navigation
+# Nimi Cursor navigation
 
-- `AGENTS.md` is the authoritative project guidance.
-- Before search, read, edit, or write, apply the repository-root `AGENTS.md` and the nearest descendant `AGENTS.md` for the target path.
-- Nearer `AGENTS.md` files narrow rules for their subtree; do not copy their contents here.
+Follow the repository-root AGENTS.md and every AGENTS.md down to the target directory, including intermediate ancestors. More specific guidance applies within its subtree. Reuse unchanged guidance and skip unrelated subtrees. Keep project rules in the AGENTS.md hierarchy.

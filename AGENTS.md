@@ -1,46 +1,44 @@
 # AGENTS.md
 
-## Scope and decisions
+## Deliver the requested outcome
 
-- This file applies repo-wide. Before working in a subtree, read its `AGENTS.md` chain from this Git root, including intermediate ancestors. Reuse unchanged guidance already in context; do not enumerate unrelated subtrees or read guidance above this Git root.
-- Explicit user instructions take precedence over this file. Reuse confirmed goals, topology, phase state, and authorization. Ask only about unresolved choices that materially change the result; continue independent authorized work.
-- Complete the requested outcome within its authorized scope; audits and plans do not authorize implementation. Preserve unrelated work and report concrete adjacent defects without expanding the task to repair them.
+- Explicit user instructions take precedence. An audit delivers findings, evidence, impact and recommendations. A plan resolves key dependencies and gives actionable steps and acceptance criteria. Neither authorizes implementation. For implementation, identify the observable result, deliver it and verify it.
+- Reuse confirmed scope, topology, phase and permissions. Make reversible decisions and try another supported approach if blocked. Confirm the target and authorization before release, destructive writes or switching repositories. Ask only about material unresolved choices or a change of outcome. Continue independent work, preserve unrelated changes and report adjacent defects without expanding scope.
+- When resuming or handing off, keep user decisions distinct from proposals. Carry forward the affected entry point, verified results and remaining uncertainty. Recheck assumptions when the relevant inputs change or evidence conflicts.
 
-## Product authority and implementation
+## Find the relevant context
 
-- Product authority lives under `.nimi/spec/**`; Git holds retired authority history. App-local spec slices, implementation, generated projections, and local evidence must not create parallel product truth. Host governance and configuration live under `.nimi/**` and `config/**`; `.local/**` is non-authoritative.
-- When a redesign changes product semantics or canonical ownership, identify the current rule and its owner, reconcile competing definitions, and align canonical authority with the authorized change.
-- Validate unknown inputs once at their owning trust boundary and fail closed on contract violations. Pass validated, typed values inward; do not repeat checks already guaranteed by a schema, constructor, or internal contract unless crossing a new trust boundary. Do not add legacy shims, pseudo-success, app-level REST bypasses, provider/model hardcoding, file collisions, or forwarding shells outside `index.ts`.
-- Desktop and Web must not import `runtime/internal/**`. SDK must not cross Realm or Runtime private boundaries. Runtime must not import `sdks/**` or `apps/**`.
-- Keep implementation direct. Extract helpers or add layers for current reuse, a complex boundary, or a clear concept that improves readability. New fallback, retry, compatibility, concurrency, or recovery machinery must address a concrete failure mode in a supported path or an explicit contract. Supported uncommon cases remain in scope; hypothetical future needs alone do not justify complexity.
-- The external AI host owns workflow state; Nimi-coding must not own or mutate host task lifecycle. Use the relevant `package.json` guarded scripts for host workflows and the managed block below for project-local Nimi-coding execution.
-- Every Nimi App owns a root `NIMI_APP.md` for its Home introduction: actual user tasks, first steps, required configuration, relevant data handling, limitations and help. Keep engineering setup and acceptance records in README/developer documentation. Follow `rule.nimi.platform.app-ecosystem.p-napp-042d`; `metadata.readme` and README fallback are not supported.
+- This file applies repo-wide. On entering a subtree, apply every `AGENTS.md` from this Git root through the target directory, including intermediate ancestors. More specific guidance governs its subtree. Read only missing or changed instructions. Skip unrelated subtrees and guidance above this root.
+- Start at the requested target or failing consumer. Follow a dependency, trace or contract only where it affects a decision. Answer conceptual lookups directly. Verify concrete paths and commands at their source, including the declaring `package.json`.
+- Skip `_external/**`, `.iterate/**`, `.cache/**`, `archive/**`, `docs/**`, generated code, lockfiles, large assets and historical evidence or plans unless directly relevant. For prompt and governance audits, inspect instruction files and their direct loaders or checks. A reference alone is no reason to open product code or specs.
 
-## UI composition
+## Use the right owner
 
-- The public website, Home, and each App own their copy, page structure, visual hierarchy, and interaction flow within existing product and Kit contracts. Start with the audience, the task, and what the next action actually does. Compose existing primitives for that experience, including layouts unique to one product.
-- Group related controls and avoid repeating the same explanation across page, section, and item. Make the next action and its consequences clear. Preserve accessible names, distinctions such as configured, prepared, and running, and the precision advanced users need. Put prerequisites, costs, permissions, and essential warnings where they affect a choice. Essential information must be available without relying on color or hover alone.
+- Product authority lives in `.nimi/spec/**`. Git holds retired rules. App slices, code, generated projections and local evidence cannot redefine product semantics. For semantic or ownership changes, identify the current rule and owner, reconcile competing definitions and update canonical authority within scope.
+- For Nimi/Home/App meaning, public App lifecycle or cross-domain ownership questions or changes, read `rule.nimi.platform.core-protocol.p-arch-001a`, its declared outgoing context and affected owners. For public positioning or release claims needing change or verification, follow implicated `P-GOV-026` rules from `rule.nimi.platform.governance-release.p-gov-026-positioning` and `rule.nimi.platform.governance-release.p-gov-026-owner-boundary`.
+- The external AI host owns task state. Nimi-coding must never manage it. Use guarded package scripts for host workflows and the managed block below for Nimi-coding. Host governance and configuration live in `.nimi/**` and `config/**`. `.local/**` has no authority.
 
-## Task-specific context
+| Task | Read when applicable |
+| --- | --- |
+| Third-party App feasibility, fit, cost or adaptation, App AI expansion, consumption repair or related acceptance | [App integration](.agents/skills/nimi-app-runtime-evolution/SKILL.md). Ordinary App work follows its [lifecycle guide](app-tools/skills/nimi-app-lifecycle/SKILL.md). |
+| Home or App launch, interaction acceptance or renderer debugging | [Real product acceptance](.agents/skills/nimi-app-acceptance/SKILL.md) for the supported entry, renderer and permissions. |
+| Canonical authority edits, reviews or authority-command failures | [Authority workflow](.agents/skills/nimi-authority-work/SKILL.md) |
+| Shared UI primitives, tokens, themes or cross-App interaction contracts | Consult generated `DESIGN.md` and `kit/DESIGN.md`. Change the shared owner. |
 
-- Start at the requested target or observed consumer and its nearest guidance. Follow a concrete dependency, trace, or contract to its owner when it affects the task. Reuse sufficient existing evidence.
-- For third-party App feasibility, capability-fit or cost audits, adaptation, AI capability expansion, consume-chain repair or related acceptance in Nimi, read `.agents/skills/nimi-app-runtime-evolution/SKILL.md`. Select audit or implementation from the current request; prior audit recommendations do not become product authority. Ordinary App business edits use the App's lifecycle guidance.
-- For changes to shared UI primitives, tokens, themes, or cross-App interaction contracts, consult the generated `DESIGN.md` and `kit/DESIGN.md` and work at the shared owner.
-- When a task changes or raises a question about top-level Nimi/Home/App meaning, the public App lifecycle, or cross-domain ownership, read `rule.nimi.platform.core-protocol.p-arch-001a` with its declared outgoing context and the affected domain owners. For public positioning or release claims that change or need verification, also consult the implicated `P-GOV-026` rules beginning with `rule.nimi.platform.governance-release.p-gov-026-positioning` and `rule.nimi.platform.governance-release.p-gov-026-owner-boundary`.
-- For prompt or governance audits, search instruction filenames and inspect the relevant instructions and their direct loaders/checkers. Do not inspect `.nimi/spec/**` or product implementation merely because an instruction mentions them.
-- For canonical authority edits, reviews, or authority-command failures, use `.agents/skills/nimi-authority-work/SKILL.md`; ordinary implementation that follows settled contracts does not require this workflow.
-- Answer conceptual lookup lists directly. Verify concrete paths and commands against their direct sources, including the declaring package manifest for scripts. For implementation plans, inspect the inputs needed to resolve decisions and deliver the plan.
-- Skip `_external/**`, `.iterate/**`, `.cache/**`, `archive/**`, `docs/**`, generated code, lockfiles, large assets, and historical plans/evidence unless directly relevant to the task.
+## Implementation boundaries
 
-## Verification and findings
+- Desktop and Web must not import `runtime/internal/**`. SDK must stay outside Realm and Runtime internals. Runtime must not import `sdks/**` or `apps/**`.
+- Validate unknown inputs once at the owning trust boundary and fail closed. Pass typed values inward. Do not add redundant checks, legacy shims, pseudo-success, App REST bypasses, provider/model hardcoding, file collisions or forwarding shells outside `index.ts`.
+- Extract helpers for current reuse, complex boundaries or clearer concepts. Add fallback, retry, compatibility, concurrency or recovery only for an explicit contract or concrete supported failure. Preserve supported uncommon cases.
+- The website, Home and each App own copy, structure and interactions within product and Kit contracts. Compose existing primitives for the audience. Group related controls, avoid repeated explanations and preserve accessible names. Explain state, action, consequences, costs, permissions and prerequisites at the choice. Distinguish configured, prepared and running. Keep essential warnings visible without hover or color alone and preserve precision for advanced users.
+- Each App's root `NIMI_APP.md` introduces user tasks, first steps, configuration, data handling, limitations and help in Home (`rule.nimi.platform.app-ecosystem.p-napp-042d`). Keep setup and acceptance records in developer docs. No `metadata.readme` or README fallback.
 
-- For a reported failure, exercise the supported path when feasible. In diagnosis or audit work, report the cause the evidence supports and its impact. When a fix is authorized, repair the cause and rerun the affected journey. Exercise newly implemented behavior directly.
-- Review a requested design or prototype against the user's task at its intended size. For an implemented visual change, inspect the affected surface in its supported entry. For an interaction change, use that entry to perform the action and observe its result.
-- Select checks for a concrete risk or an applicable module requirement; broaden validation for changed cross-cutting contracts. Reuse passing results. Stop verification when the requested behavior, required checks, and identified risks are sufficiently covered; reopen it only for a new change, failure, or unresolved risk affecting the conclusion. Do not create extra evidence artifacts merely to restate established results.
-- Add tests for important behavior or regression risks not already covered. Exercise the implementation without copying its logic or merely asserting its structure. Low-impact copy, styling, or mechanical edits do not automatically need new tests; applicable checks and acceptance still apply.
-- Report actual incorrect behavior; a concrete supported path and failure mechanism can support a finding without reproduction. Say when inspected behavior is correct. Treat `unknown`, unread, and `not_observed` as unconfirmed, not automatic investigation tasks. Mark unrun product paths affecting the conclusion `NOT-VERIFIED` and explain the impact; missing prerequisites block only dependent work.
-- For shared design projection changes, run `pnpm check:nimi-design-artifacts` unless an already-required check includes it. Do not run it for unrelated app composition. Authority edits follow the managed instructions below.
-- For Home or App launch, interaction acceptance, or renderer debugging, follow `.agents/skills/nimi-app-acceptance/SKILL.md` for the supported entry, matching renderer, and permissions of the product under test.
+## Verify and finish
+
+- Reproduce reported failures through the supported path when feasible. For authorized fixes, repair the cause and rerun that journey. Exercise new behavior directly. Review designs at the intended size, inspect implemented visuals in the product and perform changed interactions to observe the result.
+- Run required module checks and cover concrete risks. Broaden for shared contracts. Include `pnpm check:nimi-design-artifacts` once for shared design projection changes only. Add missing tests for important behavior or regressions. Exercise the implementation without copying its logic or merely asserting structure. Routine copy, styling or mechanical edits need no automatic new test.
+- Reuse passing evidence. Stop when required checks and identified risks are covered. Reopen only for changes, failures or unresolved risks. Avoid redundant evidence files.
+- Report what worked and what failed. A supported path and concrete failure mechanism can substantiate a finding without reproduction. Treat `unknown`, unread and `not_observed` as unconfirmed. Investigate only when material. Mark relevant unrun product paths `NOT-VERIFIED` and explain the impact. A missing prerequisite blocks only dependent work.
 
 <!-- nimicoding:managed:agents:start -->
 # Nimi Coding Managed Block

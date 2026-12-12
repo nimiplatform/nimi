@@ -1,6 +1,6 @@
 # Nimi 开发者首日入门指南 (Onboarding)
 
-第一次开发原生生态 App，通常先打开与 App Tools 匹配的已安装 Nimi，登录官方 Realm，开启开发者模式，再在 App 工程运行 `pnpm dev`。如果机器上已有满足任务要求的 Home，可以直接使用。[App Tools 开发指南](app-tools/README.md#3-desktop-supervised-development)
+第一次开发原生生态 App，通常先打开与 App Tools 匹配的已安装 Nimi，登录官方 Realm，开启开发者模式，再在 App 工程运行 `pnpm dev`。如果机器上已有满足任务要求的 Home，可以直接使用。[App Tools 开发指南](app-tools/README.md#desktop-supervised-development-managed-web--native)
 
 修改 Home、Runtime、SDK 或 Kit 时，使用公开仓库的源码 Runtime 和官方 Realm。只有联调 Realm 或需要受控数据才选 `local`。准备好工具链后，先用 `pnpm doctor:dev` 查看本次目标与活动环境，再决定是否启动 Home。[如何判断能否复用](LOCAL_DEVELOPMENT.md#先判断能否复用)
 
@@ -211,8 +211,25 @@ pnpm spec:authority:check
    - 前端 UI 与 App 渲染进程不持有底层系统凭据或长效 Token，所有受控操作通过 Runtime 授权中继。
 3. **以 Spec 为产品权威**：
    - 产品的行为语义与状态机定义以 `.nimi/spec/**` 为准。在改动跨域核心契约前，先明确规范归属。
-4. **先就近阅读规范**：
-   - 深入改动某一模块前，先查阅对应目录下的 `AGENTS.md`。
+4. **按目录查阅开发约定**。从[根目录](AGENTS.md)到目标目录，逐层应用沿途的 `AGENTS.md`。例如，修改模型目录中的某一行时，还要看 [Runtime](runtime/AGENTS.md) 和[目录源文件](runtime/catalog/source/AGENTS.md)两层约定。
+
+### 如何给 AI 编程助手交代任务
+
+说清要交付什么、从哪里能看到问题、哪些行为必须保留，以及怎样算完成。可以直接附上脱敏的报错、复现步骤或相关文件。下面的示例可以按实际任务改写。需要定位入口时，可查 [Home 导航](apps/desktop/context.md) 或 [Runtime 导航](runtime/context.md)。
+
+在独立 App 仓库中，先看 [App Tools 的 AI 协作指南](app-tools/README.md#working-with-an-ai-coding-assistant)。评估接入成本可以直接使用随包提供的技能。完成初始化后，助手可以从项目内的 `AGENTS.md` 找到对应指南。
+
+**只做评估**
+
+> 评估这个第三方 App 接入 Nimi 的工作量。用户必须能在仅限本机的模式下生成字幕并导出带时间轴的文件。请沿现有导出入口核对输入和最终文件，区分可复用能力、已证实的缺口和待验证项，分别估算 App 与平台的改动。只交付评估，不改代码。
+
+**修复并验收**
+
+> 修复 Home 设置页切换分区时丢失未保存修改的问题。用测试账号改一项偏好，立即切到另一分区再返回。保留现有自动保存方式。请补上能复现问题的回归测试，并从 Home 实际执行同一操作，确认重启后仍保留新值。说明实测结果和未覆盖的路径。
+
+**续接长任务**
+
+> 继续上次已授权的字幕导出修复。桌面版已通过，Android 上导出的文件缺少时间轴。先前报告猜测模型不返回时间戳，请先核对实际响应和导出文件。复用仍适用的桌面测试结果。如果暂时没有设备，先完成能验证的部分，说明还需要在真机上确认什么。
 
 ---
 

@@ -1,13 +1,3 @@
-# GitHub Copilot Instructions
+# Nimi Copilot navigation
 
-This file is a compatibility entry for Copilot.
-
-Authoritative project rules are defined in:
-
-1. [`AGENTS.md`](../AGENTS.md)
-2. Every `AGENTS.md` on the path from the repository root to the target, including intermediate ancestors
-
-Read guidance when entering its scope and reuse it while unchanged; do not enumerate unrelated subtrees.
-
-If this file and any `AGENTS.md` content conflict, `AGENTS.md` always wins.
-Do not invent tool-specific workflow rules outside the AGENTS hierarchy.
+Follow the [repository instructions](../AGENTS.md) and every `AGENTS.md` down to the target directory, including intermediate ancestors. More specific guidance applies within its subtree. Reuse unchanged guidance and skip unrelated subtrees. The `AGENTS.md` hierarchy takes precedence over this navigation file.

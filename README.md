@@ -106,7 +106,7 @@ Runtime 与 Realm 各自拥有其领域的数据和行为，互不充当对方�
 - [ONBOARDING.md](ONBOARDING.md) — 开发者首日环境配置与跑通检查。
 - [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md) — Windows 与 macOS 深度开发指南。
 - [TESTING.md](TESTING.md) — 自动化测试与质量验收策略。
-- 根目录及各子目录下的 `AGENTS.md` 定义了各模块的架构约束与开发准则。
+- [AGENTS.md](AGENTS.md) 与子目录约定说明各模块的开发边界。[AI 编程任务示例](ONBOARDING.md#如何给-ai-编程助手交代任务)涵盖只做评估、修复验收和续接长任务。
 
 ---
 

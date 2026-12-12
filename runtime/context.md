@@ -1,12 +1,10 @@
-# Runtime Context
+# Runtime context
 
-> Compatibility navigation file for AI tools.
+Navigation for AI tools. Start with [repository guidance](../AGENTS.md) and [Runtime boundaries and checks](AGENTS.md).
 
-This file intentionally defines no independent workflow rules.
-
-## Canonical Entry Points
-
-- Runtime rules: [`runtime/AGENTS.md`](AGENTS.md)
-- Runtime usage/operations: [`runtime/README.md`](README.md)
-- Canonical product authority: [`.nimi/spec/**`](../.nimi/spec)
-- Authority authoring methodology: [`.nimi/methodology/authority-authoring.yaml`](../.nimi/methodology/authority-authoring.yaml)
+| Task | Entry point |
+| --- | --- |
+| Develop the Go daemon or CLI | [Source development](README.md#source-development) and the [root scripts](../package.json). For an installed binary, see [released binary](README.md#released-binary-first). |
+| Trace a failing operation | Match the observed call to a [Runtime service](README.md#runtime-surface) and its owning package. See [tests](README.md#tests) for prerequisites. |
+| Review or change catalog source | [Catalog source rules and drift checks](catalog/source/AGENTS.md) |
+| Resolve product semantics or edit authority | [Canonical authority](../.nimi/spec) and [authoring methodology](../.nimi/methodology/authority-authoring.yaml) |
