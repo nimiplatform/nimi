@@ -58,7 +58,8 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
   const { NimiMotionProvider } = await import('@nimiplatform/kit/ui/motion');
   const { createNimiRendererHostBinding, createNimiRendererThemeController, NimiRendererHostProvider } = await import('@nimiplatform/kit/shell/renderer/host');
   const { resolveSystemScheme, useSystemScheme } = await import('../src/production/system-scheme.ts');
-  const { ZhiyuRemoteShell } = await import('../src/production/remote-shell.tsx');
+  const { mountBodyNimiShell } = await import('../src/production/app-shell-host.tsx');
+  const { ZhiyuRemoteShell, ZhiyuWebFrame } = await import('../src/production/remote-shell.tsx');
   const { RightAgentPanel } = await import('../src/shell/agent-chat/ZhiyuAgentRightPanel.tsx');
 
   const rootEl = document.getElementById('root');
@@ -132,7 +133,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
       assert.equal(listeners.size, 0, 'media query change listener is cleaned up on unmount');
     });
 
-    await t.test('ZhiyuRemoteShell consolidates Web/Android header into a single unified top chrome bar when connected', async () => {
+    await t.test('body-mounted <nimi-shell> isolates #root and overlayRoot, follows auto tone, and consolidates top chrome across Mobile/Web', async () => {
       const rendererHost = createNimiRendererHostBinding({
         opaqueScopePrefix: 'zhiyu-remote-chrome-test',
         declaredMethods: [],
@@ -152,6 +153,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         busy: 'none',
         pendingRevocation: false,
         issue: null,
+        webView: null,
       };
       const session = {
         account: { kind: 'app-session', signIn: async () => {}, signOut: async () => {} },
@@ -160,7 +162,9 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         recheck: async () => {},
         connectRuntime: async () => {},
         disconnectRuntime: () => {},
+        suspendRuntime: () => {},
         cancelSignIn: () => {},
+        acceptCallback: async () => false,
         subscribe(listener) {
           sessionListeners.add(listener);
           return () => sessionListeners.delete(listener);
@@ -168,49 +172,70 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         getSnapshot: () => snapshot,
       };
 
-      await act(async () => {
-        reactRoot.render(
-          React.createElement(
-            NimiMotionProvider,
-            { reducedMotion: 'always' },
+      const unmountMobileShell = mountBodyNimiShell(session, {
+        appId: 'nimi.zhiyu',
+        displayName: 'Zhiyu',
+        surfaceTone: 'auto',
+        accessMode: 'auth-required',
+        aiSlots: [],
+        remoteAccess: { mode: 'direct' },
+        carrier: 'mobile',
+      });
+
+      try {
+        await act(async () => {
+          reactRoot.render(
             React.createElement(
-              TooltipProvider,
-              null,
-              React.createElement(ZhiyuRemoteShell, {
-                session,
-                host: rendererHost.facade,
-                title: '织羽网页版',
-                renderSurface: React.createElement('div', { 'data-testid': 'stub-zhiyu-surface' }, 'Surface'),
-              }),
+              NimiMotionProvider,
+              { reducedMotion: 'always' },
+              React.createElement(
+                TooltipProvider,
+                null,
+                React.createElement(ZhiyuRemoteShell, {
+                  session,
+                  host: rendererHost.facade,
+                  title: '织羽',
+                  renderSurface: React.createElement('div', { 'data-testid': 'stub-zhiyu-surface' }, 'Surface'),
+                }),
+              ),
             ),
-          ),
-        );
-      });
+          );
+        });
 
-      const shellEl = document.querySelector('nimi-shell');
-      assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'disconnected state renders <nimi-shell> Shadow DOM gate card');
-      assert.equal(document.querySelector('[data-zhiyu-unified-chrome="true"]'), null);
+        const shellEl = document.querySelector('nimi-shell');
+        assert.equal(shellEl?.parentElement, document.body, '<nimi-shell> must mount directly under document.body');
+        assert.equal(shellEl.hasAttribute('surface-tone'), false, '<nimi-shell> keeps surface_tone=auto from bootstrap without attribute override');
+        assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'disconnected state renders <nimi-shell> Shadow DOM gate card');
+        assert.equal(rootEl.getAttribute('aria-hidden'), 'true', '#root is isolated when gated');
+        assert.equal(overlayEl.getAttribute('aria-hidden'), 'true', 'overlayRoot on document.body is ALSO isolated when gated');
+        assert.equal(document.querySelector('[data-zhiyu-unified-chrome="true"]'), null);
 
-      await act(async () => {
-        snapshot = {
-          identity: { status: 'signed-in', user: { displayName: 'Tester' }, viewKey: 'in-1' },
-          runtime: { status: 'connected', scope: { client: {}, features: { localAgents: true, agentManagement: true, modelSettings: false }, signal: new AbortController().signal, viewKey: 'rt-1' }, displayName: 'My PC' },
-          busy: 'none',
-          pendingRevocation: false,
-          issue: null,
-        };
-        for (const listener of [...sessionListeners]) listener();
-      });
+        await act(async () => {
+          snapshot = {
+            identity: { status: 'signed-in', user: { displayName: 'Tester' }, viewKey: 'in-1' },
+            runtime: { status: 'connected', scope: { client: {}, features: { localAgents: true, agentManagement: true, modelSettings: false }, signal: new AbortController().signal, viewKey: 'rt-1' }, displayName: 'My PC' },
+            busy: 'none',
+            pendingRevocation: false,
+            issue: null,
+            webView: null,
+          };
+          for (const listener of [...sessionListeners]) listener();
+        });
 
-      assert.equal(shellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), null, 'gate card clears once connected');
-      assert.ok(document.querySelector('[data-zhiyu-unified-chrome="true"]'), 'connected view renders unified top chrome');
-      assert.equal(document.querySelectorAll('header').length, 1, 'connected remote view never stacks duplicate <header> bars');
-      const trailingPill = document.querySelector('.zhiyu-top-chrome__trailing nimi-status-pill');
-      assert.ok(trailingPill, '<nimi-status-pill> lives inside unified chrome trailing slot');
-      assert.equal(trailingPill.shadowRoot?.querySelector('button')?.getAttribute('data-status'), 'connected');
+        assert.equal(shellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), null, 'gate card clears once connected');
+        assert.equal(rootEl.getAttribute('aria-hidden'), null, '#root is interactive when connected');
+        assert.equal(overlayEl.getAttribute('aria-hidden'), null, 'overlayRoot is interactive when connected');
+        assert.ok(document.querySelector('[data-zhiyu-unified-chrome="true"]'), 'connected view renders unified top chrome');
+        assert.equal(document.querySelectorAll('header').length, 1, 'connected remote view never stacks duplicate <header> bars');
+        const trailingPill = document.querySelector('.zhiyu-top-chrome__trailing nimi-status-pill');
+        assert.ok(trailingPill, '<nimi-status-pill> lives inside unified chrome trailing slot');
+        assert.equal(trailingPill.shadowRoot?.querySelector('button')?.getAttribute('data-status'), 'connected');
+      } finally {
+        unmountMobileShell();
+      }
 
       const { useZhiyuTransportConnected } = await import('../src/production/transport-context.ts');
-      const { useZhiyuNavigationOwner } = await import('../src/shell/app/navigation.tsx');
+      const { ZhiyuNavigationOwner, useZhiyuNavigationOwner } = await import('../src/shell/app/navigation.tsx');
       const ref = { kind: 'personaCharacter', id: 'a', worldId: 'world', ownerAccountId: 'author', sourceHash: 'b'.repeat(64) };
       dom.window.history.replaceState(null, '', '/#' + new URLSearchParams({ sourceRef: JSON.stringify(ref) }));
       let owner, mounts = 0, disposals = 0;
@@ -226,8 +251,6 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
       }
       const webSession = { ...session, officialWebBaseUrl: 'https://nimi.ai' };
       const scope = snapshot.runtime.scope;
-      const transition = next => act(async () => { snapshot = next; for (const notify of [...sessionListeners]) notify(); });
-      // Signed-out Web gate shows <nimi-shell> Shadow DOM gate card with /apps/zhiyu?from=zhiyu introduction link.
       snapshot = {
         identity: { status: 'signed-out', user: null, viewKey: 'out' },
         runtime: { status: 'disconnected' },
@@ -236,71 +259,100 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         pendingRevocation: false,
         issue: null,
       };
-      await act(async () => {
-        reactRoot.render(React.createElement(NimiMotionProvider, { reducedMotion: 'always' },
+      const unmountWebShell = mountBodyNimiShell(webSession, {
+        appId: 'nimi.zhiyu',
+        displayName: 'Zhiyu',
+        introductionUrl: '/apps/zhiyu?from=zhiyu',
+        surfaceTone: 'auto',
+        accessMode: 'auth-required',
+        aiSlots: [],
+        remoteAccess: { mode: 'direct' },
+        carrier: 'hosted-web',
+      });
+      function HostedWebHarness() {
+        const [webView, setWebView] = React.useState(null);
+        React.useEffect(() => {
+          const sync = () => {
+            const snap = webSession.getSnapshot();
+            setWebView(snap.identity.status === 'signed-in' && !snap.pendingRevocation ? (snap.webView ?? null) : null);
+          };
+          sync();
+          return webSession.subscribe(sync);
+        }, []);
+        return React.createElement(NimiMotionProvider, { reducedMotion: 'always' },
           React.createElement(TooltipProvider, null,
-            React.createElement(ZhiyuRemoteShell, { session: webSession, host: rendererHost.facade, title: '织羽网页版', web: true,
-              renderSurface: React.createElement(CurrentSurface) }))));
-      });
-      const webShellEl = document.querySelector('nimi-shell');
-      assert.ok(webShellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'signed-out Web gate renders <nimi-shell> gate card');
-      assert.ok([...(webShellEl.shadowRoot?.querySelectorAll('a') ?? [])].some(a => a.href === 'https://nimi.ai/apps/zhiyu?from=zhiyu'), 'Web gate links to /apps/zhiyu?from=zhiyu');
-      // Signed-in before first webView still blocks behind <nimi-shell> gate card.
-      await transition({
-        identity: { status: 'signed-in', user: { displayName: 'Tester' }, viewKey: 'in-1' },
-        runtime: { status: 'disconnected' },
-        webView: null,
-        busy: 'none',
-        pendingRevocation: false,
-        issue: null,
-      });
-      assert.ok(webShellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'pre-view signed-in Web gate stays in <nimi-shell> gate card');
+            webView
+              ? React.createElement(ZhiyuNavigationOwner, { key: webView.viewKey, viewKey: webView.viewKey, runtimeSignal: webView.scope?.signal ?? null },
+                React.createElement(ZhiyuWebFrame, { view: webView, host: rendererHost.facade, title: '织羽网页版', renderSurface: React.createElement(CurrentSurface) }))
+              : null));
+      }
+      const transition = next => act(async () => { snapshot = next; for (const notify of [...sessionListeners]) notify(); });
+      try {
+        await act(async () => {
+          reactRoot.render(React.createElement(HostedWebHarness));
+        });
+        const webShellEl = document.querySelector('nimi-shell');
+        assert.ok(webShellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'signed-out Web gate renders <nimi-shell> gate card');
+        assert.ok([...(webShellEl.shadowRoot?.querySelectorAll('a') ?? [])].some(a => a.href === 'https://nimi.ai/apps/zhiyu?from=zhiyu'), 'Web gate links to /apps/zhiyu?from=zhiyu');
+        // Signed-in before first webView still blocks behind <nimi-shell> gate card.
+        await transition({
+          identity: { status: 'signed-in', user: { displayName: 'Tester' }, viewKey: 'in-1' },
+          runtime: { status: 'disconnected' },
+          webView: null,
+          busy: 'none',
+          pendingRevocation: false,
+          issue: null,
+        });
+        assert.ok(webShellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'pre-view signed-in Web gate stays in <nimi-shell> gate card');
 
-      // Connected webView consumes #sourceRef= and clears it from window.location.hash.
-      await transition({ ...snapshot, runtime: { status: 'connected', scope }, webView: { viewKey: 'verified-context', scope } });
-      assert.deepEqual(owner.navigation.getSnapshot().current.destination.sourceRef, ref);
-      assert.equal(dom.window.location.hash, '', '#sourceRef= hash is cleared once consumed');
-      assert.equal(mounts, 1);
-      assert.equal(disposals, 0);
-      const textarea = document.querySelector('textarea');
-      const setNativeValue = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set;
-      await act(async () => {
-        setNativeValue.call(textarea, 'my unsent draft');
-        textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-      });
-      assert.equal(textarea.value, 'my unsent draft');
+        // Connected webView consumes #sourceRef= and clears it from window.location.hash.
+        await transition({ ...snapshot, runtime: { status: 'connected', scope }, webView: { viewKey: 'verified-context', scope } });
+        assert.deepEqual(owner.navigation.getSnapshot().current.destination.sourceRef, ref);
+        assert.equal(dom.window.location.hash, '', '#sourceRef= hash is cleared once consumed');
+        assert.equal(mounts, 1);
+        assert.equal(disposals, 0);
+        const textarea = document.querySelector('textarea');
+        const setNativeValue = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set;
+        await act(async () => {
+          setNativeValue.call(textarea, 'my unsent draft');
+          textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+        });
+        assert.equal(textarea.value, 'my unsent draft');
 
-      // Transient disconnect: real surface stays mounted (0 disposals), textarea stays editable, send button disables.
-      await transition({ ...snapshot, runtime: { status: 'recovering' }, webView: { viewKey: 'verified-context', scope: null } });
-      assert.equal(disposals, 0, 'transient disconnect must NOT unmount/dispose the live surface');
-      assert.equal(document.querySelector('textarea'), textarea, 'same textarea DOM element stays mounted');
-      assert.equal(textarea.disabled, false, 'draft textarea remains editable while disconnected');
-      assert.equal(textarea.value, 'my unsent draft');
-      assert.equal(document.querySelector('[data-transport-connected="false"] button').disabled, true, 'send disabled while disconnected');
+        // Transient disconnect: real surface stays mounted (0 disposals), textarea stays editable, send button disables.
+        await transition({ ...snapshot, runtime: { status: 'recovering' }, webView: { viewKey: 'verified-context', scope: null } });
+        assert.equal(disposals, 0, 'transient disconnect must NOT unmount/dispose the live surface');
+        assert.equal(document.querySelector('textarea'), textarea, 'same textarea DOM element stays mounted');
+        assert.equal(textarea.disabled, false, 'draft textarea remains editable while disconnected');
+        assert.equal(textarea.value, 'my unsent draft');
+        assert.equal(document.querySelector('[data-transport-connected="false"] button').disabled, true, 'send disabled while disconnected');
 
-      // Reconnect on same viewKey: surface stays mounted, draft preserved, send re-enabled.
-      const fresh = { ...scope, viewKey: 'rt-2', signal: new AbortController().signal };
-      await transition({ ...snapshot, runtime: { status: 'connected', scope: fresh }, webView: { viewKey: 'verified-context', scope: fresh } });
-      assert.equal(mounts, 1);
-      assert.equal(disposals, 0);
-      assert.equal(document.querySelector('textarea').value, 'my unsent draft');
-      assert.equal(document.querySelector('[data-transport-connected="true"] button').disabled, false, 'send re-enables on reconnect');
+        // Reconnect on same viewKey: surface stays mounted, draft preserved, send re-enabled.
+        const fresh = { ...scope, viewKey: 'rt-2', signal: new AbortController().signal };
+        await transition({ ...snapshot, runtime: { status: 'connected', scope: fresh }, webView: { viewKey: 'verified-context', scope: fresh } });
+        assert.equal(mounts, 1);
+        assert.equal(disposals, 0);
+        assert.equal(document.querySelector('textarea').value, 'my unsent draft');
+        assert.equal(document.querySelector('[data-transport-connected="true"] button').disabled, false, 'send re-enables on reconnect');
 
-      // Hard viewKey change (account switch): strictly disposes old surface and does not hijack back to consumed #sourceRef=.
-      await transition({ ...snapshot, webView: { viewKey: 'other-account-context', scope: fresh } });
-      assert.equal(disposals, 1, 'hard viewKey change strictly disposes previous view');
-      assert.equal(mounts, 2);
-      assert.equal(document.querySelector('textarea').value, '');
-      assert.equal(owner.navigation.getSnapshot().current.destination.id, 'partner', 'cleared hash does not hijack next account navigation');
+        // Hard viewKey change (account switch): strictly disposes old surface and does not hijack back to consumed #sourceRef=.
+        await transition({ ...snapshot, webView: { viewKey: 'other-account-context', scope: fresh } });
+        assert.equal(disposals, 1, 'hard viewKey change strictly disposes previous view');
+        assert.equal(mounts, 2);
+        assert.equal(document.querySelector('textarea').value, '');
+        assert.equal(owner.navigation.getSnapshot().current.destination.id, 'partner', 'cleared hash does not hijack next account navigation');
 
-      // Invalid #sourceRef= hash clears when dismissed.
-      dom.window.history.replaceState(null, '', '/#sourceRef=%7B');
-      await transition({ ...snapshot, webView: { viewKey: 'invalid-hash-context', scope: fresh } });
-      assert.ok(document.body.textContent.includes('此角色链接无效'));
-      const continueBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('继续使用织羽'));
-      await act(async () => { continueBtn.click(); });
-      assert.equal(dom.window.location.hash, '', 'dismissing invalid handoff clears #sourceRef= from hash');
-      dom.window.history.replaceState(null, '', '/');
+        // Invalid #sourceRef= hash clears when dismissed.
+        dom.window.history.replaceState(null, '', '/#sourceRef=%7B');
+        await transition({ ...snapshot, webView: { viewKey: 'invalid-hash-context', scope: fresh } });
+        assert.ok(document.body.textContent.includes('此角色链接无效'));
+        const continueBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('继续使用织羽'));
+        await act(async () => { continueBtn.click(); });
+        assert.equal(dom.window.location.hash, '', 'dismissing invalid handoff clears #sourceRef= from hash');
+        dom.window.history.replaceState(null, '', '/');
+      } finally {
+        unmountWebShell();
+      }
     });
 
     await t.test('RightAgentPanel floating drawer dismisses on Escape unless an inner modal dialog is open', async () => {

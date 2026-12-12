@@ -75,7 +75,7 @@ export interface ZhiyuRendererCommandPort {
     readonly mimeType: string;
     readonly audioBytes: Uint8Array;
   }, options?: { readonly signal?: AbortSignal }): Promise<{ readonly text: string }>;
-  openDesktopRuntimeSettings(): Promise<void>;
+  openDesktopRuntimeSettings?(): Promise<void>;
   openDesktopPartner?(conversationAnchorId: string): Promise<void>;
   openDesktopSelectPartner(): Promise<ZhiyuDesktopOpenActionResult>;
   launchAvatar(input: {

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createNimiAppActivityView, NIMI_APP_ACTIVITY_RUNTIME_TURN_TYPE, type NimiAppActivityRecord, type NimiAppActivityViewSnapshot, type NimiLocalAppActivityClient, type NimiLocalAppAgentReference } from '@nimiplatform/sdk/app';
 import { ConversationReadMarker } from '@nimiplatform/kit/features/chat/ui';
-import { getZhiyuLocalAppClient } from '../auth/runtime-platform';
+import { useZhiyuRuntimeClient, useZhiyuTransportConnected } from '../../production/transport-context.js';
+import { getZhiyuLocalAppClient, hasZhiyuRuntimeCarrier } from '../auth/runtime-platform';
 
 type ReadClient = Pick<NimiLocalAppActivityClient, 'list' | 'subscribe' | 'markRead'>;
 type Input = { scopeKey: string; agentHandle: string | null; activity: ReadClient; listReferences: () => Promise<readonly NimiLocalAppAgentReference[]> };
@@ -53,14 +54,30 @@ export function useConversationReadReceipts({ scopeKey, agentHandle, activity, l
 }
 
 export function useZhiyuConversationReadReceipts(scopeKey: string, agentHandle: string | null) {
-  const boundClient = useMemo(() => (agentHandle ? getZhiyuLocalAppClient() : null), [scopeKey, agentHandle]);
+  const transportConnected = useZhiyuTransportConnected();
+  const contextClient = useZhiyuRuntimeClient();
+  const boundClient = useMemo(
+    () => (transportConnected && agentHandle
+      ? (contextClient ?? (hasZhiyuRuntimeCarrier() ? getZhiyuLocalAppClient() : null))
+      : null),
+    [scopeKey, agentHandle, transportConnected, contextClient],
+  );
+  const requireClient = useCallback(() => {
+    if (boundClient) return boundClient;
+    throw new Error('织羽与主 Runtime 的连接已断开，请重新连接。');
+  }, [boundClient]);
   const activity = useMemo<ReadClient>(() => ({
-    list: input => (boundClient ?? getZhiyuLocalAppClient()).activity.list(input),
-    subscribe: input => (boundClient ?? getZhiyuLocalAppClient()).activity.subscribe(input),
-    markRead: input => (boundClient ?? getZhiyuLocalAppClient()).activity.markRead(input),
-  }), [boundClient]);
-  const listReferences = useCallback(() => (boundClient ?? getZhiyuLocalAppClient()).agents.listReferences(), [boundClient]);
-  return useConversationReadReceipts({ scopeKey, agentHandle, activity, listReferences });
+    list: input => requireClient().activity.list(input),
+    subscribe: input => requireClient().activity.subscribe(input),
+    markRead: input => requireClient().activity.markRead(input),
+  }), [requireClient]);
+  const listReferences = useCallback(() => requireClient().agents.listReferences(), [requireClient]);
+  return useConversationReadReceipts({
+    scopeKey,
+    agentHandle: boundClient ? agentHandle : null,
+    activity,
+    listReferences,
+  });
 }
 
 export function ZhiyuConversationReadReceipt({ reply, state }: { reply: NimiAppActivityRecord; state: ReturnType<typeof useConversationReadReceipts> }) {

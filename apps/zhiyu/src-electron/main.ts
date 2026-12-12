@@ -46,7 +46,7 @@ const rendererUrl = readArgument('--nimi-dev-renderer-url')
 const appPackage = JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string };
 const chromeHost = createNimiElectronAppChromeHost({
   metadata: { name: '织羽', version: appPackage.version }, allowedRendererUrls: allowedRendererUrls(), app, menu: Menu,
-  appCommands: [{ id: 'zhiyu.account.manage', menu: 'file', labels: { en: 'Manage account in Home', zh: '在 Home 管理账号' } }],
+  appCommands: [{ id: 'zhiyu.account.manage', menu: 'file', labels: { en: 'Nimi Center', zh: 'Nimi Center' } }],
 });
 let registeredAppBridge: ReturnType<typeof registerNimiElectronAppBridge> | undefined;
 let resettingRenderer = false;

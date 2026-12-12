@@ -1,5 +1,14 @@
 @import "../shell/app/home-surface.css";
 
+:root {
+  --nimi-shell-accent: #0580ca;
+}
+
+:root[data-nimi-scheme="dark"],
+:root.dark {
+  --nimi-shell-accent: #1476d4;
+}
+
 .nimi-ui-module--zhiyu {
   font-optical-sizing: auto;
   --nimi-action-primary-bg: #0580ca;
@@ -90,10 +99,6 @@
   min-height: 100%;
   overflow: clip;
   container: nimi-ui-module-zhiyu-surface / size;
-}
-
-.zhiyu-remote-gate-header {
-  min-height: var(--nimi-space-9);
 }
 
 .zhiyu-top-chrome {

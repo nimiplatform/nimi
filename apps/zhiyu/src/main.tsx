@@ -19,7 +19,7 @@ import './styles.css';
 import './renderer/styles.css';
 import { ZhiyuNavigationOwner } from './shell/app/navigation.js';
 import { resolveSystemScheme, useSystemScheme } from './production/system-scheme.js';
-import { NimiShellContainer, useNimiAppSessionSnapshot } from './production/app-shell-host.js';
+import { mountBodyNimiShell, useNimiAppSessionSnapshot } from './production/app-shell-host.js';
 
 installNimiShellRuntimeBridge();
 const appSession = createDesktopNimiAppSession();
@@ -34,6 +34,8 @@ const overlayRoot = document.createElement('div');
 overlayRoot.id = 'zhiyu-production-overlays';
 overlayRoot.classList.add('nimi-ui-module--zhiyu');
 document.body.append(overlayRoot);
+
+const unmountShell = mountBodyNimiShell(appSession, __NIMI_APP_SHELL_BOOTSTRAP__);
 
 const themeController = createNimiRendererThemeController({
   scheme: resolveSystemScheme(),
@@ -75,7 +77,14 @@ function DesktopZhiyuFrame({
     state: () => ({ visible: true, enabled: true }),
     execute: () => getNimiShell()?.openCenter({ section: 'account' }),
   }] : [], [account, name]);
-  return <ZhiyuFrame host={rendererHost.facade} client={client} commands={commands} />;
+  return (
+    <ZhiyuFrame
+      host={rendererHost.facade}
+      client={client}
+      commands={commands}
+      chromeTrailing={<nimi-status-pill variant="compact" />}
+    />
+  );
 }
 
 function DesktopZhiyuRoot() {
@@ -89,12 +98,7 @@ function DesktopZhiyuRoot() {
       <NimiThemeProvider scheme={scheme}>
         <NimiMotionProvider>
           <TooltipProvider>
-            <NimiShellContainer
-              session={appSession}
-              appId="nimi.zhiyu"
-              displayName="织羽"
-              surfaceTone={scheme}
-            >
+            <div className="flex h-full min-h-0 flex-col bg-[var(--nimi-app-background)] text-[var(--nimi-text-primary)]">
               {connectedScope ? (
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <ZhiyuNavigationOwner key={connectedScope.viewKey} viewKey={connectedScope.viewKey} runtimeSignal={connectedScope.signal}>
@@ -106,7 +110,7 @@ function DesktopZhiyuRoot() {
                   </ZhiyuNavigationOwner>
                 </div>
               ) : null}
-            </NimiShellContainer>
+            </div>
           </TooltipProvider>
         </NimiMotionProvider>
       </NimiThemeProvider>
@@ -114,11 +118,19 @@ function DesktopZhiyuRoot() {
   );
 }
 
-createRoot(root).render(
+const reactRoot = createRoot(root);
+reactRoot.render(
   <React.StrictMode>
     <DesktopZhiyuRoot />
   </React.StrictMode>,
 );
 
 void appSession.start();
-if (import.meta.hot) import.meta.hot.dispose(() => appSession.dispose());
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    unmountShell();
+    appSession.dispose();
+    reactRoot.unmount();
+    overlayRoot.remove();
+  });
+}

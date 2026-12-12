@@ -14,7 +14,6 @@ import {
   NimiRendererHostProvider,
   type NimiRendererHostMethodMap,
 } from '@nimiplatform/kit/shell/renderer/host';
-import { setZhiyuRemoteRuntime } from '../shell/auth/runtime-platform.js';
 import { ZhiyuWebFrame } from '../production/remote-shell.js';
 import { ZhiyuNavigationOwner } from '../shell/app/navigation.js';
 import { resolveSystemScheme, useSystemScheme } from '../production/system-scheme.js';
@@ -27,17 +26,7 @@ function readWebView(shell: NimiShellElement | null): NimiAppWebView | null {
   return snap.webView ?? null;
 }
 
-function syncRuntimeFromShell(shell: NimiShellElement | null): void {
-  const snap = shell?.snapshot;
-  if (snap && snap.runtime.status === 'connected' && snap.identity.status === 'signed-in') {
-    setZhiyuRemoteRuntime({ ...snap.runtime.scope, user: snap.identity.user });
-  } else {
-    setZhiyuRemoteRuntime(null);
-  }
-}
-
 function mountZhiyuHostedWeb(title: string) {
-  setZhiyuRemoteRuntime(null);
   const root = document.getElementById('root')!;
   root.classList.add('nimi-ui-module--zhiyu');
   const overlayRoot = document.createElement('div');
@@ -69,13 +58,10 @@ function mountZhiyuHostedWeb(title: string) {
       const controller = new AbortController();
       const sync = () => {
         if (disposed) return;
-        const shell = getNimiShell();
-        syncRuntimeFromShell(shell);
-        setWebView(readWebView(shell));
+        setWebView(readWebView(getNimiShell()));
       };
       const onRevoked = () => {
         if (disposed) return;
-        setZhiyuRemoteRuntime(null);
         setWebView(null);
       };
       document.addEventListener('nimi:ready', sync);
@@ -121,7 +107,6 @@ function mountZhiyuHostedWeb(title: string) {
     </React.StrictMode>,
   );
   return () => {
-    setZhiyuRemoteRuntime(null);
     reactRoot.unmount();
     overlayRoot.remove();
   };

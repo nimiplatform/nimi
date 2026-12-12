@@ -6,7 +6,7 @@ import { NimiAppChrome } from '@nimiplatform/kit/ui/app-chrome';
 import type { NimiAppCommand } from '@nimiplatform/kit/core/app-commands';
 import { zhiyuCanonicalRendererFactory } from '../renderer/factory.js';
 import { createZhiyuProductionBindings } from './renderer-bindings.js';
-import { ZhiyuTransportConnectedContext } from './transport-context.js';
+import { ZhiyuRuntimeClientContext, ZhiyuTransportConnectedContext } from './transport-context.js';
 import { useZhiyuNavigationOwner } from '../shell/app/navigation.js';
 import appPackage from '../../package.json';
 
@@ -42,9 +42,11 @@ function ZhiyuProductionSurface({
   }, [canonical]);
 
   return (
-    <ZhiyuTransportConnectedContext.Provider value={client !== null}>
-      {canonical?.surfaces.main.render() ?? null}
-    </ZhiyuTransportConnectedContext.Provider>
+    <ZhiyuRuntimeClientContext.Provider value={client ?? null}>
+      <ZhiyuTransportConnectedContext.Provider value={client !== null}>
+        {canonical?.surfaces.main.render() ?? null}
+      </ZhiyuTransportConnectedContext.Provider>
+    </ZhiyuRuntimeClientContext.Provider>
   );
 }
 
@@ -85,9 +87,11 @@ export function ZhiyuFrame({
       ) : chrome}
       <div className="min-h-0 flex-1 overflow-hidden">
         {children !== undefined ? (
-          <ZhiyuTransportConnectedContext.Provider value={client !== null}>
-            {children}
-          </ZhiyuTransportConnectedContext.Provider>
+          <ZhiyuRuntimeClientContext.Provider value={client ?? null}>
+            <ZhiyuTransportConnectedContext.Provider value={client !== null}>
+              {children}
+            </ZhiyuTransportConnectedContext.Provider>
+          </ZhiyuRuntimeClientContext.Provider>
         ) : (
           <ZhiyuProductionSurface host={host} client={client} />
         )}

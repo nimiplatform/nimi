@@ -19,10 +19,11 @@ export function resolveZhiyuProductionAgentCenterBinding(
   localAppClient = getZhiyuLocalAppClient(),
 ): ZhiyuAgentCenterBinding | null {
   if (!agentHandle) return null;
+  const isRemote = isZhiyuRemoteCarrier() || !('auth' in localAppClient);
   return Object.freeze({
     agentHandle,
     client: localAppClient.agentConfigure,
-    hostMechanics: isZhiyuRemoteCarrier()
+    hostMechanics: isRemote
       ? createAgentCenterBrowserHostMechanics({ maxResourcePackBytes: ZHIYU_RESOURCE_PACK_LIMITS.archiveBytes })
       : hasElectronInvoke()
       ? createAgentCenterShellHostMechanics(createAgentCenterShellBridge())

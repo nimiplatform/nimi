@@ -1,7 +1,7 @@
 import type { NimiAppScope, NimiAppIdentity } from '@nimiplatform/app-shell';
 import { hasElectronRuntime } from '@nimiplatform/kit/shell/renderer/bridge';
 import { createNimiClient } from '@nimiplatform/sdk';
-import type { NimiLocalAppClient } from '@nimiplatform/sdk/app';
+import type { NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import { ReasonCode } from '@nimiplatform/sdk/types';
 import { createNimiLocalAppStandardShellSurface } from '@nimiplatform/kit/shell/renderer/bridge';
 import { normalizeZhiyuElectronRuntimeUnavailableError } from '../runtime/electron-runtime-unavailable';
@@ -11,6 +11,10 @@ export const appTitle = '织羽';
 
 export type RuntimeAuthMode = 'local-app';
 export type ZhiyuLocalAppClient = NimiLocalAppClient;
+
+export function isNativeLocalAppClient(client: NimiAppRuntimeClient): client is ZhiyuLocalAppClient {
+  return 'auth' in client && typeof (client as Partial<ZhiyuLocalAppClient>).auth?.status === 'function';
+}
 
 export type RuntimePlatformReadyProjection = {
   readonly status: 'ready';

@@ -194,7 +194,7 @@ export function AvatarLaunchNotice({ feedback, onRetry, onOpenAppearance, onOpen
   readonly feedback: ZhiyuAvatarLaunchFeedback;
   readonly onRetry?: () => void;
   readonly onOpenAppearance: () => void;
-  readonly onOpenNimi: () => void;
+  readonly onOpenNimi?: () => void;
   readonly onDismiss?: () => void;
 }) {
   const result = feedback.state === 'settled' ? feedback.result : null;
@@ -211,7 +211,11 @@ export function AvatarLaunchNotice({ feedback, onRetry, onOpenAppearance, onOpen
       <p>{checkNimi ? '请检查 Nimi 中的连接和登录状态，再重试。' : '请检查伙伴的形象设置或下方技术详情，再重试。'}</p>
       <div className="zhiyu-avatar-launch-notice__actions">
         {onRetry ? <button type="button" onClick={onRetry}>重试打开</button> : null}
-        <button type="button" onClick={checkNimi ? onOpenNimi : onOpenAppearance}>{checkNimi ? '检查 Nimi' : '形象设置'}</button>
+        {checkNimi ? (
+          onOpenNimi ? <button type="button" onClick={onOpenNimi}>检查 Nimi</button> : null
+        ) : (
+          <button type="button" onClick={onOpenAppearance}>形象设置</button>
+        )}
       </div>
       <details><summary>技术详情</summary><p>{result.reasonCode}</p><p>{result.message}</p><p>{result.actionHint}</p></details>
     </> : null}

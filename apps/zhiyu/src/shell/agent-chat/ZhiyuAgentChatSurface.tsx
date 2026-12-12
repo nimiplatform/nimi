@@ -1,12 +1,12 @@
 import { useZhiyuConversationReadReceipts, ZhiyuConversationReadReceipt } from './ZhiyuConversationReadReceipts';
-import { useZhiyuTransportConnected } from '../../production/transport-context.js';
+import { useZhiyuRuntimeClient, useZhiyuTransportConnected } from '../../production/transport-context.js';
 import { agentConfigurationErrorMessage } from './agent-configuration-error';
 import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
 import { useZhiyuNavigationOwner, type ZhiyuDestination } from '../app/navigation.js';
 import { AgentIntroduction } from '@nimiplatform/kit/features/chat/ui';
 import { useAgentIntroduction, useLocalAppConversationPlayback, useLocalAppConversationHistory, type LocalAppConversationQuote } from '@nimiplatform/kit/features/chat/runtime';
 import type { NimiLocalAppAgentIntroductionClient } from '@nimiplatform/sdk/app';
-import { getZhiyuLocalAppClient } from '../auth/runtime-platform';
+import { getZhiyuLocalAppClient, hasZhiyuRuntimeCarrier } from '../auth/runtime-platform';
 import {
   nimiToast,
   StatusBadge,
@@ -48,7 +48,7 @@ import type { ZhiyuEvidence } from '../app/evidence';
 import type { ZhiyuAvatarLaunchAction } from '../avatar/avatar-launch';
 import type { ZhiyuAvatarLaunchFeedback } from '../avatar/avatar-launch-feedback';
 import type { ZhiyuDesktopOpenActionResult } from '../desktop-open/desktop-open-action';
-import type { AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
+import type { AgentCenterNavigation, AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
 import type { NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
 import type { ZhiyuRuntimeAgentChatAttachment, ZhiyuConversationSubmitIntent } from './agent-conversation-state';
 import type {
@@ -122,6 +122,7 @@ export type ZhiyuAgentChatSurfaceProps = {
   readonly avatarLaunchFeedback?: ZhiyuAvatarLaunchFeedback | null;
   readonly onDismissAvatarLaunchFeedback?: () => void;
   readonly agentCenterSession: AgentCenterSession | null;
+  readonly agentCenterNavigationRef?: { current: AgentCenterNavigation | null };
   readonly resourcePackPresentation: ZhiyuResourcePackPresentationState;
   readonly resourcePackPlacementKey: string | null;
   readonly onDraftChange: (value: string) => void;
@@ -130,7 +131,7 @@ export type ZhiyuAgentChatSurfaceProps = {
   readonly onTranscribeVoice?: (audioBytes: Uint8Array, mimeType: string, signal: AbortSignal) => Promise<string>;
   readonly onStopChat: () => void;
   readonly onSelectLocalAgent: (agentHandle: NimiLocalAppAgentHandle, panel?: AgentPanelTab) => void;
-  readonly onDesktopOpenRuntimeSettings: () => Promise<void> | void;
+  readonly onDesktopOpenRuntimeSettings?: () => Promise<void> | void;
   readonly onRetryAgentCenter: () => void;
   readonly onResourcePackPlacementReady: (requestId: string) => void;
   readonly onDesktopOpenSelectPartner: () => Promise<ZhiyuDesktopOpenActionResult> | ZhiyuDesktopOpenActionResult;
@@ -155,6 +156,7 @@ export function ZhiyuAgentChatSurface({
   avatarLaunchFeedback,
   onDismissAvatarLaunchFeedback,
   agentCenterSession,
+  agentCenterNavigationRef,
   resourcePackPresentation,
   resourcePackPlacementKey,
   onDraftChange,
@@ -170,7 +172,13 @@ export function ZhiyuAgentChatSurface({
   onAvatarLaunch,
 }: ZhiyuAgentChatSurfaceProps) {
   const transportConnected = useZhiyuTransportConnected();
-  const boundClient = useMemo(() => (transportConnected ? getZhiyuLocalAppClient() : null), [transportConnected]);
+  const contextClient = useZhiyuRuntimeClient();
+  const boundClient = useMemo(
+    () => (transportConnected
+      ? (contextClient ?? (hasZhiyuRuntimeCarrier() ? getZhiyuLocalAppClient() : null))
+      : null),
+    [transportConnected, contextClient],
+  );
   const reducedMotion = useNimiReducedMotion();
   const drawerBackdropMotion = useMemo(
     () => nimiOverlayBackdropMotion({ reducedMotion }),
@@ -178,17 +186,30 @@ export function ZhiyuAgentChatSurface({
   );
   const { navigation, sidebarVisible, viewKey, runtimeSignal, handoffDrafts } = useZhiyuNavigationOwner();
   const destination = useNimiNavigationSnapshot<ZhiyuDestination>().current.destination;
-  const openPanel = (panel?: AgentPanelTab) => { const current = navigation.getSnapshot().current.destination; void navigation.push({ ...current, panel }); };
+  const commitPanel = (panel?: AgentPanelTab) => {
+    const current = navigation.getSnapshot().current.destination;
+    void navigation.push({ ...current, panel });
+  };
+  const openPanel = (panel?: AgentPanelTab) => {
+    if (!panel && agentCenterNavigationRef?.current) {
+      agentCenterNavigationRef.current.requestLeave(() => commitPanel(undefined));
+    } else {
+      commitPanel(panel);
+    }
+  };
   const currentPartnerName = currentPartnerDisplayName(evidence);
   const currentPartnerAvatar = currentPartnerAvatarUrl(evidence);
   const hasCurrentPartner = evidence.localAgent.ready;
   const hasLocalPartners = evidence.inventory.localAgents.length > 0;
   const primaryPartnerName = currentPartnerName;
   const readIntroduction = useCallback<NimiLocalAppAgentIntroductionClient['getIntroduction']>(
-    request => (boundClient ?? getZhiyuLocalAppClient()).agents.getIntroduction(request),
+    async request => {
+      if (!boundClient) throw new Error('织羽与主 Runtime 的连接已断开，请重新连接。');
+      return boundClient.agents.getIntroduction(request);
+    },
     [boundClient],
   );
-  const { introduction, unavailable: introductionUnavailable, retry: retryIntroduction } = useAgentIntroduction({ agentHandle: hasCurrentPartner ? evidence.localAgent.agentHandle : null, getIntroduction: readIntroduction });
+  const { introduction, unavailable: introductionUnavailable, retry: retryIntroduction } = useAgentIntroduction({ agentHandle: hasCurrentPartner && boundClient ? evidence.localAgent.agentHandle : null, getIntroduction: readIntroduction });
   const emptyTitle = hasCurrentPartner
     ? '开始一段对话'
     : hasLocalPartners
@@ -920,12 +941,13 @@ export function ZhiyuAgentChatSurface({
               evidence={evidence}
               currentPartnerName={currentPartnerName}
               activeTab={activeAgentTab}
-              onActiveTabChange={openPanel}
-              onClose={() => openPanel()}
-              onOpenDesktopRuntimeSettings={() => { void onDesktopOpenRuntimeSettings(); }}
+              onActiveTabChange={commitPanel}
+              onClose={() => commitPanel(undefined)}
+              onOpenDesktopRuntimeSettings={onDesktopOpenRuntimeSettings ? () => { void onDesktopOpenRuntimeSettings(); } : undefined}
               onRetryAgentCenter={onRetryAgentCenter}
               onAvatarLaunch={onAvatarLaunch}
               session={agentCenterSession}
+              navigationRef={agentCenterNavigationRef}
             />
           ) : null}
         </AnimatePresence>

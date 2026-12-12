@@ -1,12 +1,17 @@
 import { useCallback, useMemo } from 'react';
 import { useAgentActivityReferences } from '@nimiplatform/kit/features/chat/runtime';
 import { AgentActivityReferences } from '@nimiplatform/kit/features/chat/ui';
-import type { NimiLocalAppActivityClient } from '@nimiplatform/sdk/app';
-import { useZhiyuTransportConnected } from '../../production/transport-context.js';
-import { getZhiyuLocalAppClient } from '../auth/runtime-platform';
+import type { NimiAppRuntimeClient, NimiLocalAppActivityClient } from '@nimiplatform/sdk/app';
+import { useZhiyuRuntimeClient, useZhiyuTransportConnected } from '../../production/transport-context.js';
+import { getZhiyuLocalAppClient, hasZhiyuRuntimeCarrier } from '../auth/runtime-platform';
 
-function readLiveClient(transportConnected: boolean) {
+function readLiveClient(
+  transportConnected: boolean,
+  contextClient: NimiAppRuntimeClient | null,
+) {
   if (!transportConnected) return null;
+  if (contextClient) return contextClient;
+  if (!hasZhiyuRuntimeCarrier()) return null;
   try {
     return getZhiyuLocalAppClient();
   } catch {
@@ -16,27 +21,32 @@ function readLiveClient(transportConnected: boolean) {
 
 export function ZhiyuAgentActivityReferences({ agentHandle, navigationKey }: { readonly agentHandle: string | null | undefined; readonly navigationKey?: number }) {
   const transportConnected = useZhiyuTransportConnected();
-  const liveClient = readLiveClient(transportConnected);
+  const contextClient = useZhiyuRuntimeClient();
+  const liveClient = readLiveClient(transportConnected, contextClient);
+  const resolveClient = useCallback(() => {
+    if (liveClient) return liveClient;
+    throw new Error('织羽与主 Runtime 的连接已断开，请重新连接。');
+  }, [liveClient]);
   const activity = useMemo<Pick<NimiLocalAppActivityClient, 'list' | 'subscribe' | 'open'>>(() => ({
     list: async input => {
       void liveClient;
-      return getZhiyuLocalAppClient().activity.list(input);
+      return resolveClient().activity.list(input);
     },
     subscribe: async input => {
       void liveClient;
-      return getZhiyuLocalAppClient().activity.subscribe(input);
+      return resolveClient().activity.subscribe(input);
     },
     open: async input => {
       void liveClient;
-      const current = getZhiyuLocalAppClient();
+      const current = resolveClient();
       if ('open' in current.activity) return current.activity.open(input);
       throw new Error('Opening a native App is unavailable in this browser.');
     },
-  }), [liveClient]);
+  }), [liveClient, resolveClient]);
   const listReferences = useCallback(async () => {
     void liveClient;
-    return getZhiyuLocalAppClient().agents.listReferences();
-  }, [liveClient]);
+    return resolveClient().agents.listReferences();
+  }, [liveClient, resolveClient]);
   const state = useAgentActivityReferences({
     agentHandle: transportConnected && liveClient ? agentHandle : null,
     listReferences,

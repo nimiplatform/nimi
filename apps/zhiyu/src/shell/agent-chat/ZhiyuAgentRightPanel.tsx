@@ -1,10 +1,12 @@
 import {
   AgentCenter,
   createAgentCenterI18n,
+  type AgentCenterNavigation,
   type AgentCenterSectionId,
   type AgentCenterSession,
   type AgentCenterTranslationKey,
 } from '@nimiplatform/kit/features/agent-center';
+import { useNimiShellLocale } from '../../production/app-shell-host';
 import { Button } from '@nimiplatform/kit/ui';
 import {
   motion,
@@ -35,10 +37,11 @@ type RightAgentPanelProps = {
   readonly activeTab: AgentPanelTab;
   readonly onActiveTabChange: (tab: AgentPanelTab) => void;
   readonly onClose: () => void;
-  readonly onOpenDesktopRuntimeSettings: () => void;
+  readonly onOpenDesktopRuntimeSettings?: () => void;
   readonly onRetryAgentCenter: () => void;
   readonly onAvatarLaunch?: () => void;
   readonly session: AgentCenterSession | null;
+  readonly navigationRef?: { current: AgentCenterNavigation | null };
   readonly managedReturnFocus?: boolean;
 };
 
@@ -71,7 +74,9 @@ function listFocusableElements(root: HTMLElement): HTMLElement[] {
 
 function hasExternalOpenOverlay(panel: HTMLElement | null): boolean {
   if (typeof document === 'undefined') return false;
-  if (document.activeElement?.localName === 'nimi-shell') return true;
+  const shell = document.querySelector('nimi-shell');
+  if (shell?.shadowRoot?.querySelector('dialog[open]')) return true;
+  if (document.activeElement?.localName === 'nimi-shell' && !shell?.shadowRoot) return true;
   const dialogs = document.querySelectorAll('[role="dialog"][data-state="open"]');
   for (const dialog of dialogs) {
     if (dialog !== panel) return true;
@@ -92,23 +97,26 @@ function hasExternalOpenOverlay(panel: HTMLElement | null): boolean {
 }
 
 export function RightAgentPanel(props: RightAgentPanelProps) {
-  const { onClose, managedReturnFocus = false } = props;
+  const { onClose, managedReturnFocus = false, navigationRef } = props;
   const isPresent = useIsPresent();
   const isPresentRef = useRef(isPresent);
   isPresentRef.current = isPresent;
   const panelRef = useRef<HTMLElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const reducedMotion = useNimiReducedMotion();
+  const shellLocale = useNimiShellLocale('zh');
   const drawerMotion = useMemo(
     () => nimiOverlayPanelMotion({ kind: 'drawer', side: 'right', reducedMotion }),
     [reducedMotion],
   );
   const agentCenterI18n = useMemo(() => createAgentCenterI18n({
-    language: 'zh',
-    t(key) {
-      return ZHIYU_AGENT_CENTER_OVERRIDES[key as keyof typeof ZHIYU_AGENT_CENTER_OVERRIDES] || key;
-    },
-  }), []);
+    language: shellLocale,
+    ...(shellLocale === 'zh' ? {
+      t(key) {
+        return ZHIYU_AGENT_CENTER_OVERRIDES[key as keyof typeof ZHIYU_AGENT_CENTER_OVERRIDES] || key;
+      },
+    } : {}),
+  }), [shellLocale]);
 
   const restoreStandaloneFocus = () => {
     if (managedReturnFocus || typeof document === 'undefined') return;
@@ -174,7 +182,12 @@ export function RightAgentPanel(props: RightAgentPanelProps) {
 
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        event.stopPropagation();
+        if (navigationRef?.current) {
+          navigationRef.current.requestLeave(onClose);
+        } else {
+          onClose();
+        }
         return;
       }
 
@@ -220,7 +233,7 @@ export function RightAgentPanel(props: RightAgentPanelProps) {
       window.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('focusin', handleFocusIn, true);
     };
-  }, [isPresent, onClose]);
+  }, [isPresent, navigationRef, onClose]);
 
   const agentCenterWorld = agentCenterWorldLabel(props.evidence);
   const moodLabel = agentCenterHeaderStateLabel(props.evidence.companion.currentEmotion);
@@ -294,10 +307,11 @@ export function RightAgentPanel(props: RightAgentPanelProps) {
           avatarUrl: currentPartnerAvatarUrl(props.evidence),
           avatarFallback: partnerInitial(props.currentPartnerName),
         }}
+        navigationRef={navigationRef}
         onSectionChange={props.onActiveTabChange}
         placementActions={{
           close: props.onClose,
-          openRuntimeSettings: props.onOpenDesktopRuntimeSettings,
+          ...(props.onOpenDesktopRuntimeSettings ? { openRuntimeSettings: props.onOpenDesktopRuntimeSettings } : {}),
           launchAvatar: props.onAvatarLaunch,
         }}
         session={props.session}

@@ -1,12 +1,34 @@
 import { hasElectronRuntime } from '@nimiplatform/kit/shell/renderer/bridge';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import type { ZhiyuEvidence } from '../app/evidence';
 import { normalizeZhiyuElectronRuntimeUnavailableError } from '../runtime/electron-runtime-unavailable';
-import { getZhiyuNativeAppClient, getZhiyuRemoteRuntime, isZhiyuRemoteCarrier } from './runtime-platform';
+import {
+  getZhiyuNativeAppClient,
+  getZhiyuRemoteRuntime,
+  isNativeLocalAppClient,
+  isZhiyuRemoteCarrier,
+} from './runtime-platform';
 
 export type ZhiyuAuthStatus = ZhiyuEvidence['auth'];
 
-export async function probeZhiyuRuntimeAccountStatus(): Promise<ZhiyuAuthStatus> {
-  if (isZhiyuRemoteCarrier()) {
+export async function probeZhiyuRuntimeAccountStatus(
+  explicitClient?: NimiAppRuntimeClient,
+): Promise<ZhiyuAuthStatus> {
+  if (explicitClient && !isNativeLocalAppClient(explicitClient)) {
+    return {
+      transport: 'webrtc',
+      ready: true,
+      reasonCode: 'RUNTIME_CLIENT_CONNECTED',
+      actionHint: '',
+      source: 'sdk',
+      message: '织羽已连接到当前账号的主 Runtime。',
+      state: 'authenticated',
+      accountReasonCode: 'RUNTIME_CLIENT_CONTEXT',
+      displayName: null,
+      productionInert: false,
+    };
+  }
+  if (!explicitClient && isZhiyuRemoteCarrier()) {
     const peer = getZhiyuRemoteRuntime();
     const ready = !!peer && !peer.signal.aborted;
     return { transport: 'webrtc', ready, reasonCode: ready ? 'RUNTIME_CLIENT_CONNECTED' : 'SDK_RUNTIME_REMOTE_UNAVAILABLE',
@@ -26,7 +48,10 @@ export async function probeZhiyuRuntimeAccountStatus(): Promise<ZhiyuAuthStatus>
   }
 
   try {
-    const session = await getZhiyuNativeAppClient().auth.status();
+    const nativeClient = explicitClient && isNativeLocalAppClient(explicitClient)
+      ? explicitClient
+      : getZhiyuNativeAppClient();
+    const session = await nativeClient.auth.status();
     return {
       transport: 'electron-ipc',
       ready: session.sessionBound,
@@ -44,7 +69,7 @@ export async function probeZhiyuRuntimeAccountStatus(): Promise<ZhiyuAuthStatus>
   }
 }
 
-function normalizeAccountStatusError(error: unknown): ZhiyuAuthStatus {
+export function normalizeAccountStatusError(error: unknown): ZhiyuAuthStatus {
   const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
   const unavailable = normalizeZhiyuElectronRuntimeUnavailableError(error);
   return authUnavailable({

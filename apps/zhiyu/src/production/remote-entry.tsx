@@ -2,9 +2,9 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { NimiThemeProvider, TooltipProvider } from '@nimiplatform/kit/ui';
 import { NimiMotionProvider } from '@nimiplatform/kit/ui/motion';
-import type { NimiAppSession } from '@nimiplatform/app-shell';
+import type { NimiAppSession, NimiShellBootstrap } from '@nimiplatform/app-shell';
 import { createNimiRendererHostBinding, createNimiRendererThemeController, NimiRendererHostProvider, type NimiRendererHostMethodMap } from '@nimiplatform/kit/shell/renderer/host';
-import { setZhiyuRemoteRuntime } from '../shell/auth/runtime-platform.js';
+import { mountBodyNimiShell } from './app-shell-host.js';
 import { ZhiyuRemoteShell } from './remote-shell.js';
 import { resolveSystemScheme, useSystemScheme } from './system-scheme.js';
 import '../styles.css';
@@ -12,26 +12,21 @@ import '../renderer/styles.css';
 
 export { ZhiyuRemoteShell } from './remote-shell.js';
 
-export function mountZhiyuRemote(session: NimiAppSession, title: string, web = false) {
-  setZhiyuRemoteRuntime(null);
-  const off = session.subscribe(() => {
-    const state = session.getSnapshot();
-    setZhiyuRemoteRuntime(state.runtime.status === 'connected' && state.identity.status === 'signed-in'
-      ? { ...state.runtime.scope, user: state.identity.user } : null);
-  });
-
+export function mountZhiyuRemote(session: NimiAppSession, title: string, bootstrap?: NimiShellBootstrap) {
   const root = document.getElementById('root')!;
   root.classList.add('nimi-ui-module--zhiyu');
   const overlayRoot = document.createElement('div');
   overlayRoot.classList.add('nimi-ui-module--zhiyu');
   document.body.append(overlayRoot);
 
+  const unmountShell = mountBodyNimiShell(session, bootstrap);
+
   const themeController = createNimiRendererThemeController({
     scheme: resolveSystemScheme(),
     density: 'regular',
   });
   const rendererHost = createNimiRendererHostBinding<NimiRendererHostMethodMap>({
-    opaqueScopePrefix: 'zhiyu-web',
+    opaqueScopePrefix: 'zhiyu-mobile',
     declaredMethods: [],
     capabilities: [],
     localization: { locale: 'zh-CN', language: 'zh', direction: 'ltr' },
@@ -53,8 +48,6 @@ export function mountZhiyuRemote(session: NimiAppSession, title: string, web = f
                 session={session}
                 host={rendererHost.facade}
                 title={title}
-                web={web}
-                surfaceTone={scheme}
               />
             </TooltipProvider>
           </NimiMotionProvider>
@@ -71,9 +64,8 @@ export function mountZhiyuRemote(session: NimiAppSession, title: string, web = f
   );
   void session.start();
   return () => {
+    unmountShell();
     session.dispose();
-    off();
-    setZhiyuRemoteRuntime(null);
     reactRoot.unmount();
     overlayRoot.remove();
   };

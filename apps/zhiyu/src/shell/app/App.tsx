@@ -2,7 +2,8 @@ import { ZhiyuCharacterDiscovery, type ZhiyuCharacterCache } from '../discovery/
 import { useZhiyuTransportConnected } from '../../production/transport-context.js';
 import type { ZhiyuConversationOpenRequest } from './conversation-open.js';
 import { logRendererEvent } from '@nimiplatform/kit/telemetry';
-import { getNimiShell, type NimiShellEvents } from '@nimiplatform/app-shell';
+import { getNimiShell, waitForNimiShell, type NimiShellElement, type NimiShellEvents } from '@nimiplatform/app-shell';
+import type { AgentCenterNavigation } from '@nimiplatform/kit/features/agent-center';
 import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
 import { ConfirmDialog } from '@nimiplatform/kit/ui';
 import { useZhiyuNavigationOwner, type ZhiyuDestination } from './navigation.js';
@@ -253,33 +254,67 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     ),
     [agentCenterBinding, agentCenterConversationAnchorId, agentCenterHandle, resourcePackController],
   );
+  const agentCenterNavigationRef = useRef<AgentCenterNavigation | null>(null);
   // The Conversation owns the only live Pack preview and Manager Session.
   // Let Center navigate here without loading a second React root.
-  useEffect(() => {
+  const openAgentCenterHandlerRef = useRef<(event: NimiShellEvents['nimi:open-agent-center']) => void>(() => undefined);
+  openAgentCenterHandlerRef.current = (event) => {
+    event.preventDefault();
     const shell = getNimiShell();
-    if (!shell || !runtimeSignal) return;
-    const open = (event: NimiShellEvents['nimi:open-agent-center']) => {
-      event.preventDefault();
-      if (runtimeSignal.aborted || !shell.scope?.features.agentManagement) return;
-      const handle = event.detail.agentHandle;
-      if (handle && handle !== agentCenterHandle) {
-        if (!evidence.inventory.localAgents.some(agent => agent.agentHandle === handle)) {
-          setSubmissionError('这位伙伴当前不可用，请重新选择。');
-          return;
-        }
-        handleSelectLocalAgent(handle, 'overview');
+    if (!runtimeSignal || runtimeSignal.aborted || !shell?.scope?.features.agentManagement) return;
+    const handle = event.detail.agentHandle;
+    if (handle && handle !== agentCenterHandle) {
+      if (!evidence.inventory.localAgents.some(agent => agent.agentHandle === handle)) {
+        setSubmissionError('这位伙伴当前不可用，请重新选择。');
         return;
       }
-      const current = navigation.getSnapshot().current.destination;
-      if (current.id === 'partner' && current.panel) return;
-      void navigation.push({
-        ...(current.id === 'partner' ? current : { id: 'partner' as const }),
-        panel: 'overview',
+      handleSelectLocalAgent(handle, 'overview');
+      return;
+    }
+    const current = navigation.getSnapshot().current.destination;
+    if (current.id === 'partner' && current.panel) {
+      queueMicrotask(() => {
+        const panel = typeof document !== 'undefined'
+          ? document.querySelector<HTMLElement>('[data-zhiyu-region="agent-panel"]')
+          : null;
+        panel?.focus({ preventScroll: true });
       });
+      return;
+    }
+    void navigation.push({
+      id: 'partner',
+      ...(current.agentHandle ? { agentHandle: current.agentHandle } : {}),
+      ...(current.conversationAnchorId ? { conversationAnchorId: current.conversationAnchorId } : {}),
+      panel: 'overview',
+    });
+  };
+  useEffect(() => {
+    if (!runtimeSignal) return undefined;
+    let active = true;
+    let attachedShell: NimiShellElement | null = null;
+    const controller = new AbortController();
+    const forward = (event: NimiShellEvents['nimi:open-agent-center']) => {
+      openAgentCenterHandlerRef.current(event);
     };
-    shell.addEventListener('nimi:open-agent-center', open);
-    return () => shell.removeEventListener('nimi:open-agent-center', open);
-  }, [runtimeSignal, agentCenterHandle, agentCenterSession, evidence.inventory.localAgents, navigation]);
+    const attach = (shell: NimiShellElement) => {
+      if (!active || attachedShell === shell) return;
+      attachedShell?.removeEventListener('nimi:open-agent-center', forward);
+      attachedShell = shell;
+      shell.addEventListener('nimi:open-agent-center', forward);
+    };
+    const existing = getNimiShell();
+    if (existing) {
+      attach(existing);
+    } else {
+      void waitForNimiShell({ signal: AbortSignal.any([runtimeSignal, controller.signal]) }).then(attach, () => undefined);
+    }
+    return () => {
+      active = false;
+      controller.abort();
+      attachedShell?.removeEventListener('nimi:open-agent-center', forward);
+      attachedShell = null;
+    };
+  }, [runtimeSignal]);
 
   const agentCenterSessionRef = useRef(agentCenterSession);
   const agentCenterSnapshot = useSyncExternalStore(
@@ -595,17 +630,24 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   }
 
   function handleSelectLocalAgent(agentHandle: NimiLocalAppAgentHandle, panel?: import('@nimiplatform/kit/features/agent-center').AgentCenterSectionId) {
-    agentCenterSession?.invalidate();
-    agentCenterSession?.dispose();
-    const initial = createInitialZhiyuEvidence();
-    void navigation.push({ id: 'partner', agentHandle, ...(panel ? { panel } : {}) });
-    setSelectedLocalAgentRefreshKey((current) => current + 1);
-    setEvidence((current) => ({
-      ...initial,
-      runtime: current.runtime,
-      auth: current.auth,
-      inventory: current.inventory,
-    }));
+    const commit = () => {
+      agentCenterSession?.invalidate();
+      agentCenterSession?.dispose();
+      const initial = createInitialZhiyuEvidence();
+      void navigation.push({ id: 'partner', agentHandle, ...(panel ? { panel } : {}) });
+      setSelectedLocalAgentRefreshKey((current) => current + 1);
+      setEvidence((current) => ({
+        ...initial,
+        runtime: current.runtime,
+        auth: current.auth,
+        inventory: current.inventory,
+      }));
+    };
+    if (agentCenterNavigationRef.current) {
+      agentCenterNavigationRef.current.requestLeave(commit);
+    } else {
+      commit();
+    }
   }
 
   function handleRetryAgentCenter() {
@@ -739,6 +781,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       avatarLaunchFeedback={visibleAvatarFeedback}
       onDismissAvatarLaunchFeedback={() => setAvatarFeedback(null)}
       agentCenterSession={agentCenterSession}
+      agentCenterNavigationRef={agentCenterNavigationRef}
       resourcePackPresentation={resourcePackPresentation}
       resourcePackPlacementKey={readyResourcePackPlacementKey}
       onDraftChange={value => {

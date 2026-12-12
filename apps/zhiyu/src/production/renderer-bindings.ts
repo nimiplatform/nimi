@@ -1,4 +1,4 @@
-import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
+import { hasElectronInvoke, hasElectronRuntime, openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
 import { subscribeZhiyuConversationOpen, acknowledgeZhiyuConversationOpen, resolveZhiyuConversationOpen } from './conversation-open-bridge.js';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import {
@@ -26,13 +26,13 @@ import { probeZhiyuAgentTurnReadiness } from '../shell/agent-chat/agent-turn-rea
 import { probeZhiyuAvatarPresence } from '../shell/avatar/avatar-presence.js';
 import { createZhiyuAvatarHostHandoffPort } from '../shell/avatar/avatar-host-handoff-port.js';
 import { launchZhiyuAvatar } from '../shell/avatar/avatar-launch-handoff.js';
-import { probeZhiyuRuntimeAccountStatus } from '../shell/auth/runtime-account-status.js';
-import { getZhiyuLocalAppClient, zhiyuRuntimeTransport } from '../shell/auth/runtime-platform.js';
+import { normalizeAccountStatusError, probeZhiyuRuntimeAccountStatus } from '../shell/auth/runtime-account-status.js';
+import { getZhiyuLocalAppClient, isNativeLocalAppClient } from '../shell/auth/runtime-platform.js';
 import {
   requestZhiyuDesktopOpenRuntimeSettings,
   requestZhiyuDesktopOpenSelectPartner,
 } from '../shell/desktop-open/desktop-open-action.js';
-import { probeZhiyuRuntimeStatus } from '../shell/runtime/runtime-status.js';
+import { probeZhiyuRuntimeStatus, serializeRuntimeStatusError } from '../shell/runtime/runtime-status.js';
 import { createZhiyuProductionTurnRequestId } from './turn-request-id.js';
 import { resolveZhiyuProductionAgentCenterBinding } from './agent-center-adapters.js';
 import { subscribeZhiyuAmbientConversation } from '../shell/agent-chat/ambient-conversation-subscription.js';
@@ -75,10 +75,14 @@ async function resolveCurrentAgentHandle(input: {
   return reminted.outcome === 'reminted' ? reminted.agentHandle : selectedAgentHandle;
 }
 
-function localAgentFromRemintError(error: unknown): ZhiyuLocalAgentStatus {
+function clientTransport(client: NimiAppRuntimeClient): 'electron-ipc' | 'webrtc' {
+  return isNativeLocalAppClient(client) ? 'electron-ipc' : 'webrtc';
+}
+
+function localAgentFromRemintError(error: unknown, transport: 'electron-ipc' | 'webrtc'): ZhiyuLocalAgentStatus {
   const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
   return {
-    transport: zhiyuRuntimeTransport(),
+    transport,
     ready: false,
     reasonCode: typeof record.reasonCode === 'string'
       ? record.reasonCode
@@ -96,15 +100,64 @@ function localAgentFromRemintError(error: unknown): ZhiyuLocalAgentStatus {
   };
 }
 
+async function probeRuntimeAndAuth(
+  client: NimiAppRuntimeClient,
+): Promise<Readonly<{ runtime: ZhiyuHomeProjection['runtime']; auth: ZhiyuHomeProjection['auth'] }>> {
+  if (!isNativeLocalAppClient(client)) {
+    const [runtime, auth] = await Promise.all([
+      probeZhiyuRuntimeStatus(client),
+      probeZhiyuRuntimeAccountStatus(client),
+    ]);
+    return { runtime, auth };
+  }
+  if (typeof window === 'undefined' || !hasElectronRuntime()) {
+    const [runtime, auth] = await Promise.all([
+      probeZhiyuRuntimeStatus(client),
+      probeZhiyuRuntimeAccountStatus(client),
+    ]);
+    return { runtime, auth };
+  }
+  try {
+    const session = await client.auth.status();
+    return {
+      runtime: {
+        transport: 'electron-ipc',
+        ready: session.sessionBound,
+        reasonCode: session.reasonCode,
+        actionHint: session.actionHint,
+        source: 'runtime',
+        message: session.sessionBound
+          ? 'Zhiyu local-app session is bound.'
+          : 'Zhiyu local-app session requires attention.',
+      },
+      auth: {
+        transport: 'electron-ipc',
+        ready: session.sessionBound,
+        state: session.state,
+        reasonCode: session.reasonCode,
+        accountReasonCode: 'LOCAL_APP_SESSION',
+        actionHint: session.actionHint,
+        source: 'runtime',
+        message: `Local-app Runtime session state: ${session.state}.`,
+        displayName: null,
+        productionInert: false,
+      },
+    };
+  } catch (error) {
+    return {
+      runtime: serializeRuntimeStatusError(error),
+      auth: normalizeAccountStatusError(error),
+    };
+  }
+}
+
 async function loadHome(
   input: Parameters<ZhiyuCanonicalRendererBindings['app']['projection']['loadHome']>[0],
   avatarHostPort: AvatarHostHandoffPort,
   client: NimiAppRuntimeClient,
 ): Promise<ZhiyuHomeProjection> {
-  const [runtime, auth] = await Promise.all([
-    probeZhiyuRuntimeStatus(),
-    probeZhiyuRuntimeAccountStatus(),
-  ]);
+  const transport = clientTransport(client);
+  const { runtime, auth } = await probeRuntimeAndAuth(client);
   const inventory = await probeZhiyuRuntimeAgentInventory(client);
   let localAgent: ZhiyuLocalAgentStatus;
   try {
@@ -115,7 +168,7 @@ async function loadHome(
     });
     localAgent = resolveZhiyuRuntimeLocalAgentSelection({ inventory, selectedAgentHandle });
   } catch (error) {
-    localAgent = localAgentFromRemintError(error);
+    localAgent = localAgentFromRemintError(error, transport);
   }
   let source: ZhiyuHomeProjection['source'];
   if (!localAgent.agentHandle) {
@@ -140,11 +193,11 @@ async function loadHome(
   return {
     runtime,
     auth,
-    source: { ...source, transport: zhiyuRuntimeTransport() },
+    source: { ...source, transport },
     inventory,
-    localAgent: { ...localAgent, transport: zhiyuRuntimeTransport() },
+    localAgent: { ...localAgent, transport },
     conversation,
-    companion: { ...companion, transport: zhiyuRuntimeTransport() },
+    companion: { ...companion, transport },
     avatar,
   };
 }
@@ -154,6 +207,7 @@ export function createZhiyuProductionBindings(
   options: { readonly avatarHostPort?: AvatarHostHandoffPort; readonly client?: NimiAppRuntimeClient } = {},
 ): ZhiyuCanonicalRendererBindings {
   const client = options.client ?? getZhiyuLocalAppClient();
+  const transport = clientTransport(client);
   const avatarHostPort = options.avatarHostPort ?? createZhiyuAvatarHostHandoffPort();
   return createNimiCanonicalRendererHostBindings({
     scope: kit.scope,
@@ -170,7 +224,11 @@ export function createZhiyuProductionBindings(
         ) => loadHome(input, avatarHostPort, client),
         loadAgentInventory: () => probeZhiyuRuntimeAgentInventory(client),
         projectTurnReadiness: probeZhiyuAgentTurnReadiness,
-        resolveResourcePackPlacementTarget: resolveZhiyuResourcePackPlacementTarget,
+        ...(isNativeLocalAppClient(client) ? {
+          resolveResourcePackPlacementTarget: (
+            input: Parameters<typeof resolveZhiyuResourcePackPlacementTarget>[0],
+          ) => resolveZhiyuResourcePackPlacementTarget({ ...input, client }),
+        } : {}),
       }),
       commands: Object.freeze({
         characters: () => client.agents,
@@ -183,9 +241,11 @@ export function createZhiyuProductionBindings(
         async transcribeVoice(input: Parameters<ZhiyuCanonicalRendererBindings['app']['commands']['transcribeVoice']>[0], options?: Parameters<ZhiyuCanonicalRendererBindings['app']['commands']['transcribeVoice']>[1]) {
           return client.conversation.transcribeVoice(input, options);
         },
-        async openDesktopRuntimeSettings() {
-          await requestZhiyuDesktopOpenRuntimeSettings();
-        },
+        ...(hasElectronInvoke() ? {
+          async openDesktopRuntimeSettings() {
+            await requestZhiyuDesktopOpenRuntimeSettings();
+          },
+        } : {}),
         openDesktopSelectPartner: requestZhiyuDesktopOpenSelectPartner,
         ...(typeof window !== 'undefined' && window.__nimiZhiyuConversationOpen ? { openDesktopWorld: async (worldId: string) => {
           const result = await openDesktopIntent({ intent: { kind: 'open-world', worldId } });
@@ -203,7 +263,7 @@ export function createZhiyuProductionBindings(
           return subscribeZhiyuAmbientConversation({
             conversation,
             identity: { agentHandle: input.agentHandle, conversationAnchorId: input.conversationAnchorId },
-            onChat: chat => input.onChat({ ...chat, transport: zhiyuRuntimeTransport() }),
+            onChat: chat => input.onChat({ ...chat, transport }),
             onStatus: input.onStatus,
           });
         },
