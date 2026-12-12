@@ -392,7 +392,11 @@ func TestOpenAIImage26OwnedSVGEdit(t *testing.T) {
 					http.Error(w, "bad form", 400)
 					return
 				}
-				defer r.MultipartForm.RemoveAll()
+				defer func() {
+					if err := r.MultipartForm.RemoveAll(); err != nil {
+						t.Errorf("remove multipart form: %v", err)
+					}
+				}()
 				for key, want := range map[string]string{"model": model, "n": "1", "output_format": "svg", "svg[model]": "gpt-6.2-sol", "prompt": "Trace the reference"} {
 					if got := r.FormValue(key); got != want {
 						t.Errorf("%s = %q, want %q", key, got, want)
@@ -404,7 +408,11 @@ func TestOpenAIImage26OwnedSVGEdit(t *testing.T) {
 					http.Error(w, "missing raster", 400)
 					return
 				}
-				defer part.Close()
+				defer func() {
+					if err := part.Close(); err != nil {
+						t.Errorf("close reference image: %v", err)
+					}
+				}()
 				if got, err := io.ReadAll(part); err != nil || !bytes.Equal(got, source) || header.Header.Get("Content-Type") != "image/png" {
 					t.Error("reference PNG was not preserved")
 				}
