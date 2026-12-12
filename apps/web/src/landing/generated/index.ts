@@ -2,7 +2,7 @@
  * @generated
  * Sources:
  *   config/runtime-provider-catalog.yaml
- *     sha256: d09aa688daa760317b52de9a37d95fd3b0e2ecb0d7f0553e1a154a04bb47a901
+ *     sha256: f796f9904631b760723790d7a280c7651932d51c6d8973e6d8980c422bc2b1de
  *   config/runtime-provider-capabilities.yaml
  *     sha256: 095fd7620360d5c5ba745d26c7eb0247fda9d17951f8ecbb5ce79c9b889b1b57
  *   runtime/catalog/local/offers.yaml

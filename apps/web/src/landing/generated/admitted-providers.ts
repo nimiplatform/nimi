@@ -1,7 +1,7 @@
 /**
  * @generated
  * Source: config/runtime-provider-catalog.yaml
- *   sha256: d09aa688daa760317b52de9a37d95fd3b0e2ecb0d7f0553e1a154a04bb47a901
+ *   sha256: f796f9904631b760723790d7a280c7651932d51c6d8973e6d8980c422bc2b1de
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -38,7 +38,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "azure",
     defaultEndpoint: null,
-    defaultTextModel: "gpt-6.1-sol",
+    defaultTextModel: "gpt-6.2-sol",
     requiresExplicitEndpoint: true,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -94,7 +94,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "fireworks",
     defaultEndpoint: "https://api.fireworks.ai/inference/v1",
-    defaultTextModel: null,
+    defaultTextModel: "accounts/fireworks/models/qwen4-max",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -118,7 +118,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "gemini",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
-    defaultTextModel: "gemini-3.8-flash",
+    defaultTextModel: "gemini-4-hydrogen",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -126,7 +126,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "glm",
     defaultEndpoint: "https://open.bigmodel.cn/api/paas/v4",
-    defaultTextModel: "glm-5.3",
+    defaultTextModel: "glm-5.4",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -230,7 +230,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "openai",
     defaultEndpoint: "https://api.openai.com/v1",
-    defaultTextModel: "gpt-6.1-sol",
+    defaultTextModel: "gpt-6.2-sol",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -254,7 +254,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "openrouter",
     defaultEndpoint: "https://openrouter.ai/api/v1",
-    defaultTextModel: null,
+    defaultTextModel: "openai/gpt-6.2-sol",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -294,7 +294,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "siliconflow",
     defaultEndpoint: "https://api.siliconflow.cn/v1",
-    defaultTextModel: null,
+    defaultTextModel: "deepseek-ai/DeepSeek-V4.1-Flash",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -350,7 +350,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "stepfun",
     defaultEndpoint: "https://api.stepfun.ai/v1",
-    defaultTextModel: "step-3.7-flash",
+    defaultTextModel: "step-5",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
@@ -358,7 +358,7 @@ export const ADMITTED_PROVIDERS: readonly AdmittedProvider[] = [
   {
     provider: "together",
     defaultEndpoint: "https://api.together.ai/v1",
-    defaultTextModel: null,
+    defaultTextModel: "Qwen/Qwen4-Max",
     requiresExplicitEndpoint: false,
     inventoryMode: "static_source",
     sourceRule: "K-MCAT-027",
