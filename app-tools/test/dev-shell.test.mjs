@@ -210,6 +210,62 @@ function runStatus(state = 'running', cdpPort) {
   };
 }
 
+test('only an ambiguous initial v2 refusal suggests checking the Home version alongside project changes', {
+  skip: !['win32', 'darwin'].includes(process.platform),
+}, async (t) => {
+  const input = fixture();
+  t.after(() => rmSync(input.root, { recursive: true, force: true }));
+  const reasonCode = 'local-development-project-changed';
+  const options = {
+    descriptorPath: input.descriptorPath, now: () => Date.parse('2026-07-12T00:00:02.000Z'),
+    installSignalHandlers: false, output: { write() {} }, errorOutput: { write() {} },
+    fetch: async url => response(url.endsWith('/v1/registrations')
+      ? { status: 'ok', registrations: [] }
+      : { status: 'error', reasonCode }),
+  };
+  const projectChanged = { reasonCode, message: /^Nimi rejected local development \(local-development-project-changed\)\.$/u };
+  await assert.rejects(runDevShell(input.project, options), projectChanged);
+  writeFileSync(path.join(input.project, 'nimi.app.yaml'), 'schema_version: 2\napp_id: acme.widget\ncarriers: [managed-web]\n');
+  const ambiguousRefusal = {
+    reasonCode, message: /schema_version: 2.*Nimi Home 0\.3\.0-rc\.1 or later.*project/iu,
+  };
+  await assert.rejects(runDevShell(input.project, options), ambiguousRefusal);
+  await assert.rejects(runDevShell(input.project, { ...options, resume: 'dev-project-existing' }), ambiguousRefusal);
+  await assert.rejects(runDevShell(input.project, {
+    ...options, newRegistration: true,
+    fetch: async () => response({ status: 'ok', run: { ...runStatus('project-changed'), reasonCode, message: reasonCode } }),
+  }), { reasonCode, message: reasonCode });
+});
+
+test('unsupported manifest and development protocol versions give actionable diagnostics', {
+  skip: !['win32', 'darwin'].includes(process.platform),
+}, async (t) => {
+  const input = fixture();
+  t.after(() => rmSync(input.root, { recursive: true, force: true }));
+  const options = {
+    newRegistration: true, descriptorPath: input.descriptorPath, now: () => Date.parse('2026-07-12T00:00:02.000Z'),
+    installSignalHandlers: false,
+  };
+  const reasonCode = 'local-development-manifest-version-unsupported';
+  await assert.rejects(runDevShell(input.project, {
+    ...options, fetch: async () => response({ status: 'error', reasonCode }),
+  }), { reasonCode, message: /nimi\.app\.yaml.*schema_version: 2/u });
+  const protocolError = {
+    reasonCode: 'local-development-protocol-version-unsupported',
+    message: /protocol.*Nimi Home 0\.3\.0-rc\.1 or later/iu,
+  };
+  await assert.rejects(runDevShell(input.project, {
+    ...options, newRegistration: false,
+    fetch: async () => response({ status: 'error', reasonCode: protocolError.reasonCode }),
+  }), protocolError);
+  await assert.rejects(runDevShell(input.project, {
+    ...options, fetch: async () => response({ status: 'ok', run: { ...runStatus('stopped'), schemaVersion: 2 } }),
+  }), protocolError);
+  const descriptor = JSON.parse(readFileSync(input.descriptorPath, 'utf8'));
+  writeFileSync(input.descriptorPath, JSON.stringify({ ...descriptor, schemaVersion: 2 }));
+  await assert.rejects(runDevShell(input.project, { ...options, fetch: async () => assert.fail() }), protocolError);
+});
+
 test('official dev launcher requests automatic loopback CDP by default', {
   skip: !['win32', 'darwin'].includes(process.platform),
 }, async () => {

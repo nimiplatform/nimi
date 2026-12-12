@@ -15,6 +15,7 @@ const INTENT_REQUEST_TIMEOUT_MS = 30_000;
 const STATUS_POLL_MS = 350;
 const AUTO_CDP_PORT = 0;
 const CDP_PORT_ENV_KEY = 'NIMI_APP_DEV_CDP_PORT';
+const V2_HOST_REQUIREMENT = 'nimi.app.yaml with schema_version: 2 requires Nimi Home 0.3.0-rc.1 or later.';
 const TERMINAL_STATES = new Set([
   'cleanup-failed',
   'denied',
@@ -37,7 +38,7 @@ export async function runDevShell(cwd, options = {}) {
   assertLocalDevelopmentPlatform(process.platform, shell);
   const projectRoot = await canonicalProjectRoot(cwd, options.dir);
   const cdpPort = options.listRegistrations ? undefined : await resolveRequestedCdpPort(projectRoot, options);
-  const appId = await readAppId(projectRoot);
+  const { appId, manifestVersion } = await readManifestIdentity(projectRoot);
   const descriptorPath = options.descriptorPath
     ? path.resolve(options.descriptorPath)
     : path.join(homedir(), ...DESCRIPTOR_RELATIVE_PATH);
@@ -54,6 +55,9 @@ export async function runDevShell(cwd, options = {}) {
     const listed = await postJson(fetchImpl, descriptor, '/v1/registrations', {
       schemaVersion: 1, appId, projectRoot, shell,
     });
+    if (listed?.status === 'error' && listed.reasonCode === 'local-development-protocol-version-unsupported') {
+      throw protocolVersionError();
+    }
     if (listed?.status !== 'ok' || !Array.isArray(listed.registrations)) {
       throw new DevShellError(listed?.reasonCode || 'local-development-intent-invalid', 'Desktop could not list current-host registrations.');
     }
@@ -86,6 +90,14 @@ export async function runDevShell(cwd, options = {}) {
     ...(options.newRegistration ? { newRegistration: true } : {}),
   };
   const start = await postJson(fetchImpl, descriptor, '/v1/start', startIntent);
+  // Older Home builds read the retired top-level display_name. Their v1
+  // response cannot distinguish that failure from an actual project change.
+  if (manifestVersion === 2
+    && start?.status === 'error' && start.reasonCode === 'local-development-project-changed') {
+    throw new DevShellError(start.reasonCode,
+      `Home could not verify the project. ${V2_HOST_REQUIREMENT} If Home is older, update and restart it. `
+      + 'Otherwise check the project path, app_id and package.json dev scripts for changes.');
+  }
   const initial = parseBridgeRun(start);
   if (!initial.runId) {
     throw bridgeError(start, initial);
@@ -242,7 +254,7 @@ async function canonicalProjectRoot(cwd, requestedDir) {
   return canonical;
 }
 
-async function readAppId(projectRoot) {
+async function readManifestIdentity(projectRoot) {
   let raw;
   try {
     raw = await readFile(path.join(projectRoot, 'nimi.app.yaml'), 'utf8');
@@ -259,7 +271,12 @@ async function readAppId(projectRoot) {
   if (!isExactIdentifier(appId)) {
     throw new DevShellError('local-development-project-changed', 'nimi.app.yaml requires an exact app_id.');
   }
-  return appId;
+  return { appId, manifestVersion: document.schema_version };
+}
+
+function protocolVersionError() {
+  return new DevShellError('local-development-protocol-version-unsupported',
+    `Home and App Tools use different development protocol versions. ${V2_HOST_REQUIREMENT} Update both and restart Home.`);
 }
 
 async function readPresenceDescriptor(descriptorPath, now) {
@@ -277,15 +294,18 @@ async function readPresenceDescriptor(descriptorPath, now) {
     ].sort().join(',')) {
       throw new Error('shape');
     }
-    if (raw.schemaVersion !== 1 || raw.desktopAppId !== 'nimi.desktop') throw new Error('identity');
+    if (raw.desktopAppId !== 'nimi.desktop' || !Number.isSafeInteger(raw.schemaVersion)) throw new Error('identity');
     if (!Number.isSafeInteger(raw.desktopPid) || raw.desktopPid <= 0) throw new Error('pid');
     const heartbeat = Date.parse(requireText(raw.lastHeartbeatAt));
     if (!Number.isFinite(heartbeat) || now - heartbeat > MAX_HEARTBEAT_AGE_MS || heartbeat - now > 5_000) {
       throw new Error('heartbeat');
     }
     if (typeof raw.callerToken !== 'string' || !/^[0-9a-f]{64}$/u.test(raw.callerToken)) throw new Error('caller-token');
-    return { endpoint: normalizeLoopbackEndpoint(raw.endpoint), callerToken: raw.callerToken };
-  } catch {
+    const endpoint = normalizeLoopbackEndpoint(raw.endpoint);
+    if (raw.schemaVersion !== 1) throw protocolVersionError();
+    return { endpoint, callerToken: raw.callerToken };
+  } catch (error) {
+    if (error instanceof DevShellError) throw error;
     throw new DevShellError(
       'local-development-desktop-not-running',
       'Nimi is not running. Open Nimi, sign in, and run this command again.',
@@ -344,9 +364,10 @@ function parseBridgeRun(response) {
     throw bridgeError(response, null);
   }
   const run = response.run;
-  if (response.status !== 'ok' || !isPlainObject(run) || run.schemaVersion !== 1) {
+  if (response.status !== 'ok' || !isPlainObject(run) || !Number.isSafeInteger(run.schemaVersion)) {
     throw new DevShellError('local-development-launcher-unavailable', 'Invalid Desktop run status.');
   }
+  if (run.schemaVersion !== 1) throw protocolVersionError();
   const expectedKeys = [
     'appId',
     'canonicalProjectRoot',
@@ -401,6 +422,10 @@ function bridgeError(response, run) {
   const reasonCode = typeof response?.reasonCode === 'string'
     ? response.reasonCode
     : run?.reasonCode || 'local-development-launcher-unavailable';
+  if (reasonCode === 'local-development-protocol-version-unsupported') return protocolVersionError();
+  if (reasonCode === 'local-development-manifest-version-unsupported') {
+    return new DevShellError(reasonCode, `Check the manifest format. ${V2_HOST_REQUIREMENT} Run nimi-app check after updating the manifest.`);
+  }
   return new DevShellError(reasonCode, `Nimi rejected local development (${reasonCode}).`);
 }
 
