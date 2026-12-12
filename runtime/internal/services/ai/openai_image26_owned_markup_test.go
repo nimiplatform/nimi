@@ -373,3 +373,82 @@ func TestCloudImageBackgroundAdmissionBeforeJob(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAIImage26OwnedSVGEdit(t *testing.T) {
+	for _, model := range []string{"gpt-image-2.6-flare", "gpt-image-2.6-sunburst"} {
+		t.Run(model, func(t *testing.T) {
+			source := l1CarrierPNGBytes(t)
+			const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="16"><path d="M1 2L5 9"/></svg>`
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				if r.Method != http.MethodPost || r.URL.Path != "/v1/images/edits" {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				if err := r.ParseMultipartForm(1 << 20); err != nil {
+					t.Error(err)
+					http.Error(w, "bad form", 400)
+					return
+				}
+				defer r.MultipartForm.RemoveAll()
+				for key, want := range map[string]string{"model": model, "n": "1", "output_format": "svg", "svg[model]": "gpt-6.2-sol", "prompt": "Trace the reference"} {
+					if got := r.FormValue(key); got != want {
+						t.Errorf("%s = %q, want %q", key, got, want)
+					}
+				}
+				part, header, err := r.FormFile("image[]")
+				if err != nil {
+					t.Error(err)
+					http.Error(w, "missing raster", 400)
+					return
+				}
+				defer part.Close()
+				if got, err := io.ReadAll(part); err != nil || !bytes.Equal(got, source) || header.Header.Get("Content-Type") != "image/png" {
+					t.Error("reference PNG was not preserved")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString([]byte(svg))+`"}],"usage":{"input_tokens":4,"output_tokens":8},"svg_usage":{"model":"gpt-6.2-sol","input_tokens":2,"output_tokens":5,"reasoning_tokens":3,"total_tokens":7}}`)
+			}))
+			defer server.Close()
+			f := newManagedCloudScenarioTestFixture(t, "openai", model, server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+			ctx := bindImageTargetForTest(t, f, cloudModelTargetForDescriptor(f.descriptor, "image.generate"))
+			owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
+			putImageArtifactRecordForTest(t, f.service, "portrait", owner, "image/png", source)
+			spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "Trace the reference", OutputFormat: "svg", Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "portrait"),
+			}}
+			req := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: spec}}
+			assertRejected := func() {
+				t.Helper()
+				_, err := f.service.SubmitLocalAppScenarioJob(ctx, req)
+				if code, _ := grpcerr.ExtractReasonCode(err); code != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || hits.Load() != 0 {
+					t.Fatalf("expected pre-dispatch rejection, got %v, hits %d", err, hits.Load())
+				}
+			}
+			assertRejected()
+			if _, err := f.service.connStore.Update(f.connectorID, connector.ConnectorMutations{ReplaceSVGAuthor: true, SVGAuthor: &connector.SVGAuthorConfig{ProviderModelID: "gpt-6.2-sol"}}); err != nil {
+				t.Fatal(err)
+			}
+			spec.N = proto.Int32(2)
+			assertRejected()
+			spec.N = nil
+			resp, err := f.service.SubmitLocalAppScenarioJob(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job := waitForScenarioJobTerminalForLocalTextTest(t, f.service, resp.GetJob().GetJobId())
+			if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || len(job.GetArtifacts()) != 1 || hits.Load() != 1 {
+				t.Fatalf("job %s: %s, hits %d", job.GetStatus(), job.GetReasonDetail(), hits.Load())
+			}
+			art := job.GetArtifacts()[0]
+			if art.GetMimeType() != "image/svg+xml" || art.GetWidth() != 20 || art.GetHeight() != 16 ||
+				art.GetMetadata().GetFields()["svg_usage"].GetStructValue().GetFields()["model"].GetStringValue() != "gpt-6.2-sol" ||
+				job.GetUsage().GetOutputTokens() != 8 {
+				t.Fatalf("bad SVG or merged usage: %v", art)
+			}
+			waitCompletedScenarioJobCleanup(t, f.service, job.GetJobId())
+		})
+	}
+}

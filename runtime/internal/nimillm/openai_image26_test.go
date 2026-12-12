@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -60,6 +61,23 @@ func openAIImagesDialectTestServer(t *testing.T, capturedBody *map[string]any, c
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, payload())
 	}))
+}
+
+func TestOpenAIImagesLongRenderBudgetIsScopedToTheNativeRoute(t *testing.T) {
+	for _, tc := range []struct {
+		dialect, provider string
+		want              time.Duration
+	}{
+		{DialectOpenAIImages, "openai", 10 * time.Minute},
+		{DialectOpenAIImages, "azure", 5 * time.Minute},
+		{DialectOpenAIImages, "openai_compatible", 5 * time.Minute},
+		{DialectOpenAIImagesJSON, "openai", 5 * time.Minute},
+		{DialectGeminiImages, "gemini", 5 * time.Minute},
+	} {
+		if got := DialectRequestTimeout(tc.dialect, tc.provider); got != tc.want {
+			t.Errorf("%s/%s: got %v, want %v", tc.provider, tc.dialect, got, tc.want)
+		}
+	}
 }
 
 func TestOpenAIImagesSVGAuthorUsageIsSeparateAndBoundToConfiguredModel(t *testing.T) {
@@ -303,7 +321,7 @@ func TestOpenAIImagesSVGAndGIFGuards(t *testing.T) {
 		t.Fatal("expected frame_count=17 to be rejected")
 	}
 
-	// SVG and GIF are generation-only (edits with source image rejected).
+	// Keep the GIF edit guard and the SVG constraints on multipart requests.
 	editMedia := newCloudAudioMemMedia(struct {
 		input mediacustody.CapturedInput
 		raw   []byte
@@ -319,12 +337,20 @@ func TestOpenAIImagesSVGAndGIFGuards(t *testing.T) {
 		},
 		raw: []byte("stub"),
 	})
-	for _, format := range []string{"svg", "gif"} {
-		if _, err := dialect.GenerateImage(context.Background(), target, &ImageRequest{
-			Prompt:       "edit",
-			OutputFormat: format,
-		}, editMedia); err == nil {
-			t.Fatalf("expected %s edit to be rejected", format)
+	for _, tc := range []struct {
+		name string
+		dst  DialectTarget
+		req  ImageRequest
+	}{
+		{"gif", target, ImageRequest{Prompt: "edit", OutputFormat: "gif"}},
+		{"svg without author", noAuthor, ImageRequest{Prompt: "edit", OutputFormat: "svg"}},
+		{"svg batch", target, ImageRequest{Prompt: "edit", OutputFormat: "svg", N: 2}},
+		{"svg compression", target, ImageRequest{Prompt: "edit", OutputFormat: "svg", RenderOptions: map[string]string{"output_compression": "75"}}},
+		{"svg author override", target, ImageRequest{Prompt: "edit", OutputFormat: "svg", RenderOptions: map[string]string{"svg[model]": "spoof"}}},
+	} {
+		_, err := dialect.GenerateImage(context.Background(), tc.dst, &tc.req, editMedia)
+		if code, _ := grpcerr.ExtractReasonCode(err); code != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+			t.Errorf("%s edit: expected unsupported option before dispatch, got %v", tc.name, err)
 		}
 	}
 }

@@ -190,7 +190,7 @@ func (d *OpenAIImagesDialect) GenerateImage(
 	}
 
 	outFmt := normalizeImageFormatToken(req.OutputFormat)
-	if isEdit && (outFmt == "svg" || outFmt == "gif") {
+	if isEdit && outFmt == "gif" {
 		return nil, dialectSurfaceError(d.ID(), "output_format", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, fmt.Sprintf("openai.images /images/edits does not support output_format %q", outFmt))
 	}
 	if outFmt == "svg" {
@@ -270,6 +270,10 @@ func validateOpenAIImagesFields(dialectID string, req *ImageRequest) error {
 			continue
 		}
 		switch key {
+		case "output_compression":
+			if fmtToken == "svg" {
+				return dialectSurfaceError(dialectID, "render_options.output_compression", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "SVG output does not support output_compression")
+			}
 		case "frame_count":
 			if fmtToken != "gif" {
 				return dialectSurfaceError(dialectID, "frame_count", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images frame_count requires output_format=gif")
@@ -367,6 +371,10 @@ func (d *OpenAIImagesDialect) dispatchMultipartEdit(
 	}
 	if v := normalizeImageFormatToken(req.OutputFormat); v != "" {
 		fields["output_format"] = v
+		if v == "svg" {
+			fields["n"] = "1"
+			fields["svg[model]"] = strings.TrimSpace(target.SVGAuthorModelID)
+		}
 	} else if target.Quirks != nil && strings.TrimSpace(target.Quirks.DefaultOutputFormat) != "" {
 		fields["output_format"] = normalizeImageFormatToken(target.Quirks.DefaultOutputFormat)
 	}

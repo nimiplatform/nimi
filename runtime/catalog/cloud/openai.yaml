@@ -240,7 +240,7 @@ models:
   - model_id: gpt-image-2.6-sunburst
     provider: openai
     model_type: image
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
@@ -252,6 +252,7 @@ models:
         - 1024x1024
         - 1024x1536
         - 1536x1024
+        - 864x1152
       image_backgrounds:
         - auto
         - transparent
@@ -265,8 +266,8 @@ models:
       notes: Current2.6 model cards do not publish exact token rates; no2.5 rate is inherited as a verified2.6 price.
     source_ref:
       url: https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
-      retrieved_at: 2026-11-05
-      note: Exact current GPT Image2.6 Sunburst generation/edit target; no dated snapshot published on the model card.
+      retrieved_at: 2026-12-12
+      note: Sunburst supports generation and editing. The linked image generation guide permits custom sizes on a 16-pixel grid, including 864x1152.
   - model_id: gpt-transcribe
     provider: openai
     model_type: stt

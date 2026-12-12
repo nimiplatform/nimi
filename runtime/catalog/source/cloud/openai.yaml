@@ -76,8 +76,8 @@ sources:
     note: Exact current GPT Image2.6 Flare image generation/edit target; no dated snapshot published on the model card.
   - source_id: openai_gpt_image_26_sunburst
     url: https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
-    retrieved_at: 2026-11-05
-    note: Exact current GPT Image2.6 Sunburst generation/edit target; no dated snapshot published on the model card.
+    retrieved_at: 2026-12-12
+    note: Sunburst supports generation and editing. The linked image generation guide permits custom sizes on a 16-pixel grid, including 864x1152.
   - source_id: openai_gpt_image_26_guide
     url: https://developers.openai.com/api/docs/guides/image-generation#gpt-image-26
     retrieved_at: 2026-11-10
@@ -359,14 +359,14 @@ models:
       - openai_gpt_image_26_guide
   - model_id: gpt-image-2.6-sunburst
     model_type: image
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
       - input.image
       - input.mask
     profile:
-      image_sizes: ["auto", "1024x1024", "1024x1536", "1536x1024"]
+      image_sizes: ["auto", "1024x1024", "1024x1536", "1536x1024", "864x1152"]
       image_backgrounds: ["auto", "transparent", "opaque"]
     pricing:
       unit: token

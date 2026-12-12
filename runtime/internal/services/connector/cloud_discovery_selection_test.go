@@ -1031,6 +1031,23 @@ func TestListConnectorModelsLiveFireworksDeletingGeminiMethodsAndOfficialBareOri
 	})
 }
 
+func TestSunburstProfileProjectsPortraitSizeAndTransparentPNG(t *testing.T) {
+	resolver, err := aicatalog.NewResolver(aicatalog.ResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := resolver.ResolveModelEntry("openai", "gpt-image-2.6-sunburst")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := &aicatalog.CatalogModelRecord{Model: model}
+	image := ProjectCloudCapabilityProfile("openai", "image.generate", model.ModelID, nimillm.DialectOpenAIImages, row, nil).GetImage()
+	if !slices.Contains(image.GetSupportedSizes(), "864x1152") || !slices.Contains(image.GetSupportedBackgrounds(), "transparent") ||
+		!slices.Contains(image.GetSupportedOutputFormats(), "png") || !slices.Contains(image.GetSupportedOutputFormats(), "svg") {
+		t.Fatalf("incomplete Sunburst image profile: %v", image)
+	}
+}
+
 func TestCloudImageProfileAdvertisesOnlyReviewedSupportedOptions(t *testing.T) {
 	row := &aicatalog.CatalogModelRecord{Model: aicatalog.ModelEntry{Profile: &aicatalog.ModelProfile{
 		ImageSizes: []string{"1024x1536"}, ImageAspectRatios: []string{"3:4"}, ImageBackgrounds: []string{"transparent"},

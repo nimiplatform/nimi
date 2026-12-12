@@ -428,7 +428,7 @@ func validateCloudImageSpecFields(
 			}, "openai.images /images/edits does not support style")
 		}
 		outFmt := strings.ToLower(strings.TrimSpace(spec.GetOutputFormat()))
-		if (outFmt == "svg" || outFmt == "gif") && (hasEditImage || hasMaskOrMarkup) {
+		if outFmt == "gif" && (hasEditImage || hasMaskOrMarkup) {
 			return aidiagnostic.New(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
 				Layer: aidiagnostic.DialectSurface, Dialect: dialectID, Field: "output_format",
 			}, fmt.Sprintf("openai.images %s output is generation-only", outFmt))

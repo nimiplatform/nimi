@@ -85,7 +85,7 @@ func (s *Service) executeScenarioAsyncJob(
 	budget := newScenarioJobExecutionBudget(ctx)
 	ctx = budget
 	defer budget.close()
-	duration := 5 * time.Minute
+	duration := nimillm.DialectRequestTimeout(effective.wireDialect, effective.target.Provider())
 	if effective.wireDialect == nimillm.DialectElevenLabsMusic {
 		duration = 10 * time.Minute
 	}

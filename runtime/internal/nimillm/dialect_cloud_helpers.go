@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -456,6 +457,15 @@ func applyDialectHeadersAndAuth(req *http.Request, target DialectTarget, default
 	}
 }
 
+// DialectRequestTimeout keeps the finite Job and its transport on the same
+// budget. OpenAI can render and author an SVG in a single synchronous request.
+func DialectRequestTimeout(dialectID, provider string) time.Duration {
+	if dialectID == DialectOpenAIImages && provider == "openai" {
+		return 10 * time.Minute
+	}
+	return defaultHTTPTimeout
+}
+
 func doDialectHTTPRequest(
 	ctx context.Context,
 	dialect BaseDialect,
@@ -484,6 +494,7 @@ func doDialectHTTPRequest(
 	if err != nil {
 		return nil, dialectTransportError(reqCtx, dialect.ID(), err)
 	}
+	client.Timeout = DialectRequestTimeout(dialect.ID(), target.Provider)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
