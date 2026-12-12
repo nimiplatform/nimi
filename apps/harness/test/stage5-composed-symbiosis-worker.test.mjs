@@ -1,101 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
 import { ReasonCode } from '@nimiplatform/sdk/runtime/generated';
 import {
   attachHarnessEngineWorker,
   HarnessEngineWorkerClient,
 } from '../dist-electron/engine-worker.js';
-import { openHarness } from '../dist-electron/harness.js';
 import { HarnessBodySymbiosisClient } from '../dist-electron/body-symbiosis.js';
 import { SecureWorkspaceExecutionEnv } from '../dist-electron/secure-workspace-env.js';
-
-function createLinkedWorkerPorts() {
-  const hostBus = new EventEmitter();
-  const workerBus = new EventEmitter();
-  let closed = false;
-
-  const workerPort = {
-    on(event, listener) {
-      workerBus.on(event, listener);
-    },
-    postMessage(msg) {
-      if (closed) return;
-      const cloned = structuredClone(msg);
-      queueMicrotask(() => hostBus.emit('message', cloned));
-    },
-  };
-
-  const hostProc = {
-    on(event, listener) {
-      hostBus.on(event, listener);
-    },
-    postMessage(msg) {
-      if (closed) return;
-      const cloned = structuredClone(msg);
-      queueMicrotask(() => workerBus.emit('message', { data: cloned }));
-    },
-    kill() {
-      if (closed) return false;
-      closed = true;
-      queueMicrotask(() => hostBus.emit('exit', 0));
-      return true;
-    },
-    simulateCrash(code = 137) {
-      if (closed) return;
-      closed = true;
-      queueMicrotask(() => hostBus.emit('exit', code));
-    },
-  };
-
-  return { workerPort, hostProc };
-}
-
-function createInMemoryStorage() {
-  const kv = new Map();
-  return {
-    async readJson(relativePath) {
-      if (!kv.has(relativePath)) {
-        throw new NimiElectronLocalAppHostError('not-found', false);
-      }
-      return { value: structuredClone(kv.get(relativePath)) };
-    },
-    async writeJson(relativePath, value) {
-      kv.set(relativePath, structuredClone(value));
-      return { value: structuredClone(value) };
-    },
-    async removeJson(relativePath) {
-      kv.delete(relativePath);
-    },
-    assets: {
-      async stat() { throw new NimiElectronLocalAppHostError('not-found', false); },
-      async list() { return { items: [], nextCursor: '' }; },
-      async remove() {},
-      async move() {},
-      async reveal() {},
-      async adoptArtifact() { throw new Error('unused'); },
-      async write() { throw new Error('unused'); },
-      async read() { throw new Error('unused'); },
-    },
-  };
-}
-
-async function waitFor(predicate, timeoutMs = 8000, label = 'condition') {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const val = await predicate();
-    if (val) return val;
-    if (Date.now() > deadline) {
-      throw new Error(`Timed out waiting for ${label}`);
-    }
-    await new Promise(r => setTimeout(r, 25));
-  }
-}
+import { createInMemoryStorage, createLinkedWorkerPorts, waitFor } from './worker-fixture.mjs';
 
 test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native openBinaryReader + single-auth write + zero 404 startup', async () => {
   const root = await mkdtemp(join(tmpdir(), 'nimi-stage5-worker-'));
@@ -122,7 +38,13 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
   };
 
   let stepCounter = 0;
+  const sessionQueries = [];
+  const runtimeBinding = 'local-agent-alpha';
   const agentSession = {
+    async listSessions(request) {
+      sessionQueries.push(request);
+      return { items: [{ agentBinding: request.agentHandle === 'handle-alpha' ? runtimeBinding : 'local-agent-other' }] };
+    },
     async registerBodyCarrier(req) {
       assert.equal(req.capabilityNamespace, 'os.pc.workspace');
       return { leaseEpoch: '1', effectiveContextBudgetTokens: 64000, pendingTombstones: [] };
@@ -266,6 +188,14 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
 
   const services = {
     storage: createInMemoryStorage(),
+    agents: {
+      async listReferences() {
+        return [
+          { agentBinding: 'binding-other', agentHandle: 'handle-other', displayName: 'Other Partner' },
+          { agentBinding: 'binding-alpha', agentHandle: 'handle-alpha', displayName: 'Alpha Partner' },
+        ];
+      },
+    },
     agentSession,
     activity: { async put() { return {}; } },
     aiConfig: {
@@ -319,7 +249,7 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
     pushOutbox({
       outboxId,
       workSessionRef,
-      agentBinding: 'binding-alpha',
+      agentBinding: runtimeBinding,
       commandKind: 1, // NEW_INTENT
       payloadJson: JSON.stringify({
         text: 'Read notes.txt and write output.txt',
@@ -338,6 +268,14 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
     }, 10_000, 'write tool approval decision');
 
     assert.equal(waitingSnapshot.decisions.length, 1);
+    assert.equal(waitingSnapshot.partnerName, 'Alpha Partner');
+    const handedOff = waitingSnapshot.sessions.find(row => row.workSessionRef === workSessionRef);
+    assert.equal(handedOff.partnerName, 'Alpha Partner');
+    assert.equal(handedOff.agentBinding, 'binding-alpha');
+    assert.equal(JSON.stringify(waitingSnapshot).includes(runtimeBinding), false);
+    assert.equal(stepRequests[0].agentHandle, runtimeBinding);
+    assert.deepEqual(sessionQueries.map(query => query.agentHandle), ['handle-other', 'handle-alpha']);
+    assert.ok(sessionQueries.every(query => query.pageSize === 1 && query.includeArchived));
     const dec = waitingSnapshot.decisions[0];
     assert.equal(dec.name, 'write');
     assert.ok(dec.revision && /^[a-f0-9]{64}$/.test(dec.revision));
@@ -603,24 +541,29 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
   };
 
   const partnerHandle = `agent_ref_${'a'.repeat(43)}`;
-  const partnerBinding = `agent_binding_${'b'.repeat(43)}`;
+  const appBinding = `agent_binding_${'b'.repeat(43)}`;
+  const partnerBinding = 'local-agent-standalone';
+  let sessionLookups = 0;
+  let partner = { agentHandle: partnerHandle, agentBinding: appBinding, displayName: 'Alpha Partner' };
   const allocatedWorkSessionRef = `ws-standalone-${randomUUID()}`;
   const allocatedOutboxId = `ob-${randomUUID()}`;
 
   const services = {
     storage: createInMemoryStorage(),
-    agentWork: {
+    agents: {
       async listReferences() {
         return [{
-          agentHandle: partnerHandle,
-          agentBinding: partnerBinding,
+          ...partner,
           activityAgentRef: 'agr_test1',
-          displayName: 'Alpha Partner',
           avatarUrl: null,
         }];
       },
     },
     agentSession: {
+      async listSessions() {
+        sessionLookups++;
+        return { items: [] };
+      },
       async registerBodyCarrier() {
         return { leaseEpoch: '1', effectiveContextBudgetTokens: 64000, pendingTombstones: [] };
       },
@@ -735,7 +678,7 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
       dataRoot,
       allowInsecureTestFallback: false,
     });
-    // Wait briefly for symbiosis startup + Partner reference discovery
+    // Wait briefly for symbiosis startup.
     await new Promise(r => setTimeout(r, 150));
 
     // User opens standalone Harness with empty dataRoot and immediately submits on 'main'!
@@ -753,6 +696,16 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
     assert.equal(routeCalls[0].entrySurface, 'pc_work_new_session', 'unbound Harness session must request fresh session allocation');
     assert.equal(doneSnap.sessions.length, 1, 'concurrent outbox NEW_INTENT must NOT create a duplicate local session');
     assert.equal(doneSnap.sessions[0].workSessionRef, allocatedWorkSessionRef);
+    assert.equal(doneSnap.hasPartner, true);
+    assert.equal(doneSnap.partnerName, 'Alpha Partner');
+    assert.equal(doneSnap.sessions[0].partnerName, 'Alpha Partner');
+    assert.equal(doneSnap.sessions[0].agentBinding, appBinding);
+    assert.equal(JSON.stringify(doneSnap).includes(partnerBinding), false);
+    partner = { ...partner, agentHandle: `agent_ref_${'c'.repeat(43)}`, displayName: 'Renamed Alpha' };
+    const returned = await client.callEngine('snapshot', [{ refreshPartners: true }]);
+    assert.equal(returned.partnerName, 'Renamed Alpha');
+    assert.equal(returned.sessions[0].agentBinding, appBinding);
+    assert.equal(sessionLookups, 0, 'the first route already correlated the App reference with the Runtime binding');
     assert.equal(stepRequests.length, 1, 'prompt must execute exactly once');
     assert.equal(stepRequests[0].agentHandle, partnerBinding, 'a bound Body step uses the Runtime-issued session binding');
     const userMsg = stepRequests[0].workingMessages.find(m => m.role === 'user');

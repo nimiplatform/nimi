@@ -50,7 +50,7 @@ export function sessionAllowlistKeyForTool(tool: string, controlPlane: boolean):
 }
 
 export function canAllowToolForSession(mode: string | undefined, tool: string, _controlPlane: boolean, freeShell: boolean): boolean {
-  if (freeShell || PC_ONLY_OUTBOUND_TOOLS.has(tool)) return false;
+  if (freeShell || tool === 'transcribe_audio' || PC_ONLY_OUTBOUND_TOOLS.has(tool)) return false;
   return mode === 'workspace-edit';
 }
 

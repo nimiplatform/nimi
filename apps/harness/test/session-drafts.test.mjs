@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSessionDrafts, emptyDraft } from '../src/product/session-drafts.ts';
+import { createSessionDrafts, draftsForScope, emptyDraft } from '../src/product/session-drafts.ts';
+
+test('revocation stops queued writes and a new scope never inherits the previous draft', async () => {
+  const old = new AbortController();
+  const writes = [];
+  const client = { storage: { async writeJson(key) { writes.push(key); } } };
+  const scope = { client, signal: old.signal };
+  const store = draftsForScope(scope);
+  const draft = { ...emptyDraft(), text: 'Private draft', files: [{ name: 'notes', ref: 'material-id/notes' }] };
+  store.put('one', draft);
+  assert.equal(draftsForScope(scope).current('one'), draft);
+  const pending = store.flush('one');
+  old.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.deepEqual(writes, []);
+  const next = draftsForScope({ client, signal: new AbortController().signal });
+  assert.equal(next.current('one'), undefined);
+});
 
 test('using an existing file keeps the latest text and one reference across reloads', async () => {
   let saved;

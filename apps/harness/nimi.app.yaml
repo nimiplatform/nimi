@@ -13,11 +13,6 @@ locales:
     summary: 查看伙伴的任务进度，批准工作区操作，检查并还原改动的文件。
 surface_tone: auto
 ai_slots:
-  - slot_id: main
-    capability_contract: text.generate
-    label: Partner Task Model
-    description: Text generation model used for multi-step partner tasks and session compaction.
-    required: true
   - slot_id: transcription
     capability_contract: audio.transcribe
     label: Recording transcription

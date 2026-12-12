@@ -30,6 +30,7 @@ for (const [extension, mime] of [['wav', 'audio/wav'], ['mp3', 'audio/mpeg'], ['
       scenarioJobs: {
         async submit(spec, options) {
           assert.ok(manifest.app_access.includes('runtime.consume'));
+          assert.equal(options.selection.slotId, 'transcription');
           const slot = manifest.ai_slots.find(row => row.slot_id === options.selection.slotId);
           assert.equal(slot?.capability_contract, 'audio.transcribe');
           assert.equal(spec.type, 'speech-transcribe');

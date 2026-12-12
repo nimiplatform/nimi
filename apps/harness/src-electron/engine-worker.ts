@@ -8,6 +8,7 @@ import {
   NimiElectronLocalAppHostError,
   type NimiElectronAppBusinessServices,
 } from '@nimiplatform/kit/shell/electron/main';
+import type { NimiLocalAppArtifactStreamInput, NimiLocalAppScenarioJobEvent, NimiLocalAppSubscription } from '@nimiplatform/sdk/app';
 import { openDurableFullStorage } from './durable-sqlite.js';
 import { HarnessBodySymbiosisClient } from './body-symbiosis.js';
 import { HarnessSubmissionError, openHarness } from './harness.js';
@@ -64,6 +65,7 @@ export type WorkerToMainMessage =
   | { type: 'lease-lost'; reason: string }
   | { type: 'worker-log'; text: string }
   | { type: 'runtime-call'; id: string; generation: number; path: string; args: unknown[] }
+  | { type: 'runtime-call-abort'; id: string; generation: number }
   | { type: 'runtime-stream-open'; streamId: string; generation: number; path: string; args: unknown[] }
   | { type: 'runtime-stream-close'; streamId: string };
 
@@ -274,9 +276,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
   let currentDataRoot = '';
   let currentAllowSourceLocalDev = false;
   let currentAllowInsecureTestFallback = false;
-  let currentDefaultAgentBinding: string | undefined;
-  let currentDefaultAgentHandle: string | undefined;
-  let currentDefaultAgentDisplayName: string | undefined;
   let account = new AbortController();
   let harnessPromise: ReturnType<typeof openHarness> | undefined;
   let symbiosis: HarnessBodySymbiosisClient | undefined;
@@ -293,15 +292,28 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
 
   const log = (text: string) => send({ type: 'worker-log', text });
 
-  const runtimeCall = <T = unknown>(generation: number, path: string, args: unknown[]): Promise<T> => {
+  const runtimeCall = async <T = unknown>(generation: number, path: string, args: unknown[], signal?: AbortSignal): Promise<T> => {
     if (generation !== currentGeneration) {
-      return Promise.reject(new NimiElectronLocalAppHostError('session-invalid', false));
+      throw new NimiElectronLocalAppHostError('session-invalid', false);
     }
+    signal?.throwIfAborted();
     const id = randomUUID();
-    return new Promise<T>((resolve, reject) => {
-      pendingRuntimeCalls.set(id, { resolve: v => resolve(v as T), reject });
-      send({ type: 'runtime-call', id, generation, path, args });
-    });
+    const abort = () => {
+      const pending = pendingRuntimeCalls.get(id);
+      if (!pending || !signal) return;
+      pending.reject(signal.reason);
+      send({ type: 'runtime-call-abort', id, generation });
+    };
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        pendingRuntimeCalls.set(id, { resolve: v => resolve(v as T), reject });
+        signal?.addEventListener('abort', abort, { once: true });
+        send({ type: 'runtime-call', id, generation, path, args });
+      });
+    } finally {
+      signal?.removeEventListener('abort', abort);
+      pendingRuntimeCalls.delete(id);
+    }
   };
 
   const openRuntimeStream = <T = unknown>(
@@ -309,7 +321,7 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
     path: string,
     args: unknown[],
     signal?: AbortSignal,
-  ): { iterable: AsyncIterable<T>; cancel: () => Promise<void> } => {
+  ): NimiLocalAppSubscription<T> => {
     const streamId = randomUUID();
     const closeRemote = () => {
       const existing = activeRuntimeStreams.get(streamId);
@@ -331,7 +343,7 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
       signal?.addEventListener('abort', onAbort, { once: true });
       send({ type: 'runtime-stream-open', streamId, generation, path, args });
     }
-    const iterable: AsyncIterable<T> = {
+    return {
       async *[Symbol.asyncIterator]() {
         try {
           for (;;) {
@@ -346,22 +358,12 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
           closeRemote();
         }
       },
-    };
-    return {
-      iterable,
       cancel: async () => {
         signal?.removeEventListener('abort', onAbort);
         closeRemote();
       },
     };
   };
-
-  const runtimeStream = <T = unknown>(
-    generation: number,
-    path: string,
-    args: unknown[],
-    signal?: AbortSignal,
-  ): AsyncIterable<T> => openRuntimeStream<T>(generation, path, args, signal).iterable;
 
   const createBusinessServicesProxy = (generation: number): NimiElectronAppBusinessServices => {
     const STREAM_AGENT_METHODS = new Set([
@@ -374,7 +376,7 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
       get(_target, prop: string) {
         if (STREAM_AGENT_METHODS.has(prop)) {
           return (body: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) =>
-            runtimeStream(generation, `agentSession.${prop}`, [body, options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined], options?.signal);
+            openRuntimeStream(generation, `agentSession.${prop}`, [body, options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined], options?.signal);
         }
         return (body: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) => {
           if (options?.signal?.aborted) {
@@ -423,30 +425,21 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
       },
     });
 
-    const ai = {
-      text: {
-        streamTurn: async (input: unknown) => {
-          const handle = openRuntimeStream(generation, 'ai.text.streamTurn', [input]);
-          return { events: handle.iterable, cancel: handle.cancel };
-        },
-      },
-      scenario: {
-        execute: (spec: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) => {
-          if (options?.signal?.aborted) return Promise.reject(new Error('Scenario execution aborted.'));
-          return runtimeCall(generation, 'ai.scenario.execute', [spec, options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined]);
-        },
-      },
+    type AI = NimiElectronAppBusinessServices['ai'];
+    const ai: {
+      scenarioJobs: Pick<AI['scenarioJobs'], 'submit' | 'get' | 'subscribe' | 'cancel'>;
+      artifacts: Pick<AI['artifacts'], 'upload' | 'uploadStream'>;
+    } = {
       scenarioJobs: {
-        submit: (spec: unknown, options?: unknown) => runtimeCall(generation, 'ai.scenarioJobs.submit', [spec, options]),
-        get: (jobId: string, clientSubmissionId?: string) => runtimeCall(generation, 'ai.scenarioJobs.get', [jobId, clientSubmissionId]),
-        subscribe: async (jobId: string) => {
-          const handle = openRuntimeStream(generation, 'ai.scenarioJobs.subscribe', [jobId]);
-          return { events: handle.iterable, cancel: handle.cancel };
-        },
-        cancel: (jobId: string, reason?: string) => runtimeCall(generation, 'ai.scenarioJobs.cancel', [jobId, reason]),
+        submit: (spec, options) => runtimeCall(generation, 'ai.scenarioJobs.submit', [spec, options]),
+        get: jobId => runtimeCall(generation, 'ai.scenarioJobs.get', [jobId]),
+        subscribe: async jobId => openRuntimeStream<NimiLocalAppScenarioJobEvent>(generation, 'ai.scenarioJobs.subscribe', [jobId]),
+        cancel: (jobId, reason) => runtimeCall(generation, 'ai.scenarioJobs.cancel', [jobId, reason]),
       },
-      artifacts: makeUnaryProxy('ai.artifacts'),
-      voiceAssets: makeUnaryProxy('ai.voiceAssets'),
+      artifacts: {
+        upload: input => runtimeCall(generation, 'ai.artifacts.upload', [input]),
+        uploadStream: ({ signal, ...input }) => runtimeCall(generation, 'ai.artifacts.uploadStream', [input], signal),
+      },
     };
 
     const storage = {
@@ -458,13 +451,11 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
 
     return {
       ai,
-      agents: makeUnaryProxy('agents'),
+      agents: { listReferences: () => runtimeCall(generation, 'agents.listReferences', []) },
       agentSession,
       storage,
-      aiConfig: makeUnaryProxy('aiConfig'),
       integration: makeUnaryProxy('integration'),
       activity: makeUnaryProxy('activity'),
-      agentWork: makeUnaryProxy('agentWork'),
       realm: { worldCore: makeUnaryProxy('realm.worldCore') },
     } as unknown as NimiElectronAppBusinessServices;
   };
@@ -493,9 +484,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
     const dataRoot = currentDataRoot;
     const allowSourceLocalDev = currentAllowSourceLocalDev;
     const allowInsecureTestFallback = currentAllowInsecureTestFallback;
-    const defaultAgentBinding = currentDefaultAgentBinding;
-    const defaultAgentHandle = currentDefaultAgentHandle;
-    const defaultAgentDisplayName = currentDefaultAgentDisplayName;
     const pending = retiring.then(() => {
       signal.throwIfAborted();
       return openHarness(services, signal, notifyViewChanged, {
@@ -503,9 +491,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
         symbiosis,
         allowSourceLocalDev,
         allowInsecureTestFallback,
-        ...(defaultAgentBinding ? { defaultAgentBinding } : {}),
-        ...(defaultAgentHandle ? { defaultAgentHandle } : {}),
-        ...(defaultAgentDisplayName ? { defaultAgentDisplayName } : {}),
       });
     });
     harnessPromise = pending;
@@ -573,9 +558,6 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
     currentDataRoot = msg.dataRoot;
     currentAllowSourceLocalDev = Boolean(msg.allowSourceLocalDev);
     currentAllowInsecureTestFallback = Boolean(msg.allowInsecureTestFallback);
-    currentDefaultAgentBinding = undefined;
-    currentDefaultAgentHandle = undefined;
-    currentDefaultAgentDisplayName = undefined;
     const services = createBusinessServicesProxy(msg.generation);
     currentServices = services;
     const signal = account.signal;
@@ -587,31 +569,12 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
       }
     });
 
-    // 2. Start Brain-Body Symbiosis coordinator + Partner discovery inside worker.
+    // 2. Start the Brain-Body Symbiosis coordinator. Harness owns partner discovery.
     initialBodyDrain = (async () => {
       try {
         if (signal.aborted) return;
-        const discoverPartners = async (): Promise<readonly { agentHandle?: string; agentBinding?: string; displayName?: string }[]> => {
-          const fromAgents = await services.agents?.listReferences?.().catch(() => null);
-          if (Array.isArray(fromAgents) && fromAgents.length > 0) return fromAgents;
-          const fromWork = await services.agentWork?.listReferences?.().catch(() => null);
-          return Array.isArray(fromWork) ? fromWork : [];
-        };
-        const [deviceId, agentRefs] = await Promise.all([
-          resolvePersistentDeviceId(services.storage, signal),
-          discoverPartners(),
-        ]);
+        const deviceId = await resolvePersistentDeviceId(services.storage, signal);
         signal.throwIfAborted();
-        const firstPartner = agentRefs.find(ref => typeof ref?.agentHandle === 'string' && ref.agentHandle.trim().length > 0);
-        if (firstPartner?.agentHandle) {
-          currentDefaultAgentHandle = firstPartner.agentHandle.trim();
-          if (typeof firstPartner.agentBinding === 'string' && firstPartner.agentBinding.trim()) {
-            currentDefaultAgentBinding = firstPartner.agentBinding.trim();
-          }
-          if (typeof firstPartner.displayName === 'string' && firstPartner.displayName.trim()) {
-            currentDefaultAgentDisplayName = firstPartner.displayName.trim();
-          }
-        }
         const client = new HarnessBodySymbiosisClient({
           deviceId,
           client: services.agentSession,
@@ -645,7 +608,7 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
         symbiosis = client;
         if (harnessPromise) {
           const active = await harnessPromise.catch(() => undefined);
-          if (active) await active.attachSymbiosis(client, currentDefaultAgentBinding, currentDefaultAgentHandle, currentDefaultAgentDisplayName);
+          if (active) await active.attachSymbiosis(client);
         }
         await client.start(signal, { retryInitialHandshake: true });
         if (msg.pendingDeepLinkWorkSessionRef && !signal.aborted) {
@@ -785,6 +748,7 @@ export class HarnessEngineWorkerClient {
   private readonly pendingUtility = new Map<string, { resolve: (val: unknown) => void; reject: (err: Error) => void }>();
   private readonly pendingEngine = new Map<string, { resolve: (val: unknown) => void; reject: (err: Error) => void }>();
   private readonly pendingShutdown = new Map<string, () => void>();
+  private readonly activeUploads = new Map<string, AbortController>();
   private readonly activeStreams = new Map<string, { cancel: () => Promise<void> }>();
   private currentGeneration = 0;
   private activeServices: NimiElectronAppBusinessServices | undefined;
@@ -803,7 +767,7 @@ export class HarnessEngineWorkerClient {
       this.crashedExitCode = code;
       const err = new Error(`Nimi Harness engine process exited unexpectedly (code=${code}).`);
       this.rejectAllPending(err);
-      this.cancelAllStreams();
+      this.cancelRuntimeWork();
       this.options.onCrash?.(code);
       this.options.onViewChanged?.();
     });
@@ -818,7 +782,10 @@ export class HarnessEngineWorkerClient {
     this.pendingShutdown.clear();
   }
 
-  private cancelAllStreams(): void {
+  private cancelRuntimeWork(): void {
+    this.activeServices = undefined;
+    for (const controller of this.activeUploads.values()) controller.abort();
+    this.activeUploads.clear();
     for (const [streamId, handle] of this.activeStreams.entries()) {
       this.activeStreams.delete(streamId);
       void handle.cancel().catch(() => {});
@@ -889,6 +856,12 @@ export class HarnessEngineWorkerClient {
       case 'runtime-call':
         void this.handleRuntimeCall(msg);
         break;
+      case 'runtime-call-abort':
+        if (msg.generation === this.currentGeneration) {
+          this.activeUploads.get(msg.id)?.abort();
+          this.activeUploads.delete(msg.id);
+        }
+        break;
       case 'runtime-stream-open':
         void this.handleRuntimeStreamOpen(msg);
         break;
@@ -904,13 +877,20 @@ export class HarnessEngineWorkerClient {
   }
 
   private async handleRuntimeCall(msg: Extract<WorkerToMainMessage, { type: 'runtime-call' }>): Promise<void> {
+    let upload: AbortController | undefined;
     try {
       const services = this.activeServices;
       if (!services || msg.generation !== this.currentGeneration) {
         throw new NimiElectronLocalAppHostError('session-invalid', false);
       }
       let result: unknown;
-      if (msg.path === 'storage.assets.write') {
+      if (msg.path === 'ai.artifacts.uploadStream') {
+        // AbortSignal cannot cross Electron's structured-clone boundary.
+        upload = new AbortController();
+        this.activeUploads.set(msg.id, upload);
+        const input = msg.args[0] as Omit<NimiLocalAppArtifactStreamInput, 'signal'>;
+        result = await services.ai.artifacts.uploadStream({ ...input, signal: upload.signal });
+      } else if (msg.path === 'storage.assets.write') {
         const input = msg.args[0] as { relativePath: string; mediaType?: string; overwrite?: boolean; bytes: Uint8Array };
         result = await services.storage.assets.write({
           relativePath: input.relativePath,
@@ -926,11 +906,11 @@ export class HarnessEngineWorkerClient {
         const { owner, fn } = resolveDottedMethod(services, msg.path);
         result = await fn.apply(owner, msg.args);
       }
-      if (!this.disposed) {
+      if (!this.disposed && !upload?.signal.aborted) {
         this.proc.postMessage({ type: 'runtime-response', id: msg.id, ok: true, result } satisfies MainToWorkerMessage);
       }
     } catch (error) {
-      if (!this.disposed) {
+      if (!this.disposed && !upload?.signal.aborted) {
         this.proc.postMessage({
           type: 'runtime-response',
           id: msg.id,
@@ -938,6 +918,8 @@ export class HarnessEngineWorkerClient {
           error: serializeRpcError(error),
         } satisfies MainToWorkerMessage);
       }
+    } finally {
+      if (upload && this.activeUploads.get(msg.id) === upload) this.activeUploads.delete(msg.id);
     }
   }
 
@@ -963,13 +945,13 @@ export class HarnessEngineWorkerClient {
         const existingOpts = (callArgs[1] && typeof callArgs[1] === 'object' ? callArgs[1] : {}) as Record<string, unknown>;
         callArgs[1] = { ...existingOpts, signal: controller.signal };
       }
-      const streamObj = await fn.apply(owner, callArgs) as AsyncIterable<unknown> | { events: AsyncIterable<unknown>; cancel?: () => Promise<void> };
-      const iterable: AsyncIterable<unknown> = (streamObj && typeof streamObj === 'object' && 'events' in streamObj)
-        ? streamObj.events
-        : (streamObj as AsyncIterable<unknown>);
-      if (streamObj && typeof streamObj === 'object' && 'cancel' in streamObj && typeof streamObj.cancel === 'function') {
-        cancelFn = streamObj.cancel;
+      const iterable = await fn.apply(owner, callArgs) as AsyncIterable<unknown> & { cancel?: () => Promise<void> };
+      if (closed) {
+        // The caller can stop while the SDK is still opening the subscription.
+        await iterable.cancel?.();
+        return;
       }
+      cancelFn = iterable.cancel?.bind(iterable);
       for await (const chunk of iterable) {
         if (closed || this.disposed || msg.generation !== this.currentGeneration) break;
         this.proc.postMessage({ type: 'runtime-stream-chunk', streamId: msg.streamId, value: chunk } satisfies MainToWorkerMessage);
@@ -1001,7 +983,7 @@ export class HarnessEngineWorkerClient {
     },
   ): void {
     this.assertAlive();
-    this.cancelAllStreams();
+    this.cancelRuntimeWork();
     this.currentGeneration += 1;
     this.activeServices = services;
     this.proc.postMessage({
@@ -1015,9 +997,8 @@ export class HarnessEngineWorkerClient {
   }
 
   invalidateSession(): void {
-    this.cancelAllStreams();
+    this.cancelRuntimeWork();
     this.currentGeneration += 1;
-    this.activeServices = undefined;
     if (!this.disposed) {
       this.proc.postMessage({ type: 'session-invalidated', generation: this.currentGeneration } satisfies MainToWorkerMessage);
     }
@@ -1068,8 +1049,7 @@ export class HarnessEngineWorkerClient {
   }
 
   async shutdown(timeoutMs = 5_000): Promise<void> {
-    this.cancelAllStreams();
-    this.activeServices = undefined;
+    this.cancelRuntimeWork();
     if (this.disposed) return;
     const id = randomUUID();
     await new Promise<void>(resolve => {
@@ -1096,7 +1076,7 @@ export class HarnessEngineWorkerClient {
   close(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.cancelAllStreams();
+    this.cancelRuntimeWork();
     this.rejectAllPending(new Error('Engine utilityProcess closed.'));
     try { this.proc.kill(); } catch { /* already terminated */ }
   }

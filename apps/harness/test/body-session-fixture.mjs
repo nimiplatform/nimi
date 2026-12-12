@@ -36,10 +36,15 @@ export function openBodyHarness(services, signal, onChange) {
       async deleteSession({ workSessionRef }) { return { workSessionRef, deleted: true }; },
     }),
   };
-  return openHarness(services, signal, onChange, {
+  return openHarness({
+    ...services,
+    agents: {
+      async listReferences() {
+        return [{ agentBinding: 'test-partner', agentHandle: 'test-partner', displayName: 'Test Partner' }];
+      },
+    },
+  }, signal, onChange, {
     symbiosis,
-    defaultAgentBinding: 'test-partner',
-    defaultAgentHandle: 'test-partner',
     allowInsecureTestFallback: true,
   });
 }

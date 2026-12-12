@@ -84,9 +84,6 @@ export class HarnessSubmissionError extends Error {
 export interface OpenHarnessOptions {
   readonly dataRoot?: string;
   readonly symbiosis?: HarnessBodySymbiosisClient;
-  readonly defaultAgentBinding?: string;
-  readonly defaultAgentHandle?: string;
-  readonly defaultAgentDisplayName?: string;
   readonly allowSourceLocalDev?: boolean;
   readonly allowInsecureTestFallback?: boolean;
 }
@@ -101,9 +98,6 @@ export async function openHarness(
   const folder = options?.dataRoot ? join(options.dataRoot, namespace) : join(homedir(), '.nimi-harness', namespace);
   const forbiddenWorkspaceRoots = options?.dataRoot ? [folder, options.dataRoot] : [folder];
   let symbiosisClient = options?.symbiosis;
-  let defaultAgentBinding = options?.defaultAgentBinding;
-  let defaultAgentHandle = options?.defaultAgentHandle;
-  let defaultAgentDisplayName = options?.defaultAgentDisplayName;
   let pendingRouteSubmit: Promise<void> = Promise.resolve();
 
   const createSubmissionError = (
@@ -111,49 +105,68 @@ export async function openHarness(
     message: string,
   ) => new HarnessSubmissionError(code, message);
 
-  const resolveDefaultPartner = async (): Promise<{ agentHandle: string; agentBinding?: string; displayName?: string } | undefined> => {
-    if (defaultAgentHandle) {
-      return {
-        agentHandle: defaultAgentHandle,
-        ...(defaultAgentBinding ? { agentBinding: defaultAgentBinding } : {}),
-        ...(defaultAgentDisplayName ? { displayName: defaultAgentDisplayName } : {}),
-      };
+  let catalog: SessionCatalog = await loadSessionCatalog(services.storage, signal);
+  // The Body routes with the Runtime binding. App references expose a separate
+  // App-scoped binding, and their handles rotate when the connection changes.
+  type PartnerReferences = Awaited<ReturnType<typeof services.agents.listReferences>>;
+  const appBindings = new Map<string, string>();
+  const partnerFor = (item: SessionRecord, refs: PartnerReferences) => {
+    if (item.agentBinding) {
+      const appBinding = appBindings.get(item.agentBinding) ?? item.agentBinding;
+      return refs.find(ref => ref.agentBinding === appBinding);
     }
-    type PartnerRef = { agentHandle?: string; agentBinding?: string; displayName?: string };
-    const candidateListers = [
-      (services as { agents?: { listReferences?: () => Promise<readonly PartnerRef[]> } }).agents?.listReferences,
-      (services as { agentWork?: { listReferences?: () => Promise<readonly PartnerRef[]> } }).agentWork?.listReferences,
-    ];
-    for (const listRefs of candidateListers) {
-      if (typeof listRefs !== 'function') continue;
+    if (item.agentHandle) return refs.find(ref => ref.agentHandle === item.agentHandle);
+    if (!item.workSessionRef) return refs[0];
+  };
+  const discoverPartners = async () => {
+    let refs: PartnerReferences;
+    try {
+      refs = await services.agents.listReferences();
+    } catch {
+      signal.throwIfAborted();
+      return { refs: [], failed: true };
+    }
+
+    // On a cold open or Home handoff, one visible session per current handle
+    // identifies its Runtime binding. Never infer ownership from list order.
+    const missing = new Set(catalog.sessions.flatMap(item =>
+      item.agentBinding && !appBindings.has(item.agentBinding) && !partnerFor(item, refs) ? [item.agentBinding] : []));
+    const known = new Set(appBindings.values());
+    let failed = false;
+    for (const ref of refs) {
+      if (!missing.size) break;
+      if (known.has(ref.agentBinding)) continue;
       try {
-        const refs = await listRefs();
-        const first = Array.isArray(refs)
-          ? refs.find((ref) => typeof ref?.agentHandle === 'string' && ref.agentHandle.trim().length > 0)
-          : undefined;
-        if (first?.agentHandle) {
-          const resolvedHandle = first.agentHandle.trim();
-          defaultAgentHandle = resolvedHandle;
-          if (typeof first.agentBinding === 'string' && first.agentBinding.trim()) {
-            defaultAgentBinding = first.agentBinding.trim();
-          }
-          if (typeof first.displayName === 'string' && first.displayName.trim()) {
-            defaultAgentDisplayName = first.displayName.trim();
-          }
-          return {
-            agentHandle: resolvedHandle,
-            ...(defaultAgentBinding ? { agentBinding: defaultAgentBinding } : {}),
-            ...(defaultAgentDisplayName ? { displayName: defaultAgentDisplayName } : {}),
-          };
+        const { items } = await services.agentSession.listSessions({
+          agentHandle: ref.agentHandle, includeArchived: true, pageSize: 1, pageToken: '',
+          searchQuery: '', sessionKinds: [], statusFilter: '',
+        }, { signal });
+        const binding = items[0]?.agentBinding;
+        if (binding) {
+          appBindings.set(binding, ref.agentBinding);
+          missing.delete(binding);
         }
       } catch {
-        // Try next available reference list surface.
+        signal.throwIfAborted();
+        failed = true;
       }
     }
-    return undefined;
+    return { refs, failed };
   };
-
-  let catalog: SessionCatalog = await loadSessionCatalog(services.storage, signal);
+  let partnerReferences: ReturnType<typeof discoverPartners> | undefined;
+  const partners = (refresh = false) => {
+    if (refresh || !partnerReferences) partnerReferences = discoverPartners();
+    return partnerReferences;
+  };
+  const anonymousGroups = new Map<string, string>();
+  const filterKey = (binding: string) => {
+    let group = anonymousGroups.get(binding);
+    if (!group) {
+      group = randomUUID();
+      anonymousGroups.set(binding, group);
+    }
+    return group;
+  };
   const progressChanges = new EventTarget();
   const opening = new Map<string, ReturnType<typeof openSession>>();
   const opened = new Map<string, ReturnType<typeof openSession>>();
@@ -309,9 +322,8 @@ export async function openHarness(
           forbiddenWorkspaceRoots,
           sessionId: id,
           workSessionRef: item.workSessionRef,
-          agentBinding: item.agentBinding ?? defaultAgentBinding,
-          agentHandle: item.agentHandle ?? defaultAgentHandle,
-          agentDisplayName: defaultAgentDisplayName,
+          agentBinding: item.agentBinding,
+          agentHandle: item.agentHandle,
           symbiosis: symbiosisClient,
           allowSourceLocalDev: options?.allowSourceLocalDev,
           allowInsecureTestFallback: options?.allowInsecureTestFallback,
@@ -626,30 +638,12 @@ export async function openHarness(
       if (status === 'done' || status === 'unanswered') return 'settled' as const;
       return (await session(id)).stopInput(requestId);
     },
-    async snapshot() {
+    async snapshot(options?: { refreshPartners?: boolean }) {
+      const { refs, failed } = await partners(options?.refreshPartners);
       const selected = catalog.selected;
-      const selectedRecord = catalog.sessions.find((item) => item.id === selected);
-      if (
-        symbiosisClient
-        && !defaultAgentHandle
-        && !selectedRecord?.workSessionRef
-        && !selectedRecord?.agentHandle
-        && !selectedRecord?.agentBinding
-      ) {
-        const discovered = await resolveDefaultPartner();
-        if (discovered) {
-          const active = opened.get(selected);
-          if (active) {
-            await (await active).attachSymbiosis(
-              symbiosisClient,
-              discovered.agentBinding,
-              discovered.agentHandle,
-              discovered.displayName,
-            );
-          }
-        }
-      }
       const activeSnapshot = await (await session(selected)).snapshot();
+      const selectedRecord = recordOf(selected);
+      const partner = partnerFor(selectedRecord, refs);
       const selectedStatus: SessionStatus = activeSnapshot.decisions.length > 0
         ? 'waiting'
         : activeSnapshot.running
@@ -665,10 +659,14 @@ export async function openHarness(
       return {
         ...activeSnapshot,
         sessionId: selected,
-        workspaceDir: selectedRecord?.workspaceDir,
-        workspaceLabel: workspaceLabelOf(selectedRecord?.workspaceDir),
+        hasPartner: selectedRecord.workSessionRef ? activeSnapshot.hasPartner : Boolean(partner),
+        partnerDiscoveryFailed: failed,
+        partnerName: partner?.displayName,
+        workspaceDir: selectedRecord.workspaceDir,
+        workspaceLabel: workspaceLabelOf(selectedRecord.workspaceDir),
         sessions: catalog.sessions.map((item) => {
           const meta = sessionMeta.get(item.id);
+          const reference = partnerFor(item, refs);
           return {
             id: item.id,
             title: item.title,
@@ -676,7 +674,8 @@ export async function openHarness(
             hasPendingDecision: meta?.hasPendingDecision ?? false,
             pinned: Boolean(item.pinned),
             ...(item.workSessionRef ? { workSessionRef: item.workSessionRef } : {}),
-            ...(item.agentBinding ? { agentBinding: item.agentBinding } : {}),
+            ...(item.agentBinding ? { agentBinding: reference?.agentBinding ?? filterKey(item.agentBinding) } : {}),
+            partnerName: reference?.displayName,
             ...(item.workspaceDir ? { workspaceDir: item.workspaceDir, workspaceLabel: workspaceLabelOf(item.workspaceDir) } : {}),
             ...(item.updatedAt !== undefined ? { updatedAt: item.updatedAt } : {}),
             ...(item.permissionMode ? { permissionMode: item.permissionMode } : {}),
@@ -791,20 +790,16 @@ export async function openHarness(
       try {
         const persisted = recordOf(id);
         // A previously routed session has a durable selector; a new one needs this connection's handle.
-        const sessionSelector = (persisted.workSessionRef && persisted.agentBinding) || persisted.agentHandle;
-        const resolvedPartner = sessionSelector
-          ? {
-            agentHandle: sessionSelector,
-            agentBinding: persisted.agentBinding ?? defaultAgentBinding,
-            displayName: defaultAgentDisplayName,
-          }
-          : await resolveDefaultPartner();
-        if (!resolvedPartner?.agentHandle) {
+        const directory = persisted.workSessionRef ? undefined : await partners();
+        const partner = directory && partnerFor(persisted, directory.refs);
+        if (!partner && directory?.failed) throw new Error('Could not load Nimi partners. Try again in Nimi Center.');
+        const selector = persisted.workSessionRef ? persisted.agentBinding ?? persisted.agentHandle : partner?.agentHandle;
+        if (!selector) {
           throw new Error('No authorized Nimi Partner is available yet. Open Nimi Home to create or authorize a Partner before submitting.');
         }
         const boundRef = persisted.initialRequestId === requestId ? '' : persisted.workSessionRef || '';
         routed = await symbiosisClient.getAgentSessionClient().routeAndSubmitInput({
-          agentHandle: resolvedPartner.agentHandle,
+          agentHandle: selector,
           requestId,
           text,
           explicitWorkSessionRef: boundRef,
@@ -828,8 +823,9 @@ export async function openHarness(
         if (conflicting) {
           throw new Error(`Runtime routed new session to an already bound work_session_ref (${resolvedRef}).`);
         }
-        const resolvedBinding = routed.workSessionRecord?.agentBinding?.trim() || resolvedPartner.agentBinding || defaultAgentBinding;
-        const resolvedHandle = resolvedPartner.agentHandle;
+        const resolvedBinding = routed.workSessionRecord?.agentBinding?.trim() || persisted.agentBinding || partner?.agentBinding;
+        const resolvedHandle = partner?.agentHandle ?? persisted.agentHandle;
+        if (resolvedBinding && partner) appBindings.set(resolvedBinding, partner.agentBinding);
         await mutate(async () => {
           const item = catalog.sessions.find((entry) => entry.id === id);
           if (!item) return;
@@ -851,7 +847,7 @@ export async function openHarness(
         });
         const active = opened.get(id);
         if (active) {
-          await (await active).bindRuntimeSession(resolvedRef, resolvedBinding, resolvedHandle, resolvedPartner.displayName);
+          await (await active).bindRuntimeSession(resolvedRef, resolvedBinding, resolvedHandle);
         }
         // Runtime enqueues NEW_INTENT via outbox for this session; submit locally using outboxId
         // if present (idempotent with handleBodyNewIntent's OutboxReceiptsDoc) so UI updates immediately.
@@ -873,16 +869,13 @@ export async function openHarness(
     },
     async stop(id: string) { return (await session(id)).stop(); },
     async resume(id: string) { return (await session(id)).resume(); },
-    async attachSymbiosis(nextSymbiosis: HarnessBodySymbiosisClient, agentBinding?: string, agentHandle?: string, agentDisplayName?: string) {
+    async attachSymbiosis(nextSymbiosis: HarnessBodySymbiosisClient) {
       symbiosisClient = nextSymbiosis;
-      if (agentBinding?.trim()) defaultAgentBinding = agentBinding.trim();
-      if (agentHandle?.trim()) defaultAgentHandle = agentHandle.trim();
-      if (agentDisplayName?.trim()) defaultAgentDisplayName = agentDisplayName.trim();
       // Rebind every already-opened session so a renderer snapshot racing ahead of
       // symbiosis startup never strands an opened session offline.
       await Promise.allSettled([...opened.values()].map(async (pending) => {
         const resolved = await pending;
-        await resolved.attachSymbiosis(nextSymbiosis, defaultAgentBinding, defaultAgentHandle, defaultAgentDisplayName);
+        await resolved.attachSymbiosis(nextSymbiosis);
       }));
       viewChanged?.();
     },
@@ -909,11 +902,9 @@ export async function openHarness(
     async handleBodyPurgeAgent(agentBinding: string) {
       await pendingRouteSubmit;
       const trimmed = agentBinding.trim();
-      if (defaultAgentBinding === trimmed) {
-        defaultAgentBinding = undefined;
-        defaultAgentHandle = undefined;
-        defaultAgentDisplayName = undefined;
-      }
+      partnerReferences = undefined;
+      appBindings.delete(trimmed);
+      anonymousGroups.delete(trimmed);
       await mutate(async () => {
         const matches = catalog.sessions.filter((item) => item.agentBinding === trimmed);
         if (matches.length === 0) return;
@@ -974,6 +965,8 @@ export async function openHarness(
             sessionId = existing.id;
             return;
           }
+          // A new Home handoff may introduce a partner created after our last lookup.
+          partnerReferences = undefined;
           const nextRec: SessionRecord = {
             id: newId,
             title,
@@ -995,19 +988,20 @@ export async function openHarness(
           const downgradedPerm = incomingPerm && permissionModeStrictness(incomingPerm) > permissionModeStrictness(currentPerm)
             ? incomingPerm
             : currentPerm;
-          const needsUpdate = downgradedPerm !== currentPerm
-            || (!existing.agentBinding && Boolean(env.agentBinding));
-          if (!needsUpdate) return;
-          if (downgradedPerm !== currentPerm) {
-            const active = opened.get(existing.id);
-            if (active) (await active).setPermissionMode(downgradedPerm);
+          const incomingBinding = !existing.agentBinding && env.agentBinding;
+          if (downgradedPerm === currentPerm && !incomingBinding) return;
+          const active = await opened.get(existing.id);
+          if (downgradedPerm !== currentPerm) active?.setPermissionMode(downgradedPerm);
+          if (incomingBinding) {
+            partnerReferences = undefined;
+            await active?.bindRuntimeSession(targetRef, incomingBinding);
           }
           await save({
             ...catalog,
             sessions: catalog.sessions.map((item) => item.id === existing.id ? {
               ...item,
               permissionMode: downgradedPerm,
-              ...(!item.agentBinding && env.agentBinding ? { agentBinding: env.agentBinding } : {}),
+              ...(incomingBinding ? { agentBinding: incomingBinding } : {}),
               updatedAt: Date.now(),
             } : item),
           });

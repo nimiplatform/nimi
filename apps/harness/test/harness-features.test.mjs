@@ -381,6 +381,53 @@ test('only explicitly saved workspace instructions accompany Body steps and clea
   assert.equal((await send()).workspaceInstructions, '');
 });
 
+test('approving a recording never allows the next recording automatically and preserves remote review', async t => {
+  const namespace = randomUUID();
+  const workspace = await mkdtemp(join(tmpdir(), 'harness-recording-review-'));
+  const { services } = createMockEnv(namespace, async function* (input) {
+    const { results } = latestBodyInput(input);
+    if (results.length < 2) {
+      yield toolCall('transcribe_audio', { path: 'notes.wav' }, randomUUID());
+      yield done('tool-calls');
+    } else {
+      yield { kind: 'textDelta', textDelta: 'Finished.' };
+      yield done();
+    }
+  });
+  let uploads = 0;
+  const job = {
+    jobId: 'job-recording', scenarioType: 'speech-transcribe', status: 'completed', artifacts: [],
+    transcription: { status: 'transcribed', text: 'Meeting notes.', language: 'en', words: [] },
+  };
+  services.ai = {
+    artifacts: { async uploadStream() { uploads++; return { artifactId: 'recording', mimeType: 'audio/wav' }; } },
+    scenarioJobs: { async submit() { return { job }; }, async get() { return { job }; } },
+  };
+  const harness = await openBodyHarness(services, new AbortController().signal);
+  t.after(async () => {
+    await harness.close();
+    await rm(join(homedir(), '.nimi-harness', namespace), { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true });
+  });
+  await writeFile(join(workspace, 'notes.wav'), new Uint8Array([1, 2, 3]));
+  await harness.setWorkspace('main', workspace);
+  await harness.setPermissionMode('main', 'workspace-edit');
+  await harness.submit('main', 'Transcribe twice.', randomUUID());
+  const first = (await waitFor(harness, view => view.decisions.length === 1)).decisions[0];
+  assert.equal(first.allowSessionPermitted, false);
+  assert.equal(uploads, 0);
+  await harness.decide('main', first.id, true, undefined, true, first.revision);
+  const next = await waitFor(harness, view => view.decisions.some(card => card.id !== first.id));
+  assert.deepEqual(next.sessionAllowlist, []);
+  const second = await harness.pendingDecision('main', next.decisions[0].id);
+  assert.equal(second.tool, 'transcribe_audio');
+  assert.equal(second.allowSessionPermitted, false);
+  assert.equal(second.remoteApprovalAllowed, true);
+  await harness.resolveDecision('main', second.taskId, second.revision, false);
+  await waitFor(harness, view => !view.running && view.entries.some(entry => entry.text === 'Finished.'));
+  assert.equal(uploads, 1);
+});
+
 test('a failed model revision still permits a new request to the confirmed partner', async t => {
   const namespace = randomUUID();
   let attempts = 0;
@@ -399,7 +446,7 @@ test('a failed model revision still permits a new request to the confirmed partn
   });
   await harness.submit('main', 'First attempt', randomUUID());
   const failed = await waitFor(harness, state => !state.running && Boolean(state.failure));
-  assert.ok(failed.model);
+  assert.equal(failed.hasPartner, true);
   assert.equal(attempts, 1);
   await harness.submit('main', 'Send again', randomUUID());
   await waitFor(harness, state => state.entries.some(entry => entry.text === 'Finished after rechecking.'));
@@ -418,9 +465,12 @@ test('agent purge waits for a pending first submission before acknowledging its 
     getEffectiveContextBudgetTokens: () => 64000,
     getAgentSessionClient: () => sessionClient,
   };
+  services.agents = {
+    async listReferences() { return [{ agentBinding: 'binding', agentHandle: 'partner', displayName: 'Partner' }]; },
+  };
   const harness = await openHarness(services, new AbortController().signal, undefined, { dataRoot: root });
   t.after(async () => { await harness.close(); await rm(root, { recursive: true, force: true }); });
-  await harness.attachSymbiosis(symbiosis, 'binding', 'partner', 'Partner');
+  await harness.attachSymbiosis(symbiosis);
   const submit = harness.submit('main', 'Draft a note', randomUUID());
   await started.promise;
   let acknowledged = false;

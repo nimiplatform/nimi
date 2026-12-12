@@ -84,7 +84,6 @@ export type OpenSessionOptions = {
   workspaceDir?: string;
   agentBinding?: string;
   agentHandle?: string;
-  agentDisplayName?: string;
   symbiosis?: HarnessBodySymbiosisClient;
   allowSourceLocalDev?: boolean;
   allowInsecureTestFallback?: boolean;
@@ -103,7 +102,6 @@ export async function openSession(opts: OpenSessionOptions) {
   let effectiveAgentBinding = opts.agentBinding?.trim() || undefined;
   // Once bound, use the selector issued with this work session. App handles are connection-scoped.
   let effectiveAgentHandle = (effectiveWorkSessionRef && effectiveAgentBinding) || opts.agentHandle?.trim() || effectiveAgentBinding;
-  let effectiveAgentDisplayName = opts.agentDisplayName?.trim() || undefined;
   let activeSymbiosis: HarnessBodySymbiosisClient | undefined = opts.symbiosis;
   let currentWorkspace = opts.workspaceDir ?? sessionWorkspace(folder, sessionId);
   let explicitDevWorkspace = Boolean(opts.workspaceDir);
@@ -341,21 +339,15 @@ export async function openSession(opts: OpenSessionOptions) {
       }, context);
     }
 
-    let bound: { label: string; modelId: string; confirmation: string; contextWindowTokens?: number } | null = null;
-    const hasAuthorizedPartner = () => Boolean(
-      (effectiveWorkSessionRef && effectiveAgentBinding)
-      || effectiveAgentHandle
-      || effectiveAgentBinding,
-    );
+    let bound: { modelId: string; confirmation: string; contextWindowTokens?: number } | null = null;
     const applySymbiosisProvider = async (nextSymbiosis: HarnessBodySymbiosisClient) => {
       activeSymbiosis = nextSymbiosis;
-      if (!hasAuthorizedPartner()) {
+      const resolvedBinding = effectiveAgentBinding ?? effectiveAgentHandle;
+      if (!resolvedBinding) {
         bound = null;
         return;
       }
-      const resolvedBinding = effectiveAgentBinding ?? effectiveAgentHandle!;
       const resolvedHandle = effectiveAgentHandle ?? resolvedBinding;
-      const resolvedLabel = effectiveAgentDisplayName ?? resolvedBinding;
       const logicalId = logicalAgentModelId(resolvedBinding);
       const budgetTokens = nextSymbiosis.getEffectiveContextBudgetTokens();
       const symbiosisProvider = nimiBodySymbiosisProvider({
@@ -363,7 +355,7 @@ export async function openSession(opts: OpenSessionOptions) {
         agentHandle: resolvedHandle,
         agentBinding: resolvedBinding,
         workSessionRef: effectiveWorkSessionRef ?? sessionId,
-        label: resolvedLabel,
+        label: logicalId,
         workspaceName: () => workspaceLabelOf(currentWorkspace) ?? 'workspace',
         workspaceInstructions: () => instructions === defaultInstructions ? '' : instructions,
         permissionMode: () => currentPermissionMode,
@@ -386,7 +378,7 @@ export async function openSession(opts: OpenSessionOptions) {
         }, context);
       }
       models.setProvider(symbiosisProvider);
-      bound = { label: resolvedLabel, modelId: logicalId, confirmation, contextWindowTokens: budgetTokens };
+      bound = { modelId: logicalId, confirmation, contextWindowTokens: budgetTokens };
     };
 
     if (activeSymbiosis) await applySymbiosisProvider(activeSymbiosis);
@@ -431,21 +423,11 @@ export async function openSession(opts: OpenSessionOptions) {
 
     return {
       reader: harness,
-      async attachSymbiosis(nextSymbiosis: HarnessBodySymbiosisClient, agentBinding?: string, agentHandle?: string, agentDisplayName?: string) {
-        if (!effectiveWorkSessionRef) {
-          if (agentBinding?.trim()) effectiveAgentBinding = agentBinding.trim();
-          if (agentHandle?.trim()) effectiveAgentHandle = agentHandle.trim();
-          if (agentDisplayName?.trim()) effectiveAgentDisplayName = agentDisplayName.trim();
-        }
-        await applySymbiosisProvider(nextSymbiosis);
-      },
-      async bindRuntimeSession(workSessionRef: string, agentBinding?: string, agentHandle?: string, agentDisplayName?: string) {
+      attachSymbiosis: applySymbiosisProvider,
+      async bindRuntimeSession(workSessionRef: string, agentBinding?: string, agentHandle?: string) {
         effectiveWorkSessionRef = workSessionRef;
-        if (agentBinding?.trim()) effectiveAgentBinding = agentBinding.trim();
-        if (agentBinding?.trim() || agentHandle?.trim()) {
-          effectiveAgentHandle = agentBinding?.trim() || agentHandle?.trim() || effectiveAgentHandle;
-        }
-        if (agentDisplayName?.trim()) effectiveAgentDisplayName = agentDisplayName.trim();
+        effectiveAgentBinding = agentBinding;
+        effectiveAgentHandle = agentBinding ?? agentHandle;
         if (activeSymbiosis) {
           await applySymbiosisProvider(activeSymbiosis);
         }
@@ -680,7 +662,7 @@ export async function openSession(opts: OpenSessionOptions) {
           instructions: instructions === defaultInstructions ? '' : instructions,
           needsResume: Boolean(live?.run) && needsResume,
           stopped: !live?.run && live?.runFailure?.reason === 'aborted',
-          model: bound?.label,
+          hasPartner: Boolean(bound),
           permissionMode: currentPermissionMode,
           sessionAllowlist: [...sessionAllowlist],
           lastModelStepAt: lastMessage?.timestamp,

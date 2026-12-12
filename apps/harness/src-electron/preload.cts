@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
   revealWorkspace: (id: string) => ipcRenderer.invoke('harness:reveal-workspace', id),
   chooseWorkspace: () => ipcRenderer.invoke('harness:choose-workspace'),
   setWorkspace: (id: string, dir: string | null) => ipcRenderer.invoke('harness:set-workspace', id, dir),
-  snapshot: () => ipcRenderer.invoke('harness:snapshot'),
+  snapshot: (options?: { refreshPartners?: boolean }) => ipcRenderer.invoke('harness:snapshot', options),
   onViewChanged: (notify: () => void) => {
     const changed = () => notify();
     ipcRenderer.on('harness:view-changed', changed);

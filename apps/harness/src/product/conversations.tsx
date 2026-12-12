@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTargetAppSession } from '../shell/workbench-target-adapter.js';
-import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { AnimatePresence, Button, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import {
   AlertTriangle,
@@ -30,12 +29,14 @@ function formatCompactTokens(tokens: number): string {
 }
 
 export function Conversations({
+  appScope,
   sidebarVisible,
-  openModels,
+  openTranscription,
   openPartnerSettings,
 }: {
+  appScope: NimiAppScope;
   sidebarVisible: boolean;
-  openModels(): void;
+  openTranscription(): void;
   openPartnerSettings(): void;
 }) {
   const { t } = useI18n();
@@ -62,9 +63,9 @@ export function Conversations({
   const threadPanelRef = useRef<HTMLDivElement>(null);
   const inspectorButton = useRef<HTMLButtonElement>(null);
   const refreshSnapshot = useRef<() => void>(() => {});
-  const { snapshot: access } = useTargetAppSession();
-  const modelScope = access.runtime.status === 'connected' ? access.runtime.scope : undefined;
   const bridge = window.nimiHarness;
+  const canManagePartners = appScope.features.localAgents && appScope.features.agentManagement;
+  const canConfigureTranscription = appScope.features.modelSettings;
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -105,6 +106,7 @@ export function Conversations({
     let reading = false;
     let retryDelay = 1000;
     let changedDuringRead = false;
+    let refreshPartners = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     async function refresh() {
       if (cancelled || document.hidden) return;
@@ -112,7 +114,9 @@ export function Conversations({
       clearTimeout(retry);
       reading = true;
       try {
-        const next = await bridge.snapshot();
+        const options = refreshPartners ? { refreshPartners: true } : undefined;
+        refreshPartners = false;
+        const next = await bridge.snapshot(options);
         if (!cancelled) {
           setView(next);
           setConnectionError('');
@@ -130,12 +134,17 @@ export function Conversations({
         if (changedDuringRead && !cancelled) { changedDuringRead = false; void refresh(); }
       }
     }
-    refreshSnapshot.current = refresh;
+    const refreshOnReturn = () => {
+      refreshPartners = true;
+      void refresh();
+    };
+    refreshSnapshot.current = refreshOnReturn;
     const unsubscribe = bridge.onViewChanged(() => { void refresh(); });
     const unsubscribeFocus = bridge.onFocusSession?.(() => {
       void refresh();
     });
-    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
     void refresh();
     return () => {
       cancelled = true;
@@ -143,21 +152,15 @@ export function Conversations({
       clearTimeout(retry);
       unsubscribe();
       unsubscribeFocus?.();
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
     };
-  }, [bridge, openingSession]);
+  }, [bridge, openingSession, appScope]);
 
   const act = useCallback(async (action: () => Promise<void>) => {
     try { setError(''); await action(); return true; }
     catch (cause) { setError(errorText(cause)); return false; }
   }, []);
-
-  const openPartnersInHome = useCallback(async () => {
-    await act(async () => {
-      const result = await openDesktopIntent({ intent: { kind: 'open-partners' } });
-      if (result.status !== 'accepted') throw new Error(result.reasonCode);
-    });
-  }, [act]);
 
   async function openSession(id?: string, pickFolder?: boolean) {
     setOpeningSession(true);
@@ -218,8 +221,8 @@ export function Conversations({
   }
 
   function applyStarterPrompt(prompt: string) {
-    if (!view || !modelScope) return;
-    const store = draftsForScope(modelScope);
+    if (!view) return;
+    const store = draftsForScope(appScope);
     const current = store.current(view.sessionId) ?? { text: '', files: [], requestId: crypto.randomUUID() };
     store.put(view.sessionId, { ...current, text: prompt, requestId: crypto.randomUUID() });
     void store.flush(view.sessionId).catch(cause => setError(errorText(cause)));
@@ -237,9 +240,11 @@ export function Conversations({
   const selectedTitle = selectedSession
     ? localizeDefaultSessionTitle(selectedSession.title, t)
     : t('app.conversations');
-  const isConflict = view?.failure === 'ai-config-revision-conflict';
-  const invalidConfig = view?.failureReasonCode === 'AI_CONFIG_INVALID';
-  const genericFailure = isConflict || invalidConfig ? undefined : view?.failure;
+  const isConflict = view?.failure === 'ai-config-revision-conflict'
+    || view?.failureReasonCode === 'AI_CONFIG_REVISION_CONFLICT';
+  const configError = isConflict || view?.failureReasonCode === 'AI_CONFIG_INVALID'
+    || view?.failureReasonCode === 'AI_CONFIG_NOT_FOUND';
+  const genericFailure = configError ? undefined : view?.failure;
   const lastRequest = view?.failure
     ? view?.entries.filter(entry => entry.role === 'user' && !entry.fromHome).at(-1)?.text
     : undefined;
@@ -275,12 +280,17 @@ export function Conversations({
   }, [isEmptyThread, view?.sessionId]);
 
   const rawBannerError = connectionError || error || genericFailure;
-  const sanitizedBannerError = rawBannerError
+  const bannerErrorText = rawBannerError
     ? errorText(rawBannerError).replace(/^Error invoking remote method '[^']+':\s*(?:[A-Za-z]*Error:\s*)?/, '').trim()
     : '';
-  const isMissingPartnerError = Boolean(sanitizedBannerError && /no authorized nimi partner/i.test(sanitizedBannerError));
-  const bannerErrorText = isMissingPartnerError ? t('partner.missingMessage') : sanitizedBannerError;
-  const showErrorHomeCta = Boolean(bannerErrorText && (isMissingPartnerError || !view?.model));
+  const partnerNotice = view && !view.hasPartner
+    ? view.partnerDiscoveryFailed
+      ? { title: t('partner.loadFailed'), message: t('partner.checkConnection') }
+      : { title: t('partner.missingTitle'), message: t('partner.missingMessage') }
+    : configError
+      ? { title: isConflict ? t('partner.conflictTitle') : t('partner.configTitle'),
+          message: isConflict ? t('partner.conflictMessage') : t('partner.configMessage') }
+      : null;
   const effectiveSidebarVisible = isNarrowViewport ? narrowDrawerOpen : sidebarVisible;
 
   const totalTokens = view?.usage ? view.usage.inputTokens + view.usage.outputTokens : 0;
@@ -324,10 +334,10 @@ export function Conversations({
             setSelectedFile(undefined);
             setView(await bridge.snapshot());
           })}
-          onOpenModels={() => {
+          onOpenTranscription={canConfigureTranscription ? () => {
             setNarrowDrawerOpen(false);
-            openModels();
-          }}
+            openTranscription();
+          } : undefined}
         />
       )}
 
@@ -519,7 +529,7 @@ export function Conversations({
                   view={view}
                   openFile={ref => openFileInInspector(ref)}
                   onBindWorkspace={() => void bindWorkspaceFolder()}
-                  onUseStarterPrompt={modelScope ? applyStarterPrompt : undefined}
+                  onUseStarterPrompt={applyStarterPrompt}
                 />
               </div>
             )}
@@ -574,34 +584,23 @@ export function Conversations({
               </div>
             )}
 
-            {view && (isConflict || invalidConfig || !view.model) && (
+            {view && partnerNotice && (
               <div className="harness-conflict-banner" role="alert" data-testid="harness-partner-notice">
                 <AlertTriangle size={16} aria-hidden="true" />
                 <div className="harness-conflict-banner__copy">
-                  <strong>
-                    {isConflict
-                      ? t('model.conflictTitle')
-                      : invalidConfig
-                        ? t('model.choose')
-                        : t('partner.missingTitle')}
-                  </strong>
-                  <p>
-                    {invalidConfig
-                      ? t('model.invalidPartnerConfig')
-                      : isConflict
-                        ? t('model.conflictMessage')
-                        : t('partner.missingMessage')}
-                  </p>
+                  <strong>{partnerNotice.title}</strong>
+                  <p>{partnerNotice.message}</p>
                 </div>
                 <div className="harness-conflict-banner__actions">
-                  {(!view.model || invalidConfig) && (
-                    <Button size="sm" tone="primary" leadingIcon={<ExternalLink size={13} />} onClick={() => void openPartnersInHome()}>
-                      {t('partner.manageInHome')}
+                  {!view.hasPartner ? (
+                    <Button size="sm" tone="secondary" onClick={() => refreshSnapshot.current()}>
+                      {t('partner.recheck')}
+                    </Button>
+                  ) : canManagePartners && (
+                    <Button size="sm" tone="secondary" onClick={openPartnerSettings}>
+                      {t('partner.settings')}
                     </Button>
                   )}
-                  <Button size="sm" tone="ghost" onClick={openPartnerSettings}>
-                    {t('model.openSettings')}
-                  </Button>
                 </div>
               </div>
             )}
@@ -610,31 +609,26 @@ export function Conversations({
               <div className="harness-error-banner" role="alert">
                 <span>{bannerErrorText}</span>
                 {connectionError && <Button size="sm" tone="secondary" onClick={() => refreshSnapshot.current()}>{t('workspace.retryConnection')}</Button>}
-                {showErrorHomeCta && (
-                  <Button size="sm" tone="secondary" leadingIcon={<ExternalLink size={13} />} onClick={() => void openPartnersInHome()}>
-                    {t('partner.manageInHome')}
-                  </Button>
-                )}
               </div>
             )}
 
             {/* Unified Floating Composer Card */}
-            {view && modelScope && (
+            {view && (
               <TaskComposer
-                key={modelScope.viewKey + ':' + view.sessionId}
+                key={appScope.viewKey + ':' + view.sessionId}
                 sessionId={view.sessionId}
-                store={draftsForScope(modelScope)}
+                store={draftsForScope(appScope)}
                 focusOnOpen={view.sessionId === newlyCreated}
                 focusToken={focusToken}
                 lastRequest={lastRequest}
-                canSend={Boolean(view.model) && !view.needsResume}
+                canSend={view.hasPartner && !view.needsResume}
                 queue={view.running && !view.needsResume}
                 running={view.running}
                 needsResume={view.needsResume}
                 hasDecisions={view.decisions.length > 0}
                 stopped={view.stopped}
                 queued={view.queued}
-                modelLabel={view.model}
+                partnerName={view.partnerName}
                 permissionMode={view.permissionMode}
                 report={setError}
                 openFile={ref => openFileInInspector(ref)}
@@ -644,7 +638,7 @@ export function Conversations({
                     setView(await bridge.snapshot());
                   });
                 }}
-                onOpenModels={openPartnerSettings}
+                onOpenPartnerSettings={view.hasPartner && canManagePartners ? openPartnerSettings : undefined}
                 onStop={() => void act(() => bridge.stop(view.sessionId))}
                 onResume={() => void act(() => bridge.resume(view.sessionId))}
                 onWithdraw={inputId => void act(() => bridge.withdraw(view.sessionId, inputId))}
@@ -668,8 +662,8 @@ export function Conversations({
             view={view}
             selectedFile={selectedFile}
             onSelectFile={setSelectedFile}
-            scope={modelScope}
-            drafts={modelScope && draftsForScope(modelScope)}
+            scope={appScope}
+            drafts={draftsForScope(appScope)}
             report={setError}
           />
         )}

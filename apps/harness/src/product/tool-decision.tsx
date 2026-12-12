@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { getNimiShell, type NimiShellEvents } from '@nimiplatform/app-shell';
 import { Button } from '@nimiplatform/kit/ui';
 import { Check, CheckCheck, FileEdit, FilePlus, Globe, MessageSquareWarning, Plug, ShieldAlert, Terminal, Volume2, Share2, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
@@ -86,6 +87,54 @@ export function FileDiffProposal({
   return null;
 }
 
+function subscribeTranscription(notify: () => void) {
+  const lifecycle = ['nimi:scope-change', 'nimi:disconnected', 'nimi:revoked'] as const;
+  let attached: ReturnType<typeof getNimiShell> = null;
+  const changed = ({ detail }: NimiShellEvents['nimi:slot-change']) => {
+    if (detail.slotId === 'transcription') notify();
+  };
+  const detach = () => {
+    if (!attached) return;
+    attached.removeEventListener('nimi:slot-change', changed);
+    for (const event of lifecycle) attached.removeEventListener(event, notify);
+    attached = null;
+  };
+  const attach = (shell: ReturnType<typeof getNimiShell>) => {
+    if (!shell || shell === attached) return;
+    detach();
+    attached = shell;
+    shell.addEventListener('nimi:slot-change', changed);
+    for (const event of lifecycle) shell.addEventListener(event, notify);
+  };
+  attach(getNimiShell());
+  const onReady = () => {
+    attach(getNimiShell());
+    notify();
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('nimi:ready', onReady);
+  }
+  return () => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('nimi:ready', onReady);
+    }
+    detach();
+  };
+}
+
+function recordingDestination() {
+  const shell = getNimiShell();
+  if (!shell?.scope?.features.modelSettings) return 'unavailable';
+  const slot = shell.getSlotState('transcription');
+  if (!slot || slot.source === 'unset') return 'unset';
+  if (slot.posture === 'cloud-configured') return 'cloud';
+  if (slot.posture === 'local-configured' || slot.posture === 'external-configured') return 'local';
+  return 'unavailable';
+}
+
+const noSubscription = () => () => {};
+const noRecording = () => null;
+
 export function ToolDecision({
   name,
   args,
@@ -132,7 +181,12 @@ export function ToolDecision({
   const fetchHostname = isWebFetch && typeof args.hostname === 'string' ? args.hostname : undefined;
   const fetchResolvedAddress = isWebFetch && typeof args.resolvedAddress === 'string' ? args.resolvedAddress : undefined;
   const isIntegration = name === 'invoke_nimi_integration' || name === 'read_nimi_integration';
-  const isRecording = name === 'transcribe_audio' && Boolean(path);
+  const isRecording = name === 'transcribe_audio';
+  const destination = useSyncExternalStore(
+    isRecording ? subscribeTranscription : noSubscription,
+    isRecording ? recordingDestination : noRecording,
+  );
+  const approvalDisabled = submitting || (isRecording && (!path || destination === 'unset' || destination === 'unavailable'));
   const sharedFile = name === 'share_result_file' && typeof args.filename === 'string' ? args.filename : undefined;
 
   const title = isWrite
@@ -230,13 +284,24 @@ export function ToolDecision({
                 {t('decision.allowSession')}
               </Button>
             )}
-            <Button size="sm" disabled={submitting} onClick={() => void resolve(true)} leadingIcon={<Check size={14} />}>
+            <Button size="sm" disabled={approvalDisabled} onClick={() => void resolve(true)} leadingIcon={<Check size={14} />}>
               {t('decision.allowOnce')}
             </Button>
           </div>
         )}
       </header>
 
+      {isRecording && (
+        <div className="harness-decision-card__hint" role="note">
+          <nimi-model-pill slot-id="transcription" />
+          <p aria-live="polite">
+            {destination === 'unset' ? t('decision.recordingSetup')
+              : destination === 'unavailable' ? t('decision.recordingUnavailable')
+                : destination === 'cloud' ? t('decision.recordingCloud') : t('decision.recordingLocal')}
+            {' '}{t('decision.transcriptToPartner')}
+          </p>
+        </div>
+      )}
       {isControlPlane && (
         <p className="harness-decision-card__hint" role="note">
           {t('decision.controlPlaneWarning')}

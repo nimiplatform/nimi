@@ -9,6 +9,7 @@ export type HarnessSessionSummary = {
   title: string;
   workSessionRef?: string;
   agentBinding?: string;
+  partnerName?: string;
   status: SessionStatus;
   hasPendingDecision: boolean;
   pinned: boolean;
@@ -107,7 +108,9 @@ export type HarnessView = {
   workspaceRevision?: number;
   snapshots?: HarnessPreWriteSnapshot[];
   recentAiEditedFiles?: HarnessRecentAiEdit[];
-  model?: string;
+  hasPartner: boolean;
+  partnerName?: string;
+  partnerDiscoveryFailed: boolean;
   permissionMode: PermissionMode;
   sessionAllowlist: string[];
   lastModelStepAt?: number;
@@ -131,7 +134,7 @@ export function errorText(cause: unknown): string {
 declare global {
   interface Window {
     nimiHarness: {
-      snapshot(): Promise<HarnessView>;
+      snapshot(options?: { refreshPartners?: boolean }): Promise<HarnessView>;
       onViewChanged(notify: () => void): () => void;
       onFocusSession?(notify: (workSessionRef: string) => void): () => void;
       importMaterial(id: string, name: string, data: Uint8Array): Promise<Material>;

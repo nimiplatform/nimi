@@ -384,6 +384,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@24.19.5)
     devDependencies:
       '@electron/packager':
         specifier: ^20.3.1
@@ -412,6 +415,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      jsdom:
+        specifier: 31.1.0
+        version: 31.1.0
       node-forge:
         specifier: 1.4.4
         version: 1.4.4

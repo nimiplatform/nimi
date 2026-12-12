@@ -520,12 +520,6 @@ body {
   color: var(--nimi-text-primary);
 }
 
-.harness-footer-text-btn--active {
-  background: var(--harness-row-active);
-  border-color: var(--harness-hairline-strong);
-  color: var(--nimi-text-primary);
-}
-
 /* ============================================================
    Center Conversation Workspace
    ============================================================ */
@@ -2089,128 +2083,6 @@ body {
   max-width: 340px;
 }
 
-.harness-popover--models {
-  width: 340px;
-  max-width: calc(100vw - 32px);
-}
-
-.harness-model-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--harness-hairline-strong);
-  background: var(--nimi-surface-panel);
-  color: var(--nimi-text-muted);
-}
-
-.harness-model-search:focus-within {
-  border-color: var(--nimi-action-primary-bg);
-  outline: 2px solid var(--nimi-focus-ring-color);
-  outline-offset: 1px;
-}
-
-.harness-model-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--nimi-text-primary);
-  font-size: 0.75rem;
-  outline: none;
-}
-
-.harness-model-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--nimi-surface-panel);
-}
-
-.harness-model-tab {
-  min-height: 24px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--nimi-text-secondary);
-  font-size: 0.71875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.harness-model-tab:hover {
-  color: var(--nimi-text-primary);
-}
-
-.harness-model-tab--active {
-  background: var(--nimi-surface-card);
-  color: var(--nimi-text-primary);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-.harness-model-scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 280px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.harness-model-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.harness-model-item-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  gap: 1px;
-}
-
-.harness-model-item-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.harness-model-item-sub {
-  font-size: 0.6875rem;
-  color: var(--nimi-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.harness-model-badge {
-  flex: 0 0 auto;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  background: var(--nimi-surface-panel);
-  color: var(--nimi-text-secondary);
-  border: 1px solid var(--harness-hairline);
-}
-
-.harness-model-badge--local {
-  color: var(--nimi-status-success);
-  border-color: color-mix(in srgb, var(--nimi-status-success) 30%, var(--harness-hairline));
-}
-
-.harness-model-badge--warn {
-  color: var(--nimi-status-warning);
-  border-color: color-mix(in srgb, var(--nimi-status-warning) 35%, var(--harness-hairline));
-}
-
 .harness-popover__section {
   display: flex;
   flex-direction: column;
@@ -2277,7 +2149,6 @@ body {
 .harness-tool-card__file-btn:focus-visible,
 .harness-tab-btn:focus-visible,
 .harness-file-row:focus-visible,
-.harness-model-tab:focus-visible,
 .harness-draft-file__open:focus-visible,
 .harness-draft-file__remove:focus-visible,
 .harness-decision-raw summary:focus-visible,
@@ -2300,7 +2171,6 @@ body {
 .harness-tool-card__file-btn:active:not(:disabled),
 .harness-composer-pill:active:not(:disabled),
 .harness-tab-btn:active:not(:disabled),
-.harness-model-tab:active:not(:disabled),
 .harness-draft-file__remove:active:not(:disabled) {
   transform: scale(var(--nimi-motion-pressed-scale, 0.97));
 }
@@ -2874,7 +2744,6 @@ body {
   .harness-tool-card__file-btn:active:not(:disabled),
   .harness-composer-pill:active:not(:disabled),
   .harness-tab-btn:active:not(:disabled),
-  .harness-model-tab:active:not(:disabled),
   .harness-draft-file__remove:active:not(:disabled) {
     transform: none !important;
   }

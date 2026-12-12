@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChatComposer } from '@nimiplatform/kit/features/chat';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
-import { Check, ChevronDown, Eye, Loader2, Paperclip, Play, Shield, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, Loader2, Paperclip, Play, Shield, ShieldCheck, Square, UserRoundCog, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import { emptyDraft, type Material, type SessionDrafts, type TaskDraft } from './session-drafts.js';
 import { errorText, type PermissionMode } from './harness-types.js';
@@ -20,7 +20,7 @@ export function TaskComposer({
   hasDecisions,
   stopped,
   queued,
-  modelLabel,
+  partnerName,
   permissionMode,
   report,
   openFile,
@@ -28,7 +28,7 @@ export function TaskComposer({
   focusToken,
   lastRequest,
   onSelectPermissionMode,
-  onOpenModels,
+  onOpenPartnerSettings,
   onStop,
   onResume,
   onWithdraw,
@@ -42,7 +42,7 @@ export function TaskComposer({
   hasDecisions: boolean;
   stopped: boolean;
   queued: { id: number; text: string }[];
-  modelLabel?: string;
+  partnerName?: string;
   permissionMode: PermissionMode;
   report(message: string): void;
   focusOnOpen: boolean;
@@ -50,7 +50,7 @@ export function TaskComposer({
   lastRequest?: string;
   openFile(ref: string, opener: HTMLButtonElement): void;
   onSelectPermissionMode(mode: PermissionMode): Promise<void>;
-  onOpenModels(): void;
+  onOpenPartnerSettings?(): void;
   onStop(): void;
   onResume(): void;
   onWithdraw(inputId: number): void;
@@ -144,11 +144,18 @@ export function TaskComposer({
 
   const leadingControls = (
     <div className="harness-composer-controls">
-      <button type="button" className="harness-composer-pill" onClick={onOpenModels} title={t('model.openSettings')}>
-        <Sparkles size={12} aria-hidden="true" />
-        <span className="harness-composer-pill__label">{modelLabel ?? (canSend ? t('model.choose') : t('partner.noneReady'))}</span>
-        <ChevronDown size={12} aria-hidden="true" />
-      </button>
+      {onOpenPartnerSettings && (
+        <button
+          type="button"
+          className="harness-composer-pill"
+          onClick={onOpenPartnerSettings}
+          title={t('partner.settings')}
+          aria-label={partnerName ? t('partner.settingsFor', { name: partnerName }) : t('partner.settings')}
+        >
+          <UserRoundCog size={14} aria-hidden="true" />
+          <span className="harness-composer-pill__label">{partnerName ?? t('partner.settings')}</span>
+        </button>
+      )}
 
       <Popover open={permPopoverOpen} onOpenChange={setPermPopoverOpen}>
         <PopoverTrigger asChild>

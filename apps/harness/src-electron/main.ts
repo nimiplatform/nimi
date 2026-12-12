@@ -209,6 +209,20 @@ void app.whenReady().then(async () => {
     allowedRendererUrls,
     assetMediaPlatform: { protocol, webRequest: session.defaultSession.webRequest, webContents },
     ipcMain,
+    async agentCenterOpenFileDialog({ kind, multiple, filters, title }) {
+      if (kind !== 'file' || multiple || !filters?.length) {
+        throw new Error('Nimi Center requires a single file with a supported format.');
+      }
+      const owner = BrowserWindow.getAllWindows()[0];
+      if (!owner) return { canceled: true, paths: [] };
+      const result = await dialog.showOpenDialog(owner, {
+        title,
+        properties: ['openFile'],
+        filters: filters.map(({ name, extensions }) => ({ name, extensions: [...extensions] })),
+      });
+      if (result.canceled || !result.filePaths.length) return { canceled: true, paths: [] };
+      return { canceled: false, paths: result.filePaths };
+    },
     onSessionReady: services => {
       accountGeneration += 1;
       lastActiveServices = services;
@@ -258,9 +272,15 @@ void app.whenReady().then(async () => {
     },
   });
 
-  ipcMain.handle('harness:snapshot', async event => {
+  ipcMain.handle('harness:snapshot', async (event, options?: unknown) => {
     assertHarnessSender(event);
-    return callEngine('snapshot');
+    if (options === undefined) return callEngine('snapshot');
+    if (!options || typeof options !== 'object' || Array.isArray(options)
+      || Object.keys(options).some(key => key !== 'refreshPartners')
+      || ('refreshPartners' in options && typeof options.refreshPartners !== 'boolean')) {
+      throw new Error('Invalid snapshot options.');
+    }
+    return callEngine('snapshot', [options]);
   });
   ipcMain.handle('harness:import-material', async (event, id: string, name: string, data: Uint8Array) => {
     assertHarnessSender(event);

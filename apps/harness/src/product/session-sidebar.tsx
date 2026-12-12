@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import {
+  AudioLines,
   ChevronDown,
   Download,
   Folder,
@@ -14,7 +15,6 @@ import {
   PinOff,
   Plus,
   Search,
-  Settings,
   Sun,
   Trash2,
   X,
@@ -49,7 +49,7 @@ export function SessionSidebar({
   onRenameSession,
   onExportSession,
   onDeleteSession,
-  onOpenModels,
+  onOpenTranscription,
 }: {
   sessions: HarnessSessionSummary[];
   activeSessionId?: string;
@@ -60,7 +60,7 @@ export function SessionSidebar({
   onRenameSession: (id: string, title: string) => void;
   onExportSession: (id: string) => void;
   onDeleteSession: (id: string) => void;
-  onOpenModels: () => void;
+  onOpenTranscription?: () => void;
 }) {
   const { t, locale, toggleLocale } = useI18n();
   const { preference, cyclePreference } = useAppTheme();
@@ -78,10 +78,9 @@ export function SessionSidebar({
     }
   }, [activeSessionId]);
 
-  const partnerBindings = Array.from(
-    new Set(sessions.map(item => item.agentBinding?.trim()).filter((v): v is string => Boolean(v))),
-  );
-  const effectivePartnerFilter = partnerFilter === 'all' || partnerBindings.includes(partnerFilter)
+  const partners = new Map(sessions.flatMap(item => item.agentBinding
+    ? [[item.agentBinding, item.partnerName] as const] : []));
+  const effectivePartnerFilter = partners.has(partnerFilter)
     ? partnerFilter
     : 'all';
 
@@ -274,7 +273,7 @@ export function SessionSidebar({
             </button>
           )}
         </div>
-        {partnerBindings.length > 1 && (
+        {partners.size > 1 && (
           <div className="harness-sidebar__partner-filter" style={{ marginTop: 6 }}>
             <select
               className="harness-input harness-input--search"
@@ -283,8 +282,8 @@ export function SessionSidebar({
               onChange={e => setPartnerFilter(e.target.value)}
             >
               <option value="all">{t('sidebar.partnerFilterAll')}</option>
-              {partnerBindings.map(binding => (
-                <option key={binding} value={binding}>{binding}</option>
+              {Array.from(partners, ([binding, name], index) => (
+                <option key={binding} value={binding}>{name ?? t('partner.unnamed', { number: index + 1 })}</option>
               ))}
             </select>
           </div>
@@ -332,14 +331,12 @@ export function SessionSidebar({
               <span>{locale === 'en' ? '中文' : 'EN'}</span>
             </button>
           </div>
-          <button
-            type="button"
-            className="harness-footer-text-btn"
-            onClick={onOpenModels}
-          >
-            <Settings size={13} aria-hidden="true" />
-            <span>{t('app.modelsAccess')}</span>
-          </button>
+          {onOpenTranscription && (
+            <button type="button" className="harness-footer-text-btn" onClick={onOpenTranscription}>
+              <AudioLines size={14} aria-hidden="true" />
+              <span>{t('app.transcription')}</span>
+            </button>
+          )}
         </div>
       </footer>
       <ConfirmDialog

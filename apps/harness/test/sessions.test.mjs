@@ -5,8 +5,10 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
+import { openHarness } from '../dist-electron/harness.js';
 import { openSession } from '../dist-electron/harness-session.js';
 import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
+import { createInMemoryStorage, waitFor } from './worker-fixture.mjs';
 
 test('opening a new bound session notifies its first view before another input', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'harness-first-view-'));
@@ -25,10 +27,151 @@ test('opening a new bound session notifies its first view before another input',
   });
   try {
     assert.ok(viewChanges > 0, 'binding the first partner must notify the view');
-    assert.equal((await session.snapshot()).model, 'test-partner');
+    const view = await session.snapshot();
+    assert.equal(view.hasPartner, true);
+    assert.equal('model' in view, false);
+    assert.equal(view.partnerName, undefined);
   } finally {
     await session.close();
   }
+});
+
+test('a Home task reopens and continues with its own partner even if only the default reference remains', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'harness-partner-'));
+  const alpha = { agentBinding: 'binding-alpha', agentHandle: 'handle-alpha', displayName: 'Alpha' };
+  const beta = { agentBinding: 'binding-beta', agentHandle: 'handle-beta', displayName: 'Beta' };
+  const betaRuntimeBinding = 'private-runtime-beta';
+  let refs = [alpha, beta];
+  let lookups = 0;
+  let sessionLookupFailed = false;
+  const queriedHandles = [];
+  const services = {
+    storage: createInMemoryStorage(),
+    agents: {
+      async listReferences() {
+        lookups++;
+        if (!refs) throw new Error('Discovery failed');
+        return refs;
+      },
+    },
+    agentSession: {
+      async listSessions({ agentHandle }) {
+        queriedHandles.push(agentHandle);
+        if (sessionLookupFailed) throw new Error('Cannot read session list');
+        if (agentHandle === alpha.agentHandle) return { items: [] };
+        if (agentHandle !== refs[1]?.agentHandle) throw new Error('Handle expired');
+        return { items: [{ workSessionRef: 'another-beta-session', agentBinding: betaRuntimeBinding }] };
+      },
+    },
+  };
+  const routes = [];
+  const steps = [];
+  const symbiosis = {
+    isRunning: () => true,
+    isReadyForProjections: () => false,
+    getEffectiveContextBudgetTokens: () => 8192,
+    getAgentSessionClient: () => ({
+      async routeAndSubmitInput(input) {
+        routes.push(input);
+        return { resolvedWorkSessionRef: 'ws-beta', outboxId: randomUUID() };
+      },
+    }),
+    async *streamInferenceStep(input) {
+      steps.push(input);
+      yield { kind: 'textDelta', textDelta: 'Finished.' };
+      yield done();
+    },
+  };
+  const open = () => openHarness(services, new AbortController().signal, undefined, {
+    symbiosis, dataRoot: root, allowInsecureTestFallback: true,
+  });
+  const betaSession = randomUUID();
+  await services.storage.writeJson('harness-sessions.json', {
+    selected: 'main',
+    sessions: [
+      { id: 'main', title: 'New session' },
+      { id: betaSession, title: 'Home task', workSessionRef: 'ws-beta' },
+    ],
+  });
+  let harness = await open();
+  t.after(async () => {
+    await harness.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  assert.equal((await harness.snapshot()).partnerName, 'Alpha');
+  await harness.select(betaSession);
+  const beforeBinding = await harness.snapshot();
+  assert.equal(beforeBinding.hasPartner, false);
+  assert.equal(beforeBinding.partnerName, undefined);
+  await harness.handleBodyNewIntent({
+    workSessionRef: 'ws-beta', agentBinding: betaRuntimeBinding, outboxId: randomUUID(),
+    payloadJson: JSON.stringify({ text: 'Review the notes' }),
+  });
+  const completed = count => waitFor(async () => {
+    const view = await harness.snapshot();
+    return steps.length === count && !view.running && view;
+  });
+  const first = await completed(1);
+  assert.equal(first.partnerName, 'Beta');
+  assert.equal(steps[0].agentHandle, betaRuntimeBinding);
+  assert.deepEqual(queriedHandles, [alpha.agentHandle, beta.agentHandle]);
+  assert.equal(JSON.stringify(first).includes(betaRuntimeBinding), false);
+  const initialLookups = lookups;
+  refs = [alpha, { ...beta, displayName: 'Renamed Beta', agentHandle: 'rotated-handle' }];
+  assert.equal((await harness.snapshot()).partnerName, 'Beta');
+  assert.equal(lookups, initialLookups);
+  const refreshed = await harness.snapshot({ refreshPartners: true });
+  assert.equal(lookups, initialLookups + 1);
+  assert.equal(refreshed.partnerName, 'Renamed Beta');
+  assert.equal(refreshed.sessions.find(row => row.id === first.sessionId).partnerName, 'Renamed Beta');
+  assert.equal(queriedHandles.length, 2);
+  await harness.close();
+
+  harness = await open();
+  sessionLookupFailed = true;
+  const unresolved = await harness.snapshot();
+  assert.equal(unresolved.partnerName, undefined);
+  assert.equal(unresolved.partnerDiscoveryFailed, true);
+  assert.equal(unresolved.hasPartner, true);
+  assert.equal(JSON.stringify(unresolved).includes(betaRuntimeBinding), false);
+  sessionLookupFailed = false;
+  await harness.snapshot({ refreshPartners: true });
+  const reopened = await harness.snapshot();
+  assert.equal(queriedHandles.at(-1), 'rotated-handle');
+  assert.equal(reopened.sessionId, first.sessionId);
+  assert.equal(reopened.partnerName, 'Renamed Beta');
+  assert.equal(reopened.sessions.find(row => row.id === first.sessionId).agentBinding, beta.agentBinding);
+  refs = [alpha];
+  const missing = await harness.snapshot({ refreshPartners: true });
+  assert.equal(missing.partnerName, undefined);
+  assert.equal(missing.sessions.find(row => row.id === first.sessionId).partnerName, undefined);
+  const missingKey = missing.sessions.find(row => row.id === first.sessionId).agentBinding;
+  assert.ok(missingKey);
+  assert.equal(JSON.stringify(missing).includes(betaRuntimeBinding), false);
+  assert.equal(missing.hasPartner, true);
+  assert.equal(missing.partnerDiscoveryFailed, false);
+  await harness.submit(first.sessionId, 'Continue the review', randomUUID());
+  const continued = await completed(2);
+  assert.equal(continued.partnerName, undefined);
+  assert.equal(continued.sessions.find(row => row.id === first.sessionId).agentBinding, missingKey);
+  assert.equal(routes[0].agentHandle, betaRuntimeBinding);
+  assert.equal(routes[0].explicitWorkSessionRef, 'ws-beta');
+  assert.equal(routes[0].entrySurface, 'pc_work');
+  assert.equal(steps[1].agentHandle, betaRuntimeBinding);
+  assert.equal(steps[1].workSessionRef, 'ws-beta');
+
+  refs = undefined;
+  await harness.select('main');
+  const failed = await harness.snapshot({ refreshPartners: true });
+  assert.equal(failed.hasPartner, false);
+  assert.equal(failed.partnerName, undefined);
+  assert.equal(failed.partnerDiscoveryFailed, true);
+  await assert.rejects(harness.submit('main', 'New task', randomUUID()), /Could not load Nimi partners/);
+  assert.equal(routes.length, 1);
+  refs = [];
+  const empty = await harness.snapshot({ refreshPartners: true });
+  assert.equal(empty.hasPartner, false);
+  assert.equal(empty.partnerDiscoveryFailed, false);
 });
 
 test('reopening and running another session preserves a parked write', async () => {

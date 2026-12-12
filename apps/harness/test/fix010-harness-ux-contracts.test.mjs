@@ -29,11 +29,6 @@ function createSymbiosisHarnessEnv(partnersRef) {
         return structuredClone(partnersRef.current);
       },
     },
-    agentWork: {
-      async listReferences() {
-        return structuredClone(partnersRef.current);
-      },
-    },
     aiConfig: {
       async get() {
         throw new Error('aiConfig.get must not run when Runtime owns model selection');
@@ -65,7 +60,7 @@ async function loadWorkspaceFileDisplayHelpers() {
   return import(dataUrl);
 }
 
-test('OBS-018: a session with 0 partners returns model=undefined instead of fabricating Nimi Partner, and recovers once a partner is added', async t => {
+test('OBS-018: a session without a partner recovers on return from Home and clears a purged partner', async t => {
   const root = await mkdtemp(join(tmpdir(), 'harness-zero-partner-'));
   const partnersRef = { current: [] };
   const { services, symbiosis } = createSymbiosisHarnessEnv(partnersRef);
@@ -78,9 +73,11 @@ test('OBS-018: a session with 0 partners returns model=undefined instead of fabr
     await rm(root, { recursive: true, force: true });
   });
 
-  await harness.attachSymbiosis(symbiosis, undefined, undefined, undefined);
+  await harness.attachSymbiosis(symbiosis);
   const zeroPartnerSnap = await harness.snapshot();
-  assert.equal(zeroPartnerSnap.model, undefined);
+  assert.equal(zeroPartnerSnap.hasPartner, false);
+  assert.equal(zeroPartnerSnap.partnerDiscoveryFailed, false);
+  assert.equal(zeroPartnerSnap.partnerName, undefined);
 
   await assert.rejects(
     harness.submit('main', 'Summarize this workspace', randomUUID(), false),
@@ -93,18 +90,20 @@ test('OBS-018: a session with 0 partners returns model=undefined instead of fabr
     agentBinding: 'agent_binding_mina',
     displayName: 'Mina',
   }];
-  const readySnap = await harness.snapshot();
-  assert.equal(readySnap.model, 'Mina');
+  const readySnap = await harness.snapshot({ refreshPartners: true });
+  assert.equal(readySnap.hasPartner, true);
+  assert.equal(readySnap.partnerName, 'Mina');
 
   // Purging the partner resets cached partner binding so fresh unbound sessions do not fabricate readiness.
   await harness.handleBodyPurgeAgent('agent_binding_mina');
   partnersRef.current = [];
   await harness.create();
   const afterPurgeSnap = await harness.snapshot();
-  assert.equal(afterPurgeSnap.model, undefined);
+  assert.equal(afterPurgeSnap.hasPartner, false);
+  assert.equal(afterPurgeSnap.partnerName, undefined);
 });
 
-test('OBS-018: IPC error sanitization strips Electron remote method prefix and conversations surfaces missing-partner CTA', async () => {
+test('OBS-018: IPC error sanitization strips Electron remote method prefix', async () => {
   const rawIpc = new Error("Error invoking remote method 'harness:submit': Error: No authorized Nimi Partner is available yet.");
   const sanitized = errorText(rawIpc);
   assert.equal(sanitized, 'No authorized Nimi Partner is available yet.');
@@ -114,12 +113,6 @@ test('OBS-018: IPC error sanitization strips Electron remote method prefix and c
   assert.match(composerSrc, /import\s*\{[^}]*\berrorText\b[^}]*\}\s*from\s*'\.\/harness-types\.js'/);
   assert.match(composerSrc, /formatComposerError/);
   assert.match(composerSrc, /onSubmitError=\{showError\}/);
-
-  const conversationsSrc = await readFile(new URL('../src/product/conversations.tsx', import.meta.url), 'utf8');
-  assert.match(conversationsSrc, /openDesktopIntent\(\{\s*intent:\s*\{\s*kind:\s*'open-partners'\s*\}\s*\}\)/);
-  assert.match(conversationsSrc, /partner\.missingTitle/);
-  assert.match(conversationsSrc, /partner\.missingMessage/);
-  assert.match(conversationsSrc, /partner\.manageInHome/);
 });
 
 test('OBS-019: narrow responsive layout auto-collapses desktop sidebar, keeps empty thread top-safe, and prevents composer Send collision', async () => {
@@ -183,8 +176,8 @@ test('OBS-021: Integrations panel Manage in Nimi Home opens Home Integrations in
 });
 
 test('OBS-022(b): App model and partner controls have distinct labels and session titles localize cleanly', async () => {
-  assert.equal(translate('en', 'app.modelsAccess'), 'App models');
-  assert.equal(translate('zh', 'model.openSettings'), '伙伴设置');
+  assert.equal(translate('en', 'app.transcription'), 'Transcription');
+  assert.equal(translate('zh', 'partner.settings'), '伙伴设置');
 
   const tZh = (key, vars) => translate('zh', key, vars);
   const tEn = (key, vars) => translate('en', key, vars);

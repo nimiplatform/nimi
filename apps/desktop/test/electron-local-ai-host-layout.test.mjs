@@ -33,7 +33,7 @@ const entry = `
         },
       },
     };
-    const bridge = createNimiElectronLocalAiBridge({ appId: 'nimi.harness', getServices: () => services });
+    const bridge = createNimiElectronLocalAiBridge({ appId: 'nimi.test.local-ai-layout', getServices: () => services });
     try {
       const env = await bridge.ready;
       const unauth = await fetch(env.NIMI_AI_BASE_URL + '/models');
@@ -61,13 +61,44 @@ const entry = `
   })().then(() => app.exit(0), error => { console.error(error.message); app.exit(1); });
 `;
 
+const fixtureManifestYaml = `
+schema_version: 2
+app_id: nimi.test.local-ai-layout
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - native
+locales:
+  en:
+    display_name: Local AI Layout Fixture
+    summary: Fixture manifest declaring a main text.generate slot for Electron host layout checks.
+surface_tone: auto
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Main Text Model
+    description: Text generation slot for local AI bridge layout verification.
+    required: true
+storage_policy:
+  kind: nimi-mediated-default
+app_access:
+  - runtime.consume
+`;
+
+test('Nimi Harness manifest declares only the transcription AI slot', async () => {
+  const manifest = parseAppManifestV2(await readFile(new URL('../../harness/nimi.app.yaml', import.meta.url), 'utf8'));
+  const slots = manifest.ai_slots.map(slot => slot.slot_id);
+  assert.deepEqual(slots, ['transcription']);
+  assert.equal(manifest.ai_slots[0]?.capability_contract, 'audio.transcribe');
+});
+
 test('Electron main receives the declared slots in development, managed host and app.asar layouts', {
   skip: !['win32', 'darwin'].includes(process.platform),
 }, async () => {
   const { default: electron } = await import('electron');
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'nimi-bridge-layout-'));
   try {
-    const manifest = parseAppManifestV2(await readFile(new URL('../../harness/nimi.app.yaml', import.meta.url), 'utf8'));
+    const manifest = parseAppManifestV2(fixtureManifestYaml);
     const slots = manifest.ai_slots.map(slot => slot.slot_id);
     assert.ok(slots.includes('main'));
     const dev = path.join(root, 'project', 'dist-electron');
