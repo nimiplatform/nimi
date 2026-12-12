@@ -784,6 +784,152 @@ test('AST model-pill scanner strips HTML comments, handles quoted > and slot= in
   }
 });
 
+test('retired drawer calls follow Shell references and method aliases in their lexical scope', (t) => {
+  const dir = makeProject({
+    'src/controllers.ts': [
+      "import { waitForNimiShell as connect } from '@nimiplatform/app-shell';",
+      'const active = await connect();',
+      'const current = active;',
+      "current?.openModelDrawer('main');",
+      'const { closeModelDrawer: close } = current;',
+      'close?.();',
+      'function open(shellRef) {',
+      '  const { current: ref } = shellRef;',
+      '  const show = ref?.openModelDrawer;',
+      "  show?.('main');",
+      '}',
+      "const { closeModelDrawer } = document.querySelector('nimi-shell')!;",
+      'closeModelDrawer();',
+      'function fromRef(shellRef) {',
+      '  const current = shellRef.current;',
+      "  current?.openModelDrawer('main');",
+      '}',
+      'function fromTypedRef(owner: NimiShellElement | null) {',
+      '  const current = owner ?? getNimiShell();',
+      '  current?.closeModelDrawer();',
+      '}',
+      'function useBusinessObject(current, close) {',
+      "  current?.openModelDrawer('mesh');",
+      '  close();',
+      '}',
+      '{',
+      '  const current = cadViewport;',
+      '  const { closeModelDrawer: close } = current;',
+      "  current?.openModelDrawer('mesh');",
+      '  close();',
+      '}',
+      "const cadShell = document.querySelector('nimi-shell > .viewport');",
+      "cadShell?.openModelDrawer('mesh');",
+      'cad.getShell()?.closeModelDrawer();',
+      'function render(view: { owner: NimiShellElement; closeModelDrawer(): void }) {',
+      '  view.closeModelDrawer();',
+      '}',
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const result = runAppAstChecks(dir, baseManifest());
+  assert.deepEqual(result.errors, [
+    'openModelDrawer', 'closeModelDrawer', 'openModelDrawer', 'closeModelDrawer', 'openModelDrawer', 'closeModelDrawer',
+  ].map(method => `src/controllers.ts: retired ${method} call. Use openCenter or closeCenter.`));
+});
+
+test('retired drawer checks follow getNimiShell imports, React refs and bound methods', (t) => {
+  const dir = makeProject({
+    'src/panel.tsx': [
+      "import { getNimiShell as getShell } from '@nimiplatform/app-shell';",
+      "import * as api from '@nimiplatform/app-shell';",
+      "import React, { useRef } from 'react';",
+      'const owner = getShell();',
+      'const show = owner?.openModelDrawer.bind(owner);',
+      "show?.('main');",
+      'const shellRef = useRef(null);',
+      'const current = shellRef.current;',
+      "current?.openModelDrawer('main');",
+      'const ref = React.useRef(owner);',
+      'const { closeModelDrawer: close } = ref.current!;',
+      'close();',
+      'const typed = React.createRef<NimiShellElement>();',
+      'typed.current?.closeModelDrawer();',
+      'const later = useRef(null);',
+      'later.current = getShell();',
+      "later.current?.openModelDrawer('main');",
+      'api.getNimiShell()?.closeModelDrawer();',
+      'function closeFrom(getNimiShell) { getNimiShell()?.closeModelDrawer(); }',
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const result = runAppAstChecks(dir, baseManifest());
+  assert.deepEqual(result.errors, [
+    'openModelDrawer', 'openModelDrawer', 'closeModelDrawer', 'closeModelDrawer',
+    'openModelDrawer', 'closeModelDrawer', 'closeModelDrawer',
+  ].map(method => `src/panel.tsx: retired ${method} call. Use openCenter or closeCenter.`));
+});
+
+test('business shell properties, unrelated getters, generics and refs do not identify a Nimi Shell', (t) => {
+  const dir = makeProject({
+    'src/cad.ts': [
+      "import { editor as shellElement } from './cad-viewport';",
+      'shellElement.openModelDrawer();',
+      'function draw(shell: CadShell) { shell.closeModelDrawer(); }',
+      'const { shell } = viewport;',
+      'shell.closeModelDrawer();',
+      "viewport.shell.openModelDrawer('mesh');",
+      'const current = getShell();',
+      'current?.closeModelDrawer();',
+      'const cache = createCache<NimiShellElement>();',
+      "cache.openModelDrawer('mesh');",
+      'const shellRef = useRef(viewport);',
+      'const close = shellRef.current.closeModelDrawer.bind(viewport);',
+      'close();',
+      'const ref = useRef(null);',
+      'ref.current = viewport;',
+      "ref.current?.openModelDrawer('mesh');",
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(runAppAstChecks(dir, baseManifest()).errors, []);
+});
+
+test('retired drawer checks follow @nimiplatform/app-shell/runtime and /mobile named and namespace imports', (t) => {
+  const dir = makeProject({
+    'src/native-panel.ts': [
+      "import { getNimiShell } from '@nimiplatform/app-shell/runtime';",
+      "import * as shellRuntime from '@nimiplatform/app-shell/runtime';",
+      'const shell = getNimiShell();',
+      "shell?.openModelDrawer('main');",
+      'shellRuntime.getNimiShell()?.closeModelDrawer();',
+    ].join('\n'),
+    'src/mobile-panel.ts': [
+      "import { getNimiShell, waitForNimiShell as waitShell } from '@nimiplatform/app-shell/mobile';",
+      "import * as shellMobile from '@nimiplatform/app-shell/mobile';",
+      "getNimiShell()?.openModelDrawer('main');",
+      'async function closePanel() {',
+      '  const s = await waitShell();',
+      '  s.closeModelDrawer();',
+      '  shellMobile.getNimiShell()?.openModelDrawer();',
+      '}',
+    ].join('\n'),
+    'src/unrelated-drawer.ts': [
+      'class ModelInspector {',
+      '  openModelDrawer(_id?: string) {}',
+      '  closeModelDrawer() {}',
+      '}',
+      'const inspector = new ModelInspector();',
+      "inspector.openModelDrawer('main');",
+      'inspector.closeModelDrawer();',
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const result = runAppAstChecks(dir, { ...baseManifest(), carriers: ['native', 'mobile'] });
+  assert.deepEqual(result.errors, [
+    'src/mobile-panel.ts: retired openModelDrawer call. Use openCenter or closeCenter.',
+    'src/mobile-panel.ts: retired closeModelDrawer call. Use openCenter or closeCenter.',
+    'src/mobile-panel.ts: retired openModelDrawer call. Use openCenter or closeCenter.',
+    'src/native-panel.ts: retired openModelDrawer call. Use openCenter or closeCenter.',
+    'src/native-panel.ts: retired closeModelDrawer call. Use openCenter or closeCenter.',
+  ]);
+});
+
 test('Vue @event and #slot shorthand attributes do not bypass <nimi-model-pill> AST validation', () => {
   const undeclaredVueDir = makeProject({
     'src/App.vue': '<template><nimi-model-pill slot-id="undeclared" @click="open()" /></template>\n',

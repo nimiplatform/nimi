@@ -733,6 +733,100 @@ function templateExpressionText(node) {
   return out;
 }
 
+// Follow local bindings, including renamed methods. A name like "current" or
+// "openModelDrawer" alone says nothing about which component owns the call.
+function inspectRetiredDrawerCalls(sourceFile, report) {
+  const shellName = /^(?:nimi)?shell(?:Ref|El|Element)?$/iu;
+  const isShellGetter = name => name === 'getNimiShell' || name === 'waitForNimiShell';
+  const namedBinding = name => isShellGetter(name) ? 'factory' : shellName.test(name) ? 'shell' : null;
+  const shellType = type => type && (ts.isUnionTypeNode(type)
+    ? type.types.some(shellType)
+    : ts.isTypeReferenceNode(type) && type.typeName.getText(sourceFile) === 'NimiShellElement');
+  const isDrawer = name => name === 'openModelDrawer' || name === 'closeModelDrawer';
+  const member = (base, name) => {
+    if (base === 'module' && isShellGetter(name)) return 'factory';
+    if (base === 'ref' && name === 'current') return 'shell';
+    if (base !== 'shell') return null;
+    if (name === 'current' || name === 'value') return 'shell';
+    return isDrawer(name) ? name : null;
+  };
+  const binding = (node, scope, localName) => {
+    if (node && (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) && shellType(node.type)) return 'shell';
+    const expr = unwrapExpr(node);
+    if (!expr) return null;
+    if (ts.isIdentifier(expr)) return scope.has(expr.text) ? scope.get(expr.text) : namedBinding(expr.text);
+    if (ts.isPropertyAccessExpression(expr) || ts.isElementAccessExpression(expr)) {
+      const name = ts.isPropertyAccessExpression(expr) ? expr.name.text : stringLiteralText(expr.argumentExpression);
+      return member(binding(expr.expression, scope), name);
+    }
+    if (ts.isBinaryExpression(expr) && (expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+      || expr.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+      return binding(expr.left, scope) ?? binding(expr.right, scope);
+    }
+    if (ts.isCallExpression(expr)) {
+      const callee = unwrapExpr(expr.expression);
+      const name = ts.isIdentifier(callee) ? callee.text : callee.name?.text;
+      if (binding(callee, scope) === 'factory') return 'shell';
+      if (name === 'bind' && ts.isPropertyAccessExpression(callee)) {
+        const method = binding(callee.expression, scope);
+        return isDrawer(method) ? method : null;
+      }
+      if (name === 'useRef' || name === 'createRef') {
+        const initial = expr.arguments[0];
+        if (expr.typeArguments?.some(shellType) || binding(initial, scope) === 'shell'
+          || (shellName.test(localName) && !expr.typeArguments && (!initial || initial.kind === ts.SyntaxKind.NullKeyword))) {
+          return 'ref';
+        }
+      }
+      if (name === 'querySelector' || name === 'createElement') {
+        const selector = stringLiteralText(expr.arguments[0]);
+        if (selector && selectorTargetsElement(selector, /(?:^|\|)nimi-shell(?:$|[.#:\[])/iu)) return 'shell';
+      }
+    }
+    return null;
+  };
+  const visit = (node, scope) => {
+    if (ts.isFunctionLike(node) || ts.isBlock(node) || ts.isCatchClause(node)) scope = new Map(scope);
+    if (ts.isImportDeclaration(node)) {
+      const specifier = stringLiteralText(node.moduleSpecifier);
+      const appShell = specifier === '@nimiplatform/app-shell'
+        || specifier === '@nimiplatform/app-shell/runtime'
+        || specifier === '@nimiplatform/app-shell/mobile';
+      if (node.importClause?.name) scope.set(node.importClause.name.text, null);
+      const imports = node.importClause?.namedBindings;
+      if (imports && ts.isNamespaceImport(imports)) scope.set(imports.name.text, appShell ? 'module' : null);
+      if (imports && ts.isNamedImports(imports)) {
+        for (const el of imports.elements) {
+          const getter = appShell && isShellGetter((el.propertyName ?? el.name).text);
+          scope.set(el.name.text, getter ? 'factory' : null);
+        }
+      }
+    } else if (ts.isVariableDeclaration(node) || ts.isParameter(node)) {
+      const value = shellType(node.type) ? 'shell' : binding(node.initializer, scope, node.name.text);
+      if (ts.isIdentifier(node.name)) {
+        scope.set(node.name.text, node.initializer || node.type ? value : namedBinding(node.name.text));
+      } else if (ts.isObjectBindingPattern(node.name)) {
+        for (const el of node.name.elements) {
+          if (!ts.isIdentifier(el.name)) continue;
+          const name = propertyNameText(el.propertyName ?? el.name);
+          scope.set(el.name.text, member(value, name));
+        }
+      }
+    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const { left, right } = node;
+      if (ts.isIdentifier(left)) scope.set(left.text, binding(right, scope, left.text));
+      if (ts.isPropertyAccessExpression(left) && left.name.text === 'current' && ts.isIdentifier(left.expression)) {
+        scope.set(left.expression.text, binding(right, scope) === 'shell' ? 'ref' : null);
+      }
+    } else if (ts.isCallExpression(node)) {
+      const method = binding(node.expression, scope);
+      if (isDrawer(method)) report(method);
+    }
+    ts.forEachChild(node, child => visit(child, scope));
+  };
+  visit(sourceFile, new Map());
+}
+
 function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlotIds, runtimeImportFiles, localSpecifiers }) {
   const hasNative = carriers.includes('native');
   const hasWeb = carriers.includes('web');
@@ -771,6 +865,11 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
   for (const { code, kind } of blocks) {
     const sourceFile = ts.createSourceFile(relativePath, code, ts.ScriptTarget.Latest, false, kind);
     const nimiNamespaceBindings = new Set();
+    if (/(?:open|close)ModelDrawer/u.test(code)) {
+      inspectRetiredDrawerCalls(sourceFile, method => {
+        errors.push(`${relativePath}: retired ${method} call. Use openCenter or closeCenter.`);
+      });
+    }
 
     const checkSymbolFromNimi = (symbolName, specifier) => {
       if (specifier.startsWith('@nimiplatform/kit/features/agent-center')
@@ -880,9 +979,6 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
         if (ts.isPropertyAccessExpression(node.expression)) {
           const receiver = node.expression.expression.getText(sourceFile);
           const method = node.expression.name.text;
-          if (/shell/iu.test(receiver) && (method === 'openModelDrawer' || method === 'closeModelDrawer')) {
-            errors.push(`${relativePath}: retired ${method} call. Use openCenter or closeCenter.`);
-          }
           if (/statusPill|nimi-status-pill/iu.test(receiver) && ['openMenu', 'closeMenu', 'toggleMenu'].includes(method)) {
             errors.push(`${relativePath}: retired status menu. Use shell.openCenter({ section: 'account' }).`);
           }
@@ -974,14 +1070,14 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
   }
 }
 
-function selectorTargetsModelPill(selector) {
+function selectorTargetsElement(selector, tagPattern) {
   for (const part of selector.split(',')) {
     const trimmed = part.trim();
     if (!trimmed) continue;
     const withoutAttrs = trimmed.replace(/\[[^\]]*\]/gu, '');
     const compoundParts = withoutAttrs.split(/[\s>+~]+/u).filter(Boolean);
     const subject = compoundParts.at(-1) || '';
-    if (/(?:^|\|)nimi-model-pill(?:$|[.#:\[])/iu.test(subject)) {
+    if (tagPattern.test(subject)) {
       return true;
     }
   }
@@ -997,7 +1093,7 @@ function isModelPillSetAttributeReceiver(expr, sourceFile) {
   if (callNode && ts.isCallExpression(callNode) && callNode.arguments.length >= 1) {
     const firstArg = stringLiteralText(callNode.arguments[0]);
     if (firstArg !== null) {
-      return selectorTargetsModelPill(firstArg);
+      return selectorTargetsElement(firstArg, /(?:^|\|)nimi-model-pill(?:$|[.#:\[])/iu);
     }
   }
   const text = unwrapped.getText(sourceFile);
