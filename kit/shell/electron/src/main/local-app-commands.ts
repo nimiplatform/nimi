@@ -2393,6 +2393,7 @@ function standardCode(reasonCode: string) {
     case 'artifact-mime-mismatch': return 'invalid-payload' as const;
     case 'realm-unavailable': return 'realm-unavailable' as const;
     case 'rate-limited': return 'rate-limited' as const;
+    case 'ai-stream-broken':
     case 'upstream-failed': return 'upstream-failed' as const;
     case 'contract-invalid': return 'contract-invalid' as const;
     case 'request-too-large': return 'request-too-large' as const;
@@ -2476,6 +2477,8 @@ function actionHint(reasonCode: string): string {
     case 'runtime-service-error-unclassified': return 'inspect_runtime_service_error';
     case 'runtime-service-repair-required': return 'repair_fixed_runtime_service';
     case 'runtime-unauthenticated': return 'open_request_empty_local_app_session';
+    case 'ai-stream-broken': return 'retry_or_reopen_stream';
+    case 'ai-provider-endpoint-forbidden': return 'use_supported_provider_region_or_connector';
     // The App acted on a session, App Access or owner projection that no
     // longer holds; reading that projection again shows the next step.
     case 'process-replaced':

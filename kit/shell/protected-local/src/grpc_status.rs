@@ -315,9 +315,8 @@ pub(crate) fn host_error_from_status(status: Status) -> NimiHostError {
             let classified = classify_bare_grpc_status(&status);
             metadata.extend(classified.metadata);
             let reason = match classified.class {
-                BareGrpcStatusClass::Canceled | BareGrpcStatusClass::Unavailable => {
-                    NimiHostErrorReasonCode::RuntimeServiceUnavailable
-                }
+                BareGrpcStatusClass::Canceled => NimiHostErrorReasonCode::RuntimeRequestCanceled,
+                BareGrpcStatusClass::Unavailable => NimiHostErrorReasonCode::RuntimeServiceUnavailable,
                 BareGrpcStatusClass::ResourceExhausted => {
                     NimiHostErrorReasonCode::ResourceExhausted
                 }
@@ -353,7 +352,10 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
         mapped.is_none() && fallback == LocalAppReasonCode::RuntimeServiceErrorUnclassified;
     let retryable = (mapped.is_some() || status.code() != Code::ResourceExhausted)
         && runtime_status_retryable(&status);
-    let reason = mapped.unwrap_or(fallback);
+    let reason = match (status.code(), mapped) {
+        (Code::Cancelled, Some(LocalAppReasonCode::ActionExecuted)) => LocalAppReasonCode::Canceled,
+        (_, reason) => reason.unwrap_or(fallback),
+    };
     let mut metadata = public_reason_metadata(info.as_ref());
     if unclassified {
         metadata.extend(unclassified_status_metadata(&status));
@@ -461,6 +463,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
             LocalAppReasonCode::AiMusicRecoveryCapacityExceeded
         }
         "AI_OUTPUT_INVALID" => LocalAppReasonCode::AiOutputInvalid,
+        "AI_STREAM_BROKEN" => LocalAppReasonCode::AiStreamBroken,
         "AI_TEXT_BEHAVIOR_UNSUPPORTED" => LocalAppReasonCode::AiTextBehaviorUnsupported,
         "AI_TEXT_BEHAVIOR_AMBIGUOUS" => LocalAppReasonCode::AiTextBehaviorAmbiguous,
         "AI_TEXT_OUTPUT_INCOMPLETE" => LocalAppReasonCode::AiTextOutputIncomplete,
@@ -480,6 +483,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
             LocalAppReasonCode::AiLocalConfigurationNotConfigured
         }
         "AI_PROVIDER_AUTH_FAILED" => LocalAppReasonCode::AiProviderAuthFailed,
+        "AI_PROVIDER_ENDPOINT_FORBIDDEN" => LocalAppReasonCode::AiProviderEndpointForbidden,
         "AI_PROVIDER_INTERNAL" => LocalAppReasonCode::AiProviderInternal,
         "AI_PROVIDER_RATE_LIMITED" => LocalAppReasonCode::AiProviderRateLimited,
         "AI_AUDIO_INPUT_TOO_LARGE" => LocalAppReasonCode::AiAudioInputTooLarge,
@@ -710,11 +714,16 @@ fn public_reason_metadata(info: Option<&GoogleRpcErrorInfo>) -> BTreeMap<String,
             }
             return metadata;
         }
-        if info.domain == ERROR_INFO_DOMAIN && info.reason == "AI_CONFIG_INVALID" {
-            if let Some(hint) = info.metadata.get("action_hint") {
-                if matches!(hint.as_str(), "configure_azure_model_deployment" | "configure_bedrock_model_invocation") {
-                    metadata.insert("action_hint".into(), hint.clone());
-                }
+        if let Some(hint) = info.metadata.get("action_hint") {
+            if info.domain == ERROR_INFO_DOMAIN && matches!(
+                (info.reason.as_str(), hint.as_str()),
+                ("AI_CONFIG_INVALID", "configure_azure_model_deployment" | "configure_bedrock_model_invocation")
+                    | (
+                        "AI_STREAM_BROKEN" | "AI_PROVIDER_TIMEOUT" | "AI_PROVIDER_UNAVAILABLE",
+                        "confirm_outcome_and_charges_before_new_request",
+                    )
+            ) {
+                metadata.insert("action_hint".into(), hint.clone());
             }
         }
         if let Some(reason) = integration_reason_metadata(info) {
@@ -1084,8 +1093,80 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_turn_is_distinct_from_losing_the_protected_connection() {
+        for code in [Code::Internal, Code::Unavailable] {
+            let status = integration_status(ERROR_INFO_DOMAIN, "AI_STREAM_BROKEN", "ignored", code);
+            let error = local_app_error_from_status(status);
+            assert_eq!(error.reason_code(), LocalAppReasonCode::AiStreamBroken);
+            assert_eq!(error.reason_code().as_str(), "ai-stream-broken");
+            assert!(error.reason_metadata().is_empty());
+        }
+        for (reason, expected) in [
+            ("LOCAL_APP_SESSION_REVOKED", LocalAppReasonCode::Revoked),
+            ("LOCAL_APP_ACCOUNT_CHANGED", LocalAppReasonCode::AccountChanged),
+            ("LOCAL_APP_PROCESS_MISMATCH", LocalAppReasonCode::ProcessReplaced),
+            ("PROTECTED_LOCAL_BOOT_EPOCH_MISMATCH", LocalAppReasonCode::RuntimeRestarted),
+        ] {
+            let status = integration_status(ERROR_INFO_DOMAIN, reason, "ignored", Code::Internal);
+            assert_eq!(local_app_error_from_status(status).reason_code(), expected);
+        }
+        // Only Runtime ErrorInfo owns the classification. Neither a message
+        // nor a foreign domain can disguise a failed protected transport.
+        for status in [
+            Status::unavailable("AI_STREAM_BROKEN"),
+            integration_status("foreign", "AI_STREAM_BROKEN", "ignored", Code::Unavailable),
+        ] {
+            assert_eq!(local_app_error_from_status(status).reason_code(),
+                LocalAppReasonCode::RuntimeServiceUnavailable);
+        }
+        for status in [
+            Status::cancelled("turn"),
+            integration_status(ERROR_INFO_DOMAIN, "ACTION_EXECUTED", "ignored", Code::Cancelled),
+        ] {
+            assert_eq!(local_app_error_from_status(status).reason_code(), LocalAppReasonCode::Canceled);
+        }
+    }
+
+    #[test]
+    fn interrupted_cloud_turn_retains_only_the_runtime_uncertainty_hint() {
+        let hint = "confirm_outcome_and_charges_before_new_request";
+        for (reason, code, expected) in [
+            ("AI_STREAM_BROKEN", Code::Internal, LocalAppReasonCode::AiStreamBroken),
+            ("AI_PROVIDER_TIMEOUT", Code::DeadlineExceeded, LocalAppReasonCode::AiProviderTimeout),
+            ("AI_PROVIDER_UNAVAILABLE", Code::Unavailable, LocalAppReasonCode::AiProviderUnavailable),
+        ] {
+            let mut info = GoogleRpcErrorInfo {
+                reason: reason.into(),
+                domain: ERROR_INFO_DOMAIN.into(),
+                metadata: HashMap::from([("action_hint".into(), hint.into()), ("retryable".into(), "false".into())]),
+            };
+            let details = GoogleRpcStatus {
+                code: code as i32,
+                message: String::new(),
+                details: vec![prost_types::Any {
+                    type_url: ERROR_INFO_TYPE_URL.into(),
+                    value: info.encode_to_vec(),
+                }],
+            };
+            let error = local_app_error_from_status(Status::with_details(code, "", details.encode_to_vec().into()));
+            assert_eq!(error.reason_code(), expected);
+            assert!(!error.retryable());
+            assert_eq!(error.reason_metadata().get("action_hint").map(String::as_str), Some(hint));
+            info.metadata.insert("action_hint".into(), "unexpected provider text".into());
+            assert!(public_reason_metadata(Some(&info)).is_empty());
+        }
+        let unrelated = GoogleRpcErrorInfo {
+            reason: "AI_PROVIDER_AUTH_FAILED".into(),
+            domain: ERROR_INFO_DOMAIN.into(),
+            metadata: HashMap::from([("action_hint".into(), hint.into())]),
+        };
+        assert!(public_reason_metadata(Some(&unrelated)).is_empty());
+    }
+
+    #[test]
     fn ai_business_rejections_do_not_become_session_failures() {
         for (name, code, expected, public) in [
+            ("AI_PROVIDER_ENDPOINT_FORBIDDEN", Code::FailedPrecondition, LocalAppReasonCode::AiProviderEndpointForbidden, "ai-provider-endpoint-forbidden"),
             ("AI_MEDIA_JOB_NOT_FOUND", Code::NotFound, LocalAppReasonCode::AiMediaJobNotFound, "ai-media-job-not-found"),
             ("AI_MEDIA_JOB_NOT_CANCELLABLE", Code::FailedPrecondition, LocalAppReasonCode::AiMediaJobNotCancellable, "ai-media-job-not-cancellable"),
             ("AI_CONFIG_REVISION_CONFLICT", Code::FailedPrecondition, LocalAppReasonCode::AiConfigRevisionConflict, "ai-config-revision-conflict"),
@@ -1609,6 +1690,24 @@ mod tests {
             crate::desktop_unary::runtime_status_error(make_typed("AI_JOB_CAPACITY_EXCEEDED", None), false);
         assert_eq!(job_capacity.reason_code(), "AI_JOB_CAPACITY_EXCEEDED");
         assert!(job_capacity.retryable());
+    }
+
+    #[test]
+    fn host_cancellation_preserves_the_same_control_owner_as_desktop_cancellation() {
+        for (status, expected) in [
+            (Status::cancelled("one call"), "runtime-request-canceled"),
+            (Status::unavailable("pipe closed"), "runtime-service-unavailable"),
+            (Status::deadline_exceeded("readiness"), "runtime-service-unavailable"),
+        ] {
+            let (reason, retryable, _) = desktop_bare_status_parts(&status);
+            let host = host_error_from_status(status);
+            assert_eq!(host.reason_code().as_str(), expected);
+            assert_eq!(reason, expected);
+            assert_eq!(host.retryable(), retryable);
+        }
+        let revoked = integration_status(ERROR_INFO_DOMAIN, "LOCAL_APP_SESSION_REVOKED", "ignored", Code::Cancelled);
+        assert_eq!(host_error_from_status(revoked).reason_code(),
+            NimiHostErrorReasonCode::LocalDevelopmentSessionRevoked);
     }
 
     #[test]

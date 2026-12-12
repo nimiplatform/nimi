@@ -49,6 +49,7 @@ fn conversation_voice_cancellations(
 
 type ScenarioStreamRegistry = HashMap<String, Arc<ScenarioStream>>;
 struct ScenarioStream {
+    session: std::sync::Weak<CachedLocalAppSession>,
     receiver: Mutex<Option<LocalAppScenarioStreamReceiver>>,
     close_tx: watch::Sender<bool>,
 }
@@ -287,30 +288,37 @@ impl LocalAppSessionObservation {
 
     #[napi]
     pub async fn wait(&self) -> NativeJsonOutcome {
-        let mut cancel = self.canceled.subscribe();
-        if *cancel.borrow() {
-            return NativeJsonOutcome::success(serde_json::json!({}));
-        }
         let waiting = async {
-            let session = LOCAL_APP_SESSION
-                .lock()
-                .await
-                .session
-                .clone()
-                .ok_or_else(|| {
-                    LocalAppOperationError::new(
-                        nimi_shell_protected_local::LocalAppReasonCode::Revoked,
-                        false,
-                    )
-                })?;
-            session.wait_for_session_end().await
+            let session = LOCAL_APP_SESSION.lock().await.session.clone()?;
+            let result = session.wait_for_session_end().await;
+            Some((session, result))
         };
-        tokio::select! {
-            _ = cancel.changed() => NativeJsonOutcome::success(serde_json::json!({})),
-            result = waiting => match result {
-                Ok(()) => NativeJsonOutcome::success(serde_json::json!({})),
-                Err(error) => NativeJsonOutcome::error(error),
-            },
+        self.wait_on(waiting, clear_session_on_transport_failure).await
+    }
+}
+
+impl LocalAppSessionObservation {
+    async fn wait_on<T>(
+        &self,
+        waiting: impl Future<Output = Option<(Arc<T>, Result<(), LocalAppOperationError>)>>,
+        invalidate: impl AsyncFnOnce(&Arc<T>, &LocalAppOperationError),
+    ) -> NativeJsonOutcome {
+        let mut cancel = self.canceled.subscribe();
+        let result = tokio::select! {
+            biased;
+            _ = cancel.wait_for(|closed| *closed) => return NativeJsonOutcome::success(json!({})),
+            result = waiting => result,
+        };
+        match result {
+            None => NativeJsonOutcome::error(LocalAppOperationError::new(LocalAppReasonCode::Revoked, false)),
+            Some((_, Ok(()))) => NativeJsonOutcome::success(json!({})),
+            Some((session, Err(error))) => {
+                // Finish invalidating the exact observed transport before the Host can rebind.
+                if lost_local_app_transport(error.reason_code()) {
+                    invalidate(&session, &error).await;
+                }
+                NativeJsonOutcome::error(error)
+            }
         }
     }
 }
@@ -369,17 +377,7 @@ pub async fn local_app_session_rebind() -> NativeJsonOutcome {
     let mut cache = LOCAL_APP_SESSION.lock().await;
     close_all_agent_session_streams().await;
     close_all_local_app_tunnels().await;
-    let transport_lost = cache.invalidated.as_ref().is_some_and(|error| {
-        matches!(
-            error.reason_code(),
-            LocalAppReasonCode::RuntimeServiceUnavailable
-                | LocalAppReasonCode::RuntimeServiceUntrusted
-                | LocalAppReasonCode::RuntimeServiceErrorUnclassified
-                | LocalAppReasonCode::ProcessReplaced
-                | LocalAppReasonCode::RuntimeRestarted
-        )
-    });
-    if !transport_lost {
+    if !cache.transport_lost() {
         if let Some(session) = cache.session.as_ref() {
             // Input producers may otherwise hold the native client-write
             // guard forever. Drop only these local receivers/tasks; none of
@@ -1226,7 +1224,7 @@ pub async fn local_app_text_turn_subscribe(input: NativeTextTurnInput) -> Native
             return NativeJsonOutcome::error(error);
         }
     };
-    open_scenario_stream(text_turn_streams(), "text-turn", receiver).await
+    open_scenario_stream(text_turn_streams(), "text-turn", Arc::downgrade(&session), receiver).await
 }
 
 #[napi(js_name = "localAppTextTurnStreamNext")]
@@ -1261,7 +1259,7 @@ pub async fn local_app_scenario_job_subscribe(input: NativeScenarioJobInput) -> 
             return NativeJsonOutcome::error(error);
         }
     };
-    open_scenario_stream(scenario_job_streams(), "scenario-job", receiver).await
+    open_scenario_stream(scenario_job_streams(), "scenario-job", Arc::downgrade(&session), receiver).await
 }
 
 #[napi(js_name = "localAppScenarioJobStreamNext")]
@@ -1345,6 +1343,7 @@ fn optional_native_i64(value: Option<f64>) -> Result<Option<i64>, LocalAppOperat
 async fn open_scenario_stream(
     registry: &'static Mutex<ScenarioStreamRegistry>,
     prefix: &str,
+    session: std::sync::Weak<CachedLocalAppSession>,
     receiver: LocalAppScenarioStreamReceiver,
 ) -> NativeJsonOutcome {
     let mut streams = registry.lock().await;
@@ -1363,6 +1362,7 @@ async fn open_scenario_stream(
     streams.insert(
         stream_id.clone(),
         Arc::new(ScenarioStream {
+            session,
             receiver: Mutex::new(Some(receiver)),
             close_tx,
         }),
@@ -1402,6 +1402,12 @@ async fn scenario_stream_next(
         }
         Some(Err(error)) => {
             registry.lock().await.remove(stream_id.as_str());
+            drop(receiver_slot);
+            // The reader can observe a lost channel before the passive wait.
+            // Retire only the owner that opened this stream, before Host rebind.
+            if let Some(session) = stream.session.upgrade() {
+                clear_session_on_transport_failure(&session, &error).await;
+            }
             NativeJsonOutcome::error(error)
         }
         None => {
@@ -3227,9 +3233,7 @@ async fn current_or_open_session() -> Result<Arc<CachedLocalAppSession>, LocalAp
     Ok(session)
 }
 
-fn invalidates_local_app_session(reason: LocalAppReasonCode) -> bool {
-    // A retired scope cannot be implicitly reopened by a concurrent business
-    // call. Only Host-private rebind may install a fresh verified channel.
+fn lost_local_app_transport(reason: LocalAppReasonCode) -> bool {
     matches!(
         reason,
         LocalAppReasonCode::RuntimeServiceUnavailable
@@ -3237,7 +3241,15 @@ fn invalidates_local_app_session(reason: LocalAppReasonCode) -> bool {
             | LocalAppReasonCode::RuntimeServiceErrorUnclassified
             | LocalAppReasonCode::ProcessReplaced
             | LocalAppReasonCode::RuntimeRestarted
-            | LocalAppReasonCode::RuntimeUnauthenticated
+    )
+}
+
+fn invalidates_local_app_session(reason: LocalAppReasonCode) -> bool {
+    // A retired scope cannot be implicitly reopened by a concurrent business
+    // call. Only Host-private rebind may install a fresh verified channel.
+    lost_local_app_transport(reason) || matches!(
+        reason,
+        LocalAppReasonCode::RuntimeUnauthenticated
             | LocalAppReasonCode::AccountChanged
             | LocalAppReasonCode::Revoked
             | LocalAppReasonCode::ProjectChanged
@@ -3246,6 +3258,10 @@ fn invalidates_local_app_session(reason: LocalAppReasonCode) -> bool {
 }
 
 impl LocalAppSessionCache {
+    fn transport_lost(&self) -> bool {
+        self.invalidated.as_ref().is_some_and(|error| lost_local_app_transport(error.reason_code()))
+    }
+
     fn invalidate_writes(&mut self, error: &LocalAppOperationError, writes: &mut AssetWriteRegistry) {
         self.invalidated = Some(error.clone());
         abort_asset_writes(writes);
@@ -3566,12 +3582,97 @@ mod scenario_execute_cancellation_tests {
 mod session_rebind_tests {
     use super::*;
 
+    #[tokio::test]
+    async fn late_text_stream_failures_end_only_their_original_receiver() {
+        let streams = text_turn_streams();
+        for reason in [
+            LocalAppReasonCode::AiStreamBroken,
+            LocalAppReasonCode::Canceled,
+            LocalAppReasonCode::RuntimeServiceUnavailable,
+            LocalAppReasonCode::Revoked,
+        ] {
+            let (tx, rx) = tokio::sync::mpsc::channel(2);
+            let opened = open_scenario_stream(streams, "text-turn", std::sync::Weak::new(), rx).await;
+            let id = opened.value.unwrap()["streamId"].as_str().unwrap().to_owned();
+            tx.send(Ok(json!({"type": "delta", "text": "partial"}))).await.unwrap();
+            tx.send(Err(LocalAppOperationError::new(reason, false))).await.unwrap();
+            let first = scenario_stream_next(streams, id.clone()).await;
+            assert_eq!(first.value.unwrap()["event"]["text"], "partial");
+            let failure = scenario_stream_next(streams, id.clone()).await;
+            assert_eq!(failure.reason_code.as_deref(), Some(reason.as_str()));
+            assert!(!streams.lock().await.contains_key(&id));
+        }
+    }
+
+    #[tokio::test]
+    async fn passive_transport_loss_is_recorded_before_the_first_rebind() {
+        for reason in [
+            LocalAppReasonCode::RuntimeServiceUnavailable,
+            LocalAppReasonCode::RuntimeServiceErrorUnclassified,
+            LocalAppReasonCode::RuntimeServiceUntrusted,
+            LocalAppReasonCode::ProcessReplaced,
+            LocalAppReasonCode::RuntimeRestarted,
+        ] {
+            let mut cache = LocalAppSessionCache { session: None, invalidated: None };
+            let observed = Arc::new(());
+            let failure = LocalAppOperationError::new(reason, true);
+            let waiting = std::future::ready(Some((Arc::clone(&observed), Err(failure))));
+            let outcome = local_app_observe_session_end()
+                .wait_on(waiting, async |owner, error| {
+                    assert!(Arc::ptr_eq(owner, &observed));
+                    cache.invalidate_writes(error, &mut AssetWriteRegistry::new());
+                })
+                .await;
+            assert_eq!(outcome.reason_code.as_deref(), Some(reason.as_str()));
+            assert!(cache.transport_lost(), "{reason:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn closing_a_passive_wait_or_ending_a_scope_keeps_the_transport() {
+        let closed = local_app_observe_session_end();
+        closed.close();
+        assert_eq!(closed.wait().await.status, "ok");
+
+        let pending = local_app_observe_session_end();
+        let (outcome, ()) = tokio::join!(
+            pending.wait_on::<()>(std::future::pending(), async |_, _| panic!("closed wait")),
+            async { pending.close() }
+        );
+        assert_eq!(outcome.status, "ok");
+
+        for reason in [
+            None,
+            Some(LocalAppReasonCode::Revoked),
+            Some(LocalAppReasonCode::AccountChanged),
+            Some(LocalAppReasonCode::Canceled),
+        ] {
+            let ended = reason.map_or(Ok(()), |code| Err(LocalAppOperationError::new(code, false)));
+            let outcome = local_app_observe_session_end()
+                .wait_on(std::future::ready(Some((Arc::new(()), ended))), async |_, _| {
+                    panic!("lost transport reported for {reason:?}");
+                })
+                .await;
+            assert_eq!(outcome.reason_code.as_deref(), reason.map(|code| code.as_str()));
+        }
+    }
+
     #[test]
     fn account_and_session_invalidation_require_explicit_host_rebind() {
+        for reason in [
+            LocalAppReasonCode::AiStreamBroken,
+            LocalAppReasonCode::AiOutputInvalid,
+            LocalAppReasonCode::AiToolCallInvalid,
+            LocalAppReasonCode::Canceled,
+        ] {
+            assert!(!invalidates_local_app_session(reason), "{reason:?}");
+        }
         for reason in [
             LocalAppReasonCode::RuntimeUnauthenticated,
             LocalAppReasonCode::AccountChanged,
             LocalAppReasonCode::Revoked,
+            LocalAppReasonCode::ProcessReplaced,
+            LocalAppReasonCode::RuntimeRestarted,
         ] {
             assert!(invalidates_local_app_session(reason), "{reason:?}");
         }

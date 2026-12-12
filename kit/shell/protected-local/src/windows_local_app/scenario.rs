@@ -2581,6 +2581,31 @@ mod tests {
     }
 
     #[test]
+    fn in_band_stream_failure_preserves_the_original_turn_and_uncertainty() {
+        let failed = project_text_turn_event(
+            crate::generated::StreamLocalAppTextTurnEvent {
+                sequence: 2,
+                trace_id: "trace-broken".into(),
+                payload: Some(TextTurnPayload::Failed(LocalAppTextTurnFailed {
+                    reason_code: crate::generated::ReasonCode::AiStreamBroken as i32,
+                    action_hint: "confirm_outcome_and_charges_before_new_request".into(),
+                    interruption: Some(ExecutionInterruption {
+                        cause: ExecutionInterruptionCause::Unspecified as i32,
+                        resubmit_disposition: ExecutionResubmitDisposition::OutcomeUncertain as i32,
+                    }),
+                    diagnostic: None,
+                })),
+            },
+            2,
+            &mut 7,
+        ).unwrap();
+        assert_eq!(failed["type"], "failed");
+        assert_eq!(failed["reasonCode"], "ai-stream-broken");
+        assert_eq!(failed["traceId"], "trace-broken");
+        assert_eq!(failed["interruption"]["resubmitDisposition"], "outcome-uncertain");
+    }
+
+    #[test]
     fn text_stream_budget_counts_content_before_json_expansion() {
         use crate::generated::{LocalAppTextTurnContinuity, LocalAppTextTurnDelta, LocalAppTextTurnToolCall, ReasoningContinuityCarrier, StreamLocalAppTextTurnEvent, ToolCall};
         let carrier = ReasoningContinuityCarrier {

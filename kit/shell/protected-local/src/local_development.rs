@@ -160,6 +160,7 @@ pub struct LocalDevelopmentWebPeersDisconnectOutcome {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NimiHostErrorReasonCode {
     ProtectedCarrierRequired,
+    RuntimeRequestCanceled,
     RuntimeServiceUnavailable,
     RuntimeServiceUntrusted,
     RuntimeServiceErrorUnclassified,
@@ -208,6 +209,7 @@ impl NimiHostErrorReasonCode {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ProtectedCarrierRequired => "protected-carrier-required",
+            Self::RuntimeRequestCanceled => "runtime-request-canceled",
             Self::RuntimeServiceUnavailable => "runtime-service-unavailable",
             Self::RuntimeServiceUntrusted => "runtime-service-untrusted",
             Self::RuntimeServiceErrorUnclassified => "runtime-service-error-unclassified",

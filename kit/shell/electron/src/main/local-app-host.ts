@@ -236,6 +236,7 @@ const ADMITTED_REASON_CODES: ReadonlySet<string> = new Set([
   'ai-media-idempotency-conflict',
   'ai-music-recovery-capacity-exceeded',
   'ai-output-invalid',
+  'ai-stream-broken',
   'ai-text-behavior-unsupported',
   'ai-text-behavior-ambiguous',
   'ai-text-output-incomplete',
@@ -253,6 +254,7 @@ const ADMITTED_REASON_CODES: ReadonlySet<string> = new Set([
   'ai-local-capability-mismatch',
   'ai-local-configuration-not-configured',
   'ai-provider-auth-failed',
+  'ai-provider-endpoint-forbidden',
   'ai-provider-internal',
   'ai-provider-rate-limited',
   'ai-audio-input-too-large',
@@ -2825,8 +2827,14 @@ function validateReasonMetadata(value: unknown, reasonCode: string): Readonly<Re
       metadata[key] = entry; continue;
     }
     if (key === 'action_hint') {
-      if (reasonCode !== 'ai-config-invalid'
-        || (entry !== 'configure_azure_model_deployment' && entry !== 'configure_bedrock_model_invocation')) {
+      const configHint = reasonCode === 'ai-config-invalid'
+        && (entry === 'configure_azure_model_deployment' || entry === 'configure_bedrock_model_invocation');
+      const uncertainTurn = (
+        reasonCode === 'ai-stream-broken'
+        || reasonCode === 'ai-provider-timeout'
+        || reasonCode === 'ai-provider-unavailable'
+      ) && entry === 'confirm_outcome_and_charges_before_new_request';
+      if (!configHint && !uncertainTurn) {
         throw untrustedRuntimeError();
       }
       metadata[key] = entry;

@@ -946,6 +946,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn run_access_deadline_and_cancellation_are_local_to_the_observation() {
+        let request = run_access_request(crate::LocalDevelopmentRunAccessRequest {
+            registration_handle: [1; 32],
+            supervisor_run_id: [2; 32],
+        })
+        .unwrap();
+        assert_eq!(request.metadata().get("grpc-timeout").unwrap(), "2000000u");
+        for (status, reason) in [
+            (tonic::Status::deadline_exceeded(""), "local-app-operation-unavailable"),
+            (tonic::Status::cancelled(""), "runtime-request-canceled"),
+            (tonic::Status::unavailable(""), "runtime-service-unavailable"),
+        ] {
+            let error = run_access_error(status);
+            assert_eq!(error.reason_code().as_str(), reason);
+            assert!(error.retryable());
+        }
+    }
+
     #[tokio::test]
     async fn pending_developer_mode_status_is_bounded_locally() {
         let error = await_developer_mode_status(
@@ -972,6 +991,13 @@ mod tests {
         assert_eq!(error.reason_code(), NimiHostErrorReasonCode::RuntimeServiceUnavailable);
         assert!(error.retryable());
         assert!(error.reason_metadata().is_empty());
+        let deadline = await_developer_mode_status(
+            Duration::from_secs(1),
+            async { Err::<(), _>(tonic::Status::deadline_exceeded("")) },
+        )
+        .await
+        .expect_err("readiness deadline still applies to the shared control");
+        assert_eq!(deadline.reason_code(), NimiHostErrorReasonCode::RuntimeServiceUnavailable);
     }
 
     #[test]
@@ -1155,15 +1181,37 @@ mod tests {
     }
 }
 
-// @nimi-authority: rule.nimi.desktop.product-surfaces.execution-notice
-pub(crate) async fn run_access(channel: Channel, input: crate::LocalDevelopmentRunAccessRequest) -> Result<crate::LocalDevelopmentRunAccess, NimiHostError> {
+fn run_access_request(
+    input: crate::LocalDevelopmentRunAccessRequest,
+) -> Result<tonic::Request<crate::generated::GetLocalDevelopmentRunAccessRequest>, NimiHostError> {
     validate_identifier(input.registration_handle)?;
     validate_identifier(input.supervisor_run_id)?;
     let mut request = tonic::Request::new(crate::generated::GetLocalDevelopmentRunAccessRequest {
-        registration_handle: input.registration_handle.to_vec(), supervisor_run_id: input.supervisor_run_id.to_vec(),
+        registration_handle: input.registration_handle.to_vec(),
+        supervisor_run_id: input.supervisor_run_id.to_vec(),
     });
     request.set_timeout(Duration::from_secs(2));
-    let response = crate::grpc_limits::runtime_development_client(channel).get_local_development_run_access(request).await.map_err(host_error_from_status)?.into_inner();
+    Ok(request)
+}
+
+fn run_access_error(status: tonic::Status) -> NimiHostError {
+    // A single run's observation budget says nothing about the shared Desktop transport.
+    if status.code() == tonic::Code::DeadlineExceeded && status.details().is_empty() {
+        return NimiHostError::new(NimiHostErrorReasonCode::LocalAppOperationUnavailable, true);
+    }
+    host_error_from_status(status)
+}
+
+// @nimi-authority: rule.nimi.desktop.product-surfaces.execution-notice
+pub(crate) async fn run_access(
+    channel: Channel,
+    input: crate::LocalDevelopmentRunAccessRequest,
+) -> Result<crate::LocalDevelopmentRunAccess, NimiHostError> {
+    let response = crate::grpc_limits::runtime_development_client(channel)
+        .get_local_development_run_access(run_access_request(input)?)
+        .await
+        .map_err(run_access_error)?
+        .into_inner();
     let reason = crate::generated::ReasonCode::try_from(response.reason_code).map_err(|_|untrusted())?;
     if response.available {
         let suffix = response.execution_scope_ref.strip_prefix("execution_scope_").ok_or_else(untrusted)?;

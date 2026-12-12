@@ -148,6 +148,96 @@ describe('Electron protected local-app host', () => {
     for(const event of events) await expect(host.textTurnStreamNext({streamId:'text-turn-1'})).resolves.toEqual({completed:false,event});
     await expect(host.scenarioExecute({spec:{}})).resolves.toMatchObject({output:{items:[{type:'reasoning-summary',text:'Permitted summary'},{type:'text',text:'Final answer'}]}});
   });
+  it('ends only the broken text stream after a partial response and preserves the uncertain outcome', async () => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const changed = vi.fn();
+    const hint = 'confirm_outcome_and_charges_before_new_request';
+    const delta = { type: 'delta', traceId: 'trace-broken', sequence: '1', itemIndex: 0, text: 'Partial' };
+    let reads = 0;
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding(calls),
+      localAppTextTurnStreamNext: async () => ++reads === 1
+        ? { status: 'ok' as const, value: { completed: false, event: delta } }
+        : { status: 'error' as const, reasonCode: 'ai-stream-broken', retryable: false, reasonMetadata: { action_hint: hint } },
+    }, changed);
+    const events: unknown[] = [];
+    await dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.localApp.textTurnStream',
+      payload: { messages: [{ role: 'user', text: 'Answer.' }] },
+      sendEvent: (_, message) => { events.push(message); },
+    });
+    await vi.waitFor(() => expect(calls.some(call => call.method === 'localAppTextTurnStreamClose')).toBe(true));
+    expect(events).toMatchObject([
+      { eventType: 'next', event: delta },
+      { eventType: 'error', error: {
+        code: 'upstream-failed', reasonCode: 'ai-stream-broken', actionHint: hint, details: { retryable: false },
+      } },
+    ]);
+    expect(reads).toBe(2);
+    expect(changed).not.toHaveBeenCalled();
+    expect(calls.map(call => call.method)).toEqual(['localAppTextTurnSubscribe', 'localAppTextTurnStreamClose']);
+    await expect(host.sessionStatus()).resolves.toMatchObject({ state: 'ready' });
+  });
+
+  it.each(['ai-provider-timeout', 'ai-provider-unavailable'] as const)(
+    'preserves the r122 uncertain-outcome action_hint for %s instead of falling back to retry_later',
+    async (reasonCode) => {
+      const hint = 'confirm_outcome_and_charges_before_new_request';
+      const host = createNimiElectronLocalAppHostForBinding({
+        ...binding([]),
+        localAppScenarioExecute: async () => ({
+          status: 'error' as const,
+          reasonCode,
+          retryable: false,
+          reasonMetadata: { action_hint: hint },
+        }),
+      });
+      await expect(dispatchElectronLocalAppCommand({
+        host,
+        command: 'nimi.shell.localApp.scenarioExecute',
+        payload: { spec: { type: 'text-embed', inputs: ['hello'] } },
+      })).rejects.toMatchObject({
+        reasonCode,
+        actionHint: hint,
+        details: { retryable: false },
+      });
+    },
+  );
+
+  it('rejects confirm_outcome_and_charges_before_new_request metadata on unrelated reason codes', async () => {
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppScenarioExecute: async () => ({
+        status: 'error' as const,
+        reasonCode: 'ai-provider-auth-failed',
+        retryable: false,
+        reasonMetadata: { action_hint: 'confirm_outcome_and_charges_before_new_request' },
+      }),
+    });
+    await expect(host.scenarioExecute({ spec: { type: 'text-embed', inputs: ['hello'] } }))
+      .rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
+  });
+
+  it.each([
+    ['ai-stream-broken', false], ['canceled', false], ['ai-local-execution-canceled', false],
+    ['ai-tool-call-invalid', false], ['ai-output-invalid', false], ['ai-provider-endpoint-forbidden', false],
+    ['revoked', true], ['account-changed', true], ['process-replaced', true],
+    ['runtime-restarted', true], ['runtime-service-unavailable', true], ['runtime-service-error-unclassified', true],
+  ] as const)('separates %s from the lifetime of a protected text turn', async (reasonCode, invalidates) => {
+    const calls: Array<{ method: string }> = [];
+    const changed = vi.fn();
+    const next = vi.fn(async () => ({ status: 'error' as const, reasonCode, retryable: false }));
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding(calls), localAppTextTurnStreamNext: next,
+    }, changed);
+    const { streamId } = await host.textTurnSubscribe({ messages: [{ role: 'user', text: 'Answer.' }] });
+    await expect(host.textTurnStreamNext({ streamId })).rejects.toMatchObject({ reasonCode });
+    expect(changed).toHaveBeenCalledTimes(invalidates ? 1 : 0);
+    expect(calls.filter(call => call.method === 'localAppSessionRebind')).toHaveLength(invalidates ? 1 : 0);
+    expect(next).toHaveBeenCalledTimes(1);
+    await expect(host.sessionStatus()).resolves.toMatchObject({ state: 'ready' });
+  });
+
   it('keeps a missing Connector error in the existing session so configuration can be corrected', async () => {
     let invalidations = 0; let rebinds = 0;
     const candidate = { ...binding([]),
