@@ -42,6 +42,7 @@ function videoJobForTest(status: ScenarioJobStatus, overrides: Partial<ScenarioJ
 function videoArtifactForTest(overrides: Partial<NimiRuntimeScenarioArtifact> = {}): NimiRuntimeScenarioArtifact {
   return {
     artifactId: 'artifact-video-1',
+    artifactRole: 0,
     mimeType: 'video/mp4',
     bytes: new Uint8Array(),
     uri: '',

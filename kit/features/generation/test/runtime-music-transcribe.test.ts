@@ -8,7 +8,7 @@ function setup() {
     scores: [{ artifactId: 'score-1', format: 1, part: 2 }], timelineArtifactId: 'events-1' };
   const job = { jobId: 'transcription-job-1', scenarioType: ScenarioType.MUSIC_TRANSCRIBE, executionMode: ExecutionMode.ASYNC_JOB,
     status: ScenarioJobStatus.COMPLETED, musicTranscription: transcription, traceId: 'trace-1' } as ScenarioJob;
-  const artifact = { artifactId: 'score-1', mimeType: 'text/vnd.abc', sizeBytes: '512', sha256: 'a'.repeat(64), bytes: new Uint8Array(), uri: '',
+  const artifact = { artifactId: 'score-1', artifactRole: 0, mimeType: 'text/vnd.abc', sizeBytes: '512', sha256: 'a'.repeat(64), bytes: new Uint8Array(), uri: '',
     durationMs: '0', frameCount: '0', fps: 0, width: 0, height: 0, sampleRateHz: 0, channels: 0 };
   const artifacts = [artifact, { ...artifact, artifactId: 'events-1', mimeType: 'application/vnd.nimi.music-timeline+json' }];
   const submitScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['submitScenarioJob']>(async () => ({ job }));

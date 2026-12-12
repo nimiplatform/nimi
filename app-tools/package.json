@@ -22,7 +22,7 @@
     "appShellVersion": "^0.25.0-rc.1",
     "appToolsVersion": "^0.16.0-rc.43",
     "nimicodingVersion": "^0.7.1",
-    "kitVersion": "^0.25.0-rc.1",
+    "kitVersion": "^0.25.0-rc.2",
     "typescriptVersion": "^6.0.3",
     "nodeTypesVersion": "^24.19.5",
     "viteVersion": "^8.4.2",

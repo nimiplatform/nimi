@@ -14,9 +14,9 @@ Breaking change for 0.x Model Config hosts. Use the Cloud source labels for disc
 
 Breaking change for 0.x hosts using Model Config. Remove `onRefreshLiveCloudModels`, `ModelConfigRefreshLiveCloudModels` and `supportsLiveCloudDiscovery`. Forward the full `listOptions` query including `search` and `refreshLive` to the owner’s AIConfig client. The picker uses `supportsLiveDiscovery` on each Connector and receives one merged, bounded list from Runtime.
 
-## 0.25.0-rc.1
+## 0.25.0-rc.2
 
-Upgrade Kit and App Shell to `0.25.0-rc.1` with SDK `^0.25.0-rc.1`. Kit selects the matching `0.25.0-rc.1` native package on Windows x64 and macOS arm64. For visual sessions, import the visual-presentation entry and add the optional RTC peer to the consuming App.
+Upgrade Kit to `0.25.0-rc.2` with App Shell `0.25.0-rc.1` and SDK `^0.25.0-rc.1`. Kit selects the matching `0.25.0-rc.2` native package on Windows x64 and macOS arm64. For visual sessions, import the visual-presentation entry and add the optional RTC peer to the consuming App.
 
 ## Unreleased — Visual presentation and submitted files
 
