@@ -32,11 +32,16 @@ func cloudImageArtifactFixture(t *testing.T) (managedCloudScenarioTestFixture, c
 func cloudImageArtifactProviderFixture(t *testing.T, provider, model, endpoint string) (managedCloudScenarioTestFixture, context.Context) {
 	t.Helper()
 	f := newManagedCloudScenarioTestFixture(t, provider, model, endpoint, Config{})
+	return f, bindImageTargetForTest(t, f, cloudModelTargetForDescriptor(f.descriptor, "image.generate"))
+}
+
+func bindImageTargetForTest(t *testing.T, f managedCloudScenarioTestFixture, target *runtimev1.CloudModelTarget) context.Context {
+	t.Helper()
 	intent := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "image.generate",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: f.connectorID,
-			Target:       cloudModelTargetForDescriptor(f.descriptor, "image.generate"),
+			Target:       target,
 		}},
 	}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
@@ -47,7 +52,7 @@ func cloudImageArtifactProviderFixture(t *testing.T, provider, model, endpoint s
 		Operation:      accountservice.LocalAppOperationScenarioJobSubmit,
 		AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioJobSubmit,
 	})
-	return f, ctx
+	return ctx
 }
 
 func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.T) {

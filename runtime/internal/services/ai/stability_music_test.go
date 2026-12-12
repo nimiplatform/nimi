@@ -29,7 +29,7 @@ func TestStabilityNativeMusicPublishesMeasuredCanonicalAudioAndActualSeed(t *tes
 		ffmpeg += ".exe"
 		ffprobe += ".exe"
 	}
-	for _, model := range []string{"stable-audio-2", "stable-audio-2.5", "stable-audio-3"} {
+	for _, model := range []string{"stable-audio-2.5", "stable-audio-3"} {
 		t.Run(model, func(t *testing.T) {
 			async := model == "stable-audio-3"
 			format, mimeType := "mp3", "audio/mpeg"

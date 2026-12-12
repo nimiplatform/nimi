@@ -171,7 +171,6 @@ func TestStabilityOmittedDurationFreezesDefaultAndSucceeds(t *testing.T) {
 		wantDialect string
 		wantPost    string
 	}{
-		{model: "stable-audio-2", wantAsync: false, wantDialect: nimillm.DialectStabilityAudio, wantPost: "/v2beta/audio/stable-audio-2/text-to-audio"},
 		{model: "stable-audio-2.5", wantAsync: false, wantDialect: nimillm.DialectStabilityAudio, wantPost: "/v2beta/audio/stable-audio-2/text-to-audio"},
 		{model: "stable-audio-3", wantAsync: true, wantDialect: nimillm.DialectStabilityAudioAsync, wantPost: "/v2beta/audio/stable-audio/text-to-audio"},
 	} {

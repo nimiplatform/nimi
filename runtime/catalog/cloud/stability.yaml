@@ -1,6 +1,6 @@
 schema_version: 4
 provider: stability
-catalog_version: 2026-11-06-stability-native-audio3
+catalog_version: 2026-12-12-stability-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -29,241 +29,10 @@ runtime:
         - stability.audio
         - stability.audio_async
 models:
-  - model_id: stable-image-core
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current Stability task-specific image endpoint optimized for fast and affordable generation; public materials do not expose a single stable per-request price table in this source.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-image-core
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-image-ultra
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current Stability high-detail image endpoint based on SD3.5 capabilities; public materials do not expose a single stable per-request price table in this source.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-image-ultra
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-diffusion-3.5-large
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Active Stable Diffusion 3.5 base-family image model retained alongside newer Stable Image service endpoints.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-diffusion-35
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: sd3.5-large
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    api_model_id: stable-diffusion-3.5-large
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Active Stable Diffusion 3.5 base-family image model retained alongside newer Stable Image service endpoints.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-diffusion-35
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-diffusion-3.5-medium
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Active Stable Diffusion 3.5 medium base-family image model retained as the lighter parallel SD3.5 row.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-diffusion-35
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: sd3.5-medium
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    api_model_id: stable-diffusion-3.5-medium
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Active Stable Diffusion 3.5 medium base-family image model retained as the lighter parallel SD3.5 row.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-diffusion-35
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-audio-2
-    provider: stability
-    model_type: music
-    updated_at: 2026-11-06
-    capabilities:
-      - music.generate
-    features:
-      - input.audio
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-03-13
-      notes: Stable Audio pricing varies by model version, request size, and plan.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/stable-audio-2/text-to-audio
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-audio-2.0
-    provider: stability
-    model_type: music
-    updated_at: 2026-11-06
-    capabilities:
-      - music.generate
-    api_model_id: stable-audio-2
-    features:
-      - input.audio
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-03-13
-      notes: Stable Audio pricing varies by model version, request size, and plan.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/stable-audio-2/text-to-audio
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-audio
-    provider: stability
-    model_type: music
-    updated_at: 2026-11-06
-    capabilities:
-      - music.generate
-    api_model_id: stable-audio-2
-    features:
-      - input.audio
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-03-13
-      notes: Stable Audio pricing varies by model version, request size, and plan.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/stable-audio-2/text-to-audio
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-diffusion-3.5-large-turbo
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Native SD3.5 Large Turbo; independent current four-step model.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-diffusion-35
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: sd3.5-large-turbo
-    provider: stability
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    api_model_id: stable-diffusion-3.5-large-turbo
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Native SD3.5 Large Turbo; independent current four-step model.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/generate/stable-diffusion-35
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
-  - model_id: stable-audio-2.5
-    provider: stability
-    model_type: music
-    updated_at: 2026-11-06
-    capabilities:
-      - music.generate
-    features:
-      - input.audio
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-06
-      notes: Account credits are not inferred as actual usage. Native audio3 uses asynchronous original-result retrieval.
-    source_ref:
-      url: https://docs.stability.ai/api-reference/stable-audio-2/text-to-audio
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
   - model_id: stable-audio-3
     provider: stability
     model_type: music
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - music.generate
     features:
@@ -275,10 +44,29 @@ models:
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-06
-      notes: Account credits are not inferred as actual usage. Native audio3 uses asynchronous original-result retrieval.
+      as_of: 2026-04-18
+      notes: Stability AI pricing varies by endpoint family, credits, request shape, and account plan.
     source_ref:
       url: https://docs.stability.ai/api-reference/stable-audio/text-to-audio
-      retrieved_at: 2026-11-06
-      note: Reviewed native API request and response schema; live account acceptance remains separate.
+      retrieved_at: 2026-12-12
+      note: Stable Audio 3.0 asynchronous text-to-audio service.
+  - model_id: stable-audio-2.5
+    provider: stability
+    model_type: music
+    updated_at: 2026-12-12
+    capabilities:
+      - music.generate
+    features:
+      - input.audio
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Stability AI pricing varies by endpoint family, credits, request shape, and account plan.
+    source_ref:
+      url: https://docs.stability.ai/api-reference/stable-audio-2/text-to-audio
+      retrieved_at: 2026-12-12
+      note: Stable Audio 2.5 is the synchronous audio endpoint with MP3 and WAV output.
 voices: []

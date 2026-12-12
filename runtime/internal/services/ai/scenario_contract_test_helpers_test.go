@@ -152,6 +152,14 @@ func withLocalScenarioTestIntent(ctx context.Context, capabilityContract string)
 
 func newManagedCloudScenarioTestFixture(t *testing.T, providerID string, providerModelID string, endpoint string, cfg Config) managedCloudScenarioTestFixture {
 	t.Helper()
+	f := newManagedConnectorFixture(t, providerID, endpoint, cfg)
+	f.descriptor = connectorModelDescriptorForAITest(t, f.connectorService, f.context, f.connectorID, providerModelID)
+	f.targetRef = cloudScenarioTargetRefForDescriptor(f.connectorID, f.descriptor)
+	return f
+}
+
+func newManagedConnectorFixture(t *testing.T, providerID, endpoint string, cfg Config) managedCloudScenarioTestFixture {
+	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := connector.NewConnectorStoreWithMemorySecrets(t.TempDir())
 	if cfg.CloudProviders == nil {
@@ -183,20 +191,16 @@ func newManagedCloudScenarioTestFixture(t *testing.T, providerID string, provide
 		metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-nimi-app-id", "nimi.desktop")),
 		&authn.Identity{SubjectUserID: "user-001"},
 	)
-	descriptor := connectorModelDescriptorForAITest(t, connectorSvc, ctx, created.ConnectorID, providerModelID)
 	svc, err := newFromProviderConfig(logger, nil, store, cfg, 8, 2)
 	if err != nil {
 		t.Fatalf("new managed cloud ai service: %v", err)
 	}
 	registerScenarioJobDrainCleanup(t, svc)
-	targetRef := cloudScenarioTargetRefForDescriptor(created.ConnectorID, descriptor)
 	return managedCloudScenarioTestFixture{
 		service:          svc,
 		connectorService: connectorSvc,
 		context:          ctx,
 		connectorID:      created.ConnectorID,
-		descriptor:       descriptor,
-		targetRef:        targetRef,
 	}
 }
 
