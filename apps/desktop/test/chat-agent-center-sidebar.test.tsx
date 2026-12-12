@@ -7,7 +7,6 @@ import { I18nextProvider } from 'react-i18next';
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import { useHomeDestination } from '../src/shell/renderer/app-shell/providers/app-store.js';
-import { AgentCenter } from '@nimiplatform/kit/features/agent-center';
 import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
 import { sessionFor } from '../../../kit/features/agent-center/test/session-fixture.js';
@@ -20,7 +19,9 @@ test('partner management navigation isolates the shared editor draft by partner'
     HTMLElement: dom.window.HTMLElement, React, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  // The embedded entry imports React DOM, which detects input events at module load.
   const { createRoot } = await import('react-dom/client');
+  const { AgentCenter } = await import('@nimiplatform/kit/features/agent-center');
   const root = createRoot(document.getElementById('root')!);
   const store = createAppStore();
   const sessions = { a: await sessionFor(), b: await sessionFor() };
