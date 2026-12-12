@@ -353,6 +353,9 @@ async function waitForExit() {
     await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
   }
   assert.equal(document.querySelector('[role="dialog"]'), null);
+  // Radix restores focus on the next timer turn after removing the portal.
+  // Keep the document alive until that callback has finished.
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
 }
 
 test('C1 ZhiyuWorkHandoffDialog keeps draft editable across DEFERRED_BODY_OFFLINE and reopen, enforces re-confirmation on edits, and distinguishes retry vs new send', async () => {
@@ -480,7 +483,6 @@ test('C1 ZhiyuWorkHandoffDialog keeps draft editable across DEFERRED_BODY_OFFLIN
     assert.equal(closeRequested, true);
     await renderDialog(false);
     await waitForExit();
-    await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
     assert.equal(document.activeElement, opener);
     await renderDialog(true);
 
@@ -561,6 +563,7 @@ test('C1 ZhiyuWorkHandoffDialog keeps draft editable across DEFERRED_BODY_OFFLIN
     assert.match(acceptedReceipt.textContent ?? '', /ws_accepted_ui_2/);
   } finally {
     await act(async () => { root.unmount(); });
+    await waitForExit();
   }
 });
 
@@ -833,6 +836,7 @@ test('C1 ZhiyuWorkHandoffDialog preserves requestId and late DEFERRED_BODY_OFFLI
     assert.equal(submitBtn().disabled, true, 'v2 must require explicit re-confirmation before sending as a new task');
   } finally {
     await act(async () => { root.unmount(); });
+    await waitForExit();
   }
 });
 
@@ -1044,5 +1048,6 @@ test('C1 ZhiyuWorkHandoffDialog binds unconfirmed requestId to submitted version
     assert.equal((dom.window.document.querySelector('[data-testid="zhiyu-handoff-goal-input"]') as HTMLInputElement).value, '版本 B 目标（已确认新版本）');
   } finally {
     await act(async () => { root.unmount(); });
+    await waitForExit();
   }
 });
