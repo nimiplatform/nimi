@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spaitial
-catalog_version: 2026-11-04-echo-2-exact-target
+catalog_version: 2026-12-12-spaitial-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -27,7 +27,7 @@ models:
   - model_id: echo-2
     provider: spaitial
     model_type: world
-    updated_at: 2026-11-04
+    updated_at: 2026-12-12
     capabilities:
       - world.generate
     features:
@@ -37,10 +37,29 @@ models:
       input: variable_by_prompt_type
       output: "160"
       currency: SPAITIAL_CREDITS
-      as_of: 2026-10-06
-      notes: Standard world generation costs 160 credits; text-to-image preprocessing is additionally charged. This is documented pricing, not measured usage.
+      as_of: 2026-12-12
+      notes: 160 credits per text or image generation and 115 for a panorama.
     source_ref:
       url: https://docs.spaitial.ai/api/generation-models
-      retrieved_at: 2026-11-04
-      note: Echo 2 uses the exact echo-2 slug and costs 160 credits. The retired default target is rejected with INVALID_INPUT; account-forbidden models return MODEL_FORBIDDEN. HQ requires separate artifact and resource acceptance.
+      retrieved_at: 2026-12-12
+      note: Both Echo 2 and Echo HQ use the single-input API. Echo 3 requires a mobile capture session.
+  - model_id: echo-hq
+    provider: spaitial
+    model_type: world
+    updated_at: 2026-12-12
+    capabilities:
+      - world.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: variable_by_prompt_type
+      output: "800"
+      currency: SPAITIAL_CREDITS
+      as_of: 2026-12-12
+      notes: 800 credits per text or image generation and 755 for a panorama. Typical processing time is about an hour.
+    source_ref:
+      url: https://docs.spaitial.ai/api/generation-models
+      retrieved_at: 2026-12-12
+      note: Both Echo 2 and Echo HQ use the single-input API. Echo 3 requires a mobile capture session.
 voices: []

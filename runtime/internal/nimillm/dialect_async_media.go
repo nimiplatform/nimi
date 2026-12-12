@@ -56,6 +56,10 @@ func (d *FluxAsyncImageDialect) Surface(_ *DialectQuirks) WireSurface {
 	imageMIMEs := []string{"image/png", "image/jpeg", "image/webp"}
 	return WireSurface{
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
+			mediacustody.RoleMask: {
+				Role: mediacustody.RoleMask, MediaKinds: []mediacustody.MediaKind{mediacustody.MediaKindImage}, MaxItems: 1,
+				MaxBytes: 20 << 20, AcceptedMIMEs: imageMIMEs, AllowRemoteHTTPS: true,
+			},
 			mediacustody.RoleSource: {
 				Role:             mediacustody.RoleSource,
 				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindImage},
@@ -85,6 +89,7 @@ func (d *FluxAsyncImageDialect) Surface(_ *DialectQuirks) WireSurface {
 		},
 		AllowRemoteHTTPS: map[mediacustody.Role]bool{
 			mediacustody.RoleSource:    true,
+			mediacustody.RoleMask:      true,
 			mediacustody.RoleReference: true,
 		},
 		SupportedOutputFormats: []string{"png", "jpeg", "webp"},
@@ -176,6 +181,19 @@ func (d *FluxAsyncImageDialect) SubmitImage(
 	orderedInputs := make([]mediacustody.CapturedInput, 0, len(sources)+len(refs))
 	orderedInputs = append(orderedInputs, sources...)
 	orderedInputs = append(orderedInputs, refs...)
+	if masks := orderedMediaByRole(media, mediacustody.RoleMask); len(masks) > 0 {
+		if len(sources) == 0 {
+			return nil, dialectInputError(d.ID(), "mask", "a local edit needs a source image", nil)
+		}
+		if len(orderedInputs) > 9 {
+			return nil, visualSurfaceError(d.ID(), "images", "masked FLUX edits support at most nine input images")
+		}
+		mask, err := encodeVisualRawBase64OrHTTPS(ctx, d.ID(), media, masks[0])
+		if err != nil {
+			return nil, err
+		}
+		payload["mask"] = mask
+	}
 	if len(orderedInputs) > 0 {
 		encoded := make([]string, 0, len(orderedInputs))
 		for _, item := range orderedInputs {

@@ -209,10 +209,18 @@ func TestCloudVisualImageProvidersSyncAll6(t *testing.T) {
 					"cost_in_usd_ticks": 4200,
 				},
 			})
-		case r.URL.Path == "/v1/ideogram-v3/generate":
+		case r.URL.Path == "/v2/image/generate/ideogram-day0-v9":
 			gotIdeogram = r.Header.Get("Api-Key")
 			_ = r.ParseMultipartForm(4 << 20)
-			seenModels = append(seenModels, r.FormValue("model"))
+			seenModels = append(seenModels, strings.TrimPrefix(r.URL.Path, "/v2/image/generate/"))
+			if r.FormValue("model") != "" {
+				t.Error("model belongs in the request path")
+			}
+			if r.FormValue("prompt") == "poster" {
+				if r.FormValue("size") != "1024x1024" || r.FormValue("quality") != "high" || r.FormValue("background") != "opaque" || len(r.MultipartForm.File["images"]) != 2 || len(r.MultipartForm.File["mask"]) != 1 {
+					t.Errorf("unexpected Ideogram edit fields: %+v", r.MultipartForm)
+				}
+			}
 			w.Header().Set("Content-Type", "application/json")
 			safe := !ideogramUnsafe.Load()
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -284,7 +292,12 @@ func TestCloudVisualImageProvidersSyncAll6(t *testing.T) {
 
 	// 4. ideogram.images (Api-Key auth + unsafe filter rejection + D-05 https_url rejection)
 	ideoImg := NewIdeogramImagesDialect()
-	res, err = ideoImg.GenerateImage(ctx, DialectTarget{Provider: "ideogram", ModelID: "ideogram-day0-v9", Endpoint: apiSrv.URL, APIKey: "ideo-secret"}, &ImageRequest{Prompt: "poster", AspectRatio: "16:9"}, nil)
+	ideoMedia := captureCloudTestMedia(t, ideoImg, nil, map[string]cloudTestArtifact{
+		"source": {id: "source", mime: "image/png", data: refPNG},
+		"ref":    {id: "ref", mime: "image/png", data: outPNG},
+		"mask":   {id: "mask", mime: "image/png", data: refPNG},
+	}, []mediacustody.CaptureInput{{Role: mediacustody.RoleReference, ArtifactID: "ref"}, {Role: mediacustody.RoleSource, ArtifactID: "source"}, {Role: mediacustody.RoleMask, ArtifactID: "mask"}})
+	res, err = ideoImg.GenerateImage(ctx, DialectTarget{Provider: "ideogram", ModelID: "ideogram-day0-v9", Endpoint: apiSrv.URL, APIKey: "ideo-secret"}, &ImageRequest{Prompt: "poster", Size: "1024x1024", Quality: "high", Background: "opaque"}, ideoMedia)
 	if err != nil || len(res.Artifacts) != 1 || gotIdeogram != "ideo-secret" {
 		t.Fatalf("ideogram.images failed: hdr=%q res=%+v err=%v", gotIdeogram, res, err)
 	}
@@ -452,7 +465,16 @@ func TestCloudVisualSharedAsyncMediaAll6(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		// Flux Image & Video
-		case r.URL.Path == "/v1/flux-day0-img":
+		case r.URL.Path == "/v1/flux-day0-img" || r.URL.Path == "/v1/flux-3.1-image":
+			if r.URL.Path == "/v1/flux-3.1-image" {
+				var body struct {
+					Images []string
+					Mask   string
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Images) != 1 || body.Images[0] != "https://assets.example.test/base.png" || body.Mask != "https://assets.example.test/mask.png" {
+					t.Errorf("masked FLUX edit: %+v, %v", body, err)
+				}
+			}
 			if r.Header.Get("x-key") != "bfl-secret" {
 				http.Error(w, "missing x-key", http.StatusUnauthorized)
 				return
@@ -595,6 +617,16 @@ func TestCloudVisualSharedAsyncMediaAll6(t *testing.T) {
 	}
 
 	runAsyncImage(DialectFluxAsync, "flux-day0-img", "bfl-secret")
+	t.Run("flux-mask", func(t *testing.T) {
+		d := NewFluxAsyncImageDialect()
+		media := captureCloudTestMedia(t, d, nil, nil, []mediacustody.CaptureInput{
+			{Role: mediacustody.RoleSource, RemoteURL: "https://assets.example.test/base.png", MediaKind: mediacustody.MediaKindImage},
+			{Role: mediacustody.RoleMask, RemoteURL: "https://assets.example.test/mask.png", MediaKind: mediacustody.MediaKindImage},
+		})
+		if _, err := d.SubmitImage(ctx, DialectTarget{Provider: "flux", ModelID: "flux-3.1-image", Endpoint: srvURL, APIKey: "bfl-secret", AllowLoopback: true}, &ImageRequest{Prompt: "edit"}, media); err != nil {
+			t.Fatal(err)
+		}
+	})
 	runAsyncVideo(DialectFluxAsync, "flux-day0-vid", "bfl-secret")
 	runAsyncImage(DialectLumaAgents, "luma-day0-img", "luma-secret")
 	runAsyncVideo(DialectLumaAgents, "luma-day0-vid", "luma-secret")

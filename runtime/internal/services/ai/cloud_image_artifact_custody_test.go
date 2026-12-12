@@ -51,7 +51,7 @@ func cloudImageArtifactProviderFixture(t *testing.T, provider, model, endpoint s
 }
 
 func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.T) {
-	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
+	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3.1-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
 		t.Run(target.model, func(t *testing.T) {
 			f, ctx := cloudImageArtifactProviderFixture(t, target.provider, target.model, target.endpoint)
 			statePath := filepath.Join(t.TempDir(), "state.json")
@@ -131,7 +131,7 @@ func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 }
 
 func TestCloudOwnedImageRejectsForeignAndWrongMimeBeforeJob(t *testing.T) {
-	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
+	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3.1-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
 		t.Run(target.model, func(t *testing.T) {
 			f, ctx := cloudImageArtifactProviderFixture(t, target.provider, target.model, target.endpoint)
 			owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}

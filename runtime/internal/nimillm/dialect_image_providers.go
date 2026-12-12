@@ -8,6 +8,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -972,8 +973,7 @@ func (d *XAIImagesDialect) OpenArtifacts(
 // ---------------------------------------------------------------------------
 
 // IdeogramImagesDialect implements ImageDialect for the canonical D-02 wire
-// dialect "ideogram.images" using Api-Key authentication and multipart v3 or
-// JSON envelope endpoints without any model_id allowlists.
+// dialect "ideogram.images" using Api-Key authentication and synchronous v2 generation.
 type IdeogramImagesDialect struct{}
 
 // NewIdeogramImagesDialect constructs an IdeogramImagesDialect.
@@ -992,15 +992,15 @@ func (d *IdeogramImagesDialect) Surface(_ *DialectQuirks) WireSurface {
 				Role:             mediacustody.RoleSource,
 				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindImage},
 				MaxItems:         1,
-				MaxBytes:         20 << 20,
+				MaxBytes:         25 << 20,
 				AcceptedMIMEs:    imageMIMEs,
 				AllowRemoteHTTPS: false,
 			},
 			mediacustody.RoleReference: {
 				Role:             mediacustody.RoleReference,
 				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindImage},
-				MaxItems:         -1,
-				MaxBytes:         20 << 20,
+				MaxItems:         5,
+				MaxBytes:         25 << 20,
 				AcceptedMIMEs:    imageMIMEs,
 				AllowRemoteHTTPS: false,
 			},
@@ -1008,21 +1008,13 @@ func (d *IdeogramImagesDialect) Surface(_ *DialectQuirks) WireSurface {
 				Role:             mediacustody.RoleMask,
 				MediaKinds:       []mediacustody.MediaKind{mediacustody.MediaKindImage},
 				MaxItems:         1,
-				MaxBytes:         20 << 20,
-				AcceptedMIMEs:    []string{"image/png"},
+				MaxBytes:         25 << 20,
+				AcceptedMIMEs:    imageMIMEs,
 				AllowRemoteHTTPS: false,
 			},
 		},
 		SupportedFields: map[string]bool{
-			"prompt":          true,
-			"negative_prompt": true,
-			"n":               true,
-			"size":            true,
-			"aspect_ratio":    true,
-			"quality":         true,
-			"style":           true,
-			"seed":            true,
-			"render_options":  true,
+			"prompt": true, "n": true, "size": true, "quality": true, "background": true, "seed": true,
 		},
 		SupportedOutputFormats: []string{"png", "jpeg", "webp"},
 	}
@@ -1052,8 +1044,8 @@ func (d *IdeogramImagesDialect) GenerateImage(
 	if prompt == "" {
 		return nil, dialectInputError(d.ID(), "prompt", "image prompt is required", nil)
 	}
-	if req.N < 0 {
-		return nil, dialectInputError(d.ID(), "n", "image count n must be non-negative", nil)
+	if req.N < 0 || req.N > 8 {
+		return nil, dialectInputError(d.ID(), "n", "Ideogram accepts one to eight images", nil)
 	}
 	surface := d.Surface(target.Quirks)
 	if err := validateResolvedMediaAgainstSurface(d.ID(), surface, media); err != nil {
@@ -1073,136 +1065,71 @@ func (d *IdeogramImagesDialect) GenerateImage(
 		return nil, visualSurfaceError(d.ID(), "output_format", fmt.Sprintf("ideogram.images does not support output_format %q", req.OutputFormat))
 	}
 
-	var (
-		resp *http.Response
-		err  error
-	)
-	if target.Quirks != nil && target.Quirks.UseJSONEnvelope {
-		imageReq := map[string]any{
-			"model":  wireModelID(target),
-			"prompt": prompt,
-		}
-		if neg := strings.TrimSpace(req.NegativePrompt); neg != "" {
-			imageReq["negative_prompt"] = neg
-		}
-		if ratio := strings.TrimSpace(req.AspectRatio); ratio != "" {
-			imageReq["aspect_ratio"] = "ASPECT_" + strings.ReplaceAll(ratio, ":", "_")
-		}
-		if style := strings.TrimSpace(req.Style); style != "" {
-			imageReq["style_type"] = strings.ToUpper(style)
-		}
-		if req.Seed != nil {
-			imageReq["seed"] = *req.Seed
-		}
-		if req.N > 0 {
-			imageReq["num_images"] = req.N
-		}
-		targetURL, urlErr := resolveDialectEndpointURL(d.ID(), target, "/generate")
-		if urlErr != nil {
-			return nil, urlErr
-		}
-		rawBody, marshalErr := json.Marshal(map[string]any{"image_request": imageReq})
-		if marshalErr != nil {
-			return nil, dialectInputError(d.ID(), "request", "marshal ideogram.images request", marshalErr)
-		}
-		ideoTarget := target
-		if ideoTarget.AuthKind == "" || ideoTarget.AuthKind == AuthKindBearer {
-			if ideoTarget.Quirks == nil || strings.TrimSpace(ideoTarget.Quirks.APIKeyHeader) == "" {
-				ideoTarget.AuthKind = AuthKindAPIKeyHeader
-			}
-		}
-		resp, err = doDialectHTTPRequest(ctx, d, ideoTarget, http.MethodPost, targetURL, "application/json", "application/json", "Api-Key", bytes.NewReader(rawBody))
-	} else {
-		fields := map[string]string{
-			"model":  wireModelID(target),
-			"prompt": prompt,
-		}
-		if neg := strings.TrimSpace(req.NegativePrompt); neg != "" {
-			fields["negative_prompt"] = neg
-		}
-		if ratio := strings.TrimSpace(req.AspectRatio); ratio != "" {
-			fields["aspect_ratio"] = strings.ReplaceAll(ratio, ":", "x")
-		}
-		if size := strings.TrimSpace(req.Size); size != "" {
-			fields["resolution"] = size
-		}
-		if quality := strings.TrimSpace(req.Quality); quality != "" {
-			fields["rendering_speed"] = strings.ToUpper(quality)
-		}
-		if style := strings.TrimSpace(req.Style); style != "" {
-			fields["style_type"] = strings.ToUpper(style)
-		}
-		if req.Seed != nil {
-			fields["seed"] = strconv.FormatInt(*req.Seed, 10)
-		}
-		if req.N > 0 {
-			fields["num_images"] = strconv.FormatInt(int64(req.N), 10)
-		}
-		for k, v := range req.RenderOptions {
-			key := strings.TrimSpace(k)
-			val := strings.TrimSpace(v)
-			if key != "" && val != "" {
-				fields[key] = val
-			}
-		}
-
-		var buf bytes.Buffer
-		writer := multipart.NewWriter(&buf)
-		keys := make([]string, 0, len(fields))
-		for k := range fields {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			if writeErr := writer.WriteField(k, fields[k]); writeErr != nil {
-				return nil, dialectInputError(d.ID(), k, "encode ideogram multipart field", writeErr)
-			}
-		}
-		for _, item := range orderedMediaByRole(media, mediacustody.RoleSource) {
-			raw, mimeType, readErr := readDialectMediaBytes(ctx, d.ID(), media, item)
-			if readErr != nil {
-				return nil, readErr
-			}
-			mimeType = FirstNonEmpty(mimeType, "image/png")
-			if partErr := writeMediaImagePart(writer, "image", imageFilenameForMIME("source", -1, mimeType), mimeType, raw); partErr != nil {
-				return nil, dialectInputError(d.ID(), "source", "encode ideogram source image part", partErr)
-			}
-		}
-		for idx, item := range orderedMediaByRole(media, mediacustody.RoleReference) {
-			raw, mimeType, readErr := readDialectMediaBytes(ctx, d.ID(), media, item)
-			if readErr != nil {
-				return nil, readErr
-			}
-			mimeType = FirstNonEmpty(mimeType, "image/png")
-			if partErr := writeMediaImagePart(writer, "style_reference_images", imageFilenameForMIME("ref", idx, mimeType), mimeType, raw); partErr != nil {
-				return nil, dialectInputError(d.ID(), "reference", "encode ideogram reference image part", partErr)
-			}
-		}
-		for _, item := range orderedMediaByRole(media, mediacustody.RoleMask) {
-			raw, mimeType, readErr := readDialectMediaBytes(ctx, d.ID(), media, item)
-			if readErr != nil {
-				return nil, readErr
-			}
-			mimeType = FirstNonEmpty(mimeType, "image/png")
-			if partErr := writeMediaImagePart(writer, "mask", "mask.png", mimeType, raw); partErr != nil {
-				return nil, dialectInputError(d.ID(), "mask", "encode ideogram mask part", partErr)
-			}
-		}
-		if closeErr := writer.Close(); closeErr != nil {
-			return nil, dialectInputError(d.ID(), "multipart", "finalize ideogram multipart body", closeErr)
-		}
-		targetURL, urlErr := resolveDialectEndpointURL(d.ID(), target, "/v1/ideogram-v3/generate")
-		if urlErr != nil {
-			return nil, urlErr
-		}
-		ideoTarget := target
-		if ideoTarget.AuthKind == "" || ideoTarget.AuthKind == AuthKindBearer {
-			if ideoTarget.Quirks == nil || strings.TrimSpace(ideoTarget.Quirks.APIKeyHeader) == "" {
-				ideoTarget.AuthKind = AuthKindAPIKeyHeader
-			}
-		}
-		resp, err = doDialectHTTPRequest(ctx, d, ideoTarget, http.MethodPost, targetURL, writer.FormDataContentType(), "application/json", "Api-Key", bytes.NewReader(buf.Bytes()))
+	if strings.TrimSpace(req.NegativePrompt) != "" {
+		return nil, visualSurfaceError(d.ID(), "negative_prompt", "Ideogram generation does not accept a separate negative prompt")
 	}
+	if strings.TrimSpace(req.Style) != "" {
+		return nil, visualSurfaceError(d.ID(), "style", "Ideogram generation uses styles in the prompt")
+	}
+	if strings.TrimSpace(req.AspectRatio) != "" {
+		return nil, visualSurfaceError(d.ID(), "aspect_ratio", "use an explicit image size for Ideogram")
+	}
+	if len(req.RenderOptions) != 0 {
+		return nil, visualSurfaceError(d.ID(), "render_options", "Ideogram generation does not support animation controls")
+	}
+
+	sources := orderedMediaByRole(media, mediacustody.RoleSource)
+	refs := orderedMediaByRole(media, mediacustody.RoleReference)
+	masks := orderedMediaByRole(media, mediacustody.RoleMask)
+	if len(sources)+len(refs) > 5 {
+		return nil, visualSurfaceError(d.ID(), "images", "Ideogram accepts at most five input images")
+	}
+	if len(masks) != 0 && len(sources) == 0 {
+		return nil, dialectInputError(d.ID(), "mask", "a mask requires a source image", nil)
+	}
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	fields := map[string]string{"prompt": prompt, "size": strings.TrimSpace(req.Size),
+		"quality": strings.TrimSpace(req.Quality), "background": strings.TrimSpace(req.Background)}
+	if req.Seed != nil {
+		fields["seed"] = strconv.FormatInt(*req.Seed, 10)
+	}
+	if req.N > 0 {
+		fields["num_images"] = strconv.FormatInt(int64(req.N), 10)
+	}
+	for key, value := range fields {
+		if value != "" {
+			if err := writer.WriteField(key, value); err != nil {
+				return nil, dialectInputError(d.ID(), key, "encode Ideogram multipart field", err)
+			}
+		}
+	}
+	// Ideogram edits the first image and uses the remaining images as references.
+	for _, group := range []struct {
+		name  string
+		items []mediacustody.CapturedInput
+	}{{"images", sources}, {"images", refs}, {"mask", masks}} {
+		for i, item := range group.items {
+			raw, mimeType, err := readDialectMediaBytes(ctx, d.ID(), media, item)
+			if err != nil {
+				return nil, err
+			}
+			if err := writeMediaImagePart(writer, group.name, imageFilenameForMIME(string(item.Role), i, mimeType), mimeType, raw); err != nil {
+				return nil, dialectInputError(d.ID(), group.name, "encode Ideogram image", err)
+			}
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return nil, dialectInputError(d.ID(), "multipart", "finalize Ideogram request", err)
+	}
+	targetURL, err := resolveDialectEndpointURL(d.ID(), target, "/v2/image/generate/"+url.PathEscape(wireModelID(target)))
+	if err != nil {
+		return nil, err
+	}
+	if target.AuthKind == "" || target.AuthKind == AuthKindBearer {
+		target.AuthKind = AuthKindAPIKeyHeader
+	}
+	resp, err := doDialectHTTPRequest(ctx, d, target, http.MethodPost, targetURL, writer.FormDataContentType(), "application/json", "Api-Key", bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		return nil, err
 	}

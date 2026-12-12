@@ -113,20 +113,10 @@ func (h cloudDecideHarness) targetOption(t *testing.T, connectorRef string) *run
 	if err != nil {
 		t.Fatalf("ListAIConfigCloudTargetOptions: %v", err)
 	}
-	if len(options) != 4 {
-		t.Fatalf("TypeSafe text.decide targets = %d, want jev-1.13.0, jev-1.14.0, jev-latest and jev-preview", len(options))
+	if len(options) != 1 || options[0].Target.GetProvider() != "typesafe" || options[0].Target.GetModelId() != cloudDecideModel {
+		t.Fatalf("expected only the current stable TypeSafe release, got %v", options)
 	}
-	for _, option := range options {
-		if option.Target.GetModelId() != cloudDecideModel {
-			continue
-		}
-		if option.Target.GetProvider() != "typesafe" {
-			t.Fatalf("AIConfig target = %v", option.Target)
-		}
-		return option.Target
-	}
-	t.Fatalf("no %s target option", cloudDecideModel)
-	return nil
+	return options[0].Target
 }
 
 func (h cloudDecideHarness) commit(t *testing.T, connectorRef string, target *runtimev1.CloudModelTarget, defaults *structpb.Struct) {

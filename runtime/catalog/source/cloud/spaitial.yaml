@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spaitial
-catalog_version: 2026-11-04-echo-2-exact-target
+catalog_version: 2026-12-12-spaitial-curated
 generated_target: runtime/catalog/cloud/spaitial.yaml
 runtime:
   runtime_plane: remote
@@ -26,13 +26,6 @@ runtime:
         - spaitial.worlds
 defaults:
   model_type: world
-  pricing:
-    unit: request
-    input: variable_by_prompt_type
-    output: 160
-    currency: SPAITIAL_CREDITS
-    as_of: 2026-10-06
-    notes: Standard world generation costs 160 credits; text-to-image preprocessing is additionally charged. This is documented pricing, not measured usage.
 sources:
   - source_id: spaitial_api_reference
     url: https://docs.spaitial.ai/api/llm-skills
@@ -44,12 +37,12 @@ sources:
     note: Closed v1 request schemas require an explicit model slug and use echo-2 in the text, owned file and panorama examples. Image input has no additional prompt field.
   - source_id: spaitial_models_doc
     url: https://docs.spaitial.ai/api/generation-models
-    retrieved_at: 2026-11-04
-    note: Echo 2 uses the exact echo-2 slug and costs 160 credits. The retired default target is rejected with INVALID_INPUT; account-forbidden models return MODEL_FORBIDDEN. HQ requires separate artifact and resource acceptance.
+    retrieved_at: 2026-12-12
+    note: Both Echo 2 and Echo HQ use the single-input API. Echo 3 requires a mobile capture session.
 models:
   - model_id: echo-2
     model_type: world
-    updated_at: 2026-11-04
+    updated_at: 2026-12-12
     capabilities:
       - world.generate
     features:
@@ -58,3 +51,28 @@ models:
       - spaitial_models_doc
       - spaitial_api_reference
       - spaitial_api_openapi
+    pricing:
+      unit: request
+      input: variable_by_prompt_type
+      output: 160
+      currency: SPAITIAL_CREDITS
+      as_of: 2026-12-12
+      notes: 160 credits per text or image generation and 115 for a panorama.
+  - model_id: echo-hq
+    model_type: world
+    updated_at: 2026-12-12
+    capabilities:
+      - world.generate
+    features:
+      - input.image
+    source_ids:
+      - spaitial_models_doc
+      - spaitial_api_reference
+      - spaitial_api_openapi
+    pricing:
+      unit: request
+      input: variable_by_prompt_type
+      output: 800
+      currency: SPAITIAL_CREDITS
+      as_of: 2026-12-12
+      notes: 800 credits per text or image generation and 755 for a panorama. Typical processing time is about an hour.
