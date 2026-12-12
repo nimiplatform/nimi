@@ -57,7 +57,7 @@ func makeCloudVisualTestSPZ(t *testing.T) []byte {
 	return gzBuf.Bytes()
 }
 
-func cloudVisualAll26Dialects() []BaseDialect {
+func cloudVisualTestDialects() []BaseDialect {
 	return []BaseDialect{
 		// 1. DashScope async image (1)
 		NewDashScopeImagesDialect(),
@@ -68,12 +68,14 @@ func cloudVisualAll26Dialects() []BaseDialect {
 		NewIdeogramImagesDialect(),
 		NewStabilityImagesDialect(),
 		NewMiniMaxImagesDialect(),
-		// 3. Shared async image/video (6)
+		// 3. Shared async image/video and request variants
 		NewFluxAsyncImageDialect(),
 		NewFluxAsyncVideoDialect(),
+		&FluxAsyncVideoDialect{referenceVideo: true},
 		NewLumaAgentsImageDialect(),
 		NewLumaAgentsVideoDialect(),
 		NewKlingAsyncImageDialect(),
+		&KlingAsyncImageDialect{omni: true},
 		NewKlingAsyncVideoDialect(),
 		// 4. Dedicated video dialects (4)
 		NewOpenAIVideoCompatDialect(),
@@ -97,7 +99,7 @@ func cloudVisualAll26Dialects() []BaseDialect {
 func registerCloudVisualTestDialects(t *testing.T) *DialectRegistry {
 	t.Helper()
 	reg := NewDialectRegistry()
-	for _, d := range cloudVisualAll26Dialects() {
+	for _, d := range cloudVisualTestDialects() {
 		if err := reg.Register(d); err != nil {
 			t.Fatalf("register (%s, %s): %v", d.ID(), d.Capability(), err)
 		}
@@ -106,21 +108,21 @@ func registerCloudVisualTestDialects(t *testing.T) *DialectRegistry {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Registration + D-05 WireSurface / CustodyBudget Parity across ALL 26
+// 1. Registration + D-05 WireSurface / CustodyBudget Parity
 // ---------------------------------------------------------------------------
 
-func TestCloudVisualRegistryAndSurfaceParityAll26(t *testing.T) {
+func TestCloudVisualRegistryAndSurfaceParity(t *testing.T) {
 	reg := registerCloudVisualTestDialects(t)
 
 	imgList := reg.ListByCapability(aicapabilities.ImageGenerate)
 	vidList := reg.ListByCapability(aicapabilities.VideoGenerate)
 	worldList := reg.ListByCapability(aicapabilities.WorldGenerate)
 
-	if len(imgList) != 10 {
-		t.Fatalf("image dialects count = %d, want 10 (%v)", len(imgList), reg.ListIDsByCapability(aicapabilities.ImageGenerate))
+	if len(imgList) != 11 {
+		t.Fatalf("image dialects count = %d, want 11 (%v)", len(imgList), reg.ListIDsByCapability(aicapabilities.ImageGenerate))
 	}
-	if len(vidList) != 14 {
-		t.Fatalf("video dialects count = %d, want 14 (%v)", len(vidList), reg.ListIDsByCapability(aicapabilities.VideoGenerate))
+	if len(vidList) != 15 {
+		t.Fatalf("video dialects count = %d, want 15 (%v)", len(vidList), reg.ListIDsByCapability(aicapabilities.VideoGenerate))
 	}
 	if len(worldList) != 2 {
 		t.Fatalf("world dialects count = %d, want 2 (%v)", len(worldList), reg.ListIDsByCapability(aicapabilities.WorldGenerate))
@@ -130,9 +132,9 @@ func TestCloudVisualRegistryAndSurfaceParityAll26(t *testing.T) {
 		nil,
 		{Flags: map[string]bool{QuirkFlagAllowRemoteHTTPS: true}},
 		{UseJSONEnvelope: true},
-		{Flags: map[string]bool{"text2image": true, "omni_image": true, "minimax_v2": true}},
+		{Flags: map[string]bool{"text2image": true, "minimax_v2": true}},
 	}
-	for _, d := range cloudVisualAll26Dialects() {
+	for _, d := range cloudVisualTestDialects() {
 		for _, q := range quirkVariants {
 			if err := d.Surface(q).ValidateAllowRemoteHTTPSParity(d.CustodyBudget(q)); err != nil {
 				t.Fatalf("dialect (%s, %s) failed D-05 parity (quirks=%+v): %v", d.ID(), d.Capability(), q, err)
@@ -483,7 +485,13 @@ func TestCloudVisualSharedAsyncMediaAll6(t *testing.T) {
 				"id":          "flux-img-1",
 				"polling_url": srvURL + "/v1/get_result?id=flux-img-1",
 			})
-		case r.URL.Path == "/v1/flux-day0-vid":
+		case r.URL.Path == "/v1/flux-day0-vid" || r.URL.Path == "/v1/flux-day0-start":
+			if r.URL.Path == "/v1/flux-day0-start" {
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["start_frame"] != "https://assets.example.test/first.png" || body["mode"] != nil || body["keyframes"] != nil || body["references"] != nil {
+					t.Errorf("unexpected start frame request: %v, %v", body, err)
+				}
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id":          "flux-vid-1",
 				"polling_url": srvURL + "/v1/get_result?id=flux-vid-1",
@@ -598,7 +606,11 @@ func TestCloudVisualSharedAsyncMediaAll6(t *testing.T) {
 		}
 		target := DialectTarget{Provider: dialectID, ModelID: model, Endpoint: apiSrv.URL, APIKey: apiKey, AllowLoopback: true}
 		dur := int32(5)
-		rec, err := d.SubmitVideo(ctx, target, &VideoRequest{Prompt: "ocean waves", DurationSec: &dur}, nil)
+		var media mediacustody.ResolvedMedia
+		if dialectID == DialectFluxReferenceVideo {
+			media = captureCloudTestMedia(t, d, nil, nil, []mediacustody.CaptureInput{{Role: mediacustody.RoleFirstFrame, MediaKind: mediacustody.MediaKindImage, RemoteURL: "https://assets.example.test/first.png"}})
+		}
+		rec, err := d.SubmitVideo(ctx, target, &VideoRequest{Prompt: "ocean waves", DurationSec: &dur}, media)
 		if err != nil {
 			t.Fatalf("%s SubmitVideo: %v", dialectID, err)
 		}
@@ -628,6 +640,7 @@ func TestCloudVisualSharedAsyncMediaAll6(t *testing.T) {
 		}
 	})
 	runAsyncVideo(DialectFluxAsync, "flux-day0-vid", "bfl-secret")
+	runAsyncVideo(DialectFluxReferenceVideo, "flux-day0-start", "bfl-secret")
 	runAsyncImage(DialectLumaAgents, "luma-day0-img", "luma-secret")
 	runAsyncVideo(DialectLumaAgents, "luma-day0-vid", "luma-secret")
 	runAsyncImage(DialectKlingAsync, "kling-day0-img", "kling-secret")

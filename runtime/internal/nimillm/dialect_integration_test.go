@@ -33,8 +33,8 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 		aicapabilities.TextDecide:           2,  // typesafe.systemone, gemini.decisions
 		aicapabilities.TextEmbed:            5,  // openai, gemini, cohere, volcengine, qianfan
 		aicapabilities.TextRerank:           2,  // cohere, dashscope
-		aicapabilities.ImageGenerate:        14, // 8 sync + 6 async
-		aicapabilities.VideoGenerate:        15, // 12 video-only + 3 shared async
+		aicapabilities.ImageGenerate:        15, // 8 sync + 7 async
+		aicapabilities.VideoGenerate:        16, // 13 video-only + 3 shared async
 		aicapabilities.WorldGenerate:        2,  // worldlabs, spaitial
 		aicapabilities.AudioSynthesize:      15,
 		aicapabilities.AudioTranscribe:      7, // 7 STT dialects (incl. dashscope.asr_ws)
@@ -186,7 +186,9 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 					DialectFluxAsync + ":" + aicapabilities.VideoGenerate:               fluxAsyncQueryPathTemplate,
 					DialectLumaAgents + ":" + aicapabilities.ImageGenerate:              lumaAgentsQueryPathTemplate,
 					DialectLumaAgents + ":" + aicapabilities.VideoGenerate:              lumaAgentsQueryPathTemplate,
-					DialectKlingAsync + ":" + aicapabilities.ImageGenerate:              klingAsyncImageQueryPathTemplate,
+					DialectKlingAsync + ":" + aicapabilities.ImageGenerate:              "/v1/images/generations/{task_id}",
+					DialectKlingOmniImage + ":" + aicapabilities.ImageGenerate:          "/v1/images/omni-image/{task_id}",
+					DialectFluxReferenceVideo + ":" + aicapabilities.VideoGenerate:      fluxAsyncQueryPathTemplate,
 					DialectKlingAsync + ":" + aicapabilities.VideoGenerate:              klingAsyncVideoQueryPathTemplate,
 					DialectOpenAIVideoCompat + ":" + aicapabilities.VideoGenerate:       openAIVideoCompatQueryTemplate,
 					DialectDashScopeVideo + ":" + aicapabilities.VideoGenerate:          dashScopeTaskQueryPathTemplate,
@@ -280,15 +282,15 @@ func TestRegisterCloudDialectsCompletenessAndParity(t *testing.T) {
 		}
 	}
 
-	if totalRegistrations != 96 {
-		t.Fatalf("total Cloud dialect registrations = %d, want 96", totalRegistrations)
+	if totalRegistrations != 98 {
+		t.Fatalf("total Cloud dialect registrations = %d, want 98", totalRegistrations)
 	}
 	// Shared async IDs (flux.async, luma.agents, kling.async) each register under
 	// image.generate + video.generate.
-	if len(uniqueIDs) != 93 {
-		t.Fatalf("unique Cloud dialect IDs = %d, want 93", len(uniqueIDs))
+	if len(uniqueIDs) != 95 {
+		t.Fatalf("unique Cloud dialect IDs = %d, want 95", len(uniqueIDs))
 	}
-	if asyncCount != 30 {
-		t.Fatalf("AsyncTaskDialect count = %d, want 30", asyncCount)
+	if asyncCount != 32 {
+		t.Fatalf("AsyncTaskDialect count = %d, want 32", asyncCount)
 	}
 }

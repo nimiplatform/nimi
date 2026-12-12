@@ -28,6 +28,7 @@ runtime:
       default: flux.async
       selectable:
         - flux.async
+        - flux.reference_video
 defaults:
   model_type: image
   pricing:
@@ -41,11 +42,11 @@ sources:
   - source_id: bfl_current_schema
     url: https://api.bfl.ai/openapi.json
     retrieved_at: 2026-12-12
-    note: FLUX 3.1 Image source and mask fields, FLUX 3 Image Klein inputs, and FLUX 3 Video keyframes and resolution classes.
+    note: FLUX 3.1 image masks, video start frame and typed references, FLUX 3 Image Klein and the original video keyframe format.
   - source_id: bfl_release_notes
     url: https://docs.bfl.ai/release-notes
     retrieved_at: 2026-12-12
-    note: General availability of FLUX 3.1 Image, mask input and FLUX 3 Image Klein.
+    note: FLUX 3.1 image and video generation, local edits, and video reference inputs.
 models:
   - model_id: flux-3.1-image
     model_type: image
@@ -67,6 +68,39 @@ models:
       - input.image
     source_ids:
       - bfl_current_schema
+  - model_id: flux-3.1-video
+    model_type: video
+    updated_at: 2026-12-12
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+      - input.audio
+      - input.video
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_reference
+      video_resolutions:
+        - 720p
+        - 1080p
+        - 1440p
+        - 4k
+      video_aspect_ratios:
+        - 16:9
+        - 4:3
+        - 1:1
+        - 3:4
+        - 9:16
+        - 21:9
+        - 9:21
+        - adaptive
+    source_ids:
+      - bfl_current_schema
+      - bfl_release_notes
+    wire_dialect_overrides:
+      video.generate: flux.reference_video
   - model_id: flux-3-video
     model_type: video
     updated_at: 2026-11-05

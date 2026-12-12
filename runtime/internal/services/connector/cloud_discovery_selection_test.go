@@ -1453,3 +1453,35 @@ func TestCuratedCloudTextRowsMatchTheirWireControlsAndDisplayDefaults(t *testing
 		}
 	}
 }
+
+func TestFluxCatalogSelectsEachVideoWireAndInputModes(t *testing.T) {
+	svc := newTestServiceWithModelCatalog(t)
+	ctx := userContext("catalog-owner")
+	conn, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: "flux", ApiKey: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := ListAIConfigCloudTargetOptions(ctx, svc.Store(), svc.modelCatalogResolver(), "catalog-owner", &runtimev1.AIConfigCloudTargetOptionsQuery{
+		ConnectorRef: conn.Connector.ConnectorId, CapabilityContract: "video.generate",
+	}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"flux-3.1-video": nimillm.DialectFluxReferenceVideo, "flux-3-video": nimillm.DialectFluxAsync}
+	for _, row := range rows {
+		model := row.Target.ModelId
+		dialect, ok := want[model]
+		if !ok {
+			continue
+		}
+		modes := row.CapabilityProfile.GetVideo().GetSupportedModes()
+		reference := dialect == nimillm.DialectFluxReferenceVideo
+		if row.Target.GetWireDialect() != dialect || slices.Contains(modes, "i2v_reference") != reference || slices.Contains(modes, "i2v_first_last") == reference {
+			t.Fatalf("%s: %s, modes %v", model, row.Target.GetWireDialect(), modes)
+		}
+		delete(want, model)
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing video routes %v", want)
+	}
+}

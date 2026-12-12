@@ -32,8 +32,6 @@ var (
 const (
 	fluxAsyncQueryPathTemplate       = "/v1/get_result?id={task_id}"
 	lumaAgentsQueryPathTemplate      = "/v1/generations/{task_id}"
-	klingAsyncImageQueryPathTemplate = "/v1/images/generations/{task_id}"
-	klingAsyncOmniQueryPathTemplate  = "/v1/images/omni-image/{task_id}"
 	klingAsyncVideoQueryPathTemplate = "/tasks?task_ids={task_id}"
 	klingAsyncV1T2VQueryPathTemplate = "/v1/videos/text2video/{task_id}"
 	klingAsyncV1I2VQueryPathTemplate = "/v1/videos/image2video/{task_id}"
@@ -101,7 +99,7 @@ func (d *FluxAsyncImageDialect) CustodyBudget(quirks *DialectQuirks) mediacustod
 }
 
 func (d *FluxAsyncImageDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
-	return NormalizeDialectHTTPError(DialectFluxAsync, status, body, hdr)
+	return NormalizeDialectHTTPError(d.ID(), status, body, hdr)
 }
 
 func (d *FluxAsyncImageDialect) SubmitImage(
@@ -237,18 +235,24 @@ func (d *FluxAsyncImageDialect) OpenArtifacts(ctx context.Context, target Dialec
 	return openVisualAsyncImageArtifacts(ctx, d, target, obs, wantFmt)
 }
 
-// FluxAsyncVideoDialect implements VideoDialect for "flux.async" (BFL API).
-type FluxAsyncVideoDialect struct{}
+// FluxAsyncVideoDialect shares the BFL task API across keyframe and reference requests.
+type FluxAsyncVideoDialect struct{ referenceVideo bool }
 
 // NewFluxAsyncVideoDialect constructs a FluxAsyncVideoDialect.
 func NewFluxAsyncVideoDialect() *FluxAsyncVideoDialect { return &FluxAsyncVideoDialect{} }
 
-func (d *FluxAsyncVideoDialect) ID() string         { return DialectFluxAsync }
+func (d *FluxAsyncVideoDialect) ID() string {
+	if d.referenceVideo {
+		return DialectFluxReferenceVideo
+	}
+	return DialectFluxAsync
+}
+
 func (d *FluxAsyncVideoDialect) Capability() string { return aicapabilities.VideoGenerate }
 
 func (d *FluxAsyncVideoDialect) Surface(_ *DialectQuirks) WireSurface {
 	imageMIMEs := []string{"image/png", "image/jpeg", "image/webp"}
-	return WireSurface{
+	surface := WireSurface{
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
 			mediacustody.RoleFirstFrame: {
 				Role:             mediacustody.RoleFirstFrame,
@@ -292,6 +296,20 @@ func (d *FluxAsyncVideoDialect) Surface(_ *DialectQuirks) WireSurface {
 		},
 		SupportedOutputFormats: []string{"mp4"},
 	}
+	if d.referenceVideo {
+		delete(surface.SupportedInputRoles, mediacustody.RoleLastFrame)
+		delete(surface.AllowRemoteHTTPS, mediacustody.RoleLastFrame)
+		delete(surface.SupportedFields, "seed")
+		delete(surface.SupportedFields, "generate_audio")
+		delete(surface.SupportedFields, "options")
+		surface.SupportedInputRoles[mediacustody.RoleReference] = MediaRoleSurface{
+			Role: mediacustody.RoleReference, MaxItems: 8, AllowRemoteHTTPS: true,
+			MediaKinds: []mediacustody.MediaKind{mediacustody.MediaKindImage, mediacustody.MediaKindVideo, mediacustody.MediaKindAudio},
+			MaxBytes:   50 << 20, MaxBytesByKind: map[mediacustody.MediaKind]int64{mediacustody.MediaKindImage: 20 << 20, mediacustody.MediaKindAudio: 20 << 20},
+			AcceptedMIMEs: append(imageMIMEs, "video/mp4", "audio/wav", "audio/mpeg"),
+		}
+	}
+	return surface
 }
 
 func (d *FluxAsyncVideoDialect) CustodyBudget(quirks *DialectQuirks) mediacustody.CustodyBudget {
@@ -299,7 +317,7 @@ func (d *FluxAsyncVideoDialect) CustodyBudget(quirks *DialectQuirks) mediacustod
 }
 
 func (d *FluxAsyncVideoDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
-	return NormalizeDialectHTTPError(DialectFluxAsync, status, body, hdr)
+	return NormalizeDialectHTTPError(d.ID(), status, body, hdr)
 }
 
 func (d *FluxAsyncVideoDialect) SubmitVideo(
@@ -326,18 +344,31 @@ func (d *FluxAsyncVideoDialect) SubmitVideo(
 		return nil, dialectInputError(d.ID(), "prompt", "video prompt or first_frame is required", nil)
 	}
 
-	payload := map[string]any{"prompt": prompt, "mode": "t2v"}
-	frames := make([]string, 0, len(firstFrames)+len(lastFrames)+len(refs))
-	for _, item := range append(append(firstFrames, lastFrames...), refs...) {
-		val, err := encodeVisualRawBase64OrHTTPS(ctx, d.ID(), media, item)
-		if err != nil {
+	payload := map[string]any{"prompt": prompt}
+	if d.referenceVideo {
+		if req.Seed != nil || req.GenerateAudio != nil || len(req.Options) > 0 {
+			return nil, visualSurfaceError(d.ID(), "options", "FLUX reference video does not support seed, audio generation switches or draft mode")
+		}
+		if req.DurationSec != nil && *req.DurationSec != -1 && (*req.DurationSec < 5 || *req.DurationSec > 20) {
+			return nil, visualSurfaceError(d.ID(), "duration_sec", "FLUX reference video requires 5 to 20 seconds or auto")
+		}
+		if err := d.encodeReferences(ctx, media, payload, firstFrames, refs); err != nil {
 			return nil, err
 		}
-		frames = append(frames, val)
-	}
-	if len(frames) > 0 {
-		payload["mode"] = "i2v"
-		payload["keyframes"] = frames
+	} else {
+		payload["mode"] = "t2v"
+		frames := make([]string, 0, len(firstFrames)+len(lastFrames)+len(refs))
+		for _, item := range append(append(firstFrames, lastFrames...), refs...) {
+			val, err := encodeVisualRawBase64OrHTTPS(ctx, d.ID(), media, item)
+			if err != nil {
+				return nil, err
+			}
+			frames = append(frames, val)
+		}
+		if len(frames) > 0 {
+			payload["mode"] = "i2v"
+			payload["keyframes"] = frames
+		}
 	}
 	if req.DurationSec != nil {
 		if *req.DurationSec == -1 {
@@ -370,6 +401,39 @@ func (d *FluxAsyncVideoDialect) SubmitVideo(
 	}
 
 	return submitFluxAsyncTask(ctx, d, target, payload, "video/mp4", maxDialectVideoRespBytes, nil)
+}
+
+// A starting frame is a single source. Ordered references identify both the
+// media kind and whether the value is a URL or inline data.
+func (d *FluxAsyncVideoDialect) encodeReferences(ctx context.Context, media mediacustody.ResolvedMedia, payload map[string]any, firstFrames, refs []mediacustody.CapturedInput) error {
+	if len(firstFrames) > 0 {
+		if len(refs) > 0 {
+			return dialectInputError(d.ID(), "references", "start_frame and references are mutually exclusive", nil)
+		}
+		value, err := encodeVisualRawBase64OrHTTPS(ctx, d.ID(), media, firstFrames[0])
+		if err != nil {
+			return err
+		}
+		payload["start_frame"] = value
+		return nil
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	inputs := make([]map[string]string, 0, len(refs))
+	for _, item := range refs {
+		value, err := encodeVisualRawBase64OrHTTPS(ctx, d.ID(), media, item)
+		if err != nil {
+			return err
+		}
+		key := "base64"
+		if item.SourceKind == mediacustody.SourceKindHTTPSURL {
+			key = "url"
+		}
+		inputs = append(inputs, map[string]string{"type": string(item.MediaKind), key: value})
+	}
+	payload["references"] = inputs
+	return nil
 }
 
 func (d *FluxAsyncVideoDialect) ValidateReceipt(target DialectTarget, receipt *AsyncTaskReceipt) error {
@@ -1052,13 +1116,26 @@ func observeLumaAgentsTask(
 // 3. Kling Async ("kling.async") — Image + Video
 // ===========================================================================
 
-// KlingAsyncImageDialect implements AsyncImageDialect for "kling.async".
-type KlingAsyncImageDialect struct{}
+// KlingAsyncImageDialect keeps the generation and Omni task paths separate.
+type KlingAsyncImageDialect struct{ omni bool }
 
 // NewKlingAsyncImageDialect constructs a KlingAsyncImageDialect.
 func NewKlingAsyncImageDialect() *KlingAsyncImageDialect { return &KlingAsyncImageDialect{} }
 
-func (d *KlingAsyncImageDialect) ID() string         { return DialectKlingAsync }
+func (d *KlingAsyncImageDialect) ID() string {
+	if d.omni {
+		return DialectKlingOmniImage
+	}
+	return DialectKlingAsync
+}
+
+func (d *KlingAsyncImageDialect) taskPath() string {
+	if d.omni {
+		return "/v1/images/omni-image"
+	}
+	return "/v1/images/generations"
+}
+
 func (d *KlingAsyncImageDialect) Capability() string { return aicapabilities.ImageGenerate }
 
 func (d *KlingAsyncImageDialect) Surface(_ *DialectQuirks) WireSurface {
@@ -1103,7 +1180,7 @@ func (d *KlingAsyncImageDialect) CustodyBudget(quirks *DialectQuirks) mediacusto
 }
 
 func (d *KlingAsyncImageDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
-	return NormalizeDialectHTTPError(DialectKlingAsync, status, body, hdr)
+	return NormalizeDialectHTTPError(d.ID(), status, body, hdr)
 }
 
 func (d *KlingAsyncImageDialect) SubmitImage(
@@ -1136,19 +1213,10 @@ func (d *KlingAsyncImageDialect) SubmitImage(
 	}
 	prefix := visualEndpointPrefixPath(base)
 
-	isOmni := dialectQuirkFlag(target.Quirks, "omni_image")
-	submitPath := "/v1/images/generations"
-	queryTemplate := prefix + klingAsyncImageQueryPathTemplate
+	submitPath := d.taskPath()
+	queryTemplate := prefix + submitPath + "/{task_id}"
 	if target.Quirks != nil && strings.TrimSpace(target.Quirks.PathOverride) != "" {
 		submitPath = strings.TrimSpace(target.Quirks.PathOverride)
-		if strings.Contains(submitPath, "omni-image") {
-			isOmni = true
-		}
-	} else if isOmni {
-		submitPath = "/v1/images/omni-image"
-	}
-	if isOmni {
-		queryTemplate = prefix + klingAsyncOmniQueryPathTemplate
 	}
 
 	body := map[string]any{
@@ -1173,7 +1241,7 @@ func (d *KlingAsyncImageDialect) SubmitImage(
 	orderedInputs := make([]mediacustody.CapturedInput, 0, len(sources)+len(refs))
 	orderedInputs = append(orderedInputs, sources...)
 	orderedInputs = append(orderedInputs, refs...)
-	if isOmni {
+	if d.omni {
 		body["result_type"] = "single"
 		if len(orderedInputs) > 0 {
 			list := make([]any, 0, len(orderedInputs))
@@ -1226,16 +1294,9 @@ func (d *KlingAsyncImageDialect) ValidateReceipt(target DialectTarget, receipt *
 	}
 	base := stripVisualEndpointSuffix(stripDialectBaseSuffixes(target.Endpoint, target.Quirks), "/v1")
 	prefix := visualEndpointPrefixPath(base)
-	allowed := []string{
-		klingAsyncImageQueryPathTemplate,
-		klingAsyncOmniQueryPathTemplate,
-		prefix + klingAsyncImageQueryPathTemplate,
-		prefix + klingAsyncOmniQueryPathTemplate,
-	}
-	for _, tmpl := range allowed {
-		if receipt.QueryPathTemplate == tmpl {
-			return nil
-		}
+	expected := d.taskPath() + "/{task_id}"
+	if receipt.QueryPathTemplate == expected || receipt.QueryPathTemplate == prefix+expected {
+		return nil
 	}
 	return receiptError(d.ID(), aidiagnostic.CustodyOrInput, "kling.async image receipt query path template is invalid", ErrReceiptPathInvalid)
 }
@@ -1385,7 +1446,7 @@ func (d *KlingAsyncVideoDialect) CustodyBudget(quirks *DialectQuirks) mediacusto
 }
 
 func (d *KlingAsyncVideoDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
-	return NormalizeDialectHTTPError(DialectKlingAsync, status, body, hdr)
+	return NormalizeDialectHTTPError(d.ID(), status, body, hdr)
 }
 
 func (d *KlingAsyncVideoDialect) SubmitVideo(

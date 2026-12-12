@@ -40,16 +40,18 @@ const (
 	DialectDashScopeRerank = "dashscope.rerank"
 
 	// Remaining Image dialects (10; flux.async, luma.agents, kling.async shared with Video).
-	DialectOpenAIChatImages = "openai.chat_images"
-	DialectOpenRouterImages = "openrouter.images"
-	DialectXAIImages        = "xai.images"
-	DialectDashScopeImages  = "dashscope.images"
-	DialectFluxAsync        = "flux.async"
-	DialectIdeogramImages   = "ideogram.images"
-	DialectStabilityImages  = "stability.images"
-	DialectLumaAgents       = "luma.agents"
-	DialectKlingAsync       = "kling.async"
-	DialectMiniMaxImages    = "minimax.images"
+	DialectOpenAIChatImages   = "openai.chat_images"
+	DialectOpenRouterImages   = "openrouter.images"
+	DialectXAIImages          = "xai.images"
+	DialectDashScopeImages    = "dashscope.images"
+	DialectFluxAsync          = "flux.async"
+	DialectFluxReferenceVideo = "flux.reference_video"
+	DialectIdeogramImages     = "ideogram.images"
+	DialectStabilityImages    = "stability.images"
+	DialectLumaAgents         = "luma.agents"
+	DialectKlingAsync         = "kling.async"
+	DialectKlingOmniImage     = "kling.omni_image"
+	DialectMiniMaxImages      = "minimax.images"
 
 	// Video dialects (11 dedicated + 3 shared; DialectGeminiOmniVideo is in dialect_types.go).
 	DialectOpenAIVideoCompat  = "openai.video_compat"

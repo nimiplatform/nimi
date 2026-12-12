@@ -50,7 +50,12 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 		{"kling-v3-omni", 0, false, false}, {"kling-v3-omni", 0, true, false},
 	} {
 		t.Run(tc.model+"/"+tc.mode.String()+map[bool]string{true: "/edit", false: ""}[tc.edit]+map[bool]string{true: "/failed", false: ""}[tc.failed], func(t *testing.T) {
-			imageModel := tc.model == "kling-v3" || tc.model == "kling-v3-omni"
+			omni := tc.model == "kling-v3-omni"
+			imageModel := tc.model == "kling-v3" || omni
+			imagePath := "/proxy/anthropic/v1/images/generations"
+			if omni {
+				imagePath = "/proxy/anthropic/v1/images/omni-image"
+			}
 			var creates, queries, downloads atomic.Int32
 			var endpoint string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,13 +86,18 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 					}
 					var data map[string]any
 					if imageModel {
-						path := "/proxy/anthropic/v1/images/generations"
+						path := imagePath
 						if r.URL.Path != path || body["model_name"] != tc.model || body["n"] != float64(2) || body["resolution"] != "1k" || body["aspect_ratio"] != "16:9" || body["seed"] != nil {
 							t.Error("native image payload", r.URL.Path, body)
 						}
 						if tc.edit {
 							want := base64.StdEncoding.EncodeToString(pixels.Bytes())
-							if body["image"] != want {
+							if omni {
+								images, _ := body["image_list"].([]any)
+								if len(images) != 1 || images[0].(map[string]any)["image"] != want || body["image"] != nil || body["result_type"] != "single" {
+									t.Error("invalid Omni input", body)
+								}
+							} else if body["image"] != want {
 								t.Error("owned source changed")
 							}
 						}
@@ -137,7 +147,7 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 				}
 				queries.Add(1)
 				if imageModel {
-					path := "/proxy/anthropic/v1/images/generations/original-image"
+					path := imagePath + "/original-image"
 					if r.URL.Path != path {
 						t.Error("wrong image task query", r.URL.Path)
 					}

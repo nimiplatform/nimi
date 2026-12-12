@@ -18,13 +18,17 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
 
 func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *testing.T) {
-	for _, candidate := range []struct{ provider, model, path, auth string }{{"flux", "flux-3-video", "/v1/flux-3-video", "x-key"}, {"luma", "ray-3.2", "/v1/generations", "Authorization"}} {
+	for _, candidate := range []struct{ provider, model, path, auth string }{{"flux", "flux-3-video", "/v1/flux-3-video", "x-key"}, {"flux", "flux-3.1-video", "/v1/flux-3.1-video", "x-key"}, {"luma", "ray-3.2", "/v1/generations", "Authorization"}} {
 		t.Run(candidate.model, func(t *testing.T) {
 			mode := runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST
+			if candidate.model == "flux-3.1-video" {
+				mode = runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE
+			}
 			var creates atomic.Int32
 			expected := []string{}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +49,18 @@ func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *test
 					for _, f := range frames {
 						input = append(input, f.(map[string]any)["data"])
 					}
+				} else if mode == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE {
+					if body["mode"] != nil || body["keyframes"] != nil || body["start_frame"] != nil {
+						t.Error("keyframe fields sent for reference generation")
+					}
+					refs, _ := body["references"].([]any)
+					for _, raw := range refs {
+						ref, _ := raw.(map[string]any)
+						if ref["type"] != "image" || ref["url"] != nil {
+							t.Error("invalid reference kind")
+						}
+						input = append(input, ref["base64"])
+					}
 				} else {
 					input = body["keyframes"].([]any)
 				}
@@ -64,7 +80,12 @@ func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *test
 			}))
 			defer server.Close()
 			f := newManagedCloudScenarioTestFixture(t, candidate.provider, candidate.model, server.URL, Config{AllowLoopbackEndpoint: true})
-			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
+			target := cloudModelTargetForDescriptor(f.descriptor, "video.generate")
+			if mode == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE {
+				// The loopback connector is a custom endpoint. Select the alternate wire explicitly.
+				target.WireDialect = nimillm.DialectFluxReferenceVideo
+			}
+			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: target}}}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.frame-custody", intent)); err != nil {
 				t.Fatal(err)
 			}

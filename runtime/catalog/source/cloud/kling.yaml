@@ -1,6 +1,6 @@
 schema_version: 4
 provider: kling
-catalog_version: 2026-11-07-kling-reviewed
+catalog_version: 2026-12-12-kling-curated
 generated_target: runtime/catalog/cloud/kling.yaml
 runtime:
   runtime_plane: remote
@@ -24,6 +24,7 @@ runtime:
       default: kling.async
       selectable:
         - kling.async
+        - kling.omni_image
     video.generate:
       default: kling.async
       selectable:
@@ -36,7 +37,7 @@ defaults:
     output: unknown
     currency: CNY
     as_of: 2026-11-07
-    notes: Reviewed exact native image/video protocols. Regional endpoint remains explicit; account inference is verified separately. No automatic model or region selection.
+    notes: Pricing and model access depend on the configured region and account.
 sources:
   - source_id: kling_api_video_4_0_text_to_video
     url: https://kling.ai/document-api/api/video/4-0/text-to-video.md
@@ -54,26 +55,14 @@ sources:
     url: https://kling.ai/document-api/api/video/4-0-flash/image-to-video.md
     retrieved_at: 2026-11-07
     note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
-  - source_id: kling_api_image_3_0_omni_image_generation
-    url: https://kling.ai/document-api/api/image/3-0-omni/image-generation.md
-    retrieved_at: 2026-11-07
-    note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
-  - source_id: kling_api_image_3_0_omni_image_omni
-    url: https://kling.ai/document-api/api/image/3-0-omni/image-omni.md
-    retrieved_at: 2026-11-07
-    note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
-  - source_id: kling_api_assets_account_usage
-    url: https://kling.ai/document-api/api/assets/account-usage.md
-    retrieved_at: 2026-11-07
-    note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
-  - source_id: kling_api_get_started_authentication
-    url: https://kling.ai/document-api/api/get-started/authentication.md
-    retrieved_at: 2026-11-07
-    note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
-  - source_id: kling_guides_capability_map_image
-    url: https://kling.ai/document-api/guides/capability-map/image.md
-    retrieved_at: 2026-11-07
-    note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
+  - source_id: kling_omni_image_task
+    url: https://kling.ai/document-api/apiReference/model/OmniImage
+    retrieved_at: 2026-12-12
+    note: Omni Image v1 task uses an ordered image_list and its own result endpoint.
+  - source_id: kling_image_task
+    url: https://kling.ai/document-api/apiReference/model/imageGeneration
+    retrieved_at: 2026-12-12
+    note: Standard image generation uses one image and the v1 image generation task endpoint.
 models:
   - model_id: kling-4.0
     model_type: video
@@ -135,7 +124,7 @@ models:
       - kling_api_video_4_0_flash_image_to_video
   - model_id: kling-v3
     model_type: image
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
@@ -148,11 +137,10 @@ models:
       as_of: 2026-11-07
       notes: 1k/2k; one owned PNG/JPEG or HTTPS reference. Negative prompt is text-to-image only. Size is a native resolution tier, not exact pixels. Reference bytes <=10MB, min300px, ratio2:5..5:2. No mask, seed, strength, face/subject fidelity or codec selection.
     source_ids:
-      - kling_api_image_3_0_omni_image_generation
-      - kling_guides_capability_map_image
+      - kling_image_task
   - model_id: kling-v3-omni
     model_type: image
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
@@ -165,5 +153,6 @@ models:
       as_of: 2026-11-07
       notes: 1k/2k/4k; up to 10 HTTPS references or one owned PNG/JPEG. Auto ratio only with references. Single-image mode with n1-9, not series. Size is a native resolution tier, not exact pixels. Reference bytes <=10MB, min300px, ratio2:5..5:2. No mask, seed, strength, face/subject fidelity or codec selection.
     source_ids:
-      - kling_api_image_3_0_omni_image_omni
-      - kling_guides_capability_map_image
+      - kling_omni_image_task
+    wire_dialect_overrides:
+      image.generate: kling.omni_image

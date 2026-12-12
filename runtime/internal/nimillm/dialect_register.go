@@ -33,7 +33,7 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewCohereRerankDialect(),
 		NewDashScopeRerankDialect(),
 
-		// Image (13)
+		// Image
 		NewOpenAIImagesDialect(),
 		NewOpenAIImagesJSONDialect(),
 		NewGeminiImagesDialect(),
@@ -46,10 +46,11 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewStabilityImagesDialect(),
 		NewLumaAgentsImageDialect(),
 		NewKlingAsyncImageDialect(),
+		&KlingAsyncImageDialect{omni: true},
 		NewMiniMaxImagesDialect(),
 		&viduImageDialect{viduTaskDialect{id: "vidu.async_image", capability: "image.generate", mime: "image/png", maxBytes: maxDialectImageRespBytes}},
 
-		// Video (14)
+		// Video
 		NewOpenAIVideoCompatDialect(),
 		NewDashScopeVideoDialect(),
 		NewVolcengineArkVideoDialect(),
@@ -62,6 +63,7 @@ func RegisterCloudDialects(reg *DialectRegistry) error {
 		NewOpenRouterVideoDialect(),
 		NewGLMAsyncVideoDialect(),
 		NewFluxAsyncVideoDialect(),
+		&FluxAsyncVideoDialect{referenceVideo: true},
 		NewLumaAgentsVideoDialect(),
 		NewKlingAsyncVideoDialect(),
 		NewViduPortraitDialect(),

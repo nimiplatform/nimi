@@ -1,6 +1,6 @@
 schema_version: 4
 provider: kling
-catalog_version: 2026-11-07-kling-reviewed
+catalog_version: 2026-12-12-kling-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -23,6 +23,7 @@ runtime:
       default: kling.async
       selectable:
         - kling.async
+        - kling.omni_image
     video.generate:
       default: kling.async
       selectable:
@@ -93,7 +94,7 @@ models:
   - model_id: kling-v3
     provider: kling
     model_type: image
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
@@ -106,17 +107,19 @@ models:
       as_of: 2026-11-07
       notes: 1k/2k; one owned PNG/JPEG or HTTPS reference. Negative prompt is text-to-image only. Size is a native resolution tier, not exact pixels. Reference bytes <=10MB, min300px, ratio2:5..5:2. No mask, seed, strength, face/subject fidelity or codec selection.
     source_ref:
-      url: https://kling.ai/document-api/api/image/3-0-omni/image-generation.md
-      retrieved_at: 2026-11-07
-      note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
+      url: https://kling.ai/document-api/apiReference/model/imageGeneration
+      retrieved_at: 2026-12-12
+      note: Standard image generation uses one image and the v1 image generation task endpoint.
   - model_id: kling-v3-omni
     provider: kling
     model_type: image
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
       - input.image
+    wire_dialect_overrides:
+      image.generate: kling.omni_image
     pricing:
       unit: request
       input: unknown
@@ -125,7 +128,7 @@ models:
       as_of: 2026-11-07
       notes: 1k/2k/4k; up to 10 HTTPS references or one owned PNG/JPEG. Auto ratio only with references. Single-image mode with n1-9, not series. Size is a native resolution tier, not exact pixels. Reference bytes <=10MB, min300px, ratio2:5..5:2. No mask, seed, strength, face/subject fidelity or codec selection.
     source_ref:
-      url: https://kling.ai/document-api/api/image/3-0-omni/image-omni.md
-      retrieved_at: 2026-11-07
-      note: Current original-provider API contract. Product/legacy endpoint capabilities are not automatically inherited.
+      url: https://kling.ai/document-api/apiReference/model/OmniImage
+      retrieved_at: 2026-12-12
+      note: Omni Image v1 task uses an ordered image_list and its own result endpoint.
 voices: []
