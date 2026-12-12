@@ -5,20 +5,33 @@ import { assertProjectOutputPath, changedFiles, matchesProjectContent, plannedFi
 
 export const LIFECYCLE_SKILL_PATH = fileURLToPath(new URL('../skills/nimi-app-lifecycle/SKILL.md', import.meta.url));
 export const PROJECT_SKILL_DIR = '.agents/skills/nimi-app-lifecycle';
-const SKILL_FILES = ['SKILL.md', ...['audit', 'create', 'adapt', 'platform-gaps', 'upgrade-platform', 'sync-upstream', 'safety-declaration', 'storefront', 'release', 'acceptance'].map((name) => `references/${name}.md`)];
+const SKILL_FILES = [
+  'SKILL.md',
+  'references/audit.md',
+  'references/create.md',
+  'references/adapt.md',
+  'references/platform-gaps.md',
+  'references/upgrade-platform.md',
+  'references/sync-upstream.md',
+  'references/safety-declaration.md',
+  'references/storefront.md',
+  'references/release.md',
+  'references/acceptance.md',
+  'references/introduction.md',
+  'references/acceptance-desktop.md',
+  'references/acceptance-web.md',
+  'references/acceptance-installed.md',
+];
 const START = '<!-- nimi-app:managed:start -->';
 const END = '<!-- nimi-app:managed:end -->';
 const AGENTS_BLOCK = `${START}
 ## Nimi App development
 
-- For auditing adaptation feasibility or cost, creating, adapting, upgrading or releasing this App, read [the lifecycle skill](.agents/skills/nimi-app-lifecycle/SKILL.md) and only the relevant scenario. Audit-only requests do not begin implementation; prior reports remain evidence-dependent.
-- \`nimi.app.yaml\` (\`schema_version: 2\`) is the sole declarative intent file (\`carriers\`, \`locales.en\`, \`ai_slots\`, \`remote_access\`, \`surface_tone\`, \`storage_policy\`, \`build\`), and \`package.json\` is the sole version source. Use \`@nimiplatform/app-shell\` (\`<nimi-shell>\`, \`<nimi-status-pill>\`, \`<nimi-model-pill slot-id="...">\`, \`waitForNimiShell()\`) and \`nimiAppVitePlugin()\` from \`@nimiplatform/app-tools/vite\`. Never import \`@nimiplatform/app-shell/runtime\` in \`web\`/\`managed-web\` carriers or use \`<nimi-model-pill slot=...>\`.
-- Keep App-owned product behavior, Host code, business accounts and non-AI services with this repository. Declare registry versions for \`@nimiplatform/sdk\` and \`@nimiplatform/app-shell\`, plus \`@nimiplatform/kit\` for \`native\` Electron hosts or optional Kit UI and loopback OpenAI support. Keep the App's ranges when updating App Tools.
-- Development and local \`pack --target <t> --production\` may consume complete local \`.tgz\` overrides; public \`check --production\`, \`build --production\`, \`check/pack --storefront --production\`, and \`web-release\` require published registry resolutions. \`check\` unconditionally verifies installed \`node_modules\` freshness for all \`@nimiplatform/*\` dependencies.
-- App Tools owns its lifecycle skill, this block, managed release workflows and scaffold lock (for fresh scaffolds); preserve other instructions, product source and licenses. Existing adoption does not create a scaffold lock or redundant \`.nimi/*.yaml\` files.
-- Maintain root \`NIMI_APP.md\` as the canonical English (\`en\`) user introduction (purpose, first steps, configuration, data handling, limitations and help) and \`NIMI_APP.<lang>.md\` for non-\`en\` locales; \`NIMI_APP.en.md\`, \`metadata.readme\` and README fallback are strictly forbidden. Sync never overwrites or recreates user introductions.
-- Product-operation guides apply to their specific business tasks; they do not replace the Nimi development boundary.
-- Reuse the user's confirmed scope and authorization. Report command checks separately from actual App journeys; unrun relevant paths remain NOT-VERIFIED.
+- For Nimi feasibility, integration, upgrades, Home introductions, verification or release, use the [App lifecycle guide](${PROJECT_SKILL_DIR}/SKILL.md) and the relevant scenario. Follow this App's own guides for business tasks.
+- Keep the user's scope and decisions. Audits and plans deliver evidence and recommendations. Implement only when authorized. Recheck earlier assumptions if inputs change.
+- \`nimi.app.yaml\` v2 declares intent. \`package.json\` supplies the version. Preserve the App's Host, product logic, accounts, registry ranges and licenses. Use the public SDK and App Shell for Nimi access.
+- Keep the English Home introduction in \`NIMI_APP.md\` and translations in \`NIMI_APP.<lang>.md\` for other languages. Keep App-specific instructions outside this managed block and the lifecycle skill directory.
+- Verify the actual user outcome. Report command checks separately and mark relevant unrun paths \`NOT-VERIFIED\` with their impact.
 ${END}`;
 
 function readAgentsBlock(source) {

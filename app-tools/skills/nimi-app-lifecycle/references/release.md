@@ -28,4 +28,4 @@ Real matching unsigned or unnotarized posture is not automatically a blocker. Do
 
 First publication and admission can precede installed acceptance. Verify first Catalog installation and business use afterward. Test an update only once a second, higher version is separately admitted; a future N+1 is not a prerequisite for the first release.
 
-Maintain root `NIMI_APP.md` as the canonical English (`en`) user introduction and `NIMI_APP.<lang>.md` for non-`en` locales. `NIMI_APP.en.md`, `metadata.readme`, and README fallback are strictly forbidden; `sync` never supplies missing product prose. Keep engineering setup and verification records in repository/developer documentation.
+Review the [Home introduction](introduction.md) against the version being released. For local import, Catalog installation or an update, use the [installed App checks](acceptance-installed.md).

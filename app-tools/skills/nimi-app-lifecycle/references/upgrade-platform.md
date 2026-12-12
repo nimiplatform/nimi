@@ -2,13 +2,19 @@
 
 New Apps start with the verified dependency defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for native hosts), and `@nimiplatform/nimi-coding`. App Tools requires a usable project-local `nimi-coding` at version 0.7.1 or later and the App Shell browser bundle.
 
+## Refresh project instructions
+
+If `check` reports lifecycle guidance drift, run `pnpm exec nimi-app sync --dry-run --json` from the App root. Review the full preview, including workflows and dependencies. It lists App Tools changes only. Other owners run during apply.
+
+Keep custom guidance outside the marked App Tools block in `AGENTS.md` and outside `.agents/skills/nimi-app-lifecycle/`. Sync replaces that directory's managed contents and removes obsolete files. For guidance-only changes, apply `pnpm exec nimi-app sync`, run `pnpm exec nimi-app check` and verify a second preview shows no pending changes. Follow the routine upgrade steps below for dependency changes. Existing projects retain their adoption or scaffold status.
+
 ## Migrating to `nimi.app.yaml` v2 and `@nimiplatform/app-shell`
 
 `nimi.app.yaml` v2 (`scaffoldVersion: 2026-12-07.app-shell-v2`, `lockVersion: 5`) is a clean zero-legacy cutover:
 
 1. **Migrate `nimi.app.yaml` to `schema_version: 2`**:
    - Replace `platform` with multi-carrier `carriers` (e.g., `[managed-web]`, `[native]`, `[web]`, or `[managed-web, web]`).
-   - Move `display_name` and `summary` into `locales.en.{display_name, summary}`; remove top-level `version` (`package.json` is the sole version source), `required_standardized_feature_refs`, `capability_contract_refs`, `remote_access.wake_on_demand`, and `metadata.readme` / `metadata.summary`.
+   - Move `display_name` and `summary` into `locales.en.{display_name, summary}`; remove top-level `version` (`package.json` is the sole version source), `required_standardized_feature_refs`, `capability_contract_refs`, `ai_config_ui`, `remote_access.wake_on_demand`, and `metadata.readme` / `metadata.summary`.
    - Keep `storage_policy` (do not rename to `storage`).
    - Declare `ai_slots` (with deterministic `slot_id`, `capability_contract`, optional `local_only`, `allowed_routes`), `surface_tone` (`light | dark | auto`), `access_mode` (`auth-required | guest-preview`), optional `remote_access` (`direct | pc-app-tunnel` with explicit `routes` allowlist), and `build` (`output_dir` defaults to `dist/renderer`; `build.targets` and `build.test_command` are optional for `native`).
 2. **Remove retired legacy `.nimi` files**:

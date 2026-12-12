@@ -1,27 +1,28 @@
-# AGENTS.md
+# App Tools
 
-## Scope
-- Applies to `app-tools/**`.
-- `@nimiplatform/app-tools` is the public full-stack developer toolkit for third-party Nimi Apps. Its closed CLI surface is `create`, `init`, `sync`, `check`, `dev`, `test`, `build`, and `pack`; `doctor`, `update`, and local `publish` are absent without aliases.
-- App Tools prepares repositories, lifecycle skills, AST & manifest v2 checks, unified Vite dev/release integration (`@nimiplatform/app-tools/vite`), deterministic `.nimiapp` & Storefront v2 packages, and managed GitHub workflow source. App Tools does not own GitHub identity or repository truth, registry review/main, Runtime installed state, Desktop process truth, or Runtime access.
+`app-tools/**` owns the public `@nimiplatform/app-tools` CLI, App scaffolds, lifecycle guidance, validation, Vite integration, package creation and managed GitHub workflow sources. Its commands are `create`, `init`, `sync`, `check`, `dev`, `test`, `build` and `pack`. Keep `doctor`, `update` and local `publish` retired without aliases.
 
-## Hard Boundaries
-- `nimi.app.yaml` (`schema_version: 2`) is the single declarative intent file (`carriers`, `locales.en`, `ai_slots`, `remote_access`, `surface_tone`, `access_mode`, `routing_mode`, `storage_policy`, `build`). `package.json` is the sole version source. Retired legacy scaffold files (`.nimi/app-scaffold/intent.json`, `.nimi/config/app-identity.yaml`, `.nimi/config/build-profile.yaml`, `.nimi/admission/submission.yaml`, `.nimi/contracts/scaffold-boundary.yaml`) and retired manifest fields (`platform`, `storage`, `version`, top-level `display_name`/`summary`, `required_standardized_feature_refs`, `remote_access.wake_on_demand`) must fail closed.
-- Public scaffolding is standalone-only (`<10` files for `managed-web` / `web`) and uses the minimal `@nimiplatform/app-shell` starter (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id="main">`, `waitForNimiShell()`, `nimiAppVitePlugin()`). Lab feature slicing (`--features`, `sync-app-source.mjs`, `templates/app-source/**`) is retired and must not be reintroduced.
-- New projects default to `@nimiplatform/sdk` + `@nimiplatform/app-shell` (plus `@nimiplatform/kit` for `native` Electron hosts). Preserve existing App dependency ranges and check the installed interfaces App Tools consumes. Do not reintroduce version windows across these libraries, historical compatibility tables, or `retainMatchingHostFiles`.
-- `.tgz` gate matrix: complete local `.tgz` overrides in `pnpm-workspace.yaml` are allowed in `dev` and local `pack --target <t> --production`, and hard-blocked in `check --production`, `build --production`, `check/pack --storefront --production`, and `web-release`. `check` must unconditionally validate installed `node_modules` freshness against `pnpm-lock.yaml` for all `@nimiplatform/*` dependencies (both registry and `.tgz`).
-- `templates/default-starter/**` and `templates/default-starter.manifest.json` are committed, hand-authored generic base sources free of Lab-only code, React/Tailwind bloat, or retired Kit/SDK imports.
-- Unified `nimiAppVitePlugin()` serves single-track `/__nimi/shell/dev/{shell.js,shell-preload.js}` (no Service Worker `/__nimi/tunnel-sw.js`), injects `#nimi-shell-bootstrap`, and fails closed (`404`) on other `/__nimi/*` paths and unmatched `/api/*` requests. `web-local-dev.mjs` keeps the inline branded SSR authorize page (`CSP: default-src 'none'`; no 4th `connect-page` subpath on `@nimiplatform/app-shell`).
-- AST checks (`lib/app-ast-checks.mjs`) must block `<nimi-model-pill slot=...>`, carrier-mismatched `@nimiplatform/app-shell/{runtime,mobile}` imports, retired Kit/SDK imports, `nimi-ui-module--lab`, undeclared `slot-id` values, and unsafe `remote_access.routes` wildcards, with zero false positives on third-party `/api/*` relative fetches.
-- Do not add install-time side effects that mutate `.nimi/**`; activation belongs to explicit `nimi-app init`.
-- Package one lifecycle skill and its references for pre-init use; explicit `init`/`sync` projects the fixed skill directory and an independent `AGENTS.md` managed block. Existing adoption preserves App-owned Host, product code and licenses without creating a scaffold lock. Dry-run plans only app-tools changes and never invokes owner mutations.
+GitHub owns identity and repository state, Registry owns review and admission, Runtime owns installation and access, and Desktop owns running processes. Consult platform authority when canonical semantics change.
 
-## Retrieval Defaults
-- For manifest v2 schema, starter, Vite plugin, AST rules, or lifecycle changes, read `lib/app-manifest-v2.mjs`, `lib/app-ast-checks.mjs`, `lib/vite-plugin.mjs`, `lib/app-scaffold.mjs`, `lib/app-project-lifecycle.mjs`, `templates/default-starter/**`, and focused tests under `test/**`.
-- Read platform authority only when the requested change alters canonical semantics.
+## Start at the affected surface
 
-## Verification Commands
-- Run focused Node tests while iterating, and run `pnpm --filter @nimiplatform/app-tools run sync:versions` + `pnpm --filter @nimiplatform/app-tools run test:prepared` for generator, manifest, Vite plugin, AST, lifecycle, or packaging changes.
+Paths below are relative to `app-tools/`. Follow the relevant entry and its focused tests in `test/`.
 
-## App introduction
-- Every App owns root `NIMI_APP.md` as the canonical English (`en`) user introduction for Home and `NIMI_APP.<lang>.md` for non-`en` locales. `NIMI_APP.en.md`, `metadata.readme`, and README fallback are strictly forbidden; `sync` must not overwrite or recreate introductions.
+| Task | Entry and constraints |
+| --- | --- |
+| Lifecycle skill or downstream `AGENTS.md` | Edit [the packaged skill](skills/nimi-app-lifecycle/SKILL.md) and [its file list and managed block](lib/app-lifecycle-guidance.mjs). Keep all local skill links usable outside this repository. Check pre-init discovery in `README.md` and `bin/nimi-app.mjs`. |
+| Creation or ownership of generated files | `lib/app-scaffold.mjs`, `templates/default-starter.manifest.json` and the affected hand-authored starter files. Keep the standalone `managed-web` and `web` starter under ten files with `<nimi-shell>`, `waitForNimiShell()` and `nimiAppVitePlugin()`. Inline pills are optional. No React/Tailwind scaffolding, Lab slices, `--features`, `sync-app-source.mjs` or `templates/app-source/**`. |
+| Initialization, adoption, sync or drift | `lib/app-project-lifecycle.mjs` and `lib/app-doctor-update.mjs`. Only explicit `init` or `sync` projects the fixed lifecycle skill directory and independent managed block. No install-time mutations to `.nimi/**`. Dry runs plan App Tools changes without invoking owner mutations. Adoption preserves the App's Host, code and licenses and creates no scaffold lock. |
+| Manifest v2 | `lib/app-manifest-v2.mjs`. Only `nimi.app.yaml` declares intent and only `package.json` declares version. Reject retired files and fields listed in the [migration guide](skills/nimi-app-lifecycle/references/upgrade-platform.md). |
+| Source checks | `lib/app-ast-checks.mjs`. Reject carrier-mismatched App Shell imports, retired Kit/SDK APIs, `nimi-ui-module--lab`, `slot=` on model pills, undeclared `slot-id` and unsafe route wildcards. Preserve legitimate relative App `/api/*` requests. |
+| Vite or browser development | `lib/vite-plugin.mjs` and `lib/web-local-dev.mjs`. Preserve `#nimi-shell-bootstrap`, `/__nimi/shell/dev/{shell.js,shell-preload.js}`, no tunnel Service Worker, and 404 for other reserved paths and unmatched `/api/*`. Keep authorization inline with `default-src 'none'` and no fourth App Shell subpath. |
+
+## Preserve App ownership
+
+- Default to SDK and App Shell, plus Kit for native Electron. Preserve existing registry ranges. Check installed interfaces without introducing version windows, compatibility tables or `retainMatchingHostFiles`.
+- Allow complete `.tgz` overrides in `pnpm-workspace.yaml` for development and local `pack --target <t> --production`. Block them for production check, build, storefront check/pack and `web-release`. Always check installed `@nimiplatform/*` dependencies against `pnpm-lock.yaml` for registry and archive resolutions.
+- The App owns English `NIMI_APP.md` and non-English `NIMI_APP.<lang>.md`. Never recreate or overwrite them during sync. Reject `NIMI_APP.en.md` and `metadata.readme`. No README fallback.
+
+## Verification
+
+For generator, manifest, Vite, AST, lifecycle or packaging changes, run focused Node tests, then `pnpm --filter @nimiplatform/app-tools run sync:versions` and `pnpm --filter @nimiplatform/app-tools run test:prepared`. For guidance changes, check the projected files, preservation of surrounding instructions and a second sync with no changes.

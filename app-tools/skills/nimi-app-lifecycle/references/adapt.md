@@ -1,8 +1,10 @@
 # Existing project
 
-Choose the actual carrier(s) first and declare them in `nimi.app.yaml` (`schema_version: 2`, `carriers: [managed-web | native | web | mobile]`). `nimi.app.yaml` is the sole declarative intent file and `package.json` is the sole version source — do NOT create `.nimi/config/build-profile.yaml`, `.nimi/config/app-identity.yaml`, `.nimi/admission/submission.yaml`, `.nimi/contracts/scaffold-boundary.yaml`, or `.nimi/app-scaffold/intent.json`.
+For an already integrated App, go directly to the affected section. Only run adoption for an existing project that needs it.
 
-For an existing website, keep its UI, business services, website accounts and renderer/build owners. Declare `carriers: [web]` (or multi-carrier `[managed-web, web]`), `locales.en`, `ai_slots`, `storage_policy`, `build.output_dir` (default `dist/renderer`), and `local_development.web`, then run `pnpm exec nimi-app init --adopt`. It adds tool-owned guidance and workflows without replacing the product or adding Electron.
+For initial adoption, choose the actual carrier(s) first and declare them in `nimi.app.yaml` (`schema_version: 2`, `carriers: [managed-web | native | web | mobile]`). `nimi.app.yaml` is the sole declarative intent file and `package.json` is the sole version source — do NOT create `.nimi/config/build-profile.yaml`, `.nimi/config/app-identity.yaml`, `.nimi/admission/submission.yaml`, `.nimi/contracts/scaffold-boundary.yaml`, or `.nimi/app-scaffold/intent.json`.
+
+For an existing website, keep its UI, business services, website accounts and renderer/build owners. Declare `carriers: [web]` (or multi-carrier `[managed-web, web]`), `locales.en`, `ai_slots`, `storage_policy`, `build.output_dir` (default `dist/renderer`), and `local_development.web`, then follow the adoption flow below. It adds tool-owned guidance and workflows without replacing the product or adding Electron.
 
 When starting from an earlier assessment, apply [Audit handoff](audit.md#handoff-to-implementation): reuse confirmed user decisions and sufficient evidence, and check the assumptions relevant to the next consequential change. An audit recommendation does not become a platform contract or a reason to preserve a disproved design.
 
@@ -12,7 +14,7 @@ For a complete App adaptation, preserve the original product entry, business set
 
 ## Dependencies and foundation wiring
 
-Install `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for native Electron hosts), and `@nimiplatform/nimi-coding` using the App’s registry ranges. Use the scaffold defaults when adding the dependencies for the first time. For local unpublished iteration, use complete `.tgz` archives via explicit `pnpm-workspace.yaml` overrides (allowed in `dev` and local `pack --target <t> --production`; hard-blocked in `check --production`, `build --production`, `check/pack --storefront --production`, and `web-release`). Always run `pnpm install` so `node_modules` stays in sync with `pnpm-lock.yaml` (`nimi-app check` verifies installed `node_modules` freshness unconditionally for all `@nimiplatform/*` deps).
+Keep the App’s registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell` and `@nimiplatform/nimi-coding`. Include `@nimiplatform/kit` for native Electron hosts or optional Kit UI and loopback support. Use the scaffold defaults for first-time dependencies. For unpublished packages, follow the [local archive rules](upgrade-platform.md#local-tarball-iteration-vs-public-release). Run `pnpm install` after dependency changes.
 
 - **Unified shell & Vite plugin**: Mount `<nimi-shell>` without adding a dedicated Nimi top bar to the App UI — `<nimi-shell>` automatically renders Nimi Center for the account, PC, model slots and eligible partners. Inline `<nimi-status-pill>` and `<nimi-model-pill slot-id="<id>">` (never `slot=`) remain optional for Apps that intentionally place a contextual trigger inside their own chrome. Consume Runtime via `waitForNimiShell()` from `@nimiplatform/app-shell`. Use `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite` for Vite dev shell injection (`#nimi-shell-bootstrap`, `/__nimi/shell/dev/shell.js`, and single-track blocking `shell-preload.js` in `pc-app-tunnel` mode, with no Service Worker) and fail-closed `404` on unmatched `/api/*` and other `/__nimi/*` paths.
 - **Carrier import boundaries (enforced by AST `nimi-app check`)**:
@@ -24,20 +26,32 @@ Install `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (req
 
 ## Native Electron Host & Loopback OpenAI Bridge
 
-For `native` Electron Apps:
+For `native` Electron Apps, keep the Host under App control.
+
 - Prepare the actual Electron binary with `pnpm exec install-electron --no` (add to `postinstall` without discarding existing hooks).
 - Make `configureNimiElectronAppHostProfile(app)` from `@nimiplatform/kit/shell/electron/host-profile` the first call in Electron main before any session, window, or `whenReady` work, then `await import('@nimiplatform/kit/shell/electron/main')`. Do not override user data paths with fixed `app.setPath(...)` or `--user-data-dir`.
 - If Host sources live outside `src-electron`, declare `local_development.electron.host_source_directory` in `nimi.app.yaml`.
 - For an existing Electron custom renderer protocol, compose its privileged scheme with `NIMI_ELECTRON_APP_ASSET_PROTOCOL_REGISTRATION` in one `protocol.registerSchemesAsPrivileged` call before `app.ready`.
-- **In-process loopback OpenAI bridge (built into `@nimiplatform/kit`)**: Local server/Electron apps (e.g., Node/Python backends expecting OpenAI-compatible HTTP/SSE) consume Kit's built-in loopback bridge (`/v1/chat/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/images/edits`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/rerank`, `/v1/models`). Images default to `response_format: "b64_json"` (no Host `ArtifactCache`). Inject the 256-bit loopback Nonce into backend env, immediately capture it into memory in the backend AI client, and strip it from `process.env` before spawning any third-party MCP stdio child processes.
-- **Single-user mode (`3A`) & `pc-app-tunnel` (`1A` / `2A`)**: For adapted personal local apps with upstream Multi-User Mode, disable upstream Multi-User Mode (`3A`) so there is no double login wall and zero header-sanitization exceptions. When exposing local backend routes remotely, declare `remote_access.mode: pc-app-tunnel`, add `remote.tunnel` to `app_access`, and list explicit business resource routes in `remote_access.routes` (never wildcards or `/api/system/*`, `/api/admin/*`, `/api/mcp-servers/*`, `/api/internal/*`). Frontend relative `/api/*` fetches work with zero URL rewriting via blocking `shell-preload.js` over DC2 (`1A`, zero Service Worker). `remote_access.wake_on_demand` is retired; PC Home owns per-installation wake policy.
+
+## Local backends and remote access
+
+Local server/Electron apps (e.g., Node/Python backends expecting OpenAI-compatible HTTP/SSE) consume Kit's built-in loopback bridge (`/v1/chat/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/images/edits`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/rerank`, `/v1/models`). Images default to `response_format: "b64_json"` (no Host `ArtifactCache`). Inject the 256-bit loopback Nonce into backend env, immediately capture it into memory in the backend AI client, and strip it from `process.env` before spawning any third-party MCP stdio child processes.
+
+Use single-user mode for adapted personal local Apps. Disable upstream Multi-User Mode to avoid a second login wall or header-sanitization exceptions.
+
+- For Tier-1 remote Apps, keep `app_access` within `runtime.consume`, `realm.data` and `app.activity`. Preserve the atomic `paused = 0` veto.
+- For Tier-2 access to a local backend, declare `remote_access.mode: pc-app-tunnel`, add `remote.tunnel` to `app_access` and obtain explicit PC Home approval for the exact `target_registration_handle`. Allow only explicit business routes and methods in `remote_access.routes`. Exclude wildcards and system, admin, MCP and internal endpoints.
+- Keep relative `/api/*` calls unchanged through blocking `shell-preload.js` over DC2. Use no Service Worker. PC Home owns per-installation wake policy. `remote_access.wake_on_demand` is retired. Verify the [browser journey](acceptance-web.md).
 
 ## Adoption flow (`init --adopt`)
 
-Use `pnpm exec nimi-app init --adopt --dry-run --json`, then apply without `--dry-run`. Existing `nimi.app.yaml` (`schema_version: 2`) is the input; if absent, supply `--input <json-path>` containing `{ "manifest": { ... } }`. Existing Host, product source, README and license remain App-owned; no scaffold lock is created. Install normalized dependencies, run `nimi-app sync` and `nimi-app check`, then execute real App tests and acceptance journeys.
+For an initialized App, [refresh managed files](upgrade-platform.md#refresh-project-instructions) with `sync`. First-time adoption preserves the existing Host, product source, README and license and creates no scaffold lock.
+
+1. Make App Tools available in the project. Prepare the root [Home introduction](introduction.md), real development and build scripts, and any declared test command. App scripts must not invoke their own `nimi-app build` or `nimi-app test` wrapper recursively.
+2. Run `pnpm exec nimi-app init --adopt --dry-run --json` using the App's v2 `nimi.app.yaml`. If absent, include `--input <json-path>` with `{ "manifest": { ... } }` in both preview and apply.
+3. Review the planned files and dependency changes. The preview does not run Nimi Coding. Before applying, install `@nimiplatform/nimi-coding` locally in the App's declared range. If missing from `package.json`, add it as a dev dependency using the range shown in `ownerSteps`. A successful preview alone cannot confirm that the tool is installed.
+4. Run `pnpm exec nimi-app init --adopt`, then `pnpm install` to resolve any newly declared packages. Run `pnpm exec nimi-app sync` and `pnpm exec nimi-app check`. Verify the affected tests and [actual user journeys](acceptance.md).
 
 ## Checking boundaries without false positives
 
-Relative `/api/*` frontend fetches (`fetch('/api/workspaces')`, `EventSource('/api/events')`, `WebSocket`) are standard App/tunnel traffic and are NEVER flagged as Nimi bypasses. `nimi-app check` enforces AST carrier/import rules, `slot-id` integrity, `remote_access.routes` safety, and explicit protected-custody/private-import checks. Python virtual environments (`pyvenv.cfg`) and framework build outputs (`.next*`, `.nuxt`, `dist*`) are excluded from source scans.
-
-Maintain root `NIMI_APP.md` as the canonical English (`en`) user introduction and `NIMI_APP.<lang>.md` for non-`en` locales. `NIMI_APP.en.md` and `metadata.readme` are strictly forbidden.
+Relative `/api/*` frontend requests such as `fetch('/api/workspaces')`, `EventSource('/api/events')` and WebSocket connections are normal App traffic. `nimi-app check` enforces carrier imports, declared slot IDs, route safety and private access boundaries. Python virtual environments (`pyvenv.cfg`) and framework outputs (`.next*`, `.nuxt`, `dist*`) are excluded from source scans.

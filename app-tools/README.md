@@ -10,12 +10,32 @@ Create a project, install its dependencies with `pnpm install`, and run `pnpm ex
 | :--- | :--- |
 | **`create`** | Scaffolds a clean `<10`-file `@nimiplatform/app-shell` starter (`nimi.app.yaml` v2, `NIMI_APP.md`, `index.html`, `src/main.ts`, `vite.config.ts` using `nimiAppVitePlugin()`). |
 | **`init`** | Materializes managed workflows, lifecycle skill, `AGENTS.md` block, and `.nimi/app-scaffold/lock.json` (or adopts an existing App via `--adopt` without creating a scaffold lock). |
-| **`sync`** | Refreshes managed files, workflows, and mainline dependency pins without touching App-owned product code, `LICENSE`, `NIMI_APP.md`, or author declarations in `nimi.app.yaml`. |
+| **`sync`** | Refreshes managed files, guidance and workflows. Fills missing dependencies while preserving the App's Nimi registry ranges, product code, `LICENSE`, `NIMI_APP.md` and author declarations in `nimi.app.yaml`. |
 | **`check`** | Validates `nimi.app.yaml` v2, AST rules (`<nimi-model-pill slot-id>`, carrier import boundaries, retired Kit/SDK bans, `ai_slots` cross-check, `surface_tone` consistency, `remote_access.routes` allowlist safety), installed `node_modules` freshness, and production release gates. |
 | **`dev`** | Launches Desktop-supervised Electron (`managed-web` / `native`), local HTTP/WebRTC Web dev (`--platform web`), Realm HTTPS Web dev (`--platform web --realm official|local`), or mobile dev (`--platform mobile`). |
 | **`test`** | Executes the test command resolved from `nimi.app.yaml` `build.test_command` or `package.json` (`build.test_command` is optional for `native`). |
 | **`build`** | Builds the selected target (`desktop-universal`, `windows-x86_64`, `macos-aarch64`, or `web`; defaults to `dist/renderer`). `--production` hard-blocks local `.tgz` overrides. |
 | **`pack`** | Deterministically packages desktop targets into `.nimiapp` bundles (`--target` / `--aggregate`) or packages Storefront v2 (`--storefront --rev <int>`). |
+
+### Working with an AI coding assistant
+
+**Before initialization**, open the [packaged lifecycle guide](skills/nimi-app-lifecycle/SKILL.md) or run `pnpm exec nimi-app --help` in a project with App Tools installed to find its local path. Choose the guide for the current task. You can [assess an existing App](skills/nimi-app-lifecycle/references/audit.md) without installing dependencies or changing its files.
+
+**When integrating**, run `init` after installing a new starter's dependencies. For [first-time adoption of an existing App](skills/nimi-app-lifecycle/references/adapt.md#adoption-flow-init---adopt), prepare the Home introduction and App scripts, preview `init --adopt --dry-run --json` and install the matching project-local `@nimiplatform/nimi-coding` before applying `init --adopt`.
+
+Initialization places the guide at `.agents/skills/nimi-app-lifecycle/SKILL.md` and adds a marked block to `AGENTS.md`. Keep project-specific advice outside that block and the managed skill directory. Installing the package alone leaves project instructions unchanged.
+
+**After upgrading**, preview guidance changes with `pnpm exec nimi-app sync --dry-run --json`. Apply them with `pnpm exec nimi-app sync`, reinstall if dependency declarations changed and run `pnpm exec nimi-app check`. The check detects stale instructions. It cannot establish that a user journey works.
+
+Give the assistant a starting point, a constraint and an observable result. Adapt these examples to the task.
+
+**Feasibility review**
+
+> Assess whether our subtitle editor can export timed captions using local models only. Trace the export action to the saved file. Separate confirmed gaps from assumptions and estimate App and platform work independently. Do not change files.
+
+**Authorized repair**
+
+> Fix the Web export failure for the attached sample. Keep the existing PC approval and relative API routes. Reproduce it in the browser, add a regression test and verify that the downloaded file contains the expected timestamps. Report any steps you couldn't exercise.
 
 ---
 
@@ -48,7 +68,7 @@ pnpm dev
 
 ### Unified `@nimiplatform/app-shell` & `nimiAppVitePlugin()`
 
-Every starter mounts `<nimi-shell>`, `<nimi-status-pill>`, and `<nimi-model-pill slot-id="main">` (never `slot=`), and accesses Runtime via `waitForNimiShell()` from `@nimiplatform/app-shell`.
+The starter mounts `<nimi-shell>` and accesses Runtime through `waitForNimiShell()` from `@nimiplatform/app-shell`. Nimi Center provides account and model controls. Add `<nimi-status-pill>` or `<nimi-model-pill slot-id="main">` only if the App needs an inline shortcut. Use `slot-id` with a declared slot.
 
 ```ts
 // vite.config.ts

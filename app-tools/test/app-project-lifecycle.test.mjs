@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -77,6 +77,63 @@ test('sync upgrades a hash-matched release workflow without a header and preserv
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('sync previews and upgrades linked lifecycle guidance without changing surrounding App instructions', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { targetDir, versions, runners } = createAndInitApp(root);
+  const read = (name) => readFileSync(path.join(targetDir, name), 'utf8');
+  const skillDir = '.agents/skills/nimi-app-lifecycle';
+  const skill = `${skillDir}/SKILL.md`;
+  const block = read('AGENTS.md');
+  assert.ok(block.includes(`](${skill})`));
+
+  // Follow relative links from the projected skill, including links between scenario guides.
+  const linked = new Set([skill]);
+  for (const file of linked) {
+    const content = read(file);
+    assert.ok(content.trim(), file);
+    for (const [, href] of content.matchAll(/\]\(([^:#)\s]+\.md)(?:#[^)]+)?\)/gu)) {
+      const destination = path.posix.join(path.posix.dirname(file), href);
+      assert.ok(destination.startsWith(`${skillDir}/`), `${file} links outside the skill to ${href}`);
+      linked.add(destination);
+    }
+  }
+  const guides = readdirSync(new URL('../skills/nimi-app-lifecycle/references/', import.meta.url))
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => `${skillDir}/references/${name}`);
+  for (const guide of guides) assert.ok(linked.has(guide), `Unreachable guide: ${guide}`);
+
+  // Model an earlier scaffold whose lock predates one of the linked guides.
+  const [missing] = guides;
+  const before = '# App instructions\r\n\r\n';
+  const after = '\r\nKeep local conventions.';
+  const expected = new Map([['AGENTS.md', before + block + after], [skill, read(skill)], [missing, read(missing)]]);
+  const oldBlock = `${before}<!-- nimi-app:managed:start -->\nOld guidance\n<!-- nimi-app:managed:end -->\n${after}`;
+  const oldSkill = '# Earlier lifecycle guide\n';
+  const lock = JSON.parse(read(SCAFFOLD_LOCK_PATH));
+  lock.managedFileHashes[skill].sha256 = hashScaffoldManagedContent(skill, oldSkill);
+  delete lock.managedFileHashes[missing];
+  lock.managedFileTaxonomy.scaffoldManagedGlue = lock.managedFileTaxonomy.scaffoldManagedGlue.filter((file) => file !== missing);
+  writeFileSync(path.join(targetDir, SCAFFOLD_LOCK_PATH), JSON.stringify(lock));
+  writeFileSync(path.join(targetDir, 'AGENTS.md'), oldBlock);
+  writeFileSync(path.join(targetDir, skill), oldSkill);
+  rmSync(path.join(targetDir, missing));
+  assert.throws(() => checkAppProject(targetDir, {}, versions, runners), /Lifecycle guidance drift/u);
+
+  const previewRunners = makeRunners();
+  const preview = syncAppProject(targetDir, { dryRun: true }, versions, previewRunners);
+  assert.deepEqual(previewRunners.calls, []);
+  for (const file of [...expected.keys(), SCAFFOLD_LOCK_PATH]) {
+    const change = preview.changes.find((entry) => entry.path === file);
+    assert.ok(change, file);
+    assert.equal(existsSync(path.join(targetDir, file)) ? read(file) : null, change.before);
+  }
+  syncAppProject(targetDir, {}, versions, runners);
+  for (const [file, content] of expected) assert.equal(read(file), content, file);
+  assert.equal(checkAppProject(targetDir, {}, versions, runners).ok, true);
+  assert.deepEqual(syncAppProject(targetDir, {}, versions, runners).synchronizedFiles, []);
 });
 
 test('check verifies the browser assets consumed from the installed App Shell', () => {
