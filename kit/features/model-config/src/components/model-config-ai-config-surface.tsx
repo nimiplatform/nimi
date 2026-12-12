@@ -407,6 +407,9 @@ function cloudOptionChoice(
 ): Extract<ModelConfigRouteChoice, { readonly route: 'cloud' }> {
   const provider = target.target.provider;
   const contextWindow = formatContextWindowTokens(target.capabilityProfile);
+  const modelId = target.target.targetSource === 'discovered' && target.label !== target.target.modelId
+    ? target.target.modelId
+    : null;
   return {
     id: cloudChoiceId({
       connectorRef: connector.connectorRef,
@@ -415,7 +418,7 @@ function cloudOptionChoice(
     }),
     route: 'cloud',
     label: target.label,
-    description: contextWindow ? `${connector.label} · ${contextWindow}` : connector.label,
+    description: [connector.label, modelId, contextWindow].filter(Boolean).join(' · '),
     provider,
     connectorRef: connector.connectorRef,
     connectorLabel: connector.label,

@@ -1729,7 +1729,7 @@ describe('Model Config capability sections', () => {
     let refreshed = '';
     const discovered = (connectorRef: string, capabilityContract: string) => [{
       connectorRef,
-      label: 'gpt-5.4-preview',
+      label: 'GPT Preview',
       capabilityContract,
       target: {
         provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
@@ -1856,7 +1856,8 @@ describe('Model Config capability sections', () => {
     });
     const cloudRows = Array.from(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]'));
     expect(cloudRows).toHaveLength(2);
-    expect(cloudRows[1]?.textContent).toContain('gpt-5.4-preview');
+    expect(cloudRows[1]?.textContent).toContain('GPT Preview');
+    expect(cloudRows[1]?.textContent).toContain(' · gpt-5.4-preview');
     expect(cloudRows[1]?.textContent).toContain('Live');
     expect(cloudRows[1]?.textContent).not.toMatch(/verified/i);
 
