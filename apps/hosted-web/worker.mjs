@@ -14,6 +14,7 @@ import {
   buildInjectedHeadHtml,
   buildRuntimeShellBootstrap,
   formatSyntheticHtmlEtag,
+  isValidSha256,
   isValidShellVersion,
   parseCanarySlugs,
   serializeSafeJsonForScript,
@@ -88,42 +89,21 @@ async function sha256Hex(text) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function readPlatformShellState(env) {
-  if (!env.DB) return null;
-  const row = await env.DB.prepare(readPlatformShellStateSql).bind(1).first();
-  if (
-    !row ||
-    typeof row.active_version !== 'string' ||
-    typeof row.active_shell_digest !== 'string' ||
-    typeof row.active_preload_digest !== 'string' || typeof row.active_agent_digest !== 'string'
-  ) {
-    return null;
-  }
-  return row;
+function shellRelease(version, shell, preload, agent) {
+  if (!isValidShellVersion(version) || ![shell, preload, agent].every(isValidSha256)) return null;
+  return { version, digests: { 'shell.js': shell, 'shell-preload.js': preload, 'agent-center.js': agent } };
 }
 
-async function resolveShellForSlug(slug, env) {
-  const state = await readPlatformShellState(env);
-  if (state) {
-    const canarySlugs = parseCanarySlugs(state.canary_slugs_json);
-    const isCanarySlug = canarySlugs.includes(slug);
-    if (isCanarySlug && isValidShellVersion(state.canary_version)) {
-      return {
-        version: state.canary_version,
-        shellDigest: typeof state.canary_shell_digest === 'string' ? state.canary_shell_digest : null,
-        preloadDigest: typeof state.canary_preload_digest === 'string' ? state.canary_preload_digest : null,
-      };
-    }
-    if (isValidShellVersion(state.active_version)) {
-      return {
-        version: state.active_version,
-        shellDigest: state.active_shell_digest,
-        preloadDigest: state.active_preload_digest,
-      };
-    }
-    return { version: null, shellDigest: null, preloadDigest: null };
-  }
-  return { version: null, shellDigest: null, preloadDigest: null };
+async function readPlatformShellState(env, slug) {
+  if (!env.DB) return null;
+  const row = await env.DB.prepare(readPlatformShellStateSql).bind(1).first();
+  if (!row) return null;
+  const active = shellRelease(row.active_version, row.active_shell_digest, row.active_preload_digest, row.active_agent_digest);
+  if (!active) return null;
+  const selected = parseCanarySlugs(row.canary_slugs_json).includes(slug)
+    ? shellRelease(row.canary_version, row.canary_shell_digest, row.canary_preload_digest, row.canary_agent_digest)
+    : active;
+  return { active, selected };
 }
 
 function injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, remoteAccess) {
@@ -170,30 +150,10 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
     return error(404, 'not_found', request.method);
   }
   const [, requestedVersion, assetName] = match;
-  const state = await readPlatformShellState(env);
-  let admitted = false;
-  let expectedDigest = null;
-  if (state) {
-    const canarySlugs = parseCanarySlugs(state.canary_slugs_json);
-    const isCanarySlug = canarySlugs.includes(row.slug);
-    if (requestedVersion === state.active_version && isValidShellVersion(state.active_version)) {
-      admitted = true;
-      expectedDigest = assetName === 'shell.js' ? state.active_shell_digest
-        : assetName === 'agent-center.js' ? state.active_agent_digest : state.active_preload_digest;
-    } else if (
-      isCanarySlug &&
-      state.canary_version &&
-      requestedVersion === state.canary_version &&
-      isValidShellVersion(state.canary_version)
-    ) {
-      admitted = true;
-      expectedDigest = assetName === 'shell.js' ? state.canary_shell_digest
-        : assetName === 'agent-center.js' ? state.canary_agent_digest : state.canary_preload_digest;
-    }
-  }
-  if (!admitted || !expectedDigest) {
-    return error(404, 'not_found', request.method);
-  }
+  const state = await readPlatformShellState(env, row.slug);
+  const release = state?.active.version === requestedVersion ? state.active : state?.selected;
+  if (release?.version !== requestedVersion) return error(404, 'not_found', request.method);
+  const expectedDigest = release.digests[assetName];
 
   const ifNoneMatch = request.headers.get('If-None-Match');
   const cache = globalThis.caches?.default ?? null;
@@ -203,7 +163,7 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
           '/_cache-shell/' +
           encodeURIComponent(requestedVersion) +
           '/' +
-          (expectedDigest ? encodeURIComponent(expectedDigest) + '/' : '') +
+          expectedDigest + '/' +
           assetName,
       )
     : null;
@@ -229,7 +189,7 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
       ? await env.ASSETS_BUCKET.head(r2Key)
       : await env.ASSETS_BUCKET.get(r2Key);
   if (!object) return error(404, 'not_found', request.method);
-  const etag = expectedDigest ? `"${expectedDigest}"` : object.httpEtag ?? undefined;
+  const etag = `"${expectedDigest}"`;
   const headers = new Headers({
     'Content-Type': 'application/javascript; charset=utf-8',
     'Cache-Control': 'public, max-age=31536000, immutable',
@@ -238,7 +198,7 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
     'X-Nimi-Shell-Version': requestedVersion,
     'Strict-Transport-Security': 'max-age=31536000',
     'Referrer-Policy': 'no-referrer',
-    ...(etag ? { ETag: etag } : {}),
+    ETag: etag,
   });
   if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
     await object.body?.cancel();
@@ -486,8 +446,8 @@ export async function serveHostedWeb(request, env, context) {
   let bootstrapJson = null;
   let htmlVariantHash = null;
   if (isHtml) {
-    const shellSelection = await resolveShellForSlug(row.slug, env);
-    shellVersion = shellSelection.version;
+    const state = await readPlatformShellState(env, row.slug);
+    shellVersion = state?.selected?.version;
     if (!shellVersion) {
       return shellUnavailable(request.method);
     }

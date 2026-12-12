@@ -240,6 +240,38 @@ function extractBootstrapScriptContent(html) {
   return match[1];
 }
 
+test('D1 upgrade preserves existing pointers and serves only complete shell versions', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const bundle = await createShellBundleDir(env.root, '2.0.0');
+  await publishPlatformShell(bundle.dir, '2.0.0', env.store);
+  await env.stageProduct('upgrade', '1.0.0', { displayName: 'Upgrade' });
+  await env.commitAndReconcile();
+  await env.publishSlug('upgrade');
+
+  // Recreate the installed two-script schema and a retained active pointer.
+  await env.db.prepare('ALTER TABLE platform_shell_state DROP COLUMN active_agent_digest').run();
+  await env.db.prepare('ALTER TABLE platform_shell_state DROP COLUMN canary_agent_digest').run();
+  await env.db.prepare("UPDATE platform_shell_state SET active_version='1.0.0'").run();
+  await env.db.exec(await readFile(path.join(here, 'migrate-platform-shell-agent-center.sql'), 'utf8'));
+  const migrated = await env.db.prepare('SELECT * FROM platform_shell_state').first();
+  assert.equal(migrated.active_version, '1.0.0');
+  assert.equal(migrated.active_shell_digest, bundle.shellDigest);
+  assert.equal(migrated.active_agent_digest, null);
+  assert.equal(migrated.canary_agent_digest, null);
+  const origin = 'https://upgrade.nimi.xyz';
+  assert.equal((await env.get(origin + '/')).status, 503);
+  await publishPlatformShell(bundle.dir, '2.0.0', env.store);
+  assert.equal((await env.get(origin + '/')).headers.get('X-Nimi-Shell-Version'), '2.0.0');
+  assert.equal(await (await env.get(origin + '/__nimi/shell/2.0.0/agent-center.js')).text(), bundle.agentCode);
+
+  const canary = await createShellBundleDir(env.root, '3.0.0');
+  await publishPlatformShell(canary.dir, '3.0.0', env.store, { canary: true, canarySlugs: ['upgrade'] });
+  await env.db.prepare('UPDATE platform_shell_state SET canary_agent_digest=NULL').run();
+  assert.equal((await env.get(origin + '/')).status, 503);
+  assert.equal((await env.get(origin + '/__nimi/shell/3.0.0/shell.js')).status, 404);
+  assert.equal((await env.get(origin + '/__nimi/shell/2.0.0/shell.js')).status, 200);
+});
+
 test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe, COEP CORP, and direct immutable /__nimi/shell/* serving', async (t) => {
   const env = await setupMiniflareHostedWeb(t, { isolatedApps: 'test.alpha' });
   const v1 = await createShellBundleDir(env.root, '1.0.0');

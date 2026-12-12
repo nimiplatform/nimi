@@ -36,7 +36,13 @@ Run the focused gateway and release tests with `pnpm --filter @nimiplatform/host
 
 The Worker injects `<script type="application/json" id="nimi-shell-bootstrap">`, optional blocking `/__nimi/shell/<version>/shell-preload.js` (for `pc-app-tunnel` releases), and `/__nimi/shell/<version>/shell.js` directly into the `<head>` of every served HTML document via `HTMLRewriter`, keyed by D1 `platform_shell_state` (`active_version` / `canary_version` / `canary_slugs_json`) while keeping published App ZIP32 archives immutable. The selected shell loads `agent-center.js` from its own immutable version only when the user enters partner management. Publish all three platform scripts together with the updated D1 schema. App archives cannot contain `__nimi/**` or `_releases/**/*.html`.
 
-Manage platform shell rollouts and instant rollbacks without rebuilding Apps:
+### Upgrade an existing two-script deployment
+
+1. Check the target database with `PRAGMA table_info(platform_shell_state)`. For an existing table missing both Agent Center columns, apply `apps/hosted-web/migrate-platform-shell-agent-center.sql` once using the same D1 configuration as provisioning. Fresh databases created from the current `schema.sql` already include both columns. Reapplying the create script leaves existing tables unchanged.
+2. The migration preserves the existing pointers and leaves the new digests unset. Publish a new active version with all three scripts before switching to the updated Worker. This clears the previous canary. The updated Worker refuses to serve an incomplete version.
+3. Verify the page and its versioned scripts, including opening partner management. Stage a new canary if needed. Rollback with this Worker requires a retained version containing all three scripts.
+
+### Rollout commands
 - `node apps/hosted-web/publish.mjs shell-publish <version> <browser-dist-dir> [--canary slug1,slug2]`
 - `node apps/hosted-web/publish.mjs shell-promote [expected-canary-version]`
 - `node apps/hosted-web/publish.mjs shell-rollback <version> [browser-dist-dir]`
