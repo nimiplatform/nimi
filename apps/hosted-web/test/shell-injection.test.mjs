@@ -252,24 +252,68 @@ test('D1 upgrade preserves existing pointers and serves only complete shell vers
   await env.db.prepare('ALTER TABLE platform_shell_state DROP COLUMN active_agent_digest').run();
   await env.db.prepare('ALTER TABLE platform_shell_state DROP COLUMN canary_agent_digest').run();
   await env.db.prepare("UPDATE platform_shell_state SET active_version='1.0.0'").run();
+  const canary = await createShellBundleDir(env.root, '3.0.0');
+  const stage = () => publishPlatformShell(canary.dir, '3.0.0', env.store, { canary: true, canarySlugs: ['upgrade'] });
+  await assert.rejects(stage());
+  assert.equal(await env.store.get('platform-shell/3.0.0/shell.js'), null);
   await env.db.exec(await readFile(path.join(here, 'migrate-platform-shell-agent-center.sql'), 'utf8'));
   const migrated = await env.db.prepare('SELECT * FROM platform_shell_state').first();
   assert.equal(migrated.active_version, '1.0.0');
   assert.equal(migrated.active_shell_digest, bundle.shellDigest);
   assert.equal(migrated.active_agent_digest, null);
   assert.equal(migrated.canary_agent_digest, null);
+  await assert.rejects(stage(), /complete active/i);
+  assert.equal(await env.store.get('platform-shell/3.0.0/agent-center.js'), null);
   const origin = 'https://upgrade.nimi.xyz';
   assert.equal((await env.get(origin + '/')).status, 503);
   await publishPlatformShell(bundle.dir, '2.0.0', env.store);
   assert.equal((await env.get(origin + '/')).headers.get('X-Nimi-Shell-Version'), '2.0.0');
   assert.equal(await (await env.get(origin + '/__nimi/shell/2.0.0/agent-center.js')).text(), bundle.agentCode);
 
-  const canary = await createShellBundleDir(env.root, '3.0.0');
-  await publishPlatformShell(canary.dir, '3.0.0', env.store, { canary: true, canarySlugs: ['upgrade'] });
+  await stage();
   await env.db.prepare('UPDATE platform_shell_state SET canary_agent_digest=NULL').run();
   assert.equal((await env.get(origin + '/')).status, 503);
   assert.equal((await env.get(origin + '/__nimi/shell/3.0.0/shell.js')).status, 404);
   assert.equal((await env.get(origin + '/__nimi/shell/2.0.0/shell.js')).status, 200);
+});
+
+test('an incomplete or changed three-script release cannot replace a working shell', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const active = await createShellBundleDir(env.root, '1.0.0');
+  const candidate = await createShellBundleDir(env.root, '2.0.0');
+  await publishPlatformShell(active.dir, '1.0.0', env.store);
+  const options = { canary: true, canarySlugs: ['alpha'] };
+  await publishPlatformShell(candidate.dir, '2.0.0', env.store, options);
+  const promote = () => promoteCanaryPlatformShell(env.store, { expectedVersion: '2.0.0' });
+  const key = 'platform-shell/2.0.0/agent-center.js';
+  await env.bucket.delete(key);
+  await assert.rejects(promote(), /missing/i);
+  await env.bucket.put(key, 'export const different = true;');
+  await assert.rejects(promote(), /digest/i);
+  const state = await env.db.prepare('SELECT * FROM platform_shell_state').first();
+  assert.equal(state.active_version, '1.0.0');
+  assert.equal(state.canary_version, '2.0.0');
+  await env.bucket.put(key, candidate.agentCode);
+  assert.equal((await promote()).active_version, '2.0.0');
+  await env.bucket.put('platform-shell/1.0.0/shell-preload.js', '');
+  await assert.rejects(rollbackPlatformShell('1.0.0', env.store), /missing|empty/i);
+  assert.equal((await env.db.prepare('SELECT active_version FROM platform_shell_state').first()).active_version, '2.0.0');
+});
+
+test('bundle checks precede any immutable writes, including conflicts in the last file', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const bundle = await createShellBundleDir(env.root, '1.0.0');
+  const publish = () => publishPlatformShell(bundle.dir, '1.0.0', env.store);
+  await env.bucket.put('platform-shell/1.0.0/agent-center.js', 'another build');
+  await assert.rejects(publish(), /immutable/);
+  assert.equal(await env.store.get('platform-shell/1.0.0/shell.js'), null);
+  await env.bucket.delete('platform-shell/1.0.0/agent-center.js');
+  const file = path.join(bundle.dir, 'manifest.json');
+  const manifest = JSON.parse(await readFile(file, 'utf8'));
+  delete manifest.files['shell-preload.js'];
+  await writeFile(file, JSON.stringify(manifest));
+  await assert.rejects(publish(), /shell-preload.js digest mismatch/);
+  assert.equal(await env.store.get('platform-shell/1.0.0/shell.js'), null);
 });
 
 test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe, COEP CORP, and direct immutable /__nimi/shell/* serving', async (t) => {

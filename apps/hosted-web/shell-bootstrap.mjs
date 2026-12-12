@@ -18,6 +18,11 @@ export function isValidSha256(value) {
   return typeof value === 'string' && SHA256_PATTERN.test(value);
 }
 
+export function shellRelease(version, shell, preload, agent) {
+  if (!isValidShellVersion(version) || ![shell, preload, agent].every(isValidSha256)) return null;
+  return { version, digests: { 'shell.js': shell, 'shell-preload.js': preload, 'agent-center.js': agent } };
+}
+
 export function isForbiddenBundleEntry(name) {
   if (typeof name !== 'string') return 'Invalid Web archive entry name';
   if (/^__nimi(?:\/|$)/iu.test(name)) {

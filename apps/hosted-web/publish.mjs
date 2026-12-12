@@ -13,6 +13,7 @@ import {
   isValidSha256,
   isValidShellVersion,
   isValidSlug,
+  shellRelease,
 } from './shell-bootstrap.mjs';
 import { syncPublicStorefronts } from './storefront-publish-v2.mjs';
 
@@ -456,23 +457,13 @@ async function readShellBundleFiles(bundleDir) {
   const shellDigest = sha256Buffer(shellBytes);
   const preloadDigest = sha256Buffer(preloadBytes);
   const agentDigest = sha256Buffer(agentBytes);
-  let manifest = null;
-  try {
-    manifest = JSON.parse(await readFile(path.join(dirPath, 'manifest.json'), 'utf8'));
-  } catch (err) {
-    if (err.code !== 'ENOENT') throw err;
-  }
-  if (manifest && typeof manifest === 'object') {
-    if (manifest.files?.['agent-center.js']?.sha256 !== agentDigest) {
-      throw new Error('Platform agent-center.js digest mismatch against manifest.json');
-    }
-    const manifestShellDigest = manifest.files?.['shell.js']?.sha256;
-    const manifestPreloadDigest = manifest.files?.['shell-preload.js']?.sha256;
-    if (typeof manifestShellDigest === 'string' && manifestShellDigest !== shellDigest) {
-      throw new Error('Platform shell.js digest mismatch against manifest.json');
-    }
-    if (typeof manifestPreloadDigest === 'string' && manifestPreloadDigest !== preloadDigest) {
-      throw new Error('Platform shell-preload.js digest mismatch against manifest.json');
+  const manifest = await readFile(path.join(dirPath, 'manifest.json'), 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (manifest !== undefined) {
+    const files = JSON.parse(manifest)?.files;
+    for (const [name, digest] of [['shell.js', shellDigest], ['shell-preload.js', preloadDigest], ['agent-center.js', agentDigest]]) {
+      if (files?.[name]?.sha256 !== digest) throw new Error('Platform ' + name + ' digest mismatch against manifest.json');
     }
   }
   return { shellBytes, preloadBytes, agentBytes, shellDigest, preloadDigest, agentDigest };
@@ -499,45 +490,51 @@ export async function publishPlatformShell(bundleDir, version, store, options = 
   const isCanary = Boolean(options.canary || (options.canarySlugs !== undefined && options.promote === false));
   const canarySlugs = isCanary ? normalizeCanarySlugs(options.canarySlugs ?? []) : [];
   const { shellBytes, preloadBytes, agentBytes, shellDigest, preloadDigest, agentDigest } = await readShellBundleFiles(bundleDir);
-  const shellKey = `platform-shell/${version}/shell.js`;
-  const preloadKey = `platform-shell/${version}/shell-preload.js`;
-  const ensureImmutableAsset = async (assetKey, bytes, expectedDigest) => {
-    const existing = await store.get(assetKey);
-    if (existing) {
-      if (sha256Buffer(existing) !== expectedDigest) {
-        throw new Error(
-          'Refusing to overwrite immutable platform shell version ' + version + ': existing R2 digest mismatch',
-        );
-      }
-      return;
+  // Check the installed D1 schema before writing any immutable R2 objects.
+  const { results: [state] } = await store.query(
+    'SELECT active_version,active_shell_digest,active_preload_digest,active_agent_digest,canary_agent_digest FROM platform_shell_state WHERE singleton=1',
+  );
+  if (isCanary && (!state || !shellRelease(state.active_version, state.active_shell_digest, state.active_preload_digest, state.active_agent_digest))) {
+    throw new Error('A complete active platform shell is required before staging a canary');
+  }
+
+  const missing = [];
+  for (const [name, bytes, digest] of [
+    ['shell.js', shellBytes, shellDigest],
+    ['shell-preload.js', preloadBytes, preloadDigest],
+    ['agent-center.js', agentBytes, agentDigest],
+  ]) {
+    const key = `platform-shell/${version}/${name}`;
+    const existing = await store.get(key);
+    if (!existing) missing.push({ key, bytes, digest });
+    else if (sha256Buffer(existing) !== digest) {
+      throw new Error('Refusing to overwrite immutable platform shell version ' + version + ': existing R2 digest mismatch');
     }
-    const putResult = await store.put(assetKey, bytes, { ifNoneMatch: '*' });
+  }
+  for (const { key, bytes, digest } of missing) {
+    const putResult = await store.put(key, bytes, { ifNoneMatch: '*' });
     if (putResult?.preconditionFailed) {
-      const raced = await store.get(assetKey);
-      if (!raced || sha256Buffer(raced) !== expectedDigest) {
-        throw new Error(
-          'Refusing to overwrite immutable platform shell version ' + version + ': concurrent R2 digest mismatch',
-        );
+      const raced = await store.get(key);
+      if (!raced || sha256Buffer(raced) !== digest) {
+        throw new Error('Refusing to overwrite immutable platform shell version ' + version + ': concurrent R2 digest mismatch');
       }
     }
-  };
-  await ensureImmutableAsset(shellKey, shellBytes, shellDigest);
-  await ensureImmutableAsset(preloadKey, preloadBytes, preloadDigest);
-  await ensureImmutableAsset(`platform-shell/${version}/agent-center.js`, agentBytes, agentDigest);
+  }
   const updatedAt = options.now ?? new Date().toISOString();
 
   if (isCanary) {
     const result = await store.query(
-      'UPDATE platform_shell_state SET canary_version=?,canary_shell_digest=?,canary_preload_digest=?,canary_agent_digest=?,canary_slugs_json=?,updated_at=? WHERE singleton=1',
+      'UPDATE platform_shell_state SET canary_version=?,canary_shell_digest=?,canary_preload_digest=?,canary_agent_digest=?,canary_slugs_json=?,updated_at=? WHERE singleton=1 AND active_version=?',
       version,
       shellDigest,
       preloadDigest,
       agentDigest,
       JSON.stringify(canarySlugs),
       updatedAt,
+      state.active_version,
     );
     if (!result.meta?.changes) {
-      throw new Error('Cannot stage canary platform shell before active platform_shell_state exists');
+      throw new Error('Active platform shell changed while staging the canary');
     }
     return { version, mode: 'canary', shellDigest, preloadDigest, agentDigest, canarySlugs, updatedAt };
   }
@@ -559,20 +556,39 @@ export async function publishPlatformShell(bundleDir, version, store, options = 
   return { version, mode: 'active', shellDigest, preloadDigest, agentDigest, canarySlugs: [], updatedAt };
 }
 
+async function retainedShellDigests(store, version) {
+  const [shell, preload, agent] = await Promise.all([
+    store.get(`platform-shell/${version}/shell.js`),
+    store.get(`platform-shell/${version}/shell-preload.js`),
+    store.get(`platform-shell/${version}/agent-center.js`),
+  ]);
+  if (!shell?.length || !preload?.length || !agent?.length) {
+    throw new Error('Retained platform shell assets are missing or empty in R2 for version ' + version);
+  }
+  return { shellDigest: sha256Buffer(shell), preloadDigest: sha256Buffer(preload), agentDigest: sha256Buffer(agent) };
+}
+
 export async function promoteCanaryPlatformShell(store, { expectedVersion = null, now = new Date().toISOString() } = {}) {
   if (expectedVersion !== null && !isValidShellVersion(expectedVersion)) {
     throw new Error('Invalid expected canary platform shell version: ' + String(expectedVersion));
   }
-  const result = expectedVersion
-    ? await store.query(
-        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,active_agent_digest=canary_agent_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_agent_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version=? AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL AND canary_agent_digest IS NOT NULL",
-        now,
-        expectedVersion,
-      )
-    : await store.query(
-        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,active_agent_digest=canary_agent_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_agent_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version IS NOT NULL AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL AND canary_agent_digest IS NOT NULL",
-        now,
-      );
+  const { results: [row] } = await store.query('SELECT * FROM platform_shell_state WHERE singleton=1');
+  const canary = row && shellRelease(row.canary_version, row.canary_shell_digest, row.canary_preload_digest, row.canary_agent_digest);
+  if (!canary || (expectedVersion !== null && expectedVersion !== canary.version)) {
+    throw new Error('No matching canary platform shell to promote');
+  }
+  const { shellDigest, preloadDigest, agentDigest } = await retainedShellDigests(store, canary.version);
+  if (shellDigest !== row.canary_shell_digest || preloadDigest !== row.canary_preload_digest || agentDigest !== row.canary_agent_digest) {
+    throw new Error('Canary platform shell digest mismatch against retained R2 assets');
+  }
+  const result = await store.query(
+    `UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,
+      active_preload_digest=canary_preload_digest,active_agent_digest=canary_agent_digest,
+      canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_agent_digest=NULL,
+      canary_slugs_json='[]',updated_at=?
+      WHERE singleton=1 AND canary_version=? AND canary_shell_digest=? AND canary_preload_digest=? AND canary_agent_digest=?`,
+    now, canary.version, shellDigest, preloadDigest, agentDigest,
+  );
   if (!result.meta?.changes) {
     throw new Error('No matching canary platform shell to promote');
   }
@@ -620,30 +636,20 @@ export async function rollbackPlatformShell(
     resolvedPreloadDigest = files.preloadDigest;
   }
 
-  if (verifyR2 && typeof store.get === 'function') {
-    const [shellBytes, preloadBytes, agentBytes] = await Promise.all([
-      store.get(`platform-shell/${targetVersion}/shell.js`),
-      store.get(`platform-shell/${targetVersion}/shell-preload.js`),
-      store.get(`platform-shell/${targetVersion}/agent-center.js`),
-    ]);
-    if (!shellBytes || !preloadBytes || !agentBytes) {
-      throw new Error('Retained platform shell assets are missing in R2 for version ' + targetVersion);
-    }
-    const r2ShellDigest = sha256Buffer(shellBytes);
-    const r2PreloadDigest = sha256Buffer(preloadBytes);
-    if (resolvedShellDigest && resolvedShellDigest !== r2ShellDigest) {
+  if (verifyR2) {
+    const retained = await retainedShellDigests(store, targetVersion);
+    if (resolvedShellDigest && resolvedShellDigest !== retained.shellDigest) {
       throw new Error('Rollback shellDigest does not match retained R2 shell.js');
     }
-    if (resolvedPreloadDigest && resolvedPreloadDigest !== r2PreloadDigest) {
+    if (resolvedPreloadDigest && resolvedPreloadDigest !== retained.preloadDigest) {
       throw new Error('Rollback preloadDigest does not match retained R2 shell-preload.js');
     }
-    const r2AgentDigest = sha256Buffer(agentBytes);
-    if (resolvedAgentDigest && resolvedAgentDigest !== r2AgentDigest) {
+    if (resolvedAgentDigest && resolvedAgentDigest !== retained.agentDigest) {
       throw new Error('Rollback agentDigest does not match retained R2 agent-center.js');
     }
-    resolvedAgentDigest = r2AgentDigest;
-    resolvedShellDigest = r2ShellDigest;
-    resolvedPreloadDigest = r2PreloadDigest;
+    resolvedShellDigest = retained.shellDigest;
+    resolvedPreloadDigest = retained.preloadDigest;
+    resolvedAgentDigest = retained.agentDigest;
   }
 
   if (!isValidSha256(resolvedShellDigest) || !isValidSha256(resolvedPreloadDigest) || !isValidSha256(resolvedAgentDigest)) {

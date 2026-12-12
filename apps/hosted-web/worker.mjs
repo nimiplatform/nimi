@@ -14,10 +14,10 @@ import {
   buildInjectedHeadHtml,
   buildRuntimeShellBootstrap,
   formatSyntheticHtmlEtag,
-  isValidSha256,
   isValidShellVersion,
   parseCanarySlugs,
   serializeSafeJsonForScript,
+  shellRelease,
 } from './shell-bootstrap.mjs';
 import { publicStorefrontResponse } from './storefront-api-v2.mjs';
 
@@ -87,11 +87,6 @@ function webSourceAvailable(row) {
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function shellRelease(version, shell, preload, agent) {
-  if (!isValidShellVersion(version) || ![shell, preload, agent].every(isValidSha256)) return null;
-  return { version, digests: { 'shell.js': shell, 'shell-preload.js': preload, 'agent-center.js': agent } };
 }
 
 async function readPlatformShellState(env, slug) {
