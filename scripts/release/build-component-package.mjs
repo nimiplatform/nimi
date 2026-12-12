@@ -116,16 +116,23 @@ function buildSdk(outputDir) {
   return { version, tarball };
 }
 
+export function resolveKitNativeDependencies(version, readManifest = readJson) {
+  const nativeDependencies = {};
+  for (const platform of ['win32-x64', 'darwin-arm64']) {
+    const nativeManifest = readManifest(`kit/shell/protected-local-node/npm/${platform}/package.json`);
+    const name = `@nimiplatform/kit-protected-local-${platform}`;
+    if (nativeManifest.name !== name || nativeManifest.version !== version) {
+      throw new Error(`${platform} native package identity must match Kit`);
+    }
+    nativeDependencies[name] = version;
+  }
+  return nativeDependencies;
+}
+
 function buildKit(outputDir) {
   const version = packageVersion('kit/package.json');
   const sdkVersion = packageVersion('sdks/typescript/package.json');
-  const nativeDependencies = {};
-  for (const platform of ['win32-x64', 'darwin-arm64']) {
-    const nativeManifest = readJson(`kit/shell/protected-local-node/npm/${platform}/package.json`);
-    const name = `@nimiplatform/kit-protected-local-${platform}`;
-    if (nativeManifest.name !== name || nativeManifest.version !== version) throw new Error(`${platform} native package identity must match Kit`);
-    nativeDependencies[name] = `^${version}`;
-  }
+  const nativeDependencies = resolveKitNativeDependencies(version);
   run('pnpm', ['--filter', '@nimiplatform/sdk', 'build']);
   run('pnpm', ['--filter', '@nimiplatform/kit', 'build']);
   const tarball = stageAndPack(path.join(repoRoot, 'kit'), outputDir, (manifest) => {
@@ -296,9 +303,11 @@ function main(argv) {
   process.stdout.write(`${JSON.stringify({ component, version: result.version, tarball: result.tarball })}\n`);
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
-  process.stderr.write(`[build-component-package] ${error.stack ?? error.message ?? String(error)}\n`);
-  process.exit(1);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`[build-component-package] ${error.stack ?? error.message ?? String(error)}\n`);
+    process.exit(1);
+  }
 }
