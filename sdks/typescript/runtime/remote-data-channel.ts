@@ -59,7 +59,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
   get signal(): AbortSignal { return this.#closedSignal.signal; }
   close(reason: unknown = unavailable()): void {
     if (this.#closed) return;
-    this.#closed = true; this.#closedSignal.abort();
+    this.#closed = true; this.#closedSignal.abort(reason);
     for (const dispose of this.#dispose) dispose();
     for (const pending of [...this.#pending.values()]) { pending.queue = []; pending.queuedBytes = 0; this.#finish(pending, reason); }
     this.#channel.close();
@@ -323,7 +323,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
       for (const piece of pending.pieces) { payload.set(piece, offset); offset += piece.byteLength; }
       pending.queue.push(payload); pending.queuedBytes += payload.byteLength; pending.pieces = []; pending.size = 0;
       if (!pending.stream) this.#finish(pending); else pending.wake?.();
-    } catch (reason) { this.close(reason); }
+    } catch (reason) { this.close(this.#opening ? appOpeningError() : reason); }
   }
 }
 
@@ -341,6 +341,16 @@ function clientStreamNext(iterator: AsyncIterator<unknown>, pending: Pending): P
       result => { cleanup(); if (pending.done) reject(pending.error ?? cancelled()); else resolve(result); },
       error => { cleanup(); reject(error); },
     );
+  });
+}
+
+export function appOpeningError() {
+  return createNimiError({
+    message: 'The connection opened without valid App feature information.',
+    reasonCode: 'SDK_RUNTIME_REMOTE_PROTOCOL_INVALID',
+    actionHint: 'upgrade_sdk_or_runtime',
+    retryable: false,
+    source: 'sdk',
   });
 }
 

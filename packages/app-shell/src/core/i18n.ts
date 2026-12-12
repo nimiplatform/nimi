@@ -54,6 +54,7 @@ export interface NimiShellCopy {
   readonly awaitingApprovalSubtitle: (pcName: string, appName: string) => string;
   readonly pcOfflineTitle: (pcName: string) => string;
   readonly pcOfflineSubtitle: (pcName: string) => string;
+  readonly connectionDetailsMissing: string;
   readonly pcCheckingTitle: string;
   readonly pcCheckingSubtitle: string;
   readonly pcAppStoppedTitle: (appName: string) => string;
@@ -198,6 +199,7 @@ const EN_COPY: NimiShellCopy = {
   pcOfflineSubtitle: (pcName) =>
     `Make sure ${pcName} is awake, connected to the internet, and running Nimi Home, then select Check again.`,
   pcCheckingTitle: 'Checking your Nimi PC',
+  connectionDetailsMissing: 'This app couldn’t read the connection details. Check for updates to Nimi Home and this app, then reconnect.',
   pcCheckingSubtitle: 'We could not confirm whether your Nimi PC is online right now. Try again shortly.',
   pcAppStoppedTitle: (appName) => `${appName} is not running on your PC`,
   pcAppStoppedWakeEnabled: (appName, pcName) =>
@@ -351,6 +353,7 @@ const ZH_COPY: NimiShellCopy = {
   pcOfflineSubtitle: (pcName) =>
     `请确保 ${pcName} 已开机、已联网并正在运行 Nimi Home，然后点击“重新检查”。`,
   pcCheckingTitle: '正在确认 Nimi 电脑状态',
+  connectionDetailsMissing: '应用未能读取连接信息。请检查 Nimi Home 和此应用是否有更新，然后重新连接。',
   pcCheckingSubtitle: '暂时无法确认你的 Nimi 电脑是否在线，请稍后重试。',
   pcAppStoppedTitle: (appName) => `${appName} 尚未在你的电脑上运行`,
   pcAppStoppedWakeEnabled: (appName, pcName) =>

@@ -365,6 +365,25 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(guestPill.getAttribute('aria-label')).toContain('Sign in with Nimi');
   });
 
+  it('distinguishes an invalid native connection from a sign-in failure and rechecks only on request', () => {
+    mountBootstrap({ appId: 'app.demo.native', displayName: 'Studio' });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'unavailable' }, runtime: { status: 'unavailable' },
+      busy: 'none', pendingRevocation: false, webView: null,
+      issue: { area: 'runtime', reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID', message: 'Invalid session details.' },
+    });
+    shell.attachSession({ ...mock.session, account: { kind: 'home-managed', openAccountOwner: vi.fn() } }, { autoStart: false });
+    document.body.appendChild(shell);
+    const shadow = shell.shadowRoot!;
+    expect(getPrimaryVisibleText(shadow)).toContain('Check for updates');
+    expect(mock.recheck).not.toHaveBeenCalled();
+    shadow.querySelector<HTMLButtonElement>('button.btn-primary')!.click();
+    expect(mock.recheck).toHaveBeenCalledTimes(1);
+    mock.setSnapshot({ ...mock.session.getSnapshot(), issue: null });
+    expect(getPrimaryVisibleText(shadow)).toContain('Could not verify your Nimi account');
+  });
+
   it('State 2 (pre-connection): renders distinct cards for unbound PC, awaiting-pc-approval, offline PC, and PC app not running (wake on/off/no-Home)', () => {
     mountBootstrap({
       appId: 'app.demo.anything',
@@ -441,6 +460,18 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(offlineText).toContain('Studio PC is offline or asleep');
     expect(offlineText).toContain('select Check again');
     expect(offlineText).not.toContain('will connect as soon as it is ready');
+
+    mock.setSnapshot({
+      ...mock.session.getSnapshot(),
+      issue: { area: 'runtime', message: 'Missing App connection details.',
+        reasonCode: 'SDK_RUNTIME_REMOTE_PROTOCOL_INVALID', actionHint: 'upgrade_sdk_or_runtime' },
+    });
+    const incompatible = getPrimaryVisibleText(shadow);
+    expect(incompatible).toContain('Nimi Home');
+    expect(incompatible).toContain('update');
+    expect(incompatible).not.toContain('offline or asleep');
+    expect(incompatible).not.toContain('Make sure Studio PC is awake');
+    assertNoForbiddenJargon(shadow, 'missing connection details');
 
     // 2d. PC app not running (GetRemoteAppTunnelStatus)
     const scopeCtrl = new AbortController();

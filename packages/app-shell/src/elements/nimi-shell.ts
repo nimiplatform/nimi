@@ -2486,8 +2486,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       heading.textContent = appName;
       subtitle.textContent = copy.checkingAccount;
     } else if (identity.status === 'unavailable') {
-      heading.textContent = copy.accountUnavailableTitle;
-      subtitle.textContent = copy.accountUnavailableSubtitle;
+      const invalidConnection = issue?.area === 'runtime' && issue.reasonCode === 'SDK_LOCAL_APP_PROJECTION_INVALID';
+      heading.textContent = invalidConnection ? appName : copy.accountUnavailableTitle;
+      subtitle.textContent = invalidConnection ? copy.connectionDetailsMissing : copy.accountUnavailableSubtitle;
       const checkBtn = createEl(doc, 'button', 'btn btn-primary', copy.checkAgain);
       checkBtn.type = 'button';
       checkBtn.addEventListener('click', () => this.triggerCheckAgain());
@@ -2608,7 +2609,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         actions.appendChild(cancelBtn);
       } else {
         heading.textContent = appName;
-        subtitle.textContent = copy.pcOfflineSubtitle(pcName);
+        subtitle.textContent = issue?.actionHint === 'upgrade_sdk_or_runtime'
+          ? copy.connectionDetailsMissing
+          : copy.pcOfflineSubtitle(pcName);
         const connectBtn = createEl(doc, 'button', 'btn btn-primary', copy.connectPcCta);
         connectBtn.type = 'button';
         connectBtn.disabled = busy !== 'none';

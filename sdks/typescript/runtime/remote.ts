@@ -5,7 +5,7 @@ import type { RuntimeClientSession } from '../realm/runtime-client.js';
 import { createNimiError, isNimiError } from '../types/index.js';
 import type { RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
 import { createNimiAppAIConfigClient, type NimiAppAIConfigClient } from '../core/ai/capability-configuration.js';
-import { RuntimeDataChannelTransport, type RuntimeDataChannel } from './remote-data-channel.js';
+import { appOpeningError, RuntimeDataChannelTransport, type RuntimeDataChannel } from './remote-data-channel.js';
 import {
   REMOTE_TUNNEL_BUFFER_LOW_THRESHOLD,
   REMOTE_TUNNEL_CHANNEL_LABEL,
@@ -234,10 +234,11 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
       current.source.role === 'app' ? value => { features = value; notifyReady?.(); } : undefined);
     transport.signal.addEventListener('abort', close, { once: true });
     await peer.setRemoteDescription({ type: 'answer', sdp: answer.answerSdp });
-    await waitFor(
+    await waitForPrimaryChannel(
       () => channel.readyState === 'open' && (current.source.role === 'official_manager' || !!features),
       listener => { notifyReady = listener; return channel.onOpen(listener); },
-      controller.signal, 15000,
+      transport.signal,
+      () => channel.readyState === 'open' && current.source.role === 'app' && !features ? appOpeningError() : unavailable(),
     );
     if (!session.active || closed) throw unavailable();
     const runtime = new RuntimeTypedClient(new CoreClient({ transport }));
@@ -450,13 +451,19 @@ function waitForOfferGathering(
     check();
   });
 }
-function waitFor(ready: () => boolean, subscribe: (listener: () => void) => () => void, signal: AbortSignal, milliseconds: number): Promise<void> {
-  if (signal.aborted) return Promise.reject(unavailable());
+function waitForPrimaryChannel(
+  ready: () => boolean,
+  subscribe: (listener: () => void) => () => void,
+  signal: AbortSignal,
+  timeoutError: () => Error,
+): Promise<void> {
+  if (signal.aborted) return Promise.reject(signal.reason);
   if (ready()) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const check = () => { if (ready()) { cleanup(); resolve(); } };
-    const abort = () => { cleanup(); reject(unavailable()); };
-    const off = subscribe(check), timer = setTimeout(abort, milliseconds);
+    const abort = () => { cleanup(); reject(signal.reason); };
+    const off = subscribe(check);
+    const timer = setTimeout(() => { cleanup(); reject(timeoutError()); }, 15_000);
     const cleanup = () => { off(); clearTimeout(timer); signal.removeEventListener('abort', abort); };
     signal.addEventListener('abort', abort, { once: true }); check();
   });

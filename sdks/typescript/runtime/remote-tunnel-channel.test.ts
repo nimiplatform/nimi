@@ -778,6 +778,44 @@ test('HOST_DISCONNECTED reset and DC2 channel close NEVER close DC1, and GetRemo
   assert.equal(peerClosed, true);
 });
 
+test('a missing or invalid App opening frame is distinct from an unavailable connection', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const mode of ['missing', 'invalid', 'disconnected', 'cancelled'] as const) {
+    const channel = new MockControlChannel();
+    const controller = new AbortController();
+    const states: string[] = [];
+    const listen = () => () => undefined;
+    let answered = false;
+    const connecting = connectRemoteRuntime(createSessionStub(['runtime.consume']), {
+      signal: controller.signal,
+      onState: state => states.push(state),
+      peerFactory: () => ({
+        localDescription: { type: 'offer', sdp: 'v=0' }, iceGatheringState: 'complete', connectionState: 'connected',
+        createDataChannel: () => channel, createOffer: async () => ({ type: 'offer', sdp: 'v=0' }),
+        setLocalDescription: async () => undefined,
+        setRemoteDescription: async () => {
+          if (mode === 'invalid') channel.replyUnary(1, new Uint8Array());
+          if (mode === 'disconnected') channel.readyState = 'connecting';
+          answered = true;
+        },
+        onGatheringChange: listen, onConnectionChange: listen, close() {},
+      }),
+    });
+    const failed = assert.rejects(connecting, mode === 'missing' || mode === 'invalid'
+      ? { reasonCode: 'SDK_RUNTIME_REMOTE_PROTOCOL_INVALID', actionHint: 'upgrade_sdk_or_runtime' }
+      : { reasonCode: 'SDK_RUNTIME_REMOTE_UNAVAILABLE' });
+    await until(() => states.includes('waiting-for-pc'));
+    t.mock.timers.tick(300);
+    await until(() => answered);
+    if (mode === 'cancelled') controller.abort();
+    else t.mock.timers.tick(15_000);
+    await failed;
+    assert.equal(channel.readyState, 'closed');
+    assert.equal(states.includes('connected'), false);
+    assert.equal(channel.sent.length, 0);
+  }
+});
+
 test('ordinary Tier-1 remote app without remote.tunnel does NOT open DC2', async () => {
   const dc1 = new MockControlChannel();
   let tunnelCreated = 0;
