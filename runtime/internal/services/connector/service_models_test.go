@@ -264,7 +264,7 @@ func TestListConnectorModelsDashScopeIncludesRepresentativeImageModels(t *testin
 	if len(resp.GetModels()) == 0 {
 		t.Fatalf("expected dashscope catalog-derived model list")
 	}
-	expectedImageModels := map[string]bool{"qwen-image-2.0-pro": true, "qwen-image-2.0": true, "z-image-turbo": true, "wan2.6-t2i": true, "wan2.7-image-pro": true, "wan2.7-image": true, "flux-schnell": true, "flux-dev": true, "flux-merged": true}
+	expectedImageModels := map[string]bool{"qwen-image-3.0-pro": true, "qwen-image-3.0": true, "z-image-turbo": true, "wan2.7-image-pro": true, "wan2.7-image": true}
 	foundImageModels := map[string]bool{}
 	foundVoiceWorkflowCapabilities := map[string]string{}
 	foundSpeechSynthesizeModels := map[string]bool{}
@@ -304,7 +304,7 @@ func TestListConnectorModelsDashScopeIncludesRepresentativeImageModels(t *testin
 	if len(foundRetiredDesignModels) != 0 {
 		t.Fatalf("retired design synthesis models still advertised: %v", foundRetiredDesignModels)
 	}
-	for _, model := range []string{"qwen-audio-3.0-tts-plus", "qwen-audio-3.0-tts-flash", "cosyvoice-v3.5-plus", "cosyvoice-v3.5-flash"} {
+	for _, model := range []string{"qwen-audio-3.1-tts-plus", "qwen-audio-3.1-tts-flash", "cosyvoice-v3.5-plus", "cosyvoice-v3.5-flash"} {
 		if foundVoiceWorkflowCapabilities[model] != "voice.create" {
 			t.Fatalf("active voice creation missing for %s", model)
 		}

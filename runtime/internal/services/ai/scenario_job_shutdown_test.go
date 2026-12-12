@@ -99,7 +99,7 @@ func TestRuntimeShutdownRetainsNativeReceiptWithoutReplay(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.6-t2i", upstream.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-image-pro", upstream.URL, Config{AllowLoopbackEndpoint: true})
 	path := filepath.Join(t.TempDir(), "state.json")
 	jobs, err := newScenarioJobStoreForLocalStatePath(path)
 	if err != nil {

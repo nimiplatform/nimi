@@ -756,7 +756,7 @@ func TestThreeStateCrashRecoveryWithInputBodyLedger(t *testing.T) {
 
 		statePath := filepath.Join(t.TempDir(), "local-state.json")
 		artifactRoot := t.TempDir()
-		f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.6-t2i", endpoint, Config{AllowLoopbackEndpoint: true})
+		f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-image-pro", endpoint, Config{AllowLoopbackEndpoint: true})
 		store, err := newScenarioJobStoreForLocalStatePath(statePath)
 		if err != nil {
 			t.Fatal(err)
@@ -910,7 +910,7 @@ func TestThreeStateCrashRecoveryWithInputBodyLedger(t *testing.T) {
 
 		statePath := filepath.Join(t.TempDir(), "local-state.json")
 		artifactRoot := t.TempDir()
-		f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.6-t2i", server.URL, Config{AllowLoopbackEndpoint: true})
+		f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-image-pro", server.URL, Config{AllowLoopbackEndpoint: true})
 		store, err := newScenarioJobStoreForLocalStatePath(statePath)
 		if err != nil {
 			t.Fatal(err)

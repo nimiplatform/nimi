@@ -118,7 +118,7 @@ func TestResolveTextContextMetadataPreservesSourceModelOverrides(t *testing.T) {
 		{provider: "qianfan", model: "ernie-5.1", want: 131072},
 		{provider: "mimo", model: "mimo-v2.6-pro", want: 1000000},
 		{provider: "mimo", model: "mimo-v2.6-flash", want: 1000000},
-		{provider: "dashscope", model: "qwen3-vl-plus", want: 262144},
+		{provider: "dashscope", model: "qwen4-max", want: 1000000},
 		{provider: "gemini", model: "gemini-4-hydrogen", want: 1048576},
 	}
 	for _, tt := range tests {

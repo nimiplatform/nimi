@@ -13,11 +13,11 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
 
-func TestWan27ImageVideoAudioToggleFailsBeforeJobPublication(t *testing.T) {
+func TestWan30ImageVideoAudioToggleFailsBeforeJobPublication(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(http.StatusUnauthorized) }))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-i2v", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan3.0-video", server.URL, Config{AllowLoopbackEndpoint: true})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.lab", "user-001"), "video.generate", f.targetRef)
 	for _, cameraFixed := range []bool{false, true} {
 		response, err := f.service.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
@@ -35,11 +35,11 @@ func TestWan27ImageVideoAudioToggleFailsBeforeJobPublication(t *testing.T) {
 	}
 }
 
-func TestWan27TextVideoDeadlineFailsBeforePublication(t *testing.T) {
+func TestWan30TextVideoDeadlineFailsBeforePublication(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(http.StatusUnauthorized) }))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-t2v", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan3.0-video", server.URL, Config{AllowLoopbackEndpoint: true})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.lab", "user-001"), "video.generate", f.targetRef)
 	duration := int32(2)
 	for _, ms := range []int32{-1, 900001} {
@@ -63,7 +63,7 @@ func TestWan27TextVideoDeadlineFailsBeforePublication(t *testing.T) {
 	}
 }
 
-func TestWan27TextVideoQueueDoesNotStartProviderObservation(t *testing.T) {
+func TestWan30TextVideoQueueDoesNotStartProviderObservation(t *testing.T) {
 	var creates, queries atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -75,7 +75,7 @@ func TestWan27TextVideoQueueDoesNotStartProviderObservation(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"output": map[string]any{"task_id": "wan-queued-task", "task_status": "PENDING"}})
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-t2v", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan3.0-video", server.URL, Config{AllowLoopbackEndpoint: true})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.lab", "user-001"), "video.generate", f.targetRef)
 	var blockers []func()
 	for i := 0; i < 2; i++ {

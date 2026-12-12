@@ -1,6 +1,6 @@
 schema_version: 4
 provider: dashscope
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-dashscope-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -232,19 +232,22 @@ models:
       url: https://help.aliyun.com/en/model-studio/happyhorse-reference-to-video-api-reference
       retrieved_at: 2026-11-05
       note: One through nine ordered references, exact geometry and native parameters; existing endpoints remain functional.
-  - model_id: qwen-audio-3.0-tts-plus
+  - model_id: qwen-audio-3.1-tts-plus
     provider: dashscope
     model_type: tts
-    updated_at: 2026-09-16
+    updated_at: 2026-12-12
     capabilities:
       - audio.synthesize
       - voice.create
     features:
       - input.audio
       - input.text
-    voice_set_id: dashscope:qwen-audio-3-0-tts-plus-dynamic
-    voice_discovery_mode: dynamic_user_scoped
+    wire_dialect_overrides:
+      audio.synthesize: dashscope.tts_ws
+    voice_set_id: dashscope:qwen_audio_31_shared
+    voice_discovery_mode: static_catalog
     voice_ref_kinds:
+      - preset_voice_id
       - voice_asset_id
       - provider_voice_ref
     profile:
@@ -257,22 +260,25 @@ models:
       as_of: 2026-03-05
       notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/cosyvoice-tts-http-api
-      retrieved_at: 2026-09-16
-      note: Qwen-Audio 3.0 TTS SpeechSynthesizer HTTP contract.
-  - model_id: qwen-audio-3.0-tts-flash
+      url: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-client-events
+      retrieved_at: 2026-12-12
+      note: Qwen Audio 3.1 streaming speech task, audio chunks and billing fields.
+  - model_id: qwen-audio-3.1-tts-flash
     provider: dashscope
     model_type: tts
-    updated_at: 2026-09-16
+    updated_at: 2026-12-12
     capabilities:
       - audio.synthesize
       - voice.create
     features:
       - input.audio
       - input.text
-    voice_set_id: dashscope:qwen-audio-3-0-tts-flash-dynamic
-    voice_discovery_mode: dynamic_user_scoped
+    wire_dialect_overrides:
+      audio.synthesize: dashscope.tts_ws
+    voice_set_id: dashscope:qwen_audio_31_shared
+    voice_discovery_mode: static_catalog
     voice_ref_kinds:
+      - preset_voice_id
       - voice_asset_id
       - provider_voice_ref
     profile:
@@ -285,9 +291,9 @@ models:
       as_of: 2026-03-05
       notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/cosyvoice-tts-http-api
-      retrieved_at: 2026-09-16
-      note: Qwen-Audio 3.0 TTS SpeechSynthesizer HTTP contract.
+      url: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-client-events
+      retrieved_at: 2026-12-12
+      note: Qwen Audio 3.1 streaming speech task, audio chunks and billing fields.
   - model_id: cosyvoice-v3.5-plus
     provider: dashscope
     model_type: tts
@@ -432,19 +438,25 @@ models:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
       note: dashscope official model documentation
-  - model_id: qwen3-tts-flash-realtime
+  - model_id: qwen4-max
     provider: dashscope
-    model_type: tts
-    updated_at: 2026-10-15
+    model_type: chat
+    updated_at: 2026-12-12
     capabilities:
-      - audio.synthesize
-    wire_dialect_overrides:
-      audio.synthesize: dashscope.tts_ws
-    voice_set_id: dashscope:flash_voice_set
-    voice_discovery_mode: static_catalog
-    voice_ref_kinds:
-      - preset_voice_id
-      - provider_voice_ref
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        supports_budget: true
+        efforts:
+          - low
+          - high
+          - xhigh
     pricing:
       unit: char
       input: unknown
@@ -453,735 +465,311 @@ models:
       as_of: 2026-03-05
       notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-tts-realtime
-      retrieved_at: 2026-04-18
-      note: Qwen realtime speech synthesis documentation covering stable and snapshot realtime models.
+      url: https://help.aliyun.com/zh/model-studio/qwen4-max
+      retrieved_at: 2026-12-12
+      note: qwen4-max input modalities and published context on Model Studio.
+  - model_id: qwen3.7-plus
+    provider: dashscope
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        supports_budget: true
+        efforts: []
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/qwen3-7-plus
+      retrieved_at: 2026-12-12
+      note: qwen3.7-plus input modalities and published context on Model Studio.
+  - model_id: qwen3.8-flash
+    provider: dashscope
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        supports_budget: true
+        efforts:
+          - low
+          - medium
+          - xhigh
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/qwen3-8-flash
+      retrieved_at: 2026-12-12
+      note: qwen3.8-flash input modalities and published context on Model Studio.
   - model_id: qwen3.8-omni-flash
     provider: dashscope
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
       - input.audio
       - input.video
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        supports_budget: true
+        efforts:
+          - low
+          - medium
+          - xhigh
     pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-05
-      notes: Workspace-scoped text-output Omni. Default thinking and bounded native replay, synchronous/streamed function tools and JSON Object; JSON Schema is not admitted. Supports PNG/JPEG/WebP images, WAV/MP3 audio and MP4 video within the captured request budget; audio/video inline encoding must remain below 10 MB. Spatial multichannel interpretation, native search and speech output are not enabled.
-    source_ref:
-      url: https://help.aliyun.com/en/model-studio/qwen3-8-omni-flash
-      retrieved_at: 2026-11-05
-      note: Exact text-output Omni target with text/image/audio/video input, default thinking and workspace-scoped Chat Completions.
-  - model_id: qwen3.8-flash
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-09-29
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-09-29
-      notes: Exact base-text target with a separate Nimi synchronous non-thinking Function Tool auto and strict JSON Schema behavior adapter. Reasoning, other tool-choice modes, optional tuning controls, parallel tool execution and advanced streaming remain unadmitted for that adapter. Official Qwen3.8-Flash rates differ by region and workspace.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen3-8-flash
-      retrieved_at: 2026-09-29
-      note: Exact Qwen3.8-Flash API ID, one-million-token context and base text/advanced behavior capabilities; prices vary by region.
-  - model_id: qwen3.8-max-0902
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-09-02
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-09-29
-      notes: Fixed Qwen3.8-Max September 2 snapshot. Official Beijing input/output list prices are CNY 12/36 per million tokens; other regions and workspace terms differ. Nimi admits separately verified synchronous non-thinking Function Tool auto and strict JSON Schema combinations; reasoning, advanced streaming and other combinations are not inferred.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen3-8-max
-      retrieved_at: 2026-09-29
-      note: Exact Qwen3.8-Max-0902 snapshot API ID, one-million-token context and text/Function Calling/structured-output capabilities; prices vary by region.
-  - model_id: qwen3.7-max
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-05-21
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-06-06
-      notes: Current Qwen Max flagship route on DashScope. Pricing varies by context size, thinking mode, cache use, and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.7-max-2026-05-20
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-05-20
-    capabilities:
-      - text.generate
-    api_model_id: qwen3.7-max
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-06-06
-      notes: Current Qwen Max flagship route on DashScope. Pricing varies by context size, thinking mode, cache use, and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.7-plus
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-06-01
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-06-06
-      notes: Current Qwen Plus route on DashScope with upgraded vision-language and agent workflow capabilities. Pricing varies by context size, thinking mode, cache use, and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.7-plus-2026-05-26
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-05-26
-    capabilities:
-      - text.generate
-    api_model_id: qwen3.7-plus
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-06-06
-      notes: Current Qwen Plus route on DashScope with upgraded vision-language and agent workflow capabilities. Pricing varies by context size, thinking mode, cache use, and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.7-max-preview
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-05-25
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-06-06
-      notes: Qwen Max preview route on DashScope; preview rows are not the default text route.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.7-max-2026-05-17
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-05-17
-    capabilities:
-      - text.generate
-    api_model_id: qwen3.7-max-preview
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-06-06
-      notes: Qwen Max preview route on DashScope; preview rows are not the default text route.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3-max
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
       as_of: 2026-03-05
-      notes: Chat token pricing varies by account plan and model revision.
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: qwen3.6-plus
+      url: https://help.aliyun.com/zh/model-studio/qwen3-8-omni-flash
+      retrieved_at: 2026-12-12
+      note: qwen3.8-omni-flash input modalities and published context on Model Studio.
+  - model_id: deepseek-v4.1-flash
     provider: dashscope
     model_type: chat
-    updated_at: 2026-04-18
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current Plus-generation Qwen 3.6 route on DashScope. Pricing varies by account plan and request mode.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.6-plus-2026-04-02
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-04-02
-    capabilities:
-      - text.generate
-    api_model_id: qwen3.6-plus
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current Plus-generation Qwen 3.6 route on DashScope. Pricing varies by account plan and request mode.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.5-plus
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
       as_of: 2026-03-05
-      notes: Chat token pricing varies by account plan and model revision.
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: qwen3.6-flash
+      url: https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash
+      retrieved_at: 2026-12-12
+      note: The Alibaba-hosted route takes text and image input with a one-million-token window.
+  - model_id: deepseek-v4-pro-0813
     provider: dashscope
     model_type: chat
-    updated_at: 2026-04-18
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
-    features:
-      - input.image
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current Flash-generation Qwen 3.6 route on DashScope. Pricing varies by account plan and request mode.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.6-flash-2026-04-16
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-04-16
-    capabilities:
-      - text.generate
-    api_model_id: qwen3.6-flash
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current Flash-generation Qwen 3.6 route on DashScope. Pricing varies by account plan and request mode.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/newly-released-models
-      retrieved_at: 2026-06-06
-      note: Official DashScope model release and snapshot update feed.
-  - model_id: qwen3.5-flash
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
       as_of: 2026-03-05
-      notes: Chat token pricing varies by account plan and model revision.
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: qwen3-vl-plus
+      url: https://help.aliyun.com/zh/model-studio/deepseek-v4-pro
+      retrieved_at: 2026-12-12
+      note: DeepSeek V4 Pro 0813 on Model Studio takes text input with a one-million-token window.
+  - model_id: kimi-k3.1-pro
     provider: dashscope
     model_type: chat
-    updated_at: 2026-04-18
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 262144
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - maximum
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-04-18
-      notes: Current Qwen 3 vision-language plus route on DashScope.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://www.alibabacloud.com/help/en/model-studio/qwen3-vl-plus
-      retrieved_at: 2026-10-17
-      note: Qwen3-VL-Plus model card declares a 262144-token context window and text/image input in Beijing; reviewed for the exact model row instead of the provider floor.
-  - model_id: qwen3-vl-flash
+      url: https://help.aliyun.com/zh/model-studio/kimi-k3-1-pro
+      retrieved_at: 2026-12-12
+      note: kimi-k3.1-pro input modalities and published context on Model Studio.
+  - model_id: glm-5.4
     provider: dashscope
     model_type: chat
-    updated_at: 2026-04-18
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        supports_budget: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-04-18
-      notes: Current Qwen 3 vision-language flash route on DashScope.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/vision/
-      retrieved_at: 2026-06-06
-      note: Qwen vision-language documentation and current VL model guidance.
-  - model_id: deepseek-v3.2
+      url: https://help.aliyun.com/zh/model-studio/glm-5-4
+      retrieved_at: 2026-12-12
+      note: glm-5.4 input modalities and published context on Model Studio.
+  - model_id: MiniMax/MiniMax-M4
     provider: dashscope
     model_type: chat
-    updated_at: 2026-03-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope-hosted DeepSeek text pricing varies by request mode and account tier.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: deepseek-v3.2-exp
+      url: https://help.aliyun.com/zh/model-studio/minimax-m4
+      retrieved_at: 2026-12-12
+      note: MiniMax/MiniMax-M4 input modalities and published context on Model Studio.
+  - model_id: MiniMax/MiniMax-M3.1-Flash
     provider: dashscope
     model_type: chat
-    updated_at: 2026-03-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope-hosted DeepSeek text pricing varies by request mode and account tier.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: deepseek-v3.1
+      url: https://help.aliyun.com/zh/model-studio/minimax-m3-1-flash
+      retrieved_at: 2026-12-12
+      note: MiniMax/MiniMax-M3.1-Flash input modalities and published context on Model Studio.
+  - model_id: stepfun/step-5
     provider: dashscope
     model_type: chat
-    updated_at: 2026-03-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1048576
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope-hosted DeepSeek text pricing varies by request mode and account tier.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: deepseek-r1
+      url: https://help.aliyun.com/zh/model-studio/step-5
+      retrieved_at: 2026-12-12
+      note: stepfun/step-5 input modalities and published context on Model Studio.
+  - model_id: xiaomi/mimo-v2.6-pro-ultraspeed
     provider: dashscope
     model_type: chat
-    updated_at: 2026-03-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.video
+    context_window_tokens: 1048576
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope-hosted DeepSeek text pricing varies by request mode and account tier.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: deepseek-r1-0528
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope-hosted DeepSeek text pricing varies by request mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: deepseek-v3
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope-hosted DeepSeek text pricing varies by request mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: siliconflow/deepseek-v3.2
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: SiliconFlow-hosted DeepSeek pricing on DashScope varies by request mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: siliconflow/deepseek-v3.1-terminus
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: SiliconFlow-hosted DeepSeek pricing on DashScope varies by request mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: siliconflow/deepseek-r1-0528
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: SiliconFlow-hosted DeepSeek pricing on DashScope varies by request mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: siliconflow/deepseek-v3-0324
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: SiliconFlow-hosted DeepSeek pricing on DashScope varies by request mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: kimi/kimi-k2.5
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: Kimi pricing on DashScope varies by model mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: kimi-k2.5
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    api_model_id: kimi/kimi-k2.5
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: Kimi pricing on DashScope varies by model mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: kimi-k2-thinking
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: Kimi pricing on DashScope varies by model mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: Moonshot-Kimi-K2-Instruct
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: Kimi pricing on DashScope varies by model mode and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: glm-5
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: GLM pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: glm-4.7
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: GLM pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: glm-4.6
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: GLM pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: glm-4.5
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: GLM pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: glm-4.5-air
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: GLM pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: MiniMax/MiniMax-M2.5
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: MiniMax pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: MiniMax-M2.5
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    api_model_id: MiniMax/MiniMax-M2.5
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: MiniMax pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: MiniMax/MiniMax-M2.1
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: MiniMax pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: MiniMax-M2.1
-    provider: dashscope
-    model_type: chat
-    updated_at: 2026-03-07
-    capabilities:
-      - text.generate
-    api_model_id: MiniMax/MiniMax-M2.1
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: MiniMax pricing on DashScope varies by model tier and account plan.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
+      url: https://help.aliyun.com/zh/model-studio/mimo-v2-6-pro-ultraspeed
+      retrieved_at: 2026-12-12
+      note: xiaomi/mimo-v2.6-pro-ultraspeed input modalities and published context on Model Studio.
   - model_id: qwen3-vl-rerank
     provider: dashscope
     model_type: rerank
@@ -1201,77 +789,42 @@ models:
       url: https://help.aliyun.com/zh/model-studio/text-rerank-api
       retrieved_at: 2026-12-02
       note: Native qwen3-vl-rerank accepts a text query and text or image candidates on the Beijing service.
-  - model_id: text-embedding-v4
+  - model_id: qwen3.7-text-embedding
     provider: dashscope
     model_type: embedding
-    updated_at: 2026-03-05
+    updated_at: 2026-12-12
     capabilities:
       - text.embed
     embedding_dimension: 1024
     pricing:
-      unit: token
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
       as_of: 2026-03-05
-      notes: Embedding pricing varies by token usage and account plan.
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/developer-reference/qwen-long-text-embedding
-      retrieved_at: 2026-03-05
-      note: DashScope long text embedding documentation.
-  - model_id: qwen3-asr-flash
+      url: https://help.aliyun.com/zh/model-studio/embedding
+      retrieved_at: 2026-12-12
+      note: Qwen 3.7 text embeddings accept 128,000 tokens. Both sizes default to 1024 dimensions.
+  - model_id: qwen3.7-text-embedding-flash
     provider: dashscope
-    model_type: stt
-    updated_at: 2026-03-05
+    model_type: embedding
+    updated_at: 2026-12-12
     capabilities:
-      - audio.transcribe
+      - text.embed
+    embedding_dimension: 1024
     pricing:
-      unit: request
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
       as_of: 2026-03-05
-      notes: Speech-to-text pricing varies by audio duration, request shape, and account tier.
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference
-      retrieved_at: 2026-03-05
-      note: DashScope Qwen ASR API reference covering qwen3-asr-flash.
-  - model_id: qwen3-asr-flash-2025-09-08
-    provider: dashscope
-    model_type: stt
-    updated_at: 2025-09-08
-    capabilities:
-      - audio.transcribe
-    api_model_id: qwen3-asr-flash
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-05
-      notes: Speech-to-text pricing varies by audio duration, request shape, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference
-      retrieved_at: 2026-03-05
-      note: DashScope Qwen ASR API reference covering qwen3-asr-flash.
-  - model_id: qwen3-asr-flash-2026-02-10
-    provider: dashscope
-    model_type: stt
-    updated_at: 2026-02-10
-    capabilities:
-      - audio.transcribe
-    api_model_id: qwen3-asr-flash
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-05
-      notes: Speech-to-text pricing varies by audio duration, request shape, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference
-      retrieved_at: 2026-03-05
-      note: DashScope Qwen ASR API reference covering qwen3-asr-flash.
+      url: https://help.aliyun.com/zh/model-studio/embedding
+      retrieved_at: 2026-12-12
+      note: Qwen 3.7 text embeddings accept 128,000 tokens. Both sizes default to 1024 dimensions.
   - model_id: qwen3.8-omni-flash-realtime
     provider: dashscope
     model_type: chat
@@ -1310,65 +863,42 @@ models:
       url: https://help.aliyun.com/en/model-studio/realtime
       retrieved_at: 2026-08-26
       note: Official Qwen-Omni-Realtime WebSocket contract for bidirectional text and audio.
-  - model_id: qwen3-asr-flash-realtime
+  - model_id: qwen-audio-3.1-asr-flash
     provider: dashscope
     model_type: stt
-    updated_at: 2026-04-18
+    updated_at: 2026-09-29
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-09-29
+      notes: Short stateless inline WAV subset; provider bills token usage and published rates depend on region.
+    source_ref:
+      url: https://help.aliyun.com/en/model-studio/fun-asr-flash-recorded-speech-recognition-http-api
+      retrieved_at: 2026-09-29
+      note: Qwen-Audio-3.1-ASR-Flash synchronous DashScope HTTP request, inline WAV Data URI, format/sample_rate fields and final output.text response.
+  - model_id: qwen-audio-3.1-asr-flash-streaming
+    provider: dashscope
+    model_type: stt
+    updated_at: 2026-12-12
     capabilities:
       - audio.transcribe
     wire_dialect_overrides:
       audio.transcribe: dashscope.asr_ws
     pricing:
-      unit: request
+      unit: char
       input: unknown
       output: unknown
       currency: CNY
-      as_of: 2026-04-18
-      notes: Realtime speech-to-text pricing varies by audio duration, connection mode, and account tier.
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
     source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-real-time-speech-recognition
-      retrieved_at: 2026-04-18
-      note: Qwen real-time speech recognition documentation covering qwen3-asr-flash-realtime.
-  - model_id: qwen3-asr-flash-realtime-2026-02-10
-    provider: dashscope
-    model_type: stt
-    updated_at: 2026-02-10
-    capabilities:
-      - audio.transcribe
-    api_model_id: qwen3-asr-flash-realtime
-    wire_dialect_overrides:
-      audio.transcribe: dashscope.asr_ws
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Realtime speech-to-text pricing varies by audio duration, connection mode, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-real-time-speech-recognition
-      retrieved_at: 2026-04-18
-      note: Qwen real-time speech recognition documentation covering qwen3-asr-flash-realtime.
-  - model_id: qwen3-asr-flash-realtime-2025-10-27
-    provider: dashscope
-    model_type: stt
-    updated_at: 2025-10-27
-    capabilities:
-      - audio.transcribe
-    api_model_id: qwen3-asr-flash-realtime
-    wire_dialect_overrides:
-      audio.transcribe: dashscope.asr_ws
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Realtime speech-to-text pricing varies by audio duration, connection mode, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/qwen-real-time-speech-recognition
-      retrieved_at: 2026-04-18
-      note: Qwen real-time speech recognition documentation covering qwen3-asr-flash-realtime.
+      url: https://help.aliyun.com/zh/model-studio/real-time-speech-recognition-user-guide
+      retrieved_at: 2026-12-12
+      note: Streaming speech recognition model IDs, audio formats and binary WebSocket input.
   - model_id: fun-asr
     provider: dashscope
     model_type: stt
@@ -1404,42 +934,6 @@ models:
       url: https://help.aliyun.com/zh/model-studio/funauidio-asr-recorded-speech-recognition-restful-api
       retrieved_at: 2026-04-18
       note: Fun-ASR recorded speech recognition REST API covering fun-asr.
-  - model_id: qwen-audio-3.1-asr-flash
-    provider: dashscope
-    model_type: stt
-    updated_at: 2026-09-29
-    capabilities:
-      - audio.transcribe
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-09-29
-      notes: Short stateless inline WAV subset; provider bills token usage and published rates depend on region.
-    source_ref:
-      url: https://help.aliyun.com/en/model-studio/fun-asr-flash-recorded-speech-recognition-http-api
-      retrieved_at: 2026-09-29
-      note: Qwen-Audio-3.1-ASR-Flash synchronous DashScope HTTP request, inline WAV Data URI, format/sample_rate fields and final output.text response.
-  - model_id: qwen-audio-3.0-asr-flash-streaming
-    provider: dashscope
-    model_type: stt
-    updated_at: 2026-09-16
-    capabilities:
-      - audio.transcribe
-    wire_dialect_overrides:
-      audio.transcribe: dashscope.asr_ws
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-09-16
-      notes: Finite mono PCM WAV requests up to 300 seconds and 32 MiB; real word timestamps, no diarization. Billing depends on audio duration.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/fun-asr-client-events
-      retrieved_at: 2026-09-16
-      note: Qwen-Audio 3.0 and Fun-ASR finite audio over duplex WebSocket.
   - model_id: fun-asr-realtime
     provider: dashscope
     model_type: stt
@@ -1537,88 +1031,6 @@ models:
       url: https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference
       retrieved_at: 2026-09-29
       note: Exact qwen-image-3.0 ID, synchronous DashScope multimodal endpoint, one PNG URL result, 1-3 optional reference images and 24-hour result URL lifetime.
-  - model_id: qwen-image-2.0-pro
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: qwen-image-2.0-pro-2026-03-03
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-03
-    capabilities:
-      - image.generate
-    api_model_id: qwen-image-2.0-pro
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: qwen-image-2.0
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: qwen-image-2.0-2026-03-03
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-03
-    capabilities:
-      - image.generate
-    api_model_id: qwen-image-2.0
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
   - model_id: z-image-turbo
     provider: dashscope
     model_type: image
@@ -1674,191 +1086,63 @@ models:
       url: https://help.aliyun.com/zh/model-studio/wan-image-generation-and-editing-api-reference
       retrieved_at: 2026-04-18
       note: Wan 2.7 image generation and editing API reference.
-  - model_id: wan2.6-t2i
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: Image generation pricing varies by quality and tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: wan2.7-t2v
-    provider: dashscope
-    model_type: video
-    updated_at: 2026-09-12
-    capabilities:
-      - video.generate
-    profile:
-      video_modes:
-        - t2v
-      video_resolutions:
-        - 720p
-        - 1080p
-      video_aspect_ratios:
-        - 16:9
-        - 9:16
-        - 1:1
-        - 4:3
-        - 3:4
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Wan 2.7 text-to-video pricing varies by resolution, duration, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/text-to-video-api-reference
-      retrieved_at: 2026-09-12
-      note: Wan 2.7 native video parameters and one optional WAV/MP3 reference audio URL; the provider validates remote audio format, 2–30 second duration and at most 15 MB size.
-  - model_id: wan2.7-i2v
-    provider: dashscope
-    model_type: video
-    updated_at: 2026-10-02
-    capabilities:
-      - video.generate
-    features:
-      - input.image
-    profile:
-      video_modes:
-        - i2v_first_frame
-        - i2v_first_last
-      video_resolutions:
-        - 720p
-        - 1080p
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Wan 2.7 image-to-video pricing varies by resolution, duration, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/image-to-video-general-api-reference
-      retrieved_at: 2026-10-02
-      note: Wan 2.7 native input.media first/last-frame roles and optional driving audio; output audio is automatic, without a generate_audio toggle.
-  - model_id: wan2.7-r2v
-    provider: dashscope
-    model_type: video
-    updated_at: 2026-04-18
-    capabilities:
-      - video.generate
-    features:
-      - input.image
-    profile:
-      video_modes:
-        - i2v_reference
-      video_resolutions:
-        - 720p
-        - 1080p
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Wan 2.7 reference-to-video pricing varies by resolution, duration, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/use-video-generation
-      retrieved_at: 2026-04-18
-      note: Official Wan video generation guide covering t2v and i2v families.
-  - model_id: wan2.7-videoedit
-    provider: dashscope
-    model_type: video
-    updated_at: 2026-04-18
-    capabilities:
-      - video.generate
-    features:
-      - input.image
-    profile:
-      video_modes:
-        - i2v_reference
-      video_resolutions:
-        - 720p
-        - 1080p
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Wan 2.7 video editing pricing varies by resolution, duration, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/use-video-generation
-      retrieved_at: 2026-04-18
-      note: Official Wan video generation guide covering t2v and i2v families.
-  - model_id: flux-schnell
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: flux-dev
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
-  - model_id: flux-merged
-    provider: dashscope
-    model_type: image
-    updated_at: 2026-03-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-03-07
-      notes: DashScope image generation pricing varies by quality, resolution, and account tier.
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/model-pricing
-      retrieved_at: 2026-06-06
-      note: DashScope official model pricing and current model listing overview.
 voices:
+  - voice_id: longanlingxin_v3.1
+    voice_set_id: dashscope:qwen_audio_31_shared
+    provider: dashscope
+    name: 龙安灵心
+    langs:
+      - zh
+      - en
+    model_ids:
+      - qwen-audio-3.1-tts-plus
+      - qwen-audio-3.1-tts-flash
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
+      retrieved_at: 2026-12-12
+      note: Shared selection of named system voices listed for both Qwen Audio 3.1 Plus and Flash.
+  - voice_id: xunanchuan_v3.1
+    voice_set_id: dashscope:qwen_audio_31_shared
+    provider: dashscope
+    name: 许南川
+    langs:
+      - zh
+      - en
+    model_ids:
+      - qwen-audio-3.1-tts-plus
+      - qwen-audio-3.1-tts-flash
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
+      retrieved_at: 2026-12-12
+      note: Shared selection of named system voices listed for both Qwen Audio 3.1 Plus and Flash.
+  - voice_id: longanhuan_v3.1
+    voice_set_id: dashscope:qwen_audio_31_shared
+    provider: dashscope
+    name: 龙安欢
+    langs:
+      - zh
+      - en
+    model_ids:
+      - qwen-audio-3.1-tts-plus
+      - qwen-audio-3.1-tts-flash
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
+      retrieved_at: 2026-12-12
+      note: Shared selection of named system voices listed for both Qwen Audio 3.1 Plus and Flash.
+  - voice_id: longanfengyue_v3.1
+    voice_set_id: dashscope:qwen_audio_31_shared
+    provider: dashscope
+    name: 龙安风悦
+    langs:
+      - zh
+      - en
+    model_ids:
+      - qwen-audio-3.1-tts-plus
+      - qwen-audio-3.1-tts-flash
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
+      retrieved_at: 2026-12-12
+      note: Shared selection of named system voices listed for both Qwen Audio 3.1 Plus and Flash.
   - voice_id: longanyang
     voice_set_id: dashscope:cosyvoice_v3_plus_voice_set
     provider: dashscope
@@ -2116,7 +1400,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2138,7 +1421,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2160,7 +1442,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2182,7 +1463,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2204,7 +1484,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2226,7 +1505,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2248,7 +1526,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2270,7 +1547,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2292,7 +1568,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2314,7 +1589,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2336,7 +1610,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2358,7 +1631,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2380,7 +1652,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2402,7 +1673,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2424,7 +1694,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2446,7 +1715,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2468,7 +1736,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2490,7 +1757,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2512,7 +1778,6 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
@@ -2534,65 +1799,10 @@ voices:
       - ko-kr
     model_ids:
       - qwen3-tts-flash
-      - qwen3-tts-flash-realtime
     source_ref:
       url: https://bailian.console.aliyun.com/cn-beijing/?tab=doc#/doc/?type=model&url=2879134
       retrieved_at: 2026-03-05
       note: dashscope official model documentation
-  - voice_id: user-custom
-    voice_set_id: dashscope:qwen-audio-3-0-tts-plus-dynamic
-    provider: dashscope
-    name: User Custom Voice
-    langs:
-      - zh
-      - en
-      - fr
-      - de
-      - ja
-      - ko
-      - ru
-      - pt
-      - th
-      - id
-      - vi
-      - es
-      - it
-      - ms
-      - fil
-      - ar
-    model_ids:
-      - qwen-audio-3.0-tts-plus
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/cosyvoice-tts-http-api
-      retrieved_at: 2026-09-16
-      note: Qwen-Audio 3.0 TTS SpeechSynthesizer HTTP contract.
-  - voice_id: user-custom
-    voice_set_id: dashscope:qwen-audio-3-0-tts-flash-dynamic
-    provider: dashscope
-    name: User Custom Voice
-    langs:
-      - zh
-      - en
-      - fr
-      - de
-      - ja
-      - ko
-      - ru
-      - pt
-      - th
-      - id
-      - vi
-      - es
-      - it
-      - ms
-      - fil
-      - ar
-    model_ids:
-      - qwen-audio-3.0-tts-flash
-    source_ref:
-      url: https://help.aliyun.com/zh/model-studio/cosyvoice-tts-http-api
-      retrieved_at: 2026-09-16
-      note: Qwen-Audio 3.0 TTS SpeechSynthesizer HTTP contract.
   - voice_id: user-custom
     voice_set_id: dashscope:cosyvoice-v3-5-plus-dynamic
     provider: dashscope
@@ -2655,12 +1865,12 @@ voice_workflow_models:
         - audio/mp4
         - audio/m4a
     target_model_refs:
-      - qwen-audio-3.0-tts-plus
-      - qwen-audio-3.0-tts-flash
+      - qwen-audio-3.1-tts-plus
+      - qwen-audio-3.1-tts-flash
     source_ref:
       url: https://help.aliyun.com/zh/model-studio/voice-clone-design-http-api
-      retrieved_at: 2026-09-16
-      note: Qwen-Audio 3.0 voice enrollment requires a public HTTP audio URL.
+      retrieved_at: 2026-12-12
+      note: Qwen Audio voice cloning for a specific synthesis target, including the reference URL form.
     langs:
       - zh
       - en
@@ -2728,8 +1938,8 @@ voice_workflow_models:
       supports_language: true
       supports_preferred_name: true
     target_model_refs:
-      - qwen-audio-3.0-tts-plus
-      - qwen-audio-3.0-tts-flash
+      - qwen-audio-3.1-tts-plus
+      - qwen-audio-3.1-tts-flash
       - cosyvoice-v3.5-plus
       - cosyvoice-v3.5-flash
       - cosyvoice-v3-plus
@@ -2742,14 +1952,14 @@ voice_workflow_models:
       - zh
       - en
 model_workflow_bindings:
-  - model_id: qwen-audio-3.0-tts-plus
+  - model_id: qwen-audio-3.1-tts-plus
     workflow_model_refs:
       - voice-enrollment-qwen-audio-clone
       - voice-enrollment-design
     workflow_types:
       - reference_audio
       - text_description
-  - model_id: qwen-audio-3.0-tts-flash
+  - model_id: qwen-audio-3.1-tts-flash
     workflow_model_refs:
       - voice-enrollment-qwen-audio-clone
       - voice-enrollment-design

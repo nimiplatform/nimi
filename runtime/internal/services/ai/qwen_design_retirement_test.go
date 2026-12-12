@@ -130,7 +130,7 @@ func TestRetiredQwenAssetSurvivesReopenWithoutRetargeting(t *testing.T) {
 // It is intentionally not obtained from today's selectable model inventory.
 func retiredQwenTargetFixture(t *testing.T, model, endpoint string) managedCloudScenarioTestFixture {
 	t.Helper()
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", endpoint, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", endpoint, Config{AllowLoopbackEndpoint: true})
 	fixture.descriptor.ProviderModelId = model
 	fixture.targetRef = cloudScenarioTargetRefForDescriptor(fixture.connectorID, fixture.descriptor)
 	return fixture

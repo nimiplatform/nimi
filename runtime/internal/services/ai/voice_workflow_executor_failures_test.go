@@ -111,7 +111,7 @@ func TestExecuteVoiceWorkflowJobPersistsWorkflowFamilyAndHandlePolicyMetadata(t 
 	}))
 	defer func() { server.Close() }()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 	req := voiceReferenceAudioRequest()
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext(req.GetHead().GetAppId(), "user-001"), "voice.create", fixture.targetRef)
@@ -152,7 +152,7 @@ func TestExecuteVoiceWorkflowJobPersistsWorkflowFamilyAndHandlePolicyMetadata(t 
 }
 
 func TestCloudVoiceResolvedAssemblyCapturesGeneratedPreferredNameBeforeWorkerRebuild(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", "https://example.com", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", "https://example.com", Config{})
 	req := voiceReferenceAudioRequest()
 	req.GetSpec().GetVoiceCreate().GetReferenceAudio().PreferredName = ""
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext(req.GetHead().GetAppId(), "user-001"), "voice.create", fixture.targetRef)

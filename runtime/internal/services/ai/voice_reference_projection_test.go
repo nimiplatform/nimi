@@ -50,9 +50,9 @@ func TestSelectedLocalVoiceResourceProjectsTypedSpeechReferenceInputs(t *testing
 
 func TestCommittedCloudVoiceResourcePreservesOptionInputCapabilities(t *testing.T) {
 	const appID = "app.cloud-voice-input"
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", "https://dashscope.aliyuncs.com/compatible-mode/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", "https://dashscope.aliyuncs.com/compatible-mode/v1", Config{})
 	response, err := fixture.service.ListAppAIConfigOptions(localAppAIConfigContext("user-001", appID, accountservice.LocalAppOperationAppAIConfigOptionsList), &runtimev1.ListAppAIConfigOptionsRequest{
-		Query: &runtimev1.ListAppAIConfigOptionsRequest_CloudTargets{CloudTargets: &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "voice.create", ConnectorRef: fixture.connectorID, Search: "qwen-audio-3.0-tts-plus"}},
+		Query: &runtimev1.ListAppAIConfigOptionsRequest_CloudTargets{CloudTargets: &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "voice.create", ConnectorRef: fixture.connectorID, Search: "qwen-audio-3.1-tts-plus"}},
 	})
 	if err != nil || len(response.GetCloudTargets().GetOptions()) != 1 {
 		t.Fatalf("options: %v %v", response, err)

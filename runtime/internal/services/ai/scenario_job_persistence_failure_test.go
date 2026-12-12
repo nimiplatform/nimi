@@ -92,7 +92,7 @@ func TestCloudVoiceRunningPersistenceFailureDoesNotCallProviderOrPublishAsset(t 
 		_, _ = w.Write([]byte(`{"output":{"voice_id":"must-not-publish"}}`))
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {
 		if attempt.Operation == scenarioJobPersistTransition && attempt.Status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING {
@@ -151,7 +151,7 @@ func TestCloudVoiceTerminalPersistenceFailureRetainsCompleteResultForGet(t *test
 		_ = json.NewEncoder(w).Encode(map[string]any{"output": map[string]any{"voice_id": "must-remain-private", "preview_audio": map[string]any{"response_format": "wav", "sample_rate": 16000, "data": base64.StdEncoding.EncodeToString(mediaBudgetTestWAV())}}})
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	var terminalAttempts atomic.Int32
 	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {

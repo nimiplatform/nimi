@@ -322,7 +322,7 @@ func TestResolveVoiceWorkflowDashScope(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	resolved, err := resolver.ResolveVoiceWorkflow("dashscope", "qwen-audio-3.0-tts-plus", "reference_audio")
+	resolved, err := resolver.ResolveVoiceWorkflow("dashscope", "qwen-audio-3.1-tts-plus", "reference_audio")
 	if err != nil {
 		t.Fatalf("ResolveVoiceWorkflow: %v", err)
 	}
@@ -335,7 +335,7 @@ func TestResolveVoiceWorkflowDashScope(t *testing.T) {
 	if strings.TrimSpace(resolved.WorkflowModelID) == "" {
 		t.Fatalf("workflow model id must be set")
 	}
-	if got := strings.TrimSpace(resolved.ModelID); got != "qwen-audio-3.0-tts-plus" {
+	if got := strings.TrimSpace(resolved.ModelID); got != "qwen-audio-3.1-tts-plus" {
 		t.Fatalf("model id mismatch: got=%q", got)
 	}
 	if got := strings.TrimSpace(resolved.WorkflowFamily); got != "cosyvoice" {
@@ -367,7 +367,7 @@ func TestDashScopeRetiredQwenTTSTargetsAreUnavailable(t *testing.T) {
 			}
 		})
 	}
-	for _, model := range []string{"qwen3-tts-flash", "qwen3-tts-flash-realtime", "qwen-audio-3.0-tts-plus", "cosyvoice-v3.5-plus"} {
+	for _, model := range []string{"qwen3-tts-flash", "qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-plus", "cosyvoice-v3.5-plus"} {
 		if supported, err := resolver.SupportsScenario("dashscope", model, runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE); err != nil || !supported {
 			t.Fatalf("active synthesis %s lost: %v", model, err)
 		}
@@ -379,7 +379,7 @@ func TestDashScopeQwenAudioVoiceWorkflowKeepsInputAndSynthesisCompatibility(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"qwen-audio-3.0-tts-plus", "qwen-audio-3.0-tts-flash"} {
+	for _, model := range []string{"qwen-audio-3.1-tts-plus", "qwen-audio-3.1-tts-flash"} {
 		clone, err := resolver.ResolveVoiceWorkflow("dashscope", model, "reference_audio")
 		if err != nil {
 			t.Fatal(err)
@@ -396,8 +396,17 @@ func TestDashScopeQwenAudioVoiceWorkflowKeepsInputAndSynthesisCompatibility(t *t
 			t.Fatalf("design target: %+v %v", design, err)
 		}
 		entry, err := resolver.ResolveModelEntry("dashscope", model)
-		if err != nil || entry.Profile == nil || !entry.Profile.SupportsNativeStreamTTS {
+		if err != nil || entry.Profile == nil || !entry.Profile.SupportsNativeStreamTTS || entry.WireDialectOverrides["audio.synthesize"] != "dashscope.tts_ws" {
 			t.Fatalf("synthesis target: %+v %v", entry, err)
+		}
+		presets, err := resolver.ResolveVoices("dashscope", model)
+		if err != nil || len(presets.Voices) == 0 {
+			t.Fatalf("no system voices for %s: %v", model, err)
+		}
+		for _, voice := range presets.Voices {
+			if !strings.HasSuffix(voice.VoiceID, "_v3.1") {
+				t.Fatalf("%s lists a voice from a different generation: %q", model, voice.VoiceID)
+			}
 		}
 	}
 }
@@ -557,20 +566,20 @@ func TestSupportsScenarioVoiceWorkflowUsesBindings(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	supported, err := resolver.SupportsScenario("dashscope", "qwen-audio-3.0-tts-plus", runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE)
+	supported, err := resolver.SupportsScenario("dashscope", "qwen-audio-3.1-tts-plus", runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE)
 	if err != nil {
 		t.Fatalf("SupportsScenario voice cloning: %v", err)
 	}
 	if !supported {
-		t.Fatalf("expected voice cloning to be supported for dashscope/qwen-audio-3.0-tts-plus")
+		t.Fatalf("expected voice cloning to be supported for dashscope/qwen-audio-3.1-tts-plus")
 	}
 
-	supported, err = resolver.SupportsFeature("dashscope", "qwen-audio-3.0-tts-plus", "input.video")
+	supported, err = resolver.SupportsFeature("dashscope", "qwen-audio-3.1-tts-plus", "input.video")
 	if err != nil {
 		t.Fatalf("SupportsFeature input.video: %v", err)
 	}
 	if supported {
-		t.Fatalf("expected video input to be unsupported for dashscope/qwen-audio-3.0-tts-plus")
+		t.Fatalf("expected video input to be unsupported for dashscope/qwen-audio-3.1-tts-plus")
 	}
 }
 
@@ -586,7 +595,7 @@ func TestSupportsScenarioSpeechTranscribeForAuditedSourceProviders(t *testing.T)
 	}{
 		{provider: "openai", modelID: "gpt-transcribe"},
 		{provider: "gemini", modelID: "gemini-transcribe-1"},
-		{provider: "dashscope", modelID: "qwen3-asr-flash"},
+		{provider: "dashscope", modelID: "qwen-audio-3.1-asr-flash"},
 		{provider: "glm", modelID: "glm-asr-2512"},
 	}
 

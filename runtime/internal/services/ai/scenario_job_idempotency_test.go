@@ -171,7 +171,7 @@ func TestConcurrentCloudVoiceIdempotentSubmissionsUseOnePrimaryJobAndProviderCal
 		_, _ = w.Write([]byte(`{"output":{"voice_id":"voice-concurrent"}}`))
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), capabilitydriver.VoiceCreateContract, fixture.targetRef)

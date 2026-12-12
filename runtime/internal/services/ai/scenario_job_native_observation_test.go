@@ -113,7 +113,7 @@ func TestNativeJobCanceledGetConfirmsStopWithoutRenewingTerminal(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-t2v", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan3.0-video", server.URL, Config{AllowLoopbackEndpoint: true})
 	owner := scenarioJobUserContext("nimi.lab", "user-001")
 	response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.lab", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
@@ -200,7 +200,7 @@ func TestNativeJobReusesCompleteBodiesAndPublishesOnlyAfterWholeResultCommit(t *
 	}))
 	defer server.Close()
 	endpoint = server.URL
-	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.6-t2i", endpoint, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-image-pro", endpoint, Config{AllowLoopbackEndpoint: true})
 	artifacts, err := runtimeartifact.NewDiskStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

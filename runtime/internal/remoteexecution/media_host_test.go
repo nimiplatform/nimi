@@ -93,7 +93,7 @@ func TestProviderMediaHostAuditsActualAlibabaCleanupOutcome(t *testing.T) {
 			}
 			target := CloudDialectTarget{
 				ProviderID: "dashscope",
-				ModelID:    "wan2.7-t2v",
+				ModelID:    "wan3.0-video",
 				Dialect:    nimillm.DialectDashScopeVideo,
 				Capability: "video.generate",
 			}
@@ -117,7 +117,7 @@ func TestProviderMediaHostAuditsActualAlibabaCleanupOutcome(t *testing.T) {
 			}
 			dispatch := MediaDispatchAudit{
 				AppID: "app", AccountID: "account-a", TraceID: "trace-cleanup",
-				Provider: "dashscope", ProviderModelID: "wan2.7-t2v",
+				Provider: "dashscope", ProviderModelID: "wan3.0-video",
 				WireDialect: nimillm.DialectDashScopeVideo, CapabilityContract: "video.generate",
 			}
 			actual, err := host.StopNativeTask(WithAsyncJob(context.Background()), captured, target, receipt, dispatch)

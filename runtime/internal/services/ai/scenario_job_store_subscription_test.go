@@ -149,7 +149,7 @@ func TestScenarioJobStoreRejectsRemovedJobDeadlineBeforeProviderCreate(t *testin
 }
 
 func TestScenarioJobStoreVoiceLookupPaths(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", "https://example.com", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", "https://example.com", Config{})
 	svc := fixture.service
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "voice.create", fixture.targetRef)
 
@@ -222,7 +222,7 @@ func TestSubmitScenarioJobDashScopeVoiceTextDescriptionUsesActiveDesignTarget(t 
 	}))
 	defer func() { server.Close() }()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL+"/compatible-mode/v1", Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", server.URL+"/compatible-mode/v1", Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "voice.create", fixture.targetRef)
 
@@ -256,8 +256,8 @@ func TestSubmitScenarioJobDashScopeVoiceTextDescriptionUsesActiveDesignTarget(t 
 	if !ok {
 		t.Fatalf("expected captured input map, got=%T payload=%v", capturedPayload["input"], capturedPayload)
 	}
-	if got := strings.TrimSpace(nimillm.ValueAsString(input["target_model"])); got != "qwen-audio-3.0-tts-plus" {
-		t.Fatalf("target_model=%q, want qwen-audio-3.0-tts-plus", got)
+	if got := strings.TrimSpace(nimillm.ValueAsString(input["target_model"])); got != "qwen-audio-3.1-tts-plus" {
+		t.Fatalf("target_model=%q, want qwen-audio-3.1-tts-plus", got)
 	}
 	if capturedPayload["model"] != "voice-enrollment" || input["action"] != "create_voice" {
 		t.Fatalf("expected current voice design protocol, got %v", capturedPayload)

@@ -50,7 +50,7 @@ func TestLocalAppWanT2VReferenceAudioReachesProvider(t *testing.T) {
 			}))
 			defer server.Close()
 
-			fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-t2v", server.URL, Config{AllowLoopbackEndpoint: true})
+			fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "wan3.0-video", server.URL, Config{AllowLoopbackEndpoint: true})
 			intent := &runtimev1.AIConfigCapabilityIntent{
 				CapabilityContract: "video.generate",
 				Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{

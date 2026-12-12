@@ -109,7 +109,7 @@ func TestDashscopeEmbedBatchesPreserveOrderTargetCredentialAndCompleteUsage(t *t
 				if call == 2 {
 					wantSize = 6
 				}
-				if call > 2 || len(body.Input) != wantSize || body.Model != "text-embedding-v4" || body.Dimensions != nil || r.Header.Get("Authorization") != "Bearer embed-host-secret" {
+				if call > 2 || len(body.Input) != wantSize || body.Model != "qwen3.7-text-embedding" || body.Dimensions != nil || r.Header.Get("Authorization") != "Bearer embed-host-secret" {
 					t.Errorf("unexpected captured batch: call=%d model=%s count=%d", call, body.Model, len(body.Input))
 					w.WriteHeader(http.StatusBadRequest)
 					return
@@ -294,10 +294,10 @@ func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHo
 	secrets.mu.Unlock()
 	target := CloudDialectTarget{
 		ProviderID: "dashscope",
-		ModelID:    "text-embedding-v4",
+		ModelID:    "qwen3.7-text-embedding",
 		Dialect:    nimillm.DialectOpenAIEmbeddings,
 		Capability: "text.embed",
-		Quirks:     connector.DialectQuirksForTarget("dashscope", nimillm.DialectOpenAIEmbeddings, "text-embedding-v4", nil),
+		Quirks:     connector.DialectQuirksForTarget("dashscope", nimillm.DialectOpenAIEmbeddings, "qwen3.7-text-embedding", nil),
 	}
 	inputs := make([]string, 16)
 	for index := range inputs {
@@ -309,6 +309,6 @@ func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHo
 	}
 	audit := auditlog.New(16)
 	host := NewProviderEmbedHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: 10 * time.Second, AllowLoopbackEndpoint: true}), audit, true)
-	dispatch := EmbedDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.embed", ImplementationID: "cloud.text.embed.dashscope", DriverID: "driver.dashscope", DriverDialect: nimillm.DialectOpenAIEmbeddings, ConnectorID: record.ConnectorID, Provider: "dashscope", ProviderModelID: "text-embedding-v4", WireDialect: nimillm.DialectOpenAIEmbeddings}
+	dispatch := EmbedDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.embed", ImplementationID: "cloud.text.embed.dashscope", DriverID: "driver.dashscope", DriverDialect: nimillm.DialectOpenAIEmbeddings, ConnectorID: record.ConnectorID, Provider: "dashscope", ProviderModelID: "qwen3.7-text-embedding", WireDialect: nimillm.DialectOpenAIEmbeddings}
 	return host, record, target, req, audit, dispatch, secrets
 }

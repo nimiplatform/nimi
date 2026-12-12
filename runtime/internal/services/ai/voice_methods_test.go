@@ -190,7 +190,7 @@ func TestVoiceAssetMethodsLifecycle(t *testing.T) {
 		_, _ = io.WriteString(w, `{"voice_id":"voice-methods-lifecycle","job_id":"job-methods-lifecycle"}`)
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.1-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "voice.create", fixture.targetRef)

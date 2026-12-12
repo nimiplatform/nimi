@@ -311,13 +311,13 @@ func TestMachineBindingResolverCarriesCloudAIConfigIntentPrivately(t *testing.T)
 	}
 	var descriptor *runtimev1.ConnectorModelDescriptor
 	for _, candidate := range models.GetModels() {
-		if candidate.GetProviderModelId() == "qwen-audio-3.0-tts-plus" {
+		if candidate.GetProviderModelId() == "qwen-audio-3.1-tts-plus" {
 			descriptor = candidate
 			break
 		}
 	}
 	if descriptor == nil {
-		t.Fatal("qwen-audio-3.0-tts-plus descriptor not found")
+		t.Fatal("qwen-audio-3.1-tts-plus descriptor not found")
 	}
 	store := aiconfig.NewMemoryStore()
 	if _, _, committed, err := store.Overwrite(context.Background(), accountID, aiconfig.InitialRevision, &runtimev1.AIConfig{

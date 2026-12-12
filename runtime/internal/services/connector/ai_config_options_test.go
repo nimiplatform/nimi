@@ -85,7 +85,7 @@ func TestAIConfigCloudTargetOptionsCanonicalizeExecutableAliases(t *testing.T) {
 	}
 	// Searching a dated catalog alias must retain the same exact target and
 	// canonical display label, rather than making the alias a second resource.
-	filtered, truncated, err := ListAIConfigCloudTargetOptions(context.Background(), svc.Store(), catalog, "user-1", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "audio.transcribe", ConnectorRef: connectorID, Search: "2025-09-08"}, 1)
+	filtered, truncated, err := ListAIConfigCloudTargetOptions(context.Background(), svc.Store(), catalog, "user-1", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "audio.transcribe", ConnectorRef: connectorID, Search: "2026-02-28"}, 1)
 	if err != nil || truncated || len(filtered) != 1 {
 		t.Fatalf("alias search: options=%d truncated=%v err=%v", len(filtered), truncated, err)
 	}
@@ -106,6 +106,8 @@ func TestAIConfigCloudEmbeddingAdmitsModelsWithoutDimensionLock(t *testing.T) {
 	}{
 		{provider: "volcengine", model: "doubao-embedding-vision-251215", hasFixedDim: true},
 		{provider: "gemini", model: "gemini-embedding-2", hasFixedDim: true},
+		{provider: "dashscope", model: "qwen3.7-text-embedding", hasFixedDim: true},
+		{provider: "dashscope", model: "qwen3.7-text-embedding-flash", hasFixedDim: true},
 	} {
 		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
 			created, err := svc.CreateConnector(userContext("user-1"), &runtimev1.CreateConnectorRequest{

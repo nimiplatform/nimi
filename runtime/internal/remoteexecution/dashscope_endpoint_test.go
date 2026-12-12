@@ -30,13 +30,13 @@ func TestDashScopeSpeechEndpointMaterialization(t *testing.T) {
 func TestDashScopeSpeechEndpointPreservesOtherProtocolsAndDestinations(t *testing.T) {
 	const workspace = "https://ws-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
 	for _, tc := range []struct{ provider, model, capability string }{
-		{"dashscope", "qwen-audio-3.0-tts-plus", "audio.synthesize"},
-		{"dashscope", "qwen-audio-3.0-tts-flash", "audio.synthesize"},
+		{"dashscope", "qwen-audio-3.1-tts-plus", "audio.synthesize"},
+		{"dashscope", "qwen-audio-3.1-tts-flash", "audio.synthesize"},
 		{"dashscope", "cosyvoice-v3.5-plus", "audio.synthesize"},
 		{"dashscope", "qwen3-tts-flash-realtime", "audio.synthesize"},
 		{"dashscope", "qwen3-tts-vc-realtime-2026-01-15", "audio.synthesize"},
 		{"dashscope", "qwen-audio-3.0-asr-flash-streaming", "audio.transcribe"},
-		{"dashscope", "qwen-audio-3.0-tts-plus", "voice.create"},
+		{"dashscope", "qwen-audio-3.1-tts-plus", "voice.create"},
 		{"dashscope", "qwen3-tts-vd-2026-01-26", "voice.create"},
 		{"dashscope", "qwen3-tts-flash", "text.generate"},
 		{"openai", "qwen3-tts-flash", "audio.synthesize"},

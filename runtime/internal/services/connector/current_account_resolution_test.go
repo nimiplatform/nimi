@@ -22,13 +22,13 @@ func TestResolveExactAccountConnectorBindingUsesCommittedTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := catalogTargetForConnectorTest(current, "qwen-audio-3.0-tts-plus")
+	target := catalogTargetForConnectorTest(current, "qwen-audio-3.1-tts-plus")
 
 	resolved, err := ResolveAccountCloudTarget(store, resolver, "account-a", "audio.synthesize", current.ConnectorID, target)
 	if err != nil {
 		t.Fatalf("ResolveAccountCloudTarget: %v", err)
 	}
-	if resolved.Record.ConnectorID != current.ConnectorID || resolved.Target == nil || resolved.Target.GetModelId() != "qwen-audio-3.0-tts-plus" || resolved.Target.GetWireDialect() == "" {
+	if resolved.Record.ConnectorID != current.ConnectorID || resolved.Target == nil || resolved.Target.GetModelId() != "qwen-audio-3.1-tts-plus" || resolved.Target.GetWireDialect() == "" {
 		t.Fatalf("resolved=%+v", resolved)
 	}
 }
@@ -63,7 +63,7 @@ func TestResolveExactAccountConnectorBindingFailsClosedWithoutExactTarget(t *tes
 	createConnectorResolutionRecord(t, store, "connector-current", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, "valid-current-credential")
 
 	resolved, err := ResolveAccountCloudTarget(store, newCurrentAccountCatalogResolver(t), "account-a", "audio.synthesize", "", &runtimev1.CloudModelTarget{
-		ModelId:      "qwen-audio-3.0-tts-plus",
+		ModelId:      "qwen-audio-3.1-tts-plus",
 		Provider:     "dashscope",
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	})
@@ -95,7 +95,7 @@ func TestResolveExactAccountConnectorBindingFailsClosedForForeignConnector(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreignTarget := catalogTargetForConnectorTest(foreign, "qwen-audio-3.0-tts-plus")
+	foreignTarget := catalogTargetForConnectorTest(foreign, "qwen-audio-3.1-tts-plus")
 
 	_, err = ResolveAccountCloudTarget(store, resolver, "account-a", "audio.synthesize", foreign.ConnectorID, foreignTarget)
 	assertCurrentAccountResolutionReason(t, err, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
@@ -115,7 +115,7 @@ func TestResolveExactAccountConnectorBindingFailsClosedWithoutCredential(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := catalogTargetForConnectorTest(record, "qwen-audio-3.0-tts-plus")
+	target := catalogTargetForConnectorTest(record, "qwen-audio-3.1-tts-plus")
 
 	_, err = ResolveAccountCloudTarget(store, resolver, "account-a", "audio.synthesize", record.ConnectorID, target)
 	assertCurrentAccountResolutionReason(t, err, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
@@ -125,7 +125,7 @@ func TestResolveExactAccountConnectorBindingSelectedDisabledWithUnrelatedActiveR
 	resolver := newCurrentAccountCatalogResolver(t)
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir())
 	selected := createConnectorResolutionRecord(t, store, "connector-selected", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, "selected-credential")
-	target := catalogTargetForConnectorTest(selected, "qwen-audio-3.0-tts-plus")
+	target := catalogTargetForConnectorTest(selected, "qwen-audio-3.1-tts-plus")
 	disabled := runtimev1.ConnectorStatus_CONNECTOR_STATUS_DISABLED
 	if _, err := store.Update(selected.ConnectorID, ConnectorMutations{Status: &disabled}); err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestResolveExactAccountConnectorBindingForeignRefDoesNotLeakDisabledConnect
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir())
 	createConnectorResolutionRecord(t, store, "connector-current-disabled", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_DISABLED, "current-credential")
 	foreign := createConnectorResolutionRecord(t, store, "connector-foreign", "account-b", runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, "foreign-credential")
-	foreignTarget := catalogTargetForConnectorTest(foreign, "qwen-audio-3.0-tts-plus")
+	foreignTarget := catalogTargetForConnectorTest(foreign, "qwen-audio-3.1-tts-plus")
 
 	_, err := ResolveAccountCloudTarget(store, resolver, "account-a", "audio.synthesize", foreign.ConnectorID, foreignTarget)
 	assertCurrentAccountResolutionReason(t, err, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
@@ -151,7 +151,7 @@ func TestResolveExactAccountConnectorBindingProviderMismatchDoesNotLeakDisabledC
 	resolver := newCurrentAccountCatalogResolver(t)
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir())
 	record := createConnectorResolutionRecord(t, store, "connector-current-disabled", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_DISABLED, "current-credential")
-	target := catalogTargetForConnectorTest(record, "qwen-audio-3.0-tts-plus")
+	target := catalogTargetForConnectorTest(record, "qwen-audio-3.1-tts-plus")
 	target.Provider = "openai"
 
 	_, err := ResolveAccountCloudTarget(store, resolver, "account-a", "audio.synthesize", record.ConnectorID, target)
@@ -162,7 +162,7 @@ func TestResolveExactAccountConnectorBindingSelectedMissingCredentialWithUnrelat
 	resolver := newCurrentAccountCatalogResolver(t)
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir())
 	selected := createConnectorResolutionRecord(t, store, "connector-selected", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, "")
-	target := catalogTargetForConnectorTest(selected, "qwen-audio-3.0-tts-plus")
+	target := catalogTargetForConnectorTest(selected, "qwen-audio-3.1-tts-plus")
 	createConnectorResolutionRecord(t, store, "connector-unrelated", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, "unrelated-credential")
 
 	_, err := ResolveAccountCloudTarget(store, resolver, "account-a", "audio.synthesize", selected.ConnectorID, target)
@@ -173,7 +173,7 @@ func TestResolveExactAccountConnectorBindingCredentialRemovedAfterSelectionRetur
 	resolver := newCurrentAccountCatalogResolver(t)
 	store := NewConnectorStoreWithMemorySecrets(t.TempDir())
 	selected := createConnectorResolutionRecord(t, store, "connector-selected", "account-a", runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, "selected-credential")
-	target := catalogTargetForConnectorTest(selected, "qwen-audio-3.0-tts-plus")
+	target := catalogTargetForConnectorTest(selected, "qwen-audio-3.1-tts-plus")
 	empty := ""
 	if _, err := store.Update(selected.ConnectorID, ConnectorMutations{SecretPayload: &empty}); err != nil {
 		t.Fatal(err)
@@ -190,9 +190,9 @@ func TestCatalogMatchingIgnoresCredentialAvailability(t *testing.T) {
 		OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "account-a",
 		Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 	}
-	withoutCredential := MatchCloudCatalogModel(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.0-tts-plus", "")
+	withoutCredential := MatchCloudCatalogModel(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.1-tts-plus", "")
 	record.HasCredential = true
-	withCredential := MatchCloudCatalogModel(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.0-tts-plus", "")
+	withCredential := MatchCloudCatalogModel(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.1-tts-plus", "")
 	if withoutCredential == nil || withCredential == nil || withoutCredential.Model.ModelID != withCredential.Model.ModelID {
 		t.Fatalf("credential availability changed catalog match: without=%v with=%v", withoutCredential, withCredential)
 	}
