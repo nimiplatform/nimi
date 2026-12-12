@@ -513,6 +513,7 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string, catalogModel 
 			ContinuityCarrier: nimillm.ContinuityCarrierReasoningContent,
 			Flags: map[string]bool{
 				nimillm.QuirkFlagDashScopePreserveThinking: true,
+				nimillm.QuirkFlagAllowVideoInput:           true,
 			},
 			Values: map[string]string{
 				nimillm.QuirkValueInputAudioDataPrefix: "data:;",
@@ -532,6 +533,7 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string, catalogModel 
 		base = quirks
 	case "volcengine":
 		quirks := &nimillm.DialectQuirks{
+			Flags:             map[string]bool{nimillm.QuirkFlagAllowVideoInput: true},
 			ReasoningWireMode: nimillm.ReasoningWireModeThinkingObject,
 			ContinuityCarrier: nimillm.ContinuityCarrierReasoningContent,
 		}
@@ -561,6 +563,7 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string, catalogModel 
 	case "mimo":
 		if wireDialect == nimillm.DialectOpenAIChatCompletions {
 			base = &nimillm.DialectQuirks{
+				Flags:             map[string]bool{nimillm.QuirkFlagAllowVideoInput: true},
 				ReasoningWireMode: nimillm.ReasoningWireModeThinkingObject,
 				ContinuityCarrier: nimillm.ContinuityCarrierReasoningContent,
 				Values: map[string]string{
@@ -584,6 +587,7 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string, catalogModel 
 	case "stepfun":
 		if wireDialect == nimillm.DialectOpenAIChatCompletions {
 			base = &nimillm.DialectQuirks{
+				Flags: map[string]bool{nimillm.QuirkFlagAllowVideoInput: true},
 				Values: map[string]string{
 					nimillm.QuirkValueReasoningFormat: "general",
 				},

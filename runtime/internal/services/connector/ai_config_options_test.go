@@ -105,7 +105,6 @@ func TestAIConfigCloudEmbeddingAdmitsModelsWithoutDimensionLock(t *testing.T) {
 		hasFixedDim bool
 	}{
 		{provider: "volcengine", model: "doubao-embedding-vision-251215", hasFixedDim: true},
-		{provider: "volcengine", model: "doubao-embedding-vision-250615", hasFixedDim: true},
 		{provider: "gemini", model: "gemini-embedding-2", hasFixedDim: true},
 	} {
 		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {

@@ -22,26 +22,25 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func testSeedreamProFlash(model string) bool {
-	return model == "doubao-seedream-5-0-pro-260628" || model == "doubao-seedream-5-0-flash-260915"
-}
-
 func TestSeedreamProtectedNativeGenerationAndOwnedEdit(t *testing.T) {
 	var source bytes.Buffer
 	if err := png.Encode(&source, image.NewRGBA(image.Rect(0, 0, 32, 32))); err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"doubao-seedream-5-0-pro-260628", "doubao-seedream-5-0-flash-260915", "doubao-seedream-5-0-260128", "doubao-seedream-4-5-251128"} {
+	for _, tc := range []struct {
+		model  string
+		width  int
+		format string
+	}{
+		{"doubao-seedream-5-5-261028", 1024, "png"},
+		{"doubao-seedream-5-5-261028", 2048, "jpeg"},
+		{"doubao-seedream-5-0-flash-260915", 1024, "png"},
+		{"doubao-seedream-5-0-flash-260915", 2048, "jpeg"},
+	} {
+		model, width, format := tc.model, tc.width, tc.format
 		for _, responseFormat := range []string{"b64_json", "url"} {
-			t.Run(model+"/"+responseFormat, func(t *testing.T) {
+			t.Run(model+"/"+format+"/"+responseFormat, func(t *testing.T) {
 				owned := responseFormat == "url"
-				width, format := 2048, "png"
-				if testSeedreamProFlash(model) {
-					width = 1024
-				}
-				if model == "doubao-seedream-4-5-251128" {
-					format = "jpeg"
-				}
 				var encoded bytes.Buffer
 				pixels := image.NewRGBA(image.Rect(0, 0, width, width))
 				if format == "jpeg" {

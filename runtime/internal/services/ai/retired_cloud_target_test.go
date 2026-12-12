@@ -34,7 +34,7 @@ func TestCommittedRetiredCloudTextTargetsFailBeforeDispatch(t *testing.T) {
 		{"qianfan", "ernie-5.1", []string{"ernie-x1.1", "ernie-x1.1-preview", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-4.5-turbo-32k", "ernie-4.5-turbo-vl", "ernie-4.5-turbo-vl-32k"}},
 		{"stepfun", "step-3.7-flash", []string{"step-1-8k", "step-1-32k", "step-1v-8k", "step-1v-32k", "step-2-mini", "step-1o-vision-32k", "step-2-16k", "step-3"}},
 		{"dashscope", "qwen3-vl-plus", []string{"qwen-vl-max-latest"}},
-		{"volcengine", "doubao-seed-2-0-lite-260428", []string{"doubao-seed-2-0-lite-260215", "doubao-seed-2-0-mini-260215"}},
+		{"volcengine", "doubao-seed-2-1-lite-260915", []string{"doubao-seed-2-0-lite-260215", "doubao-seed-2-0-mini-260215"}},
 	} {
 		t.Run(tc.provider, func(t *testing.T) { assertRetiredTextTargetsFailBeforeDispatch(t, tc.provider, tc.active, tc.retired) })
 	}
@@ -124,7 +124,7 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-nano-banana-3", retiredModel: "gemini-nano-banana-3-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 		// StepFun exposes no image.generate wire dialect.
 		{name: "stepfun retired image", provider: "stepfun", activeModel: "step-3.5-flash", retiredModel: "step-1x-medium", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: false},
-		{name: "volcengine seedance 1.5", provider: "volcengine", activeModel: "doubao-seedance-2-0-260128", retiredModel: "seedance-1-5-pro", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: true},
+		{name: "volcengine seedance 1.5", provider: "volcengine", activeModel: "doubao-seedance-2-5-260628", retiredModel: "seedance-1-5-pro", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: true},
 		// Removed with its stable successor ahead of the announced 2026-10-02 shutdown.
 		{name: "gemini 2.5 flash image", provider: "gemini", activeModel: "gemini-nano-banana-3", retiredModel: "gemini-2.5-flash-image", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 	} {

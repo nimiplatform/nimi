@@ -130,7 +130,7 @@ func TestListConnectorModelsCanonicalizesAliasesByExecutableProviderModelID(t *t
 	if err != nil {
 		t.Fatalf("ListConnectorModels: %v", err)
 	}
-	const providerModelID = "doubao-seed-2-0-pro-260215"
+	const providerModelID = "doubao-seed-2-1-pro-260915"
 	var matches []*runtimev1.ConnectorModelDescriptor
 	for _, model := range resp.GetModels() {
 		if model.GetProviderModelId() == providerModelID {

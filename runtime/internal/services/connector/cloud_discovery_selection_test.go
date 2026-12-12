@@ -1430,11 +1430,17 @@ func TestCuratedCloudTextRowsMatchTheirWireControlsAndDisplayDefaults(t *testing
 			if first == id {
 				found = true
 			}
+			profile := ProjectCloudCapabilityProfile(provider.Provider, "text.generate", id, "", row, nil)
+			available, resolved := DeriveCloudDialectFeatures(provider.Provider, "text.generate", profile.GetWireDialect(), id, row)
+			for _, feature := range row.Model.Features {
+				if !resolved || !slices.Contains(available, feature) {
+					t.Errorf("%s/%s: %s cannot encode %s", provider.Provider, id, profile.GetWireDialect(), feature)
+				}
+			}
 			if row.Model.Profile == nil || row.Model.Profile.Reasoning == nil {
 				continue
 			}
 			want := row.Model.Profile.Reasoning
-			profile := ProjectCloudCapabilityProfile(provider.Provider, "text.generate", id, "", row, nil)
 			got := profile.GetText().GetReasoning()
 			if got == nil || got.SupportsDisabled != want.SupportsDisabled || got.SupportsRequired != want.SupportsRequired ||
 				got.SupportsAdaptive != want.SupportsAdaptive || got.SupportsBudget != want.SupportsBudget ||

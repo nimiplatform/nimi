@@ -27,12 +27,12 @@ func TestSeedanceLastFrameObservationFitsTheJobOutputSlots(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "original", "model": "doubao-seedance-2-0-260128", "status": "succeeded", "content": map[string]any{"video_url": "https://media.example.test/video.mp4", "last_frame_url": "https://media.example.test/frame.jpg"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "original", "model": "doubao-seedance-2-5-260628", "status": "succeeded", "content": map[string]any{"video_url": "https://media.example.test/video.mp4", "last_frame_url": "https://media.example.test/frame.jpg"}})
 	}))
 	defer server.Close()
 	origin, _ := nimillm.CanonicalEndpointOrigin(server.URL, true)
 	receipt := &nimillm.AsyncTaskReceipt{Version: nimillm.AsyncTaskReceiptVersion, DialectID: nimillm.DialectVolcengineArkVideo, Capability: "video.generate", TaskID: "original", EndpointOrigin: origin, BindingOwner: "conn-seedance", QueryPathTemplate: "/contents/generations/tasks/{task_id}"}
-	state, observed, err := nimillm.NewVolcengineArkVideoDialect().ObserveTask(context.Background(), nimillm.DialectTarget{Endpoint: server.URL, APIKey: "fixture", ModelID: "doubao-seedance-2-0-260128", ConnectorID: "conn-seedance", AllowLoopback: true}, receipt)
+	state, observed, err := nimillm.NewVolcengineArkVideoDialect().ObserveTask(context.Background(), nimillm.DialectTarget{Endpoint: server.URL, APIKey: "fixture", ModelID: "doubao-seedance-2-5-260628", ConnectorID: "conn-seedance", AllowLoopback: true}, receipt)
 	if err != nil || state != nimillm.AsyncTaskStateSucceeded || len(observed.GetArtifacts()) != 2 {
 		t.Fatalf("state=%s observation=%v err=%v", state, observed, err)
 	}

@@ -130,13 +130,13 @@ func TestResolveAPIModelIDVolcengineAliasesUseCanonical(t *testing.T) {
 	}{
 		{
 			name:  "text alias",
-			alias: "doubao-seed-2.0-pro",
-			want:  "doubao-seed-2-0-pro-260215",
+			alias: "doubao-seed-2.1-pro",
+			want:  "doubao-seed-2-1-pro-260915",
 		},
 		{
 			name:  "video alias",
-			alias: "seedance-2.0",
-			want:  "doubao-seedance-2-0-260128",
+			alias: "seedance-2.5",
+			want:  "doubao-seedance-2-5-260628",
 		},
 	}
 

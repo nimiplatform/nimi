@@ -123,7 +123,7 @@ func TestVideoCatalogShapeRecognizesArtifactReferenceImage(t *testing.T) {
 }
 
 func TestCloudVideoArtifactReferenceIsTypedUnsupported(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-0-260128", "https://ark.cn-beijing.volces.com/api/v3", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", "https://ark.cn-beijing.volces.com/api/v3", Config{})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), capabilitydriver.StableDiffusionVideoCapabilityContract, fixture.targetRef)
 	_, err := fixture.service.SubmitScenarioJob(ctx, localVideoL1Request("artifact_cloud_l1"))
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || statusCode(err) != codes.InvalidArgument {

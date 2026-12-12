@@ -41,7 +41,7 @@ func TestScenarioJobStoreDetachedVideoJobRemainsQueryableDuringLongPoll(t *testi
 	}))
 	defer func() { server.Close() }()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-0-260128", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", server.URL, Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "video.generate", fixture.targetRef)
 
@@ -124,7 +124,7 @@ func TestScenarioJobStoreRejectsRemovedJobDeadlineBeforeProviderCreate(t *testin
 	}))
 	defer server.Close()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-0-260128", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", server.URL, Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "video.generate", fixture.targetRef)
 	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{

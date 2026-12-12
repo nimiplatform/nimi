@@ -20,7 +20,7 @@ func TestLiveSmokeVideoGenerateSpecVolcengineUsesBuiltInFallbacks(t *testing.T) 
 	t.Setenv("NIMI_LIVE_VOLCENGINE_VIDEO_REFERENCE_VIDEO_1_URL", "")
 	t.Setenv("NIMI_LIVE_VOLCENGINE_VIDEO_REFERENCE_AUDIO_1_URL", "")
 
-	spec := liveSmokeVideoGenerateSpec("volcengine", "volcengine/doubao-seedance-2-0-260128")
+	spec := liveSmokeVideoGenerateSpec("volcengine", "volcengine/doubao-seedance-2-5-260628")
 	if spec == nil {
 		t.Fatal("expected volcengine live smoke video spec")
 	}

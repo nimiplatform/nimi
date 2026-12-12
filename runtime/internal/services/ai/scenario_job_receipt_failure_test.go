@@ -44,7 +44,7 @@ func TestNativeCreateLostAcknowledgementStaysUnknownAndCancelable(t *testing.T) 
 				_, _ = fmt.Fprint(w, `{"error":"invalid request"}`)
 			}))
 			defer server.Close()
-			f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-0-260128", server.URL, Config{AllowLoopbackEndpoint: true})
+			f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", server.URL, Config{AllowLoopbackEndpoint: true})
 			store, _ := newDurableScenarioJobStoreForFailureTest(t)
 			f.service.scenarioJobs = store
 			owner := scenarioJobUserContext("nimi.desktop", "user-001")
@@ -113,7 +113,7 @@ func TestReceivedNativeReceiptSurvivesFailedWriteInLiveJobWithoutReplay(t *testi
 		http.NotFound(w, r)
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-0-260128", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	f.service.scenarioJobs = store
 	var writable atomic.Bool

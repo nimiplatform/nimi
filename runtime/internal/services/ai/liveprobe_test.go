@@ -2355,7 +2355,7 @@ func TestLiveProbeVolcengineVideoUsesCanonicalMediaInputs(t *testing.T) {
 	t.Setenv("NIMI_LIVE_VOLCENGINE_VIDEO_REFERENCE_VIDEO_1_URL", "")
 	t.Setenv("NIMI_LIVE_VOLCENGINE_VIDEO_REFERENCE_AUDIO_1_URL", "")
 
-	spec := liveProbeVideoGenerateSpec("volcengine", "doubao-seedance-2-0-260128")
+	spec := liveProbeVideoGenerateSpec("volcengine", "doubao-seedance-2-5-260628")
 	if spec == nil || strings.TrimSpace(spec.GetPrompt()) == "" {
 		t.Fatalf("expected non-empty prompt on Seedance video spec: %+v", spec)
 	}

@@ -36,7 +36,7 @@ func TestNativeJobPersistsReceiptAndOnlyFreshGetQueriesOriginalTask(t *testing.T
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-0-260128", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", server.URL, Config{AllowLoopbackEndpoint: true})
 	owner := scenarioJobUserContext("nimi.desktop", "user-001")
 	submitCtx, detach := context.WithCancel(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef))
 	response, err := f.service.SubmitScenarioJob(submitCtx, &runtimev1.SubmitScenarioJobRequest{

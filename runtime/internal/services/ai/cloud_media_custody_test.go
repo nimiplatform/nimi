@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -267,6 +268,65 @@ func TestCloudTranscribeAndVoiceAudioEnforceMaxBytesSniffingAndSSRF(t *testing.T
 	}
 }
 
+func textVideoTestMP4() []byte {
+	// Valid ISO BMFF / MP4 ftyp header bytes sniffed as video/mp4 by mediacustody.
+	return []byte{
+		0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p',
+		'i', 's', 'o', 'm', 0x00, 0x00, 0x02, 0x00,
+		'i', 's', 'o', 'm', 'm', 'p', '4', '1',
+	}
+}
+
+func TestCloudChatEncodesOwnedVideoForSupportedDialects(t *testing.T) {
+	svc := newTestService(nil)
+	store := runtimeartifact.NewMemoryStore()
+	svc.SetRuntimeArtifactStore(store)
+	head := &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-1"}
+	mp4 := textVideoTestMP4()
+	if err := store.Put("clip", runtimeartifact.ArtifactRecord{
+		Bytes: mp4, MimeType: "video/mp4", Owner: &runtimeartifact.ArtifactOwner{AppID: head.AppId, SubjectUserID: head.SubjectUserId},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dialect := nimillm.NewOpenAIChatCompletionsDialect()
+	for _, provider := range []string{"dashscope", "volcengine", "mimo", "stepfun"} {
+		t.Run(provider, func(t *testing.T) {
+			spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{
+				artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: "clip", MimeType: "video/mp4"}),
+			}}}}
+			quirks := connector.DialectQuirksForTarget(provider, dialect.ID(), "multimodal", nil)
+			resolved, err := svc.resolveCloudTextGenerateScenario(context.Background(), head, spec, dialect, quirks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resolved.release()
+			req, media := buildCloudTextRequestWithMedia(resolved.spec, resolved.media, resolved.partMediaOrdinals)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					Messages []struct {
+						Content []struct {
+							Type  string
+							Video struct{ URL string } `json:"video_url"`
+						}
+					}
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) != 1 || len(body.Messages[0].Content) != 1 {
+					t.Errorf("unexpected chat payload %v, %v", body, err)
+				} else if part := body.Messages[0].Content[0]; part.Type != "video_url" || part.Video.URL != "data:video/mp4;base64,"+base64.StdEncoding.EncodeToString(mp4) {
+					t.Errorf("video changed on the wire: %v", part)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}]}`))
+			}))
+			defer server.Close()
+			target := nimillm.DialectTarget{Provider: provider, ModelID: "multimodal", Endpoint: server.URL, APIKey: "test", AuthKind: nimillm.AuthKindBearer, AllowLoopback: true, Quirks: quirks}
+			if _, err := dialect.GenerateSync(context.Background(), target, req, media); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestCloudVideoAndWorldUnspecifiedKindInfersAudioAndVideoFromSniffedMIME(t *testing.T) {
 	svc := newTestService(nil)
 	store := runtimeartifact.NewMemoryStore()
@@ -274,12 +334,7 @@ func TestCloudVideoAndWorldUnspecifiedKindInfersAudioAndVideoFromSniffedMIME(t *
 	head := &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-1"}
 	owner := &runtimeartifact.ArtifactOwner{AppID: "app-1", SubjectUserID: "user-1"}
 
-	// Valid ISO BMFF / MP4 ftyp header bytes sniffed as video/mp4 by mediacustody.
-	mp4Bytes := []byte{
-		0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p',
-		'i', 's', 'o', 'm', 0x00, 0x00, 0x02, 0x00,
-		'i', 's', 'o', 'm', 'm', 'p', '4', '1',
-	}
+	mp4Bytes := textVideoTestMP4()
 	if err := store.Put("art-ref-wav", runtimeartifact.ArtifactRecord{
 		Bytes:    mediaBudgetTestWAV(),
 		MimeType: "audio/wav",

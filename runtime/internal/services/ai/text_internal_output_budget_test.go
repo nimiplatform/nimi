@@ -39,7 +39,7 @@ func TestCloudTextSendsRuntimeOutputBudgetOnlyWhereTheTargetTakesALimit(t *testi
 		_, _ = w.Write([]byte(`{"choices":[{"index":0,"message":{"content":"ready"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seed-2-0-pro-260215", server.URL, Config{
+	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seed-2-1-pro-260915", server.URL, Config{
 		CloudProviders:        map[string]nimillm.ProviderCredentials{"volcengine": {BaseURL: server.URL, APIKey: "unused"}},
 		AllowLoopbackEndpoint: true,
 	})

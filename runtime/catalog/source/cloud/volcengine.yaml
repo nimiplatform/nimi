@@ -1,6 +1,6 @@
 schema_version: 4
 provider: volcengine
-catalog_version: 2026-11-07-volcengine-native-chat
+catalog_version: 2026-12-12-volcengine-curated
 generated_target: runtime/catalog/cloud/volcengine.yaml
 runtime:
   runtime_plane: remote
@@ -50,10 +50,6 @@ defaults:
     as_of: 2026-06-28
     notes: Volcengine Ark pricing varies by account plan and endpoint tier. OpenSpeech speech surfaces are now tracked under the separate volcengine_openspeech provider.
 sources:
-  - source_id: volcengine_retirement_audit_doc
-    url: https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh
-    retrieved_at: 2026-11-04
-    note: Official EOS notice confirms doubao-seed-2-0-lite-260215 and doubao-seed-2-0-mini-260215 shut down on 2026-10-22; later November retirements are separate.
   - source_id: volcengine_seedance_video_doc
     url: https://www.volcengine.com/docs/82379/1366799?lang=zh
     retrieved_at: 2026-03-05
@@ -66,26 +62,10 @@ sources:
     url: https://www.volcengine.com/docs/82379/1521309?lang=zh
     retrieved_at: 2026-11-05
     note: Current official API reviewed for exact Seedance 2.5 and 2.0 media roles, options, task identity and actual result contract.
-  - source_id: volcengine_openai_sdk_doc
-    url: https://www.volcengine.com/docs/6489/1331021
-    retrieved_at: 2026-06-28
-    note: Volcengine Ark OpenAI-compatible SDK documentation and model examples.
-  - source_id: volcengine_model_list_doc
-    url: https://www.volcengine.com/docs/82379/1330310
-    retrieved_at: 2026-09-28
-    note: Volcengine Ark model list documentation with recommended and previous model sections; refreshed against a credentialed GET /api/v3/models probe.
-  - source_id: volcengine_embedding_doc
-    url: https://www.volcengine.com/docs/84716/1288890
-    retrieved_at: 2026-04-18
-    note: Volcengine embedding model documentation.
-  - source_id: volcengine_seedream_doc
-    url: https://www.volcengine.com/docs/6492/2172373
-    retrieved_at: 2026-04-18
-    note: Volcengine Seedream image generation documentation.
   - source_id: volcengine_current_video_variants
-    url: https://docs.volcengine.com/docs/ark/model-list?lang=zh
-    retrieved_at: 2026-11-07
-    note: Current exact Fast/Mini targets and generation-specific480p/720p output support; account access verified separately.
+    url: https://docs.volcengine.com/docs/ark/model-list?lang=en
+    retrieved_at: 2026-12-12
+    note: Seedance 2.5 and 2.5 Flash input types and resolutions.
   - source_id: volcengine_embedding_native_api
     url: https://docs.volcengine.com/docs/ark/multimodal-vectorization-api?lang=zh
     retrieved_at: 2026-11-07
@@ -100,58 +80,34 @@ sources:
     note: Native single-image operation, generation-specific size/output-format controls, image array, dense image bytes and actual output usage.
   - source_id: volcengine_seedream_current_models
     url: https://docs.volcengine.com/docs/ark/model-list?lang=zh
-    retrieved_at: 2026-11-07
-    note: Published Pro/Flash and previous5.0Lite/4.5 targets; account access is independent.
+    retrieved_at: 2026-12-12
+    note: Seedream 5.5 and 5.0 Flash support single-image generation and reference edits.
   - source_id: volcengine_text_current_models
     url: https://docs.volcengine.com/docs/ark/model-list?lang=zh
-    retrieved_at: 2026-11-07
-    note: Current exact text targets and published context/modalities; already-retired snapshots excluded.
+    retrieved_at: 2026-12-12
+    note: Dated model IDs, input types, APIs and per-model context limits.
   - source_id: volcengine_text_current_api
     url: https://docs.volcengine.com/docs/ark/chat-api?lang=zh
-    retrieved_at: 2026-11-07
-    note: Native Chat completions fields, exact total output budget, function tools, SSE completion/usage and inline media.
+    retrieved_at: 2026-12-12
+    note: Ark Chat accepts image and video URL parts, including inline media.
   - source_id: volcengine_text_current_thinking
     url: https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh
-    retrieved_at: 2026-11-07
-    note: Separate native encrypted reasoning state and authorized summaries on six Seed targets; model-specific activation and exact effort mapping.
+    retrieved_at: 2026-12-12
+    note: Native reasoning levels per target. Levels that only map to another effort are omitted.
+  - source_id: ark_model_release
+    url: https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh
+    retrieved_at: 2026-12-12
+    note: Seedream 5.5 and Seedance 2.5 Flash launch IDs. Flash supports 480p and 720p.
+  - source_id: ark_responses
+    url: https://docs.volcengine.com/docs/ark/responses-api-text-generation?lang=zh
+    retrieved_at: 2026-12-12
+    note: Kimi K3.1 Pro uses reasoning.effort without a thinking object on Responses.
 models:
   - model_id: doubao-seedance-2-5-260628
     aliases:
       - seedance-2.5
     model_type: video
-    updated_at: 2026-11-05
-    capabilities:
-      - video.generate
-    features:
-      - input.image
-    profile:
-      video_modes:
-        - t2v
-        - i2v_first_frame
-        - i2v_first_last
-        - i2v_reference
-      video_return_last_frame: true
-      video_resolutions:
-        - 480p
-        - 720p
-        - 1080p
-      video_aspect_ratios:
-        - 16:9
-        - 4:3
-        - 1:1
-        - 3:4
-        - 9:16
-        - 21:9
-        - adaptive
-    source_ids:
-      - volcengine_seedance_video_doc
-      - volcengine_seedance_create_task_api
-      - volcengine_seedance_query_task_api
-  - model_id: doubao-seedance-2-0-260128
-    aliases:
-      - seedance-2.0
-    model_type: video
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - video.generate
     features:
@@ -180,9 +136,10 @@ models:
       - volcengine_seedance_video_doc
       - volcengine_seedance_create_task_api
       - volcengine_seedance_query_task_api
-  - model_id: doubao-seedance-2-0-mini-260615
+      - volcengine_current_video_variants
+  - model_id: doubao-seedance-2-5-flash-261115
     model_type: video
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - video.generate
     features:
@@ -210,36 +167,7 @@ models:
       - volcengine_seedance_create_task_api
       - volcengine_seedance_query_task_api
       - volcengine_current_video_variants
-  - model_id: doubao-seedance-2-0-fast-260128
-    model_type: video
-    updated_at: 2026-11-07
-    capabilities:
-      - video.generate
-    features:
-      - input.image
-    profile:
-      video_modes:
-        - t2v
-        - i2v_first_frame
-        - i2v_first_last
-        - i2v_reference
-      video_return_last_frame: true
-      video_resolutions:
-        - 480p
-        - 720p
-      video_aspect_ratios:
-        - 16:9
-        - 4:3
-        - 1:1
-        - 3:4
-        - 9:16
-        - 21:9
-        - adaptive
-    source_ids:
-      - volcengine_seedance_video_doc
-      - volcengine_seedance_create_task_api
-      - volcengine_seedance_query_task_api
-      - volcengine_current_video_variants
+      - ark_model_release
   - model_id: doubao-embedding-vision-251215
     model_type: embedding
     updated_at: 2026-11-07
@@ -256,25 +184,9 @@ models:
     source_ids:
       - volcengine_embedding_native_api
       - volcengine_embedding_retrieval
-  - model_id: doubao-embedding-vision-250615
-    model_type: embedding
-    updated_at: 2026-11-07
-    capabilities:
-      - text.embed
-    embedding_dimension: 2048
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Existing-access EOM cohort; no forced shutdown of existing endpoints. No251215 instructions inherited. Account access is verified separately.
-    source_ids:
-      - volcengine_embedding_native_api
-      - volcengine_embedding_retrieval
-  - model_id: doubao-seedream-5-0-pro-260628
+  - model_id: doubao-seedream-5-5-261028
     model_type: image
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
@@ -289,6 +201,7 @@ models:
     source_ids:
       - volcengine_seedream_current_api
       - volcengine_seedream_current_models
+      - ark_model_release
   - model_id: doubao-seedream-5-0-flash-260915
     model_type: image
     updated_at: 2026-11-07
@@ -306,45 +219,9 @@ models:
     source_ids:
       - volcengine_seedream_current_api
       - volcengine_seedream_current_models
-  - model_id: doubao-seedream-5-0-260128
-    aliases:
-      - seedream-5.0
-    model_type: image
-    updated_at: 2026-11-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Previous target remains documented until2026-11-24 EOS; no automatic migration. Exact account billing is separate from reported image-output tokens.
-    source_ids:
-      - volcengine_seedream_current_api
-      - volcengine_seedream_current_models
-  - model_id: doubao-seedream-4-5-251128
-    model_type: image
-    updated_at: 2026-11-07
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Previous target remains documented until2026-11-24 EOS; no automatic migration. Exact account billing is separate from reported image-output tokens.
-    source_ids:
-      - volcengine_seedream_current_api
-      - volcengine_seedream_current_models
   - model_id: doubao-seed-evolving
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -362,11 +239,19 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: doubao-seed-2-1-pro-260915
     aliases:
       - doubao-seed-2.1-pro
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -384,9 +269,17 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: doubao-seed-2-1-lite-260915
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -405,11 +298,19 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: doubao-seed-2-1-turbo-260628
     aliases:
       - doubao-seed-2.1-turbo
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -427,119 +328,17 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
-  - model_id: doubao-seed-2-1-pro-260628
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
-  - model_id: doubao-seed-2-0-lite-260428
-    aliases:
-      - doubao-seed-2.0-lite
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-      - input.audio
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
-  - model_id: doubao-seed-2-0-mini-260428
-    aliases:
-      - doubao-seed-2.0-mini
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-      - input.audio
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
-  - model_id: doubao-seed-2-0-pro-260215
-    aliases:
-      - doubao-seed-2.0-pro
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Previous snapshot scheduled for retirement on 2026-11-24; existing account availability must be checked separately.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
-  - model_id: doubao-seed-2-0-code-preview-260215
-    aliases:
-      - doubao-seed-2.0-code
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Previous snapshot scheduled for retirement on 2026-11-24; existing account availability must be checked separately.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: doubao-seed-character-260628
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -557,26 +356,37 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
-  - model_id: doubao-seed-character-251128
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+  - model_id: glm-5-4-261123
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
-    context_window_tokens: 131072
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     source_ids:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
   - model_id: glm-5-3-flash-260828
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -594,46 +404,37 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
-  - model_id: glm-5-2-260617
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
   - model_id: kimi-k3-1-pro-261024
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
-      - input.video
     context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
     source_ids:
       - volcengine_text_current_models
-      - volcengine_text_current_api
       - volcengine_text_current_thinking
+      - ark_responses
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
+    wire_dialect_overrides:
+      text.generate: openai.responses
   - model_id: deepseek-v4-1-flash-261017
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -651,29 +452,17 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
-  - model_id: deepseek-v4-1-flash-260910
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - high
+          - maximum
   - model_id: deepseek-v4-1-flash-economy-261017
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -691,54 +480,11 @@ models:
       - volcengine_text_current_models
       - volcengine_text_current_api
       - volcengine_text_current_thinking
-  - model_id: deepseek-v4-pro-ga-260813
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
-  - model_id: deepseek-v4-flash-ga-260731
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Exact reviewed Ark Chat target. Published context is a provider limit, not a full-context acceptance claim; account pricing applies.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
-  - model_id: deepseek-v4-pro-260425
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Previous snapshot scheduled for retirement on 2026-11-24; existing account availability must be checked separately.
-    source_ids:
-      - volcengine_text_current_models
-      - volcengine_text_current_api
-      - volcengine_text_current_thinking
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - high
+          - maximum
