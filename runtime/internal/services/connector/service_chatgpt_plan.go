@@ -99,9 +99,8 @@ func chatGPTPlanActionHintOf(err error) string {
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r024
 // listChatGPTPlanConnectorModels discovers all models offered to the current
-// SIWC account without static catalog lock: catalog rows carry their audited
-// verification state and account availability, while newly released account
-// models appear Day-0 as DISCOVERED/UNVERIFIED.
+// SIWC account without static catalog lock: catalog rows report account
+// availability and new models can be selected as soon as the account lists them.
 func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID string, record ConnectorRecord) ([]*runtimev1.ConnectorModelDescriptor, error) {
 	catalogModels, err := s.listCatalogConnectorModels(ownerID, record.Provider, record)
 	if err != nil {
@@ -127,8 +126,7 @@ func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID st
 			model.TargetSource = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED
 		}
 	}
-	// Include newly released account models not yet in the built-in catalog as
-	// DISCOVERED / UNVERIFIED Day-0 entries.
+	// Include newly released account models not yet in the built-in catalog as DISCOVERED entries.
 	defaultCaps := []string{"text.generate"}
 	defaults, selectable := ProviderDialectProjections(record.Provider, defaultCaps)
 	for id, live := range listed {
@@ -146,7 +144,6 @@ func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID st
 			ProviderModelId:                id,
 			Provider:                       record.Provider,
 			TargetSource:                   runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
-			VerificationState:              runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
 			DefaultWireDialectByCapability: defaults,
 			SelectableDialects:             selectable,
 		})

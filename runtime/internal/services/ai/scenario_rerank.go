@@ -60,7 +60,7 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	if dialectErr != nil || dialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID, resolution.CatalogModel)
 	surface := dialect.Surface(quirks)
 	if provider == "dashscope" && len(spec.Documents) > 100 {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
@@ -73,11 +73,10 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	}
 	implementation := cloudImplementationIdentityForTarget(provider, aicapabilities.TextRerank)
 	capturedSpec, _ := proto.Clone(spec).(*runtimev1.TextRerankScenarioSpec)
-	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestRerank, aicapabilities.TextRerank, implementation, resolution.Target, record, intent.Defaults, capturedSpec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, cloudMediaStreamNone, ulid.Make().String(), head.AppId, account, nil)
+	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestRerank, aicapabilities.TextRerank, implementation, resolution.Target, record, quirks, intent.Defaults, capturedSpec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, cloudMediaStreamNone, ulid.Make().String(), head.AppId, account, nil)
 	if err != nil {
 		return nil, err
 	}
-	assembly.VerificationState = resolution.VerificationState
 	capturedMedia, err := s.captureRetrievalImages(ctx, head, wireDialect, capturedSpec.ImageArtifactIds)
 	if err != nil {
 		return nil, err

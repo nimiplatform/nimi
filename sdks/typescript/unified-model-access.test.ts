@@ -18,7 +18,6 @@ import {
   RejectionLayer,
   ToolChoiceMode,
   ToolSpecKind,
-  VerificationState,
 } from './core-generated/runtime-protobuf/runtime/v1/common.js';
 import {
   ExecutionInterruption as RuntimeExecutionInterruption,
@@ -745,7 +744,7 @@ test('CapabilityProfile projection keeps unknown contextWindowTokens undefined (
   const known = projectCapabilityProfile({ ...unknownContextProto, contextWindowTokens: '200000' });
   assert.equal(known?.contextWindowTokens, 200000);
 
-  // Connector inventory SNAPSHOT vs LIVE mode + VerificationState + CapabilityProfile
+  // Connector inventory SNAPSHOT vs LIVE mode + source and context information
   const listCalls: Array<{ connectorId: string; mode: ConnectorModelListMode; forceRefresh: boolean }> = [];
   const inventory = createNimiRuntimeConnectorInventoryClient({
     connectors: {
@@ -757,24 +756,22 @@ test('CapabilityProfile projection keeps unknown contextWindowTokens undefined (
           models: [
             {
               provider: 'openai',
-              providerModelId: 'gpt-verified',
-              modelLabel: 'GPT Verified',
+              providerModelId: 'gpt-catalog',
+              modelLabel: 'GPT Catalog',
               capabilities: ['text.generate'],
               available: true,
               targetSource: CloudModelTargetSource.CATALOG,
-              verificationState: VerificationState.VERIFIED,
               defaultWireDialectByCapability: { 'text.generate': 'openai.responses' },
               selectableDialects: [{ capabilityContract: 'text.generate', wireDialects: ['openai.responses'] }],
               contextWindowTokens: '128000',
             },
             {
               provider: 'openai',
-              providerModelId: 'live-unverified-model',
-              modelLabel: 'Live Unverified',
+              providerModelId: 'live-model',
+              modelLabel: 'Live model',
               capabilities: ['text.generate'],
               available: true,
               targetSource: CloudModelTargetSource.DISCOVERED,
-              verificationState: VerificationState.UNVERIFIED,
               defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
               selectableDialects: [{ capabilityContract: 'text.generate', wireDialects: ['openai.chat_completions'] }],
             },
@@ -792,9 +789,11 @@ test('CapabilityProfile projection keeps unknown contextWindowTokens undefined (
   const snapshotModels = await inventory.listConnectorCatalog('conn-1');
   assert.equal(listCalls[0]?.mode, ConnectorModelListMode.SNAPSHOT);
   assert.equal(listCalls[0]?.forceRefresh, false);
-  assert.equal(snapshotModels[0]?.verificationState, 'verified');
+  assert.equal(snapshotModels[0]?.targetSource, 'catalog');
+  assert.equal(Object.hasOwn(snapshotModels[0]!, 'verificationState'), false);
   assert.equal(snapshotModels[0]?.contextWindowTokens, 128000);
-  assert.equal(snapshotModels[1]?.verificationState, 'unverified');
+  assert.equal(snapshotModels[1]?.targetSource, 'discovered');
+  assert.equal(Object.hasOwn(snapshotModels[1]!, 'verificationState'), false);
   assert.equal(snapshotModels[1]?.contextWindowTokens, undefined);
 
   // Boolean true bypasses SDK cache WITHOUT requesting LIVE discovery

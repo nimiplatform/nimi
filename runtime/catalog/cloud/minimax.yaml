@@ -1,6 +1,6 @@
 schema_version: 4
 provider: minimax
-catalog_version: 2026-11-07-minimax-speech-music
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -90,7 +90,6 @@ models:
     updated_at: 2026-04-18
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.3"

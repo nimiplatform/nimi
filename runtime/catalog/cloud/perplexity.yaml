@@ -1,6 +1,6 @@
 schema_version: 4
 provider: perplexity
-catalog_version: 2026-11-06-perplexity-agent
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -33,7 +33,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "10"
@@ -53,7 +52,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "4"
@@ -73,7 +71,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2"
@@ -93,7 +90,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.1"
@@ -113,7 +109,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2"
@@ -133,7 +128,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "10"
@@ -153,7 +147,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2"
@@ -173,7 +166,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.1"
@@ -193,7 +185,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2"
@@ -213,7 +204,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.75"
@@ -233,7 +223,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2"
@@ -253,7 +242,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2"
@@ -271,7 +259,6 @@ models:
     updated_at: 2026-11-06
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "1.4"
@@ -289,7 +276,6 @@ models:
     updated_at: 2026-11-06
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.15"
@@ -307,7 +293,6 @@ models:
     updated_at: 2026-11-06
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "1.32"
@@ -327,7 +312,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "3"

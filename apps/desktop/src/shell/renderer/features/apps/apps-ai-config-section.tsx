@@ -317,8 +317,6 @@ export function useAppsModelConfigCopy(
     cloudLoadFailed: t('Chat.settingsCloudChoicesLoadFailed', {
       defaultValue: 'Cloud service, model, or Connector choices could not be loaded.',
     }),
-    verificationVerifiedLabel: t('Chat.settingsVerificationVerified', { defaultValue: 'Catalog Verified' }),
-    verificationUnverifiedLabel: t('Chat.settingsVerificationUnverified', { defaultValue: 'Unverified' }),
     cloudSourceCatalogLabel: t('Chat.settingsCloudSourceCatalog', { defaultValue: 'Catalog' }),
     cloudSourceDiscoveredLabel: t('Chat.settingsCloudSourceDiscovered', { defaultValue: 'Live' }),
     cloudSourceDirectLabel: t('Chat.settingsCloudSourceDirect', { defaultValue: 'Custom' }),

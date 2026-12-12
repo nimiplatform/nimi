@@ -269,9 +269,6 @@ export function generateProviderCatalog(doc) {
   const defaultTextModel = normalizeString(defaults.default_text_model);
   const defaultModelType = normalizeString(defaults.model_type) || 'tts';
   const defaultCapabilities = normalizeStringArray(defaults.capabilities);
-  const defaultContextWindowTokens = defaults.context_window_tokens === undefined
-    ? 0
-    : requirePositiveSafeInteger(defaults.context_window_tokens, `${provider} defaults.context_window_tokens`);
   const defaultPricing = defaults.pricing || null;
 
   const sourceIndex = buildSourceIndex(doc?.sources, provider, { allowEmpty: true });
@@ -331,14 +328,14 @@ export function generateProviderCatalog(doc) {
     const realtimeCapable = normalizedCapabilities.includes('realtime.interact');
     const declaresContextWindow = model?.context_window_tokens !== undefined;
     if (!isLocal && realtimeCapable && textGenerateCapable && !declaresContextWindow) {
-      throw new Error(`${provider} model ${canonicalModelID} with realtime.interact must declare its own context_window_tokens; the text provider default is not a Realtime capacity`);
+      throw new Error(`${provider} model ${canonicalModelID} with realtime.interact must declare its own context_window_tokens`);
     }
     if (declaresContextWindow && !textGenerateCapable && !realtimeCapable) {
       throw new Error(`${provider} model ${canonicalModelID} declares context_window_tokens without text.generate or realtime.interact support`);
     }
     const contextWindowTokens = declaresContextWindow
       ? requirePositiveSafeInteger(model.context_window_tokens, `${provider} model ${canonicalModelID} context_window_tokens`)
-      : (textGenerateCapable ? defaultContextWindowTokens : 0);
+      : 0;
 
     const embeddingDimension = normalizeEmbeddingDimension(model?.embedding_dimension, provider, canonicalModelID);
     if (embeddingDimension > 0 && !normalizedCapabilities.includes('text.embed')) {

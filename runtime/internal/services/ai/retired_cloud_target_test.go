@@ -71,7 +71,7 @@ func assertRetiredTextTargetsFailBeforeDispatch(t *testing.T, providerID, active
 	if !activeListed {
 		t.Fatal("successor missing from text options")
 	}
-	// DIRECT targets bypass the static catalog and project READY + UNVERIFIED
+	// DIRECT targets bypass the static catalog and project READY
 	// so Day-0 or custom models are never blocked by static catalog presence.
 	for _, model := range retiredModels {
 		t.Run(model, func(t *testing.T) {
@@ -84,8 +84,8 @@ func assertRetiredTextTargetsFailBeforeDispatch(t *testing.T, providerID, active
 				},
 			}, nil)
 			if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
-				selection.GetCloud().GetTarget().GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-				t.Fatalf("DIRECT unlisted text target should bypass static catalog as READY+UNVERIFIED: %+v", selection)
+				selection.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNSPECIFIED {
+				t.Fatalf("DIRECT unlisted text target should bypass static catalog as READY: %+v", selection)
 			}
 		})
 	}
@@ -119,7 +119,7 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 		{name: "mubert unversioned alias", provider: "mubert", activeModel: "mubert-track-v3", retiredModel: "mubert-track", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
 		{name: "loudly synthetic model", provider: "loudly", activeModel: "VEGA_2", retiredModel: "loudly-vega-2", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
 		{name: "loudly endpoint alias", provider: "loudly", activeModel: "VEGA_2", retiredModel: "prompt-songs", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
-		// OpenAI exposes video.generate via openai.video_compat; sora-2 is unlisted in catalog so DIRECT projects READY/UNVERIFIED.
+		// OpenAI exposes video.generate via openai.video_compat; sora-2 is unlisted in catalog so DIRECT projects READY.
 		{name: "openai sora-2", provider: "openai", activeModel: "gpt-image-1.5", retiredModel: "sora-2", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: false},
 		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-3.1-flash-image-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 		// StepFun exposes no image.generate wire dialect.
@@ -189,7 +189,7 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 					t.Fatalf("unsupported capability admission: reason=%v ok=%v err=%v", reason, ok, err)
 				}
 			} else if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
-				selection.GetCloud().GetTarget().GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+				selection.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNSPECIFIED {
 				// DIRECT target on an active provider capability bypasses static catalog.
 				t.Fatalf("DIRECT unlisted media target projection = %+v", selection)
 			}

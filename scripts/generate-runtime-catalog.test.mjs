@@ -188,7 +188,14 @@ const explicitSourceFixture = {
   note: 'Exact model documentation.',
 };
 
-test('Realtime context capacity uses only an explicit reviewed row, never the text provider floor', () => {
+test('each text model declares its own window independently of provider defaults', () => {
+  const doc = staticTextProviderWithSource(explicitSourceFixture);
+  doc.defaults.context_window_tokens = 1000000;
+  doc.models.push({ ...doc.models[0], model_id: 'second', context_window_tokens: 8192 });
+  assert.deepEqual(generateProviderCatalog(doc).models.map((model) => model.context_window_tokens), [undefined, 8192]);
+});
+
+test('Realtime context capacity uses only an explicit reviewed row', () => {
   const doc = staticTextProviderWithSource(explicitSourceFixture);
   doc.models[0].capabilities = ['realtime.interact'];
   assert.equal(generateProviderCatalog(doc).models[0].context_window_tokens, undefined);

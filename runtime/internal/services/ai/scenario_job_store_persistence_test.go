@@ -566,7 +566,7 @@ func TestScenarioJobStorePersistsCloudAssemblyWithoutCredentialAndUsesCloudResta
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
 		target,
-		connectorRecord,
+		connectorRecord, nil,
 		nil, cloudImageRequestForIsolationTest(job),
 		job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
@@ -817,7 +817,7 @@ func TestBindCloudCredentialCustodyCapturesConnectorRecordAndSecretFromOneGenera
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
+		target, record, nil, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -878,7 +878,7 @@ func TestBindCloudCredentialCustodyRetainsCleanupObligationAfterAmbiguousStoreFa
 			assembly, err := newCloudResolvedAssembly(
 				cloudResolvedRequestMedia, "image.generate",
 				&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-				target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
+				target, record, nil, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 				job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 			)
 			if err != nil {
@@ -1015,7 +1015,7 @@ func newCloudCustodyTerminalTestService(
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
+		target, record, nil, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -1061,7 +1061,7 @@ func TestStartupReleasesCredentialCapturedBeforeJobPublication(t *testing.T) {
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
+		target, record, nil, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -1134,7 +1134,7 @@ func TestStartupRecoveryUnblocksInterruptedProviderManagedUpload(t *testing.T) {
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "video.transform",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video_transform.vidu", DriverId: "nimi.runtime.driver.vidu", DriverDialect: "provider/media-v1"},
-		target, record, nil, req, job.GetExecutionMode(), cloudMediaStreamNone,
+		target, record, nil, nil, req, job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -1224,7 +1224,7 @@ func TestScenarioJobStorePersistsCompletedVoiceResultWithCapturedCloudAssembly(t
 			ConnectorID: "connector-voice", Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
 			OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "user-voice",
 			Provider: "voice-provider", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true,
-		},
+		}, nil,
 		nil, request, job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(),
 		&cloudVoiceWorkflowCapture{Provider: "voice-provider", ModelID: "voice-model", WorkflowType: "text_description", WorkflowModelID: "voice-model", OutputPersistence: "provider_persistent"},
@@ -1455,7 +1455,7 @@ func cloudVoiceAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob
 			ConnectorID: "connector-voice", Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
 			OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: job.GetHead().GetSubjectUserId(),
 			Provider: "voice-provider", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true,
-		},
+		}, nil,
 		nil, request, job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(),
 		&cloudVoiceWorkflowCapture{
@@ -1512,7 +1512,7 @@ func cloudAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob) *cl
 			ConnectorID: "connector-cloud", Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
 			OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: job.GetHead().GetSubjectUserId(),
 			Provider: "openai", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true,
-		},
+		}, nil,
 		nil, cloudImageRequestForIsolationTest(job),
 		job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,

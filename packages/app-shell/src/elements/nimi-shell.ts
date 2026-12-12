@@ -193,35 +193,24 @@ function mapSelectionToSlotState(
 
   let source: NimiShellSlotSource = 'unset';
   let modelName = '';
-  let verificationState: 'verified' | 'unverified' | undefined;
-
-  if (selection?.verificationState === 'verified' || selection?.verificationState === 'unverified') {
-    verificationState = selection.verificationState;
-  }
+  let verificationState: NimiShellSlotState['verificationState'];
 
   if (selection?.resource?.oneofKind === 'local') {
     source = 'local';
     modelName = selection.resource.local.label || selection.resource.local.loadoutRef;
-    if (!verificationState && (selection.resource.local.verificationState === 'verified' || selection.resource.local.verificationState === 'unverified')) {
-      verificationState = selection.resource.local.verificationState;
-    }
+    verificationState = selection.verificationState ?? selection.resource.local.verificationState;
   } else if (selection?.resource?.oneofKind === 'external') {
     source = 'local-service';
     modelName =
       selection.resource.external.target.displayName
       || selection.resource.external.target.modelName
       || selection.resource.external.target.targetRef;
-    if (!verificationState && (selection.resource.external.target.verificationState === 'verified' || selection.resource.external.target.verificationState === 'unverified')) {
-      verificationState = selection.resource.external.target.verificationState;
-    }
+    verificationState = selection.verificationState ?? selection.resource.external.target.verificationState;
   } else if (selection?.resource?.oneofKind === 'cloud') {
     source = 'cloud';
     modelName =
       selection.resource.cloud.target.label
       || selection.resource.cloud.target.target.modelId;
-    if (!verificationState && (selection.resource.cloud.target.verificationState === 'verified' || selection.resource.cloud.target.verificationState === 'unverified')) {
-      verificationState = selection.resource.cloud.target.verificationState;
-    }
   } else if (intent?.route.oneofKind === 'local') {
     source = 'local';
     modelName = '';
@@ -2025,7 +2014,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
                 ? `${connection.label || connection.provider} · ${target.target.modelId}`
                 : connection.label || connection.provider,
               source: 'cloud',
-              verificationState: target.verificationState,
               capabilityContract: slot.capabilityContract,
               applyIntent: cloudIntent(connectorRef, target.target),
             });
@@ -3368,6 +3356,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         createEl(doc, 'strong', 'option-title', target.target.modelId),
         createEl(doc, 'span', 'option-sub', `${connector.label || connector.provider} · ${target.target.wireDialect}`),
       );
+      if (target.target.targetSource !== 'catalog') {
+        current.append(createEl(doc, 'span', 'option-sub', copy.cloudModelSources[target.target.targetSource]));
+      }
       list.append(current);
     }
     if (!filtered.length && !list.childElementCount) {
@@ -3390,6 +3381,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       const srcBadge = createEl(doc, 'span', 'badge', copy.sourceLabels[candidate.source]);
       srcBadge.setAttribute('data-source', candidate.source);
       badges.appendChild(srcBadge);
+      const modelSource = isSelected && currentCloud ? currentCloud.target.target.targetSource : candidate.cloudTarget?.target.targetSource;
+      if (modelSource && modelSource !== 'catalog') {
+        const source = createEl(doc, 'span', 'badge', copy.cloudModelSources[modelSource]);
+        source.setAttribute('data-model-source', modelSource);
+        badges.appendChild(source);
+      }
       if (candidate.verificationState) {
         const vBadge = createEl(
           doc,

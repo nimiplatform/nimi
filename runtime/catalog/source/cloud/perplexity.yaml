@@ -1,6 +1,6 @@
 schema_version: 4
 provider: perplexity
-catalog_version: 2026-11-06-perplexity-agent
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/perplexity.yaml
 runtime:
   runtime_plane: remote
@@ -27,7 +27,6 @@ runtime:
         - openai.chat_completions
 defaults:
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

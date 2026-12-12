@@ -55,7 +55,6 @@ test('catalog browsing searches translated capabilities, pages results, and reje
     capabilities: ['text.generate'],
     available: true,
     targetSource: 'catalog',
-    verificationState: 'verified',
     defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
     selectableDialects: [],
   });

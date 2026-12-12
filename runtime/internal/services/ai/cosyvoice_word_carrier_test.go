@@ -89,6 +89,8 @@ func TestCosyVoiceWordPublicJobGetCarriesAlignmentAndRejectsMissingTiming(t *tes
 			fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "cosyvoice-v3-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 			const appID = "app.word-timing"
 			intent := publicCloudFeatureIntent(t, fixture, appID, "audio.synthesize")
+			// This loopback provider speaks the WebSocket dialect explicitly.
+			intent.GetCloud().Target.WireDialect = nimillm.DialectDashScopeTTSWS
 			w, err := fixture.service.OverwriteAppAIConfig(protectedAppAIConfigPrincipalContext("user-001", appID), &runtimev1.OverwriteAppAIConfigRequest{Config: appAIConfig(appID, intent), ExpectedRevision: "0"})
 			if err != nil || !w.GetCommitted() {
 				t.Fatalf("public config = %v %v", w, err)

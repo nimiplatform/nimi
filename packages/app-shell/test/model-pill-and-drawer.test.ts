@@ -54,12 +54,11 @@ function makeLocalSelection(capabilityContract: string, label: string, verificat
   };
 }
 
-function makeCloudSelection(capabilityContract: string, modelId: string, label: string, verificationState: 'verified' | 'unverified' = 'verified') {
+function makeCloudSelection(capabilityContract: string, modelId: string, label: string) {
   return {
     capabilityContract,
     state: 'ready' as const,
     reasons: [],
-    verificationState,
     resource: {
       oneofKind: 'cloud' as const,
       cloud: {
@@ -78,7 +77,6 @@ function makeCloudSelection(capabilityContract: string, modelId: string, label: 
           supportedFeatures: [],
           state: 'ready' as const,
           reasons: [],
-          verificationState,
         },
       },
     },
@@ -305,7 +303,6 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
                 supportedFeatures: [],
                 state: 'ready',
                 reasons: [],
-                verificationState: 'verified',
               },
               {
                 connectorRef: 'conn-openai',
@@ -315,7 +312,6 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
                 supportedFeatures: [],
                 state: 'ready',
                 reasons: [],
-                verificationState: 'verified',
               },
             ],
           };
@@ -529,7 +525,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
             },
           },
         ],
-        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'verified')],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1')],
       },
       summarizer: {
         revision: '7',
@@ -551,7 +547,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
             },
           },
         ],
-        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1-mini', 'GPT-4.1 Mini', 'verified')],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1-mini', 'GPT-4.1 Mini')],
       },
       tts: {
         revision: '2',
@@ -618,7 +614,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     const trigger = chatPill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
     expect(trigger.textContent).toContain('GPT-4.1');
     expect(trigger.textContent).toContain('Cloud');
-    expect(trigger.textContent).toContain('VERIFIED');
+    expect(trigger.querySelector('[data-verify]')).toBeNull();
+    expect(shell.getSlotState('chat')?.verificationState).toBeUndefined();
     expect(chatPill.shadowRoot!.querySelectorAll('style').length).toBe(0);
     expect(chatPill.shadowRoot!.querySelectorAll('[style]').length).toBe(0);
 
@@ -870,7 +867,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
             },
           },
         ],
-        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'verified')],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1')],
       },
     });
     const gatedClient = {
@@ -1065,7 +1062,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
             },
           },
         ],
-        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'verified')],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1')],
       },
     });
 
@@ -1506,7 +1503,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       live.push(query.connectorRef);
       if (live.length > 1) throw new Error('rate limited');
       return { ...result, options: [{
-        ...result.options[0]!, connectorRef: query.connectorRef, label: 'New release', verificationState: 'unverified',
+        ...result.options[0]!, connectorRef: query.connectorRef, label: 'New release',
         target: { provider: 'openai', modelId: 'new-release', wireDialect: 'openai.responses', targetSource: 'discovered' },
       }] };
     });
@@ -1526,7 +1523,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     const refresh = shadow.querySelector<HTMLButtonElement>('[data-shell-action="refresh-cloud-models"]')!;
     refresh.click();
     const discovered = '[data-candidate-id="cloud:second:new-release"]';
-    await vi.waitFor(() => expect(shadow.querySelector(discovered)?.textContent).toContain('UNVERIFIED'));
+    await vi.waitFor(() => expect(shadow.querySelector(discovered)?.textContent).toContain('Live'));
     expect(shadow.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]')).not.toBeNull();
     refresh.click();
     await vi.waitFor(() => expect(shadow.querySelector('[role="alert"]')?.textContent).toMatch(/refresh/i));
@@ -1614,7 +1611,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
   });
 
   it('keeps a custom binding visible without selecting another protocol for the same ID', async () => {
-    const selection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'unverified');
+    const selection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1');
     const target = { ...selection.resource.cloud.target.target, wireDialect: 'openai.responses', targetSource: 'direct' as const };
     const ai = createRealValidatedAiConfigHost({
       chat: {
@@ -1631,6 +1628,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     shell.openModelDrawer('chat');
     const shadow = shell.shadowRoot!;
     await vi.waitFor(() => expect(shadow.querySelector('.current-cloud')?.textContent).toContain('openai.responses'));
+    expect(shadow.querySelector('.current-cloud')?.textContent).toContain('Custom');
     expect(shadow.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]')?.getAttribute('aria-pressed')).toBe('false');
     expect(ai.overwriteCalls).toHaveLength(0);
   });

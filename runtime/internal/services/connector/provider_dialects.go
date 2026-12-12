@@ -193,7 +193,7 @@ func ResolveCloudModelWireDialect(
 
 // DeriveCloudDialectFeatures derives canonical standardized feature tokens from
 // the resolved L2 wire dialect's WireSurface (and VoiceHandlePolicy for voice.create).
-func DeriveCloudDialectFeatures(provider, capabilityContract, wireDialect string) ([]string, bool) {
+func DeriveCloudDialectFeatures(provider, capabilityContract, wireDialect, modelID string, catalogModel *aicatalog.CatalogModelRecord) ([]string, bool) {
 	provider = strings.TrimSpace(provider)
 	capabilityContract = strings.TrimSpace(capabilityContract)
 	wireDialect = strings.TrimSpace(wireDialect)
@@ -204,7 +204,7 @@ func DeriveCloudDialectFeatures(provider, capabilityContract, wireDialect string
 	if err != nil || base == nil {
 		return nil, false
 	}
-	quirks := DialectQuirksForTarget(provider, wireDialect, "")
+	quirks := DialectQuirksForTarget(provider, wireDialect, modelID, catalogModel)
 	surface := base.Surface(quirks)
 	featureSet := make(map[string]struct{})
 	add := func(feature string) {
@@ -263,15 +263,8 @@ func DeriveCloudDialectFeatures(provider, capabilityContract, wireDialect string
 // capability) inherit the resolved L2 dialect's wire features; listed catalog
 // targets keep their audited model features intersected with what the selected
 // wire dialect can actually encode.
-func ResolveCloudSupportedFeatures(
-	provider string,
-	capabilityContract string,
-	wireDialect string,
-	catalogModel *aicatalog.CatalogModelRecord,
-	catalogSupportsCapability bool,
-) []string {
-	dialectFeatures, dialectResolved := DeriveCloudDialectFeatures(provider, capabilityContract, wireDialect)
-	if catalogModel == nil || !catalogSupportsCapability {
+func ResolveCloudSupportedFeatures(dialectFeatures []string, dialectResolved bool, catalogModel *aicatalog.CatalogModelRecord) []string {
+	if catalogModel == nil {
 		return dialectFeatures
 	}
 	if !dialectResolved {
@@ -370,7 +363,7 @@ func ValidateCloudModelIDSyntax(modelID string) bool {
 // DialectQuirksForTarget is the single source of truth for provider +
 // model-scoped L2 DialectQuirks used uniformly across admission,
 // CapabilityProfile projection, and execution.
-func DialectQuirksForTarget(provider, wireDialect, modelID string) *nimillm.DialectQuirks {
+func DialectQuirksForTarget(provider, wireDialect, modelID string, catalogModel *aicatalog.CatalogModelRecord) *nimillm.DialectQuirks {
 	canonicalProvider := strings.ToLower(strings.TrimSpace(provider))
 	wireDialect = strings.TrimSpace(wireDialect)
 	modelID = strings.TrimSpace(modelID)
@@ -493,11 +486,8 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string) *nimillm.Dial
 			quirks := &nimillm.DialectQuirks{
 				APIKeyHeader: "x-goog-api-key",
 			}
-			if wireDialect == nimillm.DialectGeminiImages {
-				model := FindCatalogModelByProviderModelID(builtInCloudCatalog(), "", canonicalProvider, modelID)
-				if model != nil && slices.Contains(model.Model.Features, "input.mask") {
-					quirks.Flags = map[string]bool{nimillm.QuirkFlagGeminiNanoBanana3Image: true}
-				}
+			if wireDialect == nimillm.DialectGeminiImages && catalogModel != nil && slices.Contains(catalogModel.Model.Features, "input.mask") {
+				quirks.Flags = map[string]bool{nimillm.QuirkFlagGeminiNanoBanana3Image: true}
 			}
 			if wireDialect == nimillm.DialectGeminiEmbed &&
 				(strings.EqualFold(modelID, "gemini-embedding-2") || strings.EqualFold(modelID, "gemini-embedding-2-preview")) {
@@ -694,6 +684,8 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string) *nimillm.Dial
 		}
 	}
 
+	// Voice lifecycle operations must use the enrollment protocol of the
+	// bound workflow, including custom hosts that implement this dialect.
 	if canonicalProvider == "dashscope" && wireDialect == nimillm.DialectDashScopeVoice && modelID != "" {
 		if resolver := builtInCloudCatalog(); resolver != nil {
 			for _, workflowType := range []string{"reference_audio", "text_description"} {
@@ -806,41 +798,22 @@ func FindCatalogModelByProviderModelID(modelCatalog *aicatalog.Resolver, _ strin
 	return nil
 }
 
-// DeriveCloudVerificationState derives VerificationState orthogonally from
-// target_source: official default endpoint + audited dialect + audited catalog
-// row supporting capabilityContract -> VERIFIED; everything else -> UNVERIFIED.
-func DeriveCloudVerificationState(
-	record ConnectorRecord,
-	modelCatalog *aicatalog.Resolver,
-	accountID string,
-	capabilityContract string,
-	modelID string,
-	wireDialect string,
-) (runtimev1.VerificationState, *aicatalog.CatalogModelRecord) {
-	provider := strings.TrimSpace(record.Provider)
-	capabilityContract = strings.TrimSpace(capabilityContract)
-	modelID = strings.TrimSpace(modelID)
-	wireDialect = strings.TrimSpace(wireDialect)
-
-	catalogModel := FindCatalogModelByProviderModelID(modelCatalog, accountID, provider, modelID)
-	if catalogModel == nil {
-		return runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil
-	}
+// MatchCloudCatalogModel returns model-specific settings only for a matching
+// endpoint, capability and dialect. The selection source does not affect this.
+func MatchCloudCatalogModel(record ConnectorRecord, catalog *aicatalog.Resolver, accountID, capability, modelID, dialect string) *aicatalog.CatalogModelRecord {
 	if !IsOfficialDefaultEndpoint(record) {
-		return runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, catalogModel
+		return nil
 	}
-	if capabilityContract != "" {
-		auditedDialect, auditedOK := ResolveCloudModelWireDialect(provider, capabilityContract, "", catalogModel)
-		effectiveDialect, ok := ResolveCloudModelWireDialect(provider, capabilityContract, wireDialect, catalogModel)
-		if !ok || !auditedOK || effectiveDialect == "" || effectiveDialect != auditedDialect {
-			return runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, catalogModel
-		}
-		caps := catalogConnectorModelCapabilities(modelCatalog, accountID, provider, catalogModel.Model.ModelID, catalogModel.Model.Capabilities)
-		if !containsExact(caps, capabilityContract) {
-			return runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, catalogModel
-		}
+	provider := record.Provider
+	row := FindCatalogModelByProviderModelID(catalog, accountID, provider, modelID)
+	if row == nil || !containsExact(catalogConnectorModelCapabilities(catalog, accountID, provider, row.Model.ModelID, row.Model.Capabilities), capability) {
+		return nil
 	}
-	return runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED, catalogModel
+	expected, ok := ResolveCloudModelWireDialect(provider, capability, "", row)
+	if !ok || (dialect != "" && dialect != expected) {
+		return nil
+	}
+	return row
 }
 
 // CloudReasoningContinuityKind returns the canonical reasoning replay carrier
@@ -878,7 +851,7 @@ func CloudReasoningContinuityKind(provider, wireDialect, modelID string) string 
 	case nimillm.DialectGeminiGenerateContent:
 		return "gemini.generate_content.thought"
 	case nimillm.DialectOpenAIChatCompletions:
-		quirks := DialectQuirksForTarget(provider, wireDialect, modelID)
+		quirks := DialectQuirksForTarget(provider, wireDialect, modelID, nil)
 		if quirks != nil && quirks.ContinuityCarrier != nimillm.ContinuityCarrierNone {
 			return provider + ".chat.native-reasoning-replay." + modelID
 		}
@@ -891,14 +864,14 @@ func CloudReasoningContinuityKind(provider, wireDialect, modelID string) string 
 // CloudReasoningControls narrows the dialect's encodable controls using
 // the same model facts at selection and request capture. Discovery is scoped
 // to the current Connector. Reviewed defaults only describe the audited route.
-func CloudReasoningControls(wire *runtimev1.ReasoningInputCapabilities, state runtimev1.VerificationState, row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
+func CloudReasoningControls(wire *runtimev1.ReasoningInputCapabilities, row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
 	if wire == nil {
 		return nil
 	}
 	var declaration *runtimev1.ReasoningInputCapabilities
 	if live != nil && live.Reasoning != nil {
 		declaration = live.Reasoning
-	} else if state == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && row != nil && row.Model.Profile != nil && row.Model.Profile.Reasoning != nil {
+	} else if row != nil && row.Model.Profile != nil && row.Model.Profile.Reasoning != nil {
 		r := row.Model.Profile.Reasoning
 		declaration = &runtimev1.ReasoningInputCapabilities{
 			SupportsDisabled: r.SupportsDisabled,
@@ -933,6 +906,19 @@ func CloudReasoningControls(wire *runtimev1.ReasoningInputCapabilities, state ru
 	return controls
 }
 
+// CloudContextWindowTokens reports an exact model limit, never an Agent history budget.
+func CloudContextWindowTokens(row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *uint64 {
+	if row != nil && row.Model.ContextWindowTokens > 0 {
+		tokens := row.Model.ContextWindowTokens
+		return &tokens
+	}
+	if live != nil && live.ContextWindowTokens != nil && *live.ContextWindowTokens > 0 {
+		tokens := *live.ContextWindowTokens
+		return &tokens
+	}
+	return nil
+}
+
 // ProjectCloudCapabilityProfile constructs the canonical CapabilityProfile for
 // a Cloud selection or catalog row. ContextWindowTokens stays nil when unknown
 // (never fabricates a default like 32768).
@@ -941,7 +927,6 @@ func ProjectCloudCapabilityProfile(
 	capabilityContract string,
 	modelID string,
 	wireDialect string,
-	verificationState runtimev1.VerificationState,
 	catalogModel *aicatalog.CatalogModelRecord,
 	discovered *nimillm.ProbeModel,
 ) *runtimev1.CapabilityProfile {
@@ -961,32 +946,22 @@ func ProjectCloudCapabilityProfile(
 		profile.SilentIgnoreFields = append([]string(nil), catalogModel.Model.SilentIgnoreFields...)
 	}
 
-	// Only populate ContextWindowTokens from audited catalog evidence when VERIFIED
-	// (official endpoint + audited dialect), or from explicit live discovery metadata;
-	// leave nil when unknown. Unofficial endpoints must never leak audited catalog values.
-	if verificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED &&
-		catalogModel != nil && catalogModel.Model.ContextWindowTokens > 0 {
-		v := catalogModel.Model.ContextWindowTokens
-		profile.ContextWindowTokens = &v
-	} else if discovered != nil && discovered.ContextWindowTokens != nil && *discovered.ContextWindowTokens > 0 {
-		v := *discovered.ContextWindowTokens
-		profile.ContextWindowTokens = &v
-	}
+	profile.ContextWindowTokens = CloudContextWindowTokens(catalogModel, discovered)
 
-	quirks := DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := DialectQuirksForTarget(provider, wireDialect, modelID, catalogModel)
 	if base, err := CloudDialectRegistry().Resolve(wireDialect, capabilityContract); err == nil && base != nil {
 		surface := base.Surface(quirks)
 		budget := base.CustodyBudget(quirks)
 		profile.InputRoles = wireSurfaceToMediaRoleCapabilities(surface)
 		switch capabilityContract {
 		case aicapabilities.TextGenerate:
-			surface.Reasoning = CloudReasoningControls(surface.Reasoning, verificationState, catalogModel, discovered)
+			surface.Reasoning = CloudReasoningControls(surface.Reasoning, catalogModel, discovered)
 			profile.Detail = &runtimev1.CapabilityProfile_Text{
 				Text: wireSurfaceToTextCapabilityProfile(provider, wireDialect, modelID, surface),
 			}
 		case aicapabilities.ImageGenerate:
 			profile.Detail = &runtimev1.CapabilityProfile_Image{
-				Image: wireSurfaceToImageCapabilityProfile(surface, budget, verificationState, catalogModel),
+				Image: wireSurfaceToImageCapabilityProfile(surface, budget, catalogModel),
 			}
 		case aicapabilities.VideoGenerate:
 			profile.Detail = &runtimev1.CapabilityProfile_Video{
@@ -1000,7 +975,7 @@ func ProjectCloudCapabilityProfile(
 			}
 		case aicapabilities.TextEmbed:
 			profile.Detail = &runtimev1.CapabilityProfile_Embed{
-				Embed: wireSurfaceToEmbedCapabilityProfile(surface, verificationState, catalogModel),
+				Embed: wireSurfaceToEmbedCapabilityProfile(surface, catalogModel),
 			}
 		case aicapabilities.AudioSynthesize, aicapabilities.AudioTranscribe, aicapabilities.VoiceCreate:
 			profile.Detail = &runtimev1.CapabilityProfile_Speech{
@@ -1028,7 +1003,7 @@ func ProjectCloudCapabilityProfile(
 		}
 	case aicapabilities.ImageGenerate:
 		profile.Detail = &runtimev1.CapabilityProfile_Image{
-			Image: wireSurfaceToImageCapabilityProfile(nimillm.WireSurface{}, mediacustody.CustodyBudget{}, verificationState, catalogModel),
+			Image: wireSurfaceToImageCapabilityProfile(nimillm.WireSurface{}, mediacustody.CustodyBudget{}, catalogModel),
 		}
 	case aicapabilities.VideoGenerate:
 		profile.Detail = &runtimev1.CapabilityProfile_Video{
@@ -1036,7 +1011,7 @@ func ProjectCloudCapabilityProfile(
 		}
 	case aicapabilities.TextEmbed:
 		profile.Detail = &runtimev1.CapabilityProfile_Embed{
-			Embed: wireSurfaceToEmbedCapabilityProfile(nimillm.WireSurface{}, verificationState, catalogModel),
+			Embed: wireSurfaceToEmbedCapabilityProfile(nimillm.WireSurface{}, catalogModel),
 		}
 	case aicapabilities.AudioSynthesize, aicapabilities.AudioTranscribe, aicapabilities.VoiceCreate:
 		profile.Detail = &runtimev1.CapabilityProfile_Speech{
@@ -1164,14 +1139,14 @@ func wireSurfaceToTextCapabilityProfile(provider, wireDialect, modelID string, s
 	return out
 }
 
-func wireSurfaceToImageCapabilityProfile(surface nimillm.WireSurface, budget mediacustody.CustodyBudget, verification runtimev1.VerificationState, catalogModel *aicatalog.CatalogModelRecord) *runtimev1.ImageCapabilityProfile {
+func wireSurfaceToImageCapabilityProfile(surface nimillm.WireSurface, budget mediacustody.CustodyBudget, catalogModel *aicatalog.CatalogModelRecord) *runtimev1.ImageCapabilityProfile {
 	out := &runtimev1.ImageCapabilityProfile{
 		SupportedOutputFormats: append([]string(nil), surface.SupportedOutputFormats...),
 		SupportsNegativePrompt: surface.SupportsField("negative_prompt"),
 		SupportsSeed:           surface.SupportsField("seed"),
 		SupportsStrength:       surface.SupportsField("strength"),
 	}
-	if verification == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && catalogModel != nil && catalogModel.Model.Profile != nil {
+	if catalogModel != nil && catalogModel.Model.Profile != nil {
 		mp := catalogModel.Model.Profile
 		if surface.SupportsField("size") {
 			out.SupportedSizes = slices.Clone(mp.ImageSizes)
@@ -1244,7 +1219,7 @@ func wireSurfaceToVideoCapabilityProfile(surface nimillm.WireSurface, budget med
 	return out
 }
 
-func wireSurfaceToEmbedCapabilityProfile(surface nimillm.WireSurface, verificationState runtimev1.VerificationState, catalogModel *aicatalog.CatalogModelRecord) *runtimev1.EmbedCapabilityProfile {
+func wireSurfaceToEmbedCapabilityProfile(surface nimillm.WireSurface, catalogModel *aicatalog.CatalogModelRecord) *runtimev1.EmbedCapabilityProfile {
 	out := &runtimev1.EmbedCapabilityProfile{
 		SupportsCustomDimensions: surface.SupportsField("dimensions"),
 	}
@@ -1255,8 +1230,7 @@ func wireSurfaceToEmbedCapabilityProfile(surface nimillm.WireSurface, verificati
 		v := uint32(surface.MaxBatchSize)
 		out.MaxBatchSize = &v
 	}
-	if verificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED &&
-		catalogModel != nil && catalogModel.Model.EmbeddingDimension > 0 {
+	if catalogModel != nil && catalogModel.Model.EmbeddingDimension > 0 {
 		v := uint32(catalogModel.Model.EmbeddingDimension)
 		out.OutputDimension = &v
 	}

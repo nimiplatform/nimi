@@ -357,7 +357,7 @@ func TestElevenLabsOmittedDurationFreezesAndSendsProfileDefault30s(t *testing.T)
 		aicapabilities.MusicGenerate,
 		"music_v2",
 		nimillm.DialectElevenLabsMusic,
-		runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED,
+
 		nil,
 		nil,
 	)

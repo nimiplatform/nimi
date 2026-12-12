@@ -71,7 +71,7 @@ func (s *Service) RuntimeAgentRealtimeContext(ctx context.Context, accountID, se
 	if err != nil {
 		return agentintent.RealtimeContext{}, err
 	}
-	// UNVERIFIED models may carry an unknown (0 / nil) context window.
+	// A model may have no published context window.
 	// Return the metadata without failing so RuntimeAgent applies its own
 	// configurable history truncation budget instead of tearing down the session.
 	return record.contextMetadata, nil

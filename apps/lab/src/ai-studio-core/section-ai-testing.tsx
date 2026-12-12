@@ -151,6 +151,8 @@ function TextStudioShell({
     (displayedAttachmentCount === 0 && !savedTextMedia) ||
     (displayedAttachmentCount <= 1 && Boolean(savedTextMedia) && displayedRun?.record?.status !== 'unavailable');
   const runTarget = useStudioRunTargetSummary(registration, runtime);
+  const activeResource = runTarget.effectiveSelection?.resource;
+  const cloudSource = activeResource?.oneofKind === 'cloud' ? activeResource.cloud.target.target.targetSource : undefined;
   const admission = statusForCapability(registration, runTarget, null, t);
   const mediaInputState = runTarget.snapshot
     ? (composerState.attachments.length > 0
@@ -712,6 +714,11 @@ function TextStudioShell({
                 <StatusBadge tone={admission.tone} shape="dot">
                   {t(registration.profile.statusLabelKey ?? ADMISSION_STATUS_LABEL_KEY[admission.label] ?? admission.label)}
                 </StatusBadge>
+                {cloudSource && cloudSource !== 'catalog' ? (
+                  <StatusBadge tone="neutral" shape="soft" data-testid="studio-target-cloud-source">
+                    {t(cloudSource === 'discovered' ? 'StudioShell.cloudDiscovered' : 'StudioShell.cloudDirect')}
+                  </StatusBadge>
+                ) : null}
                 {runTarget.verificationState ? (
                   <StatusBadge
                     tone={runTarget.verificationState === 'verified' ? 'success' : 'warning'}

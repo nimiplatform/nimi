@@ -230,6 +230,20 @@ func (s *ConnectorStore) cachedModels(rec ConnectorRecord) ([]nimillm.ProbeModel
 	return entry.models, true
 }
 
+// CachedCloudModel returns immutable metadata from this exact connection without probing.
+func (s *ConnectorStore) CachedCloudModel(rec ConnectorRecord, modelID string) *nimillm.ProbeModel {
+	models, ok := s.cachedModels(rec)
+	if !ok {
+		return nil
+	}
+	for i := range models {
+		if models[i].ModelID == modelID {
+			return &models[i]
+		}
+	}
+	return nil
+}
+
 func (s *ConnectorStore) refreshModels(ctx context.Context, rec ConnectorRecord) ([]nimillm.ProbeModel, error) {
 	policy, ok := ProviderDialectPolicyFor(rec.Provider)
 	if !ok || !policy.SupportsLiveDiscovery {
@@ -296,11 +310,15 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 	}
 	policy, _ := ProviderDialectPolicyFor(provider)
 
-	// Build catalog lookup map for orthogonal VERIFIED enrichment and WireDialectOverrides.
+	// Only the official connection can inherit model-specific parameters and dialects.
 	catalogByID := make(map[string]*runtimev1.ConnectorModelDescriptor)
-	if catalogModels, err := s.listCatalogConnectorModels(ownerID, provider, rec); err == nil {
+	if IsOfficialDefaultEndpoint(rec) {
+		catalogModels, err := s.listCatalogConnectorModels(ownerID, provider, rec)
+		if err != nil {
+			return nil, err
+		}
 		for _, item := range catalogModels {
-			catalogByID[strings.TrimSpace(item.GetProviderModelId())] = item
+			catalogByID[item.ProviderModelId] = item
 		}
 	}
 
@@ -322,17 +340,10 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 		}
 		var caps []string
 		var ctxWindow *uint64
-		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
 		catalogMatch, hasCatalogMatch := catalogByID[modelID]
-		if hasCatalogMatch && catalogMatch != nil {
+		if hasCatalogMatch {
 			caps = append([]string(nil), catalogMatch.GetCapabilities()...)
-			if catalogMatch.GetVerificationState() == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-				verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
-				if catalogMatch.ContextWindowTokens != nil && *catalogMatch.ContextWindowTokens > 0 {
-					v := *catalogMatch.ContextWindowTokens
-					ctxWindow = &v
-				}
-			}
+			ctxWindow = catalogMatch.ContextWindowTokens
 		}
 		if !hasCatalogMatch && item.CapabilitiesDeclared {
 			for _, capName := range item.Capabilities {
@@ -349,7 +360,7 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 			ctxWindow = &v
 		}
 		defaults, selectable := ProviderDialectProjections(provider, caps)
-		if hasCatalogMatch && catalogMatch != nil && len(catalogMatch.DefaultWireDialectByCapability) > 0 {
+		if hasCatalogMatch && len(catalogMatch.DefaultWireDialectByCapability) > 0 {
 			applyCatalogModelDialectOverrides(provider, defaults, catalogMatch.DefaultWireDialectByCapability)
 		}
 		descriptors = append(descriptors, &runtimev1.ConnectorModelDescriptor{
@@ -359,7 +370,6 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 			ProviderModelId:                modelID,
 			Provider:                       provider,
 			TargetSource:                   runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
-			VerificationState:              verification,
 			DefaultWireDialectByCapability: defaults,
 			SelectableDialects:             selectable,
 			ContextWindowTokens:            ctxWindow,

@@ -231,7 +231,6 @@ func (s *Service) projectCloudEffectiveSelection(
 		selection.State = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
 		selection.Reasons = []string{runtimev1.ReasonCode_AI_CONFIG_INVALID.String()}
 	}
-	selection.VerificationState = resolution.VerificationState
 	if resolution.CapabilityProfile != nil {
 		selection.CapabilityProfile, _ = proto.Clone(resolution.CapabilityProfile).(*runtimev1.CapabilityProfile)
 	}
@@ -254,7 +253,6 @@ func (s *Service) projectCloudEffectiveSelection(
 			SupportedFeatures:  append([]string(nil), resolution.Features...),
 			State:              selection.State,
 			Reasons:            append([]string(nil), selection.Reasons...),
-			VerificationState:  resolution.VerificationState,
 			CapabilityProfile:  profileClone,
 		},
 	}}
@@ -645,7 +643,6 @@ func (s *Service) projectCloudTargetOption(option connector.AIConfigCloudTargetO
 		SupportedFeatures:  append([]string(nil), option.SupportedFeatures...),
 		State:              option.State,
 		Reasons:            reasons,
-		VerificationState:  option.VerificationState,
 		CapabilityProfile:  profileClone,
 	}
 }

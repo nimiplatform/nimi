@@ -448,6 +448,7 @@ export function projectEffectiveSelection(
       assertExactProjectionKeys(resource, ['oneofKind', 'local'], `App AIConfig effective selection ${index} Local resource`);
       projectedResource = Object.freeze({ oneofKind: 'local' as const, local: projectLocalOption(resource.local, index) });
     } else if (resource.oneofKind === 'cloud') {
+      if (verificationState !== undefined) localAppProjectionError('Unexpected Cloud selection verificationState');
       assertExactProjectionKeys(resource, ['oneofKind', 'cloud'], `App AIConfig effective selection ${index} Cloud resource`);
       const cloud = asRecord(resource.cloud);
       assertExactProjectionKeys(cloud, ['connector', 'target'], `App AIConfig effective selection ${index} Cloud resource`);
@@ -516,16 +517,12 @@ function projectCloudTargetOption(
   assertExactProjectionKeys(option, [
     'connectorRef', 'label', 'capabilityContract', 'target',
     'supportedFeatures', 'state', 'reasons',
-    ...(option && Object.hasOwn(option, 'verificationState') ? ['verificationState'] : []),
     ...(option && Object.hasOwn(option, 'capabilityProfile') ? ['capabilityProfile'] : []),
   ], `App AIConfig Cloud target option ${index}`);
   projectionText(option.connectorRef, `App AIConfig Cloud target option ${index} connectorRef`);
   projectionText(option.label, `App AIConfig Cloud target option ${index} label`);
   projectionText(option.capabilityContract, `App AIConfig Cloud target option ${index} capability`);
   const target = projectPlainCloudModelTarget(option.target, localAppProjectionError);
-  const verificationState = Object.hasOwn(option, 'verificationState') && option.verificationState !== undefined
-    ? (parseNimiVerificationState(option.verificationState) ?? localAppProjectionError(`App AIConfig Cloud target option ${index} verificationState`))
-    : undefined;
   const capabilityProfile = Object.hasOwn(option, 'capabilityProfile') && option.capabilityProfile !== undefined
     ? projectPlainCapabilityProfile(option.capabilityProfile, localAppProjectionError)
     : undefined;
@@ -541,7 +538,6 @@ function projectCloudTargetOption(
     supportedFeatures: Object.freeze([...option.supportedFeatures]),
     state: option.state,
     reasons: Object.freeze([...option.reasons]),
-    ...(verificationState ? { verificationState } : {}),
     ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }

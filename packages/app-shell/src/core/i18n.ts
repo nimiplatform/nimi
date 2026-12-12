@@ -88,6 +88,7 @@ export interface NimiShellCopy {
     readonly levels: Readonly<Record<ModelConfigReasoningLevel, string>>;
   };
   readonly currentCloudModel: string;
+  readonly cloudModelSources: { readonly discovered: string; readonly direct: string };
   readonly cloudConnection: string;
   readonly chooseCloudConnection: string;
   readonly refreshCloudModels: string;
@@ -223,6 +224,7 @@ const EN_COPY: NimiShellCopy = {
     unavailable: 'This model can’t use the saved setting. Choose another level or restore the model default.',
     levels: { default: 'Model default', disabled: 'Off', 'model-default': 'On', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', maximum: 'Maximum' },
   },
+  cloudModelSources: { discovered: 'Live', direct: 'Custom' },
   currentCloudModel: 'Current cloud model',
   cloudConnection: 'Cloud connection',
   chooseCloudConnection: 'Select a connection to refresh or enter an ID',
@@ -364,6 +366,7 @@ const ZH_COPY: NimiShellCopy = {
     unavailable: '当前模型不支持已保存的设置。请选择其他档位或恢复模型默认。',
     levels: { default: '模型默认', disabled: '关闭', 'model-default': '开启', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', maximum: '最高' },
   },
+  cloudModelSources: { discovered: '实时发现', direct: '手动输入' },
   currentCloudModel: '当前云模型',
   cloudConnection: '云连接',
   chooseCloudConnection: '选择要刷新或输入模型 ID 的连接',

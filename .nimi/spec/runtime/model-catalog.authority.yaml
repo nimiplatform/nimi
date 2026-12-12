@@ -50,7 +50,7 @@ units:
     kind: rule
     title: Capability-conditional catalog metadata projects to CapabilityProfile without blocking execution
     modality: must
-    statement: "Reviewed Cloud model rows may declare positive context_window_tokens, max_output_tokens, embedding_dimension, voice_set_id, compact profile hints, and UI-only silent_ignore_fields projected 1:1 into CapabilityProfile without acting as an execution gate: ordinary Cloud and External text.embed admits UNVERIFIED zero-dimension targets and strictly validates returned vector widths at decode, Cognition Memory follows the deterministic three-step dimension chain (verified catalog / Local GGUF <arch>.embedding_length_out / Ollama snapshot, then explicit AIConfig.defaults.dimensions, then CAPABILITY_CATALOG_MISMATCH), and Local download offers remain pure discovery and download metadata with zero execution coupling."
+    statement: "Reviewed Cloud model rows may declare positive context_window_tokens, max_output_tokens, embedding_dimension, voice_set_id, compact profile hints, and UI-only silent_ignore_fields projected 1:1 into CapabilityProfile without acting as an execution gate: ordinary Cloud and External text.embed admits targets without a declared dimension and strictly validates returned vector widths at decode, Cognition Memory follows the deterministic three-step dimension chain (matching catalog / Local GGUF <arch>.embedding_length_out / Ollama snapshot, then explicit AIConfig.defaults.dimensions, then CAPABILITY_CATALOG_MISMATCH), and Local download offers remain pure discovery and download metadata with zero execution coupling."
     condition: Whenever capability-conditional catalog row fields are authored, projected, or validated.
     failure: Reject contradictory reviewed metadata or catalog absence used to block valid L2 dialect execution, and keep unknown context or embedding dimensions honest rather than fabricated.
     relations:
@@ -120,7 +120,7 @@ units:
     kind: rule
     title: Catalog metadata lookups stay honest without blocking open execution targets
     modality: must
-    statement: A direct built-in catalog metadata query for an absent model returns AI_MODEL_NOT_FOUND without fabricating catalog rows or hardcoded fallback voice lists, while AIConfig saving and scenario execution never reject a valid DISCOVERED or DIRECT CloudModelTarget solely because it is absent from built-in catalog snapshots (deriving VerificationState UNVERIFIED and running on the same L1 and L2 execution pipeline).
+    statement: A direct built-in catalog metadata query for an absent model returns AI_MODEL_NOT_FOUND without fabricating catalog rows or hardcoded fallback voice lists, while AIConfig saving and scenario execution never reject a valid DISCOVERED or DIRECT CloudModelTarget solely because it is absent from built-in catalog snapshots (running on the same L1 and L2 execution pipeline).
     condition: Whenever a built-in catalog metadata lookup misses or an unregistered CloudModelTarget is saved or executed.
     failure: Return AI_MODEL_NOT_FOUND only on explicit catalog metadata queries, never fabricate catalog rows, and never emit AI_REMOTE_MODEL_CATALOG_STALE or static catalog AI_MODEL_NOT_FOUND to block valid DISCOVERED or DIRECT execution.
     relations:
@@ -158,11 +158,11 @@ units:
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
   - id: rule.nimi.runtime.model-catalog.r014
     kind: rule
-    title: Context window metadata projects as single optional field without blocking unverified targets
+    title: Context window metadata projects as single optional field without blocking models with unknown capacity
     modality: must
-    statement: Reviewed Cloud text.generate and realtime.interact catalog rows may declare a positive context_window_tokens projected as the single CapabilityProfile.context_window_tokens field (retiring legacy split request_capacity_floor_tokens); UNVERIFIED, DISCOVERED, or DIRECT targets lacking reviewed or live-reported window metadata leave CapabilityProfile.context_window_tokens unset (nil) rather than fabricating a numeric floor or blocking execution, while RuntimeAgent applies its own configurable history-truncation budget when window size is unknown.
+    statement: Reviewed Cloud text.generate and realtime.interact catalog rows may declare a positive context_window_tokens projected as the single CapabilityProfile.context_window_tokens field (retiring legacy split request_capacity_floor_tokens); targets lacking matching catalog or live-reported window metadata leave CapabilityProfile.context_window_tokens unset (nil) rather than fabricating a numeric floor or blocking execution, while RuntimeAgent applies its own configurable history-truncation budget when window size is unknown.
     condition: Whenever context window capacity metadata is authored, projected, or consumed.
-    failure: Reject fabricated or zero context_window_tokens on unverified targets, split capacity-floor fields, or execution blocks caused solely by unknown catalog window size.
+    failure: Reject a provider-wide window substituted for an unknown model limit, fabricated or zero context_window_tokens, split capacity-floor fields, or execution blocks caused solely by unknown catalog window size.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
@@ -170,7 +170,7 @@ units:
     kind: rule
     title: Catalog metadata projects one way from source
     modality: must
-    statement: Provider reviewed model rows, capability profiles, optional pricing and source_ref provenance, voice blocks, and non-binding setup or recommendation metadata live in the schema_version 4 Cloud source-provider entry and project one way into generated Cloud catalog snapshots and provider registries. Live remote model discovery runs exclusively through explicit Connector discovery (ListConnectorModels LIVE producing DISCOVERED targets) rather than retired dynamic-inventory catalog fields. A default endpoint may initialize a managed connection before capture; source or projection cannot independently supply a live execution endpoint, committed Connector, CloudModelTarget, route, or selection, or override an already captured connection.
+    statement: The Cloud catalog curates current models by capability and distinct product line using official documentation. Inclusion records documented adaptation without asserting that Nimi has tested a provider account. Search ranks an exact model ID first, then catalog choices before live additions, preferring default_text_model within catalog text.generate choices. Stable name ordering precedes truncation. Provider model rows, capability profiles, optional pricing and source_ref provenance, voice blocks, and non-binding setup or recommendation metadata live in the schema_version 4 Cloud source-provider entry and project one way into generated Cloud catalog snapshots and provider registries. Live remote model discovery runs exclusively through explicit Connector discovery (ListConnectorModels LIVE producing DISCOVERED targets) rather than retired dynamic-inventory catalog fields. A default endpoint may initialize a managed connection before capture; source or projection cannot independently supply a live execution endpoint, committed Connector, CloudModelTarget, route, or selection, or override an already captured connection.
     condition: Whenever provider catalog metadata is declared, generated, or consumed.
     failure: Reject projections outside the declared source and any use of setup metadata to bypass captured connection or explicit AIConfig selection ownership.
     relations:
@@ -300,7 +300,7 @@ units:
     kind: rule
     title: Transcription declarations remain honest across Cloud dialects and pure Local offers
     modality: must
-    statement: Cloud audio.transcribe catalog entries reference admitted STT Wire Dialects (openai.audio_transcriptions, openai.chat_transcribe, gemini.transcribe, dashscope.asr, dashscope.asr_ws, openspeech.asr, xai.transcribe), while unregistered models bound to an admitted STT dialect run as UNVERIFIED through the same L1 and L2 pipeline (and obey SpeechTranscribeScenarioSpec.local_only zero-egress refusal when set); Local speech offers in runtime/catalog/local/offers.yaml expose only download metadata, transfer hashes, host fitness, and advisory hints without owning execution admission, Loadouts, or readiness.
+    statement: Cloud audio.transcribe catalog entries reference admitted STT Wire Dialects (openai.audio_transcriptions, openai.chat_transcribe, gemini.transcribe, dashscope.asr, dashscope.asr_ws, openspeech.asr, xai.transcribe), while unregistered models bound to an admitted STT dialect run through the same L1 and L2 pipeline (and obey SpeechTranscribeScenarioSpec.local_only zero-egress refusal when set); Local speech offers in runtime/catalog/local/offers.yaml expose only download metadata, transfer hashes, host fitness, and advisory hints without owning execution admission, Loadouts, or readiness.
     condition: Whenever transcription metadata or Local speech offers are declared or projected.
     failure: Reject unadmitted dialect names, execution-coupled Local speech offers, or local_only audio routed off-device.
     relations:

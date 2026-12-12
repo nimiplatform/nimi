@@ -1,6 +1,6 @@
 schema_version: 4
 provider: anthropic
-catalog_version: 2026-12-02-anthropic-pdf
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -53,7 +53,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "10.00"
@@ -73,7 +72,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "4.00"
@@ -94,7 +92,6 @@ models:
     features:
       - input.image
       - input.pdf
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.00"
@@ -114,7 +111,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "10.00"
@@ -134,7 +130,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.00"
@@ -154,7 +149,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -174,7 +168,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "5.00"
@@ -194,7 +187,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "5.00"
@@ -214,7 +206,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "3.00"
@@ -234,7 +225,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "3.00"
@@ -255,7 +245,6 @@ models:
     api_model_id: claude-sonnet-4-5
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "3.00"
@@ -275,7 +264,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "1.00"
@@ -296,7 +284,6 @@ models:
     api_model_id: claude-haiku-4-5
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "1.00"

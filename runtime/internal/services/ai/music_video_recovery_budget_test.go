@@ -33,7 +33,7 @@ func TestMusicVideoRecoveryChargesCapturedCopyThroughTerminalReopen(t *testing.T
 			spec := &runtimev1.MusicGenerateScenarioSpec{Prompt: "scene", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, "owned-video")}}
 			request := &runtimev1.SubmitScenarioJobRequest{Head: job.Head, ScenarioType: job.ScenarioType, ExecutionMode: job.ExecutionMode, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_MusicGenerate{MusicGenerate: spec}}}
 			assembly, err := newCloudResolvedAssembly(cloudResolvedRequestMedia, "music.generate", &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.music.generate.elevenlabs", DriverId: "nimi.runtime.driver.elevenlabs", DriverDialect: "provider/media-v1"}, target,
-				connector.ConnectorRecord{ConnectorID: "connector", Provider: "elevenlabs", OwnerID: job.Head.SubjectUserId, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true}, nil, request, job.ExecutionMode, cloudMediaStreamNone, job.TraceId, job.Head.AppId, job.Head.SubjectUserId, nil)
+				connector.ConnectorRecord{ConnectorID: "connector", Provider: "elevenlabs", OwnerID: job.Head.SubjectUserId, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true}, nil, nil, request, job.ExecutionMode, cloudMediaStreamNone, job.TraceId, job.Head.AppId, job.Head.SubjectUserId, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

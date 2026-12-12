@@ -7914,6 +7914,26 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 Unified media inputs and visual sessions"
       }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/capability_configuration.proto",
+      "message": "Previously present field \"7\" with name \"verification_state\" on message \"AIConfigCloudTargetProjection\" was deleted.",
+      "reason": "Cloud model listings report the selection source without claiming provider testing. Field 7 and its name are reserved.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Cloud model sources"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/connector.proto",
+      "message": "Previously present field \"7\" with name \"verification_state\" on message \"ConnectorModelDescriptor\" was deleted.",
+      "reason": "Cloud model listings report the selection source without claiming provider testing. Field 7 and its name are reserved.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.25 Cloud model sources"
+      }
     }
   ]
 }

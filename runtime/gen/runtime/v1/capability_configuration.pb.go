@@ -316,6 +316,8 @@ func (LoadoutValidationState) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{4}
 }
 
+// How a model was selected. The current catalog may also cover a model
+// entered by ID or discovered through a connection.
 type CloudModelTargetSource int32
 
 const (
@@ -4783,7 +4785,6 @@ type AIConfigCloudTargetProjection struct {
 	SupportedFeatures  []string               `protobuf:"bytes,4,rep,name=supported_features,json=supportedFeatures,proto3" json:"supported_features,omitempty"`
 	State              AIConfigEffectiveState `protobuf:"varint,5,opt,name=state,proto3,enum=nimi.runtime.v1.AIConfigEffectiveState" json:"state,omitempty"`
 	Reasons            []string               `protobuf:"bytes,6,rep,name=reasons,proto3" json:"reasons,omitempty"`
-	VerificationState  VerificationState      `protobuf:"varint,7,opt,name=verification_state,json=verificationState,proto3,enum=nimi.runtime.v1.VerificationState" json:"verification_state,omitempty"`
 	CapabilityProfile  *CapabilityProfile     `protobuf:"bytes,8,opt,name=capability_profile,json=capabilityProfile,proto3" json:"capability_profile,omitempty"`
 	Target             *CloudModelTarget      `protobuf:"bytes,9,opt,name=target,proto3" json:"target,omitempty"`
 	unknownFields      protoimpl.UnknownFields
@@ -4860,13 +4861,6 @@ func (x *AIConfigCloudTargetProjection) GetReasons() []string {
 		return x.Reasons
 	}
 	return nil
-}
-
-func (x *AIConfigCloudTargetProjection) GetVerificationState() VerificationState {
-	if x != nil {
-		return x.VerificationState
-	}
-	return VerificationState_VERIFICATION_STATE_UNSPECIFIED
 }
 
 func (x *AIConfigCloudTargetProjection) GetCapabilityProfile() *CapabilityProfile {
@@ -5244,11 +5238,12 @@ type AIConfigEffectiveSelection struct {
 	Resource isAIConfigEffectiveSelection_Resource `protobuf_oneof:"resource"`
 	Reasons  []string                              `protobuf:"bytes,6,rep,name=reasons,proto3" json:"reasons,omitempty"`
 	// Stable guard for the exact selected Local Loadout, including its committed revision.
-	LocalLoadoutRevision *string            `protobuf:"bytes,7,opt,name=local_loadout_revision,json=localLoadoutRevision,proto3,oneof" json:"local_loadout_revision,omitempty"`
-	VerificationState    VerificationState  `protobuf:"varint,8,opt,name=verification_state,json=verificationState,proto3,enum=nimi.runtime.v1.VerificationState" json:"verification_state,omitempty"`
-	CapabilityProfile    *CapabilityProfile `protobuf:"bytes,9,opt,name=capability_profile,json=capabilityProfile,proto3" json:"capability_profile,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	LocalLoadoutRevision *string `protobuf:"bytes,7,opt,name=local_loadout_revision,json=localLoadoutRevision,proto3,oneof" json:"local_loadout_revision,omitempty"`
+	// Only Local and External projections carry this state. Cloud leaves it unset.
+	VerificationState VerificationState  `protobuf:"varint,8,opt,name=verification_state,json=verificationState,proto3,enum=nimi.runtime.v1.VerificationState" json:"verification_state,omitempty"`
+	CapabilityProfile *CapabilityProfile `protobuf:"bytes,9,opt,name=capability_profile,json=capabilityProfile,proto3" json:"capability_profile,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AIConfigEffectiveSelection) Reset() {
@@ -7950,7 +7945,7 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x05state\x18\x04 \x01(\x0e2'.nimi.runtime.v1.AIConfigEffectiveStateR\x05state\x12\x18\n" +
 	"\areasons\x18\x05 \x03(\tR\areasons\x12/\n" +
 	"\x13selectable_dialects\x18\x06 \x03(\tR\x12selectableDialects\x126\n" +
-	"\x17supports_live_discovery\x18\a \x01(\bR\x15supportsLiveDiscovery\"\xf4\x03\n" +
+	"\x17supports_live_discovery\x18\a \x01(\bR\x15supportsLiveDiscovery\"\xbb\x03\n" +
 	"\x1dAIConfigCloudTargetProjection\x12#\n" +
 	"\rconnector_ref\x18\x01 \x01(\tR\fconnectorRef\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12/\n" +
@@ -7958,9 +7953,8 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x12supported_features\x18\x04 \x03(\tR\x11supportedFeatures\x12=\n" +
 	"\x05state\x18\x05 \x01(\x0e2'.nimi.runtime.v1.AIConfigEffectiveStateR\x05state\x12\x18\n" +
 	"\areasons\x18\x06 \x03(\tR\areasons\x12Q\n" +
-	"\x12verification_state\x18\a \x01(\x0e2\".nimi.runtime.v1.VerificationStateR\x11verificationState\x12Q\n" +
 	"\x12capability_profile\x18\b \x01(\v2\".nimi.runtime.v1.CapabilityProfileR\x11capabilityProfile\x129\n" +
-	"\x06target\x18\t \x01(\v2!.nimi.runtime.v1.CloudModelTargetR\x06target\"\xba\x01\n" +
+	"\x06target\x18\t \x01(\v2!.nimi.runtime.v1.CloudModelTargetR\x06targetJ\x04\b\a\x10\bR\x12verification_state\"\xba\x01\n" +
 	"\x1fAIConfigCloudResourceProjection\x12O\n" +
 	"\tconnector\x18\x01 \x01(\v21.nimi.runtime.v1.AIConfigCloudConnectorProjectionR\tconnector\x12F\n" +
 	"\x06target\x18\x02 \x01(\v2..nimi.runtime.v1.AIConfigCloudTargetProjectionR\x06target\"\xdb\x02\n" +
@@ -8454,71 +8448,70 @@ var file_runtime_v1_capability_configuration_proto_depIdxs = []int32{
 	58,  // 99: nimi.runtime.v1.AIConfigLocalResourceProjection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
 	6,   // 100: nimi.runtime.v1.AIConfigCloudConnectorProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
 	6,   // 101: nimi.runtime.v1.AIConfigCloudTargetProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	119, // 102: nimi.runtime.v1.AIConfigCloudTargetProjection.verification_state:type_name -> nimi.runtime.v1.VerificationState
-	58,  // 103: nimi.runtime.v1.AIConfigCloudTargetProjection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
-	45,  // 104: nimi.runtime.v1.AIConfigCloudTargetProjection.target:type_name -> nimi.runtime.v1.CloudModelTarget
-	60,  // 105: nimi.runtime.v1.AIConfigCloudResourceProjection.connector:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
-	61,  // 106: nimi.runtime.v1.AIConfigCloudResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
-	120, // 107: nimi.runtime.v1.AIConfigExternalExecutorProjection.adapter_kind:type_name -> nimi.runtime.v1.ExternalExecutorAdapterKind
-	121, // 108: nimi.runtime.v1.AIConfigExternalExecutorProjection.locality:type_name -> nimi.runtime.v1.ExternalExecutorLocality
-	6,   // 109: nimi.runtime.v1.AIConfigExternalExecutorProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	120, // 110: nimi.runtime.v1.AIConfigExternalTargetProjection.adapter_kind:type_name -> nimi.runtime.v1.ExternalExecutorAdapterKind
-	121, // 111: nimi.runtime.v1.AIConfigExternalTargetProjection.locality:type_name -> nimi.runtime.v1.ExternalExecutorLocality
-	6,   // 112: nimi.runtime.v1.AIConfigExternalTargetProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	119, // 113: nimi.runtime.v1.AIConfigExternalTargetProjection.verification_state:type_name -> nimi.runtime.v1.VerificationState
-	58,  // 114: nimi.runtime.v1.AIConfigExternalTargetProjection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
-	63,  // 115: nimi.runtime.v1.AIConfigExternalResourceProjection.executor:type_name -> nimi.runtime.v1.AIConfigExternalExecutorProjection
-	64,  // 116: nimi.runtime.v1.AIConfigExternalResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigExternalTargetProjection
-	6,   // 117: nimi.runtime.v1.AIConfigEffectiveSelection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	59,  // 118: nimi.runtime.v1.AIConfigEffectiveSelection.local:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
-	62,  // 119: nimi.runtime.v1.AIConfigEffectiveSelection.cloud:type_name -> nimi.runtime.v1.AIConfigCloudResourceProjection
-	65,  // 120: nimi.runtime.v1.AIConfigEffectiveSelection.external:type_name -> nimi.runtime.v1.AIConfigExternalResourceProjection
-	119, // 121: nimi.runtime.v1.AIConfigEffectiveSelection.verification_state:type_name -> nimi.runtime.v1.VerificationState
-	58,  // 122: nimi.runtime.v1.AIConfigEffectiveSelection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
-	7,   // 123: nimi.runtime.v1.TextReplayCarrierFormat.execution_modes:type_name -> nimi.runtime.v1.TextReplayExecutionMode
-	69,  // 124: nimi.runtime.v1.TextReplayCompatibility.accepted_carriers:type_name -> nimi.runtime.v1.TextReplayCarrierFormat
-	59,  // 125: nimi.runtime.v1.AIConfigLocalLoadoutOptions.options:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
-	60,  // 126: nimi.runtime.v1.AIConfigCloudConnectorOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
-	61,  // 127: nimi.runtime.v1.AIConfigCloudTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
-	63,  // 128: nimi.runtime.v1.AIConfigExternalExecutorOptions.options:type_name -> nimi.runtime.v1.AIConfigExternalExecutorProjection
-	64,  // 129: nimi.runtime.v1.AIConfigExternalTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigExternalTargetProjection
-	82,  // 130: nimi.runtime.v1.AppAIConfigPresetVoiceOptions.options:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOption
-	71,  // 131: nimi.runtime.v1.ListAppAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	73,  // 132: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	75,  // 133: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
-	81,  // 134: nimi.runtime.v1.ListAppAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
-	77,  // 135: nimi.runtime.v1.ListAppAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
-	79,  // 136: nimi.runtime.v1.ListAppAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
-	43,  // 137: nimi.runtime.v1.ListAppAIConfigOptionsRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	72,  // 138: nimi.runtime.v1.ListAppAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	74,  // 139: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
-	76,  // 140: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
-	83,  // 141: nimi.runtime.v1.ListAppAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptions
-	78,  // 142: nimi.runtime.v1.ListAppAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
-	80,  // 143: nimi.runtime.v1.ListAppAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
-	43,  // 144: nimi.runtime.v1.GetAppAIConfigRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	43,  // 145: nimi.runtime.v1.DesktopConnectorReference.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	89,  // 146: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.references:type_name -> nimi.runtime.v1.DesktopConnectorReference
-	122, // 147: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.observed_at:type_name -> google.protobuf.Timestamp
-	86,  // 148: nimi.runtime.v1.AppAIConfigDirectory.records:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	49,  // 149: nimi.runtime.v1.GetAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	66,  // 150: nimi.runtime.v1.GetAppAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
-	86,  // 151: nimi.runtime.v1.GetAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	91,  // 152: nimi.runtime.v1.GetAppAIConfigResponse.directory:type_name -> nimi.runtime.v1.AppAIConfigDirectory
-	49,  // 153: nimi.runtime.v1.OverwriteAppAIConfigRequest.config:type_name -> nimi.runtime.v1.AIConfig
-	86,  // 154: nimi.runtime.v1.OverwriteAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	49,  // 155: nimi.runtime.v1.OverwriteAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	105, // 156: nimi.runtime.v1.OverwriteAppAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	123, // 157: nimi.runtime.v1.SeedSlotSpec.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
-	95,  // 158: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.slots:type_name -> nimi.runtime.v1.SeedSlotSpec
-	43,  // 159: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	43,  // 160: nimi.runtime.v1.DeleteAppAIConfigSlotRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	105, // 161: nimi.runtime.v1.DeleteAppAIConfigSlotResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	162, // [162:162] is the sub-list for method output_type
-	162, // [162:162] is the sub-list for method input_type
-	162, // [162:162] is the sub-list for extension type_name
-	162, // [162:162] is the sub-list for extension extendee
-	0,   // [0:162] is the sub-list for field type_name
+	58,  // 102: nimi.runtime.v1.AIConfigCloudTargetProjection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
+	45,  // 103: nimi.runtime.v1.AIConfigCloudTargetProjection.target:type_name -> nimi.runtime.v1.CloudModelTarget
+	60,  // 104: nimi.runtime.v1.AIConfigCloudResourceProjection.connector:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
+	61,  // 105: nimi.runtime.v1.AIConfigCloudResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
+	120, // 106: nimi.runtime.v1.AIConfigExternalExecutorProjection.adapter_kind:type_name -> nimi.runtime.v1.ExternalExecutorAdapterKind
+	121, // 107: nimi.runtime.v1.AIConfigExternalExecutorProjection.locality:type_name -> nimi.runtime.v1.ExternalExecutorLocality
+	6,   // 108: nimi.runtime.v1.AIConfigExternalExecutorProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	120, // 109: nimi.runtime.v1.AIConfigExternalTargetProjection.adapter_kind:type_name -> nimi.runtime.v1.ExternalExecutorAdapterKind
+	121, // 110: nimi.runtime.v1.AIConfigExternalTargetProjection.locality:type_name -> nimi.runtime.v1.ExternalExecutorLocality
+	6,   // 111: nimi.runtime.v1.AIConfigExternalTargetProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	119, // 112: nimi.runtime.v1.AIConfigExternalTargetProjection.verification_state:type_name -> nimi.runtime.v1.VerificationState
+	58,  // 113: nimi.runtime.v1.AIConfigExternalTargetProjection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
+	63,  // 114: nimi.runtime.v1.AIConfigExternalResourceProjection.executor:type_name -> nimi.runtime.v1.AIConfigExternalExecutorProjection
+	64,  // 115: nimi.runtime.v1.AIConfigExternalResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigExternalTargetProjection
+	6,   // 116: nimi.runtime.v1.AIConfigEffectiveSelection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	59,  // 117: nimi.runtime.v1.AIConfigEffectiveSelection.local:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
+	62,  // 118: nimi.runtime.v1.AIConfigEffectiveSelection.cloud:type_name -> nimi.runtime.v1.AIConfigCloudResourceProjection
+	65,  // 119: nimi.runtime.v1.AIConfigEffectiveSelection.external:type_name -> nimi.runtime.v1.AIConfigExternalResourceProjection
+	119, // 120: nimi.runtime.v1.AIConfigEffectiveSelection.verification_state:type_name -> nimi.runtime.v1.VerificationState
+	58,  // 121: nimi.runtime.v1.AIConfigEffectiveSelection.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
+	7,   // 122: nimi.runtime.v1.TextReplayCarrierFormat.execution_modes:type_name -> nimi.runtime.v1.TextReplayExecutionMode
+	69,  // 123: nimi.runtime.v1.TextReplayCompatibility.accepted_carriers:type_name -> nimi.runtime.v1.TextReplayCarrierFormat
+	59,  // 124: nimi.runtime.v1.AIConfigLocalLoadoutOptions.options:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
+	60,  // 125: nimi.runtime.v1.AIConfigCloudConnectorOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
+	61,  // 126: nimi.runtime.v1.AIConfigCloudTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
+	63,  // 127: nimi.runtime.v1.AIConfigExternalExecutorOptions.options:type_name -> nimi.runtime.v1.AIConfigExternalExecutorProjection
+	64,  // 128: nimi.runtime.v1.AIConfigExternalTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigExternalTargetProjection
+	82,  // 129: nimi.runtime.v1.AppAIConfigPresetVoiceOptions.options:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOption
+	71,  // 130: nimi.runtime.v1.ListAppAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	73,  // 131: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	75,  // 132: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	81,  // 133: nimi.runtime.v1.ListAppAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
+	77,  // 134: nimi.runtime.v1.ListAppAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	79,  // 135: nimi.runtime.v1.ListAppAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	43,  // 136: nimi.runtime.v1.ListAppAIConfigOptionsRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	72,  // 137: nimi.runtime.v1.ListAppAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	74,  // 138: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
+	76,  // 139: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
+	83,  // 140: nimi.runtime.v1.ListAppAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptions
+	78,  // 141: nimi.runtime.v1.ListAppAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
+	80,  // 142: nimi.runtime.v1.ListAppAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
+	43,  // 143: nimi.runtime.v1.GetAppAIConfigRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	43,  // 144: nimi.runtime.v1.DesktopConnectorReference.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	89,  // 145: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.references:type_name -> nimi.runtime.v1.DesktopConnectorReference
+	122, // 146: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.observed_at:type_name -> google.protobuf.Timestamp
+	86,  // 147: nimi.runtime.v1.AppAIConfigDirectory.records:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	49,  // 148: nimi.runtime.v1.GetAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	66,  // 149: nimi.runtime.v1.GetAppAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
+	86,  // 150: nimi.runtime.v1.GetAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	91,  // 151: nimi.runtime.v1.GetAppAIConfigResponse.directory:type_name -> nimi.runtime.v1.AppAIConfigDirectory
+	49,  // 152: nimi.runtime.v1.OverwriteAppAIConfigRequest.config:type_name -> nimi.runtime.v1.AIConfig
+	86,  // 153: nimi.runtime.v1.OverwriteAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	49,  // 154: nimi.runtime.v1.OverwriteAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	105, // 155: nimi.runtime.v1.OverwriteAppAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	123, // 156: nimi.runtime.v1.SeedSlotSpec.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
+	95,  // 157: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.slots:type_name -> nimi.runtime.v1.SeedSlotSpec
+	43,  // 158: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	43,  // 159: nimi.runtime.v1.DeleteAppAIConfigSlotRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	105, // 160: nimi.runtime.v1.DeleteAppAIConfigSlotResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	161, // [161:161] is the sub-list for method output_type
+	161, // [161:161] is the sub-list for method input_type
+	161, // [161:161] is the sub-list for extension type_name
+	161, // [161:161] is the sub-list for extension extendee
+	0,   // [0:161] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_capability_configuration_proto_init() }

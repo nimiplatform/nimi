@@ -27,7 +27,6 @@ runtime:
         - openai.responses
 defaults:
   model_type: chat
-  context_window_tokens: 922000
   pricing:
     unit: request
     input: unknown
@@ -68,6 +67,7 @@ models:
   - model_id: gpt-6.1-sol
     model_type: chat
     updated_at: 2026-09-30
+    context_window_tokens: 922000
     capabilities:
       - text.generate
     features:
@@ -79,6 +79,7 @@ models:
   - model_id: gpt-6-astra
     model_type: chat
     updated_at: 2026-09-30
+    context_window_tokens: 922000
     capabilities:
       - text.generate
     features:
@@ -90,6 +91,7 @@ models:
   - model_id: gpt-6-luna
     model_type: chat
     updated_at: 2026-09-30
+    context_window_tokens: 922000
     capabilities:
       - text.generate
     features:

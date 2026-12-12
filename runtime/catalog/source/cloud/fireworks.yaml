@@ -1,6 +1,6 @@
 schema_version: 4
 provider: fireworks
-catalog_version: 2026-11-07-fireworks-serverless
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/fireworks.yaml
 runtime:
   runtime_plane: remote
@@ -30,7 +30,6 @@ runtime:
         - openai.embeddings
 defaults:
   model_type: chat
-  context_window_tokens: 1000000
   pricing:
     unit: token
     input: unknown
@@ -90,6 +89,7 @@ sources:
 models:
   - model_id: accounts/fireworks/models/kimi-k3p1-pro
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     features:
@@ -110,6 +110,7 @@ models:
       - fireworks_vision
   - model_id: accounts/fireworks/models/deepseek-v4p1-flash
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     features:
@@ -130,6 +131,7 @@ models:
       - fireworks_vision
   - model_id: accounts/fireworks/models/deepseek-v4p1-flash-1017
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     features:
@@ -150,6 +152,7 @@ models:
       - fireworks_vision
   - model_id: accounts/fireworks/models/ember-1
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     features:
@@ -170,6 +173,7 @@ models:
       - fireworks_vision
   - model_id: accounts/fireworks/models/minimax-m3p1-flash
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     features:
@@ -190,6 +194,7 @@ models:
       - fireworks_vision
   - model_id: accounts/fireworks/models/glm-5p3-flash
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     features:
@@ -210,6 +215,7 @@ models:
       - fireworks_vision
   - model_id: accounts/fireworks/models/glm-5p3
     updated_at: 2026-11-07
+    context_window_tokens: 1040000
     capabilities:
       - text.generate
     pricing:

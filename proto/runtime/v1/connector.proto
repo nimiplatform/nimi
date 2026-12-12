@@ -197,7 +197,8 @@ message ConnectorModelDescriptor {
   string provider_model_id = 4;
   string provider = 5;
   CloudModelTargetSource target_source = 6;
-  VerificationState verification_state = 7;
+  reserved 7;
+  reserved "verification_state";
   map<string, string> default_wire_dialect_by_capability = 8;
   repeated ProviderCapabilityDialects selectable_dialects = 9;
   optional uint64 context_window_tokens = 10;

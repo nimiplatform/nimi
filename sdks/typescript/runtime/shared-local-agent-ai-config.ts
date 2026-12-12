@@ -406,7 +406,7 @@ function projectEffectiveSelections(
   values: readonly AIConfigEffectiveSelection[],
 ): readonly NimiAIConfigEffectiveSelection[] {
   return Object.freeze(values.map((selection) => {
-    const verificationState = projectVerificationState(selection.verificationState);
+    const verificationState = selection.resource.oneofKind === 'cloud' ? undefined : projectVerificationState(selection.verificationState);
     const capabilityProfile = projectCapabilityProfile(selection.capabilityProfile, invalidResponse);
     return Object.freeze({
       capabilityContract: selection.capabilityContract,
@@ -468,7 +468,6 @@ function projectCloudTargetOption(value: AIConfigCloudTargetProjection): NimiAIC
   if (!target) invalidResponse('Shared AIConfig Cloud target identity is missing');
   const state = projectEffectiveState(value.state);
   if (state !== 'ready' && state !== 'blocked') invalidResponse('Shared AIConfig Cloud target state is invalid');
-  const verificationState = projectVerificationState(value.verificationState);
   const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidResponse);
   return Object.freeze({
     connectorRef: value.connectorRef,
@@ -478,7 +477,6 @@ function projectCloudTargetOption(value: AIConfigCloudTargetProjection): NimiAIC
     supportedFeatures: Object.freeze([...value.supportedFeatures]),
     state,
     reasons: Object.freeze([...value.reasons]),
-    ...(verificationState ? { verificationState } : {}),
     ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }

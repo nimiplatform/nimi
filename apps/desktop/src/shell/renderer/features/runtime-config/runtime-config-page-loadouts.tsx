@@ -1966,8 +1966,8 @@ export function RuntimeConfigLoadoutCapabilityProfile(props: {
             data-testid={`loadout-verification:${props.loadout.loadoutId}`}
           >
             {t(props.verificationState === 'verified'
-              ? 'runtimeConfig.cloudWorkspace.verificationVerified'
-              : 'runtimeConfig.cloudWorkspace.verificationUnverified')}
+              ? 'runtimeConfig.loadouts.verificationVerified'
+              : 'runtimeConfig.loadouts.verificationUnverified')}
           </StatusBadge>
         ) : null}
       </div>

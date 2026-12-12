@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -663,26 +662,14 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 			Message: "runtime target reference is invalid",
 		})
 	}
-	release := func() {}
-	unverifiedResult := func() publicChatTextContextMetadataResolution {
-		// UNVERIFIED / custom-proxy / unverified-dialect / unlisted targets carry
-		// unknown context window (0) rather than leaking official catalog window
-		// or fabricating 32768. RuntimeAgent applies its own configurable budget.
-		return publicChatTextContextMetadataResolution{
-			contextWindow:  0,
-			catalogVersion: "unverified",
-			modelRevision:  "unverified",
-			provider:       provider,
-			targetRef:      resolvedTargetRef,
-			release:        release,
-		}
+	result := publicChatTextContextMetadataResolution{
+		provider:  provider,
+		targetRef: resolvedTargetRef,
+		release:   func() {},
 	}
-
-	// Resolve connector + target verification in ONE consistent step. Adopt
-	// official catalog ContextWindowTokens ONLY when VerificationState == VERIFIED.
 	connectorID := strings.TrimSpace(cloud.ConnectorID)
 	if s.connStore == nil || connectorID == "" {
-		return unverifiedResult(), nil
+		return result, nil
 	}
 	record, found, connErr := s.connStore.Get(connectorID)
 	if connErr != nil {
@@ -691,7 +678,7 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 		})
 	}
 	if !found || strings.TrimSpace(record.Provider) != provider {
-		return unverifiedResult(), nil
+		return result, nil
 	}
 	accountID := catalogSubjectUserIDFromContext(ctx)
 	if accountID == "" {
@@ -700,7 +687,7 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 		}
 	}
 	if accountID != "" && strings.TrimSpace(record.OwnerID) != "" && strings.TrimSpace(record.OwnerID) != accountID {
-		return unverifiedResult(), nil
+		return result, nil
 	}
 	if accountID == "" {
 		accountID = strings.TrimSpace(record.OwnerID)
@@ -711,38 +698,20 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 			wireDialect = strings.TrimSpace(intent.CloudModelTarget.GetWireDialect())
 		}
 	}
-	verificationState, _ := connector.DeriveCloudVerificationState(
-		record,
-		s.speechCatalog,
-		accountID,
-		aicapabilities.TextGenerate,
-		resolvedModelID,
-		wireDialect,
-	)
-	if verificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		return unverifiedResult(), nil
+	row := connector.MatchCloudCatalogModel(record, s.speechCatalog, accountID, aicapabilities.TextGenerate, resolvedModelID, wireDialect)
+	live := s.connStore.CachedCloudModel(record, resolvedModelID)
+	if tokens := connector.CloudContextWindowTokens(row, live); tokens != nil {
+		result.contextWindow = *tokens
 	}
-	metadata, catalogErr := s.speechCatalog.ResolveTextContextMetadata(
-		provider,
-		resolvedModelID,
-	)
-	if catalogErr != nil {
-		if errors.Is(catalogErr, catalog.ErrModelNotFound) || errors.Is(catalogErr, catalog.ErrModelContextWindowUnavailable) {
-			return unverifiedResult(), nil
+	if row != nil {
+		_, providerRecord, _, err := s.speechCatalog.GetModelDetail(provider, row.Model.ModelID)
+		if err != nil {
+			return publicChatTextContextMetadataResolution{}, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID, err, grpcerr.ReasonOptions{})
 		}
-		return publicChatTextContextMetadataResolution{}, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID, catalogErr, grpcerr.ReasonOptions{
-			ActionHint: "add_model_context_window_to_runtime_catalog",
-			Message:    "runtime target catalog metadata could not be resolved",
-		})
+		result.catalogVersion = providerRecord.CatalogVersion
+		result.modelRevision = row.Model.UpdatedAt
 	}
-	return publicChatTextContextMetadataResolution{
-		contextWindow:  metadata.ContextWindowTokens,
-		catalogVersion: metadata.CatalogVersion,
-		modelRevision:  metadata.ModelRevision,
-		provider:       metadata.Provider,
-		targetRef:      resolvedTargetRef,
-		release:        release,
-	}, nil
+	return result, nil
 }
 
 func (s *Service) resolveExternalTextContextMetadata(

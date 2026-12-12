@@ -111,10 +111,9 @@ export type StudioTargetRefreshWaitResult =
 export function resolveStudioSelectionVerificationState(
   selection: NimiAIConfigEffectiveSelection | undefined,
 ): NimiVerificationState | undefined {
-  if (!selection) return undefined;
+  if (!selection || selection.resource?.oneofKind === 'cloud') return undefined;
   if (selection.verificationState) return selection.verificationState;
   const resource = selection.resource;
-  if (resource?.oneofKind === 'cloud') return resource.cloud.target.verificationState;
   if (resource?.oneofKind === 'local') return resource.local.verificationState;
   if (resource?.oneofKind === 'external') return resource.external.target.verificationState;
   return undefined;

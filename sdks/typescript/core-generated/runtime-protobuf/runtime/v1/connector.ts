@@ -12,7 +12,6 @@ import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
 import { CapabilityProfile } from "./capability_configuration";
-import { VerificationState } from "./common";
 import { CloudModelTargetSource } from "./capability_configuration";
 import { Ack } from "./common";
 import { FieldMask } from "../../google/protobuf/field_mask";
@@ -474,10 +473,6 @@ export interface ConnectorModelDescriptor {
      * @generated from protobuf field: nimi.runtime.v1.CloudModelTargetSource target_source = 6
      */
     targetSource: CloudModelTargetSource;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 7
-     */
-    verificationState: VerificationState;
     /**
      * @generated from protobuf field: map<string, string> default_wire_dialect_by_capability = 8
      */
@@ -2532,7 +2527,6 @@ class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor
             { no: 4, name: "provider_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "target_source", kind: "enum", T: () => ["nimi.runtime.v1.CloudModelTargetSource", CloudModelTargetSource, "CLOUD_MODEL_TARGET_SOURCE_"] },
-            { no: 7, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
             { no: 8, name: "default_wire_dialect_by_capability", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 9, name: "selectable_dialects", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ProviderCapabilityDialects },
             { no: 10, name: "context_window_tokens", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ }
@@ -2546,7 +2540,6 @@ class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor
         message.providerModelId = "";
         message.provider = "";
         message.targetSource = 0;
-        message.verificationState = 0;
         message.defaultWireDialectByCapability = {};
         message.selectableDialects = [];
         if (value !== undefined)
@@ -2575,9 +2568,6 @@ class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor
                     break;
                 case /* nimi.runtime.v1.CloudModelTargetSource target_source */ 6:
                     message.targetSource = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.VerificationState verification_state */ 7:
-                    message.verificationState = reader.int32();
                     break;
                 case /* map<string, string> default_wire_dialect_by_capability */ 8:
                     this.binaryReadMap8(message.defaultWireDialectByCapability, reader, options);
@@ -2634,9 +2624,6 @@ class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor
         /* nimi.runtime.v1.CloudModelTargetSource target_source = 6; */
         if (message.targetSource !== 0)
             writer.tag(6, WireType.Varint).int32(message.targetSource);
-        /* nimi.runtime.v1.VerificationState verification_state = 7; */
-        if (message.verificationState !== 0)
-            writer.tag(7, WireType.Varint).int32(message.verificationState);
         /* map<string, string> default_wire_dialect_by_capability = 8; */
         for (let k of globalThis.Object.keys(message.defaultWireDialectByCapability))
             writer.tag(8, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.defaultWireDialectByCapability[k]).join();

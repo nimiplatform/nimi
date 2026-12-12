@@ -110,8 +110,6 @@
   "settingsLocalSelectionBroken": "The selected on-device configuration cannot run:",
   "settingsCloudSelectionBlocked": "This cloud selection cannot run right now. Select the model again or choose another one.",
   "settingsCloudCatalogStale": "The cloud model list changed after this model was selected. Choose the model again from the current list.",
-  "settingsVerificationVerified": "Catalog Verified",
-  "settingsVerificationUnverified": "Unverified",
   "settingsCloudSourceCatalog": "Catalog",
   "settingsCloudSourceDiscovered": "Live",
   "settingsCloudSourceDirect": "Custom",

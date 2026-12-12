@@ -20,7 +20,7 @@ func TestMusicVideoCapturedAssemblyRebuildRetainsEffectiveInputs(t *testing.T) {
 	identity := &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.music.generate.elevenlabs", DriverId: "nimi.runtime.driver.elevenlabs", DriverDialect: "provider/media-v1"}
 	request := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "account"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_MusicGenerate{MusicGenerate: &runtimev1.MusicGenerateScenarioSpec{Prompt: "scene", DurationSeconds: 600, Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, "clip")}}}}}
 	record := connector.ConnectorRecord{ConnectorID: "connector", Provider: "elevenlabs", OwnerID: "account", OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true}
-	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestMedia, "music.generate", identity, target, record, nil, request, request.ExecutionMode, cloudMediaStreamNone, "trace", "app", "account", nil)
+	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestMedia, "music.generate", identity, target, record, nil, nil, request, request.ExecutionMode, cloudMediaStreamNone, "trace", "app", "account", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

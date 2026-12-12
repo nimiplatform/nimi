@@ -1,6 +1,6 @@
 schema_version: 4
 provider: mistral
-catalog_version: 2026-11-06-mistral-voxtral3-transcription-options
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -107,7 +107,6 @@ models:
     updated_at: 2025-07-30
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.30"

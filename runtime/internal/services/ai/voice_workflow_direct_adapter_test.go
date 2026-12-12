@@ -143,7 +143,7 @@ func executeVoiceWorkflowViaNimillmWithMedia(
 		APIKey:        cfg.APIKey,
 		Headers:       cfg.Headers,
 		AllowLoopback: cfg.AllowLoopbackEndpoint,
-		Quirks:        connector.DialectQuirksForTarget(provider, dialectID, workflowModelID),
+		Quirks:        connector.DialectQuirksForTarget(provider, dialectID, workflowModelID, nil),
 	}, voiceReq, media)
 	if err != nil {
 		return voiceWorkflowExecutionResult{}, err

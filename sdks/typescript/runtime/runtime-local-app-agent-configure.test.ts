@@ -15,7 +15,6 @@ import {
   LocalAppAgentManagerProductAction,
   LocalAppAgentAutonomyMode,
   ReasonCode,
-  VerificationState,
 } from '../core-generated/runtime-typed-client.js';
 import { Struct as RuntimeStruct } from '../core-generated/runtime-protobuf/google/protobuf/struct.js';
 import {
@@ -159,7 +158,6 @@ test('Runtime configure adapter carries all canonical Agent Product operations w
                 targetSource: CloudModelTargetSource.CATALOG,
                 providerBindingId: '',
               },
-              verificationState: VerificationState.VERIFIED,
               supportedFeatures: [],
               state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
               reasons: [],

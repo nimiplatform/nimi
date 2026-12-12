@@ -200,14 +200,13 @@ func (s *Service) captureCloudDecideEffectiveInputs(
 	}
 	effective.resolvedAssembly, err = newCloudResolvedAssembly(
 		cloudResolvedRequestDecide, aicapabilities.TextDecide, implementation, cloudTarget,
-		connectorRecord, defaults, capturedSpec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, cloudMediaStreamNone,
+		connectorRecord, connector.DialectQuirksForTarget(provider, wireDialect, modelID, resolution.CatalogModel), defaults, capturedSpec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, cloudMediaStreamNone,
 		effective.traceID, effective.appID, effective.accountID, nil,
 	)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud ResolvedAssembly capture failed"})
 	}
-	effective.resolvedAssembly.VerificationState = resolution.VerificationState
-	effective.resolvedAssembly.ContextWindowTokens = resolvedCloudContextWindowTokens(resolution)
+	effective.resolvedAssembly.ContextWindowTokens = resolution.CapabilityProfile.GetContextWindowTokens()
 	effective.quirks = effective.resolvedAssembly.Quirks.Clone()
 	if len(capturedSpec.Inputs) > 0 {
 		dialect, err := connector.CloudDialectRegistry().ResolveDecide(wireDialect)

@@ -536,6 +536,11 @@ pub(super) fn project_effective_selection(
             "oneofKind": "local",
             "local": project_local_resource(local)?,
         }),
+        Some(ai_config_effective_selection::Resource::Cloud(_))
+            if selection.verification_state != VerificationState::Unspecified as i32 =>
+        {
+            return Err(untrusted());
+        }
         Some(ai_config_effective_selection::Resource::Cloud(cloud)) => json!({
             "oneofKind": "cloud",
             "cloud": {
@@ -603,9 +608,6 @@ pub(super) fn project_cloud_target(
         "state": project_effective_state(resource.state)?,
         "reasons": resource.reasons,
     });
-    if let Some(verification_state) = project_verification_state(resource.verification_state)? {
-        projected["verificationState"] = json!(verification_state);
-    }
     if let Some(profile) = resource.capability_profile {
         projected["capabilityProfile"] = project_capability_profile(profile)?;
     }
@@ -2089,7 +2091,7 @@ mod tests {
     }
 
     #[test]
-    fn cloud_target_projects_canonical_target_verification_and_image_capability_profile() {
+    fn cloud_target_projects_source_and_image_capability_profile() {
         let projected = project_cloud_target(AiConfigCloudTargetProjection {
             connector_ref: "connector-1".into(),
             label: "GPT Image 1.5".into(),
@@ -2104,7 +2106,6 @@ mod tests {
             supported_features: vec!["input.image".into()],
             state: AiConfigEffectiveState::Ready as i32,
             reasons: vec![],
-            verification_state: VerificationState::Verified as i32,
             capability_profile: Some(CapabilityProfile {
                 context_window_tokens: None,
                 wire_dialect: "openai.images".into(),
@@ -2158,7 +2159,7 @@ mod tests {
                 "providerBindingId": "azure-deploy-1",
             })
         );
-        assert_eq!(projected["verificationState"], "verified");
+        assert!(projected.get("verificationState").is_none());
         assert!(projected.get("implementation").is_none());
         assert!(projected.get("providerModelTarget").is_none());
         assert!(projected["capabilityProfile"].get("contextWindowTokens").is_none());

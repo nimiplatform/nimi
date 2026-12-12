@@ -39,7 +39,6 @@ runtime:
 defaults:
   default_text_model: mimo-v2.6-pro
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

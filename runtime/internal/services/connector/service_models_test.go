@@ -105,9 +105,6 @@ func TestListConnectorModelsProjectsRemoteCatalogIdentity(t *testing.T) {
 	if found.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG {
 		t.Fatalf("target_source = %v, want CATALOG", found.GetTargetSource())
 	}
-	if found.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		t.Fatalf("verification_state = %v, want VERIFIED", found.GetVerificationState())
-	}
 	if found.GetDefaultWireDialectByCapability()["audio.synthesize"] != "openai.audio_speech" {
 		t.Fatalf("default_wire_dialect_by_capability = %v", found.GetDefaultWireDialectByCapability())
 	}
@@ -194,12 +191,9 @@ func TestListConnectorModelsDashScopeAliasHasOneExecutableTarget(t *testing.T) {
 	if !capabilities["text.generate"] {
 		t.Fatalf("canonical descriptor capabilities = %v", found.GetCapabilities())
 	}
-	if found.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		t.Fatalf("official dashscope model verification_state = %v, want VERIFIED", found.GetVerificationState())
-	}
 }
 
-func TestListConnectorModelsCustomEndpointDowngradesVerificationState(t *testing.T) {
+func TestListConnectorModelsCustomEndpointKeepsSourceAndOmitsCatalogWindow(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("user-1")
 	customEndpoint := "https://custom-proxy.example.test/v1"
@@ -211,9 +205,9 @@ func TestListConnectorModelsCustomEndpointDowngradesVerificationState(t *testing
 		t.Fatalf("CreateConnector: %v", err)
 	}
 	connectorID := created.GetConnector().GetConnectorId()
-	official := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-4o-mini-tts")
-	if official.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		t.Fatalf("official default endpoint verification_state = %v, want VERIFIED", official.GetVerificationState())
+	official := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-6.1-terra")
+	if official.GetContextWindowTokens() == 0 {
+		t.Fatal("expected documented window on official endpoint")
 	}
 	_, err = svc.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{
 		ConnectorId: connectorID,
@@ -222,9 +216,9 @@ func TestListConnectorModelsCustomEndpointDowngradesVerificationState(t *testing
 	if err != nil {
 		t.Fatalf("UpdateConnector endpoint: %v", err)
 	}
-	custom := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-4o-mini-tts")
-	if custom.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("custom endpoint verification_state = %v, want UNVERIFIED", custom.GetVerificationState())
+	custom := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-6.1-terra")
+	if custom.ContextWindowTokens != nil || custom.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG {
+		t.Fatalf("custom endpoint descriptor: %v", custom)
 	}
 }
 

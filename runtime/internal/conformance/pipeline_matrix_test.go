@@ -554,13 +554,13 @@ func verifyCloudSupportedCapability(t *testing.T, reg *nimillm.DialectRegistry, 
 		normErr := dialect.NormalizeError(http.StatusBadGateway, oversizedSecretBody, jsonHdr)
 		assertNormalizedUpstreamError(t, dialect.ID(), normErr, http.StatusBadGateway)
 
-		// Verify connector.ProjectCloudCapabilityProfile for unlisted Day-0 UNVERIFIED model.
+		// Verify connector.ProjectCloudCapabilityProfile for unlisted Day-0 model.
 		profile := connectorservice.ProjectCloudCapabilityProfile(
 			spec.CloudProfileSample.Provider,
 			capID,
 			matrixDay0UnlistedModel,
 			dialect.ID(),
-			runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
+
 			nil,
 			nil,
 		)
@@ -571,7 +571,7 @@ func verifyCloudSupportedCapability(t *testing.T, reg *nimillm.DialectRegistry, 
 			t.Fatalf("ProjectCloudCapabilityProfile wire_dialect = %q, want %q", profile.GetWireDialect(), dialect.ID())
 		}
 		if profile.ContextWindowTokens != nil {
-			t.Fatalf("ProjectCloudCapabilityProfile fabricated ContextWindowTokens=%d for unlisted UNVERIFIED model", profile.GetContextWindowTokens())
+			t.Fatalf("ProjectCloudCapabilityProfile fabricated ContextWindowTokens=%d for unlisted model", profile.GetContextWindowTokens())
 		}
 	}
 
@@ -581,7 +581,7 @@ func verifyCloudSupportedCapability(t *testing.T, reg *nimillm.DialectRegistry, 
 		capID,
 		matrixDay0UnlistedModel,
 		"",
-		runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
+
 		nil,
 		nil,
 	)
@@ -589,7 +589,7 @@ func verifyCloudSupportedCapability(t *testing.T, reg *nimillm.DialectRegistry, 
 		t.Fatalf("ProjectCloudCapabilityProfile default dialect empty for (%s, %s): %+v", spec.CloudProfileSample.Provider, capID, defaultProfile)
 	}
 	if defaultProfile.ContextWindowTokens != nil {
-		t.Fatalf("ProjectCloudCapabilityProfile default fabricated ContextWindowTokens=%d for unlisted UNVERIFIED model", defaultProfile.GetContextWindowTokens())
+		t.Fatalf("ProjectCloudCapabilityProfile default fabricated ContextWindowTokens=%d for unlisted model", defaultProfile.GetContextWindowTokens())
 	}
 
 	// 2. Exercise live Day-0 unlisted model + L2 Wire-Honesty against httptest.NewServer.

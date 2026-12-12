@@ -1,6 +1,6 @@
 schema_version: 4
 provider: dashscope
-catalog_version: 2026-11-05-dashscope-current-video
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -466,7 +466,6 @@ models:
       - input.image
       - input.audio
       - input.video
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -484,7 +483,6 @@ models:
     updated_at: 2026-09-29
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -502,7 +500,6 @@ models:
     updated_at: 2026-09-02
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -520,7 +517,6 @@ models:
     updated_at: 2026-05-21
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -539,7 +535,6 @@ models:
     capabilities:
       - text.generate
     api_model_id: qwen3.7-max
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -559,7 +554,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -580,7 +574,6 @@ models:
     api_model_id: qwen3.7-plus
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -598,7 +591,6 @@ models:
     updated_at: 2026-05-25
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -617,7 +609,6 @@ models:
     capabilities:
       - text.generate
     api_model_id: qwen3.7-max-preview
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -635,7 +626,6 @@ models:
     updated_at: 2026-03-05
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -655,7 +645,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -676,7 +665,6 @@ models:
     api_model_id: qwen3.6-plus
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -694,7 +682,6 @@ models:
     updated_at: 2026-03-05
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -714,7 +701,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -735,7 +721,6 @@ models:
     api_model_id: qwen3.6-flash
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -753,7 +738,6 @@ models:
     updated_at: 2026-03-05
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -793,7 +777,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -811,7 +794,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -829,7 +811,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -847,7 +828,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -865,7 +845,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -883,7 +862,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -901,7 +879,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -919,7 +896,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -937,7 +913,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -955,7 +930,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -973,7 +947,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -991,7 +964,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1010,7 +982,6 @@ models:
     capabilities:
       - text.generate
     api_model_id: kimi/kimi-k2.5
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1028,7 +999,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1046,7 +1016,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1064,7 +1033,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1082,7 +1050,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1100,7 +1067,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1118,7 +1084,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1136,7 +1101,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1154,7 +1118,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1173,7 +1136,6 @@ models:
     capabilities:
       - text.generate
     api_model_id: MiniMax/MiniMax-M2.5
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1191,7 +1153,6 @@ models:
     updated_at: 2026-03-07
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -1210,7 +1171,6 @@ models:
     capabilities:
       - text.generate
     api_model_id: MiniMax/MiniMax-M2.1
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown

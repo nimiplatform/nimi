@@ -420,7 +420,6 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
         supportedFeatures: [],
         state: 'ready',
         reasons: [],
-        verificationState: 'verified',
         target: { provider: 'openai', modelId: 'shared-model', wireDialect: 'openai.responses', targetSource: 'catalog' },
       },
       {
@@ -430,7 +429,6 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
         supportedFeatures: [],
         state: 'ready',
         reasons: [],
-        verificationState: 'unverified',
         target: { provider: 'openai', modelId: 'alternative', wireDialect: 'openai.responses', targetSource: 'discovered' },
       },
     ] as NimiAIConfigCloudTargetOption[];
@@ -444,10 +442,10 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
     );
     let targetQueries = 0;
     const owner = {
-      listOptions: async (query: { kind: string }) => {
+      listOptions: async (query: { kind: string; search?: string }) => {
         if (query.kind === 'cloud-connectors') return { kind: 'cloud-connectors', options: [{ connectorRef: 'connection-1', label: 'My connection', provider: 'example', state: 'ready', reasons: [] }] };
         targetQueries += 1;
-        return { kind: 'cloud-targets', options: [...targets, targets[1]!] };
+        return { kind: 'cloud-targets', options: query.search === 'no-such-model' ? [] : [...targets, targets[1]!] };
       },
     };
     const ports = { aiConfigForSource: () => owner } as unknown as RuntimeSetupRunnerPorts;

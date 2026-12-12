@@ -1,6 +1,6 @@
 schema_version: 4
 provider: gemini
-catalog_version: 2026-12-10-gemini-decisions-image
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/gemini.yaml
 runtime:
   runtime_plane: remote
@@ -65,7 +65,6 @@ runtime:
 defaults:
   default_text_model: gemini-3.8-flash
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

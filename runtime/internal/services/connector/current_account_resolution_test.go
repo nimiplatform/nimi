@@ -183,18 +183,18 @@ func TestResolveExactAccountConnectorBindingCredentialRemovedAfterSelectionRetur
 	assertCurrentAccountResolutionReason(t, err, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 }
 
-func TestCloudVerificationStateIgnoresCredentialAvailability(t *testing.T) {
+func TestCatalogMatchingIgnoresCredentialAvailability(t *testing.T) {
 	resolver := newCurrentAccountCatalogResolver(t)
 	record := ConnectorRecord{
 		ConnectorID: "connector-current", Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
 		OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "account-a",
 		Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 	}
-	withoutCredential, _ := DeriveCloudVerificationState(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.0-tts-plus", "")
+	withoutCredential := MatchCloudCatalogModel(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.0-tts-plus", "")
 	record.HasCredential = true
-	withCredential, _ := DeriveCloudVerificationState(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.0-tts-plus", "")
-	if withoutCredential != withCredential {
-		t.Fatalf("credential availability changed verification state: without=%v with=%v", withoutCredential, withCredential)
+	withCredential := MatchCloudCatalogModel(record, resolver, "account-a", "audio.synthesize", "qwen-audio-3.0-tts-plus", "")
+	if withoutCredential == nil || withCredential == nil || withoutCredential.Model.ModelID != withCredential.Model.ModelID {
+		t.Fatalf("credential availability changed catalog match: without=%v with=%v", withoutCredential, withCredential)
 	}
 }
 

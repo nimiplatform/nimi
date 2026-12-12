@@ -16,11 +16,9 @@ import {
 } from '../core-generated/runtime-typed-client';
 import {
   projectCloudModelTargetSource,
-  projectVerificationState,
   toRuntimeConnectorModelListMode,
   type NimiCloudModelTargetSource,
   type NimiConnectorModelListMode,
-  type NimiVerificationState,
 } from '../core/ai/capability-profile.js';
 import { createNimiError } from '../types';
 import {
@@ -72,7 +70,6 @@ export interface NimiRuntimeConnectorModelInfo {
   readonly providerModelId: string;
   readonly capabilities: readonly string[];
   readonly targetSource?: NimiCloudModelTargetSource;
-  readonly verificationState?: NimiVerificationState;
   readonly defaultWireDialectByCapability: Readonly<Record<string, string>>;
   readonly selectableDialects: readonly NimiRuntimeProviderCapabilityDialects[];
   readonly contextWindowTokens?: number;
@@ -214,7 +211,6 @@ function cloneConnectorModelInfo(model: NimiRuntimeConnectorModelInfo): NimiRunt
     providerModelId: model.providerModelId,
     capabilities: [...model.capabilities],
     ...(model.targetSource ? { targetSource: model.targetSource } : {}),
-    ...(model.verificationState ? { verificationState: model.verificationState } : {}),
     defaultWireDialectByCapability: { ...model.defaultWireDialectByCapability },
     selectableDialects: model.selectableDialects.map((entry) => ({
       capabilityContract: entry.capabilityContract,
@@ -668,7 +664,6 @@ export function createNimiRuntimeConnectorInventoryClient(
         const pageItems = (response.models ?? [])
           .map((item: ConnectorModelDescriptor): NimiRuntimeConnectorCatalogEntry => {
             const targetSource = projectCloudModelTargetSource(item.targetSource);
-            const verificationState = projectVerificationState(item.verificationState);
             const contextWindowTokens = parseOptionalContextWindowTokens(item.contextWindowTokens);
             const defaultWireDialectByCapability: Record<string, string> = {};
             for (const [capability, dialect] of Object.entries(item.defaultWireDialectByCapability ?? {})) {
@@ -690,7 +685,6 @@ export function createNimiRuntimeConnectorInventoryClient(
               providerModelId: normalizeText(item.providerModelId),
               capabilities: (item.capabilities ?? []).map(normalizeText).filter(Boolean),
               ...(targetSource ? { targetSource } : {}),
-              ...(verificationState ? { verificationState } : {}),
               defaultWireDialectByCapability,
               selectableDialects,
               ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),

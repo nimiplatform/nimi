@@ -76,8 +76,6 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
           translation: {
             runtimeConfig: {
               cloudWorkspace: {
-                verificationVerified: 'Catalog Verified',
-                verificationUnverified: 'Unverified',
                 sourceCatalog: 'Catalog',
                 sourceDiscovered: 'Live',
                 sourceDirect: 'Custom',
@@ -105,7 +103,6 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
         supportedFeatures: [],
         state: 'ready',
         reasons: [],
-        verificationState: 'verified',
         target: {
           provider: 'openai',
           modelId: 'gpt-5.4',
@@ -121,15 +118,14 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
       },
       {
         connectorRef: 'conn-openai',
-        label: 'Unverified Snapshot Model',
+        label: 'Second Snapshot Model',
         capabilityContract: 'text.generate',
         supportedFeatures: [],
         state: 'ready',
         reasons: [],
-        verificationState: 'unverified',
         target: {
           provider: 'openai',
-          modelId: 'unverified-model',
+          modelId: 'second-model',
           wireDialect: 'openai.chat_completions',
           targetSource: 'discovered',
         },
@@ -165,7 +161,6 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
                 supportedFeatures: [],
                 state: 'ready',
                 reasons: [],
-                verificationState: 'unverified',
                 target: {
                   provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
                   modelId: 'live-model-v2',
@@ -211,10 +206,10 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
       });
 
       const body = dom.window.document.body.textContent ?? '';
-      assert.match(body, /Catalog Verified/);
-      assert.match(body, /Unverified/);
+      assert.doesNotMatch(body, /verified|verification/i);
+      assert.match(body, /Second Snapshot Model/);
       assert.match(body, /Context 200000 tokens/);
-      assert.doesNotMatch(body, /32768/, 'never fabricate 32768 for unverified models without contextWindowTokens');
+      assert.doesNotMatch(body, /32768/, 'never fabricate 32768 for models without contextWindowTokens');
 
       const officialDetails = dom.window.document.querySelector<HTMLDetailsElement>('[data-testid="runtime-setup-cloud-wire-dialect-advanced"]')!;
       assert.equal(officialDetails.open, false, 'official connector collapses Wire Dialect advanced options by default');
@@ -425,7 +420,6 @@ test('CloudSVGAuthor supports explicit live refresh, direct custom providerModel
               capabilityContract: 'text.generate',
               wireDialects: ['openai.chat_completions', 'openai.responses'],
             }],
-            verificationState: 'unverified',
           }];
         }
         return [];
@@ -619,7 +613,6 @@ test('P1-C06 setup cloud panel: discards stale live refresh responses after swit
                 supportedFeatures: [],
                 state: 'ready',
                 reasons: [],
-                verificationState: 'unverified',
                 target: {
                   provider: 'nimillm',
                   modelId: 'claude-live-b',
@@ -680,7 +673,6 @@ test('P1-C06 setup cloud panel: discards stale live refresh responses after swit
           supportedFeatures: [],
           state: 'ready',
           reasons: [],
-          verificationState: 'unverified',
           target: {
             provider: 'openai',
             modelId: 'stale-a-model',

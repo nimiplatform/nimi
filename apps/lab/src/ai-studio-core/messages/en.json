@@ -276,6 +276,8 @@
     "statusNotAdmitted": "Not admitted",
     "statusSdkGap": "SDK gap",
     "statusChecking": "Checking",
+    "cloudDiscovered": "Live",
+    "cloudDirect": "Custom",
     "verificationVerified": "Verified target",
     "verificationUnverified": "Unverified target",
     "copyRuntimeDetails": "Copy Runtime details",

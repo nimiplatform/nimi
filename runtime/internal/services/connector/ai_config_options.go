@@ -28,7 +28,6 @@ type AIConfigCloudTargetOption struct {
 	Capability        string
 	Target            *runtimev1.CloudModelTarget
 	SupportedFeatures []string
-	VerificationState runtimev1.VerificationState
 	CapabilityProfile *runtimev1.CapabilityProfile
 	State             runtimev1.AIConfigEffectiveState
 	Reasons           []runtimev1.ReasonCode
@@ -260,10 +259,6 @@ func ListAIConfigCloudTargetOptions(
 		if search != "" && !matchedAlias[id] && !strings.Contains(strings.ToLower(label+" "+live.ModelLabel+" "+id+" "+provider), search) {
 			return
 		}
-		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
-		if official && catalogTargets[id] != nil {
-			verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
-		}
 		modelState := runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY
 		if len(modelReasons) != 0 {
 			modelState = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
@@ -279,17 +274,21 @@ func ListAIConfigCloudTargetOptions(
 				TargetSource:      source,
 				ProviderBindingId: binding,
 			},
-			VerificationState: verification,
-			State:             modelState,
-			Reasons:           modelReasons,
+
+			State:   modelState,
+			Reasons: modelReasons,
 		})
 	}
 	for id, row := range catalogTargets {
 		if row == nil {
 			continue
 		}
+		label := strings.TrimSpace(row.Model.ModelID)
+		if !official {
+			row = nil
+		}
 		if dialect, ok := ResolveCloudModelWireDialect(provider, capabilityContract, "", row); ok {
-			addTarget(id, strings.TrimSpace(row.Model.ModelID), dialect, runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG)
+			addTarget(id, label, dialect, runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG)
 		}
 	}
 	if dialectOK {
@@ -301,14 +300,24 @@ func ListAIConfigCloudTargetOptions(
 			addTarget(id, item.ModelLabel, defaultDialect, runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED)
 		}
 	}
+	defaultTextModel := ""
+	if capabilityContract == "text.generate" {
+		defaultTextModel = ProviderCatalog[provider].DefaultTextModel
+	}
 	sort.Slice(options, func(i, j int) bool {
 		a, b := options[i], options[j]
 		aExact, bExact := strings.EqualFold(a.Target.ModelId, search), strings.EqualFold(b.Target.ModelId, search)
 		if aExact != bExact {
 			return aExact
 		}
-		if a.VerificationState != b.VerificationState {
-			return a.VerificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+		if a.Target.TargetSource != b.Target.TargetSource {
+			return a.Target.TargetSource == runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG
+		}
+		if a.Target.TargetSource == runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG && defaultTextModel != "" {
+			aDefault, bDefault := a.Target.ModelId == defaultTextModel, b.Target.ModelId == defaultTextModel
+			if aDefault != bDefault {
+				return aDefault
+			}
 		}
 		if a.Label != b.Label {
 			return a.Label < b.Label
@@ -324,9 +333,13 @@ func ListAIConfigCloudTargetOptions(
 		option := &options[i]
 		id, dialect := option.Target.ModelId, option.Target.WireDialect
 		row := catalogTargets[id]
+		if !official {
+			row = nil
+		}
 		live := liveByID[id]
-		option.CapabilityProfile = ProjectCloudCapabilityProfile(provider, capabilityContract, id, dialect, option.VerificationState, row, &live)
-		option.SupportedFeatures = ResolveCloudSupportedFeatures(provider, capabilityContract, dialect, row, row != nil)
+		option.CapabilityProfile = ProjectCloudCapabilityProfile(provider, capabilityContract, id, dialect, row, &live)
+		features, resolved := DeriveCloudDialectFeatures(provider, capabilityContract, dialect, id, row)
+		option.SupportedFeatures = ResolveCloudSupportedFeatures(features, resolved, row)
 	}
 	return options, truncated, nil
 }

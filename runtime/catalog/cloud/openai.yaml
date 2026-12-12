@@ -1,6 +1,6 @@
 schema_version: 4
 provider: openai
-catalog_version: 2026-11-10-openai-image26-gif-bound
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -288,7 +288,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -308,7 +307,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -328,7 +326,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -348,7 +345,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -368,7 +364,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -388,7 +383,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -408,7 +402,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.50"
@@ -429,7 +422,6 @@ models:
     api_model_id: gpt-5.2
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.50"
@@ -449,7 +441,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -469,7 +460,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.50"
@@ -490,7 +480,6 @@ models:
     api_model_id: gpt-5.4
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.50"
@@ -510,7 +499,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.75"
@@ -531,7 +519,6 @@ models:
     api_model_id: gpt-5.4-mini
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.75"
@@ -551,7 +538,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.20"
@@ -572,7 +558,6 @@ models:
     api_model_id: gpt-5.4-nano
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "0.20"
@@ -592,7 +577,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "5.00"
@@ -743,7 +727,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "10.00"
@@ -763,7 +746,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "1.10"
@@ -783,7 +765,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "1.10"
@@ -801,7 +782,6 @@ models:
     updated_at: 2026-03-05
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: "2.50"

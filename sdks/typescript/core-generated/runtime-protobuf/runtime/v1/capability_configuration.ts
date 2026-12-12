@@ -1567,10 +1567,6 @@ export interface AIConfigCloudTargetProjection {
      */
     reasons: string[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 7
-     */
-    verificationState: VerificationState;
-    /**
      * @generated from protobuf field: nimi.runtime.v1.CapabilityProfile capability_profile = 8
      */
     capabilityProfile?: CapabilityProfile;
@@ -1753,6 +1749,8 @@ export interface AIConfigEffectiveSelection {
      */
     localLoadoutRevision?: string;
     /**
+     * Only Local and External projections carry this state. Cloud leaves it unset.
+     *
      * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 8
      */
     verificationState: VerificationState;
@@ -2554,6 +2552,9 @@ export enum LoadoutValidationState {
     BLOCKED = 3
 }
 /**
+ * How a model was selected. The current catalog may also cover a model
+ * entered by ID or discovered through a connection.
+ *
  * @generated from protobuf enum nimi.runtime.v1.CloudModelTargetSource
  */
 export enum CloudModelTargetSource {
@@ -7001,7 +7002,6 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
             { no: 4, name: "supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
             { no: 6, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
             { no: 8, name: "capability_profile", kind: "message", T: () => CapabilityProfile },
             { no: 9, name: "target", kind: "message", T: () => CloudModelTarget }
         ]);
@@ -7014,7 +7014,6 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
         message.supportedFeatures = [];
         message.state = 0;
         message.reasons = [];
-        message.verificationState = 0;
         if (value !== undefined)
             reflectionMergePartial<AIConfigCloudTargetProjection>(this, message, value);
         return message;
@@ -7041,9 +7040,6 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
                     break;
                 case /* repeated string reasons */ 6:
                     message.reasons.push(reader.string());
-                    break;
-                case /* nimi.runtime.v1.VerificationState verification_state */ 7:
-                    message.verificationState = reader.int32();
                     break;
                 case /* nimi.runtime.v1.CapabilityProfile capability_profile */ 8:
                     message.capabilityProfile = CapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, message.capabilityProfile);
@@ -7081,9 +7077,6 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
         /* repeated string reasons = 6; */
         for (let i = 0; i < message.reasons.length; i++)
             writer.tag(6, WireType.LengthDelimited).string(message.reasons[i]);
-        /* nimi.runtime.v1.VerificationState verification_state = 7; */
-        if (message.verificationState !== 0)
-            writer.tag(7, WireType.Varint).int32(message.verificationState);
         /* nimi.runtime.v1.CapabilityProfile capability_profile = 8; */
         if (message.capabilityProfile)
             CapabilityProfile.internalBinaryWrite(message.capabilityProfile, writer.tag(8, WireType.LengthDelimited).fork(), options).join();

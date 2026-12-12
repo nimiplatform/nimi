@@ -1,6 +1,6 @@
 schema_version: 4
 provider: together
-catalog_version: 2026-11-07-together-reviewed-media
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -107,7 +107,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1048576
     pricing:
       unit: token
       input: unknown
@@ -127,7 +127,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1048576
     pricing:
       unit: token
       input: unknown
@@ -145,7 +145,7 @@ models:
     updated_at: 2026-11-07
     capabilities:
       - text.generate
-    context_window_tokens: 1000000
+    context_window_tokens: 1048575
     pricing:
       unit: token
       input: unknown
@@ -163,7 +163,7 @@ models:
     updated_at: 2026-11-07
     capabilities:
       - text.generate
-    context_window_tokens: 1000000
+    context_window_tokens: 1048575
     pricing:
       unit: token
       input: unknown
@@ -181,7 +181,7 @@ models:
     updated_at: 2026-11-07
     capabilities:
       - text.generate
-    context_window_tokens: 1000000
+    context_window_tokens: 1048576
     pricing:
       unit: token
       input: unknown
@@ -235,7 +235,7 @@ models:
     updated_at: 2026-11-07
     capabilities:
       - text.generate
-    context_window_tokens: 1000000
+    context_window_tokens: 1048576
     pricing:
       unit: token
       input: unknown

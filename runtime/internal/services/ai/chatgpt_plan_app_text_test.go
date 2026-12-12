@@ -449,7 +449,7 @@ func TestChatGPTPlanRegistrationAdmitsContinuityWithoutReasoningControls(t *test
 	if err != nil || dialect == nil {
 		t.Fatalf("ResolveText(%q) = %v, %v", nimillm.DialectOpenAIResponses, dialect, err)
 	}
-	surface := dialect.Surface(connector.DialectQuirksForTarget("openai_chatgpt_plan", nimillm.DialectOpenAIResponses, "gpt-6.1-sol"))
+	surface := dialect.Surface(connector.DialectQuirksForTarget("openai_chatgpt_plan", nimillm.DialectOpenAIResponses, "gpt-6.1-sol", nil))
 	if !surface.SupportsStreaming || !surface.SupportsTools || !surface.SupportsStructuredOutput {
 		t.Fatalf("unexpected ChatGPT Plan Responses surface: %+v", surface)
 	}

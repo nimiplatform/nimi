@@ -14,18 +14,18 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 )
 
-type stubUnverifiedPublicChatAI struct {
+type stubContextPublicChatAI struct {
 	contextWindow uint64
 	catalogRev    string
 	modelRev      string
 	providerID    string
 }
 
-func (s stubUnverifiedPublicChatAI) ResolvePublicChatTextBinding(_ context.Context, route runtimev1.RoutePolicy, modelID string) (runtimev1.RoutePolicy, string, error) {
+func (s stubContextPublicChatAI) ResolvePublicChatTextBinding(_ context.Context, route runtimev1.RoutePolicy, modelID string) (runtimev1.RoutePolicy, string, error) {
 	return route, modelID, nil
 }
 
-func (s stubUnverifiedPublicChatAI) ResolvePublicChatTextContextMetadataLease(
+func (s stubContextPublicChatAI) ResolvePublicChatTextContextMetadataLease(
 	_ context.Context,
 	_ runtimev1.RoutePolicy,
 	_ string,
@@ -34,16 +34,16 @@ func (s stubUnverifiedPublicChatAI) ResolvePublicChatTextContextMetadataLease(
 	return s.contextWindow, s.catalogRev, s.modelRev, s.providerID, targetRef.Clone(), func() {}, nil
 }
 
-func TestRuntimeAgentUnverifiedTextBindingUsesConfigurableHistoryBudget(t *testing.T) {
+func TestRuntimeAgentCloudTextBindingUsesConfigurableHistoryBudget(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	svc.SetUnknownContextWindowHistoryBudget(12000)
 
-	aiStub := stubUnverifiedPublicChatAI{
+	aiStub := stubContextPublicChatAI{
 		contextWindow: 0,
-		catalogRev:    "unverified",
-		modelRev:      "unverified",
+		catalogRev:    "",
+		modelRev:      "",
 		providerID:    "openai",
 	}
 	resolver := NewAIBackedPublicChatBindingResolver(aiStub)
@@ -64,7 +64,7 @@ func TestRuntimeAgentUnverifiedTextBindingUsesConfigurableHistoryBudget(t *testi
 		TargetRef:    cloudTarget,
 	})
 	if err != nil {
-		t.Fatalf("ResolvePublicChatBinding(unverified) failed: %v", err)
+		t.Fatalf("ResolvePublicChatBinding(unknown window) failed: %v", err)
 	}
 	if rawResolved.ContextWindowTokens != 0 {
 		t.Fatalf("ResolvePublicChatBinding fabricated ContextWindowTokens=%d, want 0", rawResolved.ContextWindowTokens)
@@ -91,7 +91,7 @@ func TestRuntimeAgentUnverifiedTextBindingUsesConfigurableHistoryBudget(t *testi
 
 	resolved, release, err := svc.resolvePublicChatTextExecutionBinding(context.Background(), "user-1", textBinding, publicChatTurnRequestPayload{})
 	if err != nil {
-		t.Fatalf("resolvePublicChatTextExecutionBinding(unverified) failed: %v", err)
+		t.Fatalf("resolvePublicChatTextExecutionBinding(unknown window) failed: %v", err)
 	}
 	if release != nil {
 		defer release()
@@ -113,26 +113,20 @@ func TestRuntimeAgentUnverifiedTextBindingUsesConfigurableHistoryBudget(t *testi
 		t.Fatalf("default ContextWindowTokens = %d, want %d", resolvedDefault.ContextWindowTokens, DefaultAgentUnknownContextWindowBudgetTokens)
 	}
 
-	// Verified model claiming zero context window must STILL fail closed.
-	badVerified := NewAIBackedPublicChatBindingResolver(stubUnverifiedPublicChatAI{
-		contextWindow: 0,
-		catalogRev:    "catalog-v1",
-		modelRev:      "2026-01-01",
-		providerID:    "openai",
+	// A catalog revision does not promise a model window.
+	resolver = NewAIBackedPublicChatBindingResolver(stubContextPublicChatAI{
+		contextWindow: 0, catalogRev: "catalog-v1", modelRev: "2026-01-01", providerID: "openai",
 	})
-	if _, err := badVerified.ResolvePublicChatBinding(context.Background(), PublicChatBindingResolutionRequest{
-		Capability:   runtimeAgentAIConfigCapabilityTextGenerate,
-		BindingAlias: "openai",
-		ModelID:      "gpt-verified-broken",
-		RouteHint:    runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-		ConnectorID:  "conn-day0",
-		TargetRef:    cloudTarget,
-	}); err == nil {
-		t.Fatal("verified target with zero context window must fail closed")
+	if _, err := resolver.ResolvePublicChatBinding(context.Background(), PublicChatBindingResolutionRequest{
+		Capability: runtimeAgentAIConfigCapabilityTextGenerate, BindingAlias: "openai",
+		ModelID: "gpt-99-day0-unlisted", RouteHint: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
+		ConnectorID: "conn-day0", TargetRef: cloudTarget,
+	}); err != nil {
+		t.Fatalf("known model without a window: %v", err)
 	}
 }
 
-func TestRuntimeAgentUnverifiedRealtimeBindingUsesConfigurableHistoryBudgetWithoutTeardown(t *testing.T) {
+func TestRuntimeAgentCloudRealtimeBindingUsesConfigurableHistoryBudgetWithoutTeardown(t *testing.T) {
 	t.Parallel()
 
 	captured := agentintent.RealtimeContext{
@@ -145,15 +139,15 @@ func TestRuntimeAgentUnverifiedRealtimeBindingUsesConfigurableHistoryBudgetWitho
 	if binding.ContextWindowTokens != 20000 {
 		t.Fatalf("realtimeContextBinding ContextWindowTokens = %d, want 20000", binding.ContextWindowTokens)
 	}
-	if binding.CatalogRevision != "unverified" || binding.ModelRevision != "unverified" {
-		t.Fatalf("realtimeContextBinding revisions = (%q, %q), want unverified", binding.CatalogRevision, binding.ModelRevision)
+	if binding.CatalogRevision != "" || binding.ModelRevision != "" {
+		t.Fatalf("realtimeContextBinding revisions = (%q, %q), want unknown window", binding.CatalogRevision, binding.ModelRevision)
 	}
 	if strings.TrimSpace(binding.RouteDigest) == "" {
 		t.Fatal("realtimeContextBinding produced empty RouteDigest")
 	}
 }
 
-func TestSharedLocalAgentAIConfigProjectsUnverifiedCloudSelectionWithNilContextWindow(t *testing.T) {
+func TestSharedLocalAgentAIConfigProjectsUnlistedCloudSelectionWithNilContextWindow(t *testing.T) {
 	t.Parallel()
 
 	const accountID = "account-day0"
@@ -205,13 +199,55 @@ func TestSharedLocalAgentAIConfigProjectsUnverifiedCloudSelectionWithNilContextW
 	if sel.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
 		t.Fatalf("effective selection state = %s, want READY (reasons=%v)", sel.GetState(), sel.GetReasons())
 	}
-	if sel.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("VerificationState = %s, want UNVERIFIED", sel.GetVerificationState())
+	if sel.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNSPECIFIED {
+		t.Fatalf("VerificationState = %s, want unset", sel.GetVerificationState())
 	}
 	if sel.GetCapabilityProfile() == nil {
-		t.Fatal("expected CapabilityProfile on UNVERIFIED effective selection")
+		t.Fatal("expected CapabilityProfile on unlisted effective selection")
 	}
 	if sel.GetCapabilityProfile().ContextWindowTokens != nil {
-		t.Fatalf("UNVERIFIED CapabilityProfile.ContextWindowTokens = %v, want nil (never fabricate 32768)", sel.GetCapabilityProfile().GetContextWindowTokens())
+		t.Fatalf("unlisted CapabilityProfile.ContextWindowTokens = %v, want nil (never fabricate 32768)", sel.GetCapabilityProfile().GetContextWindowTokens())
+	}
+}
+
+func TestSharedCloudWriteFreezesModelProtocolAndKeepsSelectionSource(t *testing.T) {
+	const account = "account-protocol"
+	svc := newSharedAIConfigTestService(t)
+	store := connector.NewConnectorStoreWithMemorySecrets(t.TempDir())
+	record, err := store.Create(connector.ConnectorRecord{
+		Kind: runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED, OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER,
+		OwnerID: account, Provider: "dashscope", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+	}, "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver, err := aicatalog.NewResolver(aicatalog.ResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetConnectorStore(store)
+	svc.SetModelCatalog(resolver)
+	ctx, requestContext := sharedAIConfigTestContext(account, "nimi.desktop")
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "audio.synthesize",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: record.ConnectorID, Target: &runtimev1.CloudModelTarget{
+				Provider: "dashscope", ModelId: "cosyvoice-v3-plus", TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+			},
+		}},
+	}
+	receipt, err := svc.OverwriteSharedLocalAgentAIConfig(ctx, &runtimev1.OverwriteSharedLocalAgentAIConfigRequest{
+		Context: requestContext, ExpectedRevision: aiconfig.InitialRevision, Capabilities: []*runtimev1.AIConfigCapabilityIntent{intent},
+	})
+	if err != nil || !receipt.GetCommitted() {
+		t.Fatalf("write: %v, %v", receipt, err)
+	}
+	saved, _, found, err := svc.readSharedLocalAgentAIConfig(ctx, account)
+	if err != nil || !found {
+		t.Fatalf("read: %v", err)
+	}
+	target := saved.GetCapabilities()[0].GetCloud().GetTarget()
+	if target.GetWireDialect() != "dashscope.tts_ws" || target.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT {
+		t.Fatalf("saved target = %v", target)
 	}
 }

@@ -116,7 +116,7 @@ test('catalog reads preserve unavailable models and never perform a connection c
       requested.push(request.pageToken);
       assert.equal(request.forceRefresh, false, 'cache bypass does not request provider discovery');
       return { models: [{ modelLabel: 'Same name', provider: 'test-provider', providerModelId: request.pageToken ? 'model-b' : 'model-a',
-        available: !request.pageToken, capabilities: ['text.generate'], targetSource: 1, verificationState: 1, defaultWireDialectByCapability: {}, selectableDialects: [] }],
+        available: !request.pageToken, capabilities: ['text.generate'], targetSource: 1, defaultWireDialectByCapability: {}, selectableDialects: [] }],
         nextPageToken: request.pageToken ? '' : 'next' };
     },
     async testConnector() { assert.fail('catalog browsing must not test connectivity'); },
@@ -163,7 +163,7 @@ test('incomplete or cyclic model pagination is rejected instead of cached as com
 
 test('a malformed catalog identity cannot turn a nonempty owner response into empty success', async () => {
   const inventory = createNimiRuntimeConnectorInventoryClient({ connectors: {
-    async listConnectorModels() { return { models: [{ provider: 'test', providerModelId: '', capabilities: [], available: true, modelLabel: '', targetSource: 0, verificationState: 0, defaultWireDialectByCapability: {}, selectableDialects: [] }], nextPageToken: '' }; },
+    async listConnectorModels() { return { models: [{ provider: 'test', providerModelId: '', capabilities: [], available: true, modelLabel: '', targetSource: 0, defaultWireDialectByCapability: {}, selectableDialects: [] }], nextPageToken: '' }; },
   } as NimiRuntimeConnectorClient });
   await assert.rejects(inventory.listConnectorCatalog('connection'), /did not complete pagination/);
 });
@@ -274,7 +274,6 @@ test('Nimi Runtime connector inventory caches connectors and model descriptors a
           providerModelId: 'openrouter/auto',
           provider: 'openrouter',
           targetSource: 1,
-          verificationState: 1,
           defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
           selectableDialects: [{ capabilityContract: 'text.generate', wireDialects: ['openai.chat_completions'] }],
         }],
@@ -309,7 +308,6 @@ test('Nimi Runtime connector inventory caches connectors and model descriptors a
     providerModelId: 'openrouter/auto',
     capabilities: ['text.generate'],
     targetSource: 'catalog',
-    verificationState: 'verified',
     defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
     selectableDialects: [{ capabilityContract: 'text.generate', wireDialects: ['openai.chat_completions'] }],
   }]);

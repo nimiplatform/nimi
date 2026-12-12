@@ -73,7 +73,7 @@ func (s *Service) resolveVoiceAssetCloudLifecycle(asset *runtimev1.VoiceAsset, t
 		Dialect:    wireDialect,
 		BindingID:  providerBindingID,
 		Capability: aicapabilities.VoiceCreate,
-		Quirks:     connector.DialectQuirksForTarget(provider, wireDialect, modelID),
+		Quirks:     connector.DialectQuirksForTarget(provider, wireDialect, modelID, nil),
 	}
 	return &voiceAssetCloudLifecycle{
 		intent:         intent,

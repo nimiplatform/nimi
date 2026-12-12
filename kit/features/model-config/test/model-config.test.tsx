@@ -123,7 +123,7 @@ async function renderSurface(
             options: [{
               connectorRef: query.connectorRef, label: 'Cloud Model', capabilityContract: query.capabilityContract,
               target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' as const },
-              verificationState: 'verified' as const,
+
               supportedFeatures: [], state: 'ready' as const, reasons: [],
             }],
             truncated: false,
@@ -378,7 +378,7 @@ describe('public Model Config contract', () => {
     };
     const option = (efforts: ('low' | 'high')[]) => ({
       connectorRef: connector.connectorRef, label: 'Test model', capabilityContract, target,
-      state: 'ready' as const, reasons: [], supportedFeatures: [], verificationState: 'unverified' as const,
+      state: 'ready' as const, reasons: [], supportedFeatures: [],
       capabilityProfile: {
         wireDialect: target.wireDialect, inputRoles: [], silentIgnoreFields: [],
         detail: { oneofKind: 'text' as const, text: {
@@ -643,7 +643,7 @@ describe('public Model Config contract', () => {
             target: {
               connectorRef: 'connector-test', label: 'Cloud Model', capabilityContract: 'text.generate',
               target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' },
-              verificationState: 'verified',
+
               supportedFeatures: [], state: 'ready', reasons: [],
             },
           },
@@ -892,7 +892,7 @@ describe('public Model Config contract', () => {
   it('reads current Local options when switching from a committed Cloud route', async () => {
     const onOverwrite = committedOverwrite();
     const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract:'text.generate', connectorRef:'connector-test', target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'} });
-    const node = await renderSurface(onOverwrite, vi.fn(), { initialCapabilityContract:'text.generate', capabilities:[intent], effectiveSelections:[{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'},verificationState:'verified',supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}] });
+    const node = await renderSurface(onOverwrite, vi.fn(), { initialCapabilityContract:'text.generate', capabilities:[intent], effectiveSelections:[{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'},supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}] });
     act(()=>{ (node.querySelector('[data-testid="model-config-model-trigger:text.generate"]') as HTMLButtonElement).click(); });
     await flush();
     const dialog = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]') as HTMLElement;
@@ -944,7 +944,7 @@ describe('public Model Config contract', () => {
     const ready = await renderSurface(committedOverwrite(), vi.fn(), {
       initialCapabilityContract: 'text.generate',
       capabilities: [intent],
-      effectiveSelections: [{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'},verificationState:'verified',supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}],
+      effectiveSelections: [{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'},supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}],
     });
     expect(ready.querySelector('[data-nimi-model-config-cloud]')).toBeTruthy();
     expect(ready.querySelector('[data-nimi-model-config-cloud-blocked]')).toBeNull();
@@ -959,7 +959,7 @@ describe('public Model Config contract', () => {
       capabilities: [intent],
       effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'cloud', cloud: {
         connector: { connectorRef: 'connector-plan', label: 'ChatGPT', provider: 'openai_chatgpt_plan', state: 'ready', reasons: [] },
-        target: { connectorRef: 'connector-plan', label: 'GPT-6 Luna', capabilityContract: 'text.generate', target, verificationState: 'verified', supportedFeatures: [], state: 'ready', reasons: [] },
+        target: { connectorRef: 'connector-plan', label: 'GPT-6 Luna', capabilityContract: 'text.generate', target, supportedFeatures: [], state: 'ready', reasons: [] },
       } }, reasons: [] }],
     });
     const note = node.querySelector('[data-nimi-model-config-cloud] [data-nimi-model-config-chatgpt-plan="true"]');
@@ -982,7 +982,7 @@ describe('public Model Config contract', () => {
         options: [{
           connectorRef: query.connectorRef, label: 'Cloud Model', capabilityContract: query.capabilityContract,
           target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' as const },
-          verificationState: 'verified' as const,
+
           supportedFeatures: [], state: 'ready', reasons: [],
         }],
         truncated: false,
@@ -1031,7 +1031,7 @@ describe('public Model Config contract', () => {
         options: [{
           connectorRef: query.connectorRef, label: 'Cloud Model', capabilityContract: query.capabilityContract,
           target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' as const },
-          verificationState: 'verified' as const,
+
           supportedFeatures: [], state: 'ready', reasons: [],
         }],
         truncated: false,
@@ -1092,7 +1092,7 @@ describe('public Model Config contract', () => {
           wireDialect: 'dashscope.tts',
           targetSource: 'catalog' as const,
         },
-        verificationState: 'verified' as const,
+
         supportedFeatures: [],
         state: 'ready' as const,
         reasons: [],
@@ -1159,7 +1159,7 @@ describe('public Model Config contract', () => {
         kind: query.kind, options: ['model-a', 'model-b', 'model-c'].map((model) => ({
           connectorRef: query.connectorRef, label: model, capabilityContract: query.capabilityContract,
           target: { provider: 'test', modelId: model, wireDialect: 'test', targetSource: 'catalog' as const },
-          verificationState: 'verified' as const,
+
           supportedFeatures: [], state: 'ready' as const, reasons: [],
         })), truncated: false,
       };
@@ -1737,7 +1737,7 @@ describe('Model Config capability sections', () => {
         wireDialect: 'openai.responses',
         targetSource: 'discovered' as const,
       },
-      verificationState: 'unverified' as const,
+
       supportedFeatures: [],
       state: 'ready' as const,
       reasons: [],
@@ -1792,7 +1792,7 @@ describe('Model Config capability sections', () => {
               wireDialect: 'openai.responses',
               targetSource: 'catalog' as const,
             },
-            verificationState: 'verified' as const,
+
             capabilityProfile: {
               wireDialect: 'openai.responses',
               inputRoles: [],
@@ -1832,7 +1832,8 @@ describe('Model Config capability sections', () => {
     expect(officialToggle.getAttribute('aria-expanded')).toBe('false');
     expect(document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"]')).toBeNull();
     const catalogRow = document.body.querySelector('[data-nimi-model-picker-source="cloud"]') as HTMLButtonElement;
-    expect(catalogRow?.textContent).toContain('Verified');
+    expect(catalogRow?.textContent).toContain('gpt-5.4');
+    expect(catalogRow?.textContent).not.toMatch(/verified/i);
     expect(document.body.textContent).not.toContain('32768');
     expect(document.body.textContent).not.toContain('32,768');
 
@@ -1856,7 +1857,8 @@ describe('Model Config capability sections', () => {
     const cloudRows = Array.from(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]'));
     expect(cloudRows).toHaveLength(2);
     expect(cloudRows[1]?.textContent).toContain('gpt-5.4-preview');
-    expect(cloudRows[1]?.textContent).toContain('Unverified');
+    expect(cloudRows[1]?.textContent).toContain('Live');
+    expect(cloudRows[1]?.textContent).not.toMatch(/verified/i);
 
     refresh.mockImplementationOnce(() => { throw new Error('Rate limited'); });
     await act(async () => { refreshBtn.click(); });
@@ -1901,7 +1903,7 @@ describe('Model Config capability sections', () => {
     expect(compatToggle.getAttribute('aria-expanded')).toBe('true');
     expect(document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"]')).toBeTruthy();
 
-    // Inline Custom Model ID (`direct`) entry saves CloudModelTarget with targetSource=DIRECT & Unverified badge
+    // Inline Custom Model ID (`direct`) entry saves CloudModelTarget with targetSource=DIRECT and a neutral source label
     const customInput = document.body.querySelector('[data-nimi-model-config-custom-model-id="true"]') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(customInput, 'deepseek-r2-custom');
@@ -1912,7 +1914,7 @@ describe('Model Config capability sections', () => {
     act(() => { applyCustomBtn.click(); });
     await flush();
 
-    expect(node.querySelector('[data-nimi-model-config-verification-state="unverified"]')?.textContent).toBe('Unverified');
+    expect(node.querySelector('[data-nimi-model-config-target-source="direct"]')?.textContent).toBe('Custom');
     expect(node.querySelector('[data-nimi-model-config-capability-profile="true"]')?.textContent).toContain('anthropic.messages');
 
     await act(async () => {
@@ -1932,7 +1934,7 @@ describe('Model Config capability sections', () => {
     });
   });
 
-  it('shows Chinese verification badges (目录已审校 / 未审校) and omits unknown contextWindowTokens', async () => {
+  it('omits Cloud verification badges and unknown contextWindowTokens in Chinese', async () => {
     const intent = createNimiCloudAIConfigCapabilityIntent({
       capabilityContract: 'text.generate',
       connectorRef: 'conn-openai',
@@ -1950,7 +1952,7 @@ describe('Model Config capability sections', () => {
       effectiveSelections: [{
         capabilityContract: 'text.generate',
         state: 'ready',
-        verificationState: 'verified',
+
         resource: {
           oneofKind: 'cloud',
           cloud: {
@@ -1960,7 +1962,7 @@ describe('Model Config capability sections', () => {
               label: 'gpt-5.4',
               capabilityContract: 'text.generate',
               target: { provider: 'openai', modelId: 'gpt-5.4', wireDialect: 'openai.responses', targetSource: 'catalog' },
-              verificationState: 'verified',
+
               capabilityProfile: { wireDialect: 'openai.responses', inputRoles: [], silentIgnoreFields: [] },
               supportedFeatures: [],
               state: 'ready',
@@ -1971,7 +1973,8 @@ describe('Model Config capability sections', () => {
         reasons: [],
       }],
     });
-    expect(node.querySelector('[data-nimi-model-config-verification-state="verified"]')?.textContent).toBe('目录已审校');
+    expect(node.textContent).not.toMatch(/审校|已验证|未验证/);
+    expect(node.querySelector('[data-nimi-model-config-target-source]')).toBeNull();
     expect(node.textContent).not.toContain('32768');
     expect(node.textContent).not.toContain('上下文窗口');
   });
@@ -1994,7 +1997,7 @@ describe('Model Config capability sections', () => {
       effectiveSelections: [{
         capabilityContract: 'video.generate',
         state: 'ready',
-        verificationState: 'verified',
+
         resource: {
           oneofKind: 'cloud',
           cloud: {
@@ -2004,7 +2007,7 @@ describe('Model Config capability sections', () => {
               label: 'kling-v2',
               capabilityContract: 'video.generate',
               target: { provider: 'kling', modelId: 'kling-v2', wireDialect: 'kling.async', targetSource: 'catalog' },
-              verificationState: 'verified',
+
               capabilityProfile: {
                 wireDialect: 'kling.async',
                 inputRoles: [
@@ -2113,7 +2116,7 @@ describe('Model Config capability sections', () => {
     expect(optionLabels).not.toContain('dashscope.images');
   });
 
-  it('gates Refresh live models by supportsLiveDiscovery, expands wire dialect for nimillm, never infers verified from catalog, and labels detail row Verification', async () => {
+  it('gates Refresh live models by supportsLiveDiscovery, expands wire dialect for nimillm, and keeps catalog details neutral', async () => {
     const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
       if (query.kind === 'cloud-connectors') {
         return {
@@ -2146,11 +2149,11 @@ describe('Model Config capability sections', () => {
           options: [
             {
               connectorRef: query.connectorRef,
-              label: 'Catalog Target Missing Verification',
+              label: 'Catalog model',
               capabilityContract: query.capabilityContract,
               target: {
                 provider: query.connectorRef === 'conn-nimillm' ? 'nimillm' : 'anthropic',
-                modelId: 'catalog-unverified-1',
+                modelId: 'catalog-model-1',
                 wireDialect: query.connectorRef === 'conn-nimillm' ? 'openai.responses' : 'anthropic.messages',
                 targetSource: 'catalog' as const,
               },
@@ -2184,15 +2187,14 @@ describe('Model Config capability sections', () => {
     expect(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]')).toBeTruthy();
     expect(document.body.querySelector('[aria-label="Wire Dialect"]')).toBeTruthy();
 
-    // 2. Catalog target without verificationState must NOT infer verified; detail row must say Verification, not Verified.
+    // 2. Source describes how the model was selected.
     const row = document.body.querySelector('[data-nimi-model-picker-source="cloud"]') as HTMLButtonElement;
     expect(row).toBeTruthy();
     act(() => { row.click(); });
     await flush();
     const dialogText = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]')?.textContent ?? '';
-    expect(dialogText).toContain('Unverified');
-    expect(dialogText).toContain('Verification');
-    expect(dialogText).not.toMatch(/\bVerifiedUnverified\b/);
+    expect(dialogText).toContain('Catalog');
+    expect(dialogText).not.toMatch(/verified|verification/i);
 
     // 3. Switch to connector where supportsLiveDiscovery returns false: Refresh live models MUST be hidden.
     await selectField(document.body, 'Cloud Connector', 'Static Provider');

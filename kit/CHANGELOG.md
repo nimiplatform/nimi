@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Cloud model sources
+
+Breaking change for 0.x Model Config hosts. Use the Cloud source labels for discovered and manually entered models. Remove Cloud verification labels from copy overrides and use the updated SDK and native carrier together. Local and External state is unchanged.
+
 ## Unreleased — Cloud model selection
 
 Breaking change for 0.x hosts using Model Config. Remove `onRefreshLiveCloudModels`, `ModelConfigRefreshLiveCloudModels` and `supportsLiveCloudDiscovery`. Forward the full `listOptions` query including `search` and `refreshLive` to the owner’s AIConfig client. The picker uses `supportsLiveDiscovery` on each Connector and receives one merged, bounded list from Runtime.

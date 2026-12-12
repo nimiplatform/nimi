@@ -139,7 +139,6 @@ func mapCatalogModelDetail(detail aicatalog.CatalogModelDetailRecord) *runtimev1
 		primaryCap,
 		catalogProviderModelID(detail.Model),
 		wireDialect,
-		runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED,
 		&rec,
 		nil,
 	)

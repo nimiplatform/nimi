@@ -12,7 +12,7 @@ Zero-framework, zero-Kit precompiled Shadow DOM platform shell for Nimi Apps acr
 
 - `<nimi-shell>` — Singleton Shadow DOM orchestrator and portal root.
 - `<nimi-status-pill variant="pill|compact|icon" align="start|end">` — Account, PC connection status, and model drawer trigger. Automatically suppresses `<nimi-shell>`'s floating corner dock when connected.
-- `<nimi-model-pill slot-id="<id>">` — Displays active model, consumer source badge (`Local` / `Local Service` / `Cloud`), and verification state, opening the slot switcher / model drawer on click. Always uses `slot-id` (never HTML `slot`).
+- `<nimi-model-pill slot-id="<id>">` — Displays the active model, its source (`Local` / `Local Service` / `Cloud`), and the verification state for Local and Local Service models. Click to open the model drawer. Cloud choices show whether a model was found on refresh or entered manually. Always uses `slot-id` (never HTML `slot`).
 
 ## Host CSS Custom Properties
 

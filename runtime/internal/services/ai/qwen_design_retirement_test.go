@@ -44,8 +44,8 @@ func TestRetiredQwenTTSOptionsAndSavedConfigFailClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			read, err := fixture.service.GetAppAIConfig(localAppAIConfigContext("user-001", appID, accountservice.LocalAppOperationAppAIConfigRead), &runtimev1.GetAppAIConfigRequest{})
-			if err != nil || len(read.GetEffectiveSelections()) != 1 || read.GetEffectiveSelections()[0].GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-				t.Fatalf("retired saved selection must project UNVERIFIED: %v %v", read, err)
+			if err != nil || len(read.GetEffectiveSelections()) != 1 || read.GetEffectiveSelections()[0].GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNSPECIFIED {
+				t.Fatalf("retired saved selection must not expose a verification state: %v %v", read, err)
 			}
 			ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 				AccountID: "user-001", AppID: appID, RegisteredAppSubject: "retired-design-principal", Operation: accountservice.LocalAppOperationScenarioJobSubmit,
@@ -57,7 +57,7 @@ func TestRetiredQwenTTSOptionsAndSavedConfigFailClosed(t *testing.T) {
 				}},
 			})
 			if err != nil {
-				t.Fatalf("retired UNVERIFIED target must execute along wire dialect without catalog pre-block: %v", err)
+				t.Fatalf("retired target must execute along wire dialect without catalog pre-block: %v", err)
 			}
 			getCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 				AccountID: "user-001", AppID: appID, RegisteredAppSubject: "retired-design-principal", Operation: accountservice.LocalAppOperationScenarioJobGet,

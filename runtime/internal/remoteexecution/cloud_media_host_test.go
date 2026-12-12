@@ -306,7 +306,7 @@ func TestCloudDialectRegistryCoversEveryConnectorProviderPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("provider %q default (%s, %s) missing from CloudDialectRegistry: %v", provider, defDialect, capability, err)
 			}
-			quirks := connector.DialectQuirksForTarget(provider, defDialect, "")
+			quirks := connector.DialectQuirksForTarget(provider, defDialect, "", nil)
 			if err := d.Surface(quirks).ValidateAllowRemoteHTTPSParity(d.CustodyBudget(quirks)); err != nil {
 				t.Fatalf("provider %q default (%s, %s) failed D-05 parity: %v", provider, defDialect, capability, err)
 			}
@@ -317,7 +317,7 @@ func TestCloudDialectRegistryCoversEveryConnectorProviderPolicy(t *testing.T) {
 				if err != nil {
 					t.Fatalf("provider %q selectable (%s, %s) missing from CloudDialectRegistry: %v", provider, dialectID, capability, err)
 				}
-				quirks := connector.DialectQuirksForTarget(provider, dialectID, "")
+				quirks := connector.DialectQuirksForTarget(provider, dialectID, "", nil)
 				if err := d.Surface(quirks).ValidateAllowRemoteHTTPSParity(d.CustodyBudget(quirks)); err != nil {
 					t.Fatalf("provider %q selectable (%s, %s) failed D-05 parity: %v", provider, dialectID, capability, err)
 				}

@@ -60,12 +60,14 @@ func (s *Service) validateChangedSharedAIConfigResourceReferences(
 			continue
 		}
 		if cloud := capability.GetCloud(); cloud != nil {
-			if _, err := connector.ValidateAIConfigCloudSelection(
+			resolution, err := connector.ValidateAIConfigCloudSelection(
 				s.connectorStore, s.modelCatalog, accountNamespace,
 				capability.GetCapabilityContract(), cloud.GetConnectorRef(), cloud.GetTarget(),
-			); err != nil {
+			)
+			if err != nil {
 				return err
 			}
+			cloud.Target = resolution.Target
 			continue
 		}
 		if ext := capability.GetExternal(); ext != nil {
@@ -204,7 +206,6 @@ func (s *Service) projectSharedCloudEffectiveSelection(
 		label = strings.TrimSpace(resolution.Record.Provider)
 	}
 	selection.State = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY
-	selection.VerificationState = resolution.VerificationState
 	if resolution.CapabilityProfile != nil {
 		selection.CapabilityProfile, _ = proto.Clone(resolution.CapabilityProfile).(*runtimev1.CapabilityProfile)
 	}
@@ -226,7 +227,6 @@ func (s *Service) projectSharedCloudEffectiveSelection(
 			Target:             targetClone,
 			SupportedFeatures:  append([]string(nil), resolution.Features...),
 			State:              runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY,
-			VerificationState:  resolution.VerificationState,
 			CapabilityProfile:  profileClone,
 		},
 	}}
@@ -452,7 +452,7 @@ func (s *Service) listSharedAIConfigCloudTargetOptions(
 		}
 		projected = append(projected, &runtimev1.AIConfigCloudTargetProjection{
 			ConnectorRef: option.ConnectorRef, Label: option.Label, CapabilityContract: option.Capability,
-			Target: target, VerificationState: option.VerificationState, CapabilityProfile: profile,
+			Target: target, CapabilityProfile: profile,
 			SupportedFeatures: append([]string(nil), option.SupportedFeatures...), State: option.State, Reasons: reasons,
 		})
 	}

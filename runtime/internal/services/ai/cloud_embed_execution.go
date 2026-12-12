@@ -34,7 +34,6 @@ type cloudEmbedResult struct {
 type cloudEmbedEffectiveInputs struct {
 	supportsImageInput bool
 	dimension          int
-	verificationState  runtimev1.VerificationState
 	implementation     *runtimev1.CapabilityImplementationIdentity
 	cloudTarget        *runtimev1.CloudModelTarget
 	provider           string
@@ -147,7 +146,7 @@ func (s *Service) captureCloudEmbedBinding(ctx context.Context, head *runtimev1.
 	if err != nil || embedDialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID, resolution.CatalogModel)
 	embedSurface := embedDialect.Surface(quirks)
 	implementation := cloudImplementationIdentityForTarget(provider, aicapabilities.TextEmbed)
 	cloudTarget, _ := proto.Clone(resolution.Target).(*runtimev1.CloudModelTarget)
@@ -169,7 +168,6 @@ func (s *Service) captureCloudEmbedBinding(ctx context.Context, head *runtimev1.
 	effective := &cloudEmbedEffectiveInputs{
 		supportsImageInput: embedSurface.SupportsRole(mediacustody.RoleReference),
 		dimension:          dimension,
-		verificationState:  resolution.VerificationState,
 		implementation:     implementation,
 		cloudTarget:        cloudTarget,
 		provider:           provider,
@@ -213,7 +211,7 @@ func (s *Service) bindCloudEmbedRequest(ctx context.Context, binding *cloudEmbed
 	if err != nil || dialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	quirks := connector.DialectQuirksForTarget(binding.provider, binding.wireDialect, binding.providerModelID)
+	quirks := binding.quirks
 	surface := dialect.Surface(quirks)
 	if len(imageIDs) > 0 && !surface.SupportsRole(mediacustody.RoleReference) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
@@ -263,14 +261,13 @@ func (s *Service) bindCloudEmbedRequest(ctx context.Context, binding *cloudEmbed
 	}
 	effective.resolvedAssembly, err = newCloudResolvedAssembly(
 		cloudResolvedRequestEmbed, aicapabilities.TextEmbed, effective.implementation, effective.cloudTarget,
-		effective.connector, effective.defaults, effective.request, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, cloudMediaStreamNone,
+		effective.connector, quirks, effective.defaults, effective.request, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, cloudMediaStreamNone,
 		effective.traceID, effective.appID, effective.accountID, nil,
 	)
 	if err != nil {
 		effective.release()
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud ResolvedAssembly capture failed"})
 	}
-	effective.resolvedAssembly.VerificationState = effective.verificationState
 	requestHead := &runtimev1.ScenarioRequestHead{AppId: binding.appID, SubjectUserId: binding.accountID}
 	capturedMedia, err := s.captureRetrievalImages(ctx, requestHead, binding.wireDialect, spec.ImageArtifactIds)
 	if err != nil {

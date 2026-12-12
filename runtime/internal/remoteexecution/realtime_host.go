@@ -61,7 +61,7 @@ func (h *ProviderRealtimeHost) OpenAccountRealtimeSession(ctx context.Context, c
 		Endpoint:          resolution.Record.Endpoint,
 		AllowLoopback:     h.allowLoopback,
 		ConnectorID:       resolution.Record.ConnectorID,
-		Quirks:            connector.DialectQuirksForTarget(providerID, wireDialect, modelID),
+		Quirks:            connector.DialectQuirksForTarget(providerID, wireDialect, modelID, resolution.CatalogModel),
 	}
 	req.InputAudio, err = nimillm.NegotiateRealtimeInputAudio(wireDialect, target, req.InputAudio)
 	if err != nil {

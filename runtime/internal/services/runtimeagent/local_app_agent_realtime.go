@@ -242,12 +242,7 @@ func realtimeContextBinding(captured agentintent.RealtimeContext, fallbackHistor
 			fallbackHistoryBudget = DefaultAgentUnknownContextWindowBudgetTokens
 		}
 		contextWindow = fallbackHistoryBudget
-		if catalogRevision == "" {
-			catalogRevision = "unverified"
-		}
-		if modelRevision == "" {
-			modelRevision = "unverified"
-		}
+
 	}
 	resolution := PublicChatBindingResolution{
 		ModelID: captured.ModelID, ProviderID: captured.ProviderID, ConnectorID: captured.ConnectorID,

@@ -635,6 +635,9 @@ func (s *Service) listCommittedCloudPresetVoices(
 	}
 	modelResolved := composition.target.ProviderModelID()
 	providerType := composition.target.Provider()
+	if composition.resolution.CatalogModel == nil {
+		return &runtimev1.ListPresetVoicesResponse{ModelResolved: modelResolved, TraceId: ulid.Make().String()}, nil
+	}
 	voices, source, catalogVersion, err := resolveCatalogVoicesForSubject(ctx, modelResolved, providerType, s.speechCatalog)
 	if err != nil {
 		return nil, err

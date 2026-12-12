@@ -65,13 +65,11 @@ func (s *Service) listCatalogConnectorModels(subjectUserID string, provider stri
 		providerModelID := catalogProviderModelID(model.Model)
 		caps := catalogConnectorModelCapabilities(modelCatalog, subjectUserID, provider, model.Model.ModelID, model.Model.Capabilities)
 		defaults, selectable := ProviderDialectProjections(provider, caps)
-		applyCatalogModelDialectOverrides(provider, defaults, model.Model.WireDialectOverrides)
-		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
-		if officialDefaultEndpoint && len(defaults) > 0 {
-			verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+		if officialDefaultEndpoint {
+			applyCatalogModelDialectOverrides(provider, defaults, model.Model.WireDialectOverrides)
 		}
 		var ctxWindow *uint64
-		if verification == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && model.Model.ContextWindowTokens > 0 {
+		if officialDefaultEndpoint && len(defaults) > 0 && model.Model.ContextWindowTokens > 0 {
 			v := model.Model.ContextWindowTokens
 			ctxWindow = &v
 		}
@@ -82,7 +80,6 @@ func (s *Service) listCatalogConnectorModels(subjectUserID string, provider stri
 			ProviderModelId:                providerModelID,
 			Provider:                       provider,
 			TargetSource:                   runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
-			VerificationState:              verification,
 			DefaultWireDialectByCapability: defaults,
 			SelectableDialects:             selectable,
 			ContextWindowTokens:            ctxWindow,
@@ -96,7 +93,9 @@ func (s *Service) listCatalogConnectorModels(subjectUserID string, provider stri
 					mergedDefaults[capKey] = dialectID
 				}
 			}
-			applyCatalogModelDialectOverrides(provider, mergedDefaults, model.Model.WireDialectOverrides)
+			if officialDefaultEndpoint {
+				applyCatalogModelDialectOverrides(provider, mergedDefaults, model.Model.WireDialectOverrides)
+			}
 			existing.DefaultWireDialectByCapability = mergedDefaults
 			existing.SelectableDialects = mergedSelectable
 			if existing.ContextWindowTokens == nil && candidate.ContextWindowTokens != nil {
@@ -131,13 +130,12 @@ func mergeConnectorModelCapabilities(left, right []string) []string {
 }
 
 // CloudTargetResolution holds the validated, frozen Cloud target binding and
-// its orthogonally derived VerificationState and CapabilityProfile.
+// its current profile. CatalogModel is nil when the row does not apply to this route.
 type CloudTargetResolution struct {
 	Discovered              *nimillm.ProbeModel
 	Record                  ConnectorRecord
 	Target                  *runtimev1.CloudModelTarget
 	CapabilityContract      string
-	VerificationState       runtimev1.VerificationState
 	CapabilityProfile       *runtimev1.CapabilityProfile
 	CatalogModel            *aicatalog.CatalogModelRecord
 	EmbeddingDimension      int32
@@ -272,8 +270,8 @@ func (store *ConnectorStore) resolveAccountCloudTargetFromRecord(
 	}
 
 	// Rule 2: wire_dialect admitted for (provider, capabilityContract); freeze per-model override or provider default if empty.
-	catalogLookup := FindCatalogModelByProviderModelID(modelCatalog, accountID, provider, modelID)
-	resolvedDialect, dialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, target.GetWireDialect(), catalogLookup)
+	catalogModel := MatchCloudCatalogModel(record, modelCatalog, accountID, capabilityContract, modelID, target.GetWireDialect())
+	resolvedDialect, dialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, target.GetWireDialect(), catalogModel)
 	if !dialectOK {
 		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
@@ -316,32 +314,17 @@ func (store *ConnectorStore) resolveAccountCloudTargetFromRecord(
 		}
 	}
 
-	verificationState, catalogModel := DeriveCloudVerificationState(record, modelCatalog, accountID, capabilityContract, modelID, resolvedDialect)
 	var discovered *nimillm.ProbeModel
-	if capabilityContract == aicapabilities.TextGenerate {
-		if models, ok := store.cachedModels(record); ok {
-			for i := range models {
-				if models[i].ModelID == modelID {
-					discovered = &models[i]
-					break
-				}
-			}
-		}
+	if capabilityContract == aicapabilities.TextGenerate || capabilityContract == aicapabilities.RealtimeInteract {
+		discovered = store.CachedCloudModel(record, modelID)
 	}
-	profile := ProjectCloudCapabilityProfile(provider, capabilityContract, modelID, resolvedDialect, verificationState, catalogModel, discovered)
-
+	profile := ProjectCloudCapabilityProfile(provider, capabilityContract, modelID, resolvedDialect, catalogModel, discovered)
 	var embDim int32
-	if verificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED &&
-		catalogModel != nil && catalogModel.Model.EmbeddingDimension > 0 {
+	if catalogModel != nil {
 		embDim = catalogModel.Model.EmbeddingDimension
 	}
-	catalogSupportsCap := false
-	if catalogModel != nil {
-		caps := catalogConnectorModelCapabilities(modelCatalog, accountID, provider, catalogModel.Model.ModelID, catalogModel.Model.Capabilities)
-		catalogSupportsCap = containsExact(caps, capabilityContract)
-	}
-	dialectFeatures, dialectFeaturesResolved := DeriveCloudDialectFeatures(provider, capabilityContract, resolvedDialect)
-	features := ResolveCloudSupportedFeatures(provider, capabilityContract, resolvedDialect, catalogModel, catalogSupportsCap)
+	dialectFeatures, dialectFeaturesResolved := DeriveCloudDialectFeatures(provider, capabilityContract, resolvedDialect, modelID, catalogModel)
+	features := ResolveCloudSupportedFeatures(dialectFeatures, dialectFeaturesResolved, catalogModel)
 
 	frozenBindingID := providerBindingID
 	if frozenBindingID == "" {
@@ -364,7 +347,6 @@ func (store *ConnectorStore) resolveAccountCloudTargetFromRecord(
 		Record:                  record,
 		Target:                  frozenTarget,
 		CapabilityContract:      capabilityContract,
-		VerificationState:       verificationState,
 		CapabilityProfile:       profile,
 		CatalogModel:            catalogModel,
 		EmbeddingDimension:      embDim,

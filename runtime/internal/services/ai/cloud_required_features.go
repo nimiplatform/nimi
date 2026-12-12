@@ -27,6 +27,7 @@ func requireCloudRequiredFeatures(required []string, resolution *connector.Cloud
 			resolution.Target.GetProvider(),
 			resolution.CapabilityContract,
 			resolution.Target.GetWireDialect(),
+			resolution.Target.GetModelId(), resolution.CatalogModel,
 		); ok {
 			supported = derived
 		}

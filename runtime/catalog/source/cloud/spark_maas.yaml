@@ -28,7 +28,6 @@ runtime:
 defaults:
   default_text_model: spark-x2.6
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

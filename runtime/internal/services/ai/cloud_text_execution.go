@@ -135,7 +135,7 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	if dialectErr != nil || baseDialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID, resolution.CatalogModel)
 	surface := baseDialect.Surface(quirks)
 
 	implementation := cloudImplementationIdentityForTarget(provider, aicapabilities.TextGenerate)
@@ -153,7 +153,7 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	if err := validateReasoningConfig(preSpec); err != nil {
 		return nil, err
 	}
-	controls := connector.CloudReasoningControls(surface.Reasoning, resolution.VerificationState, resolution.CatalogModel, resolution.Discovered)
+	controls := connector.CloudReasoningControls(surface.Reasoning, resolution.CatalogModel, resolution.Discovered)
 	if err := textbehavior.ValidateReasoningControls(wireDialect, controls, preSpec.Reasoning); err != nil {
 		return nil, err
 	}
@@ -246,7 +246,7 @@ func (s *Service) captureCloudTextEffectiveInputs(
 		cleanup:           resolved.cleanup,
 	}
 	effective.resolvedAssembly, err = newImmediateCloudTextAssembly(
-		cloudTarget, connectorRecord, resolution.VerificationState, resolvedCloudContextWindowTokens(resolution),
+		cloudTarget, connectorRecord, quirks, resolution.CapabilityProfile.GetContextWindowTokens(),
 		mode, effective.traceID, effective.appID, effective.accountID,
 	)
 	if err != nil {

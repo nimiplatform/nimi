@@ -64,7 +64,7 @@ func TestCloudEmbeddingDimensionUsesExactAdmittedCatalogRow(t *testing.T) {
 			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"audit input"}},
 		}},
 	}
-	// 1. Official default OpenAI endpoint is VERIFIED and inherits catalog EmbeddingDimension=1536.
+	// 1. Official default OpenAI endpoint inherits catalog EmbeddingDimension=1536.
 	officialConn, err := f.service.connStore.Create(connector.ConnectorRecord{
 		ConnectorID: "connector-openai-official",
 		Kind:        runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
@@ -79,8 +79,8 @@ func TestCloudEmbeddingDimensionUsesExactAdmittedCatalogRow(t *testing.T) {
 	}
 	officialConnID := officialConn.ConnectorID
 	officialResolution, err := connector.ResolveAccountCloudTarget(f.service.connStore, catalog, "user-001", capabilitydriver.TextEmbedCapabilityContract, officialConnID, target)
-	if err != nil || officialResolution.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED || officialResolution.CatalogModel == nil || officialResolution.EmbeddingDimension != 1536 {
-		t.Fatalf("official VERIFIED catalog binding failed: %+v %v", officialResolution, err)
+	if err != nil || officialResolution.CatalogModel == nil || officialResolution.EmbeddingDimension != 1536 {
+		t.Fatalf("official catalog binding failed: %+v %v", officialResolution, err)
 	}
 	officialIntentCtx := executionintent.WithIntent(ctx, executionintent.Intent{
 		CapabilityContract: capabilitydriver.TextEmbedCapabilityContract,
@@ -90,14 +90,14 @@ func TestCloudEmbeddingDimensionUsesExactAdmittedCatalogRow(t *testing.T) {
 	})
 	officialEffective, err := f.service.captureCloudEmbedEffectiveInputs(officialIntentCtx, req.Head, req)
 	if err != nil || officialEffective.dimension != 1536 {
-		t.Fatalf("official VERIFIED capture = %+v %v, want dimension=1536", officialEffective, err)
+		t.Fatalf("official capture = %+v %v, want dimension=1536", officialEffective, err)
 	}
 
-	// 2. Custom loopback endpoint is UNVERIFIED and must not trust official catalog EmbeddingDimension;
+	// 2. Custom loopback endpoint is outside the catalog and must not trust official catalog EmbeddingDimension;
 	// explicit AIConfig defaults.dimensions binds the execution width.
 	resolution, err := connector.ResolveAccountCloudTarget(f.service.connStore, catalog, "user-001", capabilitydriver.TextEmbedCapabilityContract, f.connectorID, target)
-	if err != nil || resolution.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED || resolution.CatalogModel == nil || resolution.EmbeddingDimension != 0 {
-		t.Fatalf("custom UNVERIFIED binding must not inherit official catalog dimension: %+v %v", resolution, err)
+	if err != nil || resolution.CatalogModel != nil || resolution.EmbeddingDimension != 0 {
+		t.Fatalf("custom endpoint binding must not inherit official catalog dimension: %+v %v", resolution, err)
 	}
 	dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": 1536})
 	if err != nil {

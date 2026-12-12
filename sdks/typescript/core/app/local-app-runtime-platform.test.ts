@@ -1827,7 +1827,6 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
   const cloudTarget = {
     connectorRef: 'connector:work', label: 'GPT Test', capabilityContract: 'text.generate',
     target: { provider: 'openai', modelId: 'gpt-test', wireDialect: 'openai.chat_completions', targetSource: 'catalog' },
-    verificationState: 'verified',
     supportedFeatures: [], state: 'ready', reasons: [],
   } as const;
   const presetVoice = {

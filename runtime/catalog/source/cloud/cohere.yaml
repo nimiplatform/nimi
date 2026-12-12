@@ -1,6 +1,6 @@
 schema_version: 4
 provider: cohere
-catalog_version: 2026-12-02-cohere-rerank
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/cohere.yaml
 runtime:
   runtime_plane: remote
@@ -35,7 +35,6 @@ runtime:
 defaults:
   default_text_model: command-a-plus-05-2026
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

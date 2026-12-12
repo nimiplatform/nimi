@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.25 Cloud model sources
+
+Upgrade the Runtime, SDK and native carrier together. Cloud Connector models and Cloud target options no longer expose `verificationState`. Read `targetSource` on the Connector model or `target.targetSource` on the option for the selection source, and `capabilityProfile` for available controls. Cloud effective selections omit `verificationState`. Local and External selections retain it. A model entered by ID can still match a catalog entry.
+
 ## 0.25.0-rc.1
 
 Upgrade the SDK to `0.25.0-rc.1` and the Vercel AI adapter to `0.9.0-rc.1` together. Native hosts using the protected carrier need `nimi-shell-protected-local` `0.13.0`. See the migration notes below for streaming RPCs and unified media inputs.

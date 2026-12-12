@@ -1056,7 +1056,7 @@ func TestAgentRealtimeCustomEndpointDoesNotLeakOfficialContextWindow(t *testing.
 	}{
 		{name: "official endpoint and audited dialect uses catalog context window", model: "gpt-realtime-2.1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: true},
 		{name: "unofficial proxy endpoint sets context window 0", model: "gpt-realtime-2.1", endpoint: "https://proxy.example.test/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
-		{name: "official endpoint with unverified dialect sets context window 0", model: "gpt-live-1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
+		{name: "official endpoint with alternate dialect sets context window 0", model: "gpt-live-1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newManagedCloudScenarioTestFixture(t, "openai", tc.model, tc.endpoint, Config{})

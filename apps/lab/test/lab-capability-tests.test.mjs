@@ -3243,14 +3243,13 @@ test('P1-C09c/d streaming failure preserves diagnostic/traceId/interruption and 
   };
   const interruption = { cause: 'upstream-error', resubmitDisposition: 'outcome-uncertain' };
 
-  // text.tools allows submitting even when CapabilityProfile reports unavailable/unverified.
+  // text.tools allows submitting even when CapabilityProfile does not advertise the combination.
   assert.equal(
     labTextExchangeParameters.requiredInputIssue(
       { scenario: 'tool-call', delivery: 'stream' },
       {
         capabilityContract: 'text.generate',
         state: 'ready',
-        verificationState: 'unverified',
         capabilityProfile: {
           wireDialect: 'openai.responses',
           inputRoles: [],

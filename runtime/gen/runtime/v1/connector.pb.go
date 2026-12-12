@@ -1828,7 +1828,6 @@ type ConnectorModelDescriptor struct {
 	ProviderModelId                string                        `protobuf:"bytes,4,opt,name=provider_model_id,json=providerModelId,proto3" json:"provider_model_id,omitempty"`
 	Provider                       string                        `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
 	TargetSource                   CloudModelTargetSource        `protobuf:"varint,6,opt,name=target_source,json=targetSource,proto3,enum=nimi.runtime.v1.CloudModelTargetSource" json:"target_source,omitempty"`
-	VerificationState              VerificationState             `protobuf:"varint,7,opt,name=verification_state,json=verificationState,proto3,enum=nimi.runtime.v1.VerificationState" json:"verification_state,omitempty"`
 	DefaultWireDialectByCapability map[string]string             `protobuf:"bytes,8,rep,name=default_wire_dialect_by_capability,json=defaultWireDialectByCapability,proto3" json:"default_wire_dialect_by_capability,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	SelectableDialects             []*ProviderCapabilityDialects `protobuf:"bytes,9,rep,name=selectable_dialects,json=selectableDialects,proto3" json:"selectable_dialects,omitempty"`
 	ContextWindowTokens            *uint64                       `protobuf:"varint,10,opt,name=context_window_tokens,json=contextWindowTokens,proto3,oneof" json:"context_window_tokens,omitempty"`
@@ -1906,13 +1905,6 @@ func (x *ConnectorModelDescriptor) GetTargetSource() CloudModelTargetSource {
 		return x.TargetSource
 	}
 	return CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_UNSPECIFIED
-}
-
-func (x *ConnectorModelDescriptor) GetVerificationState() VerificationState {
-	if x != nil {
-		return x.VerificationState
-	}
-	return VerificationState_VERIFICATION_STATE_UNSPECIFIED
 }
 
 func (x *ConnectorModelDescriptor) GetDefaultWireDialectByCapability() map[string]string {
@@ -3519,7 +3511,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\tconnector\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ConnectorR\tconnector\"r\n" +
 	"\x1aProviderCapabilityDialects\x12/\n" +
 	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12#\n" +
-	"\rwire_dialects\x18\x02 \x03(\tR\fwireDialects\"\x86\x06\n" +
+	"\rwire_dialects\x18\x02 \x03(\tR\fwireDialects\"\xcd\x05\n" +
 	"\x18ConnectorModelDescriptor\x12\x1f\n" +
 	"\vmodel_label\x18\x01 \x01(\tR\n" +
 	"modelLabel\x12\x1c\n" +
@@ -3527,8 +3519,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"\fcapabilities\x18\x03 \x03(\tR\fcapabilities\x12*\n" +
 	"\x11provider_model_id\x18\x04 \x01(\tR\x0fproviderModelId\x12\x1a\n" +
 	"\bprovider\x18\x05 \x01(\tR\bprovider\x12L\n" +
-	"\rtarget_source\x18\x06 \x01(\x0e2'.nimi.runtime.v1.CloudModelTargetSourceR\ftargetSource\x12Q\n" +
-	"\x12verification_state\x18\a \x01(\x0e2\".nimi.runtime.v1.VerificationStateR\x11verificationState\x12\x99\x01\n" +
+	"\rtarget_source\x18\x06 \x01(\x0e2'.nimi.runtime.v1.CloudModelTargetSourceR\ftargetSource\x12\x99\x01\n" +
 	"\"default_wire_dialect_by_capability\x18\b \x03(\v2M.nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntryR\x1edefaultWireDialectByCapability\x12\\\n" +
 	"\x13selectable_dialects\x18\t \x03(\v2+.nimi.runtime.v1.ProviderCapabilityDialectsR\x12selectableDialects\x127\n" +
 	"\x15context_window_tokens\x18\n" +
@@ -3536,7 +3527,7 @@ const file_runtime_v1_connector_proto_rawDesc = "" +
 	"#DefaultWireDialectByCapabilityEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x18\n" +
-	"\x16_context_window_tokens\"\xdd\x01\n" +
+	"\x16_context_window_tokensJ\x04\b\a\x10\bR\x12verification_state\"\xdd\x01\n" +
 	"\x1aListConnectorModelsRequest\x12!\n" +
 	"\fconnector_id\x18\x01 \x01(\tR\vconnectorId\x12#\n" +
 	"\rforce_refresh\x18\x02 \x01(\bR\fforceRefresh\x12\x1b\n" +
@@ -3789,8 +3780,7 @@ var file_runtime_v1_connector_proto_goTypes = []any{
 	(*fieldmaskpb.FieldMask)(nil),             // 55: google.protobuf.FieldMask
 	(*Ack)(nil),                               // 56: nimi.runtime.v1.Ack
 	(CloudModelTargetSource)(0),               // 57: nimi.runtime.v1.CloudModelTargetSource
-	(VerificationState)(0),                    // 58: nimi.runtime.v1.VerificationState
-	(*CapabilityProfile)(nil),                 // 59: nimi.runtime.v1.CapabilityProfile
+	(*CapabilityProfile)(nil),                 // 58: nimi.runtime.v1.CapabilityProfile
 }
 var file_runtime_v1_connector_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.Connector.kind:type_name -> nimi.runtime.v1.ConnectorKind
@@ -3829,58 +3819,57 @@ var file_runtime_v1_connector_proto_depIdxs = []int32{
 	56, // 33: nimi.runtime.v1.TestConnectorResponse.ack:type_name -> nimi.runtime.v1.Ack
 	8,  // 34: nimi.runtime.v1.TestConnectorResponse.connector:type_name -> nimi.runtime.v1.Connector
 	57, // 35: nimi.runtime.v1.ConnectorModelDescriptor.target_source:type_name -> nimi.runtime.v1.CloudModelTargetSource
-	58, // 36: nimi.runtime.v1.ConnectorModelDescriptor.verification_state:type_name -> nimi.runtime.v1.VerificationState
-	50, // 37: nimi.runtime.v1.ConnectorModelDescriptor.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntry
-	29, // 38: nimi.runtime.v1.ConnectorModelDescriptor.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
-	4,  // 39: nimi.runtime.v1.ListConnectorModelsRequest.mode:type_name -> nimi.runtime.v1.ConnectorModelListMode
-	30, // 40: nimi.runtime.v1.ListConnectorModelsResponse.models:type_name -> nimi.runtime.v1.ConnectorModelDescriptor
-	51, // 41: nimi.runtime.v1.ProviderCatalogEntry.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ProviderCatalogEntry.DefaultWireDialectByCapabilityEntry
-	29, // 42: nimi.runtime.v1.ProviderCatalogEntry.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
-	33, // 43: nimi.runtime.v1.ListProviderCatalogResponse.providers:type_name -> nimi.runtime.v1.ProviderCatalogEntry
-	5,  // 44: nimi.runtime.v1.ModelCatalogProviderEntry.source:type_name -> nimi.runtime.v1.ModelCatalogProviderSource
-	36, // 45: nimi.runtime.v1.ListModelCatalogProvidersResponse.providers:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
-	7,  // 46: nimi.runtime.v1.CatalogSourceRef.source_kind:type_name -> nimi.runtime.v1.CatalogSourceKind
-	40, // 47: nimi.runtime.v1.CatalogVoiceEntry.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
-	40, // 48: nimi.runtime.v1.CatalogWorkflowModel.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
-	6,  // 49: nimi.runtime.v1.CatalogModelSummary.source:type_name -> nimi.runtime.v1.CatalogModelSource
-	39, // 50: nimi.runtime.v1.CatalogModelDetail.pricing:type_name -> nimi.runtime.v1.CatalogPricing
-	40, // 51: nimi.runtime.v1.CatalogModelDetail.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
-	6,  // 52: nimi.runtime.v1.CatalogModelDetail.source:type_name -> nimi.runtime.v1.CatalogModelSource
-	41, // 53: nimi.runtime.v1.CatalogModelDetail.voices:type_name -> nimi.runtime.v1.CatalogVoiceEntry
-	42, // 54: nimi.runtime.v1.CatalogModelDetail.voice_workflow_models:type_name -> nimi.runtime.v1.CatalogWorkflowModel
-	43, // 55: nimi.runtime.v1.CatalogModelDetail.model_workflow_binding:type_name -> nimi.runtime.v1.CatalogModelWorkflowBinding
-	59, // 56: nimi.runtime.v1.CatalogModelDetail.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
-	36, // 57: nimi.runtime.v1.ListCatalogProviderModelsResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
-	44, // 58: nimi.runtime.v1.ListCatalogProviderModelsResponse.models:type_name -> nimi.runtime.v1.CatalogModelSummary
-	36, // 59: nimi.runtime.v1.GetCatalogModelDetailResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
-	45, // 60: nimi.runtime.v1.GetCatalogModelDetailResponse.model:type_name -> nimi.runtime.v1.CatalogModelDetail
-	17, // 61: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:input_type -> nimi.runtime.v1.CreateConnectorRequest
-	19, // 62: nimi.runtime.v1.RuntimeConnectorService.GetConnector:input_type -> nimi.runtime.v1.GetConnectorRequest
-	21, // 63: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:input_type -> nimi.runtime.v1.ListConnectorsRequest
-	23, // 64: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:input_type -> nimi.runtime.v1.UpdateConnectorRequest
-	25, // 65: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:input_type -> nimi.runtime.v1.DeleteConnectorRequest
-	27, // 66: nimi.runtime.v1.RuntimeConnectorService.TestConnector:input_type -> nimi.runtime.v1.TestConnectorRequest
-	31, // 67: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:input_type -> nimi.runtime.v1.ListConnectorModelsRequest
-	34, // 68: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:input_type -> nimi.runtime.v1.ListProviderCatalogRequest
-	37, // 69: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:input_type -> nimi.runtime.v1.ListModelCatalogProvidersRequest
-	46, // 70: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:input_type -> nimi.runtime.v1.ListCatalogProviderModelsRequest
-	48, // 71: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:input_type -> nimi.runtime.v1.GetCatalogModelDetailRequest
-	18, // 72: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:output_type -> nimi.runtime.v1.CreateConnectorResponse
-	20, // 73: nimi.runtime.v1.RuntimeConnectorService.GetConnector:output_type -> nimi.runtime.v1.GetConnectorResponse
-	22, // 74: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:output_type -> nimi.runtime.v1.ListConnectorsResponse
-	24, // 75: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:output_type -> nimi.runtime.v1.UpdateConnectorResponse
-	26, // 76: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:output_type -> nimi.runtime.v1.DeleteConnectorResponse
-	28, // 77: nimi.runtime.v1.RuntimeConnectorService.TestConnector:output_type -> nimi.runtime.v1.TestConnectorResponse
-	32, // 78: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:output_type -> nimi.runtime.v1.ListConnectorModelsResponse
-	35, // 79: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:output_type -> nimi.runtime.v1.ListProviderCatalogResponse
-	38, // 80: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:output_type -> nimi.runtime.v1.ListModelCatalogProvidersResponse
-	47, // 81: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:output_type -> nimi.runtime.v1.ListCatalogProviderModelsResponse
-	49, // 82: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:output_type -> nimi.runtime.v1.GetCatalogModelDetailResponse
-	72, // [72:83] is the sub-list for method output_type
-	61, // [61:72] is the sub-list for method input_type
-	61, // [61:61] is the sub-list for extension type_name
-	61, // [61:61] is the sub-list for extension extendee
-	0,  // [0:61] is the sub-list for field type_name
+	50, // 36: nimi.runtime.v1.ConnectorModelDescriptor.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ConnectorModelDescriptor.DefaultWireDialectByCapabilityEntry
+	29, // 37: nimi.runtime.v1.ConnectorModelDescriptor.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
+	4,  // 38: nimi.runtime.v1.ListConnectorModelsRequest.mode:type_name -> nimi.runtime.v1.ConnectorModelListMode
+	30, // 39: nimi.runtime.v1.ListConnectorModelsResponse.models:type_name -> nimi.runtime.v1.ConnectorModelDescriptor
+	51, // 40: nimi.runtime.v1.ProviderCatalogEntry.default_wire_dialect_by_capability:type_name -> nimi.runtime.v1.ProviderCatalogEntry.DefaultWireDialectByCapabilityEntry
+	29, // 41: nimi.runtime.v1.ProviderCatalogEntry.selectable_dialects:type_name -> nimi.runtime.v1.ProviderCapabilityDialects
+	33, // 42: nimi.runtime.v1.ListProviderCatalogResponse.providers:type_name -> nimi.runtime.v1.ProviderCatalogEntry
+	5,  // 43: nimi.runtime.v1.ModelCatalogProviderEntry.source:type_name -> nimi.runtime.v1.ModelCatalogProviderSource
+	36, // 44: nimi.runtime.v1.ListModelCatalogProvidersResponse.providers:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
+	7,  // 45: nimi.runtime.v1.CatalogSourceRef.source_kind:type_name -> nimi.runtime.v1.CatalogSourceKind
+	40, // 46: nimi.runtime.v1.CatalogVoiceEntry.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
+	40, // 47: nimi.runtime.v1.CatalogWorkflowModel.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
+	6,  // 48: nimi.runtime.v1.CatalogModelSummary.source:type_name -> nimi.runtime.v1.CatalogModelSource
+	39, // 49: nimi.runtime.v1.CatalogModelDetail.pricing:type_name -> nimi.runtime.v1.CatalogPricing
+	40, // 50: nimi.runtime.v1.CatalogModelDetail.source_ref:type_name -> nimi.runtime.v1.CatalogSourceRef
+	6,  // 51: nimi.runtime.v1.CatalogModelDetail.source:type_name -> nimi.runtime.v1.CatalogModelSource
+	41, // 52: nimi.runtime.v1.CatalogModelDetail.voices:type_name -> nimi.runtime.v1.CatalogVoiceEntry
+	42, // 53: nimi.runtime.v1.CatalogModelDetail.voice_workflow_models:type_name -> nimi.runtime.v1.CatalogWorkflowModel
+	43, // 54: nimi.runtime.v1.CatalogModelDetail.model_workflow_binding:type_name -> nimi.runtime.v1.CatalogModelWorkflowBinding
+	58, // 55: nimi.runtime.v1.CatalogModelDetail.capability_profile:type_name -> nimi.runtime.v1.CapabilityProfile
+	36, // 56: nimi.runtime.v1.ListCatalogProviderModelsResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
+	44, // 57: nimi.runtime.v1.ListCatalogProviderModelsResponse.models:type_name -> nimi.runtime.v1.CatalogModelSummary
+	36, // 58: nimi.runtime.v1.GetCatalogModelDetailResponse.provider:type_name -> nimi.runtime.v1.ModelCatalogProviderEntry
+	45, // 59: nimi.runtime.v1.GetCatalogModelDetailResponse.model:type_name -> nimi.runtime.v1.CatalogModelDetail
+	17, // 60: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:input_type -> nimi.runtime.v1.CreateConnectorRequest
+	19, // 61: nimi.runtime.v1.RuntimeConnectorService.GetConnector:input_type -> nimi.runtime.v1.GetConnectorRequest
+	21, // 62: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:input_type -> nimi.runtime.v1.ListConnectorsRequest
+	23, // 63: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:input_type -> nimi.runtime.v1.UpdateConnectorRequest
+	25, // 64: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:input_type -> nimi.runtime.v1.DeleteConnectorRequest
+	27, // 65: nimi.runtime.v1.RuntimeConnectorService.TestConnector:input_type -> nimi.runtime.v1.TestConnectorRequest
+	31, // 66: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:input_type -> nimi.runtime.v1.ListConnectorModelsRequest
+	34, // 67: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:input_type -> nimi.runtime.v1.ListProviderCatalogRequest
+	37, // 68: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:input_type -> nimi.runtime.v1.ListModelCatalogProvidersRequest
+	46, // 69: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:input_type -> nimi.runtime.v1.ListCatalogProviderModelsRequest
+	48, // 70: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:input_type -> nimi.runtime.v1.GetCatalogModelDetailRequest
+	18, // 71: nimi.runtime.v1.RuntimeConnectorService.CreateConnector:output_type -> nimi.runtime.v1.CreateConnectorResponse
+	20, // 72: nimi.runtime.v1.RuntimeConnectorService.GetConnector:output_type -> nimi.runtime.v1.GetConnectorResponse
+	22, // 73: nimi.runtime.v1.RuntimeConnectorService.ListConnectors:output_type -> nimi.runtime.v1.ListConnectorsResponse
+	24, // 74: nimi.runtime.v1.RuntimeConnectorService.UpdateConnector:output_type -> nimi.runtime.v1.UpdateConnectorResponse
+	26, // 75: nimi.runtime.v1.RuntimeConnectorService.DeleteConnector:output_type -> nimi.runtime.v1.DeleteConnectorResponse
+	28, // 76: nimi.runtime.v1.RuntimeConnectorService.TestConnector:output_type -> nimi.runtime.v1.TestConnectorResponse
+	32, // 77: nimi.runtime.v1.RuntimeConnectorService.ListConnectorModels:output_type -> nimi.runtime.v1.ListConnectorModelsResponse
+	35, // 78: nimi.runtime.v1.RuntimeConnectorService.ListProviderCatalog:output_type -> nimi.runtime.v1.ListProviderCatalogResponse
+	38, // 79: nimi.runtime.v1.RuntimeConnectorService.ListModelCatalogProviders:output_type -> nimi.runtime.v1.ListModelCatalogProvidersResponse
+	47, // 80: nimi.runtime.v1.RuntimeConnectorService.ListCatalogProviderModels:output_type -> nimi.runtime.v1.ListCatalogProviderModelsResponse
+	49, // 81: nimi.runtime.v1.RuntimeConnectorService.GetCatalogModelDetail:output_type -> nimi.runtime.v1.GetCatalogModelDetailResponse
+	71, // [71:82] is the sub-list for method output_type
+	60, // [60:71] is the sub-list for method input_type
+	60, // [60:60] is the sub-list for extension type_name
+	60, // [60:60] is the sub-list for extension extendee
+	0,  // [0:60] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_connector_proto_init() }

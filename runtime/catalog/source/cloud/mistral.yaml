@@ -1,6 +1,6 @@
 schema_version: 4
 provider: mistral
-catalog_version: 2026-11-06-mistral-voxtral3-transcription-options
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/mistral.yaml
 runtime:
   runtime_plane: remote
@@ -43,7 +43,6 @@ runtime:
 defaults:
   default_text_model: mistral-large-4-0
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

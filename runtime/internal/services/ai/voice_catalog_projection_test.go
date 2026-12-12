@@ -47,7 +47,7 @@ func (s *catalogProjectionSecretStore) DeleteSecret(id string) error {
 }
 
 func TestListPresetVoicesUsesCommittedCloudAIConfigDriverTarget(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://example.com", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://api.openai.com/v1", Config{})
 	commitCloudAudioSynthesizeAIConfig(t, fixture.service, "user-001", "nimi.desktop", fixture.targetRef)
 	response, err := fixture.service.ListPresetVoices(
 		scenarioJobUserContext("nimi.desktop", "user-001"),
@@ -62,7 +62,7 @@ func TestListPresetVoicesUsesCommittedCloudAIConfigDriverTarget(t *testing.T) {
 }
 
 func TestListPresetVoicesForCapturedIntentUsesOwnerRouteWithoutAppAIConfig(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://example.com", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://api.openai.com/v1", Config{})
 	ctx := withCloudScenarioTestIntent(fixture.context, capabilitydriver.AudioSynthesizeContract, fixture.targetRef)
 	response, err := fixture.service.ListPresetVoicesForCapturedIntent(ctx, &runtimev1.ListPresetVoicesRequest{
 		AppId: "nimi.desktop", SubjectUserId: "user-001",
@@ -204,5 +204,14 @@ func assertVoiceCatalogReason(t *testing.T, err error, code codes.Code, reason r
 	actual, ok := grpcerr.ExtractReasonCode(err)
 	if !ok || actual != reason {
 		t.Fatalf("reason = %v, want %v: %v", actual, reason, err)
+	}
+}
+
+func TestCustomEndpointCannotClaimCatalogPresetVoices(t *testing.T) {
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://proxy.example.com/v1", Config{})
+	ctx := withCloudScenarioTestIntent(fixture.context, capabilitydriver.AudioSynthesizeContract, fixture.targetRef)
+	response, err := fixture.service.ListPresetVoicesForCapturedIntent(ctx, &runtimev1.ListPresetVoicesRequest{AppId: "nimi.desktop", SubjectUserId: "user-001"})
+	if err != nil || len(response.GetVoices()) != 0 || response.GetModelResolved() != "gpt-4o-mini-tts" {
+		t.Fatalf("unexpected proxy voice projection = %v, %v", response, err)
 	}
 }

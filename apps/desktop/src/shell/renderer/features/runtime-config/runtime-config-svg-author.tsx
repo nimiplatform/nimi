@@ -149,7 +149,7 @@ export function CloudSVGAuthor({
   }, [chosen, resolvedCatalogEntry, wireDialect]);
 
   const effectiveWireDialect = wireDialect.trim() || chosen?.defaultWireDialectByCapability['text.generate']?.trim() || '';
-  const verificationState = chosen?.verificationState ?? (trimmedModelId ? 'unverified' : undefined);
+  const source = chosen?.targetSource ?? (trimmedModelId ? 'direct' : undefined);
   const canRefreshLive = resolvedCatalogEntry ? resolvedCatalogEntry.supportsLiveDiscovery : true;
 
   return (
@@ -231,15 +231,9 @@ export function CloudSVGAuthor({
               >
                 {t('runtimeConfig.svgAuthor.customModelId')}
               </label>
-              {verificationState ? (
-                <StatusBadge
-                  tone={verificationState === 'verified' ? 'success' : 'warning'}
-                  shape="soft"
-                  data-testid="cloud-svg-author-verification"
-                >
-                  {t(verificationState === 'verified'
-                    ? 'runtimeConfig.cloudWorkspace.verificationVerified'
-                    : 'runtimeConfig.cloudWorkspace.verificationUnverified')}
+              {source && source !== 'catalog' ? (
+                <StatusBadge tone="neutral" shape="soft" data-testid="cloud-svg-author-source">
+                  {t(source === 'discovered' ? 'runtimeConfig.cloudWorkspace.sourceDiscovered' : 'runtimeConfig.cloudWorkspace.sourceDirect')}
                 </StatusBadge>
               ) : null}
             </div>

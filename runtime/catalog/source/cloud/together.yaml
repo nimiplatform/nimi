@@ -1,6 +1,6 @@
 schema_version: 4
 provider: together
-catalog_version: 2026-11-07-together-reviewed-media
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/together.yaml
 runtime:
   runtime_plane: remote
@@ -47,7 +47,6 @@ runtime:
         - openai.audio_transcriptions
 defaults:
   model_type: chat
-  context_window_tokens: 1000000
   pricing:
     unit: token
     input: unknown
@@ -157,6 +156,7 @@ models:
   - model_id: deepseek-ai/DeepSeek-V4-Pro-0813
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1000000
     capabilities:
       - text.generate
     source_ids:
@@ -168,6 +168,7 @@ models:
   - model_id: deepseek-ai/DeepSeek-V4.1-Flash
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1000000
     capabilities:
       - text.generate
     source_ids:
@@ -178,6 +179,7 @@ models:
   - model_id: deepseek-ai/DeepSeek-V4.1-Flash-1017
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1000000
     capabilities:
       - text.generate
     source_ids:
@@ -188,6 +190,7 @@ models:
   - model_id: moonshotai/Kimi-K3
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1048576
     capabilities:
       - text.generate
     features:
@@ -201,6 +204,7 @@ models:
   - model_id: moonshotai/Kimi-K3.1-Pro
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1048576
     capabilities:
       - text.generate
     features:
@@ -213,6 +217,7 @@ models:
   - model_id: zai-org/GLM-5.3
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1048575
     capabilities:
       - text.generate
     source_ids:
@@ -224,6 +229,7 @@ models:
   - model_id: zai-org/GLM-5.3-Flash
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1048575
     capabilities:
       - text.generate
     source_ids:
@@ -235,6 +241,7 @@ models:
   - model_id: MiniMaxAI/MiniMax-M3.1-Flash
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1048576
     capabilities:
       - text.generate
     source_ids:
@@ -245,6 +252,7 @@ models:
   - model_id: Qwen/Qwen3.8-Flash
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1000000
     capabilities:
       - text.generate
     source_ids:
@@ -266,6 +274,7 @@ models:
   - model_id: meta-models/Muse-Spark-Open-816B-A42B
     model_type: chat
     updated_at: 2026-11-07
+    context_window_tokens: 1048576
     capabilities:
       - text.generate
     source_ids:

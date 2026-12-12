@@ -58,7 +58,6 @@ const (
 // credential material stays in the request-scoped Remote ExecutionHost opening
 // point.
 type cloudResolvedAssembly struct {
-	VerificationState      runtimev1.VerificationState  `json:"verification_state,omitempty"`
 	ContextWindowTokens    uint64                       `json:"context_window_tokens,omitempty"`
 	TargetSynthesisModelID string                       `json:"target_synthesis_model_id,omitempty"`
 	Inputs                 []mediacustody.CapturedInput `json:"inputs,omitempty"`
@@ -107,6 +106,7 @@ func newCloudResolvedAssembly(
 	implementation *runtimev1.CapabilityImplementationIdentity,
 	cloudTarget *runtimev1.CloudModelTarget,
 	connectorRecord connector.ConnectorRecord,
+	quirks *nimillm.DialectQuirks,
 	defaults *structpb.Struct,
 	request proto.Message,
 	mode runtimev1.ExecutionMode,
@@ -151,7 +151,6 @@ func newCloudResolvedAssembly(
 	}
 	assembly := &cloudResolvedAssembly{
 		Version:            cloudResolvedAssemblyVersion,
-		VerificationState:  runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
 		RequestKind:        strings.TrimSpace(requestKind),
 		CapabilityContract: strings.TrimSpace(capabilityContract),
 		Implementation:     implementationRaw,
@@ -164,7 +163,7 @@ func newCloudResolvedAssembly(
 		TraceID:            strings.TrimSpace(traceID),
 		AppID:              strings.TrimSpace(appID),
 		AccountID:          strings.TrimSpace(accountID),
-		Quirks:             connector.DialectQuirksForTarget(strings.TrimSpace(cloudTarget.GetProvider()), strings.TrimSpace(cloudTarget.GetWireDialect()), strings.TrimSpace(cloudTarget.GetModelId())),
+		Quirks:             quirks.Clone(),
 		VoiceWorkflow:      voice,
 	}
 	if err := validateCloudResolvedAssemblyDraft(assembly); err != nil {
@@ -180,7 +179,7 @@ func newCloudResolvedAssembly(
 func newImmediateCloudTextAssembly(
 	cloudTarget *runtimev1.CloudModelTarget,
 	connectorRecord connector.ConnectorRecord,
-	verificationState runtimev1.VerificationState,
+	quirks *nimillm.DialectQuirks,
 	contextWindowTokens uint64,
 	mode runtimev1.ExecutionMode,
 	traceID string,
@@ -201,20 +200,10 @@ func newImmediateCloudTextAssembly(
 	if err := json.Compact(&compact, rawTarget); err != nil {
 		return nil, fmt.Errorf("compact Cloud immediate cloud target: %w", err)
 	}
-	switch verificationState {
-	case runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED,
-		runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED:
-	default:
-		return nil, fmt.Errorf("Cloud immediate assembly verification state is invalid")
-	}
-	if verificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		contextWindowTokens = 0
-	}
 	return &cloudResolvedAssembly{
 		Version:             cloudResolvedAssemblyVersion,
 		RequestKind:         cloudResolvedRequestText,
 		CapabilityContract:  aicapabilities.TextGenerate,
-		VerificationState:   verificationState,
 		ContextWindowTokens: contextWindowTokens,
 		CloudTarget:         append(json.RawMessage(nil), compact.Bytes()...),
 		Connector:           cloneConnectorRecord(connectorRecord),
@@ -222,7 +211,7 @@ func newImmediateCloudTextAssembly(
 		TraceID:             strings.TrimSpace(traceID),
 		AppID:               strings.TrimSpace(appID),
 		AccountID:           strings.TrimSpace(accountID),
-		Quirks:              connector.DialectQuirksForTarget(strings.TrimSpace(cloudTarget.GetProvider()), strings.TrimSpace(cloudTarget.GetWireDialect()), strings.TrimSpace(cloudTarget.GetModelId())),
+		Quirks:              quirks.Clone(),
 	}, nil
 }
 
@@ -257,15 +246,6 @@ func validateImmediateCloudAssembly(assembly *cloudResolvedAssembly) error {
 		strings.TrimSpace(target.GetWireDialect()) == "" ||
 		strings.TrimSpace(target.GetProvider()) != assembly.Connector.Provider {
 		return fmt.Errorf("Cloud immediate assembly cloud target is invalid")
-	}
-	switch assembly.VerificationState {
-	case runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED,
-		runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED:
-	default:
-		return fmt.Errorf("Cloud immediate assembly verification state is invalid")
-	}
-	if assembly.ContextWindowTokens > 0 && assembly.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		return fmt.Errorf("unverified Cloud immediate assembly cannot claim official catalog context window")
 	}
 	provider := strings.TrimSpace(target.GetProvider())
 	if (provider == "azure" || provider == "bedrock") && strings.TrimSpace(target.GetProviderBindingId()) == "" {
@@ -429,15 +409,6 @@ func validateCloudResolvedAssemblyDraft(assembly *cloudResolvedAssembly) error {
 	wireDialect := strings.TrimSpace(target.GetWireDialect())
 	if provider == "" || providerModelID == "" || wireDialect == "" || provider != assembly.Connector.Provider {
 		return fmt.Errorf("Cloud ResolvedAssembly cloud target or Connector provider is invalid")
-	}
-	switch assembly.VerificationState {
-	case runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED,
-		runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED:
-	default:
-		return fmt.Errorf("Cloud ResolvedAssembly verification state is invalid")
-	}
-	if assembly.ContextWindowTokens > 0 && assembly.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		return fmt.Errorf("unverified Cloud ResolvedAssembly cannot claim official catalog context window")
 	}
 	effectiveBinding := strings.TrimSpace(target.GetProviderBindingId())
 	if provider == "azure" && effectiveBinding == "" {
@@ -916,19 +887,6 @@ func (assembly *cloudResolvedAssembly) wireDialect() string {
 		return ""
 	}
 	return strings.TrimSpace(target.GetWireDialect())
-}
-
-func resolvedCloudContextWindowTokens(resolution connector.CloudTargetResolution) uint64 {
-	if resolution.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		return 0
-	}
-	if resolution.CapabilityProfile != nil && resolution.CapabilityProfile.ContextWindowTokens != nil {
-		return resolution.CapabilityProfile.GetContextWindowTokens()
-	}
-	if resolution.CatalogModel != nil && resolution.CatalogModel.Model.ContextWindowTokens > 0 {
-		return resolution.CatalogModel.Model.ContextWindowTokens
-	}
-	return 0
 }
 
 func cloudTargetAuditMap(target *runtimev1.CloudModelTarget) map[string]any {

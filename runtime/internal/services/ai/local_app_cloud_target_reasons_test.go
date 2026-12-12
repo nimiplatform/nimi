@@ -134,7 +134,7 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 }
 
 // Unlisted Cloud embedding models without a static catalog fixed dimension
-// project READY/UNVERIFIED and execute via dynamic vector-width validation
+// project READY and execute via dynamic vector-width validation
 // (Memory embeddings keep fixed-dimension enforcement in memory_embedding_execution_test.go).
 func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionUsesDynamicWidth(t *testing.T) {
 	var requests atomic.Int32
@@ -165,8 +165,8 @@ func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionUsesDynami
 	}
 	selection := read.GetEffectiveSelections()[0]
 	if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
-		selection.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("unverified-width committed selection = %+v, want READY/UNVERIFIED", selection)
+		selection.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNSPECIFIED {
+		t.Fatalf("unknown-width committed selection = %+v, want READY", selection)
 	}
 	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 		AccountID: "user-001", AppID: appID, RegisteredAppSubject: "app-subject-embed-width",
@@ -177,12 +177,12 @@ func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionUsesDynami
 		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}}},
 	})
 	if err != nil {
-		t.Fatalf("unverified-width Cloud embedding failed: %v", err)
+		t.Fatalf("unknown-width Cloud embedding failed: %v", err)
 	}
 	if got := len(resp.GetTextEmbed().GetVectors()); got != 1 || len(resp.GetTextEmbed().GetVectors()[0].GetValues()) != 3 {
 		t.Fatalf("unexpected dynamic-width embedding output: %+v", resp.GetTextEmbed())
 	}
 	if requests.Load() != 1 {
-		t.Fatalf("unverified-width Cloud embedding dispatched %d provider requests, want 1", requests.Load())
+		t.Fatalf("unknown-width Cloud embedding dispatched %d provider requests, want 1", requests.Load())
 	}
 }

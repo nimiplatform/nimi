@@ -1,6 +1,6 @@
 schema_version: 4
 provider: azure
-catalog_version: 2026-11-06-azure-deployment-responses
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/azure.yaml
 runtime:
   runtime_plane: remote
@@ -49,7 +49,6 @@ runtime:
 defaults:
   default_text_model: gpt-6.1-sol
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

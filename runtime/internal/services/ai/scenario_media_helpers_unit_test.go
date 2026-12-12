@@ -79,7 +79,7 @@ func TestGeminiImageJobRetainsSafeFailureReason(t *testing.T) {
 				Endpoint:      server.URL,
 				APIKey:        "test",
 				AllowLoopback: true,
-				Quirks:        connector.DialectQuirksForTarget("gemini", nimillm.DialectGeminiImages, "gemini-3-pro-image"),
+				Quirks:        connector.DialectQuirksForTarget("gemini", nimillm.DialectGeminiImages, "gemini-3-pro-image", nil),
 			}, &nimillm.ImageRequest{Prompt: "test"}, nil)
 			reason := reasonCodeFromMediaError(err)
 			detail := sanitizeScenarioJobReasonDetail(err, reason)
@@ -111,11 +111,16 @@ func TestValidateCloudNativeResultUsesDialectOutputSurfaceForLayeredSVG(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
+	resolver, err := catalog.NewResolver(catalog.ResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := connector.MatchCloudCatalogModel(connector.ConnectorRecord{Provider: "gemini"}, resolver, "", aicapabilities.ImageGenerate, "gemini-nano-banana-3", nimillm.DialectGeminiImages)
 	assembly := &cloudResolvedAssembly{
 		CapabilityContract: aicapabilities.ImageGenerate,
 		CloudTarget:        targetRaw,
 		Request:            reqRaw,
-		Quirks:             connector.DialectQuirksForTarget("gemini", nimillm.DialectGeminiImages, "gemini-nano-banana-3"),
+		Quirks:             connector.DialectQuirksForTarget("gemini", nimillm.DialectGeminiImages, "gemini-nano-banana-3", row),
 	}
 	job := &runtimev1.ScenarioJob{
 		JobId:             "job-svg",

@@ -1,6 +1,6 @@
 schema_version: 4
 provider: openai
-catalog_version: 2026-11-10-openai-image26-gif-bound
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/openai.yaml
 runtime:
   runtime_plane: remote
@@ -54,7 +54,6 @@ runtime:
 defaults:
   default_text_model: gpt-6.1-sol
   model_type: tts
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

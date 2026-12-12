@@ -1,6 +1,6 @@
 schema_version: 4
 provider: azure
-catalog_version: 2026-11-06-azure-deployment-responses
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -135,7 +135,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -155,7 +154,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -175,7 +173,6 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -193,7 +190,6 @@ models:
     updated_at: 2026-06-03
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -211,7 +207,6 @@ models:
     updated_at: 2026-04-18
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -229,7 +224,6 @@ models:
     updated_at: 2026-04-18
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -247,7 +241,6 @@ models:
     updated_at: 2026-04-18
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown
@@ -265,7 +258,6 @@ models:
     updated_at: 2026-04-18
     capabilities:
       - text.generate
-    context_window_tokens: 8192
     pricing:
       unit: token
       input: unknown

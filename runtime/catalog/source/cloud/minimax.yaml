@@ -1,6 +1,6 @@
 schema_version: 4
 provider: minimax
-catalog_version: 2026-11-07-minimax-speech-music
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/minimax.yaml
 runtime:
   runtime_plane: remote
@@ -44,7 +44,6 @@ runtime:
 defaults:
   default_text_model: MiniMax-M3.1-Flash
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

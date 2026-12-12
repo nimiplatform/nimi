@@ -295,9 +295,11 @@ func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
 		ConnectorRef: fixture.connectorID, Target: selected.GetTarget(),
 	}, nil)
 	model := selected.GetTarget().GetModelId()
-	metadata, err := fixture.service.speechCatalog.ResolveTextContextMetadata("openai", model)
-	if err != nil || readySelection.GetCapabilityProfile().GetContextWindowTokens() == 0 || readySelection.GetCapabilityProfile().GetContextWindowTokens() != metadata.ContextWindowTokens {
-		t.Fatalf("ready model %s capacity = %d; catalog = %v, %v", model, readySelection.GetCapabilityProfile().GetContextWindowTokens(), metadata, err)
+	if model != "gpt-6.1-sol" || readySelection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+		t.Fatalf("first model %s should be the configured display default and ready", model)
+	}
+	if selected.GetCapabilityProfile().ContextWindowTokens != nil || readySelection.GetCapabilityProfile().ContextWindowTokens != nil {
+		t.Fatal("a display default does not provide a window size")
 	}
 	badTarget, _ := proto.Clone(selected.GetTarget()).(*runtimev1.CloudModelTarget)
 	badTarget.WireDialect = "forged.wire.dialect"
@@ -331,7 +333,7 @@ func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
 }
 
 func TestProtectedAppAIConfigListsPresetVoicesFromAuthorizedSelfOwnerRoute(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://example.com", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://api.openai.com/v1", Config{})
 	const appID = "app.voice-options"
 	commitCloudAudioSynthesizeAIConfig(t, fixture.service, "user-001", appID, fixture.targetRef)
 

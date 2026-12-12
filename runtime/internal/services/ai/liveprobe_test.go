@@ -887,14 +887,6 @@ func (h *liveProbeProviderHarness) selectDescriptorModel(
 			return desc, strings.TrimSpace(desc.GetProviderModelId()), nil
 		}
 	}
-	// For DISCOVERED mode, prefer a VERIFIED descriptor when one matches the capability.
-	if source == runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED {
-		for _, m := range models {
-			if m != nil && m.GetVerificationState() == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && descriptorSupportsCapability(m, capabilityContract) {
-				return m, strings.TrimSpace(m.GetProviderModelId()), nil
-			}
-		}
-	}
 	for _, m := range models {
 		if m != nil && descriptorSupportsCapability(m, capabilityContract) {
 			return m, strings.TrimSpace(m.GetProviderModelId()), nil

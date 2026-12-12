@@ -600,7 +600,6 @@ describe('renderer local-app standard-shell surface', () => {
       supportedFeatures: [],
       state: 'ready',
       reasons: [],
-      verificationState: 'verified' as const,
       capabilityProfile,
     };
     const config = {
@@ -614,7 +613,6 @@ describe('renderer local-app standard-shell surface', () => {
         capabilityContract: 'text.generate',
         state: 'ready',
         reasons: [],
-        verificationState: 'verified' as const,
         capabilityProfile,
         resource: { oneofKind: 'cloud', cloud: {
           connector: { connectorRef: target.connectorRef, label: 'DeepSeek', provider: 'deepseek', state: 'ready', reasons: [] },
@@ -641,7 +639,7 @@ describe('renderer local-app standard-shell surface', () => {
       wireDialect: 'openai.chat_completions',
       targetSource: 'catalog',
     });
-    expect(result.options[0]?.verificationState).toBe('verified');
+    expect(result.options[0]).not.toHaveProperty('verificationState');
     await expect(createNimiLocalAppStandardShellSurface().aiConfig.get()).resolves.toEqual(snapshot);
   });
 
@@ -687,7 +685,6 @@ describe('renderer local-app standard-shell surface', () => {
       supportedFeatures: ['input.audio'],
       state: 'ready',
       reasons: [],
-      verificationState: 'verified' as const,
       capabilityProfile,
     };
     let result: unknown = { kind: 'cloud-targets', options: [target], truncated: false };
@@ -835,7 +832,6 @@ describe('renderer local-app standard-shell surface', () => {
       supportedFeatures: [],
       state: 'ready',
       reasons: [],
-      verificationState: 'verified' as const,
       capabilityProfile,
     };
     let result: unknown;
@@ -945,7 +941,6 @@ describe('renderer local-app standard-shell surface', () => {
         targetSource: 'catalog' as const,
       },
       supportedFeatures: [],
-      verificationState: 'verified' as const,
       capabilityProfile,
       state: 'ready',
       reasons: [],
@@ -970,7 +965,6 @@ describe('renderer local-app standard-shell surface', () => {
         capabilityContract: 'text.generate',
         state: 'ready',
         reasons: [],
-        verificationState: 'verified',
         capabilityProfile,
         resource: {
           oneofKind: 'cloud',
@@ -1017,7 +1011,6 @@ describe('renderer local-app standard-shell surface', () => {
         targetSource: 'catalog' as const,
       },
       supportedFeatures: [],
-      verificationState: 'verified' as const,
       state: 'ready' as const,
       reasons: [],
     };
@@ -1040,7 +1033,6 @@ describe('renderer local-app standard-shell surface', () => {
         capabilityContract: 'image.generate',
         state: 'ready',
         reasons: [],
-        verificationState: 'verified',
         resource: {
           oneofKind: 'cloud',
           cloud: { connector, target },
@@ -1070,7 +1062,6 @@ describe('renderer local-app standard-shell surface', () => {
           capabilityContract: 'image.generate',
           state: 'ready',
           reasons: [],
-          verificationState: 'verified',
           resource: {
             oneofKind: 'cloud',
             cloud: { connector: { ...connector, selectableDialects: badDialects }, target },

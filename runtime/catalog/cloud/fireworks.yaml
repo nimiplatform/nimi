@@ -1,6 +1,6 @@
 schema_version: 4
 provider: fireworks
-catalog_version: 2026-11-07-fireworks-serverless
+catalog_version: 2026-12-12-model-windows
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -36,7 +36,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "2"
@@ -56,7 +56,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "0.3"
@@ -76,7 +76,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "0.3"
@@ -96,7 +96,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "3"
@@ -116,7 +116,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "0.15"
@@ -136,7 +136,7 @@ models:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "0.15"
@@ -154,7 +154,7 @@ models:
     updated_at: 2026-11-07
     capabilities:
       - text.generate
-    context_window_tokens: 1000000
+    context_window_tokens: 1040000
     pricing:
       unit: token
       input: "1.4"

@@ -276,6 +276,8 @@
     "statusNotAdmitted": "未准入",
     "statusSdkGap": "SDK 缺口",
     "statusChecking": "检查中",
+    "cloudDiscovered": "实时发现",
+    "cloudDirect": "手动输入",
     "verificationVerified": "已验证目标",
     "verificationUnverified": "未验证目标",
     "copyRuntimeDetails": "复制 Runtime 详情",

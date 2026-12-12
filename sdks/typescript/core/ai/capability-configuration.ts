@@ -318,7 +318,6 @@ export type NimiAIConfigCloudTargetOption = {
   readonly supportedFeatures: readonly string[];
   readonly state: 'ready' | 'blocked';
   readonly reasons: readonly string[];
-  readonly verificationState?: NimiVerificationState;
   readonly capabilityProfile?: NimiCapabilityProfile;
 };
 
@@ -774,7 +773,7 @@ function createAppAIConfigOperations(
 
 function projectEffectiveSelection(value: GetAppAIConfigResponse['effectiveSelections'][number]): NimiAIConfigEffectiveSelection {
   const state = projectEffectiveState(value.state);
-  const verificationState = projectVerificationState(value.verificationState);
+  const verificationState = value.resource.oneofKind === 'cloud' ? undefined : projectVerificationState(value.verificationState);
   const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidConfiguration);
   const resource = value.resource.oneofKind === 'local'
     ? { oneofKind: 'local' as const, local: projectLocalResource(value.resource.local) }
@@ -831,7 +830,6 @@ function projectCloudTargetResource(value: AIConfigCloudTargetProjection): NimiA
   if (!target) {
     return invalidConfiguration('AIConfig Cloud target identity is missing');
   }
-  const verificationState = projectVerificationState(value.verificationState);
   const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidConfiguration);
   return Object.freeze({
     connectorRef: requireText(value.connectorRef, 'AIConfig Cloud target connectorRef is invalid'),
@@ -841,7 +839,6 @@ function projectCloudTargetResource(value: AIConfigCloudTargetProjection): NimiA
     supportedFeatures: Object.freeze([...value.supportedFeatures]),
     state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
     reasons: Object.freeze([...value.reasons]),
-    ...(verificationState ? { verificationState } : {}),
     ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }

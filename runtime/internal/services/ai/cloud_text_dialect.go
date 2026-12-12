@@ -607,7 +607,7 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 		return cloudTextResult{}
 	}
 	wantSummary := spec.GetReasoning().GetPresentation() == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY
-	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID, nil)
 	continuityKind := connector.CloudReasoningContinuityKind(provider, wireDialect, modelID)
 
 	var items []textbehavior.OrderedItem
@@ -751,7 +751,7 @@ func newCloudStreamAccumulator(
 		provider:         provider,
 		wireDialect:      wireDialect,
 		modelID:          modelID,
-		quirks:           connector.DialectQuirksForTarget(provider, wireDialect, modelID),
+		quirks:           connector.DialectQuirksForTarget(provider, wireDialect, modelID, nil),
 		continuityKind:   connector.CloudReasoningContinuityKind(provider, wireDialect, modelID),
 		onDelta:          onDelta,
 		toolCallsByIdx:   make(map[int]*cloudStreamToolCall),

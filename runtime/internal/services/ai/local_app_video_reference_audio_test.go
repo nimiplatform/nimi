@@ -180,7 +180,7 @@ func TestVideoReferenceAudioRetainsModeAndCatalogAdmission(t *testing.T) {
 				if derr != nil || dialect == nil {
 					t.Fatalf("resolve video dialect %q: %v", dialectID, derr)
 				}
-				surface := dialect.Surface(connector.DialectQuirksForTarget(provider, dialectID, ""))
+				surface := dialect.Surface(connector.DialectQuirksForTarget(provider, dialectID, "", nil))
 				err = validateCloudVideoSpecAgainstSurface(surface, spec)
 			}
 			if tc.want == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {

@@ -24,8 +24,6 @@ type CatalogRead = {
 
 function targetSourceLabelKey(source: NimiRuntimeConnectorCatalogEntry['targetSource']): string | null {
   switch (source) {
-    case 'catalog':
-      return 'runtimeConfig.cloudWorkspace.sourceCatalog';
     case 'discovered':
       return 'runtimeConfig.cloudWorkspace.sourceDiscovered';
     case 'direct':
@@ -144,7 +142,6 @@ export function CloudConnectorCatalog({ connector, supportsLiveDiscovery = false
     {filtered.length ? <ul className="mt-4 divide-y divide-[var(--nimi-border-subtle)]">
       {filtered.slice(0, limit).map(row => {
         const sourceKey = targetSourceLabelKey(row.targetSource);
-        const verified = row.verificationState === 'verified';
         const hasContextWindow = typeof row.contextWindowTokens === 'number'
           && Number.isSafeInteger(row.contextWindowTokens)
           && row.contextWindowTokens > 0;
@@ -153,11 +150,6 @@ export function CloudConnectorCatalog({ connector, supportsLiveDiscovery = false
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="break-words text-sm font-medium text-[var(--nimi-text-primary)]">{row.modelLabel}</p>
-                {row.verificationState ? (
-                  <StatusBadge tone={verified ? 'success' : 'neutral'} shape="soft">
-                    {t(verified ? 'runtimeConfig.cloudWorkspace.verificationVerified' : 'runtimeConfig.cloudWorkspace.verificationUnverified')}
-                  </StatusBadge>
-                ) : null}
                 {sourceKey ? (
                   <StatusBadge tone="neutral" shape="soft">
                     {t(sourceKey)}

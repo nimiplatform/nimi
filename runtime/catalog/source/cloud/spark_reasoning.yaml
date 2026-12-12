@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spark_reasoning
-catalog_version: 2026-11-07-spark_reasoning-native
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/spark_reasoning.yaml
 runtime:
   runtime_plane: remote
@@ -27,7 +27,6 @@ runtime:
 defaults:
   default_text_model: spark-x
   model_type: chat
-  context_window_tokens: 8192
   pricing:
     unit: token
     input: unknown

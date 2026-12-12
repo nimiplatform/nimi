@@ -404,7 +404,7 @@ func TestOverwriteAppAIConfigRejectsNonLocalIntentsOnLocalOnlySlot(t *testing.T)
 }
 
 func TestListAppAIConfigPresetVoiceOptionsEnforcesNamedSlotRoutePolicy(t *testing.T) {
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://example.com", Config{})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://api.openai.com/v1", Config{})
 	svc := f.service
 	writeCtx := desktopManagedAppAIConfigContext("user-001", "app.voice-slots")
 	optionsCtx := localAppAIConfigContext("user-001", "app.voice-slots", accountservice.LocalAppOperationAppAIConfigOptionsList)

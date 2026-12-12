@@ -423,7 +423,7 @@ export function LabTextExchangeParameterPanel(props: StudioParameterPanelProps) 
   const behaviorState = textProfile
     ? activeCombinationSupported
       ? 'configured'
-      : props.effectiveSelection?.verificationState === 'unverified'
+      : resource?.oneofKind !== 'cloud' && props.effectiveSelection?.verificationState === 'unverified'
         ? 'ambiguous'
         : 'unavailable'
     : resource

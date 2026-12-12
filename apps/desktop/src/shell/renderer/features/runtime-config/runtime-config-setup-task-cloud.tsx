@@ -201,15 +201,15 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const mergedTargets = useMemo(() => {
     const available = (targets ?? []).filter((target) => target.connectorRef === selectedConnectorRef);
     if (customTarget?.connectorRef === selectedConnectorRef) available.push(customTarget);
-    return available;
+    return [...new Map(available.map((target) => [runtimeSetupCloudTargetKey(target), target])).values()];
   }, [targets, customTarget, selectedConnectorRef]);
 
   // Prefill only after the user chooses a connection, and never replace an
   // explicit target selection with a late recommendation response.
   useEffect(() => {
     if (!recommendation || !targets || !selectedConnectorRef || selectedTargetKey) return;
-    const matches = targets.filter((target) => target.connectorRef === selectedConnectorRef
-      && target.state === 'ready' && matchesRuntimeSetupCloudRecommendation(target, recommendation));
+    const matches = mergedTargets.filter((target) =>
+      target.state === 'ready' && matchesRuntimeSetupCloudRecommendation(target, recommendation));
     if (matches.length !== 1) return;
     const target = matches[0]!;
     const key = runtimeSetupCloudTargetKey(target);
@@ -219,7 +219,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
         ? { draft: { ...current.draft, cloudTargetKey: key, cloudTargetLabel: target.label } }
         : {}
     ));
-  }, [recommendation, targets, selectedConnectorRef, selectedTargetKey, props.store, task.taskId]);
+  }, [mergedTargets, recommendation, targets, selectedConnectorRef, selectedTargetKey, props.store, task.taskId]);
 
   const onSelectConnector = useCallback((connectorRef: string) => {
     setSelectedConnectorRef(connectorRef);
@@ -301,7 +301,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
       supportedFeatures: [],
       state: 'ready',
       reasons: [],
-      verificationState: 'unverified',
     };
     setTargetQuery('');
     setCustomTarget(directTarget);
@@ -309,6 +308,8 @@ export function RuntimeSetupTaskCloudPanel(props: {
   }, [customModelId, customWireDialect, onSelectTarget, selectedConnector, task.capabilityContract]);
 
   const selectedTarget = mergedTargets.find((target) => runtimeSetupCloudTargetKey(target) === selectedTargetKey) ?? null;
+  // Searching can move the selected row off the current result page.
+  const selectedLabel = selectedTarget?.label ?? (selectedTargetKey && targetQuery ? task.draft?.cloudTargetLabel : undefined);
   const visibleTargets = mergedTargets.filter((target) => target !== customTarget || (
     `${target.label} ${target.target.modelId}`.toLocaleLowerCase().includes(targetQuery.trim().toLocaleLowerCase())
   ));
@@ -525,8 +526,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
             const key = runtimeSetupCloudTargetKey(target);
             const ready = target.state === 'ready';
             const selected = selectedTargetKey === key;
-            const verificationState = target.verificationState === 'verified' ? 'verified' : 'unverified';
-            const verified = verificationState === 'verified';
             const contextWindowTokens = target.capabilityProfile?.contextWindowTokens;
             const hasContextWindow = typeof contextWindowTokens === 'number'
               && Number.isSafeInteger(contextWindowTokens)
@@ -557,12 +556,11 @@ export function RuntimeSetupTaskCloudPanel(props: {
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="break-words text-sm font-semibold text-[var(--nimi-text-primary)]">{target.label}</span>
-                    <StatusBadge tone={verified ? 'success' : 'neutral'} shape="soft">
-                      {t(verified ? 'runtimeConfig.cloudWorkspace.verificationVerified' : 'runtimeConfig.cloudWorkspace.verificationUnverified')}
-                    </StatusBadge>
-                    <StatusBadge tone="neutral" shape="soft">
-                      {t(targetSourceLabelKey(target.target.targetSource))}
-                    </StatusBadge>
+                    {target.target.targetSource !== 'catalog' ? (
+                      <StatusBadge tone="neutral" shape="soft">
+                        {t(targetSourceLabelKey(target.target.targetSource))}
+                      </StatusBadge>
+                    ) : null}
                   </span>
                   {hasContextWindow ? (
                     <span className="mt-1 block text-xs text-[var(--nimi-text-muted)]">
@@ -648,9 +646,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
       {blockedMessage ? <InlineAlert tone="warning">{blockedMessage}</InlineAlert> : null}
       <div className="space-y-4 px-1 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-4">
-      {selectedTarget ? (
+      {selectedLabel ? (
         <p className="min-w-0 break-words text-sm font-medium text-[var(--nimi-text-primary)]" data-testid="runtime-setup-cloud-selected" aria-live="polite">
-          {t('runtimeConfig.setupTask.cloud.selectedModel', { defaultValue: 'Selected model: {{model}}', model: selectedTarget.label })}
+          {t('runtimeConfig.setupTask.cloud.selectedModel', { defaultValue: 'Selected model: {{model}}', model: selectedLabel })}
         </p>
       ) : <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.chooseBeforeSave', { defaultValue: 'Select a model before saving.' })}</p>}
       {!props.selectionOnly ? (

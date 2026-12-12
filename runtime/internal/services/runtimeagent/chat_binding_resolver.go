@@ -123,9 +123,8 @@ func (r *aiBackedPublicChatBindingResolver) ResolvePublicChatBinding(ctx context
 	}
 	resolution.RouteDigest = publicChatResolvedRouteDigest(resolution, resolution.TargetRef)
 	targetRequired := resolution.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD
-	unverifiedUnknownWindow := resolution.ContextWindowTokens == 0 && resolution.CatalogRevision == "unverified"
 	if targetRequired && (resolution.TargetRef == nil || resolution.TargetRef.GetTarget() == nil) ||
-		(!unverifiedUnknownWindow && resolution.ContextWindowTokens == 0) || resolution.CatalogRevision == "" || resolution.ModelRevision == "" || resolution.ProviderID == "" || resolution.RouteDigest == "" {
+		!resolution.hasContextMetadata() || resolution.ProviderID == "" || resolution.RouteDigest == "" {
 		if resolution.Release != nil {
 			resolution.Release()
 		}
@@ -137,8 +136,18 @@ func (r *aiBackedPublicChatBindingResolver) ResolvePublicChatBinding(ctx context
 	return resolution, nil
 }
 
+// Cloud bindings have an exact target even when there is no catalog revision.
+// Local still needs its measured window. External can omit a model limit.
+func (r PublicChatBindingResolution) hasContextMetadata() bool {
+	if r.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD {
+		return true
+	}
+	return strings.TrimSpace(r.CatalogRevision) != "" && strings.TrimSpace(r.ModelRevision) != "" &&
+		(r.ContextWindowTokens > 0 || r.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL)
+}
+
 // SetUnknownContextWindowHistoryBudget configures RuntimeAgent's own internal
-// history truncation budget used when an UNVERIFIED target has an unknown (nil)
+// history truncation budget used when a target has an unknown (nil)
 // context window. Public CapabilityProfile.context_window_tokens remains nil.
 func (s *Service) SetUnknownContextWindowHistoryBudget(tokens uint64) {
 	if s == nil {
@@ -377,12 +386,12 @@ func (s *Service) resolvePublicChatTextExecutionBinding(
 	}
 	targetMissing := resolvedTargetRef == nil || resolvedTargetRef.GetTarget() == nil
 	effectiveContextWindow := resolved.ContextWindowTokens
-	if effectiveContextWindow == 0 && strings.TrimSpace(resolved.CatalogRevision) == "unverified" {
+	if effectiveContextWindow == 0 && resolved.RoutePolicy != runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL {
 		effectiveContextWindow = s.unknownContextWindowHistoryBudget()
 	}
 	if strings.TrimSpace(resolved.ModelID) == "" || resolved.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED ||
 		(!textBinding.LocalAIConfigIntent && !textBinding.ExecutionIntent.IsExternal() && targetMissing) || effectiveContextWindow == 0 ||
-		strings.TrimSpace(resolved.CatalogRevision) == "" || strings.TrimSpace(resolved.ModelRevision) == "" ||
+		!resolved.hasContextMetadata() ||
 		strings.TrimSpace(resolved.ProviderID) == "" || !validSHA256Hex(strings.TrimSpace(resolved.RouteDigest)) {
 		return fail(status.Error(codes.FailedPrecondition, "runtime public chat binding resolver returned incomplete catalog context metadata"))
 	}
@@ -568,12 +577,12 @@ func (s *Service) resolveRuntimeDefaultPublicChatBinding(
 	}
 	targetMissing := resolvedTargetRef == nil || resolvedTargetRef.GetTarget() == nil
 	effectiveContextWindow := resolved.ContextWindowTokens
-	if effectiveContextWindow == 0 && strings.TrimSpace(resolved.CatalogRevision) == "unverified" {
+	if effectiveContextWindow == 0 && resolved.RoutePolicy != runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL {
 		effectiveContextWindow = s.unknownContextWindowHistoryBudget()
 	}
 	if strings.TrimSpace(resolved.ModelID) == "" || resolved.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED ||
 		(!binding.LocalAIConfigIntent && !binding.ExecutionIntent.IsExternal() && targetMissing) || effectiveContextWindow == 0 ||
-		strings.TrimSpace(resolved.CatalogRevision) == "" || strings.TrimSpace(resolved.ModelRevision) == "" ||
+		!resolved.hasContextMetadata() ||
 		strings.TrimSpace(resolved.ProviderID) == "" || !validSHA256Hex(strings.TrimSpace(resolved.RouteDigest)) {
 		return publicChatExecutionBinding{}, unresolvedSharedAIConfigExecutionBindingError()
 	}

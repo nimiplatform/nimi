@@ -1409,14 +1409,12 @@ function runtimeCloudTargetOption(value: {
   readonly supportedFeatures: readonly string[];
   readonly state: AIConfigEffectiveState;
   readonly reasons: readonly string[];
-  readonly verificationState?: VerificationState;
   readonly capabilityProfile?: CapabilityProfile;
 }) {
   const target = projectCloudModelTarget(
     requireWireProjection(value.target, 'shared LocalAgent Cloud target'),
     localAppProjectionError,
   );
-  const verificationState = projectVerificationState(value.verificationState);
   const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, localAppProjectionError);
   return {
     connectorRef: value.connectorRef,
@@ -1426,7 +1424,6 @@ function runtimeCloudTargetOption(value: {
     supportedFeatures: [...value.supportedFeatures],
     state: runtimeEffectiveState(value.state) === 'ready' ? 'ready' : 'blocked',
     reasons: [...value.reasons],
-    ...(verificationState ? { verificationState } : {}),
     ...(capabilityProfile ? { capabilityProfile } : {}),
   };
 }
@@ -1539,7 +1536,7 @@ function projectRuntimeSharedAIConfig(
     config: projection.config ? runtimePlainValue(projection.config) : null,
     revision: projection.revision,
     effectiveSelections: projection.effectiveSelections.map((selection) => {
-      const verificationState = projectVerificationState(selection.verificationState);
+      const verificationState = selection.resource.oneofKind === 'cloud' ? undefined : projectVerificationState(selection.verificationState);
       const capabilityProfile = projectCapabilityProfile(selection.capabilityProfile, localAppProjectionError);
       return {
         capabilityContract: selection.capabilityContract,

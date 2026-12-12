@@ -183,7 +183,7 @@ test(`Text Studio exposes Stop for ${media.type} and cancels its own running req
     sdk: {
       aiConfig: { get: async () => null, getSnapshot: async () => ({ effectiveSelections: [{
         capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'cloud', cloud: {
-          target: { state: 'ready', supportedFeatures: ['input.image', 'input.audio', 'input.video'] },
+          target: { target: { modelId: 'example-text', provider: 'test', wireDialect: 'openai.responses', targetSource: 'catalog' }, state: 'ready', supportedFeatures: ['input.image', 'input.audio', 'input.video'] },
         } },
       }] }) },
       runCapability(input) { const deferred = Promise.withResolvers(); calls.push({ input, ...deferred }); return deferred.promise; },
@@ -258,7 +258,7 @@ test('streamed tools expose live text before completion and clear it after Stop'
           },
         },
       },
-      resource: { oneofKind: 'cloud', cloud: { target: {} } },
+      resource: { oneofKind: 'cloud', cloud: { target: { target: { modelId: 'example-text', provider: 'test', wireDialect: 'openai.responses', targetSource: 'catalog' } } } },
     }] }) }, runCapability(input) {
       const deferred = Promise.withResolvers(); calls.push({ input, ...deferred }); return deferred.promise;
     } },
@@ -304,7 +304,7 @@ test('text history reruns its saved media and never borrows the current composer
     app: { projection: { assetExportAction: () => 'reveal', promptDraft: async () => ({ prompt: 'new draft' }), projectRunTarget: () => target, runStatusLabel: s => s },
       events: { subscribeAIConfigRefresh: () => () => {} }, commands: { openAssetMediaUrl: unavailableMedia, savePromptDraft: async () => {}, copyText: async () => ({ ok: true }), exportText: async () => {} } },
     sdk: { aiConfig: { get: async () => null, getSnapshot: async () => ({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready',
-      resource: { oneofKind: 'cloud', cloud: { target: { state: 'ready', supportedFeatures: ['input.image', 'input.audio', 'input.video'] } } } }] }) },
+      resource: { oneofKind: 'cloud', cloud: { target: { target: { modelId: 'example-text', provider: 'test', wireDialect: 'openai.responses', targetSource: 'catalog' }, state: 'ready', supportedFeatures: ['input.image', 'input.audio', 'input.video'] } } } }] }) },
       assets: { read: async ({ relativePath }) => { reads.push(relativePath); return { asset: source, body: { async *[Symbol.asyncIterator]() { yield bytes; } } }; } },
       runCapability: async input => { calls.push(input); return { ok: false, capabilityId: 'text.generate', reason: 'runtime-call-failed', message: 'stopped at test transport', actionHint: '' }; },
     },
@@ -1476,7 +1476,7 @@ test('recovery records stay compact by default; folding only changes presentatio
   } finally { await act(async () => renderer.unmount()); }
 });
 
-test('Lab: SectionAITesting displays VerificationState badge and structured ExecutionDiagnostic on failure', async () => {
+test('Lab: SectionAITesting displays manual Cloud source and structured ExecutionDiagnostic on failure', async () => {
   const registration = labStudioComposition.getCapability('text.generate');
   const target = {
     capabilityId: 'text.generate',
@@ -1496,17 +1496,15 @@ test('Lab: SectionAITesting displays VerificationState badge and structured Exec
     effectiveSelections: [{
       capabilityContract: 'text.generate',
       state: 'ready',
-      verificationState: 'unverified',
       resource: {
         oneofKind: 'cloud',
         cloud: {
           connector: { connectorRef: 'conn_1', provider: 'openai_compatible', displayName: 'Custom Endpoint', state: 'ready', reasons: [] },
           target: {
-            target: { modelId: 'custom/model', source: 'direct', wireDialect: 'openai.chat_completions' },
+            target: { modelId: 'custom/model', targetSource: 'direct', wireDialect: 'openai.chat_completions' },
             label: 'Custom Model',
             supportedFeatures: ['input.image'],
             state: 'ready',
-            verificationState: 'unverified',
             reasons: [],
           },
         },
@@ -1580,9 +1578,8 @@ test('Lab: SectionAITesting displays VerificationState badge and structured Exec
         }),
       ),
     )));
-    const verificationBadge = container.querySelector('[data-testid="studio-target-verification-state"]');
-    assert.ok(verificationBadge, 'VerificationState badge must render in SectionAITesting header');
-    assert.equal(verificationBadge.textContent, 'StudioShell.verificationUnverified');
+    assert.equal(container.querySelector('[data-testid="studio-target-verification-state"]'), null);
+    assert.equal(container.querySelector('[data-testid="studio-target-cloud-source"]')?.textContent, 'StudioShell.cloudDirect');
 
     const submitButton = container.querySelector(`button[aria-label="${registration.profile.primaryLabelKey}"]`);
     assert.ok(submitButton);

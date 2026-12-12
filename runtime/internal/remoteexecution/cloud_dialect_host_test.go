@@ -36,7 +36,7 @@ func TestBuildDialectTargetAuthPrecedenceAndDefaultHeaderFallback(t *testing.T) 
 				ModelID:    "claude-sonnet-5-5",
 				Dialect:    nimillm.DialectAnthropicMessages,
 				Capability: aicapabilities.TextGenerate,
-				Quirks:     connector.DialectQuirksForTarget("anthropic", nimillm.DialectAnthropicMessages, "claude-sonnet-5-5"),
+				Quirks:     connector.DialectQuirksForTarget("anthropic", nimillm.DialectAnthropicMessages, "claude-sonnet-5-5", nil),
 			},
 			&nimillm.RemoteTarget{
 				Endpoint:      srv.URL,
@@ -69,7 +69,7 @@ func TestBuildDialectTargetAuthPrecedenceAndDefaultHeaderFallback(t *testing.T) 
 				ModelID:    "claude-sonnet-5-5",
 				Dialect:    nimillm.DialectAnthropicMessages,
 				Capability: aicapabilities.TextGenerate,
-				Quirks:     connector.DialectQuirksForTarget("anthropic", nimillm.DialectAnthropicMessages, "claude-sonnet-5-5"),
+				Quirks:     connector.DialectQuirksForTarget("anthropic", nimillm.DialectAnthropicMessages, "claude-sonnet-5-5", nil),
 			},
 			&nimillm.RemoteTarget{
 				Endpoint: "https://api.anthropic.com",
@@ -172,7 +172,7 @@ func TestBuildDialectTargetUsesFrozenQuirksAndNeverRebuildsEmptyBinding(t *testi
 		// Use a real dashscope.voice CosyVoice model where live catalog returns
 		// voice_contract=cosyvoice, and pass distinct frozen quirks to prove
 		// buildDialectTarget consumes ONLY target.Quirks and never queries live catalog.
-		liveQuirks := connector.DialectQuirksForTarget("dashscope", nimillm.DialectDashScopeVoice, "cosyvoice-v3.5-plus")
+		liveQuirks := connector.DialectQuirksForTarget("dashscope", nimillm.DialectDashScopeVoice, "cosyvoice-v3.5-plus", nil)
 		if liveQuirks == nil || liveQuirks.Values["voice_contract"] != "cosyvoice" {
 			t.Fatalf("expected live catalog quirks for cosyvoice-v3.5-plus to include voice_contract=cosyvoice, got %+v", liveQuirks)
 		}

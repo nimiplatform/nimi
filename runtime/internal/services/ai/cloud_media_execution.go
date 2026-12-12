@@ -110,7 +110,7 @@ func (s *Service) resolveCloudMediaRouteComposition(
 		Dialect:    wireDialect,
 		BindingID:  providerBindingID,
 		Capability: capabilityContract,
-		Quirks:     connector.DialectQuirksForTarget(provider, wireDialect, modelID),
+		Quirks:     connector.DialectQuirksForTarget(provider, wireDialect, modelID, resolution.CatalogModel),
 	}
 	return &cloudMediaRouteComposition{
 		intent:         intent,
@@ -281,7 +281,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 	if dialectErr != nil || baseDialect == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := target.Quirks
 	surface := baseDialect.Surface(quirks)
 
 	effectiveRequest := cloneSubmitScenarioJobRequest(request)
@@ -570,7 +570,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		capturedMedia:     capturedMedia,
 	}
 	effective.resolvedAssembly, err = newCloudResolvedAssembly(
-		cloudResolvedRequestMedia, capabilityContract, implementation, cloudTarget, connectorRecord,
+		cloudResolvedRequestMedia, capabilityContract, implementation, cloudTarget, connectorRecord, quirks,
 		defaults, effectiveRequest, mode, streamMode, effective.traceID, effective.appID, effective.accountID, nil,
 	)
 	if err != nil {
@@ -579,7 +579,6 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		effective.release()
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud ResolvedAssembly capture failed"})
 	}
-	effective.resolvedAssembly.VerificationState = resolution.VerificationState
 	effective.stagedInputs = stagedInputs
 	if len(stagedInputs) > 0 {
 		effective.resolvedAssembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)

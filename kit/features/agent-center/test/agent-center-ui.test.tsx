@@ -1197,7 +1197,6 @@ describe('AgentCenter UI session contract', () => {
         wireDialect: 'openai.responses',
         targetSource: 'catalog' as const,
       },
-      verificationState: 'verified' as const,
       supportedFeatures: [], state: 'ready' as const, reasons: [],
     };
     const session = await sessionFor({}, null, {

@@ -182,7 +182,7 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 	}
 	normalizeVoiceWorkflowPreferredName(effectiveRequest)
 
-	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID, cloudResolution.CatalogModel)
 	var stagedInputs []pendingJobBodyInput
 	if workflowType == "reference_audio" {
 		var capErr error
@@ -243,7 +243,7 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 		}
 	}
 	effective.resolvedAssembly, err = newCloudResolvedAssembly(
-		cloudResolvedRequestVoiceWorkflow, capabilityContract, implementation, cloudTarget, connectorRecord,
+		cloudResolvedRequestVoiceWorkflow, capabilityContract, implementation, cloudTarget, connectorRecord, quirks,
 		defaults, effectiveRequest, runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, cloudMediaStreamNone,
 		effective.traceID, effective.appID, effective.accountID, voiceCapture,
 	)
@@ -253,8 +253,6 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud voice ResolvedAssembly capture failed"})
 	}
 	effective.resolvedAssembly.TargetSynthesisModelID = targetSynthesisModelID
-	effective.resolvedAssembly.VerificationState = cloudResolution.VerificationState
-	effective.resolvedAssembly.Quirks = quirks.Clone()
 	effective.stagedInputs = stagedInputs
 	if len(stagedInputs) > 0 {
 		effective.resolvedAssembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)

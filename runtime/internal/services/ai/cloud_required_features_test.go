@@ -203,9 +203,6 @@ func TestP13UnlistedDay0CloudModelWithRequiredFeaturesReadyAndProtectedSubmit(t 
 	if res.CatalogModel != nil {
 		t.Fatalf("expected unlisted model to have nil CatalogModel, got %+v", res.CatalogModel)
 	}
-	if res.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("expected UNVERIFIED for unlisted model, got %v", res.VerificationState)
-	}
 
 	// 1. Supported dialect feature ["input.image"] -> GetAppAIConfig READY and protected submission succeeds.
 	supportedIntent := &runtimev1.AIConfigCapabilityIntent{

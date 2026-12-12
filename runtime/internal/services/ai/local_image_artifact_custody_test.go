@@ -251,7 +251,7 @@ func TestImageArtifactReferenceParticipatesInSelectedAndCatalogFeatures(t *testi
 	if err != nil || dialect == nil {
 		t.Fatalf("resolve openai.images dialect: %v", err)
 	}
-	if !dialect.Surface(connector.DialectQuirksForTarget("openai", nimillm.DialectOpenAIImages, "")).SupportsRole(mediacustody.RoleReference) {
+	if !dialect.Surface(connector.DialectQuirksForTarget("openai", nimillm.DialectOpenAIImages, "", nil)).SupportsRole(mediacustody.RoleReference) {
 		t.Fatal("openai.images surface rejected reference image role")
 	}
 	noMaskDialect, err := connector.CloudDialectRegistry().ResolveImage(nimillm.DialectMiniMaxImages)

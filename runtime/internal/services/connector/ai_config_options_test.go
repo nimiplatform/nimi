@@ -194,7 +194,7 @@ func TestP13DiscoveredAndUnlistedCloudTargetsDeriveDialectFeatures(t *testing.T)
 			t.Fatalf("%v openai.images target unexpectedly claimed input.video: %v", src, res.Features)
 		}
 	}
-	derived, ok := DeriveCloudDialectFeatures("openai", aicapabilities.ImageGenerate, "openai.images")
+	derived, ok := DeriveCloudDialectFeatures("openai", aicapabilities.ImageGenerate, "openai.images", "future", nil)
 	if !ok || !slices.Contains(derived, aicapabilities.FeatureInputImage) || slices.Contains(derived, aicapabilities.FeatureInputVideo) {
 		t.Fatalf("DeriveCloudDialectFeatures(openai.images) = (%v, %v)", derived, ok)
 	}

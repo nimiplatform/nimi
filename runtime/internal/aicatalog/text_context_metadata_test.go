@@ -21,7 +21,7 @@ func TestLocalOfferCarriesCatalogFitnessCapacity(t *testing.T) {
 	}
 }
 
-func TestEveryBuiltInRemoteTextModelHasCatalogContextCapacity(t *testing.T) {
+func TestBuiltInRemoteTextModelsReportOnlyDeclaredContextCapacity(t *testing.T) {
 	resolver, err := NewResolver(ResolverConfig{})
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
@@ -44,10 +44,13 @@ func TestEveryBuiltInRemoteTextModelHasCatalogContextCapacity(t *testing.T) {
 				continue
 			}
 			textModelCount++
-			if model.ContextWindowTokens == 0 {
-				t.Fatalf("text model %s/%s has no catalog-authored context_window_tokens", provider.Provider, model.ModelID)
-			}
 			metadata, resolveErr := resolver.ResolveTextContextMetadata(provider.Provider, model.ModelID)
+			if model.ContextWindowTokens == 0 {
+				if !errors.Is(resolveErr, ErrModelContextWindowUnavailable) {
+					t.Fatalf("missing capacity for %s/%s: %v", provider.Provider, model.ModelID, resolveErr)
+				}
+				continue
+			}
 			if resolveErr != nil {
 				t.Fatalf("ResolveTextContextMetadata(%s/%s): %v", provider.Provider, model.ModelID, resolveErr)
 			}
@@ -85,15 +88,18 @@ func TestResolveTextContextMetadataUsesRealCloudCatalogCapacity(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	metadata, err := resolver.ResolveTextContextMetadata("openai", "gpt-5.5")
+	if _, err := resolver.ResolveTextContextMetadata("openai", "gpt-5.5"); !errors.Is(err, ErrModelContextWindowUnavailable) {
+		t.Fatalf("expected no provider-wide window for a model without a declared limit, got %v", err)
+	}
+	metadata, err := resolver.ResolveTextContextMetadata("openai", "gpt-6.1-terra")
 	if err != nil {
 		t.Fatalf("ResolveTextContextMetadata: %v", err)
 	}
-	if metadata.Provider != "openai" || metadata.ModelID != "gpt-5.5" {
+	if metadata.Provider != "openai" || metadata.ModelID != "gpt-6.1-terra" {
 		t.Fatalf("resolved cloud identity = %+v", metadata)
 	}
-	if metadata.ContextWindowTokens != 8192 {
-		t.Fatalf("cloud context window = %d, want conservative catalog floor 8192", metadata.ContextWindowTokens)
+	if metadata.ContextWindowTokens != 922000 {
+		t.Fatalf("cloud context window = %d, want model window 922000", metadata.ContextWindowTokens)
 	}
 	if metadata.CatalogVersion == "" || metadata.ModelRevision == "" {
 		t.Fatalf("cloud catalog identity incomplete: %+v", metadata)

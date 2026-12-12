@@ -130,7 +130,7 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 	if modelRequests.Load() != 0 {
 		t.Fatalf("SNAPSHOT listing triggered %d outbound requests, want 0", modelRequests.Load())
 	}
-	// LIVE mode discovers account-listed models, keeping Day-0 unlisted models as DISCOVERED/UNVERIFIED.
+	// LIVE mode discovers account-listed models, keeping Day-0 unlisted models as DISCOVERED.
 	listed, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
 		ConnectorId: record.ConnectorID,
 		PageSize:    50,
@@ -149,8 +149,7 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 		t.Fatalf("account availability = %v", availability)
 	}
 	if remoteOnly := byID["remote-only"]; remoteOnly == nil ||
-		remoteOnly.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED ||
-		remoteOnly.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+		remoteOnly.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED {
 		t.Fatalf("day-0 remote-only descriptor = %+v", remoteOnly)
 	}
 	tested, err := svc.TestConnector(ctx, &runtimev1.TestConnectorRequest{ConnectorId: record.ConnectorID})

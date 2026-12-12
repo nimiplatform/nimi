@@ -131,9 +131,6 @@ export type ModelConfigCopy = Partial<{
   readonly cloudLoadFailed: string;
   readonly cloudBlockedLabel: string;
   readonly cloudCatalogStaleLabel: string;
-  readonly verificationStatusLabel: string;
-  readonly verificationVerifiedLabel: string;
-  readonly verificationUnverifiedLabel: string;
   readonly cloudSourceCatalogLabel: string;
   readonly cloudSourceDiscoveredLabel: string;
   readonly cloudSourceDirectLabel: string;

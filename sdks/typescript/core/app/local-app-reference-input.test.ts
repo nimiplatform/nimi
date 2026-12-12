@@ -24,7 +24,6 @@ test('protected AIConfig retains exact CloudModelTarget and CapabilityProfile in
     supportedFeatures: ['input.audio'],
     state: 'ready',
     reasons: [],
-    verificationState: 'verified' as const,
     capabilityProfile,
   };
   let result: unknown = { kind: 'cloud-targets', options: [target], truncated: false };
@@ -34,9 +33,12 @@ test('protected AIConfig retains exact CloudModelTarget and CapabilityProfile in
   assert.equal(projected.kind, 'cloud-targets');
   if (projected.kind === 'cloud-targets') {
     assert.deepEqual(projected.options[0]?.capabilityProfile, capabilityProfile);
-    assert.equal(projected.options[0]?.verificationState, 'verified');
+    assert.equal(Object.hasOwn(projected.options[0]!, 'verificationState'), false);
     assert.equal(projected.options[0]?.capabilityProfile?.contextWindowTokens, undefined);
   }
+  result = { kind: 'cloud-targets', options: [{ ...target, verificationState: 'verified' }], truncated: false };
+  await assert.rejects(client.listOptions(query));
+
   for (const malformed of [
     { ...capabilityProfile, inputRoles: [{ role: 'bogus', mediaKind: 'audio', minItems: 0, acceptedMimeTypes: [], carrierMode: 'artifact_only' }] },
     { ...capabilityProfile, hints: { endpoint: 'private' } },
@@ -120,7 +122,6 @@ test('protected AIConfig retains exact Cloud CapabilityProfile text detail and r
     supportedFeatures: [],
     state: 'ready',
     reasons: [],
-    verificationState: 'verified' as const,
     capabilityProfile: {
       contextWindowTokens: 131072,
       wireDialect: 'openai.chat_completions',

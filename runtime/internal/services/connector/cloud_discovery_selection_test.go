@@ -75,7 +75,7 @@ func TestListConnectorModelsSnapshotZeroOutboundVsLiveDiscoveryCacheAndForceRefr
 		t.Fatalf("SNAPSHOT listing triggered %d outbound requests, want 0", got)
 	}
 
-	// LIVE mode fetches /v1/models with connector credential and marks entries DISCOVERED/UNVERIFIED.
+	// LIVE mode fetches /v1/models with connector credential and marks entries DISCOVERED.
 	firstLive, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
 		ConnectorId: connectorID,
 		PageSize:    50,
@@ -101,9 +101,7 @@ func TestListConnectorModelsSnapshotZeroOutboundVsLiveDiscoveryCacheAndForceRefr
 	if modelA.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED {
 		t.Fatalf("day0-model-a target_source = %v, want DISCOVERED", modelA.GetTargetSource())
 	}
-	if modelA.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("day0-model-a verification_state = %v, want UNVERIFIED", modelA.GetVerificationState())
-	}
+
 	if modelA.ContextWindowTokens == nil || *modelA.ContextWindowTokens != 131072 {
 		t.Fatalf("day0-model-a context_window_tokens = %v, want 131072", modelA.ContextWindowTokens)
 	}
@@ -218,7 +216,7 @@ func TestListConnectorModelsLiveForbidsCrossHostRedirect(t *testing.T) {
 	}
 }
 
-func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVerification(t *testing.T) {
+func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndCatalogMatching(t *testing.T) {
 	svc := newTestServiceWithModelCatalog(t)
 	ctx := userContext("account-a")
 	catalog := svc.modelCatalogResolver()
@@ -253,7 +251,7 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 	compatID := compatConn.GetConnector().GetConnectorId()
 
 	// 1. Unlisted DIRECT and DISCOVERED models are accepted on official openai and openai_compatible,
-	// empty wire_dialect is frozen to the provider default, VerificationState is UNVERIFIED, and
+	// empty wire_dialect is frozen to the provider default, no catalog row is applied, and
 	// CapabilityProfile.ContextWindowTokens stays nil when unknown.
 	unlistedCases := []struct {
 		name        string
@@ -316,8 +314,8 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 			if res.Target.GetTargetSource() != tc.source {
 				t.Fatalf("target_source = %v, want %v", res.Target.GetTargetSource(), tc.source)
 			}
-			if res.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-				t.Fatalf("verification_state = %v, want UNVERIFIED", res.VerificationState)
+			if res.CatalogModel != nil {
+				t.Fatal("unexpected catalog match")
 			}
 			if res.CapabilityProfile == nil {
 				t.Fatal("expected non-nil CapabilityProfile")
@@ -328,10 +326,7 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 		})
 	}
 
-	// 2. Orthogonal VERIFIED vs UNVERIFIED derivation independent of target_source:
-	// an audited OpenAI catalog model on the official default endpoint is VERIFIED
-	// regardless of whether target_source is CATALOG, DISCOVERED, or DIRECT, while
-	// the exact same model on a custom proxy endpoint is UNVERIFIED even for CATALOG.
+	// Any source can match an official model. A custom endpoint cannot claim its parameters.
 	const auditedModel = "gpt-6.1-sol"
 	for _, src := range []runtimev1.CloudModelTargetSource{
 		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
@@ -346,8 +341,8 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 		if err != nil {
 			t.Fatalf("official %s (%v): %v", auditedModel, src, err)
 		}
-		if res.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-			t.Fatalf("official %s (%v) verification = %v, want VERIFIED", auditedModel, src, res.VerificationState)
+		if res.CatalogModel == nil || res.Target.TargetSource != src {
+			t.Fatalf("missing catalog match or changed source for %s (%v)", auditedModel, src)
 		}
 		if res.Target.GetWireDialect() != nimillm.DialectOpenAIResponses {
 			t.Fatalf("official %s (%v) wire_dialect = %q, want %q", auditedModel, src, res.Target.GetWireDialect(), nimillm.DialectOpenAIResponses)
@@ -362,8 +357,8 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 	if err != nil {
 		t.Fatalf("proxy %s: %v", auditedModel, err)
 	}
-	if proxyRes.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("proxy %s verification = %v, want UNVERIFIED", auditedModel, proxyRes.VerificationState)
+	if proxyRes.CatalogModel != nil {
+		t.Fatal("unexpected catalog match")
 	}
 
 	// 3. Invalid wire_dialect or malformed model_id still fails closed with AI_CONFIG_INVALID.
@@ -386,37 +381,37 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 }
 
 func TestProjectCloudCapabilityProfileDetails(t *testing.T) {
-	vid := ProjectCloudCapabilityProfile("gemini", "video.generate", "veo-day0-future", nimillm.DialectGeminiOmniVideo, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	vid := ProjectCloudCapabilityProfile("gemini", "video.generate", "veo-day0-future", nimillm.DialectGeminiOmniVideo, nil, nil)
 	if vid.GetVideo() == nil || vid.GetWireDialect() != nimillm.DialectGeminiOmniVideo || vid.ContextWindowTokens != nil {
 		t.Fatalf("expected Video detail projection, got %+v", vid)
 	}
 
-	emb := ProjectCloudCapabilityProfile("openai", "text.embed", "text-embed-day0", nimillm.DialectOpenAIEmbeddings, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	emb := ProjectCloudCapabilityProfile("openai", "text.embed", "text-embed-day0", nimillm.DialectOpenAIEmbeddings, nil, nil)
 	if emb.GetEmbed() == nil || !emb.GetEmbed().GetSupportsCustomDimensions() || emb.GetEmbed().OutputDimension != nil {
 		t.Fatalf("expected Embed detail projection with nil unknown OutputDimension, got %+v", emb)
 	}
 
-	tts := ProjectCloudCapabilityProfile("elevenlabs", "audio.synthesize", "eleven-day0", nimillm.DialectElevenLabsTTS, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	tts := ProjectCloudCapabilityProfile("elevenlabs", "audio.synthesize", "eleven-day0", nimillm.DialectElevenLabsTTS, nil, nil)
 	if tts.GetSpeech() == nil || !tts.GetSpeech().GetSupportsNativeStreaming() {
 		t.Fatalf("expected Speech detail projection for TTS, got %+v", tts)
 	}
 
-	stt := ProjectCloudCapabilityProfile("openai", "audio.transcribe", "whisper-day0", nimillm.DialectOpenAIAudioTranscriptions, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	stt := ProjectCloudCapabilityProfile("openai", "audio.transcribe", "whisper-day0", nimillm.DialectOpenAIAudioTranscriptions, nil, nil)
 	if stt.GetSpeech() == nil || !stt.GetSpeech().GetSupportsLanguageSelection() {
 		t.Fatalf("expected Speech detail projection for STT, got %+v", stt)
 	}
 
-	vc := ProjectCloudCapabilityProfile("stepfun", "voice.create", "step-tts-mini", nimillm.DialectStepFunVoice, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	vc := ProjectCloudCapabilityProfile("stepfun", "voice.create", "step-tts-mini", nimillm.DialectStepFunVoice, nil, nil)
 	if vc.GetSpeech() == nil || vc.GetSpeech().GetReferenceTextMode() != runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_REQUIRED {
 		t.Fatalf("expected StepFun voice.create ReferenceTextMode=REQUIRED, got %+v", vc.GetSpeech())
 	}
 
-	lyria := ProjectCloudCapabilityProfile("gemini", "music.generate", "lyria-3-clip", nimillm.DialectGeminiLyria, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	lyria := ProjectCloudCapabilityProfile("gemini", "music.generate", "lyria-3-clip", nimillm.DialectGeminiLyria, nil, nil)
 	if lyria.GetMusic() == nil || lyria.GetMusic().GetMaxDurationSeconds() != 300 || lyria.GetMusic().GetScoreMode() != runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_UNSUPPORTED {
 		t.Fatalf("expected Lyria music detail without model-name clip heuristic, got %+v", lyria.GetMusic())
 	}
 
-	rt := ProjectCloudCapabilityProfile("gemini", "realtime.interact", "gemini-live-day0", nimillm.DialectGeminiBidiWS, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+	rt := ProjectCloudCapabilityProfile("gemini", "realtime.interact", "gemini-live-day0", nimillm.DialectGeminiBidiWS, nil, nil)
 	if rt.GetRealtime() == nil || !rt.GetRealtime().GetSupportsOwnerContextInput() || !rt.GetRealtime().GetSupportsAudioOutput() {
 		t.Fatalf("expected Realtime detail projection, got %+v", rt)
 	}
@@ -490,7 +485,7 @@ func TestResolveAccountCloudTargetHonorsExplicitProviderBindingOverConnectorDefa
 	}
 }
 
-func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWindow(t *testing.T) {
+func TestCloudCatalogRequiresMatchingDialectAndUnofficialNeverLeaksContextWindow(t *testing.T) {
 	svc := newTestServiceWithModelCatalog(t)
 	ctx := userContext("account-a")
 	catalog := svc.modelCatalogResolver()
@@ -511,7 +506,7 @@ func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWi
 		t.Fatalf("create proxy openai connector: %v", err)
 	}
 
-	// Official endpoint + non-audited selectable dialect (chat_completions instead of audited responses) -> UNVERIFIED, no leaked context window.
+	// Official endpoint + non-audited selectable dialect (chat_completions instead of audited responses) -> no leaked context window.
 	nonAudited, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialOpenAI.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "openai",
 		ModelId:      "gpt-6.1-sol",
@@ -521,14 +516,14 @@ func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWi
 	if err != nil {
 		t.Fatalf("ResolveAccountCloudTarget non-audited dialect: %v", err)
 	}
-	if nonAudited.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("non-audited dialect verification = %v, want UNVERIFIED", nonAudited.VerificationState)
+	if nonAudited.CatalogModel != nil {
+		t.Fatal("unexpected catalog match")
 	}
 	if nonAudited.CapabilityProfile.ContextWindowTokens != nil {
 		t.Fatalf("non-audited dialect leaked ContextWindowTokens=%d, want nil", *nonAudited.CapabilityProfile.ContextWindowTokens)
 	}
 
-	// Unofficial proxy endpoint + audited model -> UNVERIFIED, MUST NOT leak audited ContextWindowTokens.
+	// Unofficial proxy endpoint + audited model -> MUST NOT leak audited ContextWindowTokens.
 	proxyRes, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", proxyOpenAI.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "openai",
 		ModelId:      "gpt-6.1-sol",
@@ -537,14 +532,14 @@ func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWi
 	if err != nil {
 		t.Fatalf("ResolveAccountCloudTarget proxy: %v", err)
 	}
-	if proxyRes.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("proxy verification = %v, want UNVERIFIED", proxyRes.VerificationState)
+	if proxyRes.CatalogModel != nil {
+		t.Fatal("unexpected catalog match")
 	}
 	if proxyRes.CapabilityProfile.ContextWindowTokens != nil {
 		t.Fatalf("unofficial endpoint leaked audited ContextWindowTokens=%d, want nil", *proxyRes.CapabilityProfile.ContextWindowTokens)
 	}
 
-	// Official Gemini + audited wire_dialect_override (gemini-4-argon -> gemini.interactions) -> VERIFIED with context window.
+	// Official Gemini + audited wire_dialect_override (gemini-4-argon -> gemini.interactions) -> with context window.
 	officialGemini, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
 		Provider: "gemini",
 		ApiKey:   "gm-official",
@@ -552,7 +547,7 @@ func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWi
 	if err != nil {
 		t.Fatalf("create official gemini connector: %v", err)
 	}
-	argonVerified, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
+	argonMatch, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "gemini",
 		ModelId:      "gemini-4-argon",
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
@@ -560,11 +555,11 @@ func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWi
 	if err != nil {
 		t.Fatalf("ResolveAccountCloudTarget gemini-4-argon: %v", err)
 	}
-	if argonVerified.Target.GetWireDialect() != nimillm.DialectGeminiInteractions || argonVerified.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-		t.Fatalf("gemini-4-argon dialect=%q verification=%v, want gemini.interactions VERIFIED", argonVerified.Target.GetWireDialect(), argonVerified.VerificationState)
+	if argonMatch.Target.GetWireDialect() != nimillm.DialectGeminiInteractions || argonMatch.CatalogModel == nil {
+		t.Fatalf("gemini-4-argon dialect=%q row=%v, expected catalog protocol", argonMatch.Target.GetWireDialect(), argonMatch.CatalogModel)
 	}
-	if argonVerified.CapabilityProfile.ContextWindowTokens == nil || *argonVerified.CapabilityProfile.ContextWindowTokens == 0 {
-		t.Fatalf("expected audited ContextWindowTokens on verified gemini-4-argon, got %+v", argonVerified.CapabilityProfile)
+	if argonMatch.CapabilityProfile.ContextWindowTokens == nil || *argonMatch.CapabilityProfile.ContextWindowTokens == 0 {
+		t.Fatalf("expected audited ContextWindowTokens on catalog gemini-4-argon, got %+v", argonMatch.CapabilityProfile)
 	}
 	argonWrongDialect, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "gemini",
@@ -575,12 +570,12 @@ func TestCloudVerificationRequiresAuditedDialectAndUnofficialNeverLeaksContextWi
 	if err != nil {
 		t.Fatalf("ResolveAccountCloudTarget gemini-4-argon wrong dialect: %v", err)
 	}
-	if argonWrongDialect.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("gemini-4-argon on generate_content verification = %v, want UNVERIFIED", argonWrongDialect.VerificationState)
+	if argonWrongDialect.CatalogModel != nil {
+		t.Fatal("unexpected catalog match")
 	}
 }
 
-func TestListConnectorModelsLiveGatedOnSupportsLiveDiscoveryAndPreservesOverrides(t *testing.T) {
+func TestListConnectorModelsLiveGatedOnSupportsLiveDiscoveryAndUsesProxyMetadata(t *testing.T) {
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -642,12 +637,10 @@ func TestListConnectorModelsLiveGatedOnSupportsLiveDiscoveryAndPreservesOverride
 		t.Fatalf("expected 1 discovered gemini model, got %+v", liveResp.GetModels())
 	}
 	got := liveResp.GetModels()[0]
-	if got.GetDefaultWireDialectByCapability()["text.generate"] != nimillm.DialectGeminiInteractions {
-		t.Fatalf("LIVE discovery lost WireDialectOverrides: defaults=%+v", got.GetDefaultWireDialectByCapability())
+	if got.GetDefaultWireDialectByCapability()["text.generate"] != nimillm.DialectGeminiGenerateContent {
+		t.Fatalf("proxy inherited a catalog dialect override: defaults=%+v", got.GetDefaultWireDialectByCapability())
 	}
-	if got.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("custom endpoint LIVE model verification = %v, want UNVERIFIED", got.GetVerificationState())
-	}
+
 	if got.ContextWindowTokens == nil || *got.ContextWindowTokens != 1048576 {
 		t.Fatalf("expected live-discovered context window 1048576, got %v", got.ContextWindowTokens)
 	}
@@ -750,15 +743,15 @@ func TestProviderBindingIDRulesAndCatalogOverrideInBothModes(t *testing.T) {
 }
 
 func TestSingleSourceQuirksGeminiEmbedding2AndDashScopeRealtime38AndLiveDiscoveryOption(t *testing.T) {
-	q2 := DialectQuirksForTarget("gemini", nimillm.DialectGeminiEmbed, "gemini-embedding-2")
+	q2 := DialectQuirksForTarget("gemini", nimillm.DialectGeminiEmbed, "gemini-embedding-2", nil)
 	if q2 == nil || !q2.DisableTaskType || q2.APIKeyHeader != "x-goog-api-key" {
 		t.Fatalf("gemini-embedding-2 quirks = %+v, want DisableTaskType=true", q2)
 	}
-	q2p := DialectQuirksForTarget("gemini", nimillm.DialectGeminiEmbed, "gemini-embedding-2-preview")
+	q2p := DialectQuirksForTarget("gemini", nimillm.DialectGeminiEmbed, "gemini-embedding-2-preview", nil)
 	if q2p == nil || !q2p.DisableTaskType {
 		t.Fatalf("gemini-embedding-2-preview quirks = %+v, want DisableTaskType=true", q2p)
 	}
-	q1 := DialectQuirksForTarget("gemini", nimillm.DialectGeminiEmbed, "gemini-embedding-001")
+	q1 := DialectQuirksForTarget("gemini", nimillm.DialectGeminiEmbed, "gemini-embedding-001", nil)
 	if q1 == nil || q1.DisableTaskType {
 		t.Fatalf("gemini-embedding-001 quirks = %+v, want DisableTaskType=false", q1)
 	}
@@ -1041,23 +1034,21 @@ func TestCloudImageProfileAdvertisesOnlyReviewedSupportedOptions(t *testing.T) {
 	row := &aicatalog.CatalogModelRecord{Model: aicatalog.ModelEntry{Profile: &aicatalog.ModelProfile{
 		ImageSizes: []string{"1024x1536"}, ImageAspectRatios: []string{"3:4"}, ImageBackgrounds: []string{"transparent"},
 	}}}
-	verified := runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
-	unverified := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
-	image := ProjectCloudCapabilityProfile("openai", "image.generate", "gpt-image-2.6-flare", nimillm.DialectOpenAIImages, verified, row, nil).GetImage()
+
+	image := ProjectCloudCapabilityProfile("openai", "image.generate", "gpt-image-2.6-flare", nimillm.DialectOpenAIImages, row, nil).GetImage()
 	if !slices.Equal(image.GetSupportedSizes(), []string{"1024x1536"}) || len(image.GetSupportedAspectRatios()) != 0 || !slices.Equal(image.GetSupportedBackgrounds(), []string{"transparent"}) {
 		t.Fatalf("projected OpenAI image options: %v", image)
 	}
 	for _, target := range []struct {
 		provider, model, dialect string
-		state                    runtimev1.VerificationState
 		row                      *aicatalog.CatalogModelRecord
 	}{
-		{"openai_compatible", "future-image", nimillm.DialectOpenAIImages, unverified, nil},
-		{"openai", "gpt-image-2.6-flare", nimillm.DialectOpenAIImages, unverified, row},
-		{"openai", "other-image", nimillm.DialectOpenAIImages, verified, &aicatalog.CatalogModelRecord{}},
-		{"gemini", "gemini-3.1-flash-image", nimillm.DialectGeminiImages, verified, row},
+		{"openai_compatible", "future-image", nimillm.DialectOpenAIImages, nil},
+		{"openai", "gpt-image-2.6-flare", nimillm.DialectOpenAIImages, nil},
+		{"openai", "other-image", nimillm.DialectOpenAIImages, &aicatalog.CatalogModelRecord{}},
+		{"gemini", "gemini-3.1-flash-image", nimillm.DialectGeminiImages, row},
 	} {
-		image := ProjectCloudCapabilityProfile(target.provider, "image.generate", target.model, target.dialect, target.state, target.row, nil).GetImage()
+		image := ProjectCloudCapabilityProfile(target.provider, "image.generate", target.model, target.dialect, target.row, nil).GetImage()
 		if len(image.GetSupportedBackgrounds()) != 0 {
 			t.Fatalf("%s/%s unexpectedly advertised %v", target.provider, target.model, image.GetSupportedBackgrounds())
 		}
@@ -1117,7 +1108,7 @@ func TestCloudOptionsShareLiveInventoryWithoutPassiveProbes(t *testing.T) {
 		t.Fatalf("text candidates: %+v hits=%d", fresh, hits.Load())
 	}
 	textRow := read(conn, "text.generate", "fresh-text", false)
-	if len(textRow) != 1 || textRow[0].Label != "New text" || textRow[0].VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED ||
+	if len(textRow) != 1 || textRow[0].Label != "New text" ||
 		textRow[0].Target.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED ||
 		!slices.Contains(textRow[0].SupportedFeatures, "input.image") || textRow[0].CapabilityProfile.GetContextWindowTokens() != 98304 {
 		t.Fatalf("discovered projection: %+v", textRow)
@@ -1128,8 +1119,8 @@ func TestCloudOptionsShareLiveInventoryWithoutPassiveProbes(t *testing.T) {
 	if got := read(conn, "text.generate", "gemini-embedding-001", false); len(got) != 0 {
 		t.Fatal("bare ID overrode catalog type")
 	}
-	if got := read(conn, "text.generate", "gemini-4-argon", false); len(got) != 1 || got[0].Target.WireDialect != nimillm.DialectGeminiInteractions {
-		t.Fatalf("reviewed dialect lost: %+v", got)
+	if got := read(conn, "text.generate", "gemini-4-argon", false); len(got) != 1 || got[0].Target.WireDialect != nimillm.DialectGeminiGenerateContent {
+		t.Fatalf("proxy inherited an official protocol override: %+v", got)
 	}
 	live, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: conn, Mode: runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE})
 	if err != nil || hits.Load() != 1 {
@@ -1190,7 +1181,7 @@ func TestCloudOptionsShareLiveInventoryWithoutPassiveProbes(t *testing.T) {
 	}
 }
 
-func TestCloudOptionsSearchBeforeLimitAndRankExactThenVerified(t *testing.T) {
+func TestCloudOptionsSearchBeforeLimitAndRankExactThenCatalog(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("owner")
 	created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: "gemini", ApiKey: "test-key"})
@@ -1220,8 +1211,8 @@ func TestCloudOptionsSearchBeforeLimitAndRankExactThenVerified(t *testing.T) {
 		}
 		return opts
 	}
-	if got := read("", true); len(got) != 100 || got[0].VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED || got[99].VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-		t.Fatalf("verified priority lost, got %d", len(got))
+	if got := read("", true); len(got) != 100 || got[0].Target.ModelId != ProviderCatalog["gemini"].DefaultTextModel || got[0].Target.TargetSource != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG || got[99].Target.TargetSource != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED {
+		t.Fatalf("catalog priority lost, got %d", len(got))
 	}
 	if got := read("GEMINI", true); got[0].Target.ModelId != "gemini" {
 		t.Fatalf("exact match lost: %v", got[0].Target)
@@ -1319,8 +1310,8 @@ func TestAnthropicReasoningCacheIsSharedWithEffectiveSelectionsAndExpiresPassive
 		resolved := func() *runtimev1.ReasoningInputCapabilities {
 			t.Helper()
 			res, err := ResolveAccountCloudTarget(store, svc.modelCatalogResolver(), "owner", "text.generate", id, option.Target)
-			if err != nil || res.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
-				t.Fatalf("resolve=%v err=%v", res.VerificationState, err)
+			if err != nil || res.CatalogModel != nil {
+				t.Fatalf("resolve=%v err=%v", res.CatalogModel, err)
 			}
 			return res.CapabilityProfile.GetText().GetReasoning()
 		}
@@ -1340,18 +1331,17 @@ func TestAnthropicReasoningCacheIsSharedWithEffectiveSelectionsAndExpiresPassive
 func TestCloudReasoningFollowsLiveThenCatalogThenDialect(t *testing.T) {
 	svc := newTestServiceWithModelCatalog(t)
 	row := FindCatalogModelByProviderModelID(svc.modelCatalogResolver(), "owner", "gemini", "gemini-4-argon")
-	const verified = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
-	const unverified = runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
-	project := func(state runtimev1.VerificationState, row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
-		return ProjectCloudCapabilityProfile("gemini", "text.generate", "sample", nimillm.DialectGeminiInteractions, state, row, live).GetText().GetReasoning()
+
+	project := func(row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
+		return ProjectCloudCapabilityProfile("gemini", "text.generate", "sample", nimillm.DialectGeminiInteractions, row, live).GetText().GetReasoning()
 	}
-	if got := project(verified, row, nil); !slices.Equal(got.GetEfforts(), []string{"low", "medium", "high"}) || got.SupportsDisabled {
+	if got := project(row, nil); !slices.Equal(got.GetEfforts(), []string{"low", "medium", "high"}) || got.SupportsDisabled {
 		t.Fatalf("reviewed: %v", got)
 	}
-	if got := project(verified, row, &nimillm.ProbeModel{Reasoning: &runtimev1.ReasoningInputCapabilities{SupportsRequired: true, SupportsDisabled: true, Efforts: []string{"maximum", "xhigh"}}}); !slices.Equal(got.GetEfforts(), []string{"xhigh"}) || got.SupportsDisabled {
+	if got := project(row, &nimillm.ProbeModel{Reasoning: &runtimev1.ReasoningInputCapabilities{SupportsRequired: true, SupportsDisabled: true, Efforts: []string{"maximum", "xhigh"}}}); !slices.Equal(got.GetEfforts(), []string{"xhigh"}) || got.SupportsDisabled {
 		t.Fatalf("live intersection: %v", got)
 	}
-	if got := project(unverified, nil, nil); !slices.Contains(got.GetEfforts(), "xhigh") || slices.Contains(got.GetEfforts(), "maximum") {
+	if got := project(nil, nil); !slices.Contains(got.GetEfforts(), "xhigh") || slices.Contains(got.GetEfforts(), "maximum") {
 		t.Fatalf("unlisted: %v", got)
 	}
 }

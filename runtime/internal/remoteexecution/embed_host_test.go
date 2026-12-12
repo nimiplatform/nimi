@@ -297,7 +297,7 @@ func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHo
 		ModelID:    "text-embedding-v4",
 		Dialect:    nimillm.DialectOpenAIEmbeddings,
 		Capability: "text.embed",
-		Quirks:     connector.DialectQuirksForTarget("dashscope", nimillm.DialectOpenAIEmbeddings, "text-embedding-v4"),
+		Quirks:     connector.DialectQuirksForTarget("dashscope", nimillm.DialectOpenAIEmbeddings, "text-embedding-v4", nil),
 	}
 	inputs := make([]string, 16)
 	for index := range inputs {

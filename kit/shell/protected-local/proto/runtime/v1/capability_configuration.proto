@@ -366,6 +366,8 @@ message AIConfigLocalIntent {
   // per-CapabilityContract selection used at new Job admission.
 }
 
+// How a model was selected. The current catalog may also cover a model
+// entered by ID or discovered through a connection.
 enum CloudModelTargetSource {
   CLOUD_MODEL_TARGET_SOURCE_UNSPECIFIED = 0;
   CLOUD_MODEL_TARGET_SOURCE_CATALOG = 1;
@@ -575,7 +577,8 @@ message AIConfigCloudTargetProjection {
   repeated string supported_features = 4;
   AIConfigEffectiveState state = 5;
   repeated string reasons = 6;
-  VerificationState verification_state = 7;
+  reserved 7;
+  reserved "verification_state";
   CapabilityProfile capability_profile = 8;
   CloudModelTarget target = 9;
 }
@@ -633,6 +636,7 @@ message AIConfigEffectiveSelection {
   repeated string reasons = 6;
   // Stable guard for the exact selected Local Loadout, including its committed revision.
   optional string local_loadout_revision = 7;
+  // Only Local and External projections carry this state. Cloud leaves it unset.
   VerificationState verification_state = 8;
   CapabilityProfile capability_profile = 9;
 }

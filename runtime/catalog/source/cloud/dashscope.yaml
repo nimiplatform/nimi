@@ -1,6 +1,6 @@
 schema_version: 4
 provider: dashscope
-catalog_version: 2026-11-05-dashscope-current-video
+catalog_version: 2026-12-12-model-windows
 generated_target: runtime/catalog/cloud/dashscope.yaml
 runtime:
   runtime_plane: remote
@@ -64,7 +64,6 @@ runtime:
 defaults:
   default_text_model: qwen3.7-plus
   model_type: tts
-  context_window_tokens: 8192
   pricing:
     unit: char
     input: unknown

@@ -91,25 +91,14 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 	inputFormat = sessionReq.InputAudio
 	var contextMetadata agentintent.RealtimeContext
 	if agentintent.FromContext(ctx) != nil {
-		var metaErr error
-		if s.speechCatalog != nil && resolution.VerificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
-			metadata, err := s.speechCatalog.ResolveRealtimeContextMetadata(providerID, providerModelID)
-			metaErr = err
-			if metaErr == nil {
-				contextMetadata = agentintent.RealtimeContext{
-					ModelID: metadata.ModelID, ProviderID: metadata.Provider, CatalogRevision: metadata.CatalogVersion,
-					ModelRevision: metadata.ModelRevision, ConnectorID: capturedRecord.ConnectorID, ContextWindowTokens: metadata.ContextWindowTokens,
-				}
-			}
-		} else {
-			metaErr = errors.New("catalog unavailable or unverified target")
+		contextMetadata = agentintent.RealtimeContext{
+			ModelID: providerModelID, ProviderID: providerID, ConnectorID: capturedRecord.ConnectorID,
+			ContextWindowTokens: resolution.CapabilityProfile.GetContextWindowTokens(),
 		}
-		if metaErr != nil {
-			// UNVERIFIED / unlisted / custom-proxy / unverified-dialect targets carry
-			// unknown context window (0) so RuntimeAgent applies its own configurable
-			// history truncation budget without leaking official catalog window.
-			contextMetadata = agentintent.RealtimeContext{
-				ModelID: providerModelID, ProviderID: providerID, ConnectorID: capturedRecord.ConnectorID, ContextWindowTokens: 0,
+		if row := resolution.CatalogModel; row != nil {
+			if metadata, err := s.speechCatalog.ResolveRealtimeContextMetadata(providerID, row.Model.ModelID); err == nil {
+				contextMetadata.CatalogRevision = metadata.CatalogVersion
+				contextMetadata.ModelRevision = metadata.ModelRevision
 			}
 		}
 	}

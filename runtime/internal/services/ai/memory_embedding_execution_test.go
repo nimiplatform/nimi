@@ -603,7 +603,7 @@ func TestMemoryEmbeddingExternalOllamaBranch(t *testing.T) {
 	}
 }
 
-func TestP23UnverifiedCustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t *testing.T) {
+func TestP23CustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Model      string   `json:"model"`
@@ -641,7 +641,7 @@ func TestP23UnverifiedCustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t 
 	f.service.speechCatalog = catalog
 	f.connectorService.SetModelCatalogResolver(catalog)
 
-	// 1. Custom OpenAI endpoint (UNVERIFIED) + text-embedding-3-small WITHOUT defaults.dimensions
+	// 1. Custom OpenAI endpoint + text-embedding-3-small WITHOUT defaults.dimensions
 	// MUST return CAPABILITY_CATALOG_MISMATCH (must NOT trust official catalog EmbeddingDimension).
 	configWithoutDims := &runtimev1.AIConfig{
 		Owner: aiconfig.LocalAgentSubsystemOwner(),
@@ -657,12 +657,12 @@ func TestP23UnverifiedCustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t 
 		t.Fatal(err)
 	}
 	if _, err := f.service.DescribeMemoryEmbedding(f.context); err == nil {
-		t.Fatal("UNVERIFIED custom endpoint without defaults.dimensions must not succeed")
+		t.Fatal("custom endpoint without defaults.dimensions must not succeed")
 	} else if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH {
 		t.Fatalf("DescribeMemoryEmbedding reason = %v (ok=%v), want CAPABILITY_CATALOG_MISMATCH (err=%v)", reason, ok, err)
 	}
 
-	// 2. Same UNVERIFIED custom endpoint WITH explicit defaults.dimensions=512 succeeds with Dimension=512.
+	// 2. Same custom endpoint WITH explicit defaults.dimensions=512 succeeds with Dimension=512.
 	dims512, err := structpb.NewStruct(map[string]any{"dimensions": 512})
 	if err != nil {
 		t.Fatal(err)
@@ -702,7 +702,7 @@ func TestP23UnverifiedCustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t 
 		t.Fatalf("ExecuteMemoryEmbedding = %+v err=%v, want 512-dim vector", result, err)
 	}
 
-	// 3. Official OpenAI default endpoint (VERIFIED) + text-embedding-3-small WITHOUT defaults.dimensions
+	// 3. Official OpenAI default endpoint + text-embedding-3-small WITHOUT defaults.dimensions
 	// still inherits official catalog Dimension=1536.
 	officialConn, err := f.service.connStore.Create(connector.ConnectorRecord{
 		ConnectorID: "connector-openai-official-p23",
@@ -729,9 +729,9 @@ func TestP23UnverifiedCustomEndpointMemoryEmbeddingRequiresExplicitDimensions(t 
 	if err := overwriteAIConfigStoreForTest(f.context, f.service.aiConfigStore, "user-001", officialCfg); err != nil {
 		t.Fatal(err)
 	}
-	verifiedDesc, err := f.service.DescribeMemoryEmbedding(f.context)
-	if err != nil || verifiedDesc.Dimension != 1536 {
-		t.Fatalf("VERIFIED official endpoint DescribeMemoryEmbedding = %+v err=%v, want Dimension=1536", verifiedDesc, err)
+	catalogDesc, err := f.service.DescribeMemoryEmbedding(f.context)
+	if err != nil || catalogDesc.Dimension != 1536 {
+		t.Fatalf("official endpoint DescribeMemoryEmbedding = %+v err=%v, want Dimension=1536", catalogDesc, err)
 	}
 }
 

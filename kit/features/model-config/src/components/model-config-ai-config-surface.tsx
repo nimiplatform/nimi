@@ -16,7 +16,6 @@ import {
   type NimiCloudModelTarget,
   type NimiCloudModelTargetSource,
   type NimiPortableAppAIConfigIntent,
-  type NimiVerificationState,
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
   CANONICAL_CAPABILITY_CATALOG_BY_ID,
@@ -233,12 +232,6 @@ const DEFAULT_WIRE_DIALECT_SENTINEL = '__capability_default__';
 function shouldExpandWireDialectByDefault(provider: string | undefined): boolean {
   const normalized = (provider || '').trim().toLowerCase().replaceAll('-', '_');
   return normalized === 'openai_compatible' || normalized === 'nimillm';
-}
-
-function resolveCloudVerificationState(
-  target: Pick<NimiAIConfigCloudTargetOption, 'verificationState'>,
-): NimiVerificationState {
-  return target.verificationState === 'verified' ? 'verified' : 'unverified';
 }
 
 function cloudTargetSourceLabel(source: NimiCloudModelTargetSource, copy: ResolvedCopy): string {
@@ -530,7 +523,6 @@ function currentRouteChoice(
   const effectiveCloud = selection?.resource?.oneofKind === 'cloud' ? selection.resource.cloud : null;
   const connectorLabel = effectiveCloud?.connector.label || connectorRef;
   if (!modelConfigHasExactCloudTarget(intent) || !parsedTarget || !connectorRef) return null;
-  const verificationState = effectiveCloud?.target.verificationState ?? selection?.verificationState;
   const capabilityProfile = effectiveCloud?.target.capabilityProfile ?? selection?.capabilityProfile;
   return {
     id: cloudChoiceId({
@@ -554,7 +546,6 @@ function currentRouteChoice(
         ? 'blocked'
         : selection?.state === 'unavailable' ? 'blocked' : 'ready',
       reasons: [...(selection?.reasons || [])],
-      ...(verificationState ? { verificationState } : {}),
       ...(capabilityProfile ? { capabilityProfile } : {}),
     },
   };
@@ -1154,21 +1145,11 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     getSource: (choice) => choice.route,
     getBadges: (choice) => {
       if (choice.route === 'cloud') {
-        const verification = resolveCloudVerificationState(choice.target);
-        return [
-          {
-            label: verification === 'verified'
-              ? props.copy.verificationVerifiedLabel
-              : props.copy.verificationUnverifiedLabel,
-            tone: verification === 'verified' ? 'success' : 'warning',
-          },
-          {
-            label: choice.target.target.targetSource === 'catalog'
-              ? choice.provider
-              : cloudTargetSourceLabel(choice.target.target.targetSource, props.copy),
-            tone: 'neutral',
-          },
-        ];
+        const source = choice.target.target.targetSource;
+        return source === 'catalog' ? [] : [{
+          label: cloudTargetSourceLabel(source, props.copy),
+          tone: 'neutral',
+        }];
       }
       return [{
         label: choice.route === 'external'
@@ -1186,7 +1167,6 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         : `${choice.label} ${choice.description}`,
     getDetailRows: (choice) => {
       if (choice.route === 'cloud') {
-        const verification = resolveCloudVerificationState(choice.target);
         const wireDialect = choice.target.capabilityProfile?.wireDialect || choice.target.target.wireDialect;
         const contextWindow = formatContextWindowTokens(choice.target.capabilityProfile);
         const profileRows = summarizeCapabilityProfileDetails(choice.target.capabilityProfile);
@@ -1194,12 +1174,6 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           { label: props.copy.cloudConnectorLabel, value: choice.connectorLabel },
           { label: props.copy.cloudTargetLabel, value: choice.target.target.modelId },
           { label: props.copy.routeLabel, value: cloudTargetSourceLabel(choice.target.target.targetSource, props.copy) },
-          {
-            label: props.copy.verificationStatusLabel,
-            value: verification === 'verified'
-              ? props.copy.verificationVerifiedLabel
-              : props.copy.verificationUnverifiedLabel,
-          },
           ...(wireDialect ? [{ label: props.copy.cloudWireDialectLabel, value: wireDialect }] : []),
           ...(contextWindow ? [{ label: props.copy.cloudContextWindowLabel, value: contextWindow }] : []),
           ...profileRows,
@@ -1293,7 +1267,6 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       supportedFeatures: [],
       state: 'ready',
       reasons: [],
-      verificationState: 'unverified',
     };
     const choice = cloudOptionChoice(connector, directTarget);
     setDraftChoice(choice);
@@ -1864,24 +1837,11 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
               <div className="font-semibold">
                 {selectedConnector ? `${selectedConnector.label} · ${selectedConnector.provider}` : props.copy.cloudConnectorSelectionRequired}
               </div>
-              {(() => {
-                const verification = resolveCloudVerificationState(draftChoice.target);
-                return (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge
-                      tone={verification === 'verified' ? 'success' : 'warning'}
-                      data-nimi-model-config-verification-state={verification}
-                    >
-                      {verification === 'verified'
-                        ? props.copy.verificationVerifiedLabel
-                        : props.copy.verificationUnverifiedLabel}
-                    </StatusBadge>
-                    <StatusBadge tone="neutral" data-nimi-model-config-target-source={draftChoice.target.target.targetSource}>
-                      {cloudTargetSourceLabel(draftChoice.target.target.targetSource, props.copy)}
-                    </StatusBadge>
-                  </div>
-                );
-              })()}
+              {draftChoice.target.target.targetSource !== 'catalog' ? (
+                <StatusBadge tone="neutral" data-nimi-model-config-target-source={draftChoice.target.target.targetSource}>
+                  {cloudTargetSourceLabel(draftChoice.target.target.targetSource, props.copy)}
+                </StatusBadge>
+              ) : null}
             </div>
             {(() => {
               const wireDialect = draftChoice.target.capabilityProfile?.wireDialect || draftChoice.target.target.wireDialect;
