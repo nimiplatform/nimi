@@ -358,7 +358,7 @@ func TestCloudImageBackgroundAdmissionBeforeJob(t *testing.T) {
 	}{
 		{"openai", "gpt-image-2.6-flare", "https://api.openai.com", "Transparent", "png", runtimev1.ReasonCode_AI_INPUT_INVALID},
 		{"openai", "gpt-image-2.6-flare", "https://api.openai.com", "transparent", "jpeg", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
-		{"gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta", "auto", "", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
+		{"gemini", "gemini-nano-banana-3", "https://proxy.example.test/v1beta", "auto", "", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
 	} {
 		t.Run(tc.model+"/"+tc.background+"/"+tc.format, func(t *testing.T) {
 			f, ctx := cloudImageArtifactProviderFixture(t, tc.provider, tc.model, tc.endpoint)

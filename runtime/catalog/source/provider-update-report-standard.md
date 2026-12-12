@@ -10,11 +10,11 @@ It is a repository-wide reusable maintenance standard for
 
 ## Core Rule
 
-A provider update report is a candidate-discovery and review artifact;
-it does not mutate source authority by itself.
+A report records the evidence and the proposed changes. Product authority stays
+under .nimi/spec.
 
 Only reviewed edits to `runtime/catalog/source/cloud/*.yaml`
-change source truth.
+change the Cloud catalog inputs.
 
 ## Report Modes
 
@@ -101,9 +101,16 @@ The comparison must be done at the appropriate scoped axis:
 
 ## Curation Rules
 
-- `latest 1-2 generations` must be interpreted per scoped line, not only per
-  provider id
-- additive catch-up should be preferred before removals
+- select current models for each capability and independent product line
+- usually one to four choices cover a line. Explain additional choices by
+  workload, budget or supported controls rather than release count
+- identify each replacement and the reason for retiring an ID. Recheck
+  linked voice workflows, embedding spaces and wire dialects
+- record per-model context limits and thinking controls using the hosting
+  provider’s API documentation. Leave unknown values absent in source
+- distinguish documentation review, protocol tests and any live inference
+  actually run. Paid inference is optional
+- default_text_model only affects the order of text choices
 - stable rows and dated snapshot rows must be distinguished
 - realtime lines must not be silently collapsed into non-realtime lines
 - preview, legacy, deployment-scoped, and user-scoped rows must be labeled
@@ -124,7 +131,7 @@ taxonomy_axes:
   capability_family: []
   lineage_or_track: []
 refresh_policy:
-  keep_latest_generations: 2
+  selection_basis: current_models_by_capability_and_product_line
   authority_home: runtime/catalog/source/cloud/<provider>.yaml
 evidence_urls:
   official: []

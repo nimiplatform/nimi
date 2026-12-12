@@ -539,7 +539,7 @@ func TestCloudCatalogRequiresMatchingDialectAndUnofficialNeverLeaksContextWindow
 		t.Fatalf("unofficial endpoint leaked audited ContextWindowTokens=%d, want nil", *proxyRes.CapabilityProfile.ContextWindowTokens)
 	}
 
-	// Official Gemini + audited wire_dialect_override (gemini-4-argon -> gemini.interactions) -> with context window.
+	// The default Gemini protocol includes document input. An explicit alternate stays selectable.
 	officialGemini, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
 		Provider: "gemini",
 		ApiKey:   "gm-official",
@@ -547,30 +547,30 @@ func TestCloudCatalogRequiresMatchingDialectAndUnofficialNeverLeaksContextWindow
 	if err != nil {
 		t.Fatalf("create official gemini connector: %v", err)
 	}
-	argonMatch, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
+	carbonMatch, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "gemini",
-		ModelId:      "gemini-4-argon",
+		ModelId:      "gemini-4-carbon",
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	})
 	if err != nil {
-		t.Fatalf("ResolveAccountCloudTarget gemini-4-argon: %v", err)
+		t.Fatalf("ResolveAccountCloudTarget gemini-4-carbon: %v", err)
 	}
-	if argonMatch.Target.GetWireDialect() != nimillm.DialectGeminiInteractions || argonMatch.CatalogModel == nil {
-		t.Fatalf("gemini-4-argon dialect=%q row=%v, expected catalog protocol", argonMatch.Target.GetWireDialect(), argonMatch.CatalogModel)
+	if carbonMatch.Target.GetWireDialect() != nimillm.DialectGeminiGenerateContent || carbonMatch.CatalogModel == nil {
+		t.Fatalf("gemini-4-carbon dialect=%q row=%v, expected catalog protocol", carbonMatch.Target.GetWireDialect(), carbonMatch.CatalogModel)
 	}
-	if argonMatch.CapabilityProfile.ContextWindowTokens == nil || *argonMatch.CapabilityProfile.ContextWindowTokens == 0 {
-		t.Fatalf("expected audited ContextWindowTokens on catalog gemini-4-argon, got %+v", argonMatch.CapabilityProfile)
+	if carbonMatch.CapabilityProfile.ContextWindowTokens == nil || *carbonMatch.CapabilityProfile.ContextWindowTokens == 0 {
+		t.Fatalf("expected audited ContextWindowTokens on catalog gemini-4-carbon, got %+v", carbonMatch.CapabilityProfile)
 	}
-	argonWrongDialect, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
+	carbonWrongDialect, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialGemini.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "gemini",
-		ModelId:      "gemini-4-argon",
-		WireDialect:  nimillm.DialectGeminiGenerateContent,
+		ModelId:      "gemini-4-carbon",
+		WireDialect:  nimillm.DialectGeminiInteractions,
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	})
 	if err != nil {
-		t.Fatalf("ResolveAccountCloudTarget gemini-4-argon wrong dialect: %v", err)
+		t.Fatalf("ResolveAccountCloudTarget gemini-4-carbon wrong dialect: %v", err)
 	}
-	if argonWrongDialect.CatalogModel != nil {
+	if carbonWrongDialect.CatalogModel != nil {
 		t.Fatal("unexpected catalog match")
 	}
 }
@@ -580,7 +580,7 @@ func TestListConnectorModelsLiveGatedOnSupportsLiveDiscoveryAndUsesProxyMetadata
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"models":[{"name":"models/gemini-4-argon","displayName":"Gemini 4 Argon","inputTokenLimit":1048576}]}`)
+		_, _ = io.WriteString(w, `{"models":[{"name":"models/gemini-4-carbon","displayName":"Gemini 4 Carbon","inputTokenLimit":1048576}]}`)
 	}))
 	t.Cleanup(server.Close)
 
@@ -617,7 +617,7 @@ func TestListConnectorModelsLiveGatedOnSupportsLiveDiscoveryAndUsesProxyMetadata
 		t.Fatalf("non-discovery provider triggered %d outbound requests, want 0", hits.Load())
 	}
 
-	// Gemini LIVE discovery preserves WireDialectOverrides (gemini-4-argon -> gemini.interactions).
+	// A proxy response supplies its own context window.
 	geminiConn, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
 		Provider: "gemini",
 		Endpoint: server.URL + "/v1beta/openai",
@@ -1071,8 +1071,8 @@ func TestCloudOptionsShareLiveInventoryWithoutPassiveProbes(t *testing.T) {
 			{"name":"models/fresh-unknown","supportedGenerationMethods":["newUnsupportedMethod"]},
 			{"name":"models/fresh-empty","supportedGenerationMethods":[]},
 			{"name":"models/fresh-bare"},
-			{"name":"models/gemini-embedding-001"},
-			{"name":"models/gemini-4-argon","supportedGenerationMethods":["generateContent"]}
+			{"name":"models/gemini-embedding-2"},
+			{"name":"models/gemini-4-carbon","supportedGenerationMethods":["generateContent"]}
 		]}`)
 	}))
 	defer server.Close()
@@ -1116,10 +1116,10 @@ func TestCloudOptionsShareLiveInventoryWithoutPassiveProbes(t *testing.T) {
 	if got := read(conn, "text.embed", "fresh-", false); len(got) != 2 {
 		t.Fatalf("embedding candidates: %v", got)
 	}
-	if got := read(conn, "text.generate", "gemini-embedding-001", false); len(got) != 0 {
+	if got := read(conn, "text.generate", "gemini-embedding-2", false); len(got) != 0 {
 		t.Fatal("bare ID overrode catalog type")
 	}
-	if got := read(conn, "text.generate", "gemini-4-argon", false); len(got) != 1 || got[0].Target.WireDialect != nimillm.DialectGeminiGenerateContent {
+	if got := read(conn, "text.generate", "gemini-4-carbon", false); len(got) != 1 || got[0].Target.WireDialect != nimillm.DialectGeminiGenerateContent {
 		t.Fatalf("proxy inherited an official protocol override: %+v", got)
 	}
 	live, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: conn, Mode: runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE})
@@ -1330,18 +1330,60 @@ func TestAnthropicReasoningCacheIsSharedWithEffectiveSelectionsAndExpiresPassive
 
 func TestCloudReasoningFollowsLiveThenCatalogThenDialect(t *testing.T) {
 	svc := newTestServiceWithModelCatalog(t)
-	row := FindCatalogModelByProviderModelID(svc.modelCatalogResolver(), "owner", "gemini", "gemini-4-argon")
+	row := FindCatalogModelByProviderModelID(svc.modelCatalogResolver(), "owner", "gemini", "gemini-4-carbon")
 
 	project := func(row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
-		return ProjectCloudCapabilityProfile("gemini", "text.generate", "sample", nimillm.DialectGeminiInteractions, row, live).GetText().GetReasoning()
+		return ProjectCloudCapabilityProfile("gemini", "text.generate", "gemini-4-carbon", nimillm.DialectGeminiGenerateContent, row, live).GetText().GetReasoning()
 	}
 	if got := project(row, nil); !slices.Equal(got.GetEfforts(), []string{"low", "medium", "high"}) || got.SupportsDisabled {
 		t.Fatalf("reviewed: %v", got)
 	}
-	if got := project(row, &nimillm.ProbeModel{Reasoning: &runtimev1.ReasoningInputCapabilities{SupportsRequired: true, SupportsDisabled: true, Efforts: []string{"maximum", "xhigh"}}}); !slices.Equal(got.GetEfforts(), []string{"xhigh"}) || got.SupportsDisabled {
+	if got := project(row, &nimillm.ProbeModel{Reasoning: &runtimev1.ReasoningInputCapabilities{SupportsRequired: true, SupportsDisabled: false, Efforts: []string{"maximum", "xhigh"}}}); !slices.Equal(got.GetEfforts(), []string{"xhigh"}) || got.SupportsDisabled {
 		t.Fatalf("live intersection: %v", got)
 	}
 	if got := project(nil, nil); !slices.Contains(got.GetEfforts(), "xhigh") || slices.Contains(got.GetEfforts(), "maximum") {
 		t.Fatalf("unlisted: %v", got)
+	}
+}
+
+func TestGeminiCuratedTextChoicesAndDirectControls(t *testing.T) {
+	svc := newTestServiceWithModelCatalog(t)
+	ctx := userContext("catalog-owner")
+	c, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: "gemini", ApiKey: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := c.Connector.ConnectorId
+	rows, truncated, err := ListAIConfigCloudTargetOptions(ctx, svc.Store(), svc.modelCatalogResolver(), "catalog-owner",
+		&runtimev1.AIConfigCloudTargetOptionsQuery{ConnectorRef: ref, CapabilityContract: "text.generate"}, 100)
+	if err != nil || truncated || len(rows) != 4 || rows[0].Target.ModelId != "gemini-4-hydrogen" {
+		t.Fatalf("cold choices: %v, %v", rows, err)
+	}
+	expected := map[string][]string{
+		"gemini-4-carbon":       {"low", "medium", "high"},
+		"gemini-4-hydrogen":     {"low", "medium", "high", "xhigh"},
+		"gemini-4-neon":         {"low", "medium", "high", "xhigh"},
+		"gemini-3.5-flash-lite": {"minimal", "low", "medium", "high"},
+	}
+	for _, row := range rows {
+		model := row.Target.ModelId
+		if row.Target.TargetSource != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG ||
+			row.Target.WireDialect != nimillm.DialectGeminiGenerateContent || row.CapabilityProfile.GetContextWindowTokens() != 1048576 ||
+			!slices.Contains(row.SupportedFeatures, "input.pdf") {
+			t.Fatalf("profile of %s: %v", model, row)
+		}
+		if got := row.CapabilityProfile.GetText().GetReasoning(); !slices.Equal(got.GetEfforts(), expected[model]) || got.GetSupportsDisabled() || got.GetSupportsBudget() {
+			t.Fatalf("controls for %s: %v", model, got)
+		}
+		delete(expected, model)
+	}
+	if len(expected) > 0 {
+		t.Fatalf("missing %v", expected)
+	}
+	direct, err := ValidateAIConfigCloudSelection(svc.Store(), svc.modelCatalogResolver(), "catalog-owner", "text.generate", ref,
+		&runtimev1.CloudModelTarget{Provider: "gemini", ModelId: "gemini-4-neon", TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT})
+	if err != nil || direct.Target.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT || direct.CatalogModel == nil ||
+		direct.CapabilityProfile.GetText().GetReasoning().GetSupportsDisabled() {
+		t.Fatalf("manual target: %v %v", direct, err)
 	}
 }

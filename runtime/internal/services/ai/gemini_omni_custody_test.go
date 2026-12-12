@@ -30,7 +30,7 @@ func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(
 				switch r.Method + " " + r.URL.Path {
 				case "POST /interactions":
 					creates.Add(1)
-					_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_original", "object": "interaction", "status": "completed", "model": "gemini-omni-1.1-flash",
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_original", "object": "interaction", "status": "completed", "model": "gemini-omni-1.2-flash",
 						"steps": []any{map[string]any{"type": "model_output", "content": []any{map[string]any{"type": "video", "mime_type": "video/mp4", "uri": uri}}}}})
 				case "GET /files/video123":
 					_ = json.NewEncoder(w).Encode(map[string]any{"name": "files/video123", "state": "PROCESSING"})
@@ -51,7 +51,7 @@ func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(
 			}))
 			defer server.Close()
 			uri = server.URL + "/v1beta/files/video123:download?alt=media"
-			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-omni-1.1-flash", server.URL, Config{AllowLoopbackEndpoint: true})
+			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-omni-1.2-flash", server.URL, Config{AllowLoopbackEndpoint: true})
 			bodies := runtimeartifact.NewMemoryStore()
 			f.service.SetRuntimeArtifactStore(bodies)
 			owner := scenarioJobUserContext("nimi.desktop", "user-001")

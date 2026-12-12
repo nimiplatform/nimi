@@ -245,7 +245,7 @@ func TestCloudVerticalSliceA_ThreeOrderedMediaInputsAndMaskAcrossAllPlanes(t *te
 		}))
 		defer server.Close()
 
-		f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-3.1-flash-image", server.URL, Config{AllowLoopbackEndpoint: true})
+		f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-nano-banana-3", server.URL, Config{AllowLoopbackEndpoint: true})
 		owner := &runtimeartifact.ArtifactOwner{AppID: "app.slice-a", SubjectUserID: "user-001"}
 		putImageArtifactRecordForTest(t, f.service, "art-gm-ref-1", owner, "image/png", ref1)
 		putImageArtifactRecordForTest(t, f.service, "art-gm-ref-2", owner, "image/png", ref2)

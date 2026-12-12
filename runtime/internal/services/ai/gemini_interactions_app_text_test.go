@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
+func TestGeminiInteractionsPublicAppToolRoundTrip(t *testing.T) {
 	for _, delivery := range []struct{ stream, summary bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
 		stream, wantSummary := delivery.stream, delivery.summary
 		t.Run(fmt.Sprintf("stream=%v/summary=%v", stream, wantSummary), func(t *testing.T) {
@@ -27,7 +27,7 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				if r.URL.Path != "/v1beta/interactions" || r.Header.Get("x-goog-api-key") != "test-key" || r.Header.Get("Authorization") != "" || body["model"] != "gemini-4-argon" || body["store"] != false || body["background"] != false || body["stream"] != stream {
+				if r.URL.Path != "/v1beta/interactions" || r.Header.Get("x-goog-api-key") != "test-key" || r.Header.Get("Authorization") != "" || body["model"] != "gemini-4-neon" || body["store"] != false || body["background"] != false || body["stream"] != stream {
 					t.Errorf("wrong native request %s %+v", r.URL.Path, body)
 				}
 				config := body["generation_config"].(map[string]any)
@@ -64,7 +64,7 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 					}
 					steps = []map[string]any{{"type": "model_output", "content": []any{map[string]any{"type": "text", "text": " 完成🌧\n"}}}}
 				}
-				terminal := map[string]any{"object": "interaction", "model": "gemini-4-argon", "status": status, "usage": map[string]any{"total_input_tokens": 7, "total_tokens": 22}}
+				terminal := map[string]any{"object": "interaction", "model": "gemini-4-neon", "status": status, "usage": map[string]any{"total_input_tokens": 7, "total_tokens": 22}}
 				if !stream {
 					terminal["steps"] = steps
 					w.Header().Set("Content-Type", "application/json")
@@ -104,10 +104,10 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 				_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 			}))
 			t.Cleanup(server.Close)
-			fixture := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-4-argon", server.URL+"/v1beta/openai", Config{AllowLoopbackEndpoint: true})
+			fixture := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-4-neon", server.URL+"/v1beta/openai", Config{AllowLoopbackEndpoint: true})
 			target := cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")
 			target.WireDialect = "gemini.interactions"
-			config := appAIConfig("app.argon", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: fixture.connectorID, Target: target}}})
+			config := appAIConfig("app.neon", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: fixture.connectorID, Target: target}}})
 			if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +117,7 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 				if stream {
 					operation, capability = accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream
 				}
-				ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.argon", RegisteredAppSubject: "app-subject-argon", Operation: operation, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability})
+				ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.neon", RegisteredAppSubject: "app-subject-neon", Operation: operation, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability})
 				if !stream {
 					r, err := fixture.service.ExecuteLocalAppScenario(ctx, &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 					if err != nil {

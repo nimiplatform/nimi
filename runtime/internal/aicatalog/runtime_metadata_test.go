@@ -106,12 +106,9 @@ func TestBuiltInCloudProviderRuntimeMetadataZeroShadowFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	argon, err := resolver.ResolveModelEntry("gemini", "gemini-4-argon")
-	if err != nil {
-		t.Fatalf("ResolveModelEntry(gemini-4-argon): %v", err)
-	}
-	if argon.WireDialectOverrides["text.generate"] != "gemini.interactions" {
-		t.Fatalf("gemini-4-argon wire_dialect_overrides = %+v, want gemini.interactions", argon.WireDialectOverrides)
+	voice, err := resolver.ResolveModelEntry("dashscope", "cosyvoice-v3-plus")
+	if err != nil || voice.WireDialectOverrides["audio.synthesize"] != "dashscope.tts_ws" {
+		t.Fatalf("CosyVoice protocol override: %v %v", voice.WireDialectOverrides, err)
 	}
 	claudeBedrock, err := resolver.ResolveModelEntry("bedrock", "anthropic.claude-sonnet-5-5")
 	if err != nil {

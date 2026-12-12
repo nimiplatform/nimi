@@ -144,7 +144,7 @@ func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionUsesDynami
 		_, _ = w.Write([]byte(`{"embedding":{"values":[0.25,0.5,0.75]}}`))
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-embedding-2-preview", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-embedding-2", server.URL, Config{AllowLoopbackEndpoint: true})
 	const appID = "app.embed-width"
 	config := appAIConfig(appID, &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.embed",

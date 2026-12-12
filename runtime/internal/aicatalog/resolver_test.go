@@ -585,7 +585,7 @@ func TestSupportsScenarioSpeechTranscribeForAuditedSourceProviders(t *testing.T)
 		modelID  string
 	}{
 		{provider: "openai", modelID: "gpt-4o-transcribe"},
-		{provider: "gemini", modelID: "gemini-2.5-flash"},
+		{provider: "gemini", modelID: "gemini-transcribe-1"},
 		{provider: "dashscope", modelID: "qwen3-asr-flash"},
 		{provider: "glm", modelID: "glm-asr-2512"},
 	}
@@ -611,9 +611,9 @@ func TestSupportsScenarioMusicGenerateForExactCatalogTargets(t *testing.T) {
 		modelID  string
 		want     bool
 	}{
-		{provider: "gemini", modelID: "lyria-3-clip-preview", want: true},
+		{provider: "gemini", modelID: "lyria-3.5", want: true},
 		{provider: "stability", modelID: "stable-audio-2", want: true},
-		{provider: "gemini", modelID: "gemini-3-pro-image", want: false},
+		{provider: "gemini", modelID: "gemini-nano-banana-3", want: false},
 	} {
 		supported, err := resolver.SupportsScenario(tc.provider, tc.modelID, runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE)
 		if err != nil || supported != tc.want {

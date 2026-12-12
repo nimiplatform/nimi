@@ -117,7 +117,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: gemini
     default_endpoint: https://generativelanguage.googleapis.com/v1beta/openai
-    default_text_model: gemini-3.8-flash
+    default_text_model: gemini-4-hydrogen
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: glm

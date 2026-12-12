@@ -18,7 +18,7 @@ func geminiRealtimeServiceFixture(t *testing.T) (*Service, *realtimeSessionRecor
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := nimillm.DialectTarget{Provider: "gemini", ModelID: "gemini-3.8-live"}
+	target := nimillm.DialectTarget{Provider: "gemini", ModelID: "gemini-4-live"}
 	format := &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 16000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 640}
 	audioOut := true
 	open := &nimillm.RealtimeSessionRequest{InputAudio: format, AudioOutput: &audioOut, InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS}

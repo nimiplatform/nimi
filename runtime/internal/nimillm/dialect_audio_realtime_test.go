@@ -1058,7 +1058,7 @@ func TestCloudAudioSTTAllSixDialects(t *testing.T) {
 			})
 		}))
 		defer srv.Close()
-		res, err := NewGeminiTranscribeDialect().Transcribe(ctx, DialectTarget{ModelID: "gemini-3.5-transcribe", Endpoint: srv.URL, APIKey: "g-key", AllowLoopback: true}, &TranscribeRequest{TimestampGranularities: []string{"word"}}, audioMedia)
+		res, err := NewGeminiTranscribeDialect().Transcribe(ctx, DialectTarget{ModelID: "gemini-transcribe-1", Endpoint: srv.URL, APIKey: "g-key", AllowLoopback: true}, &TranscribeRequest{TimestampGranularities: []string{"word"}}, audioMedia)
 		if err != nil || res.Text != "hello gemini" || len(res.Segments) != 1 || len(res.Segments[0].Words) != 1 || res.Usage == nil || res.Usage.InputTokens != 10 {
 			t.Fatalf("gemini.transcribe failed: res=%+v err=%v", res, err)
 		}
@@ -1871,7 +1871,7 @@ func TestCloudRealtimeAllThreeDialectsAndZeroSecretHeaders(t *testing.T) {
 		}
 		target := DialectTarget{
 			Provider: "gemini",
-			ModelID:  "gemini-3.8-live",
+			ModelID:  "gemini-4-live",
 			Endpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
 			APIKey:   secret,
 		}
@@ -1903,8 +1903,8 @@ func TestCloudRealtimeAllThreeDialectsAndZeroSecretHeaders(t *testing.T) {
 			t.Fatalf("unmarshal gemini setup: %v", err)
 		}
 		setupObj, _ := setupPayload["setup"].(map[string]any)
-		if setupObj["model"] != "models/gemini-3.8-live" {
-			t.Fatalf("gemini setup.model = %v, want models/gemini-3.8-live", setupObj["model"])
+		if setupObj["model"] != "models/gemini-4-live" {
+			t.Fatalf("gemini setup.model = %v, want models/gemini-4-live", setupObj["model"])
 		}
 
 		if evs, err := codec.DecodeFrame([]byte(`{"setupComplete":{}}`)); err != nil || len(evs) != 1 || evs[0].Kind != RealtimeEventSessionOpened {
@@ -1946,15 +1946,15 @@ func TestOpenAIRealtimeResponseDoneProjectsStatusDetailsError(t *testing.T) {
 		wantMsg    string
 	}{
 		{
-			name: "failed_with_rate_limit_error",
-			frame: `{"type":"response.done","response":{"id":"resp-fail-1","status":"failed","status_details":{"type":"failed","error":{"type":"rate_limit_error","code":"rate_limit_exceeded","message":"Rate limit hit for Bearer sk-secret-token-123"}}}}`,
+			name:       "failed_with_rate_limit_error",
+			frame:      `{"type":"response.done","response":{"id":"resp-fail-1","status":"failed","status_details":{"type":"failed","error":{"type":"rate_limit_error","code":"rate_limit_exceeded","message":"Rate limit hit for Bearer sk-secret-token-123"}}}}`,
 			wantReason: runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED,
 			wantCode:   "rate_limit_exceeded",
 			wantMsg:    "Rate limit hit for Bearer [REDACTED]",
 		},
 		{
-			name: "incomplete_with_invalid_request_error",
-			frame: `{"type":"response.done","response":{"id":"resp-inc-1","status":"incomplete","status_details":{"type":"incomplete","reason":"content_filter","error":{"type":"invalid_request_error","code":"invalid_value","message":"Response rejected by safety filter"}}}}`,
+			name:       "incomplete_with_invalid_request_error",
+			frame:      `{"type":"response.done","response":{"id":"resp-inc-1","status":"incomplete","status_details":{"type":"incomplete","reason":"content_filter","error":{"type":"invalid_request_error","code":"invalid_value","message":"Response rejected by safety filter"}}}}`,
 			wantReason: runtimev1.ReasonCode_AI_INPUT_INVALID,
 			wantCode:   "invalid_value",
 			wantMsg:    "Response rejected by safety filter",

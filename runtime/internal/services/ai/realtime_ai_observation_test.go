@@ -130,7 +130,7 @@ func TestGeminiContinuousNoOutputDoesNotInventCompletedGeneration(t *testing.T) 
 	_, _, owner := realtimeObservationTestOwner(t)
 	svc, record, _, ctx := geminiRealtimeServiceFixture(t)
 	svc.aiObservation = owner
-	svc.configureRealtimeAIObservation(ctx, record, "gemini", "gemini-3.8-live", "gemini-connector")
+	svc.configureRealtimeAIObservation(ctx, record, "gemini", "gemini-4-live", "gemini-connector")
 	record.continuousAttempt = record.aiObservation.Begin(record.aiObservationFacts)
 	projectGeminiFrame(t, svc, record, `{"serverContent":{"turnComplete":true,"waitingForInput":true}}`)
 	if len(record.tracksByRuntime) != 0 || len(owner.Snapshot(record.subjectUserID, 50).Executions) != 1 {

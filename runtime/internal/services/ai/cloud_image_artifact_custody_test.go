@@ -26,7 +26,7 @@ import (
 )
 
 func cloudImageArtifactFixture(t *testing.T) (managedCloudScenarioTestFixture, context.Context) {
-	return cloudImageArtifactProviderFixture(t, "gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta")
+	return cloudImageArtifactProviderFixture(t, "gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta")
 }
 
 func cloudImageArtifactProviderFixture(t *testing.T, provider, model, endpoint string) (managedCloudScenarioTestFixture, context.Context) {
@@ -51,7 +51,7 @@ func cloudImageArtifactProviderFixture(t *testing.T, provider, model, endpoint s
 }
 
 func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.T) {
-	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
+	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
 		t.Run(target.model, func(t *testing.T) {
 			f, ctx := cloudImageArtifactProviderFixture(t, target.provider, target.model, target.endpoint)
 			statePath := filepath.Join(t.TempDir(), "state.json")
@@ -131,7 +131,7 @@ func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 }
 
 func TestCloudOwnedImageRejectsForeignAndWrongMimeBeforeJob(t *testing.T) {
-	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
+	for _, target := range []struct{ provider, model, endpoint string }{{"gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta"}, {"flux", "flux-3-image", "https://api.bfl.ai"}, {"flux", "flux-3-image-klein", "https://api.bfl.ai"}} {
 		t.Run(target.model, func(t *testing.T) {
 			f, ctx := cloudImageArtifactProviderFixture(t, target.provider, target.model, target.endpoint)
 			owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
@@ -237,12 +237,7 @@ func TestCloudActionLookupAvoidsRecaptureWithoutWholeRowReservation(t *testing.T
 }
 
 func TestCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T) {
-	for _, model := range []string{"gemini-3.1-flash-image", "gemini-3-pro-image"} {
-		t.Run(model, func(t *testing.T) { testCloudOrderedOwnedImagesCaptureAndRecovery(t, model) })
-	}
-}
-
-func testCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T, model string) {
+	const model = "gemini-nano-banana-3"
 	f, ctx := cloudImageArtifactProviderFixture(t, "gemini", model, "https://generativelanguage.googleapis.com/v1beta")
 	store, err := newScenarioJobStoreForLocalStatePath(filepath.Join(t.TempDir(), "jobs.json"))
 	if err != nil {
@@ -442,7 +437,7 @@ func TestGemini14ImageAsyncJobUsesJobBodyStoreKeepsJournalTinyAndCleansUp(t *tes
 	defer server.Close()
 	t.Cleanup(func() { closeOnce(providerGate) })
 
-	f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-3.1-flash-image", server.URL+"/v1beta", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-nano-banana-3", server.URL+"/v1beta", Config{AllowLoopbackEndpoint: true})
 	intent := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "image.generate",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{

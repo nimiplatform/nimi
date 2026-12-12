@@ -76,7 +76,7 @@ func assertNoRawMediaBytesInJSON(t *testing.T, label string, rawJSON []byte, pay
 }
 
 func TestCutoverCloudV4ZeroRawMediaBytesAndRehydration(t *testing.T) {
-	f, ctx := cloudImageArtifactProviderFixture(t, "gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta")
+	f, ctx := cloudImageArtifactProviderFixture(t, "gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta")
 	root := t.TempDir()
 	statePath := filepath.Join(root, "local-state.json")
 	store, err := newScenarioJobStoreForLocalStatePath(statePath)
@@ -701,7 +701,7 @@ func mutateDiskScenarioRecordAssemblyForTest(
 
 func TestLegacyAssemblyQuarantineOnRestartAllThreePlanes(t *testing.T) {
 	t.Run("cloud_v2_without_receipt_quarantines_cleanly", func(t *testing.T) {
-		f, ctx := cloudImageArtifactProviderFixture(t, "gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta")
+		f, ctx := cloudImageArtifactProviderFixture(t, "gemini", "gemini-nano-banana-3", "https://generativelanguage.googleapis.com/v1beta")
 		root := t.TempDir()
 		statePath := filepath.Join(root, "local-state.json")
 		store, err := newScenarioJobStoreForLocalStatePath(statePath)

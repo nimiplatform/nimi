@@ -10,7 +10,7 @@ catalog update candidate report for Nimi.
 Goal:
 - determine what should be kept current in
   runtime/catalog/source/cloud/<provider>.yaml
-- identify only the latest 1-2 generations per family in scope
+- identify the current documented models that serve distinct needs per capability
 - do not attempt to enumerate the provider's full upstream inventory unless the
   scoped family requires that for comparison
 
@@ -45,9 +45,15 @@ Required output sections:
 - confidence
 
 Curation policy:
-- interpret latest 1-2 generations per family, not only provider-wide
-- for complex providers, interpret latest 1-2 generations per scoped line
-  (`product_family + capability_family + lineage_or_track`)
+- select the smallest useful set per capability and independent product line
+- distinguish model quality, latency, cost, modalities and protocol coverage
+- flag replaced and discontinued IDs, including aliases routed to newer models
+- retain an older or preview model only for a distinct, current use
+- cite the hosting provider's exact API documentation and separate
+  documented support from any inference tests actually performed
+- report context limits, thinking levels and applicable protocol differences
+  per model, leaving unsupported or unknown values explicit in the report
+- default_text_model affects display order only
 - keep stable rows and dated snapshot rows distinct
 - treat realtime, preview, and legacy lines as separate states
 - reject large legacy tails, user-scoped inventory, deployment-scoped listings,

@@ -473,7 +473,7 @@ var Records = map[string]ProviderRecord{
 		ManagedConnectorSupported:    true,
 		InlineSupported:              true,
 		DefaultEndpoint:              "https://generativelanguage.googleapis.com/v1beta/openai",
-		DefaultTextModel:             "gemini-3.8-flash",
+		DefaultTextModel:             "gemini-4-hydrogen",
 		RequiresExplicitEndpoint:     false,
 		DiscoveryCacheTTLSeconds:     300,
 		SupportsText:                 true,

@@ -103,7 +103,7 @@ func TestRealtimePreservesEscapedProxyPrefix(t *testing.T) {
 func TestGeminiLiveUsesBothCurrentAPIBaseFormsWithoutChangingOrigin(t *testing.T) {
 	transport := nimillm.RealtimeTransport{BasePaths: []string{"/v1beta/openai", "/v1beta"}, Path: "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", APIKeyHeader: "x-goog-api-key"}
 	for _, suffix := range []string{"", "/v1beta", "/v1beta/openai", "/v1beta/openai/"} {
-		actual, err := materializeRealtimeEndpoint("https://gateway.example/tenant%2Froute"+suffix, transport, "gemini-3.8-live")
+		actual, err := materializeRealtimeEndpoint("https://gateway.example/tenant%2Froute"+suffix, transport, "gemini-4-live")
 		if err != nil || actual != "wss://gateway.example/tenant%2Froute/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent" {
 			t.Fatal(actual, err)
 		}
@@ -154,7 +154,7 @@ func TestRealtimeStalledWriterIsReleasedByCancelOrClose(t *testing.T) {
 
 func TestRealtimeTransportKeepsGeminiModelOutOfURL(t *testing.T) {
 	endpoint := "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-	got, err := realtimeProviderURL(endpoint, "gemini-3.8-live", false)
+	got, err := realtimeProviderURL(endpoint, "gemini-4-live", false)
 	if err != nil || got != endpoint {
 		t.Fatalf("native endpoint=%q err=%v", got, err)
 	}

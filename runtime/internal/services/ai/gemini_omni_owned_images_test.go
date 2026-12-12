@@ -53,12 +53,12 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 					}
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_owned", "object": "interaction", "model": "gemini-omni-1.1-flash", "status": "completed",
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_owned", "object": "interaction", "model": "gemini-omni-1.2-flash", "status": "completed",
 					"steps": []any{map[string]any{"type": "model_output", "content": []any{map[string]any{"type": "video", "mime_type": "video/mp4", "uri": endpoint + "/v1beta/files/ownedvideo:download?alt=media"}}}}})
 			}))
 			defer server.Close()
 			endpoint = server.URL
-			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-omni-1.1-flash", server.URL, Config{AllowLoopbackEndpoint: true})
+			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-omni-1.2-flash", server.URL, Config{AllowLoopbackEndpoint: true})
 			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.omni", intent)); err != nil {
 				t.Fatal(err)

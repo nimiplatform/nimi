@@ -234,7 +234,7 @@ func TestIncompatibleSavedEffortFailsAtCaptureAndExplicitOverrideWins(t *testing
 		provider, model, dialect string
 		accepted                 runtimev1.ReasoningEffort
 	}{
-		{"gemini", "gemini-4-argon", nimillm.DialectGeminiInteractions, runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH},
+		{"gemini", "gemini-4-carbon", nimillm.DialectGeminiGenerateContent, runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH},
 		{"deepseek", "deepseek-flash", nimillm.DialectOpenAIChatCompletions, runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {

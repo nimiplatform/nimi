@@ -106,9 +106,7 @@ func TestAIConfigCloudEmbeddingAdmitsModelsWithoutDimensionLock(t *testing.T) {
 	}{
 		{provider: "volcengine", model: "doubao-embedding-vision-251215", hasFixedDim: true},
 		{provider: "volcengine", model: "doubao-embedding-vision-250615", hasFixedDim: true},
-		{provider: "gemini", model: "gemini-embedding-2-preview", hasFixedDim: false},
 		{provider: "gemini", model: "gemini-embedding-2", hasFixedDim: true},
-		{provider: "gemini", model: "gemini-embedding-001", hasFixedDim: true},
 	} {
 		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
 			created, err := svc.CreateConnector(userContext("user-1"), &runtimev1.CreateConnectorRequest{

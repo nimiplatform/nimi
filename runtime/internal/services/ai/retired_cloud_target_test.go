@@ -121,12 +121,12 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 		{name: "loudly endpoint alias", provider: "loudly", activeModel: "VEGA_2", retiredModel: "prompt-songs", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
 		// OpenAI exposes video.generate via openai.video_compat; sora-2 is unlisted in catalog so DIRECT projects READY.
 		{name: "openai sora-2", provider: "openai", activeModel: "gpt-image-1.5", retiredModel: "sora-2", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: false},
-		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-3.1-flash-image-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
+		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-nano-banana-3", retiredModel: "gemini-nano-banana-3-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 		// StepFun exposes no image.generate wire dialect.
 		{name: "stepfun retired image", provider: "stepfun", activeModel: "step-3.5-flash", retiredModel: "step-1x-medium", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: false},
 		{name: "volcengine seedance 1.5", provider: "volcengine", activeModel: "doubao-seedance-2-0-260128", retiredModel: "seedance-1-5-pro", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: true},
 		// Removed with its stable successor ahead of the announced 2026-10-02 shutdown.
-		{name: "gemini 2.5 flash image", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-2.5-flash-image", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
+		{name: "gemini 2.5 flash image", provider: "gemini", activeModel: "gemini-nano-banana-3", retiredModel: "gemini-2.5-flash-image", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newManagedCloudScenarioTestFixture(t, tc.provider, tc.activeModel, "https://provider.example.test/v1", Config{})
