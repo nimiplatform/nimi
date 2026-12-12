@@ -1,6 +1,6 @@
 schema_version: 4
 provider: deepseek
-catalog_version: 2026-11-04-deepseek-flash-vision
+catalog_version: 2026-12-12-deepseek-curated
 generated_target: runtime/catalog/cloud/deepseek.yaml
 runtime:
   runtime_plane: remote
@@ -41,8 +41,8 @@ sources:
     note: DeepSeek API documentation home and model matrix.
   - source_id: deepseek_pricing_doc
     url: https://api-docs.deepseek.com/quick_start/pricing
-    retrieved_at: 2026-09-28
-    note: Current model table maps deepseek-flash to DeepSeek-V4.1-Flash-1017 and deepseek-v4-pro to DeepSeek-V4-Pro-0813. The legacy deepseek-v4-flash name is still accepted, but its model is retired and requests are served by V4.1 Flash. Prices distinguish peak and off-peak.
+    retrieved_at: 2026-12-12
+    note: Use deepseek-flash or deepseek-v4-pro. The v4-flash alias routes to the current Flash model.
   - source_id: deepseek_v4_release_doc
     url: https://api-docs.deepseek.com/news/news260424/
     retrieved_at: 2026-08-25
@@ -62,7 +62,7 @@ sources:
   - source_id: deepseek_thinking_doc
     url: https://api-docs.deepseek.com/guides/thinking_mode/
     retrieved_at: 2026-12-12
-    note: Thinking accepts an explicit on/off switch. Named efforts low, high and max are distinct. Other inputs may be mapped to one of these levels.
+    note: Chat Completions accepts thinking enabled or disabled and the distinct effort values low, high and max.
 models:
   - model_id: deepseek-flash
     model_type: chat
@@ -89,27 +89,9 @@ models:
       - deepseek_vision_doc
       - deepseek_chat_api_doc
       - deepseek_thinking_doc
-  - model_id: deepseek-v4-flash
-    model_type: chat
-    updated_at: 2026-04-24
-    context_window_tokens: 1000000
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "0.3"
-      output: "1.2"
-      currency: USD
-      as_of: 2026-09-16
-      notes: Legacy API alias still accepted by the provider and now served by DeepSeek V4.1 Flash, not a V4 Flash version pin. Per 1M tokens at peak cache-miss rates; off-peak input/output are $0.15/$0.6. Prefer the current deepseek-flash target for new selection.
-    source_ids:
-      - deepseek_pricing_doc
-      - deepseek_v4_release_doc
-      - deepseek_home_doc
-      - deepseek_updates_doc
   - model_id: deepseek-v4-pro
     model_type: chat
-    updated_at: 2026-04-24
+    updated_at: 2026-12-12
     context_window_tokens: 1000000
     capabilities:
       - text.generate
@@ -125,3 +107,13 @@ models:
       - deepseek_v4_release_doc
       - deepseek_home_doc
       - deepseek_updates_doc
+      - deepseek_thinking_doc
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - model_default
+          - low
+          - high
+          - maximum

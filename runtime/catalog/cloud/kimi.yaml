@@ -1,6 +1,6 @@
 schema_version: 4
 provider: kimi
-catalog_version: 2026-11-06-kimi-k3-native
+catalog_version: 2026-12-12-kimi-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -32,13 +32,20 @@ models:
   - model_id: kimi-k3.1-pro
     provider: kimi
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
       - input.video
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
@@ -48,18 +55,25 @@ models:
       notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
     source_ref:
       url: https://platform.kimi.com/docs/models
-      retrieved_at: 2026-11-06
-      note: Current exact K3 request, response or lifecycle contract.
+      retrieved_at: 2026-12-12
+      note: Pro and Highspeed are the two current K3.1 routes. Both support a million-token window.
   - model_id: kimi-k3.1-pro-highspeed
     provider: kimi
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
       - input.video
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
@@ -69,27 +83,6 @@ models:
       notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
     source_ref:
       url: https://platform.kimi.com/docs/models
-      retrieved_at: 2026-11-06
-      note: Current exact K3 request, response or lifecycle contract.
-  - model_id: kimi-k3
-    provider: kimi
-    model_type: chat
-    updated_at: 2026-11-06
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-    context_window_tokens: 1000000
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-06
-      notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
-    source_ref:
-      url: https://platform.kimi.com/docs/models
-      retrieved_at: 2026-11-06
-      note: Current exact K3 request, response or lifecycle contract.
+      retrieved_at: 2026-12-12
+      note: Pro and Highspeed are the two current K3.1 routes. Both support a million-token window.
 voices: []

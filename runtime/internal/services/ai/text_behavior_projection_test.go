@@ -16,7 +16,7 @@ import (
 )
 
 func TestListAppAIConfigCloudTargetsSeparateToolSupportFromConnectorReadiness(t *testing.T) {
-	const model = "deepseek-v4-flash"
+	const model = "deepseek-flash"
 	fixture := newManagedCloudScenarioTestFixture(t, "deepseek", model, "https://api.deepseek.com", Config{})
 	svc := fixture.service
 	ctx := localAppAIConfigContext("user-001", "app.options", accountservice.LocalAppOperationAppAIConfigOptionsList)

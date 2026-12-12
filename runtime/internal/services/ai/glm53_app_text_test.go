@@ -62,7 +62,7 @@ func nativeReasoningAppFixture(t *testing.T, provider, model string, handler htt
 }
 
 func TestNativeReasoningProtectedAppRoundTrip(t *testing.T) {
-	for _, model := range []string{"glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.3-flashx-legal", "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro", "qwen3.8-omni-flash", "mimo-v2.6-pro", "mimo-v2.6-flash"} {
+	for _, model := range []string{"glm-5.4", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.3-flashx-legal", "deepseek-flash", "deepseek-v4-pro", "qwen3.8-omni-flash", "mimo-v2.6-pro", "mimo-v2.6-flash"} {
 		provider, path := "glm", "/proxy/api/paas/v4/chat/completions"
 		if strings.HasPrefix(model, "deepseek") {
 			provider, path = "deepseek", "/v1/chat/completions"

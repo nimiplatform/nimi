@@ -1,6 +1,6 @@
 schema_version: 4
 provider: cohere
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-cohere-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -33,6 +33,46 @@ runtime:
         - cohere.rerank
 default_text_model: command-a-plus-05-2026
 models:
+  - model_id: command-a-plus-05-2026
+    provider: cohere
+    model_type: chat
+    updated_at: 2026-06-03
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 131072
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-06-03
+      notes: Current flagship Command A+ text route from Cohere's official model catalog. Exact public pricing is intentionally not inferred when not machine-verifiable in this refresh.
+    source_ref:
+      url: https://docs.cohere.com/docs/models
+      retrieved_at: 2026-07-20
+      note: Cohere official model catalog.
+  - model_id: north-mini-code-1.0
+    provider: cohere
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 262144
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Current North-family agentic coding model available through Chat V2; production deployment is provided through Model Vault.
+    source_ref:
+      url: https://docs.cohere.com/docs/north-mini-code-1.0
+      retrieved_at: 2026-12-12
+      note: The North Mini Code API name uses a dot in 1.0. The context window is 256K.
   - model_id: embed-v5.0-pro
     provider: cohere
     model_type: embedding
@@ -73,96 +113,6 @@ models:
       url: https://docs.cohere.com/docs/models
       retrieved_at: 2026-11-04
       note: Embed v5.0 Pro and Fast support text embedding with selectable 256/512/768/1024/1536/2048 output dimensions and default 2048; native text and image modes remain separate.
-  - model_id: north-mini-code-1-0
-    provider: cohere
-    model_type: chat
-    updated_at: 2026-06-09
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-07-20
-      notes: Current North-family agentic coding model available through Chat V2; production deployment is provided through Model Vault.
-    source_ref:
-      url: https://docs.cohere.com/docs/north-mini-code-1.0
-      retrieved_at: 2026-07-20
-      note: North Mini Code model card and exact Chat API model id.
-  - model_id: command-a-plus-05-2026
-    provider: cohere
-    model_type: chat
-    updated_at: 2026-06-03
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-06-03
-      notes: Current flagship Command A+ text route from Cohere's official model catalog. Exact public pricing is intentionally not inferred when not machine-verifiable in this refresh.
-    source_ref:
-      url: https://docs.cohere.com/docs/models
-      retrieved_at: 2026-07-20
-      note: Cohere official model catalog.
-  - model_id: command-a-03-2025
-    provider: cohere
-    model_type: chat
-    updated_at: 2025-03-01
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "10.00"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current flagship text model. Per 1M tokens.
-    source_ref:
-      url: https://docs.cohere.com/docs/models
-      retrieved_at: 2026-07-20
-      note: Cohere official model catalog.
-  - model_id: command-r7b-12-2024
-    provider: cohere
-    model_type: chat
-    updated_at: 2024-12-01
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "0.0375"
-      output: "0.15"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Small and fast current Cohere text model. Per 1M tokens.
-    source_ref:
-      url: https://docs.cohere.com/docs/models
-      retrieved_at: 2026-07-20
-      note: Cohere official model catalog.
-  - model_id: embed-v4.0
-    provider: cohere
-    model_type: embedding
-    updated_at: 2025-04-15
-    capabilities:
-      - text.embed
-    embedding_dimension: 1536
-    pricing:
-      unit: token
-      input: "0.10"
-      output: "0"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current Cohere embedding model with multimodal embedding support. Per 1M tokens.
-    source_ref:
-      url: https://docs.cohere.com/v1/docs/embeddings
-      retrieved_at: 2026-04-18
-      note: Cohere Embed v4 documentation.
   - model_id: rerank-v5.0-pro
     provider: cohere
     model_type: rerank
@@ -180,4 +130,21 @@ models:
       url: https://docs.cohere.com/v2/reference/rerank
       retrieved_at: 2026-12-02
       note: Native v2 document reranking and original candidate indices.
+  - model_id: rerank-v5.0-fast
+    provider: cohere
+    model_type: rerank
+    updated_at: 2026-12-12
+    capabilities:
+      - text.rerank
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Cohere pricing varies by model family and account plan.
+    source_ref:
+      url: https://docs.cohere.com/docs/rerank
+      retrieved_at: 2026-12-12
+      note: The current Rerank 5 line has distinct Pro and Fast routes.
 voices: []

@@ -1,6 +1,6 @@
 schema_version: 4
 provider: mistral
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-mistral-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -44,12 +44,19 @@ models:
   - model_id: mistral-large-4-0
     provider: mistral
     model_type: chat
-    updated_at: 2026-10-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
     pricing:
       unit: token
       input: "0.70"
@@ -61,35 +68,21 @@ models:
       url: https://docs.mistral.ai/models/mistral-large-4-0
       retrieved_at: 2026-11-06
       note: Public Preview Large 4 model code, context and pricing.
-  - model_id: mistral-large-4
-    provider: mistral
-    model_type: chat
-    updated_at: 2026-10-06
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    context_window_tokens: 1000000
-    pricing:
-      unit: token
-      input: "0.70"
-      output: "2.10"
-      currency: USD
-      as_of: 2026-11-06
-      notes: Public Preview Large 4 major-version API target; not an immutable weight pin. Its replay kind remains separate from the exact major.minor target. Per 1M tokens; account availability and task quality require live acceptance.
-    source_ref:
-      url: https://docs.mistral.ai/models/mistral-large-4-0
-      retrieved_at: 2026-11-06
-      note: Public Preview Large 4 model code, context and pricing.
   - model_id: mistral-small-2603
     provider: mistral
     model_type: chat
-    updated_at: 2026-03-16
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 256000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - high
     pricing:
       unit: token
       input: "0.15"
@@ -101,23 +94,6 @@ models:
       url: https://docs.mistral.ai/models/mistral-small-4-0-26-03
       retrieved_at: 2026-04-18
       note: Mistral Small 4 model card.
-  - model_id: codestral-latest
-    provider: mistral
-    model_type: chat
-    updated_at: 2025-07-30
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "0.30"
-      output: "0.90"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current alias-backed code-specialized row aligned to Codestral 2508. Per 1M tokens.
-    source_ref:
-      url: https://docs.mistral.ai/models
-      retrieved_at: 2026-04-18
-      note: Mistral model catalog and lifecycle aliases.
   - model_id: mistral-embed
     provider: mistral
     model_type: embedding

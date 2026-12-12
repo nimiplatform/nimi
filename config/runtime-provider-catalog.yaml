@@ -122,7 +122,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: glm
     default_endpoint: https://open.bigmodel.cn/api/paas/v4
-    default_text_model: glm-5.3
+    default_text_model: glm-5.4
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: google_cloud_tts
@@ -262,7 +262,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: stepfun
     default_endpoint: https://api.stepfun.ai/v1
-    default_text_model: step-3.7-flash
+    default_text_model: step-5
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: together

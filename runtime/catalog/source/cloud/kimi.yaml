@@ -1,6 +1,6 @@
 schema_version: 4
 provider: kimi
-catalog_version: 2026-11-06-kimi-k3-native
+catalog_version: 2026-12-12-kimi-curated
 generated_target: runtime/catalog/cloud/kimi.yaml
 runtime:
   runtime_plane: remote
@@ -39,28 +39,12 @@ defaults:
     as_of: 2026-04-18
     notes: Reviewed K3 cohort. Catalog membership is independent of account entitlement; legacy K2.x access is not assumed for new accounts.
 sources:
-  - source_id: kimi_intro_doc
-    url: https://platform.kimi.com/docs/introduction
-    retrieved_at: 2026-04-18
-    note: Kimi API introduction listing supported model families and linking to the live models endpoint.
-  - source_id: kimi_models_api_doc
-    url: https://platform.kimi.com/docs/api/list-models
-    retrieved_at: 2026-04-18
-    note: Kimi API reference documenting `GET /v1/models` for live model discovery.
-  - source_id: kimi_k2_5_quickstart
-    url: https://platform.kimi.com/docs/guide/kimi-k2-5-quickstart
-    retrieved_at: 2026-04-18
-    note: Kimi K2.5 quickstart showing multimodal text generation with image and video inputs.
   - source_id: kimi_current_models
     url: https://platform.kimi.com/docs/models
-    retrieved_at: 2026-11-06
-    note: Current exact K3 request, response or lifecycle contract.
+    retrieved_at: 2026-12-12
+    note: Pro and Highspeed are the two current K3.1 routes. Both support a million-token window.
   - source_id: kimi_k31
     url: https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart
-    retrieved_at: 2026-11-06
-    note: Current exact K3 request, response or lifecycle contract.
-  - source_id: kimi_k3
-    url: https://platform.kimi.com/docs/guide/kimi-k3-quickstart
     retrieved_at: 2026-11-06
     note: Current exact K3 request, response or lifecycle contract.
   - source_id: kimi_parameters
@@ -73,8 +57,8 @@ sources:
     note: Current exact K3 request, response or lifecycle contract.
   - source_id: kimi_reasoning
     url: https://platform.kimi.com/docs/guide/use-reasoning-effort
-    retrieved_at: 2026-11-06
-    note: Current exact K3 request, response or lifecycle contract.
+    retrieved_at: 2026-12-12
+    note: K3.1 Pro always reasons. Its reasoning_effort levels are low, high and max.
   - source_id: kimi_schema
     url: https://platform.kimi.com/docs/guide/response_format
     retrieved_at: 2026-11-06
@@ -90,7 +74,7 @@ sources:
 models:
   - model_id: kimi-k3.1-pro
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -113,9 +97,16 @@ models:
       - kimi_schema
       - kimi_vision
       - kimi_tool_choice
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
   - model_id: kimi-k3.1-pro-highspeed
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -138,28 +129,10 @@ models:
       - kimi_schema
       - kimi_vision
       - kimi_tool_choice
-  - model_id: kimi-k3
-    model_type: chat
-    updated_at: 2026-11-06
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-      - input.video
-    context_window_tokens: 1000000
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-06
-      notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
-    source_ids:
-      - kimi_current_models
-      - kimi_k3
-      - kimi_parameters
-      - kimi_chat_api
-      - kimi_reasoning
-      - kimi_schema
-      - kimi_vision
-      - kimi_tool_choice
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum

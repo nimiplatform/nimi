@@ -13,7 +13,7 @@ import (
 )
 
 func TestStepFunProtectedAppNativeStopToolRoundTrip(t *testing.T) {
-	for _, model := range []string{"step-5-preview", "step-3.7-flash", "step-3.5-flash-2603"} {
+	for _, model := range []string{"step-5", "step-3.7-flash", "step-3.5-flash"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", model, stream), func(t *testing.T) {
 				calls := 0

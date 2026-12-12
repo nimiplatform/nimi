@@ -1,6 +1,6 @@
 schema_version: 4
 provider: qianfan
-catalog_version: 2026-11-07-qianfan-native
+catalog_version: 2026-12-12-qianfan-curated
 generated_target: runtime/catalog/cloud/qianfan.yaml
 runtime:
   runtime_plane: remote
@@ -71,6 +71,10 @@ sources:
     url: https://cloud.baidu.com/doc/qianfan/s/Kmh4stnjp
     retrieved_at: 2026-07-20
     note: Official Qianfan model update log documenting recent first-party ERNIE releases.
+  - source_id: qianfan_reasoning
+    url: https://cloud.baidu.com/doc/qianfan-api/s/5mwsodmx3
+    retrieved_at: 2026-12-12
+    note: Chat completions lists ERNIE 5.5 Flash Preview with low, medium and high effort, and ERNIE Light DT with low, high and max effort.
 models:
   - model_id: ernie-5.1
     model_type: chat
@@ -89,6 +93,48 @@ models:
       - qianfan_model_list_doc
       - qianfan_pricing_doc
       - qianfan_text_api_doc
+  - model_id: ernie-5.5-flash-preview
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - qianfan_reasoning
+  - model_id: ernie-light-dt-1.0
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - qianfan_reasoning
   - model_id: embedding-v1
     model_type: embedding
     updated_at: 2026-04-18

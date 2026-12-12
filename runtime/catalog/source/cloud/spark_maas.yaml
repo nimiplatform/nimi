@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spark_maas
-catalog_version: 2026-11-07-spark-maas-native
+catalog_version: 2026-12-12-spark-maas-curated
 generated_target: runtime/catalog/cloud/spark_maas.yaml
 runtime:
   runtime_plane: remote
@@ -87,57 +87,6 @@ models:
       - spark_maas_chat
       - spark_maas_responses
       - spark_maas_x26_models
-  - model_id: spark-x2.6-preview
-    model_type: chat
-    updated_at: 2026-10-13
-    capabilities:
-      - text.generate
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Explicit preview target; not the default stable recommendation.
-    source_ids:
-      - spark_maas_chat
-      - spark_maas_responses
-      - spark_maas_x26_models
-  - model_id: spark-x2.5
-    model_type: chat
-    updated_at: 2026-09-06
-    capabilities:
-      - text.generate
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Native text-only MaaS target; account pricing and real execution unverified.
-    source_ids:
-      - spark_maas_chat
-      - spark_maas_responses
-      - spark_maas_x25_models
-  - model_id: spark-x2.5-4b
-    model_type: chat
-    updated_at: 2026-08-31
-    capabilities:
-      - text.generate
-    context_window_tokens: 1000000
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Native text-only MaaS target; account pricing and real execution unverified.
-    source_ids:
-      - spark_maas_chat
-      - spark_maas_responses
-      - spark_maas_x25_models
   - model_id: spark-x2.5-1.7b
     model_type: chat
     updated_at: 2026-08-31

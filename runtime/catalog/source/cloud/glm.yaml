@@ -1,6 +1,6 @@
 schema_version: 4
 provider: glm
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-glm-curated
 generated_target: runtime/catalog/cloud/glm.yaml
 runtime:
   runtime_plane: remote
@@ -45,7 +45,7 @@ runtime:
       selectable:
         - openai.audio_transcriptions
 defaults:
-  default_text_model: glm-5.3
+  default_text_model: glm-5.4
   model_type: chat
   pricing:
     unit: token
@@ -55,34 +55,22 @@ defaults:
     as_of: 2026-04-18
     notes: GLM text pricing depends on model family and sometimes separate price pages; this source keeps explicit public prices only where directly documented in the admitted evidence set.
 sources:
-  - source_id: glm_glm_5_3_doc
-    url: https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3
-    retrieved_at: 2026-11-05
-    note: Exact flagship with always-on thinking, low/high/max effort, 1M context and 128K output.
   - source_id: glm_glm_5_3_flash_doc
     url: https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash
     retrieved_at: 2026-11-05
     note: Exact Flash, FlashX and FlashX-Legal targets; native image and function replay mapping. Video and document delivery are not inferred.
   - source_id: glm_native_replay_doc
     url: https://docs.bigmodel.cn/cn/guide/capabilities/thinking-mode
-    retrieved_at: 2026-11-05
-    note: Original reasoning_content must accompany function-result continuation; clear_thinking false preserves supplied prior reasoning.
+    retrieved_at: 2026-12-12
+    note: GLM 5.4 and 5.3 Flash use mandatory thinking and support replay of reasoning during tool use.
   - source_id: glm_model_overview_doc
     url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-    retrieved_at: 2026-07-20
-    note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - source_id: glm_glm_5_2_doc
-    url: https://docs.bigmodel.cn/cn/guide/models/text/glm-5.2
-    retrieved_at: 2026-07-20
-    note: GLM-5.2 model card with exact API id, 1M context, 128K output, and supported tools.
+    retrieved_at: 2026-12-12
+    note: GLM 5.4 is the current flagship. FlashX and FlashX Legal serve speed and legal workloads.
   - source_id: glm_chat_api_doc
     url: https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E5%AF%B9%E8%AF%9D%E8%A1%A5%E5%85%A8%E5%BC%82%E6%AD%A5
-    retrieved_at: 2026-04-18
-    note: Current chat completions API showing supported text model ids and endpoint defaults.
-  - source_id: glm_glm_5_1_doc
-    url: https://docs.bigmodel.cn/cn/guide/models/text/glm-5.1
-    retrieved_at: 2026-04-18
-    note: Current GLM-5.1 model card.
+    retrieved_at: 2026-12-12
+    note: The API lists GLM 5.4 and the GLM 5.3 Flash family. The documented reasoning values are low, high and max.
   - source_id: glm_embedding_3_doc
     url: https://docs.bigmodel.cn/cn/guide/models/embedding/embedding-3
     retrieved_at: 2026-04-18
@@ -95,30 +83,36 @@ sources:
     url: https://docs.bigmodel.cn/cn/guide/models/sound-and-video/glm-asr-2512
     retrieved_at: 2026-04-18
     note: Current GLM-ASR-2512 model card.
-  - source_id: glm_glm_ocr_doc
-    url: https://docs.bigmodel.cn/cn/guide/models/vlm/glm-ocr
-    retrieved_at: 2026-04-18
-    note: Current GLM-OCR model card used only as out-of-scope evidence for deferred OCR family.
 models:
-  - model_id: glm-5.3
+  - model_id: glm-5.4
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    features:
+      - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
-      currency: CNY
-      as_of: 2026-11-05
-      notes: Always-on thinking, 128K maximum output, exact function replay and JSON object. Live account acceptance remains separate from catalog support.
+      currency: USD
+      as_of: 2026-12-12
+      notes: Use the current GLM pricing schedule for the region and prompt length.
     source_ids:
-      - glm_glm_5_3_doc
+      - glm_model_overview_doc
+      - glm_chat_api_doc
       - glm_native_replay_doc
   - model_id: glm-5.3-flash
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -134,9 +128,18 @@ models:
     source_ids:
       - glm_glm_5_3_flash_doc
       - glm_native_replay_doc
+      - glm_model_overview_doc
+      - glm_chat_api_doc
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
   - model_id: glm-5.3-flashx
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -152,9 +155,18 @@ models:
     source_ids:
       - glm_glm_5_3_flash_doc
       - glm_native_replay_doc
+      - glm_model_overview_doc
+      - glm_chat_api_doc
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
   - model_id: glm-5.3-flashx-legal
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -170,117 +182,15 @@ models:
     source_ids:
       - glm_glm_5_3_flash_doc
       - glm_native_replay_doc
-  - model_id: glm-5.2
-    model_type: chat
-    updated_at: 2026-06-16
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-07-20
-      notes: Current flagship text model with 1M context, up to 128K output, reasoning modes, function calling, caching, and structured outputs.
-    source_ids:
       - glm_model_overview_doc
       - glm_chat_api_doc
-      - glm_glm_5_2_doc
-  - model_id: glm-5.1
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current flagship GLM text model. Public docs confirm the model line and context window, but row-level API pricing was not directly exposed in the reviewed docs set.
-    source_ids:
-      - glm_model_overview_doc
-      - glm_chat_api_doc
-      - glm_glm_5_1_doc
-  - model_id: glm-5
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current high-intelligence GLM base model with 200K context.
-    source_ids:
-      - glm_model_overview_doc
-      - glm_chat_api_doc
-  - model_id: glm-5-turbo
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current turbo GLM long-task execution model with 200K context.
-    source_ids:
-      - glm_model_overview_doc
-      - glm_chat_api_doc
-  - model_id: glm-4.7
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Prior strong-generation GLM text model still listed in current text model overview.
-    source_ids:
-      - glm_model_overview_doc
-      - glm_chat_api_doc
-  - model_id: glm-5v-turbo
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current recommended GLM multimodal coding and visual reasoning model.
-    source_ids:
-      - glm_model_overview_doc
-      - glm_chat_api_doc
-  - model_id: glm-4.6v
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Prior stable GLM visual reasoning model with tool support and longer context.
-    source_ids:
-      - glm_model_overview_doc
-      - glm_chat_api_doc
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
   - model_id: embedding-3
     model_type: embedding
     updated_at: 2026-04-18

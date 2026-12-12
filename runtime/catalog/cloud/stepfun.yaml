@@ -1,6 +1,6 @@
 schema_version: 4
 provider: stepfun
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-stepfun-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -31,38 +31,54 @@ runtime:
       default: stepfun.voice
       selectable:
         - stepfun.voice
-default_text_model: step-3.7-flash
+default_text_model: step-5
 models:
-  - model_id: step-5-preview
+  - model_id: step-5
     provider: stepfun
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
       - input.video
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-06
-      notes: Current Preview model with documented 1M context and 64k maximum output; native tools, hidden reasoning tiers and separate strict JSON Schema. Provider output and context limits remain authoritative; no invented native reasoning replay or built-in search support.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ref:
-      url: https://platform.stepfun.ai/docs/en/guides/models/step-5-preview
-      retrieved_at: 2026-11-06
-      note: Current StepFun native step5_model protocol, model-specific controls and limits.
+      url: https://platform.stepfun.ai/docs/en/guides/developer/reasoning
+      retrieved_at: 2026-12-12
+      note: Step 5 supports five levels from low to max, Step 3.7 Flash supports low, medium and high, and Step 3.5 Flash supports low and high.
   - model_id: step-3.7-flash
     provider: stepfun
     model_type: chat
-    updated_at: 2026-07-20
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
       - input.video
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
     pricing:
       unit: token
       input: unknown
@@ -74,29 +90,19 @@ models:
       url: https://platform.stepfun.com/
       retrieved_at: 2026-07-20
       note: Official StepFun product page for Step 3.7 Flash and its production Agent, multimodal, search, and tool-orchestration capabilities.
-  - model_id: step-3.5-flash-2603
-    provider: stepfun
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "0.10"
-      output: "0.30"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current optimized StepFun reasoning model for high-frequency agent workflows. Cache-hit input pricing is $0.02 per 1M tokens.
-    source_ref:
-      url: https://platform.stepfun.ai/docs/en/guides/models/reasoning
-      retrieved_at: 2026-04-18
-      note: StepFun current reasoning model guide.
   - model_id: step-3.5-flash
     provider: stepfun
     model_type: chat
-    updated_at: 2026-04-18
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    context_window_tokens: 262144
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
     pricing:
       unit: token
       input: "0.10"
@@ -108,62 +114,6 @@ models:
       url: https://platform.stepfun.ai/docs/en/guides/models/reasoning
       retrieved_at: 2026-04-18
       note: StepFun current reasoning model guide.
-  - model_id: step-r1-v-mini
-    provider: stepfun
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Visual reasoning model with 100K context.
-    source_ref:
-      url: https://platform.stepfun.ai/docs/en/llm/modeloverview
-      retrieved_at: 2026-04-18
-      note: StepFun current public model capability overview across text, vision, image, and audio families.
-  - model_id: step-1-256k
-    provider: stepfun
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    context_window_tokens: 262144
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Long-context step-1 text model for large documents and extended histories.
-    source_ref:
-      url: https://platform.stepfun.ai/docs/en/guides/models/text
-      retrieved_at: 2026-04-18
-      note: StepFun current text model guide.
-  - model_id: step-1o-turbo-vision
-    provider: stepfun
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Recommended StepFun vision model for image and video understanding with lighter footprint and faster output.
-    source_ref:
-      url: https://platform.stepfun.ai/docs/en/llm/vision
-      retrieved_at: 2026-04-18
-      note: StepFun current vision model guide.
   - model_id: step-tts-2
     provider: stepfun
     model_type: tts

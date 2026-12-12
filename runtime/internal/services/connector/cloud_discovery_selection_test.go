@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1406,5 +1407,43 @@ func TestDeploymentTargetUsesCatalogProtocolWithoutAssumingEndpointMetadata(t *t
 		&runtimev1.CloudModelTarget{Provider: "bedrock", ModelId: model, ProviderBindingId: "us." + model, TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT})
 	if err != nil || selection.Target.GetWireDialect() != nimillm.DialectAnthropicMessages || selection.CatalogModel != nil {
 		t.Fatalf("deployment resolution: %v %v", selection, err)
+	}
+}
+
+// Exercise the embedded provider rows through the same protocol projection
+// as the picker. An advertised level must survive the dialect intersection.
+func TestCuratedCloudTextRowsMatchTheirWireControlsAndDisplayDefaults(t *testing.T) {
+	catalog := newTestServiceWithModelCatalog(t).modelCatalogResolver()
+	for _, provider := range catalog.ListProviders() {
+		models, _, err := catalog.ListCatalogModelsForProvider(provider.Provider)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := ProviderCatalog[provider.Provider].DefaultTextModel
+		found := first == ""
+		for i := range models {
+			row := &models[i]
+			if !slices.Contains(row.Model.Capabilities, "text.generate") {
+				continue
+			}
+			id := catalogProviderModelID(row.Model)
+			if first == id {
+				found = true
+			}
+			if row.Model.Profile == nil || row.Model.Profile.Reasoning == nil {
+				continue
+			}
+			want := row.Model.Profile.Reasoning
+			profile := ProjectCloudCapabilityProfile(provider.Provider, "text.generate", id, "", row, nil)
+			got := profile.GetText().GetReasoning()
+			if got == nil || got.SupportsDisabled != want.SupportsDisabled || got.SupportsRequired != want.SupportsRequired ||
+				got.SupportsAdaptive != want.SupportsAdaptive || got.SupportsBudget != want.SupportsBudget ||
+				!slices.EqualFunc(got.Efforts, want.Efforts, func(a, b string) bool { return a == strings.ReplaceAll(b, "_", "-") }) {
+				t.Errorf("%s/%s (%s) reasoning lost in projection: got %v, source %v", provider.Provider, id, profile.GetWireDialect(), got, want)
+			}
+		}
+		if !found || first != provider.DefaultTextModel {
+			t.Errorf("%s default %q does not match an executable text row or snapshot %q", provider.Provider, first, provider.DefaultTextModel)
+		}
 	}
 }

@@ -15,7 +15,7 @@ import (
 )
 
 func TestMiniMaxProtectedAppNativeDefaultAndSignedReplay(t *testing.T) {
-	for _, model := range []string{"MiniMax-M3.1-Flash", "MiniMax-M3"} {
+	for _, model := range []string{"MiniMax-M3.1-Flash", "MiniMax-M4"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%v", model, stream), func(t *testing.T) {
 				var calls atomic.Int32
@@ -121,7 +121,7 @@ func TestMiniMaxProtectedOwnedImageAndVideoKeepBytesAndOwner(t *testing.T) {
 	image := l1CarrierPNGBytes(t)
 	video := []byte("\x00\x00\x00\x10ftypisom0000\x00\x00\x00\x09moovx\x00\x00\x00\x09mdatx")
 	var calls atomic.Int32
-	fixture, decision := nativeReasoningAppFixture(t, "minimax", "MiniMax-M3", func(w http.ResponseWriter, r *http.Request) {
+	fixture, decision := nativeReasoningAppFixture(t, "minimax", "MiniMax-M4", func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -136,7 +136,7 @@ func TestMiniMaxProtectedOwnedImageAndVideoKeepBytesAndOwner(t *testing.T) {
 				t.Error("captured media changed")
 			}
 		}
-		_, _ = fmt.Fprint(w, `{"type":"message","role":"assistant","model":"MiniMax-M3","content":[{"type":"text","text":"Media received."}],"stop_reason":"end_turn"}`)
+		_, _ = fmt.Fprint(w, `{"type":"message","role":"assistant","model":"MiniMax-M4","content":[{"type":"text","text":"Media received."}],"stop_reason":"end_turn"}`)
 	})
 	input := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user"}}}
 	for _, media := range []struct {

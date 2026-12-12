@@ -25,7 +25,7 @@ func TestStepFunProtectedOwnedImageAndSubjectFence(t *testing.T) {
 	}
 	pngBytes := imageBytes.Bytes()
 	var calls atomic.Int32
-	fixture, decision := nativeReasoningAppFixture(t, "stepfun", "step-5-preview", func(w http.ResponseWriter, r *http.Request) {
+	fixture, decision := nativeReasoningAppFixture(t, "stepfun", "step-5", func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)

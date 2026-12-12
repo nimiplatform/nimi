@@ -60,15 +60,13 @@ func TestMiniMaxProtectedNativeFiniteSpeechAndMusic(t *testing.T) {
 		instrumental  bool
 	}
 	cases := []sample{}
-	for _, model := range []string{"speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo"} {
+	for _, model := range []string{"speech-2.8-hd", "speech-2.8-turbo"} {
 		cases = append(cases, sample{model, "mp3", false})
 	}
 	for _, format := range []string{"wav", "pcm", "mulaw", "wav_mulaw"} {
 		cases = append(cases, sample{"speech-2.8-hd", format, false})
 	}
-	for _, model := range []string{"music-3.0", "music-2.6"} {
-		cases = append(cases, sample{model, "music", false}, sample{model, "music", true})
-	}
+	cases = append(cases, sample{"music-3.0", "music", false}, sample{"music-3.0", "music", true})
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%s/%v", tc.model, tc.format, tc.instrumental), func(t *testing.T) {
 			music := tc.format == "music"

@@ -15,7 +15,7 @@ import (
 )
 
 func TestMistralProtectedAppThinkingToolsSyncAndStream(t *testing.T) {
-	for _, model := range []string{"mistral-large-4-0", "mistral-large-4", "mistral-small-2603"} {
+	for _, model := range []string{"mistral-large-4-0", "mistral-small-2603"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", model, stream), func(t *testing.T) {
 				calls := 0

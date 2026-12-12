@@ -1,6 +1,6 @@
 schema_version: 4
 provider: glm
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-glm-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -43,35 +43,51 @@ runtime:
       default: openai.audio_transcriptions
       selectable:
         - openai.audio_transcriptions
-default_text_model: glm-5.3
+default_text_model: glm-5.4
 models:
-  - model_id: glm-5.3
+  - model_id: glm-5.4
     provider: glm
     model_type: chat
-    updated_at: 2026-11-05
-    capabilities:
-      - text.generate
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-05
-      notes: Always-on thinking, 128K maximum output, exact function replay and JSON object. Live account acceptance remains separate from catalog support.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3
-      retrieved_at: 2026-11-05
-      note: Exact flagship with always-on thinking, low/high/max effort, 1M context and 128K output.
-  - model_id: glm-5.3-flash
-    provider: glm
-    model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-12
+      notes: Use the current GLM pricing schedule for the region and prompt length.
+    source_ref:
+      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
+      retrieved_at: 2026-12-12
+      note: GLM 5.4 is the current flagship. FlashX and FlashX Legal serve speed and legal workloads.
+  - model_id: glm-5.3-flash
+    provider: glm
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
@@ -86,12 +102,19 @@ models:
   - model_id: glm-5.3-flashx
     provider: glm
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
@@ -106,12 +129,19 @@ models:
   - model_id: glm-5.3-flashx-legal
     provider: glm
     model_type: chat
-    updated_at: 2026-11-05
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
@@ -123,129 +153,6 @@ models:
       url: https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash
       retrieved_at: 2026-11-05
       note: Exact Flash, FlashX and FlashX-Legal targets; native image and function replay mapping. Video and document delivery are not inferred.
-  - model_id: glm-5.2
-    provider: glm
-    model_type: chat
-    updated_at: 2026-06-16
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-07-20
-      notes: Current flagship text model with 1M context, up to 128K output, reasoning modes, function calling, caching, and structured outputs.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - model_id: glm-5.1
-    provider: glm
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current flagship GLM text model. Public docs confirm the model line and context window, but row-level API pricing was not directly exposed in the reviewed docs set.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - model_id: glm-5
-    provider: glm
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current high-intelligence GLM base model with 200K context.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - model_id: glm-5-turbo
-    provider: glm
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current turbo GLM long-task execution model with 200K context.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - model_id: glm-4.7
-    provider: glm
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Prior strong-generation GLM text model still listed in current text model overview.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - model_id: glm-5v-turbo
-    provider: glm
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Current recommended GLM multimodal coding and visual reasoning model.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
-  - model_id: glm-4.6v
-    provider: glm
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-04-18
-      notes: Prior stable GLM visual reasoning model with tool support and longer context.
-    source_ref:
-      url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
   - model_id: embedding-3
     provider: glm
     model_type: embedding
@@ -279,8 +186,8 @@ models:
       notes: Current GLM speech-to-text model. Public model card confirms capabilities and limits but not a request-normalized price in the reviewed docs set.
     source_ref:
       url: https://docs.bigmodel.cn/cn/guide/start/model-overview
-      retrieved_at: 2026-07-20
-      note: Current BigModel model overview across text, vision, image, audio, and embedding families.
+      retrieved_at: 2026-12-12
+      note: GLM 5.4 is the current flagship. FlashX and FlashX Legal serve speed and legal workloads.
   - model_id: glm-image
     provider: glm
     model_type: image

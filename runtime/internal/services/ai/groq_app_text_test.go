@@ -16,7 +16,7 @@ import (
 )
 
 func TestGroqProtectedAppHiddenToolsOwnedImagesAndSeparateStrictSchema(t *testing.T) {
-	for _, model := range []string{"openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "meta-models/muse-spark-open", "minimaxai/minimax-m2.7"} {
+	for _, model := range []string{"openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "meta-models/muse-spark-open"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%v", model, stream), func(t *testing.T) {
 				calls := 0

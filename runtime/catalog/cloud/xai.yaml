@@ -1,6 +1,6 @@
 schema_version: 4
 provider: xai
-catalog_version: 2026-11-07-xai-native-voice3
+catalog_version: 2026-12-12-xai-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -50,12 +50,23 @@ models:
   - model_id: grok-4.7
     provider: xai
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 500000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+    silent_ignore_fields:
+      - presence_penalty
+      - frequency_penalty
     pricing:
       unit: token
       input: unknown
@@ -84,23 +95,6 @@ models:
       notes: Published native cohort; account entitlement and actual usage are separate from catalog admission.
     source_ref:
       url: https://docs.x.ai/developers/model-capabilities/images/generation
-      retrieved_at: 2026-11-06
-      note: Official current API or exact model behavior; real account acceptance is separate.
-  - model_id: grok-imagine-image
-    provider: xai
-    model_type: image
-    updated_at: 2026-11-06
-    capabilities:
-      - image.generate
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-06
-      notes: Published native cohort; account entitlement and actual usage are separate from catalog admission.
-    source_ref:
-      url: https://docs.x.ai/developers/models
       retrieved_at: 2026-11-06
       note: Official current API or exact model behavior; real account acceptance is separate.
   - model_id: grok-imagine-video-1.5
@@ -158,43 +152,6 @@ models:
         - 480p
         - 720p
         - 1080p
-      video_aspect_ratios:
-        - 16:9
-        - 9:16
-        - 1:1
-        - 4:3
-        - 3:4
-        - 3:2
-        - 2:3
-        - 21:9
-        - 5:2
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-06
-      notes: Published native cohort; account entitlement and actual usage are separate from catalog admission.
-    source_ref:
-      url: https://docs.x.ai/developers/model-capabilities/video/generation
-      retrieved_at: 2026-11-06
-      note: Official current API or exact model behavior; real account acceptance is separate.
-  - model_id: grok-imagine-video
-    provider: xai
-    model_type: video
-    updated_at: 2026-11-06
-    capabilities:
-      - video.generate
-    features:
-      - input.image
-    profile:
-      video_modes:
-        - t2v
-        - i2v_first_frame
-        - i2v_reference
-      video_resolutions:
-        - 480p
-        - 720p
       video_aspect_ratios:
         - 16:9
         - 9:16

@@ -25,7 +25,7 @@ func TestConfiguredCloudRerankScenario(t *testing.T) {
 	}))
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "cohere", "rerank-v5.0-pro", server.URL, Config{CloudProviders: map[string]nimillm.ProviderCredentials{}, AllowLoopbackEndpoint: true})
-	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, userID, &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "text.rerank", ConnectorRef: f.connectorID}, 100)
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, userID, &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "text.rerank", ConnectorRef: f.connectorID, Search: "rerank-v5.0-pro"}, 100)
 	if err != nil || len(options) != 1 {
 		t.Fatalf("rerank route options=%v error=%v", options, err)
 	}

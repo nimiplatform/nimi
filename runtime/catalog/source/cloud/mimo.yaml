@@ -1,6 +1,6 @@
 schema_version: 4
 provider: mimo
-catalog_version: 2026-11-06-mimo-v26-native-text
+catalog_version: 2026-12-12-mimo-curated
 generated_target: runtime/catalog/cloud/mimo.yaml
 runtime:
   runtime_plane: remote
@@ -49,8 +49,8 @@ defaults:
 sources:
   - source_id: mimo_models_doc
     url: https://mimo.mi.com/docs/zh-CN/quick-start/summary/model
-    retrieved_at: 2026-11-06
-    note: Xiaomi MiMo official current models page confirms V2.5 text names retired on 2026-10-21; V2.6 Pro and Flash remain current.
+    retrieved_at: 2026-12-12
+    note: MiMo V2.6 Pro, Flash and Pro Ultraspeed each expose a 1M window. V2.5 audio endpoints are independent.
   - source_id: mimo_deprecation_doc
     url: https://mimo.mi.com/docs/zh-CN/updates/deprecate
     retrieved_at: 2026-10-10
@@ -77,8 +77,8 @@ sources:
     note: Xiaomi MiMo V2.5 TTS guide covering preset voices and chat completion audio output.
   - source_id: mimo_thinking_v26_doc
     url: https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/text-generation/deep-thinking
-    retrieved_at: 2026-11-06
-    note: Current native MiMo V2.6 thinking request semantics and limits.
+    retrieved_at: 2026-12-12
+    note: The thinking.type switch accepts enabled and disabled. Preserve reasoning content when replaying prior tool calls.
   - source_id: mimo_structured_v26_doc
     url: https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/text-generation/structured-output
     retrieved_at: 2026-11-06
@@ -142,7 +142,7 @@ voice_sets:
 models:
   - model_id: mimo-v2.6-pro
     model_type: chat
-    updated_at: 2026-09-22
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -165,9 +165,15 @@ models:
       - mimo_image_v26_doc
       - mimo_audio_v26_doc
       - mimo_video_v26_doc
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - model_default
   - model_id: mimo-v2.6-flash
     model_type: chat
-    updated_at: 2026-09-22
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -190,6 +196,43 @@ models:
       - mimo_image_v26_doc
       - mimo_audio_v26_doc
       - mimo_video_v26_doc
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - model_default
+  - model_id: mimo-v2.6-pro-ultraspeed
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - mimo_models_doc
+      - mimo_openai_api_doc
+      - mimo_thinking_v26_doc
+      - mimo_structured_v26_doc
+      - mimo_image_v26_doc
+      - mimo_audio_v26_doc
+      - mimo_video_v26_doc
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - model_default
   - model_id: mimo-v2.5-asr
     model_type: stt
     updated_at: 2026-06-02

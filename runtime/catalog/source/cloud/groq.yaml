@@ -1,6 +1,6 @@
 schema_version: 4
 provider: groq
-catalog_version: 2026-11-06-groq-native
+catalog_version: 2026-12-12-groq-curated
 generated_target: runtime/catalog/cloud/groq.yaml
 runtime:
   runtime_plane: remote
@@ -45,12 +45,12 @@ defaults:
 sources:
   - source_id: groq_models
     url: https://console.groq.com/docs/models
-    retrieved_at: 2026-11-06
-    note: Current native Groq protocol, model limits or availability.
+    retrieved_at: 2026-12-12
+    note: Model identifiers, deployment tiers, context and generation limits for Groq hosted models.
   - source_id: groq_reasoning
     url: https://console.groq.com/docs/reasoning
-    retrieved_at: 2026-11-06
-    note: Current native Groq protocol, model limits or availability.
+    retrieved_at: 2026-12-12
+    note: Groq exposes distinct reasoning levels for GPT OSS, Qwen 3.8 and Muse Spark Open. Qwen also accepts none.
   - source_id: groq_structured_outputs
     url: https://console.groq.com/docs/structured-outputs
     retrieved_at: 2026-11-06
@@ -79,22 +79,6 @@ sources:
     url: https://console.groq.com/docs/text-to-speech/orpheus
     retrieved_at: 2026-11-06
     note: Current native Groq protocol, model limits or availability.
-  - source_id: groq_model_0
-    url: https://console.groq.com/docs/model/openai/gpt-oss-120b
-    retrieved_at: 2026-11-06
-    note: Exact current model card; Preview or Enterprise status is retained in model notes.
-  - source_id: groq_model_1
-    url: https://console.groq.com/docs/model/qwen/qwen3.8-27b
-    retrieved_at: 2026-11-06
-    note: Exact current model card; Preview or Enterprise status is retained in model notes.
-  - source_id: groq_model_2
-    url: https://console.groq.com/docs/model/meta-models/muse-spark-open
-    retrieved_at: 2026-11-06
-    note: Exact current model card; Preview or Enterprise status is retained in model notes.
-  - source_id: groq_model_3
-    url: https://console.groq.com/docs/model/minimaxai/minimax-m2.7
-    retrieved_at: 2026-11-06
-    note: Exact current model card; Preview or Enterprise status is retained in model notes.
 language_profiles:
   orpheus_english:
     - en
@@ -162,7 +146,7 @@ voice_sets:
 models:
   - model_id: openai/gpt-oss-120b
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     context_window_tokens: 131072
@@ -180,9 +164,16 @@ models:
       - groq_structured_outputs
       - groq_api_reference
       - groq_openai
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: openai/gpt-oss-20b
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     context_window_tokens: 131072
@@ -200,9 +191,16 @@ models:
       - groq_structured_outputs
       - groq_api_reference
       - groq_openai
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: qwen/qwen3.8-27b
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -223,9 +221,17 @@ models:
       - groq_api_reference
       - groq_openai
       - groq_vision
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: meta-models/muse-spark-open
     model_type: chat
-    updated_at: 2026-11-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -246,26 +252,14 @@ models:
       - groq_api_reference
       - groq_openai
       - groq_vision
-  - model_id: minimaxai/minimax-m2.7
-    model_type: chat
-    updated_at: 2026-11-06
-    capabilities:
-      - text.generate
-    context_window_tokens: 196608
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-06
-      notes: Enterprise access. Native default thinking, client tool use and JSON object; strict JSON Schema is not advertised for this target.
-    source_ids:
-      - groq_models
-      - groq_reasoning
-      - groq_tool_use
-      - groq_structured_outputs
-      - groq_api_reference
-      - groq_openai
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
   - model_id: canopylabs/orpheus-v1-english
     model_type: tts
     updated_at: 2026-11-06

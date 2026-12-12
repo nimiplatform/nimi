@@ -1,6 +1,6 @@
 schema_version: 4
 provider: mistral
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-mistral-curated
 generated_target: runtime/catalog/cloud/mistral.yaml
 runtime:
   runtime_plane: remote
@@ -55,26 +55,10 @@ sources:
     url: https://docs.mistral.ai/models
     retrieved_at: 2026-04-18
     note: Mistral model catalog and lifecycle aliases.
-  - source_id: mistral_changelog_doc
-    url: https://docs.mistral.ai/resources/changelogs
-    retrieved_at: 2026-04-18
-    note: Mistral platform changelog with dated model releases.
-  - source_id: mistral_large_3_doc
-    url: https://docs.mistral.ai/models/mistral-large-3-25-12
-    retrieved_at: 2026-04-18
-    note: Mistral Large 3 model card.
-  - source_id: mistral_medium_3_1_doc
-    url: https://docs.mistral.ai/models/mistral-medium-3-1-25-08
-    retrieved_at: 2026-04-18
-    note: Mistral Medium 3.1 model card.
   - source_id: mistral_small_4_doc
     url: https://docs.mistral.ai/models/mistral-small-4-0-26-03
     retrieved_at: 2026-04-18
     note: Mistral Small 4 model card.
-  - source_id: mistral_codestral_doc
-    url: https://docs.mistral.ai/models/codestral-25-08
-    retrieved_at: 2026-04-18
-    note: Codestral 2508 model card.
   - source_id: mistral_embed_model_doc
     url: https://docs.mistral.ai/models/mistral-embed-23-12
     retrieved_at: 2026-04-18
@@ -83,14 +67,6 @@ sources:
     url: https://docs.mistral.ai/studio-api/knowledge-rag/embeddings
     retrieved_at: 2026-04-18
     note: Mistral embeddings capability documentation.
-  - source_id: mistral_sdk_clients_doc
-    url: https://docs.mistral.ai/getting-started/clients
-    retrieved_at: 2026-04-18
-    note: Official SDK examples using Mistral latest aliases.
-  - source_id: mistral_adjustable_reasoning_doc
-    url: https://docs.mistral.ai/capabilities/reasoning/adjustable
-    retrieved_at: 2026-04-18
-    note: Adjustable reasoning support for mistral-small-latest.
   - source_id: mistral_large4_doc
     url: https://docs.mistral.ai/models/mistral-large-4-0
     retrieved_at: 2026-11-06
@@ -101,8 +77,8 @@ sources:
     note: Native Chat request, content chunks, tool choice, strict JSON Schema and SSE contracts.
   - source_id: mistral_current_reasoning_doc
     url: https://docs.mistral.ai/inference/conversations/reasoning
-    retrieved_at: 2026-11-06
-    note: Large 4 low/medium/high, Small 4 none/high, native ThinkChunk replay and mixed stream content shapes.
+    retrieved_at: 2026-12-12
+    note: Reasoning controls differ between Small 4 and Large 4.
   - source_id: mistral_current_vision_doc
     url: https://docs.mistral.ai/inference/conversations/vision
     retrieved_at: 2026-11-06
@@ -111,10 +87,6 @@ sources:
     url: https://docs.mistral.ai/inference/model-lifecycle
     retrieved_at: 2026-11-06
     note: Deprecated models remain available until retirement; aliases can cross generations, preview may silently change, and fixed major.minor targets are preferred.
-  - source_id: mistral_medium35_deprecation_doc
-    url: https://docs.mistral.ai/models/mistral-medium-3-5-26-04
-    retrieved_at: 2026-11-06
-    note: Medium 3.5 deprecated on 2026-10-31; official replacement Large 4. Not a claim of immediate endpoint shutdown.
   - source_id: mistral_voxtral_mini3
     url: https://docs.mistral.ai/models/voxtral-mini-transcribe-3-0
     retrieved_at: 2026-11-06
@@ -155,6 +127,10 @@ sources:
     url: https://docs.mistral.ai/studio/audio/concepts/voices
     retrieved_at: 2026-11-06
     note: Reviewed native Voxtral3 request/result or voice lifecycle; real account acceptance is separate.
+  - source_id: mistral_large4_update
+    url: https://docs.mistral.ai/resources/release-notes/2026-10-29-mistral-large-4-reasoning-effort-update
+    retrieved_at: 2026-12-12
+    note: Large 4 always reasons. The API now accepts low, medium and high.
 language_profiles:
   voxtral3_reviewed_languages:
     - en
@@ -331,7 +307,7 @@ voice_sets:
 models:
   - model_id: mistral-large-4-0
     model_type: chat
-    updated_at: 2026-10-06
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -350,30 +326,17 @@ models:
       - mistral_current_reasoning_doc
       - mistral_current_vision_doc
       - mistral_lifecycle_doc
-  - model_id: mistral-large-4
-    model_type: chat
-    updated_at: 2026-10-06
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    context_window_tokens: 1000000
-    pricing:
-      unit: token
-      input: "0.70"
-      output: "2.10"
-      currency: USD
-      as_of: 2026-11-06
-      notes: Public Preview Large 4 major-version API target; not an immutable weight pin. Its replay kind remains separate from the exact major.minor target. Per 1M tokens; account availability and task quality require live acceptance.
-    source_ids:
-      - mistral_large4_doc
-      - mistral_native_chat_doc
-      - mistral_current_reasoning_doc
-      - mistral_current_vision_doc
-      - mistral_lifecycle_doc
+      - mistral_large4_update
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
   - model_id: mistral-small-2603
     model_type: chat
-    updated_at: 2026-03-16
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
@@ -392,22 +355,12 @@ models:
       - mistral_current_reasoning_doc
       - mistral_current_vision_doc
       - mistral_lifecycle_doc
-  - model_id: codestral-latest
-    model_type: chat
-    updated_at: 2025-07-30
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "0.30"
-      output: "0.90"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current alias-backed code-specialized row aligned to Codestral 2508. Per 1M tokens.
-    source_ids:
-      - mistral_models_doc
-      - mistral_changelog_doc
-      - mistral_codestral_doc
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - high
   - model_id: mistral-embed
     model_type: embedding
     updated_at: 2023-12-11

@@ -35,7 +35,7 @@ func TestKimiK3ProtectedToolsSchemaAndOwnedMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"} {
+	for _, model := range []string{"kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", model, stream), func(t *testing.T) {
 				calls := 0
