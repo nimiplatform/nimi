@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.25.0-rc.3
+
+Use Kit and its native package at `0.25.0-rc.3` with SDK and App Shell `0.25.0-rc.2`. App Tools `0.16.0-rc.44` selects these versions for new projects. Update the Runtime alongside these packages.
+
+Replace `shell.openModelDrawer(slotId)` with `shell.openCenter({ section: 'models', slotId })` and `shell.closeModelDrawer()` with `shell.closeCenter()`. For the former status menu, use `shell.openCenter({ section: 'account' })`. Hosted Web deployments must serve the matching `agent-center.js` alongside the shell and preload scripts.
+
 ## Unreleased — Embedded Agent Center
 
 Kit UI supports a scoped overlay container for embedded surfaces. Agent Center exposes a single embedded mount with guarded navigation and disposal. Nimi Center uses the existing App client and Manager Session. Ordinary Apps open it through App Shell. Zhiyu continues to present it on the Conversation stage.

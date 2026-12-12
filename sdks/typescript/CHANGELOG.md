@@ -2,6 +2,12 @@
 
 # SDK migration notes
 
+## 0.25.0-rc.2
+
+Use SDK and App Shell `0.25.0-rc.2` with the updated Runtime. Ordinary remote App connections now wait for the opening feature frame. Native Apps need the matching Kit `0.25.0-rc.3` carrier. Update the Vercel AI adapter to `0.9.0-rc.2` if used.
+
+Pass image background through the typed `background` option. A text request with no reasoning controls inherits the slot preference. An explicit control replaces that preference for the request. See the Cloud model source migration below before updating model pickers.
+
 ## Unreleased — 0.25 Cloud model sources
 
 Upgrade the Runtime, SDK and native carrier together. Cloud Connector models and Cloud target options no longer expose `verificationState`. Read `targetSource` on the Connector model or `target.targetSource` on the option for the selection source, and `capabilityProfile` for available controls. Cloud effective selections omit `verificationState`. Local and External selections retain it. A model entered by ID can still match a catalog entry.
