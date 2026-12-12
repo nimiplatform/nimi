@@ -843,3 +843,44 @@ func TestOllamaEnrichmentDoesNotAdvanceObservedAtOrBlockConcurrentDiscoveryCommi
 		t.Fatalf("Memory atomic lookup stuck on stale snapshot: got %+v, want sha256:new / 1024 / %v", atomicSnap, t2)
 	}
 }
+
+func TestOllamaThinkingSurvivesRestartAndIsReplacedWithModelDigest(t *testing.T) {
+	dir := t.TempDir()
+	secrets := NewMemorySecretStore()
+	store := NewStore(dir, secrets)
+	rec, err := store.CreateExecutor(ExecutorRecord{OwnerAccountID: "owner", DisplayName: "Local service",
+		AdapterKind: externalexec.AdapterOllama, Locality: externalexec.LocalitySameHost,
+		BaseURL: "http://127.0.0.1:11434", AuthKind: externalexec.AuthNone}, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(slog.Default(), store, externalexec.NewRegistry(), auditlog.New(16))
+	save := func(digest string, values *externalexec.OllamaThinkingValues) {
+		t.Helper()
+		svc.persistDiscoveredOllamaSnapshots("owner", rec.ExecutorID, rec.Generation, []externalexec.DiscoveredTarget{{
+			TargetID: "sample:latest", CapabilityContract: aicapabilities.TextGenerate,
+			OllamaModel: &externalexec.OllamaTargetMetadata{ModelName: "sample:latest", Digest: digest, Thinking: values},
+		}}, time.Now())
+	}
+	read := func() *runtimev1.ReasoningInputCapabilities {
+		t.Helper()
+		reopened := NewStore(dir, secrets)
+		snap, ok, err := reopened.GetAccountOllamaSnapshot("owner", rec.ExecutorID, "sample")
+		if err != nil || !ok {
+			t.Fatalf("snapshot found=%v err=%v", ok, err)
+		}
+		profile, _, err := externalexec.DeriveOllamaCapabilityProfileFromSnapshot(aicapabilities.TextGenerate, &snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return profile.Text.Reasoning
+	}
+	save("sha256:first", &externalexec.OllamaThinkingValues{Off: true, Levels: []string{"high"}})
+	if got := read(); !got.GetSupportsDisabled() || !slices.Equal(got.GetEfforts(), []string{"high"}) {
+		t.Fatalf("restored controls=%v", got)
+	}
+	save("sha256:second", nil)
+	if got := read(); got != nil {
+		t.Fatalf("different digest inherited thinking=%v", got)
+	}
+}

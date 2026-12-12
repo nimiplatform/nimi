@@ -2,6 +2,7 @@ package externalexec
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -39,17 +40,31 @@ func OllamaToolUseCapabilityProjection() *runtimev1.ToolUseCapabilityProjection 
 	}
 }
 
-// OllamaReasoningInputCapabilities returns the implemented reasoning wire surface
-// supported by Nimi's native ollama.chat dialect.
-func OllamaReasoningInputCapabilities() *runtimev1.ReasoningInputCapabilities {
-	return &runtimev1.ReasoningInputCapabilities{
-		FollowsModelDefault: true,
-		SupportsDisabled:    true,
-		SupportsRequired:    true,
-		SupportsAdaptive:    true,
-		Efforts:             []string{"low", "medium", "high"},
-		Presentations:       []string{"hidden", "summary"},
+// OllamaReasoningInputCapabilities intersects exact thinking.values with
+// the adapter. Older servers may declare only the coarse "thinking" capability.
+func OllamaReasoningInputCapabilities(meta *OllamaTargetMetadata) *runtimev1.ReasoningInputCapabilities {
+	if meta == nil {
+		return nil
 	}
+	if meta.Thinking == nil && !slices.Contains(meta.DeclaredCapabilities, "thinking") {
+		return nil
+	}
+	controls := &runtimev1.ReasoningInputCapabilities{
+		FollowsModelDefault: true,
+		Presentations:       []string{"hidden", "summary"},
+		SupportsDisabled:    meta.Thinking == nil || meta.Thinking.Off,
+	}
+	for _, level := range []string{"low", "medium", "high"} {
+		if meta.Thinking == nil || slices.Contains(meta.Thinking.Levels, level) {
+			controls.Efforts = append(controls.Efforts, level)
+		}
+	}
+	if meta.Thinking == nil || meta.Thinking.On {
+		controls.Efforts = append(controls.Efforts, "model-default")
+	}
+	controls.SupportsRequired = len(controls.Efforts) > 0
+	controls.SupportsAdaptive = controls.SupportsRequired
+	return controls
 }
 
 // OllamaStructuredOutputCapabilityProjection returns the implemented structured
@@ -94,14 +109,12 @@ func DeriveOllamaCapabilityProfile(
 		legacyOmitted := len(declared) == 0
 		textDetail := &capabilitydriver.TextCapabilityProfileSpec{
 			SupportsStreaming: true,
+			Reasoning:         OllamaReasoningInputCapabilities(meta),
 		}
 		var inputRoles []capabilitydriver.MediaRoleCapabilitySpec
 		if !legacyOmitted {
 			if _, hasTools := declared["tools"]; hasTools {
 				textDetail.ToolUse = OllamaToolUseCapabilityProjection()
-			}
-			if _, hasThinking := declared["thinking"]; hasThinking {
-				textDetail.Reasoning = OllamaReasoningInputCapabilities()
 			}
 			if _, hasCompletion := declared["completion"]; hasCompletion {
 				textDetail.StructuredOutput = OllamaStructuredOutputCapabilityProjection()
@@ -165,6 +178,7 @@ func DeriveOllamaCapabilityProfileFromSnapshot(
 		meta = &OllamaTargetMetadata{
 			ModelName: snap.ModelName,
 			Digest:    snap.Digest,
+			Thinking:  snap.Thinking.Clone(),
 		}
 		if snap.ContextLength > 0 {
 			v := snap.ContextLength

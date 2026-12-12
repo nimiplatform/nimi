@@ -48,20 +48,7 @@ func (d *OpenAIChatCompletionsDialect) Surface(quirks *DialectQuirks) WireSurfac
 		mediaKinds = append(mediaKinds, mediacustody.MediaKindVideo)
 		acceptedMIMEs = append(acceptedMIMEs, "video/mp4", "video/webm")
 	}
-	supportsBudget := false
-	supportsThoughtSig := false
-	if quirks != nil {
-		switch quirks.ReasoningWireMode {
-		case ReasoningWireModeReasoningObject,
-			ReasoningWireModeThinkingObject,
-			ReasoningWireModeEnableThinking,
-			ReasoningWireModeThinkingConfig:
-			supportsBudget = true
-		}
-		if quirks.ContinuityCarrier == ContinuityCarrierThoughtSignature {
-			supportsThoughtSig = true
-		}
-	}
+	supportsThoughtSig := quirks != nil && quirks.ContinuityCarrier == ContinuityCarrierThoughtSignature
 	return WireSurface{
 		SupportedInputRoles: map[mediacustody.Role]MediaRoleSurface{
 			mediacustody.RoleSource: {
@@ -101,9 +88,7 @@ func (d *OpenAIChatCompletionsDialect) Surface(quirks *DialectQuirks) WireSurfac
 		SupportsParallelToolCalls: true,
 		SupportsStructuredOutput:  true,
 		SupportsJSONSchema:        true,
-		SupportsReasoning:         true,
-		SupportsReasoningEffort:   true,
-		SupportsReasoningBudget:   supportsBudget,
+		Reasoning:                 chatReasoningControls(quirks),
 		SupportsThoughtSignature:  supportsThoughtSig,
 		AllowRemoteHTTPS: map[mediacustody.Role]bool{
 			mediacustody.RoleSource:    true,
@@ -799,7 +784,7 @@ func encodeOpenAIChatReasoning(dialectID string, body map[string]any, opt *TextR
 		if effort != "" {
 			body["reasoning_effort"] = effort
 		} else if mode == "on" || mode == "hidden" {
-			body["reasoning_effort"] = "medium"
+			return dialectSurfaceError(dialectID, "reasoning.effort", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "this protocol needs an explicit reasoning effort")
 		}
 		return nil
 
@@ -821,7 +806,7 @@ func encodeOpenAIChatReasoning(dialectID string, body map[string]any, opt *TextR
 		if mode == "hidden" && !opt.IncludeSummary {
 			r["exclude"] = true
 		}
-		if len(r) == 0 {
+		if effort == "" && opt.BudgetTokens == nil {
 			r["enabled"] = true
 		}
 		body["reasoning"] = r
@@ -859,6 +844,8 @@ func encodeOpenAIChatReasoning(dialectID string, body map[string]any, opt *TextR
 			if effort != "" {
 				body["reasoning_effort"] = effort
 			}
+		} else if effort != "" {
+			return dialectSurfaceError(dialectID, "reasoning.effort", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "this protocol has no named thinking levels")
 		} else {
 			body["enable_thinking"] = true
 		}
@@ -871,13 +858,16 @@ func encodeOpenAIChatReasoning(dialectID string, body map[string]any, opt *TextR
 		return nil
 
 	case ReasoningWireModeReasoningSplit:
-		if opt.BudgetTokens != nil {
-			return dialectSurfaceError(dialectID, "reasoning.budget_tokens", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "reasoning_split wire mode does not support budget_tokens")
+		if effort != "" || opt.BudgetTokens != nil {
+			return dialectSurfaceError(dialectID, "reasoning", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "reasoning_split only accepts an on/off switch")
 		}
 		body["reasoning_split"] = mode != "off"
 		return nil
 
 	case ReasoningWireModeThinkingConfig:
+		if effort != "" {
+			return dialectSurfaceError(dialectID, "reasoning.effort", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "thinking_config does not accept named levels")
+		}
 		if mode == "off" {
 			body["thinking_config"] = map[string]any{"thinking_budget": 0}
 			return nil

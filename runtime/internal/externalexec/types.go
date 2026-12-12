@@ -398,19 +398,35 @@ func (h EndpointHealth) ToProto() *runtimev1.ExternalExecutorHealth {
 	return out
 }
 
+// OllamaThinkingValues preserves the difference between named levels and
+// actual boolean switches reported by /api/show. Nil means no precise metadata.
+type OllamaThinkingValues struct {
+	On     bool     `json:"on,omitempty"`
+	Off    bool     `json:"off,omitempty"`
+	Levels []string `json:"levels,omitempty"`
+}
+
+func (v *OllamaThinkingValues) Clone() *OllamaThinkingValues {
+	if v == nil {
+		return nil
+	}
+	return &OllamaThinkingValues{On: v.On, Off: v.Off, Levels: append([]string(nil), v.Levels...)}
+}
+
 // OllamaTargetMetadata carries metadata discovered live from Ollama /api/tags and /api/show.
 type OllamaTargetMetadata struct {
-	ModelName             string    `json:"model_name"`
-	Digest                string    `json:"digest,omitempty"`
-	DeclaredCapabilities  []string  `json:"declared_capabilities,omitempty"`
-	SupportedCapabilities []string  `json:"supported_capabilities,omitempty"`
-	ContextLength         *uint64   `json:"context_length,omitempty"`
-	EmbeddingDimensions   *uint32   `json:"embedding_dimensions,omitempty"`
-	Family                string    `json:"family,omitempty"`
-	ParameterSize         string    `json:"parameter_size,omitempty"`
-	QuantizationLevel     string    `json:"quantization_level,omitempty"`
-	SizeBytes             int64     `json:"size_bytes,omitempty"`
-	ModifiedAt            time.Time `json:"modified_at,omitempty"`
+	Thinking              *OllamaThinkingValues `json:"thinking,omitempty"`
+	ModelName             string                `json:"model_name"`
+	Digest                string                `json:"digest,omitempty"`
+	DeclaredCapabilities  []string              `json:"declared_capabilities,omitempty"`
+	SupportedCapabilities []string              `json:"supported_capabilities,omitempty"`
+	ContextLength         *uint64               `json:"context_length,omitempty"`
+	EmbeddingDimensions   *uint32               `json:"embedding_dimensions,omitempty"`
+	Family                string                `json:"family,omitempty"`
+	ParameterSize         string                `json:"parameter_size,omitempty"`
+	QuantizationLevel     string                `json:"quantization_level,omitempty"`
+	SizeBytes             int64                 `json:"size_bytes,omitempty"`
+	ModifiedAt            time.Time             `json:"modified_at,omitempty"`
 }
 
 // ToProto converts OllamaTargetMetadata to its protobuf representation.
@@ -448,6 +464,7 @@ func (m *OllamaTargetMetadata) Clone() *OllamaTargetMetadata {
 		return nil
 	}
 	cp := *m
+	cp.Thinking = m.Thinking.Clone()
 	cp.DeclaredCapabilities = append([]string(nil), m.DeclaredCapabilities...)
 	cp.SupportedCapabilities = append([]string(nil), m.SupportedCapabilities...)
 	if m.ContextLength != nil {
@@ -471,20 +488,22 @@ const OllamaModelSnapshotVersion = 1
 // embedding dimensions without initiating outbound calls.
 // Never persists base_url, raw IP addresses, or credentials.
 type OllamaModelSnapshot struct {
-	SchemaVersion       int       `json:"schema_version"`
-	ExecutorID          string    `json:"executor_id"`
-	ExecutorGeneration  uint64    `json:"executor_generation,omitempty"`
-	ModelName           string    `json:"model_name"`
-	Digest              string    `json:"digest"`
-	EmbeddingLength     uint32    `json:"embedding_length,omitempty"`
-	ContextLength       uint64    `json:"context_length,omitempty"`
-	CapabilityContracts []string  `json:"capability_contracts,omitempty"`
-	ObservedAt          time.Time `json:"observed_at"`
+	Thinking            *OllamaThinkingValues `json:"thinking,omitempty"`
+	SchemaVersion       int                   `json:"schema_version"`
+	ExecutorID          string                `json:"executor_id"`
+	ExecutorGeneration  uint64                `json:"executor_generation,omitempty"`
+	ModelName           string                `json:"model_name"`
+	Digest              string                `json:"digest"`
+	EmbeddingLength     uint32                `json:"embedding_length,omitempty"`
+	ContextLength       uint64                `json:"context_length,omitempty"`
+	CapabilityContracts []string              `json:"capability_contracts,omitempty"`
+	ObservedAt          time.Time             `json:"observed_at"`
 }
 
 // Clone returns a deep copy of s.
 func (s OllamaModelSnapshot) Clone() OllamaModelSnapshot {
 	cp := s
+	cp.Thinking = s.Thinking.Clone()
 	cp.CapabilityContracts = append([]string(nil), s.CapabilityContracts...)
 	return cp
 }

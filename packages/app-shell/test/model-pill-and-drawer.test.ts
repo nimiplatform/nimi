@@ -7,6 +7,7 @@ import {
 import {
   createNimiCloudAIConfigCapabilityIntent,
   modelConfigCapabilityPosture,
+  runtimeAIConfigStructToJson,
   modelConfigMissingRequiredFeatures,
   type NimiAIConfigOptionsQuery,
   type NimiAIConfigOptionsResult,
@@ -1632,6 +1633,117 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     await vi.waitFor(() => expect(shadow.querySelector('.current-cloud')?.textContent).toContain('openai.responses'));
     expect(shadow.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]')?.getAttribute('aria-pressed')).toBe('false');
     expect(ai.overwriteCalls).toHaveLength(0);
+  });
+
+  // The native channel delivers plain Struct fields, not protobuf class instances.
+  function reasoningIntent(defaults: Parameters<typeof createNimiCloudAIConfigCapabilityIntent>[0]['defaults']) {
+    return JSON.parse(JSON.stringify(createNimiCloudAIConfigCapabilityIntent({
+      capabilityContract: 'text.generate', connectorRef: 'conn-openai',
+      target: makeCloudSelection('text.generate', 'gpt-4.1', 'Active').resource.cloud.target.target,
+      defaults,
+    }))) as ReturnType<typeof createNimiCloudAIConfigCapabilityIntent>;
+  }
+
+  it('updates active reasoning on live refresh even when search excludes the selected model', async () => {
+    const selected = makeCloudSelection('text.generate', 'gpt-4.1', 'Active');
+    const current = (efforts: ('low' | 'high')[]): SlotRecordState => ({
+      revision: '7',
+      capabilities: [reasoningIntent({ reasoning: { activation: 'required', effort: 'high' } })],
+      effectiveSelections: [{ ...selected, capabilityProfile: {
+        wireDialect: 'openai_chat', inputRoles: [], silentIgnoreFields: [],
+        detail: { oneofKind: 'text', text: {
+          supportsStreaming: true, acceptedAttachmentMimes: [],
+          reasoning: { followsModelDefault: true, supportsDisabled: false, supportsRequired: true, supportsAdaptive: false,
+            supportsBudget: false, presentations: ['hidden'], efforts },
+        } },
+      } }],
+    });
+    const ai = createRealValidatedAiConfigHost({ chat: current(['low', 'high']) });
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind === 'cloud-connectors') {
+        return { ...result, options: [{ ...result.options[0]!, supportsLiveDiscovery: true }] };
+      }
+      if (query.kind === 'cloud-targets' && query.refreshLive) {
+        ai.slotStore.set('chat', current(['low']));
+        return { kind: 'cloud-targets', options: [], truncated: false };
+      }
+      return result;
+    });
+    shell.openModelDrawer('chat');
+    const shadow = shell.shadowRoot!;
+    await vi.waitFor(() => expect(shadow.querySelector('.reasoning-control select:enabled')).toBeTruthy());
+    const field = () => shadow.querySelector<HTMLSelectElement>('.reasoning-control select')!;
+    expect(field().value).toBe('high');
+    const search = shadow.querySelector<HTMLInputElement>('.search-input')!;
+    search.value = 'another-model';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(ai.listOptionQueries.some((query) =>
+      query.kind === 'cloud-targets' && query.search === 'another-model')).toBe(true));
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="refresh-cloud-models"]')!.click();
+    await vi.waitFor(() => expect(field().value).toBe('saved'));
+    expect(field().selectedOptions[0]?.textContent).toBe('High');
+    expect(ai.overwriteCalls).toHaveLength(0);
+  });
+
+  it('keeps incompatible reasoning until reset and omits the last cleared defaults field', async () => {
+    const selected = makeCloudSelection('text.generate', 'gpt-4.1', 'Active');
+    const intent = reasoningIntent({ reasoning: { activation: 'required', effort: 'xhigh' } });
+    const ai = createRealValidatedAiConfigHost({ chat: {
+      revision: '7', capabilities: [intent],
+      effectiveSelections: [{ ...selected, capabilityProfile: {
+        wireDialect: 'openai_chat', inputRoles: [], silentIgnoreFields: [],
+        detail: { oneofKind: 'text', text: {
+          supportsStreaming: true, acceptedAttachmentMimes: [],
+          reasoning: { followsModelDefault: true, supportsDisabled: false, supportsRequired: true, supportsAdaptive: false,
+            supportsBudget: false, presentations: ['hidden'], efforts: ['low', 'high'] },
+        } },
+      } }],
+    } });
+    await ai.client.aiConfig.get({ slotId: 'chat' });
+    const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
+    shell.openModelDrawer('chat');
+    const shadow = shell.shadowRoot!;
+    await vi.waitFor(() => expect(shadow.querySelector('.reasoning-control select:enabled')).toBeTruthy());
+    const select = shadow.querySelector<HTMLSelectElement>('.reasoning-control select')!;
+    expect(select.selectedOptions[0]?.textContent).toBe('Extra high');
+    expect(shadow.querySelector('.reasoning-control [role="status"]')?.textContent).toContain('can’t use');
+    expect(ai.overwriteCalls).toHaveLength(0);
+    select.value = 'default';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(1));
+    const written = ai.overwriteCalls[0]!;
+    expect(written.expectedRevision).toBe('7');
+    expect(written.slotId).toBe('chat');
+    expect(Object.hasOwn(written.capabilities[0]!, 'defaults')).toBe(false);
+    expect(written.capabilities[0]!.route.oneofKind).toBe('cloud');
+  });
+
+  it('stores a switch as an explicit native intensity without changing other slot defaults', async () => {
+    const selected = makeCloudSelection('text.generate', 'gpt-4.1', 'Active');
+    const ai = createRealValidatedAiConfigHost({ chat: {
+      revision: '1', capabilities: [reasoningIntent({ temperature: 0.25 })],
+      effectiveSelections: [{ ...selected, capabilityProfile: {
+        wireDialect: 'test', inputRoles: [], silentIgnoreFields: [],
+        detail: { oneofKind: 'text', text: {
+          supportsStreaming: true, acceptedAttachmentMimes: [],
+          reasoning: { followsModelDefault: true, supportsDisabled: true, supportsRequired: false, supportsAdaptive: true,
+            supportsBudget: false, presentations: ['hidden'], efforts: ['model-default'] },
+        } },
+      } }],
+    } });
+    await ai.client.aiConfig.get({ slotId: 'chat' });
+    const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
+    shell.openModelDrawer('chat');
+    await vi.waitFor(() => expect(shell.shadowRoot!.querySelector('.reasoning-control select:enabled')).toBeTruthy());
+    const select = shell.shadowRoot!.querySelector<HTMLSelectElement>('.reasoning-control select')!;
+    expect([...select.options].map((item) => item.textContent)).toEqual(['Model default', 'Off', 'On']);
+    select.value = 'model-default';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(1));
+    expect(runtimeAIConfigStructToJson(ai.overwriteCalls[0]!.capabilities[0]!.defaults)).toEqual({
+      temperature: 0.25, reasoning: { activation: 'adaptive', effort: 'model_default' },
+    });
   });
 
   it('highlights only the active connector when two cloud candidates share the same model and label', async () => {

@@ -55,19 +55,30 @@ func (s SourceRef) isZero() bool {
 	return s.SourceKind == "" && s.URL == "" && s.RetrievedAt == "" && s.Note == ""
 }
 
+// ModelReasoning restricts the wire controls for an audited text model.
+// An omitted block leaves the dialect's encodable controls available.
+type ModelReasoning struct {
+	SupportsDisabled bool     `yaml:"supports_disabled" json:"supports_disabled"`
+	SupportsRequired bool     `yaml:"supports_required" json:"supports_required"`
+	SupportsAdaptive bool     `yaml:"supports_adaptive" json:"supports_adaptive"`
+	SupportsBudget   bool     `yaml:"supports_budget" json:"supports_budget"`
+	Efforts          []string `yaml:"efforts" json:"efforts"`
+}
+
 // ModelProfile is the compact 1:1 CapabilityProfile projection block carried on
-// reviewed Cloud model rows (schema v4, D-04). Every field maps directly into
-// Runtime CapabilityProfile projection without acting as an execution gate.
+// reviewed Cloud model rows (schema v4, D-04). Explicit reasoning restrictions
+// also constrain a captured request on the reviewed route.
 type ModelProfile struct {
-	ImageSizes              []string `yaml:"image_sizes,omitempty" json:"image_sizes,omitempty"`
-	ImageAspectRatios       []string `yaml:"image_aspect_ratios,omitempty" json:"image_aspect_ratios,omitempty"`
-	ImageBackgrounds        []string `yaml:"image_backgrounds,omitempty" json:"image_backgrounds,omitempty"`
-	SupportsNativeStreamTTS bool     `yaml:"supports_native_stream_tts,omitempty" json:"supports_native_stream_tts,omitempty"`
-	VideoModes              []string `yaml:"video_modes,omitempty" json:"video_modes,omitempty"`
-	VideoResolutions        []string `yaml:"video_resolutions,omitempty" json:"video_resolutions,omitempty"`
-	VideoAspectRatios       []string `yaml:"video_aspect_ratios,omitempty" json:"video_aspect_ratios,omitempty"`
-	VideoDurationSecs       []uint32 `yaml:"video_duration_secs,omitempty" json:"video_duration_secs,omitempty"`
-	VideoReturnLastFrame    bool     `yaml:"video_return_last_frame,omitempty" json:"video_return_last_frame,omitempty"`
+	Reasoning               *ModelReasoning `yaml:"reasoning,omitempty" json:"reasoning,omitempty"`
+	ImageSizes              []string        `yaml:"image_sizes,omitempty" json:"image_sizes,omitempty"`
+	ImageAspectRatios       []string        `yaml:"image_aspect_ratios,omitempty" json:"image_aspect_ratios,omitempty"`
+	ImageBackgrounds        []string        `yaml:"image_backgrounds,omitempty" json:"image_backgrounds,omitempty"`
+	SupportsNativeStreamTTS bool            `yaml:"supports_native_stream_tts,omitempty" json:"supports_native_stream_tts,omitempty"`
+	VideoModes              []string        `yaml:"video_modes,omitempty" json:"video_modes,omitempty"`
+	VideoResolutions        []string        `yaml:"video_resolutions,omitempty" json:"video_resolutions,omitempty"`
+	VideoAspectRatios       []string        `yaml:"video_aspect_ratios,omitempty" json:"video_aspect_ratios,omitempty"`
+	VideoDurationSecs       []uint32        `yaml:"video_duration_secs,omitempty" json:"video_duration_secs,omitempty"`
+	VideoReturnLastFrame    bool            `yaml:"video_return_last_frame,omitempty" json:"video_return_last_frame,omitempty"`
 }
 
 // ModelEntry is a reviewed Cloud provider model row loaded exclusively from

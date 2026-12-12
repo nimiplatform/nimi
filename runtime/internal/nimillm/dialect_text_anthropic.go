@@ -107,9 +107,7 @@ func (d *AnthropicMessagesDialect) Surface(quirks *DialectQuirks) WireSurface {
 		SupportsParallelToolCalls: true,
 		SupportsStructuredOutput:  true,
 		SupportsJSONSchema:        true,
-		SupportsReasoning:         true,
-		SupportsReasoningEffort:   true,
-		SupportsReasoningBudget:   true,
+		Reasoning:                 anthropicReasoningControls(),
 		SupportsThoughtSignature:  true,
 		AllowRemoteHTTPS:          allowMap,
 	}

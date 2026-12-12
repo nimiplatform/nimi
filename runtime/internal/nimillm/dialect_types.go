@@ -477,9 +477,7 @@ type WireSurface struct {
 	SupportsParallelToolCalls bool
 	SupportsStructuredOutput  bool
 	SupportsJSONSchema        bool
-	SupportsReasoning         bool
-	SupportsReasoningEffort   bool
-	SupportsReasoningBudget   bool
+	Reasoning                 *runtimev1.ReasoningInputCapabilities
 	SupportsThoughtSignature  bool
 	AllowRemoteHTTPS          map[mediacustody.Role]bool
 	SupportedOutputFormats    []string

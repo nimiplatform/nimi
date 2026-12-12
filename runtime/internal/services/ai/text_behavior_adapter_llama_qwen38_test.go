@@ -8,6 +8,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -60,6 +61,22 @@ func TestQwen38BehaviorMatchesTemplateAcrossCommunityWeights(t *testing.T) {
 	structured := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "Return JSON"}}, ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA, Strict: true, JsonSchema: schema}}
 	structuredThinking := proto.Clone(structured).(*runtimev1.TextGenerateScenarioSpec)
 	structuredThinking.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH}}
+	// A saved effort stays portable when the machine selection changes, but
+	// this exact template cannot encode high. An explicit budget still wins.
+	inherited, err := normalizeLocalTextRequest(structured, slotReasoningDefaults(t, "required", "high"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = driver.PlanTextInvocation(capabilitydriver.TextInvocationInput{
+		ModelContextWindowTokens: ctxWindow, ExactBindings: exactBindings, BehaviorMatch: match, Request: inherited,
+	})
+	if reason, _ := grpcerr.ExtractReasonCode(localTextInvocationError(err)); reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+		t.Fatalf("unsupported inherited level: %v", err)
+	}
+	reasoning, err = normalizeLocalTextRequest(reasoning, slotReasoningDefaults(t, "required", "high"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, stream := range []bool{false, true} {
 		for name, spec := range map[string]*runtimev1.TextGenerateScenarioSpec{"tools": tools, "reasoning": reasoning, "schema": structured, "schema with effort": structuredThinking} {
 			plan, err := driver.PlanTextInvocation(capabilitydriver.TextInvocationInput{

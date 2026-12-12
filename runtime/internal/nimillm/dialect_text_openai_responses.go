@@ -81,15 +81,14 @@ func (d *OpenAIResponsesDialect) Surface(quirks *DialectQuirks) WireSurface {
 				AllowRemoteHTTPS: true,
 			},
 		},
-		SupportedFields: supportedFields,
+		SupportedFields:           supportedFields,
 		SupportsStreaming:         true,
 		SupportsTools:             true,
 		SupportsToolChoice:        true,
 		SupportsParallelToolCalls: true,
 		SupportsStructuredOutput:  true,
 		SupportsJSONSchema:        true,
-		SupportsReasoning:         true,
-		SupportsReasoningEffort:   true,
+		Reasoning:                 openAIReasoningControls(),
 		AllowRemoteHTTPS: map[mediacustody.Role]bool{
 			mediacustody.RoleSource:    true,
 			mediacustody.RoleReference: true,
@@ -771,7 +770,7 @@ func encodeOpenAIResponsesTextFormat(dialectID string, body map[string]any, so *
 	}
 }
 
-func encodeOpenAIResponsesReasoning(_ string, body map[string]any, opt *TextReasoningOptions, quirks *DialectQuirks) error {
+func encodeOpenAIResponsesReasoning(dialectID string, body map[string]any, opt *TextReasoningOptions, quirks *DialectQuirks) error {
 	alwaysInclude := dialectQuirkFlag(quirks, QuirkFlagIncludeEncryptedReasoning)
 	if opt == nil {
 		if alwaysInclude {
@@ -797,8 +796,8 @@ func encodeOpenAIResponsesReasoning(_ string, body map[string]any, opt *TextReas
 	wire := map[string]any{}
 	if effort != "" {
 		wire["effort"] = effort
-	} else if mode == "on" || mode == "hidden" || opt.IncludeSummary {
-		wire["effort"] = "medium"
+	} else if mode == "on" || mode == "hidden" {
+		return dialectSurfaceError(dialectID, "reasoning.effort", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "this protocol needs an explicit reasoning effort")
 	}
 	if opt.IncludeSummary {
 		wire["summary"] = "auto"

@@ -368,8 +368,13 @@ func normalizeLocalTextRequest(
 	if defaults == nil || len(defaults.GetFields()) == 0 {
 		return cloned, nil
 	}
+	if err := applyTextReasoningDefault(cloned, defaults); err != nil {
+		return nil, err
+	}
 	for key, value := range defaults.GetFields() {
 		switch key {
+		case "reasoning":
+			continue
 		case "temperature":
 			if cloned.Temperature == nil {
 				number, ok := finiteDefaultNumber(value)

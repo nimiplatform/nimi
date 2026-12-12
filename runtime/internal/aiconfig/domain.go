@@ -117,6 +117,14 @@ func canonicalizeCapability(capability *runtimev1.AIConfigCapabilityIntent) erro
 	if err := validateDefaults(capability.GetDefaults(), "defaults"); err != nil {
 		return fmt.Errorf("capability %q: %w", contract, err)
 	}
+	if _, exists := capability.GetDefaults().GetFields()["reasoning"]; exists {
+		if contract != aicapabilities.TextGenerate {
+			return fmt.Errorf("defaults.reasoning requires text.generate")
+		}
+		if _, err := ReasoningDefault(capability.GetDefaults()); err != nil {
+			return err
+		}
+	}
 	switch route := capability.GetRoute().(type) {
 	case *runtimev1.AIConfigCapabilityIntent_Local:
 		if route.Local == nil {

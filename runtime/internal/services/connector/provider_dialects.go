@@ -888,6 +888,51 @@ func CloudReasoningContinuityKind(provider, wireDialect, modelID string) string 
 	}
 }
 
+// CloudReasoningControls narrows the dialect's encodable controls using
+// the same model facts at selection and request capture. Discovery is scoped
+// to the current Connector. Reviewed defaults only describe the audited route.
+func CloudReasoningControls(wire *runtimev1.ReasoningInputCapabilities, state runtimev1.VerificationState, row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
+	if wire == nil {
+		return nil
+	}
+	var declaration *runtimev1.ReasoningInputCapabilities
+	if live != nil && live.Reasoning != nil {
+		declaration = live.Reasoning
+	} else if state == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && row != nil && row.Model.Profile != nil && row.Model.Profile.Reasoning != nil {
+		r := row.Model.Profile.Reasoning
+		declaration = &runtimev1.ReasoningInputCapabilities{
+			SupportsDisabled: r.SupportsDisabled,
+			SupportsAdaptive: r.SupportsAdaptive,
+			SupportsRequired: r.SupportsRequired,
+			SupportsBudget:   r.SupportsBudget,
+		}
+		for _, level := range r.Efforts {
+			declaration.Efforts = append(declaration.Efforts, strings.ReplaceAll(level, "_", "-"))
+		}
+	}
+	if declaration == nil {
+		return wire
+	}
+	controls := &runtimev1.ReasoningInputCapabilities{
+		FollowsModelDefault: true,
+		SupportsDisabled:    wire.SupportsDisabled && declaration.SupportsDisabled,
+		SupportsRequired:    wire.SupportsRequired && declaration.SupportsRequired,
+		SupportsAdaptive:    wire.SupportsAdaptive && declaration.SupportsAdaptive,
+		SupportsBudget:      wire.SupportsBudget && declaration.SupportsBudget,
+		Presentations:       wire.Presentations,
+	}
+	for _, level := range declaration.Efforts {
+		if slices.Contains(wire.Efforts, level) {
+			controls.Efforts = append(controls.Efforts, level)
+		}
+	}
+	// A model may expose only manual thinking with an exact budget.
+	if controls.SupportsBudget && !controls.SupportsAdaptive && len(controls.Efforts) == 0 {
+		controls.SupportsRequired = true
+	}
+	return controls
+}
+
 // ProjectCloudCapabilityProfile constructs the canonical CapabilityProfile for
 // a Cloud selection or catalog row. ContextWindowTokens stays nil when unknown
 // (never fabricates a default like 32768).
@@ -898,7 +943,7 @@ func ProjectCloudCapabilityProfile(
 	wireDialect string,
 	verificationState runtimev1.VerificationState,
 	catalogModel *aicatalog.CatalogModelRecord,
-	discoveredContextWindow *uint64,
+	discovered *nimillm.ProbeModel,
 ) *runtimev1.CapabilityProfile {
 	provider = strings.TrimSpace(provider)
 	capabilityContract = strings.TrimSpace(capabilityContract)
@@ -923,8 +968,8 @@ func ProjectCloudCapabilityProfile(
 		catalogModel != nil && catalogModel.Model.ContextWindowTokens > 0 {
 		v := catalogModel.Model.ContextWindowTokens
 		profile.ContextWindowTokens = &v
-	} else if discoveredContextWindow != nil && *discoveredContextWindow > 0 {
-		v := *discoveredContextWindow
+	} else if discovered != nil && discovered.ContextWindowTokens != nil && *discovered.ContextWindowTokens > 0 {
+		v := *discovered.ContextWindowTokens
 		profile.ContextWindowTokens = &v
 	}
 
@@ -935,6 +980,7 @@ func ProjectCloudCapabilityProfile(
 		profile.InputRoles = wireSurfaceToMediaRoleCapabilities(surface)
 		switch capabilityContract {
 		case aicapabilities.TextGenerate:
+			surface.Reasoning = CloudReasoningControls(surface.Reasoning, verificationState, catalogModel, discovered)
 			profile.Detail = &runtimev1.CapabilityProfile_Text{
 				Text: wireSurfaceToTextCapabilityProfile(provider, wireDialect, modelID, surface),
 			}
@@ -1081,18 +1127,7 @@ func wireSurfaceToTextCapabilityProfile(provider, wireDialect, modelID string, s
 			StrictJsonSchemaStream: surface.SupportsJSONSchema && surface.SupportsStreaming,
 		}
 	}
-	if surface.SupportsReasoning {
-		reasoning := &runtimev1.ReasoningInputCapabilities{
-			FollowsModelDefault: true,
-			SupportsDisabled:    true,
-			SupportsRequired:    true,
-			SupportsBudget:      surface.SupportsReasoningBudget,
-		}
-		if surface.SupportsReasoningEffort {
-			reasoning.Efforts = []string{"low", "medium", "high"}
-		}
-		out.Reasoning = reasoning
-	}
+	out.Reasoning = surface.Reasoning
 	if carrierKind := CloudReasoningContinuityKind(provider, wireDialect, modelID); carrierKind != "" {
 		modes := []runtimev1.TextReplayExecutionMode{
 			runtimev1.TextReplayExecutionMode_TEXT_REPLAY_EXECUTION_MODE_SYNC,

@@ -476,8 +476,8 @@ func serializeLlamaOpenAIChatRequest(spec *runtimev1.TextGenerateScenarioSpec, s
 				}
 				reasoningBudget = intensity.ExactBudgetTokens
 			case *runtimev1.ReasoningConfig_Effort:
-				level, ok := llamaReasoningEffortWireValue(intensity.Effort)
-				if !ok {
+				level := textbehavior.EffortName(intensity.Effort)
+				if level == "" {
 					return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 				}
 				reasoningEffort = level
@@ -508,10 +508,8 @@ func serializeLlamaOpenAIChatRequest(spec *runtimev1.TextGenerateScenarioSpec, s
 		kwargs := map[string]any{"enable_thinking": true}
 		if reasoningBudget > 0 {
 			body["reasoning_budget_tokens"] = reasoningBudget
-		} else if reasoningEffort != "" {
+		} else if reasoningEffort != "model-default" {
 			kwargs["reasoning_effort"] = reasoningEffort
-		} else {
-			return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 		}
 		body["chat_template_kwargs"] = kwargs
 	} else if spec.GetReasoning().GetActivation() == runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED {
@@ -522,25 +520,6 @@ func serializeLlamaOpenAIChatRequest(spec *runtimev1.TextGenerateScenarioSpec, s
 		return textbehavior.SerializedRequest{}, fmt.Errorf("encode llama template behavior request: %w", err)
 	}
 	return textbehavior.SerializedRequest{ContentType: "application/json", Payload: payload}, nil
-}
-
-func llamaReasoningEffortWireValue(effort runtimev1.ReasoningEffort) (string, bool) {
-	switch effort {
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MINIMAL:
-		return "minimal", true
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_LOW:
-		return "low", true
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM:
-		return "medium", true
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH:
-		return "high", true
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH:
-		return "xhigh", true
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM:
-		return "maximum", true
-	default:
-		return "", false
-	}
 }
 
 // LlamaOpenAIChatNonStreamParser decodes a llama-server `--jinja` OpenAI-chat

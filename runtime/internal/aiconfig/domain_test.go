@@ -261,3 +261,41 @@ func mustStruct(t *testing.T, value map[string]any) *structpb.Struct {
 	}
 	return result
 }
+
+func TestReasoningDefaultOnlyValidatesSlotSyntax(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value any
+		valid bool
+	}{
+		{"off", map[string]any{"activation": "disabled"}, true},
+		{"on", map[string]any{"activation": "required"}, true},
+		{"adaptive", map[string]any{"activation": "adaptive", "effort": "model_default"}, true},
+		{"maximum", map[string]any{"activation": "required", "effort": "maximum"}, true},
+		{"off with level", map[string]any{"activation": "disabled", "effort": "low"}, false},
+		{"no activation", map[string]any{"effort": "low"}, false},
+		{"wire level", map[string]any{"activation": "required", "effort": "max"}, false},
+		{"wrong type", map[string]any{"activation": "adaptive", "effort": true}, false},
+		{"presentation", map[string]any{"activation": "adaptive", "presentation": "summary"}, false},
+		{"budget", map[string]any{"activation": "required", "exact_budget_tokens": 1}, false},
+		{"replay", map[string]any{"activation": "required", "replay": "no"}, false},
+		{"unsupported activation", map[string]any{"activation": "on"}, false},
+		{"null", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &runtimev1.AIConfig{Owner: appOwner("app.test"), Capabilities: []*runtimev1.AIConfigCapabilityIntent{
+				localIntent(t, "text.generate", nil, map[string]any{"reasoning": tc.value}),
+			}}
+			_, err := Canonicalize(config)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%v err=%v", tc.valid, err)
+			}
+			if tc.valid {
+				config.Capabilities[0].CapabilityContract = "image.generate"
+				if _, err := Canonicalize(config); err == nil {
+					t.Fatal("reasoning accepted on an image slot")
+				}
+			}
+		})
+	}
+}

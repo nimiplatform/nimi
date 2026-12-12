@@ -1,3 +1,4 @@
+import type { ModelConfigReasoningLevel } from '@nimiplatform/sdk/ai';
 import type { NimiShellLocale, NimiShellSlotSource } from './types.js';
 
 export interface NimiShellCopy {
@@ -80,6 +81,12 @@ export interface NimiShellCopy {
   readonly noModelSelected: string;
   readonly selectModelCta: string;
   readonly searchModelsPlaceholder: string;
+  readonly reasoning: {
+    readonly title: string;
+    readonly hint: string;
+    readonly unavailable: string;
+    readonly levels: Readonly<Record<ModelConfigReasoningLevel, string>>;
+  };
   readonly currentCloudModel: string;
   readonly cloudConnection: string;
   readonly chooseCloudConnection: string;
@@ -210,6 +217,12 @@ const EN_COPY: NimiShellCopy = {
   noModelSelected: 'Choose model',
   selectModelCta: 'Select model',
   searchModelsPlaceholder: 'Search models…',
+  reasoning: {
+    title: 'Thinking effort',
+    hint: 'Higher effort can take longer and use more tokens.',
+    unavailable: 'This model can’t use the saved setting. Choose another level or restore the model default.',
+    levels: { default: 'Model default', disabled: 'Off', 'model-default': 'On', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', maximum: 'Maximum' },
+  },
   currentCloudModel: 'Current cloud model',
   cloudConnection: 'Cloud connection',
   chooseCloudConnection: 'Select a connection to refresh or enter an ID',
@@ -345,6 +358,12 @@ const ZH_COPY: NimiShellCopy = {
   noModelSelected: '选择模型',
   selectModelCta: '选择模型',
   searchModelsPlaceholder: '搜索模型…',
+  reasoning: {
+    title: '思考强度',
+    hint: '强度越高，可能耗时越长、消耗更多 token。',
+    unavailable: '当前模型不支持已保存的设置。请选择其他档位或恢复模型默认。',
+    levels: { default: '模型默认', disabled: '关闭', 'model-default': '开启', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', maximum: '最高' },
+  },
   currentCloudModel: '当前云模型',
   cloudConnection: '云连接',
   chooseCloudConnection: '选择要刷新或输入模型 ID 的连接',

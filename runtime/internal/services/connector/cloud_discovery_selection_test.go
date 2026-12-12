@@ -1272,3 +1272,86 @@ func TestDiscoveredAzureTargetsUseTheConnectorsDeployment(t *testing.T) {
 		t.Fatalf("Azure deployment projection: %+v", options)
 	}
 }
+
+func TestAnthropicReasoningCacheIsSharedWithEffectiveSelectionsAndExpiresPassively(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":"test-precise","type":"model","capabilities":{"effort":{"supported":true,"low":{"supported":true},"high":{"supported":true},"max":{"supported":true}},"thinking":{"supported":true,"types":{"adaptive":{"supported":true},"disabled":{"supported":false}}}}},
+			{"id":"test-off","type":"model","capabilities":{"thinking":{"supported":false}}},
+			{"id":"test-manual","type":"model","capabilities":{"thinking":{"supported":true,"types":{"enabled":{"supported":true}}}}}
+		]}`)
+	}))
+	defer srv.Close()
+	now := time.Now()
+	store := NewConnectorStoreWithMemorySecrets(t.TempDir(), WithClock(func() time.Time { return now }))
+	svc := New(slog.Default(), store, auditlog.New(64))
+	svc.SetCloudProvider(nimillm.NewCloudProvider(nimillm.CloudConfig{AllowLoopbackEndpoint: true}))
+	ctx := userContext("owner")
+	conn, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: "anthropic", Endpoint: srv.URL, ApiKey: "demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := conn.Connector.ConnectorId
+	query := &runtimev1.AIConfigCloudTargetOptionsQuery{ConnectorRef: id, CapabilityContract: "text.generate", RefreshLive: true, Search: "test-"}
+	options, _, err := ListAIConfigCloudTargetOptions(ctx, store, svc.modelCatalogResolver(), "owner", query, 100)
+	if err != nil || len(options) != 3 {
+		t.Fatalf("unexpected options=%v err=%v", options, err)
+	}
+	manual := options[0].CapabilityProfile.GetText().GetReasoning()
+	if !manual.GetSupportsBudget() || !manual.GetSupportsRequired() || manual.GetSupportsAdaptive() || len(manual.GetEfforts()) != 0 {
+		t.Fatalf("manual budget projection: %v", manual)
+	}
+	off := options[1].CapabilityProfile.GetText().GetReasoning()
+	if off.GetSupportsRequired() || off.GetSupportsAdaptive() || len(off.GetEfforts()) > 0 {
+		t.Fatalf("disabled projection: %v", off)
+	}
+	for _, option := range options {
+		if option.Target.ModelId != "test-precise" {
+			continue
+		}
+		observed := option.CapabilityProfile.GetText().GetReasoning()
+		if observed.GetSupportsDisabled() || observed.GetSupportsRequired() || !observed.GetSupportsAdaptive() || !slices.Equal(observed.GetEfforts(), []string{"model-default", "low", "high", "maximum"}) {
+			t.Fatalf("unexpected discovery controls: %v", observed)
+		}
+		resolved := func() *runtimev1.ReasoningInputCapabilities {
+			t.Helper()
+			res, err := ResolveAccountCloudTarget(store, svc.modelCatalogResolver(), "owner", "text.generate", id, option.Target)
+			if err != nil || res.VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+				t.Fatalf("resolve=%v err=%v", res.VerificationState, err)
+			}
+			return res.CapabilityProfile.GetText().GetReasoning()
+		}
+		if got := resolved(); !slices.Equal(got.GetEfforts(), observed.GetEfforts()) {
+			t.Fatalf("warm controls: %v", got)
+		}
+		now = now.Add(time.Hour)
+		if got := resolved(); !slices.Contains(got.GetEfforts(), "xhigh") || !slices.Contains(got.GetEfforts(), "maximum") {
+			t.Fatalf("expired controls: %v", got)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("passive reads made %d extra provider requests", hits.Load()-1)
+	}
+}
+
+func TestCloudReasoningFollowsLiveThenCatalogThenDialect(t *testing.T) {
+	svc := newTestServiceWithModelCatalog(t)
+	row := FindCatalogModelByProviderModelID(svc.modelCatalogResolver(), "owner", "gemini", "gemini-4-argon")
+	const verified = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+	const unverified = runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
+	project := func(state runtimev1.VerificationState, row *aicatalog.CatalogModelRecord, live *nimillm.ProbeModel) *runtimev1.ReasoningInputCapabilities {
+		return ProjectCloudCapabilityProfile("gemini", "text.generate", "sample", nimillm.DialectGeminiInteractions, state, row, live).GetText().GetReasoning()
+	}
+	if got := project(verified, row, nil); !slices.Equal(got.GetEfforts(), []string{"low", "medium", "high"}) || got.SupportsDisabled {
+		t.Fatalf("reviewed: %v", got)
+	}
+	if got := project(verified, row, &nimillm.ProbeModel{Reasoning: &runtimev1.ReasoningInputCapabilities{SupportsRequired: true, SupportsDisabled: true, Efforts: []string{"maximum", "xhigh"}}}); !slices.Equal(got.GetEfforts(), []string{"xhigh"}) || got.SupportsDisabled {
+		t.Fatalf("live intersection: %v", got)
+	}
+	if got := project(unverified, nil, nil); !slices.Contains(got.GetEfforts(), "xhigh") || slices.Contains(got.GetEfforts(), "maximum") {
+		t.Fatalf("unlisted: %v", got)
+	}
+}

@@ -2,9 +2,11 @@ package ai
 
 import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type reasoningIntensityKind uint8
@@ -71,6 +73,21 @@ func normalizeClonedReasoningConfig(spec *runtimev1.TextGenerateScenarioSpec) no
 	}
 	spec.Reasoning = canonical
 	return normalized
+}
+
+// Work on the captured request copy. An explicit control (including off or
+// an exact budget) replaces the complete slot preference, never just one field.
+func applyTextReasoningDefault(spec *runtimev1.TextGenerateScenarioSpec, defaults *structpb.Struct) error {
+	normalizeClonedReasoningConfig(spec)
+	if spec.Reasoning != nil {
+		return nil
+	}
+	reasoning, err := aiconfig.ReasoningDefault(defaults)
+	if err != nil {
+		return invalidAppAIConfigError()
+	}
+	spec.Reasoning = reasoning
+	return nil
 }
 
 func validateReasoningConfig(spec *runtimev1.TextGenerateScenarioSpec) error {

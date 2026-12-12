@@ -2110,3 +2110,35 @@ func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testi
 		}
 	}
 }
+
+func TestOllamaThinkingValuesRestrictTheWireSurface(t *testing.T) {
+	for _, tc := range []struct {
+		name, values string
+		expected     []string
+		off          bool
+	}{
+		{"switch", `[true,false]`, []string{"model-default"}, true},
+		{"levels", `["low","high","private"]`, []string{"low", "high"}, false},
+		{"off only", `[false]`, nil, true},
+		{"mixed", `[false,"medium"]`, []string{"medium"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var show ollamaShowResponse
+			if err := json.Unmarshal([]byte(`{"capabilities":["completion","thinking"],"thinking":{"values":`+tc.values+`}}`), &show); err != nil {
+				t.Fatal(err)
+			}
+			rows, _ := buildDiscoveredTargets(ollamaTagModel{Name: "sample", Digest: "digest"}, show)
+			if len(rows) != 1 {
+				t.Fatalf("targets=%v", rows)
+			}
+			got := rows[0].CapabilityProfile.Text.Reasoning
+			if got == nil || !slices.Equal(got.Efforts, tc.expected) || got.SupportsDisabled != tc.off || got.SupportsRequired != (len(tc.expected) > 0) {
+				t.Fatalf("projection=%v", got)
+			}
+		})
+	}
+	var show ollamaShowResponse
+	if err := json.Unmarshal([]byte(`{"thinking":{"values":[1]}}`), &show); err == nil {
+		t.Fatal("accepted numeric thinking level")
+	}
+}

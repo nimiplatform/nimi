@@ -123,7 +123,7 @@ func TestWireSurfaceAndAllowRemoteHTTPSParity(t *testing.T) {
 		SupportsStreaming:        true,
 		SupportsTools:            true,
 		SupportsStructuredOutput: true,
-		SupportsReasoning:        true,
+		Reasoning:                openAIReasoningControls(),
 		AllowRemoteHTTPS: map[mediacustody.Role]bool{
 			mediacustody.RoleReference: true,
 		},

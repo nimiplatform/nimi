@@ -478,3 +478,23 @@ func textBehaviorReasonForDriverTest(err error) runtimev1.ReasonCode {
 	reason, _ := grpcerr.ExtractReasonCode(err)
 	return reason
 }
+
+func TestLlamaModelDefaultEnablesThinkingWithoutInventingIntensity(t *testing.T) {
+	for _, activation := range []runtimev1.ReasoningActivation{runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE, runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED} {
+		req, err := serializeLlamaOpenAIChatRequest(&runtimev1.TextGenerateScenarioSpec{
+			Input:     []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}},
+			Reasoning: &runtimev1.ReasoningConfig{Activation: activation, Intensity: &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT}},
+		}, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(req.Payload, &body); err != nil {
+			t.Fatal(err)
+		}
+		params := body["chat_template_kwargs"].(map[string]any)
+		if params["enable_thinking"] != true || params["reasoning_effort"] != nil || body["reasoning_budget_tokens"] != nil {
+			t.Fatalf("unexpected native intensity %v", body)
+		}
+	}
+}

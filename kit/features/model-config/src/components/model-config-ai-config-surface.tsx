@@ -985,6 +985,12 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const preserveDraftAcrossSync = useRef(false);
   const [draftChoice, setDraftChoice] = useState<ModelConfigRouteChoice | null>(currentChoice);
   const [draftDefaults, setDraftDefaults] = useState(currentDefaults);
+  // The effective profile can change without a write to the saved intent.
+  useEffect(() => {
+    if (currentChoice?.route === 'cloud') {
+      setDraftChoice((draft) => draft?.id === currentChoice.id ? currentChoice : draft);
+    }
+  }, [currentChoice]);
   const [connectors, setConnectors] = useState<readonly NimiAIConfigCloudConnectorOption[]>([]);
   const [connectorRef, setConnectorRef] = useState(currentChoice?.route === 'cloud' ? currentChoice.connectorRef : '');
   const [pickerConnectorRef, setPickerConnectorRef] = useState(currentChoice?.route === 'cloud' ? currentChoice.connectorRef : '');
@@ -1238,15 +1244,31 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     setLiveRefreshError('');
     setRefreshingLiveModels(true);
     try {
-      await props.listOptions!({
+      const active = props.capabilityContract === 'text.generate' && draftChoice?.route === 'cloud'
+        && draftChoice.connectorRef === connector.connectorRef ? draftChoice : undefined;
+      const result = await props.listOptions!({
         kind: 'cloud-targets',
         connectorRef: connector.connectorRef,
         capabilityContract: props.capabilityContract,
         refreshLive: true,
+        ...(active ? { search: active.target.target.modelId } : {}),
       });
+      if (request !== liveRequest.current) return;
+      if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+      if (active) {
+        const target = active.target.target;
+        const profile = result.options.find((item) =>
+          item.target.modelId === target.modelId
+          && item.target.wireDialect === (target.wireDialect || active.target.capabilityProfile?.wireDialect)
+          && item.target.providerBindingId === target.providerBindingId)?.capabilityProfile;
+        if (profile) {
+          setDraftChoice((draft) => draft?.id === active.id
+            ? { ...active, target: { ...active.target, capabilityProfile: profile } } : draft);
+        }
+      }
       // Reload with the current search only after a successful refresh. On failure
       // the picker retains the visible candidates and the user's selection.
-      if (request === liveRequest.current) setOptionsVersion((version) => version + 1);
+      setOptionsVersion((version) => version + 1);
     } catch {
       if (request === liveRequest.current) setLiveRefreshError(props.copy.cloudLiveRefreshFailed);
     } finally {
@@ -1305,6 +1327,11 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     && Boolean(draftChoice.executorRef.trim())
     && Boolean(draftChoice.targetRef.trim());
   const localDraftSelection = props.currentIntent?.route.oneofKind === 'local' ? props.selection : pickerLocalSelection;
+  const draftProfile = draftChoice?.route === 'local'
+    ? localDraftSelection?.capabilityProfile ?? (localDraftSelection?.resource?.oneofKind === 'local'
+      ? localDraftSelection.resource.local.capabilityProfile : undefined)
+    : draftChoice?.target?.capabilityProfile
+      ?? (draftChoice?.id === currentChoice?.id ? props.selection?.capabilityProfile : undefined);
   const localDraftIntent = draftChoice?.route === 'local'
     ? props.currentIntent?.route.oneofKind === 'local' ? props.currentIntent : createNimiLocalAIConfigCapabilityIntent({
       capabilityContract: props.capabilityContract,
@@ -1949,11 +1976,13 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       <CapabilityDefaultsEditor
         capabilityContract={props.capabilityContract}
         value={draftDefaults}
+        profile={draftProfile}
         onChange={setDraftDefaults}
         route={draftChoice?.route || null}
         effectiveDefaults={null}
         disabled={routeDisabled}
         copy={{
+          reasoning: props.copy.reasoning,
           label: props.copy.defaultsLabel,
           hint: props.copy.defaultsPlaceholder,
           unsetLabel: props.copy.defaultsUnsetLabel,

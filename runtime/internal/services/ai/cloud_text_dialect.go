@@ -25,9 +25,9 @@ type cloudTextResult struct {
 	FinishReason runtimev1.FinishReason
 }
 
-func applyCloudTextDefaults(spec *runtimev1.TextGenerateScenarioSpec, defaults *structpb.Struct) {
+func applyCloudTextDefaults(spec *runtimev1.TextGenerateScenarioSpec, defaults *structpb.Struct) error {
 	if spec == nil || defaults == nil || len(defaults.GetFields()) == 0 {
-		return
+		return nil
 	}
 	fields := defaults.GetFields()
 	if spec.Temperature == nil {
@@ -55,6 +55,7 @@ func applyCloudTextDefaults(spec *runtimev1.TextGenerateScenarioSpec, defaults *
 			spec.Stop = stop
 		}
 	}
+	return applyTextReasoningDefault(spec, defaults)
 }
 
 func buildCloudTextRequestWithMedia(
@@ -373,18 +374,13 @@ func cloudTextMessageRole(raw string) nimillm.TextMessageRole {
 
 func cloudReasoningEffortString(effort runtimev1.ReasoningEffort) string {
 	switch effort {
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MINIMAL:
-		return "minimal"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_LOW:
-		return "low"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM:
-		return "medium"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH:
-		return "high"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM, runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH:
-		return "xhigh"
-	default:
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM:
+		return "max"
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT:
+		// Only admitted for dialects with a separate activation control.
 		return ""
+	default:
+		return textbehavior.EffortName(effort)
 	}
 }
 

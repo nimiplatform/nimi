@@ -822,3 +822,41 @@ func TestCloudEmbedAndRerankDialectsDay0AndMultimodal(t *testing.T) {
 		t.Fatalf("dashscope.rerank multimodal failed: res=%+v err=%v", drRes, err)
 	}
 }
+
+func TestReasoningWireLevelsRemainDistinctAndNoMediumIsInvented(t *testing.T) {
+	for _, effort := range []string{"xhigh", "max"} {
+		opt := &TextReasoningOptions{Mode: "on", Effort: effort}
+		responses, chat, anthropic := map[string]any{}, map[string]any{}, map[string]any{}
+		if err := encodeOpenAIResponsesReasoning(DialectOpenAIResponses, responses, opt, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := encodeOpenAIChatReasoning(DialectOpenAIChatCompletions, chat, opt, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := encodeAnthropicDialectReasoning(DialectAnthropicMessages, anthropic, opt, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		if responses["reasoning"].(map[string]any)["effort"] != effort || chat["reasoning_effort"] != effort || anthropic["output_config"].(map[string]any)["effort"] != effort {
+			t.Fatalf("lost effort %s: %v %v %v", effort, responses, chat, anthropic)
+		}
+	}
+	for _, encode := range []func(string, map[string]any, *TextReasoningOptions, *DialectQuirks) error{encodeOpenAIResponsesReasoning, encodeOpenAIChatReasoning} {
+		body := map[string]any{}
+		if err := encode("test", body, nil, nil); err != nil || len(body) != 0 {
+			t.Fatalf("omission: %v %v", body, err)
+		}
+		if err := encode("test", body, &TextReasoningOptions{Mode: "on"}, nil); err == nil || len(body) != 0 {
+			t.Fatalf("invented effort: %v %v", body, err)
+		}
+	}
+	target := DialectTarget{Provider: "gemini", ModelID: "sample", Endpoint: "http://127.0.0.1:9", APIKey: "synthetic"}
+	req := &TextRequest{Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "hello"}}}}, Reasoning: &TextReasoningOptions{Mode: "off"}}
+	if _, _, err := NewGeminiInteractionsDialect().buildPayload(cloudLoopbackCtx(), target, req, nil, false); err == nil {
+		t.Fatal("explicit off was silently discarded")
+	}
+	req.Reasoning = &TextReasoningOptions{Mode: "on", Effort: "xhigh"}
+	b, _, err := NewGeminiInteractionsDialect().buildPayload(cloudLoopbackCtx(), target, req, nil, false)
+	if err != nil || !bytes.Contains(b, []byte(`"thinking_level":"xhigh"`)) {
+		t.Fatalf("xhigh: %s %v", b, err)
+	}
+}

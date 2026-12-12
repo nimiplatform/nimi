@@ -94,6 +94,14 @@ models:
     context_window_tokens: 983040
     wire_dialect_overrides:
       text.generate: gemini.interactions
+    profile:
+      reasoning:
+        supports_required: true
+        supports_adaptive: true
+        efforts:
+          - low
+          - medium
+          - high
     pricing:
       unit: token
       input: unknown

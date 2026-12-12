@@ -15,6 +15,7 @@ import {
   nimiRuntimeJsonToProtoStruct,
   runtimeAIConfigStructToJson,
   modelConfigCapabilityPosture,
+  modelConfigReasoningSelection,
   modelConfigCapabilityFallbackLabel,
   type NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk/ai';
@@ -3059,11 +3060,73 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this.updateSlotPicker(body, slot);
   }
 
+  private updateReasoningControl(body: HTMLElement, slot: NimiDeclaredAiSlot, snapshot: SlotConfig | undefined): void {
+    if (slot.capabilityContract !== 'text.generate') return;
+    const intent = snapshot?.config?.capabilities.find((entry) => entry.capabilityContract === slot.capabilityContract);
+    const effective = snapshot?.effectiveSelections?.find((entry) => entry.capabilityContract === slot.capabilityContract);
+    const resource = effective?.resource;
+    const profile = effective?.capabilityProfile ?? (resource?.oneofKind === 'local' ? resource.local.capabilityProfile
+      : resource?.oneofKind === 'cloud' ? resource.cloud.target.capabilityProfile
+        : resource?.oneofKind === 'external' ? resource.external.target.capabilityProfile : undefined);
+    const selection = intent && modelConfigReasoningSelection(profile, readDefaultsFromIntent(intent));
+    let section = body.querySelector<HTMLElement>('.reasoning-control');
+    if (!intent || !selection) {
+      section?.remove();
+      return;
+    }
+    const copy = getShellCopy(this._locale).reasoning;
+    const doc = this.ownerDocument;
+    if (!section) {
+      section = createEl(doc, 'div', 'reasoning-control');
+      const label = createEl(doc, 'label', undefined, copy.title);
+      const select = createEl(doc, 'select', 'select-input');
+      select.id = `nimi-reasoning-${slot.slotId}`;
+      label.htmlFor = select.id;
+      const note = createEl(doc, 'span', 'option-sub');
+      note.id = `${select.id}-note`;
+      select.setAttribute('aria-describedby', note.id);
+      section.append(label, select, note);
+      body.querySelector('.search-input')!.before(section);
+    }
+    const select = section.querySelector('select')!;
+    const note = section.querySelector('span')!;
+    note.textContent = selection.incompatible ? copy.unavailable : copy.hint;
+    note.setAttribute('role', selection.incompatible ? 'status' : 'note');
+    const retained = selection.incompatible || !selection.options.some((item) => item.level === selection.selected);
+    const choices = selection.options.map(({ level }) => {
+      const option = createEl(doc, 'option', undefined, copy.levels[level]);
+      option.value = level;
+      return option;
+    });
+    if (retained) {
+      const saved = createEl(doc, 'option', undefined, copy.levels[selection.selected]);
+      saved.value = 'saved';
+      saved.disabled = true;
+      choices.unshift(saved);
+    }
+    if (choices.length !== select.length || choices.some((option, index) => option.value !== select.options[index]?.value)) {
+      select.replaceChildren(...choices);
+    }
+    select.value = retained ? 'saved' : selection.selected;
+    select.disabled = this._drawerSaving || this._drawerSeeding || this._drawerLoading;
+    select.onchange = () => {
+      const option = selection.options.find((item) => item.level === select.value);
+      if (!option) return;
+      void this.saveSlotChoice(slot, () => ({
+        capabilityContract: intent.capabilityContract,
+        requiredFeatures: intent.requiredFeatures,
+        route: intent.route,
+        ...(Object.keys(option.defaults).length ? { defaults: nimiRuntimeJsonToProtoStruct(option.defaults) } : {}),
+      }));
+    };
+  }
+
   private updateSlotPicker(body: HTMLElement, activeSlot: NimiDeclaredAiSlot): void {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const candidates = body.querySelector<HTMLElement>('.candidate-list-container')!;
     const snapshot = this._slotSnapshots.get(activeSlot.slotId);
+    this.updateReasoningControl(body, activeSlot, snapshot);
     const results = this._slotCandidates.get(activeSlot.slotId);
     const search = body.querySelector<HTMLInputElement>('.search-input')!;
     let actions = body.querySelector<HTMLFieldSetElement>('.cloud-actions');
@@ -3078,7 +3141,15 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
             search.disabled = true;
             try {
               await this.loadCandidatesForSlot(activeSlot, this.scope, this._slotCacheEpoch, { refresh });
-              if (candidates.isConnected) this.populateDrawerCandidateList(candidates, activeSlot);
+              if (!candidates.isConnected) return;
+              this.populateDrawerCandidateList(candidates, activeSlot);
+              const intent = this._slotSnapshots.get(activeSlot.slotId)?.config?.capabilities
+                .find((entry) => entry.capabilityContract === activeSlot.capabilityContract);
+              if (activeSlot.capabilityContract === 'text.generate'
+                && intent?.route.oneofKind === 'cloud' && intent.route.cloud.connectorRef === refresh) {
+                // The active model may not appear in the current search results.
+                await this.refreshSlotInternal(activeSlot.slotId);
+              }
             } finally {
               search.disabled = false;
             }

@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_CONFIG_COPY } from '../src/copy.js';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import {
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const COPY: CapabilityDefaultsEditorCopy = {
+  reasoning: DEFAULT_MODEL_CONFIG_COPY.reasoning,
   label: 'Default parameters',
   hint: 'hint',
   unsetLabel: 'Not set',

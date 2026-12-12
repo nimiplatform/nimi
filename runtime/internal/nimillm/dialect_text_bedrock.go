@@ -81,12 +81,13 @@ func (d *BedrockConverseDialect) Surface(_ *DialectQuirks) WireSurface {
 			"tool_choice":   true,
 			"reasoning":     true,
 		},
-		SupportsStreaming:        true,
-		SupportsTools:            true,
-		SupportsToolChoice:       true,
-		SupportsReasoning:        true,
-		SupportsReasoningEffort:  true,
-		SupportsReasoningBudget:  true,
+		SupportsStreaming:  true,
+		SupportsTools:      true,
+		SupportsToolChoice: true,
+		Reasoning: &runtimev1.ReasoningInputCapabilities{
+			FollowsModelDefault: true, SupportsDisabled: true, SupportsRequired: true, SupportsBudget: true,
+			Efforts: []string{"model-default", "low", "medium", "high"}, Presentations: []string{"hidden", "summary"},
+		},
 		SupportsThoughtSignature: false,
 	}
 }

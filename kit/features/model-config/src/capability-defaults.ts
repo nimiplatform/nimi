@@ -27,6 +27,7 @@ export const CAPABILITY_DEFAULT_FIELDS: Readonly<Record<string, readonly Capabil
     number('frequencyPenalty'),
     integer('seed'),
     stringList('stop'),
+    object('reasoning', [string('activation'), string('effort')]),
   ]),
   'image.generate': Object.freeze([
     string('negative_prompt'),

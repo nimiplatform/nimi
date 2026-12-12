@@ -531,3 +531,23 @@ test('cloud image profiles retain reviewed options and reject malformed declarat
   model.capabilities = ['text.generate'];
   assert.throws(output, /requires image.generate/u);
 });
+
+test('text reasoning declarations are optional, scoped and use canonical effort levels', () => {
+  const input = staticTextProviderWithSource(explicitSourceFixture);
+  const model = input.models[0];
+  const generated = () => generateProviderCatalog(input).models[0];
+  assert.equal(generated().profile?.reasoning, undefined);
+  const reasoning = { supports_adaptive: true, efforts: ['model_default', 'low', 'xhigh', 'maximum'] };
+  model.profile = { reasoning };
+  assert.deepEqual(generated().profile.reasoning, reasoning);
+  for (const invalid of [
+    { supports_required: true, efforts: ['max'] },
+    { supports_adaptive: true, efforts: ['high', 'high'] },
+    { supports_disabled: 'yes' },
+    { supports_required: false, efforts: ['low'] },
+    { unknown: true },
+  ]) {
+    model.profile = { reasoning: invalid };
+    assert.throws(generated, /reasoning/u);
+  }
+});

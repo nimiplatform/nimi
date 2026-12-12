@@ -29,6 +29,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -87,6 +88,10 @@ func (s *Service) resolveExternalTextExecution(
 	}
 	if spec.GetIncludeRawChunks() {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	spec = proto.Clone(spec).(*runtimev1.TextGenerateScenarioSpec)
+	if err := applyTextReasoningDefault(spec, intent.Defaults); err != nil {
+		return nil, err
 	}
 	supportsTools := resolvedSupportsToolUse(resolved)
 	supportsReasoning := resolvedSupportsReasoning(resolved)
@@ -242,18 +247,14 @@ func validateExternalTextBehavior(
 		if _, isExactBudget := r.GetIntensity().(*runtimev1.ReasoningConfig_ExactBudgetTokens); isExactBudget {
 			return externalDialectSurfaceError(resolved, "reasoning.budget", "external text dialect does not support exact reasoning token budgets")
 		}
-		switch r.GetActivation() {
-		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED:
-			thinkingDeclared := len(declared) == 0 || slices.Contains(declared, "thinking")
-			if !supportsReasoning || !thinkingDeclared {
-				return externalDialectSurfaceError(resolved, "reasoning", "selected external target does not support required reasoning")
-			}
-		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE:
-			thinkingDeclared := len(declared) == 0 || slices.Contains(declared, "thinking")
-			if !supportsReasoning || !thinkingDeclared {
-				return externalDialectSurfaceError(resolved, "reasoning", "selected external target does not support adaptive reasoning")
-			}
+		var controls *runtimev1.ReasoningInputCapabilities
+		if resolved != nil && resolved.Discovered != nil {
+			controls = externalexec.OllamaReasoningInputCapabilities(resolved.Discovered.OllamaModel)
 		}
+		if requestedReasoningEnabled(spec) && !supportsReasoning {
+			return externalDialectSurfaceError(resolved, "reasoning", "selected external target does not support thinking")
+		}
+		return textbehavior.ValidateReasoningControls(externalexec.OllamaChatWireDialect, controls, r)
 	}
 	return nil
 }
@@ -616,8 +617,8 @@ func buildExternalTextCapture(
 		case runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY:
 			opt.Presentation = "summary"
 		}
-		if effort, ok := r.GetIntensity().(*runtimev1.ReasoningConfig_Effort); ok {
-			opt.Effort = externalReasoningEffortString(effort.Effort)
+		if r.GetEffort() != runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT {
+			opt.Effort = textbehavior.EffortName(r.GetEffort())
 		}
 		capture.Reasoning = opt
 	}
@@ -1364,23 +1365,6 @@ func executeExternalTextEmbedScenario(
 		TraceId:           ulid.Make().String(),
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}, nil
-}
-
-func externalReasoningEffortString(effort runtimev1.ReasoningEffort) string {
-	switch effort {
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MINIMAL:
-		return "minimal"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_LOW:
-		return "low"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM:
-		return "medium"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH:
-		return "high"
-	case runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM, runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH:
-		return "max"
-	default:
-		return ""
-	}
 }
 
 func validateExternalReturnedToolCalls(calls []externalexec.TextToolCall, declared map[string]struct{}) error {

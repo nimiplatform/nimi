@@ -364,6 +364,11 @@ models:
       - input.video
     wire_dialect_overrides:
       text.generate: gemini.interactions
+    profile:
+      reasoning:
+        supports_required: true
+        supports_adaptive: true
+        efforts: [low, medium, high]
     context_window_tokens: 983040
     pricing:
       unit: token

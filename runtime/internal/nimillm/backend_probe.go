@@ -27,6 +27,7 @@ type ProbeModel struct {
 	// An explicit declaration may map to no Nimi capabilities. A bare ID has none to filter by.
 	CapabilitiesDeclared bool
 	ContextWindowTokens  *uint64
+	Reasoning            *runtimev1.ReasoningInputCapabilities
 }
 
 type openAIModelArchitecture struct {
@@ -73,11 +74,69 @@ type geminiModelsResponse struct {
 	NextPageTokenCamel string `json:"nextPageToken"`
 }
 
+type anthropicSupport struct {
+	Supported bool `json:"supported"`
+}
+
+type anthropicModelCapabilities struct {
+	Effort *struct {
+		Supported bool             `json:"supported"`
+		Low       anthropicSupport `json:"low"`
+		Medium    anthropicSupport `json:"medium"`
+		High      anthropicSupport `json:"high"`
+		XHigh     anthropicSupport `json:"xhigh"`
+		Max       anthropicSupport `json:"max"`
+	} `json:"effort"`
+	Thinking *struct {
+		Supported bool `json:"supported"`
+		Types     struct {
+			Adaptive anthropicSupport `json:"adaptive"`
+			Disabled anthropicSupport `json:"disabled"`
+			Enabled  anthropicSupport `json:"enabled"`
+		} `json:"types"`
+	} `json:"thinking"`
+}
+
+func (c anthropicModelCapabilities) reasoningControls() *runtimev1.ReasoningInputCapabilities {
+	if c.Effort == nil && c.Thinking == nil {
+		return nil
+	}
+	r := &runtimev1.ReasoningInputCapabilities{FollowsModelDefault: true}
+	if t := c.Thinking; t != nil {
+		if !t.Supported {
+			return r
+		}
+		r.SupportsAdaptive = t.Types.Adaptive.Supported
+		r.SupportsDisabled = t.Types.Disabled.Supported
+		r.SupportsBudget = t.Types.Enabled.Supported
+		if r.SupportsAdaptive {
+			r.Efforts = append(r.Efforts, "model-default")
+		}
+	} else {
+		r.SupportsAdaptive = c.Effort.Supported
+	}
+	if e := c.Effort; e != nil && e.Supported && r.SupportsAdaptive {
+		for _, option := range []struct {
+			name   string
+			active bool
+		}{
+			{"low", e.Low.Supported}, {"medium", e.Medium.Supported}, {"high", e.High.Supported},
+			{"xhigh", e.XHigh.Supported}, {"maximum", e.Max.Supported},
+		} {
+			if option.active {
+				r.Efforts = append(r.Efforts, option.name)
+			}
+		}
+	}
+	return r
+}
+
 type anthropicModelsResponse struct {
 	Data []struct {
-		ID          string `json:"id"`
-		DisplayName string `json:"display_name"`
-		Type        string `json:"type"`
+		ID           string                     `json:"id"`
+		DisplayName  string                     `json:"display_name"`
+		Capabilities anthropicModelCapabilities `json:"capabilities"`
+		Type         string                     `json:"type"`
 	} `json:"data"`
 	HasMore bool   `json:"has_more"`
 	LastID  string `json:"last_id"`
@@ -890,6 +949,7 @@ func mapAnthropicProbeModels(payload anthropicModelsResponse) []ProbeModel {
 			label = modelID
 		}
 		out = append(out, ProbeModel{
+			Reasoning:  item.Capabilities.reasoningControls(),
 			ModelID:    modelID,
 			ModelLabel: label,
 			Available:  true,

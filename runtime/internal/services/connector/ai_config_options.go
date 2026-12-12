@@ -324,7 +324,8 @@ func ListAIConfigCloudTargetOptions(
 		option := &options[i]
 		id, dialect := option.Target.ModelId, option.Target.WireDialect
 		row := catalogTargets[id]
-		option.CapabilityProfile = ProjectCloudCapabilityProfile(provider, capabilityContract, id, dialect, option.VerificationState, row, liveByID[id].ContextWindowTokens)
+		live := liveByID[id]
+		option.CapabilityProfile = ProjectCloudCapabilityProfile(provider, capabilityContract, id, dialect, option.VerificationState, row, &live)
 		option.SupportedFeatures = ResolveCloudSupportedFeatures(provider, capabilityContract, dialect, row, row != nil)
 	}
 	return options, truncated, nil

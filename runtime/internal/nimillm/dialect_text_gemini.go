@@ -99,9 +99,7 @@ func (d *GeminiGenerateContentDialect) Surface(quirks *DialectQuirks) WireSurfac
 		SupportsParallelToolCalls: true,
 		SupportsStructuredOutput:  true,
 		SupportsJSONSchema:        true,
-		SupportsReasoning:         true,
-		SupportsReasoningEffort:   true,
-		SupportsReasoningBudget:   true,
+		Reasoning:                 geminiReasoningControls(true),
 		SupportsThoughtSignature:  true,
 		AllowRemoteHTTPS:          allowMap,
 	}
@@ -890,8 +888,7 @@ func (d *GeminiInteractionsDialect) Surface(quirks *DialectQuirks) WireSurface {
 		SupportsParallelToolCalls: true,
 		SupportsStructuredOutput:  true,
 		SupportsJSONSchema:        true,
-		SupportsReasoning:         true,
-		SupportsReasoningEffort:   true,
+		Reasoning:                 geminiReasoningControls(false),
 		SupportsThoughtSignature:  true,
 		AllowRemoteHTTPS:          allowMap,
 	}
@@ -1162,6 +1159,9 @@ func (d *GeminiInteractionsDialect) buildPayload(
 		genCfg["stop_sequences"] = append([]string(nil), req.Stop...)
 	}
 	if req.Reasoning != nil {
+		if req.Reasoning.Mode == "off" || req.Reasoning.BudgetTokens != nil {
+			return nil, nil, dialectSurfaceError(d.ID(), "reasoning", runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "Gemini Interactions cannot disable thinking or set an exact token budget")
+		}
 		if req.Reasoning.IncludeSummary {
 			genCfg["thinking_summaries"] = "auto"
 		}

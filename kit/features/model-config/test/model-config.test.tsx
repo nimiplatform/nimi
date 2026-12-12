@@ -203,7 +203,7 @@ describe('public Model Config contract', () => {
 
     expect(paths('text.generate')).toEqual([
       'temperature', 'topP', 'topK', 'maxTokens', 'presencePenalty',
-      'frequencyPenalty', 'seed', 'stop',
+      'frequencyPenalty', 'seed', 'stop', 'reasoning.activation', 'reasoning.effort',
     ]);
     expect(paths('image.generate')).toEqual([
       'negative_prompt', 'n', 'size', 'aspect_ratio', 'quality', 'style', 'seed', 'response_format',
@@ -323,6 +323,102 @@ describe('public Model Config contract', () => {
     (incomplete.route.cloud.target as unknown as Record<string, unknown>).targetSource = 1;
     (incomplete.route.cloud.target as unknown as Record<string, unknown>).remoteModelCatalogId = 'rmc-retired';
     expect(modelConfigCapabilityPosture(incomplete, null)).toBe('not-configured');
+  });
+
+  it('retains a changed model’s unsupported effort until the user resets it and preserves sampling defaults', async () => {
+    const onOverwrite = committedOverwrite();
+    const capabilityContract = 'text.generate';
+    const intent = createNimiLocalAIConfigCapabilityIntent({
+      capabilityContract,
+      defaults: { temperature: 0.65, reasoning: { activation: 'required', effort: 'xhigh' } },
+    });
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      initialCapabilityContract: capabilityContract,
+      capabilities: [intent],
+      effectiveSelections: [{
+        capabilityContract, state: 'ready', reasons: [],
+        capabilityProfile: {
+          wireDialect: 'llama.openai_chat', inputRoles: [], silentIgnoreFields: [],
+          detail: { oneofKind: 'text', text: {
+            supportsStreaming: true, acceptedAttachmentMimes: [],
+            reasoning: {
+              followsModelDefault: true, supportsDisabled: true, supportsRequired: true, supportsAdaptive: true,
+              supportsBudget: true, efforts: ['model-default'], presentations: ['hidden'],
+            },
+          } },
+        },
+        resource: { oneofKind: 'local', local: {
+          loadoutRef: 'machine', label: 'Local', capabilityContract, implementationSupportedFeatures: [], configuredFeatures: [],
+          implementation: { implementationId: 'local-text', driverId: 'local', driverDialect: 'test/local' },
+          state: 'ready', reasons: [],
+        } },
+      }],
+    });
+    const field = node.querySelector('[data-nimi-default-parameter="reasoning"]')!;
+    expect(field.textContent).toContain('Extra high');
+    expect(field.textContent).toContain('can’t use the saved setting');
+    expect(onOverwrite).not.toHaveBeenCalled();
+    await selectField(node, 'Thinking effort', 'Model default');
+    expect(field.textContent).not.toContain('can’t use');
+    act(() => { node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:text.generate"]')!.click(); });
+    await flush();
+    const saved = onOverwrite.mock.calls[0]?.[0].capabilities[0];
+    expect(runtimeAIConfigStructToJson(saved?.defaults)).toEqual({ temperature: 0.65 });
+  });
+
+  it('updates the active cloud profile after live refresh without saving or replacing the draft', async () => {
+    const onOverwrite = committedOverwrite();
+    const capabilityContract = 'text.generate';
+    const connector = {
+      connectorRef: 'conn-cloud', label: 'Cloud', provider: 'anthropic',
+      state: 'ready' as const, reasons: [], supportsLiveDiscovery: true,
+    };
+    const target = {
+      provider: connector.provider, modelId: 'test-model', wireDialect: 'anthropic.messages', targetSource: 'discovered' as const,
+    };
+    const option = (efforts: ('low' | 'high')[]) => ({
+      connectorRef: connector.connectorRef, label: 'Test model', capabilityContract, target,
+      state: 'ready' as const, reasons: [], supportedFeatures: [], verificationState: 'unverified' as const,
+      capabilityProfile: {
+        wireDialect: target.wireDialect, inputRoles: [], silentIgnoreFields: [],
+        detail: { oneofKind: 'text' as const, text: {
+          supportsStreaming: true, acceptedAttachmentMimes: [],
+          reasoning: {
+            followsModelDefault: true as const, supportsDisabled: false, supportsRequired: false, supportsAdaptive: true,
+            supportsBudget: false, efforts, presentations: ['hidden' as const],
+          },
+        } },
+      },
+    });
+    let refreshed = false;
+    const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
+      if (query.kind === 'cloud-connectors') return { kind: query.kind, options: [connector], truncated: false };
+      if (query.kind !== 'cloud-targets') throw new Error('Unexpected query');
+      if (query.refreshLive) refreshed = true;
+      return { kind: query.kind, options: [option(refreshed ? ['low'] : ['low', 'high'])], truncated: false };
+    });
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      initialCapabilityContract: capabilityContract, allowedRoutes: ['cloud'], listOptions,
+      capabilities: [createNimiCloudAIConfigCapabilityIntent({
+        capabilityContract, connectorRef: connector.connectorRef, target,
+        defaults: { reasoning: { activation: 'adaptive', effort: 'high' } },
+      })],
+      effectiveSelections: [{
+        capabilityContract, state: 'ready', reasons: [],
+        resource: { oneofKind: 'cloud', cloud: { connector, target: option(['low', 'high']) } },
+      }],
+    });
+    const field = () => node.querySelector('[data-nimi-default-parameter="reasoning"]')!;
+    expect(field().textContent).not.toContain('can’t use');
+    await setTemperature(node, '0.7');
+    act(() => { node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!.click(); });
+    await flush();
+    act(() => { document.body.querySelector<HTMLButtonElement>('[data-nimi-model-config-refresh-live-models]')!.click(); });
+    await flush();
+    expect(field().textContent).toContain('High');
+    expect(field().textContent).toContain('can’t use');
+    expect(node.querySelector<HTMLInputElement>('[data-nimi-default-parameter="temperature"] input')?.value).toBe('0.7');
+    expect(onOverwrite).not.toHaveBeenCalled();
   });
 
   it('opens an explicitly requested capability detail on first mount', async () => {

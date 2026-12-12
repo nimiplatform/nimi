@@ -11,6 +11,7 @@ import (
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/bedrocktarget"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 )
 
 func mapCatalogProviderSource(_ aicatalog.ProviderSource) runtimev1.ModelCatalogProviderSource {
@@ -132,6 +133,7 @@ func mergeConnectorModelCapabilities(left, right []string) []string {
 // CloudTargetResolution holds the validated, frozen Cloud target binding and
 // its orthogonally derived VerificationState and CapabilityProfile.
 type CloudTargetResolution struct {
+	Discovered              *nimillm.ProbeModel
 	Record                  ConnectorRecord
 	Target                  *runtimev1.CloudModelTarget
 	CapabilityContract      string
@@ -180,7 +182,7 @@ func ResolveAccountCloudTarget(
 	if err != nil {
 		return CloudTargetResolution{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "connector registry could not be read"})
 	}
-	return resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
+	return store.resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
 }
 
 func (resolution CloudTargetResolution) ProviderBindingID() string {
@@ -218,7 +220,7 @@ func ResolveAccountCloudTargetWithRealtimeCredential(
 	if err != nil {
 		return CloudTargetResolution{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
-	resolution, err := resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
+	resolution, err := store.resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
 	if err != nil {
 		return CloudTargetResolution{}, nil, err
 	}
@@ -228,7 +230,7 @@ func ResolveAccountCloudTargetWithRealtimeCredential(
 	return resolution, []byte(payload), nil
 }
 
-func resolveAccountCloudTargetFromRecord(
+func (store *ConnectorStore) resolveAccountCloudTargetFromRecord(
 	record ConnectorRecord,
 	found bool,
 	modelCatalog *aicatalog.Resolver,
@@ -315,7 +317,18 @@ func resolveAccountCloudTargetFromRecord(
 	}
 
 	verificationState, catalogModel := DeriveCloudVerificationState(record, modelCatalog, accountID, capabilityContract, modelID, resolvedDialect)
-	profile := ProjectCloudCapabilityProfile(provider, capabilityContract, modelID, resolvedDialect, verificationState, catalogModel, nil)
+	var discovered *nimillm.ProbeModel
+	if capabilityContract == aicapabilities.TextGenerate {
+		if models, ok := store.cachedModels(record); ok {
+			for i := range models {
+				if models[i].ModelID == modelID {
+					discovered = &models[i]
+					break
+				}
+			}
+		}
+	}
+	profile := ProjectCloudCapabilityProfile(provider, capabilityContract, modelID, resolvedDialect, verificationState, catalogModel, discovered)
 
 	var embDim int32
 	if verificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED &&
@@ -347,6 +360,7 @@ func resolveAccountCloudTargetFromRecord(
 	}
 
 	return CloudTargetResolution{
+		Discovered:              discovered,
 		Record:                  record,
 		Target:                  frozenTarget,
 		CapabilityContract:      capabilityContract,

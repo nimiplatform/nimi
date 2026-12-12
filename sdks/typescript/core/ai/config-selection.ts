@@ -1,5 +1,7 @@
 import type { NimiAIConfigEffectiveSelection, NimiPortableAppAIConfigIntent } from './capability-configuration.js';
-import { projectPlainCloudModelTarget } from './capability-profile.js';
+import type { NimiJsonObject } from '../contracts/index.js';
+import type { NimiRuntimeAIReasoningEffort } from './reasoning.js';
+import { type NimiCapabilityProfile, projectPlainCloudModelTarget } from './capability-profile.js';
 
 export type ModelConfigCapabilityPosture =
   | 'not-configured'
@@ -122,4 +124,50 @@ export function modelConfigCapabilityFallbackLabel(capabilityContract: string): 
     .filter(Boolean)
     .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
     .join(' ');
+}
+
+export type ModelConfigReasoningLevel = 'default' | 'disabled' | NimiRuntimeAIReasoningEffort;
+
+export type ModelConfigReasoningSelection = {
+  readonly selected: ModelConfigReasoningLevel;
+  readonly incompatible: boolean;
+  readonly options: readonly {
+    readonly level: ModelConfigReasoningLevel;
+    readonly defaults: NimiJsonObject;
+  }[];
+};
+
+/** Both slot editors consume the same adapter projection. The saved choice
+ * survives changes to the selected model, including switches outside the App. */
+export function modelConfigReasoningSelection(
+  profile: NimiCapabilityProfile | null | undefined,
+  defaults: NimiJsonObject = {},
+): ModelConfigReasoningSelection | undefined {
+  const support = profile?.detail?.oneofKind === 'text' ? profile.detail.text.reasoning : undefined;
+  const { reasoning, ...rest } = defaults;
+  const saved = reasoning as { activation: string; effort?: string } | undefined;
+  const selected: ModelConfigReasoningLevel = !saved ? 'default'
+    : saved.activation === 'disabled' ? 'disabled'
+    : !saved.effort || saved.effort === 'model_default' ? 'model-default'
+    : saved.effort as NimiRuntimeAIReasoningEffort;
+  const options: ModelConfigReasoningSelection['options'][number][] = [{ level: 'default', defaults: rest }];
+  if (support?.supportsDisabled && (saved || support.supportsRequired || support.supportsAdaptive)) {
+    options.push({ level: 'disabled', defaults: { ...rest, reasoning: { activation: 'disabled' } } });
+  }
+  if (support && (support.supportsRequired || support.supportsAdaptive)) {
+    const activation = support.supportsRequired ? 'required' : 'adaptive';
+    for (const level of support.efforts) {
+      options.push({
+        level,
+        defaults: { ...rest, reasoning: { activation, effort: level === 'model-default' ? 'model_default' : level } },
+      });
+    }
+  }
+  if (!saved && options.length === 1) return undefined;
+  const incompatible = profile?.detail?.oneofKind === 'text' && (
+    !options.some((option) => option.level === selected)
+    || (saved?.activation === 'required' && !support?.supportsRequired)
+    || (saved?.activation === 'adaptive' && !support?.supportsAdaptive)
+  );
+  return { selected, incompatible, options };
 }

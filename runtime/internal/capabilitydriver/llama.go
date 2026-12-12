@@ -129,6 +129,31 @@ func ProfileBindingFactsFromGGUFSummary(requirementID string, summary ggufmeta.S
 	}
 }
 
+func llamaReasoningControls(facts LlamaTokenizerFacts, cohort LlamaVerifiedCohort, matched bool) *runtimev1.ReasoningInputCapabilities {
+	controls := &runtimev1.ReasoningInputCapabilities{
+		FollowsModelDefault: true, SupportsDisabled: true,
+		Presentations: []string{"hidden"},
+	}
+	if matched {
+		if !cohort.SupportsReasoning {
+			return controls
+		}
+		controls.Efforts = append([]string(nil), cohort.ReasoningEfforts...)
+		if len(controls.Efforts) == 0 {
+			controls.Efforts = []string{"model-default"}
+		}
+	} else {
+		if !LlamaTemplateSupportsReasoning(facts) {
+			return controls
+		}
+		controls.Efforts = []string{"model-default", "minimal", "low", "medium", "high", "xhigh", "maximum"}
+	}
+	controls.SupportsRequired = true
+	controls.SupportsAdaptive = true
+	controls.SupportsBudget = true
+	return controls
+}
+
 // ProjectCapabilityProfile implements CapabilityProfileProjector for
 // LlamaTextDriver. Cohort matching against descriptors/llama_verified_cohorts.yaml
 // derives VerificationStateVerified vs VerificationStateUnverified (D-14) ONLY;
@@ -205,11 +230,8 @@ func (driver LlamaTextDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Cap
 
 	textProfile := &TextCapabilityProfileSpec{
 		SupportsStreaming: true,
-		Reasoning: &runtimev1.ReasoningInputCapabilities{
-			FollowsModelDefault: true,
-			SupportsDisabled:    true,
-		},
-		Replay: &runtimev1.TextReplayCompatibility{},
+		Reasoning:         llamaReasoningControls(mainTokenizer, matchedCohort, cohortMatched),
+		Replay:            &runtimev1.TextReplayCompatibility{},
 	}
 
 	if cohortMatched {
@@ -218,15 +240,6 @@ func (driver LlamaTextDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Cap
 				textProfile.ToolUse = Qwen35ToolUseCapabilityProjection()
 			} else {
 				textProfile.ToolUse = LlamaFunctionToolUseCapabilityProjection()
-			}
-		}
-		if matchedCohort.SupportsReasoning {
-			textProfile.Reasoning.SupportsAdaptive = true
-			textProfile.Reasoning.SupportsRequired = true
-			textProfile.Reasoning.SupportsBudget = true
-			textProfile.Reasoning.Presentations = []string{"hidden"}
-			if len(matchedCohort.ReasoningEfforts) > 0 {
-				textProfile.Reasoning.Efforts = append([]string(nil), matchedCohort.ReasoningEfforts...)
 			}
 		}
 		if matchedCohort.SupportsStructuredOutput {
@@ -252,12 +265,6 @@ func (driver LlamaTextDriver) ProjectCapabilityProfile(ctx ProfileContext) (*Cap
 		}
 		if LlamaTemplateSupportsToolUse(mainTokenizer) {
 			textProfile.ToolUse = LlamaFunctionToolUseCapabilityProjection()
-		}
-		if LlamaTemplateSupportsReasoning(mainTokenizer) {
-			textProfile.Reasoning.SupportsAdaptive = true
-			textProfile.Reasoning.SupportsRequired = true
-			textProfile.Reasoning.SupportsBudget = true
-			textProfile.Reasoning.Presentations = []string{"hidden"}
 		}
 	}
 
@@ -678,6 +685,12 @@ func (driver LlamaTextDriver) PlanTextInvocation(input TextInvocationInput) (*Te
 
 	mainTokenizerFacts := effectiveLlamaTokenizerFacts(mainBinding.TokenizerFacts, behaviorMatch.TokenizerFacts)
 	matchedCohort, cohortMatched := LookupLlamaVerifiedCohort(mainBinding.TemplateIdentity, mainBinding.Architecture, mainTokenizerFacts)
+	if input.Request.GetReasoning() != nil && cohortMatched {
+		controls := llamaReasoningControls(mainTokenizerFacts, matchedCohort, true)
+		if err := textbehavior.ValidateReasoningControls(LlamaOpenAIChatWireDialect, controls, input.Request.Reasoning); err != nil {
+			return nil, err
+		}
+	}
 	needsOrderedSystem := textbehavior.RequiresOrderedSystemMessages(input.Request)
 
 	requestContentType := "application/json"
@@ -1212,7 +1225,8 @@ func validateLlamaReasoningIntensity(reasoning *runtimev1.ReasoningConfig) error
 			runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM,
 			runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH,
 			runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH,
-			runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM:
+			runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM,
+			runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT:
 			return nil
 		default:
 			return fmt.Errorf("reasoning effort is invalid")

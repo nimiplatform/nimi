@@ -34,6 +34,15 @@ models:
     features:
       - input.image
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_disabled: true
+        supports_required: true
+        efforts:
+          - model_default
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: "0.3"

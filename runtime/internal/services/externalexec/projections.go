@@ -766,6 +766,9 @@ func (s *Service) persistDiscoveredOllamaSnapshots(
 				snap.CapabilityContracts = append(snap.CapabilityContracts, contract)
 			}
 		}
+		if tgt.CapabilityContract == aicapabilities.TextGenerate {
+			snap.Thinking = tgt.OllamaModel.Thinking.Clone()
+		}
 		if tgt.OllamaModel.ContextLength != nil && *tgt.OllamaModel.ContextLength > 0 && snap.ContextLength == 0 {
 			snap.ContextLength = *tgt.OllamaModel.ContextLength
 		}

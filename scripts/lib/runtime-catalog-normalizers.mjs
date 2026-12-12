@@ -71,6 +71,7 @@ const allowedCloudProfileKeys = new Set([
   'image_sizes',
   'image_aspect_ratios',
   'image_backgrounds',
+  'reasoning',
   'supports_native_stream_tts',
   'video_modes',
   'video_resolutions',
@@ -469,6 +470,30 @@ export function normalizeCloudModelProfile(raw, provider, modelID, normalizedCap
   const hasTTS = normalizedCapabilities.includes('audio.synthesize');
   const hasVideo = normalizedCapabilities.includes('video.generate');
   const out = {};
+
+  if (raw.reasoning !== undefined) {
+    const label = `${provider} model ${modelID} profile.reasoning`;
+    const reasoning = raw.reasoning;
+    if (!normalizedCapabilities.includes('text.generate')) throw new Error(`${label} requires text.generate`);
+    if (!reasoning || typeof reasoning !== 'object' || Array.isArray(reasoning) || !Object.keys(reasoning).length) {
+      throw new Error(`${label} must be a nonempty mapping`);
+    }
+    const flags = ['supports_disabled', 'supports_required', 'supports_adaptive', 'supports_budget'];
+    for (const [key, value] of Object.entries(reasoning)) {
+      if (key !== 'efforts' && (!flags.includes(key) || typeof value !== 'boolean')) {
+        throw new Error(`${label} has an invalid flag: ${key}`);
+      }
+    }
+    const efforts = reasoning.efforts === undefined ? [] : reasoning.efforts;
+    if (!Array.isArray(efforts) || new Set(efforts).size !== efforts.length ||
+        efforts.some((value) => !['model_default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'maximum'].includes(value))) {
+      throw new Error(`${label}.efforts must contain distinct canonical levels`);
+    }
+    if (!reasoning.supports_required && !reasoning.supports_adaptive && (efforts.length || reasoning.supports_budget)) {
+      throw new Error(`${label} intensity requires an enabled activation`);
+    }
+    out.reasoning = { ...reasoning };
+  }
 
   for (const key of ['image_sizes', 'image_aspect_ratios', 'image_backgrounds']) {
     const values = raw[key];

@@ -147,8 +147,14 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	if preSpec.GetIncludeRawChunks() {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 	}
-	applyCloudTextDefaults(preSpec, intent.Defaults)
+	if err := applyCloudTextDefaults(preSpec, intent.Defaults); err != nil {
+		return nil, err
+	}
 	if err := validateReasoningConfig(preSpec); err != nil {
+		return nil, err
+	}
+	controls := connector.CloudReasoningControls(surface.Reasoning, resolution.VerificationState, resolution.CatalogModel, resolution.Discovered)
+	if err := textbehavior.ValidateReasoningControls(wireDialect, controls, preSpec.Reasoning); err != nil {
 		return nil, err
 	}
 	if err := validateTextBehaviorToolRequestShape(preSpec); err != nil {

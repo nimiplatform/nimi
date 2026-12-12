@@ -60,7 +60,7 @@ export function LabReasoningControls(props: {
 
   const activation = props.value?.activation ?? 'default';
   const explicit = props.value?.activation === 'required' || props.value?.activation === 'adaptive' ? props.value : undefined;
-  const budgetEditable = Boolean(explicit && support && !support.efforts.length && support.supportsBudget);
+  const budgetEditable = Boolean(support?.supportsBudget && explicit?.exactBudgetTokens !== undefined);
   const budgetInvalid = budgetEditable && parseLabReasoningBudgetDraft(budgetDraft) === null;
 
   useEffect(() => {
@@ -117,10 +117,22 @@ export function LabReasoningControls(props: {
       {explicit && support ? <>
         {support.efforts.length ? <label className="studio-parameters__field">
           <span className="studio-parameters__label">{t('CapabilityTests.reasoning.effort')}</span>
-          <SelectField value={explicit.effort ?? ''} aria-label={t('CapabilityTests.reasoning.effort')} disabled={props.disabled}
-            options={support.efforts.map((effort) => ({ value: effort, label: t(`CapabilityTests.reasoning.efforts.${effort}`) }))}
-            onValueChange={(effort) => props.onChange({ activation: explicit.activation, presentation: explicit.presentation, effort: effort as NonNullable<typeof explicit.effort> })} />
-        </label> : support.supportsBudget ? <div className="studio-parameters__stack">
+          <SelectField value={budgetEditable ? 'budget' : explicit.effort ?? ''} aria-label={t('CapabilityTests.reasoning.effort')} disabled={props.disabled}
+            options={[
+              ...support.efforts.map((effort) => ({ value: effort, label: t(`CapabilityTests.reasoning.efforts.${effort}`) })),
+              ...(support.supportsBudget ? [{ value: 'budget', label: t('CapabilityTests.reasoning.budget') }] : []),
+            ]}
+            onValueChange={(value) => {
+              const base = { activation: explicit.activation, presentation: explicit.presentation };
+              if (value === 'budget') {
+                setBudgetDraft('1024');
+                props.onChange({ ...base, exactBudgetTokens: 1024 });
+              } else {
+                props.onChange({ ...base, effort: value as NonNullable<typeof explicit.effort> });
+              }
+            }} />
+        </label> : null}
+        {budgetEditable ? <div className="studio-parameters__stack">
           <label className="studio-parameters__field">
             <span className="studio-parameters__label">{t('CapabilityTests.reasoning.budget')}</span>
             <TextField

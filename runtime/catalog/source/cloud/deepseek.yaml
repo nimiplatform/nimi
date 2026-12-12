@@ -60,6 +60,10 @@ sources:
     url: https://api-docs.deepseek.com/api/create-chat-completion/
     retrieved_at: 2026-11-04
     note: Non-thinking Flash top_p is fixed at 1, penalties are ignored, max_tokens is 1 through 393216, and at most sixteen stop sequences are supported. Runtime rejects controls that cannot be honored. Native thinking continuity remains a separate reviewed behavior.
+  - source_id: deepseek_thinking_doc
+    url: https://api-docs.deepseek.com/guides/thinking_mode/
+    retrieved_at: 2026-12-12
+    note: Thinking accepts an explicit on/off switch. Named efforts low, high and max are distinct. Other inputs may be mapped to one of these levels.
 models:
   - model_id: deepseek-flash
     model_type: chat
@@ -68,6 +72,11 @@ models:
       - text.generate
     features:
       - input.image
+    profile:
+      reasoning:
+        supports_disabled: true
+        supports_required: true
+        efforts: [model_default, low, high, maximum]
     pricing:
       unit: token
       input: "0.3"
@@ -79,6 +88,7 @@ models:
       - deepseek_pricing_doc
       - deepseek_vision_doc
       - deepseek_chat_api_doc
+      - deepseek_thinking_doc
   - model_id: deepseek-v4-flash
     model_type: chat
     updated_at: 2026-04-24

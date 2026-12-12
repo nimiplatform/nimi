@@ -1266,6 +1266,27 @@ export const SHELL_BASE_CSS = /* css */ `
   color: var(--_status-warning-text);
 }
 
+.reasoning-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 5px 10px;
+  align-items: center;
+}
+
+.reasoning-control .select-input {
+  min-height: 32px;
+  font-size: 0.8125rem;
+}
+
+.reasoning-control .option-sub {
+  grid-column: 1 / -1;
+  line-height: 1.45;
+}
+
+.reasoning-control [role="status"] {
+  color: var(--_status-warning-text);
+}
+
 .voice-section {
   display: flex;
   flex-direction: column;
@@ -1274,6 +1295,7 @@ export const SHELL_BASE_CSS = /* css */ `
   border-top: 1px solid var(--_border-subtle);
 }
 
+.reasoning-control label,
 .voice-label {
   font-size: 0.8125rem;
   font-weight: 600;

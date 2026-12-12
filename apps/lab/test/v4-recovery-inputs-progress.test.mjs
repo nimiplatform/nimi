@@ -823,6 +823,13 @@ test('LabReasoningControls strictly validates budget drafts, blocks invalid subm
     assert.equal(currentValue, undefined);
     assert.equal(validities[validities.length - 1], true);
 
+    // Named levels on a newer model must not hide a selected exact per-request budget.
+    currentValue = { activation: 'required', presentation: 'hidden', exactBudgetTokens: 512 };
+    const mixedBindings = mkBindings({ ...budgetSupport, efforts: ['model-default'] });
+    await act(async () => { renderControls(mixedBindings); await new Promise((r) => setTimeout(r, 0)); });
+    assert.equal(container.querySelector('input')?.value, '512');
+    currentValue = undefined;
+
     // Model with supportsRequired: true but efforts: [] and supportsBudget: false must not fabricate exactBudgetTokens
     const noIntensityBindings = mkBindings({ ...budgetSupport, supportsBudget: false });
     await act(async () => { renderControls(noIntensityBindings); await new Promise((r) => setTimeout(r, 0)); });

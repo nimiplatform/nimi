@@ -1,4 +1,5 @@
 import type {
+  ModelConfigReasoningLevel,
   NimiAIConfigEffectiveSelection,
   NimiAIConfigOptionsQuery,
   NimiAIConfigOptionsResult,
@@ -87,6 +88,12 @@ export type ModelConfigCopy = Partial<{
   readonly advancedHint: string;
   readonly requiredFeaturesLabel: string;
   readonly requiredFeaturesPlaceholder: string;
+  readonly reasoning: {
+    readonly title: string;
+    readonly hint: string;
+    readonly unavailable: string;
+    readonly levels: Readonly<Record<ModelConfigReasoningLevel, string>>;
+  };
   readonly defaultsLabel: string;
   readonly defaultsPlaceholder: string;
   readonly defaultsUnsetLabel: string;

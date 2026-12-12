@@ -293,6 +293,26 @@ func validateModelProfile(provider string, modelID string, model ModelEntry) err
 	if profile == nil {
 		return nil
 	}
+	if r := profile.Reasoning; r != nil {
+		if !modelHasCapability(model, "text.generate") {
+			return fmt.Errorf("model %s:%s profile.reasoning requires text.generate", provider, modelID)
+		}
+		if !r.SupportsRequired && !r.SupportsAdaptive && (r.SupportsBudget || len(r.Efforts) > 0) {
+			return fmt.Errorf("model %s:%s reasoning intensity requires an enabled activation", provider, modelID)
+		}
+		seen := make(map[string]bool)
+		for _, effort := range r.Efforts {
+			switch effort {
+			case "model_default", "minimal", "low", "medium", "high", "xhigh", "maximum":
+			default:
+				return fmt.Errorf("model %s:%s invalid reasoning effort %q", provider, modelID, effort)
+			}
+			if seen[effort] {
+				return fmt.Errorf("model %s:%s duplicate reasoning effort %q", provider, modelID, effort)
+			}
+			seen[effort] = true
+		}
+	}
 	if profile.SupportsNativeStreamTTS && !modelRequiresVoice(model) {
 		return fmt.Errorf("model %s:%s profile.supports_native_stream_tts requires audio.synthesize support", provider, modelID)
 	}

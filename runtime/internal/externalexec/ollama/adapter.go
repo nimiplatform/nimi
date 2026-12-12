@@ -453,7 +453,42 @@ type ollamaShowRequest struct {
 	Model string `json:"model"`
 }
 
+type ollamaThinking struct {
+	externalexec.OllamaThinkingValues
+}
+
+func (t *ollamaThinking) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Values []any `json:"values"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("decode Ollama thinking controls: %w", err)
+	}
+	if raw.Values == nil {
+		return errors.New("missing Ollama thinking values")
+	}
+	for _, value := range raw.Values {
+		switch v := value.(type) {
+		case bool:
+			if v {
+				t.On = true
+			} else {
+				t.Off = true
+			}
+		case string:
+			if v == "" || v != strings.TrimSpace(v) {
+				return errors.New("invalid Ollama thinking level")
+			}
+			t.Levels = append(t.Levels, v)
+		default:
+			return errors.New("invalid Ollama thinking value")
+		}
+	}
+	return nil
+}
+
 type ollamaShowResponse struct {
+	Thinking     *ollamaThinking    `json:"thinking"`
 	Modelfile    string             `json:"modelfile"`
 	Parameters   string             `json:"parameters"`
 	Template     string             `json:"template"`
@@ -583,6 +618,14 @@ func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) ([]exte
 			QuantizationLevel:     quant,
 			SizeBytes:             tag.Size,
 			ModifiedAt:            modifiedAt,
+		}
+		if show.Thinking != nil && contract == aicapabilities.TextGenerate {
+			meta.Thinking = show.Thinking.Clone()
+			if meta.Thinking.On || len(meta.Thinking.Levels) > 0 {
+				declaredSet["thinking"] = struct{}{}
+			} else {
+				delete(declaredSet, "thinking")
+			}
 		}
 		if ctxLen != nil {
 			v := *ctxLen

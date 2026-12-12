@@ -639,6 +639,8 @@ export type {
 export {
   modelConfigCapabilityFallbackLabel,
   modelConfigCapabilityPosture,
+  modelConfigReasoningSelection,
+  type ModelConfigReasoningLevel,
   modelConfigHasExactCloudTarget,
   modelConfigHasExactExternalTarget,
   modelConfigJsonHasExactCloudTarget,
