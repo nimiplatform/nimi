@@ -2424,11 +2424,15 @@ function projectFormalSession(response: OpenLocalAppSessionResponse): NimiElectr
   if (response.state !== LocalAppSessionState.READY || response.reasonCode !== ReasonCode.ACTION_EXECUTED) {
     throw new NimiElectronLocalAppHostError('contract-invalid', false);
   }
+  if (!response.features) throw new NimiElectronLocalAppHostError('contract-invalid', false);
+  const { modelSettings, localAgents, agentManagement } = response.features;
+  const features = { modelSettings, localAgents, agentManagement };
   if (response.currentUser && response.currentUserReasonCode === ReasonCode.ACTION_EXECUTED) {
     return {
       state: 'ready',
       reasonCode: 'action-executed',
       retryable: false,
+      features,
       currentUser: {
         state: 'ready',
         value: {
@@ -2447,6 +2451,7 @@ function projectFormalSession(response: OpenLocalAppSessionResponse): NimiElectr
       state: 'ready',
       reasonCode: 'action-executed',
       retryable: false,
+      features,
       currentUser: {
         state: 'unavailable',
         value: null,

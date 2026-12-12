@@ -1,3 +1,4 @@
+import { useOverlayContainer } from './overlay-container.js';
 import React, {
   createContext,
   useCallback,
@@ -218,6 +219,7 @@ export function Tooltip({
   className,
   contentClassName,
 }: TooltipProps) {
+  const container = useOverlayContainer();
   const hasProvider = useContext(HasTooltipProviderContext);
   const [internalOpen, setInternalOpen] = useState(defaultOpen ?? false);
   const contentVisible = hasTooltipContent(content);
@@ -256,7 +258,7 @@ export function Tooltip({
         </TooltipPrimitive.Trigger>
         <AnimatePresence key={presenceKey}>
           {actualOpen ? (
-            <TooltipPrimitive.Portal forceMount>
+            <TooltipPrimitive.Portal container={container} forceMount>
               {/* Outer Content owns popper positioning; inner bubble owns
                   visual chrome + spring (P-DESIGN-027). */}
               <TooltipPrimitive.Content forceMount side={placement} sideOffset={8} className={TOOLTIP_CONTENT_Z_CLASS}>
@@ -282,12 +284,13 @@ export function TooltipTrigger({ children, className }: { children: ReactNode; c
 }
 
 export function TooltipContent({ children, className, side = 'bottom', sideOffset = 8, ...rest }: { children: ReactNode; className?: string; side?: TooltipPlacement; sideOffset?: number }) {
+  const container = useOverlayContainer();
   const managedOpen = useContext(TooltipPresenceContext);
   const { presenceKey, trackBubble } = usePresenceExitWatchdog(managedOpen === true);
   if (managedOpen === null) {
     // Unmanaged usage: render instantly (no dead classes, no motion).
     return (
-      <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Portal container={container}>
         <TooltipPrimitive.Content side={side} sideOffset={sideOffset} className={TOOLTIP_CONTENT_Z_CLASS} {...rest}>
           <div className={cn(BUBBLE_CLASSES, className)}>{children}</div>
         </TooltipPrimitive.Content>
@@ -297,7 +300,7 @@ export function TooltipContent({ children, className, side = 'bottom', sideOffse
   return (
     <AnimatePresence key={presenceKey}>
       {managedOpen ? (
-        <TooltipPrimitive.Portal forceMount>
+        <TooltipPrimitive.Portal container={container} forceMount>
           <TooltipPrimitive.Content forceMount side={side} sideOffset={sideOffset} className={TOOLTIP_CONTENT_Z_CLASS} {...rest}>
             <MotionTooltipBubble side={side} className={className} onPresence={trackBubble}>
               {children}

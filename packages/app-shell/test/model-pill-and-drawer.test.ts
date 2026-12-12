@@ -393,7 +393,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
 }
 
 function createConnectedSession(client: NimiAppRuntimeClient): NimiAppSession {
-  const scope = { client, signal: new AbortController().signal, viewKey: 'conn-1' };
+  const scope = { client, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
   const snapshot: NimiAppSessionSnapshot = {
     identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope, displayName: 'Studio PC' },
@@ -623,12 +623,14 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     trigger.click();
     await new Promise((r) => setTimeout(r, 25));
 
-    const drawer = shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')!;
+    const drawer = shell.shadowRoot!.querySelector('[data-shell-part="models"]')!;
     expect(drawer).not.toBeNull();
     const drawerText = drawer.textContent ?? '';
     expect(drawerText).toContain('Qwen3-8B Local');
     expect(drawerText).toContain('GPT-4.1');
-    expect(drawerText).toContain('Apply account default models');
+    expect(drawerText).toContain('Use account defaults');
+    expect(drawer.querySelector('.model-summary .model-current')?.textContent).toBe('GPT-4.1');
+    expect(drawer.querySelector('.model-summary [data-source="cloud"]')).toBeTruthy();
     expect(drawer.querySelector('[data-candidate-id^="external:"]')).toBeNull();
     for (const term of FORBIDDEN_PRIMARY_UI_JARGON) {
       expect(drawerText).not.toMatch(new RegExp(`\\b${term}\\b`, 'i'));
@@ -643,6 +645,11 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.shadowRoot!.activeElement).toBe(searchInput);
     expect(drawer.querySelectorAll('.option-card').length).toBe(1);
     expect(drawer.querySelector('.option-card')?.textContent).toContain('GPT-4.1 Mini');
+
+    drawer.querySelector<HTMLButtonElement>('.slot-tab[aria-selected="true"]')!.click();
+    expect(shell.shadowRoot!.querySelector('.search-input')).toBe(searchInput);
+    expect(searchInput.value).toBe('Mini');
+    expect(drawer.querySelectorAll('.option-card')).toHaveLength(1);
 
     // During IME composition (`compositionstart` -> `input`), list doesn't thrash until `compositionend`
     searchInput.dispatchEvent(new Event('compositionstart'));
@@ -708,16 +715,16 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.shadowRoot!.querySelector('[data-candidate-id^="external:"]')).toBeNull();
     expect(shell.shadowRoot!.querySelector('[data-candidate-id^="cloud:"]')).not.toBeNull();
 
-    // Switch to ZH -> source badge becomes 本地, VERIFIED becomes 已验证, button becomes 应用账号默认模型
+    // Switch to ZH -> source badge becomes 本地, VERIFIED becomes 已验证, button becomes 补齐默认模型
     document.documentElement.setAttribute('lang', 'zh');
     await new Promise((r) => setTimeout(r, 15));
     expect(chatPill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toContain('本地');
     expect(chatPill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toContain('已验证');
     expect(
       shell.shadowRoot!.querySelector('[data-shell-action="seed-account-default"]')?.textContent,
-    ).toBe('应用账号默认模型');
+    ).toBe('补齐默认模型');
 
-    // Click "Apply account default models" -> seeds ONLY empty_slot (non-overwriting) and refreshes all slots!
+    // Click "Use account defaults" -> seeds ONLY empty_slot (non-overwriting) and refreshes all slots!
     const seedBtn = shell.shadowRoot!.querySelector('[data-shell-action="seed-account-default"]') as HTMLButtonElement;
     seedBtn.click();
     await new Promise((r) => setTimeout(r, 25));
@@ -729,6 +736,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       routePolicy: 'local-only',
     });
     expect(shell.getSlotState('empty_slot')?.modelName).toBe('GPT-4.1 Mini');
+    expect(shell.shadowRoot!.querySelector('[data-shell-action="seed-account-default"]')).toBeNull();
     expect(shell.getSlotState('chat')?.source).toBe('local'); // Existing slot preserved!
 
     // Switch drawer to `tts` (`audio.synthesize` + `localOnly: true`), test voice selection conflict + real Protobuf Struct!
@@ -736,14 +744,14 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     ttsTab.click();
     await new Promise((r) => setTimeout(r, 25));
 
-    const ttsDrawer = shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')!;
+    const ttsDrawer = shell.shadowRoot!.querySelector('[data-shell-part="models"]')!;
     expect(ttsDrawer.querySelector('[data-candidate-id^="cloud:"]')).toBeNull();
     expect(ttsDrawer.querySelector('[data-candidate-id^="external:"]')).toBeNull();
     expect(ttsDrawer.textContent).not.toContain('UNVERIFIED');
 
     // Force conflict on voice overwrite first -> refreshes tts revision from '2' to '3'
     ai.forceNextConflict('tts');
-    const voiceSelect = ttsDrawer.querySelector('select.select-input') as HTMLSelectElement;
+    const voiceSelect = ttsDrawer.querySelector('.model-summary .voice-section select.select-input') as HTMLSelectElement;
     voiceSelect.value = 'voice-xiaoxiao';
     voiceSelect.dispatchEvent(new Event('change'));
     await new Promise((r) => setTimeout(r, 25));
@@ -886,7 +894,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     } as unknown as NimiAppRuntimeClient;
 
     const identitySignal = new AbortController().signal;
-    const scope = { client: gatedClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const scope = { client: gatedClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
     let currentSnapshot: NimiAppSessionSnapshot = {
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope, displayName: 'Alice PC' },
@@ -948,9 +956,9 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(pill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toContain('GPT-4.1');
 
     // Open drawer so drawer state is active
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     await new Promise((r) => setTimeout(r, 20));
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).not.toBeNull();
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="models"]')).not.toBeNull();
 
     // Transient disconnect with retained webView MUST preserve slot state (not wipe!)
     setSnapshot({
@@ -978,7 +986,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
 
     // Sign out -> immediately clears slots, closes drawer, reverts pill to clean default (no prior model leak!)
     shell.triggerSignOut();
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="models"]')).toBeNull();
     expect(shell.getSlotState('chat')?.source).toBe('unset');
     expect(shell.getSlotState('chat')?.modelName).toBe('');
     expect(pill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).not.toContain('GPT-4.1');
@@ -1139,7 +1147,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
 
     const identitySignal = new AbortController().signal;
     const scope1Ctrl = new AbortController();
-    const scope1 = { client: gatedClient, signal: scope1Ctrl.signal, viewKey: 'conn-1' };
+    const scope1 = { client: gatedClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scope1Ctrl.signal, viewKey: 'conn-1' };
     let currentSnapshot: NimiAppSessionSnapshot = {
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope: scope1, displayName: 'Alice PC' },
@@ -1174,7 +1182,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     shell.attachSession(session, { autoStart: false });
     document.body.appendChild(shell);
 
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     await new Promise((r) => setTimeout(r, 20));
 
     const seedBtnBefore = shell.shadowRoot!.querySelector(
@@ -1204,7 +1212,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     });
 
     // Reconnect with a fresh scope2 while preserving the same webView.viewKey ('web-1')
-    const scope2 = { client: gatedClient, signal: new AbortController().signal, viewKey: 'conn-2' };
+    const scope2 = { client: gatedClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-2' };
     setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope: scope2, displayName: 'Alice PC' },
@@ -1256,14 +1264,12 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.getSlotState('main')).toBeNull();
     expect(ai.getQueries).toHaveLength(0);
 
-    // openModelDrawer() on a zero-slot App is a safe no-op (never throws or renders broken drawer)
-    shell.openModelDrawer();
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
-
-    // Floating dock popover omits "Manage models" button when 0 slots are declared
-    const dockTrigger = shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
-    dockTrigger.click();
-    expect(shell.shadowRoot!.querySelector('.popover-panel')?.textContent ?? '').not.toContain('Manage models');
+    shell.openCenter();
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="models"]')).toBeNull();
+    expect(shell.shadowRoot!.querySelector('.account-settings')?.getAttribute('aria-label')).toBe('Account & connection');
+    expect(shell.shadowRoot!.querySelector('.center-account, .center-nav, .details-box')).toBeNull();
+    expect(() => shell.openCenter({ section: 'models', slotId: 'missing' })).toThrow(RangeError);
+    shell.closeCenter();
 
     // Also verify omitted aiSlots (undefined) with no snapshots does not fabricate 'main'
     shell.remove();
@@ -1286,7 +1292,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(ai.getQueries).toHaveLength(0);
   });
 
-  it('closes model drawer on Escape from Shadow DOM or Light DOM without leaking to host listeners and restores focus to trigger', async () => {
+  it('handles native cancel and restores the light or shadow trigger', async () => {
     const script = document.createElement('script');
     script.type = 'application/json';
     script.id = 'nimi-shell-bootstrap';
@@ -1311,67 +1317,30 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     pill.setAttribute('slot-id', 'chat');
     document.body.appendChild(pill);
 
-    const hostWindowEsc = vi.fn();
-    const hostDocEsc = vi.fn();
-    window.addEventListener('keydown', hostWindowEsc);
-    document.addEventListener('keydown', hostDocEsc);
+    hostTrigger.focus();
+    shell.openCenter({ section: 'models', slotId: 'chat' });
+    await vi.waitFor(() => expect(shell.shadowRoot!.querySelector('.search-input')).not.toBeNull());
+    const search = shell.shadowRoot!.querySelector<HTMLInputElement>('.search-input')!;
+    expect(shell.shadowRoot!.activeElement).toBe(search);
+    search.value = 'previous filter';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const cancel = new Event('cancel', { cancelable: true });
+    shell.shadowRoot!.querySelector('dialog')!.dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(shell.shadowRoot!.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(hostTrigger);
 
-    try {
-      // 1) Open from Light DOM trigger -> focus moves into Shadow DOM search input -> Escape closes drawer, prevents leak, restores Light DOM focus
-      hostTrigger.focus();
-      expect(document.activeElement).toBe(hostTrigger);
-      shell.openModelDrawer('chat');
-      await new Promise((r) => setTimeout(r, 20));
-      const searchInput = shell.shadowRoot!.querySelector('input.search-input') as HTMLInputElement;
-      expect(searchInput).not.toBeNull();
-      expect(shell.shadowRoot!.activeElement).toBe(searchInput);
-      searchInput.value = 'previous filter';
-      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-      searchInput.focus();
-
-      const escFromShadow = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-      const stopSpy = vi.spyOn(escFromShadow, 'stopPropagation');
-      searchInput.dispatchEvent(escFromShadow);
-
-      expect(escFromShadow.defaultPrevented).toBe(true);
-      expect(stopSpy).toHaveBeenCalled();
-      expect(hostDocEsc).not.toHaveBeenCalled();
-      expect(hostWindowEsc).not.toHaveBeenCalled();
-      expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
-      expect(document.activeElement).toBe(hostTrigger);
-
-      // 2) Open via <nimi-model-pill> -> Escape from Light DOM closes drawer without leaking and restores focus to <nimi-model-pill> trigger
-      const pillBtn = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
-      pillBtn.focus();
-      pillBtn.click();
-      await new Promise((r) => setTimeout(r, 20));
-      expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).not.toBeNull();
-
-      expect((shell.shadowRoot!.querySelector('input.search-input') as HTMLInputElement).value).toBe('');
-      const escFromLight = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-      document.body.dispatchEvent(escFromLight);
-
-      expect(escFromLight.defaultPrevented).toBe(true);
-      expect(hostDocEsc).not.toHaveBeenCalled();
-      expect(hostWindowEsc).not.toHaveBeenCalled();
-      expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
-      const currentPillBtn = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
-      expect(document.activeElement).toBe(pill);
-      expect(pill.shadowRoot!.activeElement).toBe(currentPillBtn);
-
-      // 3) Once drawer is closed, Escape reaches host app listeners normally
-      const passThrough = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-      document.body.dispatchEvent(passThrough);
-      expect(hostDocEsc).toHaveBeenCalledTimes(1);
-      expect(hostWindowEsc).toHaveBeenCalledTimes(1);
-      expect(passThrough.defaultPrevented).toBe(false);
-    } finally {
-      window.removeEventListener('keydown', hostWindowEsc);
-      document.removeEventListener('keydown', hostDocEsc);
-    }
+    const pillBtn = pill.shadowRoot!.querySelector('button')!;
+    pillBtn.focus();
+    pillBtn.click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(shell.shadowRoot!.querySelector<HTMLInputElement>('.search-input')!.value).toBe('');
+    shell.shadowRoot!.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(document.activeElement).toBe(pill);
+    expect(pill.shadowRoot!.activeElement).toBe(pill.shadowRoot!.querySelector('button'));
   });
 
-  it('keeps Hub keyboard focus and the composing input through candidate arrival and resize', async () => {
+  it('keeps Center keyboard focus and the composing input through candidate arrival and resize', async () => {
     const ai = createRealValidatedAiConfigHost({});
     let release!: () => void;
     const pending = new Promise<void>((resolve) => { release = resolve; });
@@ -1386,11 +1355,9 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     const trigger = shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!;
     trigger.focus();
     trigger.click(); // Native button activation with detail 0 (keyboard).
-    const hub = shadow.querySelector<HTMLElement>('[data-shell-part="control-hub"]')!;
+    const hub = shadow.querySelector<HTMLElement>('[data-shell-part="center"]')!;
     expect(hub.contains(shadow.activeElement)).toBe(true);
-    const row = hub.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!;
-    row.focus();
-    row.click();
+    expect(hub.querySelector('.center-nav')).toBeNull();
     const search = shadow.querySelector<HTMLInputElement>('input[type="search"]')!;
     expect(shadow.activeElement).toBe(search);
     await vi.waitFor(() => expect(listOptions).toHaveBeenCalled());
@@ -1422,11 +1389,25 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     result.focus();
     await shell.refreshSlots();
     expect((shadow.activeElement as HTMLElement | null)?.dataset.candidateId).toBe(result.dataset.candidateId);
-    shadow.activeElement!.dispatchEvent(escape());
-    expect(shadow.activeElement).toBe(shadow.querySelector('[data-hub-slot-id="chat"]'));
-    shadow.activeElement!.dispatchEvent(escape());
-    expect(shadow.querySelector('[data-shell-part="control-hub"]')).toBeNull();
+    shadow.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(shadow.querySelector('dialog')).toBeNull();
     expect(shadow.activeElement).toBe(trigger);
+  });
+
+  it('does not offer seeding for a saved local route with no machine selection', async () => {
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '3',
+        capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+        effectiveSelections: [{ capabilityContract: 'text.generate', state: 'missing', reasons: [], resource: null }],
+      },
+    });
+    const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
+    shell.openCenter();
+    const summary = shell.shadowRoot!.querySelector('.model-summary')!;
+    await vi.waitFor(() => expect(summary.querySelector('[data-source="local"]')).toBeTruthy());
+    expect(summary.querySelector('[data-shell-action="seed-account-default"]')).toBeNull();
+    expect(ai.seedCalls).toHaveLength(0);
   });
 
   it.each([
@@ -1474,7 +1455,6 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     });
     const shadow = shell.shadowRoot!;
     shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
-    shadow.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!.click();
     await vi.waitFor(() => expect(shadow.querySelectorAll('[data-candidate-id^="cloud:"]').length).toBeGreaterThan(0));
     const search = shadow.querySelector<HTMLInputElement>('input[type="search"]')!;
     search.value = 'Special';
@@ -1508,24 +1488,26 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       }] };
     });
     const shadow = shell.shadowRoot!;
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     await vi.waitFor(() => expect(shadow.querySelector('.cloud-actions select')).not.toBeNull());
     const selector = shadow.querySelector<HTMLSelectElement>('.cloud-actions select')!;
     const select = (ref: string) => {
       selector.value = ref;
       selector.dispatchEvent(new Event('change'));
     };
-    select('conn-openai');
-    expect(shadow.querySelector('[data-shell-action="refresh-cloud-models"]')).toBeNull();
-    expect(shadow.querySelector('[data-shell-action="enter-model-id"]')).not.toBeNull();
-    select('second');
-    expect(live).toEqual([]);
     const refresh = shadow.querySelector<HTMLButtonElement>('[data-shell-action="refresh-cloud-models"]')!;
+    expect(selector.closest('form')?.hidden).toBe(true);
     refresh.click();
+    const connection = shadow.querySelector<HTMLButtonElement>('.refresh-choices button')!;
+    expect(shadow.querySelectorAll('.refresh-choices button')).toHaveLength(1);
+    expect(connection.textContent).toBe('Second');
+    expect(live).toEqual([]);
+    connection.click();
     const discovered = '[data-candidate-id="cloud:second:new-release"]';
     await vi.waitFor(() => expect(shadow.querySelector(discovered)?.textContent).toContain('Live'));
     expect(shadow.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]')).not.toBeNull();
     refresh.click();
+    connection.click();
     await vi.waitFor(() => expect(shadow.querySelector('[role="alert"]')?.textContent).toMatch(/refresh/i));
     expect(shadow.querySelector(discovered)).not.toBeNull();
     expect(live).toEqual(['second', 'second']);
@@ -1536,8 +1518,12 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(discoveredRoute.oneofKind === 'cloud' && discoveredRoute.cloud.target?.modelId).toBe('new-release');
     await vi.waitFor(() => expect(refresh.matches(':disabled')).toBe(false));
     shadow.querySelector<HTMLButtonElement>('[data-shell-action="enter-model-id"]')!.click();
+    expect(selector.closest('form')?.hidden).toBe(false);
+    select('conn-openai');
+    expect(shadow.querySelector('details .cloud-select')).toBeNull();
+    select('second');
     const model = shadow.querySelector<HTMLInputElement>('.model-id-input')!;
-    expect(shadow.activeElement).toBe(model);
+    expect(shadow.querySelector('.cloud-actions button[type="submit"]')?.matches(':disabled')).toBe(true);
     const protocol = shadow.querySelector<HTMLSelectElement>('details .cloud-select')!;
     expect(protocol.closest('details')?.open).toBe(false);
     expect(protocol.value).toBe('');
@@ -1567,7 +1553,6 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     });
     const shadow = shell.shadowRoot!;
     shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
-    shadow.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!.click();
     const entry = '[data-shell-action="enter-model-id"]';
     await vi.waitFor(() => expect(shadow.querySelector(entry)).not.toBeNull());
     expect(shadow.querySelector('.cloud-actions select')).toBeNull();
@@ -1595,7 +1580,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       },
     };
     const shell = mountChatPicker(client, ai.client.aiConfig.listOptions);
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     const shadow = shell.shadowRoot!;
     await vi.waitFor(() => expect(shadow.querySelector('.cloud-actions')).not.toBeNull());
     shadow.querySelector<HTMLButtonElement>('[data-shell-action="enter-model-id"]')!.click();
@@ -1625,7 +1610,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       },
     });
     const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     const shadow = shell.shadowRoot!;
     await vi.waitFor(() => expect(shadow.querySelector('.current-cloud')?.textContent).toContain('openai.responses'));
     expect(shadow.querySelector('.current-cloud')?.textContent).toContain('Custom');
@@ -1668,7 +1653,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       }
       return result;
     });
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     const shadow = shell.shadowRoot!;
     await vi.waitFor(() => expect(shadow.querySelector('.reasoning-control select:enabled')).toBeTruthy());
     const field = () => shadow.querySelector<HTMLSelectElement>('.reasoning-control select')!;
@@ -1700,7 +1685,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     } });
     await ai.client.aiConfig.get({ slotId: 'chat' });
     const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     const shadow = shell.shadowRoot!;
     await vi.waitFor(() => expect(shadow.querySelector('.reasoning-control select:enabled')).toBeTruthy());
     const select = shadow.querySelector<HTMLSelectElement>('.reasoning-control select')!;
@@ -1732,7 +1717,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     } });
     await ai.client.aiConfig.get({ slotId: 'chat' });
     const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
-    shell.openModelDrawer('chat');
+    shell.openCenter({ section: 'models', slotId: 'chat' });
     await vi.waitFor(() => expect(shell.shadowRoot!.querySelector('.reasoning-control select:enabled')).toBeTruthy());
     const select = shell.shadowRoot!.querySelector<HTMLSelectElement>('.reasoning-control select')!;
     expect([...select.options].map((item) => item.textContent)).toEqual(['Model default', 'Off', 'On']);
@@ -1771,14 +1756,13 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     });
     const shadow = shell.shadowRoot!;
     shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
-    shadow.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!.click();
     await vi.waitFor(() => expect(shadow.querySelectorAll('[data-candidate-id^="cloud:"]')).toHaveLength(2));
     const selected = shadow.querySelectorAll('[data-candidate-id][data-selected="true"]');
     expect(selected).toHaveLength(1);
     expect(selected[0]!.textContent).toContain('Secondary');
   });
 
-  it('exposes all declared ai_slots directly inside the floating dock Control Hub with inline slot switching and shows slot label on unset <nimi-model-pill>', async () => {
+  it('exposes all declared ai_slots directly inside the Nimi Center with inline slot switching and shows slot label on unset <nimi-model-pill>', async () => {
     const script = document.createElement('script');
     script.type = 'application/json';
     script.id = 'nimi-shell-bootstrap';
@@ -1818,12 +1802,12 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     document.body.appendChild(unsetPill);
     expect(unsetPill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toBe('Illustration · Choose model');
 
-    // Click pure Nimi icon trigger -> opens unified Control Hub showing both slots in 1 click!
+    // Click pure Nimi icon trigger -> opens Nimi Center showing both slots in 1 click!
     const dockTrigger = shell.shadowRoot!.querySelector('[data-shell-part="dock-trigger"]') as HTMLButtonElement;
     dockTrigger.click();
     await new Promise((r) => setTimeout(r, 15));
 
-    const hub = shell.shadowRoot!.querySelector('[data-shell-part="control-hub"]')!;
+    const hub = shell.shadowRoot!.querySelector('[data-shell-part="center"]')!;
     expect(hub).not.toBeNull();
     expect(hub.textContent).toContain('Alice');
     expect(hub.textContent).toContain('Studio PC');
@@ -1835,7 +1819,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     }
 
     // Click Illustration slot row -> enters inline slot picker inside the Hub and commits model via real SDK
-    const imageRow = hub.querySelector('[data-hub-slot-id="image"]') as HTMLButtonElement;
+    const imageRow = hub.querySelector('.slot-tab[data-slot-id="image"]') as HTMLButtonElement;
     imageRow.click();
     await new Promise((r) => setTimeout(r, 25));
 
@@ -1847,11 +1831,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.getSlotState('image')?.modelName).toBe('GPT-4.1');
     expect(ai.overwriteCalls.at(-1)?.slotId).toBe('image');
 
-    // First Escape returns to Hub overview; second Escape closes Hub
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="control-hub"]')).not.toBeNull();
-    expect(shell.shadowRoot!.querySelector('[data-hub-slot-id="image"]')).not.toBeNull();
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="control-hub"]')).toBeNull();
+    hub.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(shell.shadowRoot!.querySelector('dialog')).toBeNull();
   });
 });

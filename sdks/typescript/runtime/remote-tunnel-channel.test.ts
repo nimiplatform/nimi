@@ -1,3 +1,4 @@
+import { AppFeatureAvailability } from '../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -148,6 +149,14 @@ class MockControlChannel implements RuntimeDataChannel {
 
   onBufferLow(): () => void {
     return () => undefined;
+  }
+
+  sendOpeningFrame(): void {
+    const bytes = RemoteTransportFrame.toBinary(RemoteTransportFrame.create({
+      kind: RemoteTransportFrameKind.APP_FEATURES, chunkEnd: true,
+      payload: AppFeatureAvailability.toBinary(AppFeatureAvailability.create({ modelSettings: true })),
+    }));
+    for (const listener of this.messageListeners) listener(bytes);
   }
 
   replyUnary(requestId: number, payload: Uint8Array): void {
@@ -652,7 +661,7 @@ test('HOST_DISCONNECTED reset and DC2 channel close NEVER close DC1, and GetRemo
       },
       createOffer: async () => ({ type: 'offer', sdp: 'v=0' }),
       setLocalDescription: async () => undefined,
-      setRemoteDescription: async () => undefined,
+      setRemoteDescription: async () => dc1.sendOpeningFrame(),
       onGatheringChange: listen,
       onConnectionChange: listen,
       close() {
@@ -787,7 +796,7 @@ test('ordinary Tier-1 remote app without remote.tunnel does NOT open DC2', async
       },
       createOffer: async () => ({ type: 'offer', sdp: 'v=0' }),
       setLocalDescription: async () => undefined,
-      setRemoteDescription: async () => undefined,
+      setRemoteDescription: async () => dc1.sendOpeningFrame(),
       onGatheringChange: listen,
       onConnectionChange: listen,
       close() {},
@@ -796,6 +805,9 @@ test('ordinary Tier-1 remote app without remote.tunnel does NOT open DC2', async
 
   assert.equal(connected.role, 'app');
   if (connected.role !== 'app') throw new Error('expected app role');
+  assert.equal(connected.features.modelSettings, true);
+  assert.equal(connected.features.agentManagement, false);
+  assert.equal(dc1.sent.length, 0, 'display availability never probes business operations');
   assert.equal(tunnelCreated, 0);
   assert.equal(connected.tunnel, undefined);
   connected.close();

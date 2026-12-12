@@ -1380,6 +1380,7 @@ describe('renderer local-app standard-shell surface', () => {
         if (command.endsWith('sessionStatus')) {
           return {
             state: 'ready', reasonCode: 'action-executed', retryable: false,
+            features: { modelSettings: true, localAgents: false, agentManagement: false },
             currentUser: {
               state: 'ready',
               value: { handle: 'halliday', displayName: 'Halliday', avatarUrl: null },
@@ -2513,6 +2514,7 @@ it('passes NimiError.diagnostic cleanly through Electron host, IPC bridge, and r
               state: 'ready',
               reasonCode: 'action-executed',
               retryable: false,
+              features: { modelSettings: true, localAgents: false, agentManagement: false },
               currentUser: {
                 state: 'ready',
                 value: { handle: 'tester', displayName: 'Tester', avatarUrl: null },

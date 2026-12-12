@@ -10,6 +10,7 @@ import {
   NIMI_PRELOAD_BRIDGE_KEY,
   openDesktopIntent,
   type NimiShellPreloadBridgeHandle,
+  type NimiRemoteAppPlatform,
 } from '../src/runtime.js';
 
 describe('zero-Kit desktop session, Electron renderer bridge, core app-session, and compiled preload script', () => {
@@ -121,6 +122,7 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
             state: 'ready',
             reasonCode: 'action-executed',
             retryable: false,
+            features: { modelSettings: true, localAgents: false, agentManagement: false },
             currentUser: {
               state: 'ready',
               value: {
@@ -164,6 +166,53 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     expect(openResult.status).toBe('accepted');
 
     session.dispose();
+  });
+
+  it('restores a selected slot only after its Web login succeeds and never persists a session-local partner handle', async () => {
+    const restore = vi.fn();
+    const platform: NimiRemoteAppPlatform = {
+      kind: 'remote', sourceKind: 'web',
+      config: {
+        appId: 'app.demo', clientId: 'client-center', realmEnvironmentId: 'local',
+        realmBaseUrl: 'https://app.nimi.app', officialWebBaseUrl: 'https://nimi.ai',
+        redirectUri: 'https://app.nimi.app/', credentialMode: 'same-origin-cookie', autoConnect: false,
+      },
+      storage: window.sessionStorage,
+      callbackUrl: () => 'https://app.nimi.app/',
+      navigate: vi.fn(), clearCallback: vi.fn(),
+      center: { current: () => ({ section: 'models', slotId: 'director' }), restore },
+      web: {
+        restore: async () => null, exclusive: async work => work(), rememberAttempt: vi.fn(),
+        isCurrentAttempt: () => true, forgetAttempt: vi.fn(), isRevocationPending: () => false,
+        confirmRevocation: vi.fn(), returnPath: () => '/', notify: vi.fn(), subscribe: () => () => {},
+      },
+      prepare: async () => ({ authorizationUrl: 'https://nimi.ai/', transaction: { state: 'attempt' } }) as never,
+      complete: async () => ({
+        active: true, identity: { contextId: 'ctx', accountId: 'owner', expiresAt: new Date(Date.now() + 60_000).toISOString() },
+        initialContext: { source: { role: 'app', kind: 'web', sourceRevision: 1 } },
+        signal: new AbortController().signal, detach: vi.fn(),
+      }) as never,
+      connect: vi.fn() as never,
+    };
+    const begin = async () => {
+      const before = createNimiAppSession(platform);
+      if (before.account.kind !== 'app-session') throw new Error('Expected a Web session.');
+      await before.account.signIn();
+      before.dispose();
+    };
+    await begin();
+    const after = createNimiAppSession(platform);
+    expect(await after.acceptCallback('https://app.nimi.app/?code=test&state=stale')).toBe(false);
+    expect(restore).not.toHaveBeenCalled();
+    await after.acceptCallback('https://app.nimi.app/?code=test&state=attempt');
+    expect(restore).toHaveBeenCalledExactlyOnceWith({ section: 'models', slotId: 'director' });
+    after.dispose();
+
+    platform.center = { current: () => ({ section: 'agents', agentHandle: 'old-handle' as never }), restore };
+    await begin();
+    const login = 'nimi.remote-app.client-center.login';
+    expect(JSON.parse(sessionStorage.getItem(login)!).center).toEqual({ section: 'agents' });
+    sessionStorage.removeItem(login);
   });
 
   it('propagates awaiting-pc-approval stage and retains webView across transient disconnect without auto-reconnecting after manual disconnect', async () => {
@@ -268,6 +317,7 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
 
     resolveConnect?.({
       role: 'app',
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
       closed: false,
       sourceRevision: 1,
       primary: { bindingId: 'bind-1', displayName: 'Studio PC' },

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { embeddedAgentCenterCss } from '../../../kit/scripts/embedded-agent-center-css.mjs';
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(pkgRoot, '../..');
@@ -127,7 +128,24 @@ async function buildBrowserBundles() {
     legalComments: 'none',
   });
 
+  const agent = await esbuild.build({
+    entryPoints: [path.join(pkgRoot, 'scripts/agent-center-entry.mjs')],
+    outfile: path.join(browserDir, 'agent-center.js'),
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    minify: true,
+    metafile: true,
+    legalComments: 'none',
+    define: { NIMI_AGENT_CENTER_CSS: JSON.stringify(await embeddedAgentCenterCss()) },
+  });
+  if (Object.values(agent.metafile.outputs).some(file => file.imports.length !== 0)) {
+    throw new Error('Agent Center must be a standalone browser module.');
+  }
+
   const shellInfo = hashFile(path.join(browserDir, 'shell.js'));
+  const agentInfo = hashFile(path.join(browserDir, 'agent-center.js'));
   const preloadInfo = hashFile(path.join(browserDir, 'shell-preload.js'));
 
   const manifest = {
@@ -138,6 +156,7 @@ async function buildBrowserBundles() {
         path: 'shell.js',
         ...shellInfo,
       },
+      'agent-center.js': { path: 'agent-center.js', ...agentInfo },
       'shell-preload.js': {
         path: 'shell-preload.js',
         ...preloadInfo,
@@ -151,7 +170,7 @@ async function buildBrowserBundles() {
     'utf8',
   );
 
-  return { shellInfo, preloadInfo };
+  return { shellInfo, preloadInfo, agentInfo };
 }
 
 function verifyBuildInvariants() {
@@ -195,6 +214,7 @@ function verifyBuildInvariants() {
     'mobile.d.ts',
     'browser/shell.js',
     'browser/shell-preload.js',
+    'browser/agent-center.js',
     'browser/manifest.json',
   ];
   for (const rel of requiredFiles) {
@@ -217,12 +237,13 @@ await esbuild.build({
   target: 'es2022',
   external: ['@nimiplatform/sdk', '@nimiplatform/sdk/*'],
 });
-const { shellInfo, preloadInfo } = await buildBrowserBundles();
+const { shellInfo, preloadInfo, agentInfo } = await buildBrowserBundles();
 const rootBytes = verifyBuildInvariants();
 
 process.stdout.write(
   `[app-shell] built successfully:\n`
   + `  dist/index.js              ${rootBytes} B (<2 KB runtime-free)\n`
   + `  dist/browser/shell.js      ${shellInfo.bytes} B (sha256:${shellInfo.sha256.slice(0, 12)})\n`
+  + `  dist/browser/agent-center.js ${agentInfo.bytes} B (sha256:${agentInfo.sha256.slice(0, 12)})\n`
   + `  dist/browser/shell-preload.js ${preloadInfo.bytes} B (sha256:${preloadInfo.sha256.slice(0, 12)})\n`,
 );

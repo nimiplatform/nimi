@@ -380,6 +380,7 @@ export type {
 };
 
 import type {
+  AppFeatureAvailability,
   CurrentUserDisplayProjection,
   OpenDesktopSessionRequest,
   OpenDesktopSessionResponse,
@@ -389,6 +390,7 @@ import type {
 } from "../../core-generated/runtime-protobuf/runtime/v1/auth";
 
 export type {
+  AppFeatureAvailability,
   CurrentUserDisplayProjection,
   OpenDesktopSessionRequest,
   OpenDesktopSessionResponse,

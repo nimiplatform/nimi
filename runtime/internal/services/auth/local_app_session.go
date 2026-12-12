@@ -176,6 +176,7 @@ func localAppSessionResponse(projection LocalAppSessionProjection) *runtimev1.Op
 	return &runtimev1.OpenLocalAppSessionResponse{
 		State:                 runtimev1.LocalAppSessionState_LOCAL_APP_SESSION_STATE_READY,
 		ReasonCode:            runtimev1.ReasonCode_ACTION_EXECUTED,
+		Features:              projection.Features,
 		CurrentUser:           currentUser,
 		CurrentUserReasonCode: currentReason,
 	}

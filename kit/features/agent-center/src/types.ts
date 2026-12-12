@@ -864,7 +864,13 @@ export interface AgentCenterSession {
   }>;
 }
 
+export interface AgentCenterNavigation {
+  /** Leave through the same unsaved-edit confirmation used by the section tabs. */
+  requestLeave(proceed: () => void): void;
+}
+
 export interface AgentCenterProps {
+  readonly navigationRef?: { current: AgentCenterNavigation | null };
   readonly session: AgentCenterSession;
   /** Host presentation choice; defaults to false and does not grant operation access. */
   readonly showResourcePack?: boolean;

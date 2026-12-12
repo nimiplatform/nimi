@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Embedded Agent Center
+
+Kit UI supports a scoped overlay container for embedded surfaces. Agent Center exposes a single embedded mount with guarded navigation and disposal. Nimi Center uses the existing App client and Manager Session. Ordinary Apps open it through App Shell. Zhiyu continues to present it on the Conversation stage.
+
 ## Unreleased — Cloud model sources
 
 Breaking change for 0.x Model Config hosts. Use the Cloud source labels for discovered and manually entered models. Remove Cloud verification labels from copy overrides and use the updated SDK and native carrier together. Local and External state is unchanged.

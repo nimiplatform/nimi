@@ -73,6 +73,7 @@ function control(profile: 'desktop' | 'avatar') {
       return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
         state: LocalAppSessionState.READY,
         reasonCode: ReasonCode.ACTION_EXECUTED,
+        features: { modelSettings: true, localAgents: false, agentManagement: false },
         currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
       }));
     }
@@ -126,6 +127,7 @@ describe('Electron formal App local host', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const ready = () => OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
       state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
       currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
     }));
     // Model the existing Runtime contract: a newly verified carrier permits
@@ -212,6 +214,7 @@ describe('Electron formal App local host', () => {
     let businessCalls = 0, renewCalls = 0, rebindCalls = 0, openCalls = 0;
     const ready = () => OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
       state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
       currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
     }));
     const unary = vi.fn(async (input: { methodId: string }) => {
@@ -270,6 +273,7 @@ describe('Electron formal App local host', () => {
         if (!permitOpen) throw new NimiElectronDesktopControlHostError('LOCAL_APP_SESSION_REVOKED', false);
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }
@@ -336,6 +340,7 @@ describe('Electron formal App local host', () => {
       if (input.methodId.endsWith('/RebindLocalAppSession') || input.methodId.endsWith('/OpenLocalAppSession')) {
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }
@@ -368,6 +373,7 @@ describe('Electron formal App local host', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const ready = () => OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
       state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
       currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
     }));
     const unary = vi.fn(async (input: { methodId: string }) => {
@@ -434,7 +440,7 @@ describe('Electron formal App local host', () => {
       if (input.methodId.endsWith('/RenewLocalAppSession')) throw new NimiElectronDesktopControlHostError('LOCAL_APP_SESSION_REVOKED', false);
       expect(input.methodId.endsWith('/RebindLocalAppSession')).toBe(true);
       rebindCalls++;
-      return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({ state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED, currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE }));
+      return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({ state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED, features: { modelSettings: true, localAgents: false, agentManagement: false }, currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE }));
     });
     const owner = createNimiElectronFormalAppLocalHostOwner({ profile: 'desktop', appId: 'nimi.desktop', control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost });
     const response = ResolveDesktopAgentReferenceResponse.toBinary({ reference });
@@ -651,6 +657,7 @@ describe('Electron formal App local host', () => {
       state: 'ready',
       reasonCode: 'action-executed',
       retryable: false,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
       currentUser: {
         state: 'unavailable',
         value: null,
@@ -940,6 +947,7 @@ describe('Electron formal App local host', () => {
           handle: openCalls === 1 ? '@first' : '@second',
           displayName: openCalls === 1 ? 'First' : 'Second',
         },
+        features: { modelSettings: true, localAgents: false, agentManagement: false },
         currentUserReasonCode: ReasonCode.ACTION_EXECUTED,
       }));
     });
@@ -1024,6 +1032,7 @@ describe('Electron formal App local host', () => {
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY,
           reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }
@@ -1061,6 +1070,7 @@ describe('Electron formal App local host', () => {
         scope = 'B';
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }
@@ -1120,6 +1130,7 @@ describe('Electron formal App local host', () => {
         scope = 'B';
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }
@@ -1159,6 +1170,7 @@ describe('Electron formal App local host', () => {
       if (input.methodId.endsWith('/OpenLocalAppConversation')) return pending;
       if (input.methodId.endsWith('/RenewLocalAppSession')) return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
         state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+        features: { modelSettings: true, localAgents: false, agentManagement: false },
         currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
       }));
       throw new Error(`Unexpected method ${input.methodId}`);
@@ -1190,6 +1202,7 @@ describe('Electron formal App local host', () => {
       expect(cancelStream).toHaveBeenCalled();
       return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
         state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+        features: { modelSettings: true, localAgents: false, agentManagement: false },
         currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
       }));
     });
@@ -1257,6 +1270,7 @@ describe('Electron formal App local host', () => {
       scope = 'B';
       return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
         state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+        features: { modelSettings: true, localAgents: false, agentManagement: false },
         currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
       }));
     });
@@ -1314,7 +1328,7 @@ describe('Electron formal App local host', () => {
     const unary = vi.fn(async (input: { methodId: string }) => {
       if (input.methodId.endsWith('/RebindLocalAppSession')) {
         entered(); await waiting;
-        return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({ state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED, currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE }));
+        return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({ state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED, features: { modelSettings: true, localAgents: false, agentManagement: false }, currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE }));
       }
       if (input.methodId.endsWith('/ListLocalAppAgentReferences')) {
         if (++calls === 1) throw new NimiElectronDesktopControlHostError('LOCAL_APP_SESSION_REVOKED', false);
@@ -1345,6 +1359,7 @@ describe('Electron formal App local host', () => {
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY,
           reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }
@@ -1378,6 +1393,7 @@ describe('Electron formal App local host', () => {
         return OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
           state: LocalAppSessionState.READY,
           reasonCode: ReasonCode.ACTION_EXECUTED,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
           currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
         }));
       }

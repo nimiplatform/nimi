@@ -182,10 +182,9 @@ test('OBS-021: Integrations panel Manage in Nimi Home opens Home Integrations in
   assert.doesNotMatch(src, /kind:\s*'open-apps'/);
 });
 
-test('OBS-022(b): default session titles localize cleanly and Runtime connected copy uses plain Nimi wording without Nimi Partner fabrication', async () => {
-  assert.equal(translate('en', 'app.runtimeStatus.connected'), 'Connected to Nimi');
-  assert.equal(translate('zh', 'app.runtimeStatus.connected'), '已连接到 Nimi');
-  assert.notEqual(translate('zh', 'app.runtimeStatus.connected'), 'Runtime 已连接');
+test('OBS-022(b): App model and partner controls have distinct labels and session titles localize cleanly', async () => {
+  assert.equal(translate('en', 'app.modelsAccess'), 'App models');
+  assert.equal(translate('zh', 'model.openSettings'), '伙伴设置');
 
   const tZh = (key, vars) => translate('zh', key, vars);
   const tEn = (key, vars) => translate('en', key, vars);

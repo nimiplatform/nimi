@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -317,7 +317,7 @@ test('resolveAppShellBrowserDir resolves external app-shell via exported root en
   const emptyExternalRoot = writeV2Project();
   try {
     const expectedBrowserDir = path.join(externalRoot, 'node_modules', '@nimiplatform', 'app-shell', 'dist', 'browser');
-    assert.equal(resolveAppShellBrowserDir(externalRoot), expectedBrowserDir);
+    assert.equal(resolveAppShellBrowserDir(externalRoot), realpathSync(expectedBrowserDir));
     assert.equal(resolveAppShellBrowserDir(emptyExternalRoot), null, 'must not fall back to monorepo packages/app-shell layout');
 
     const plugin = nimiAppVitePlugin({ root: externalRoot });

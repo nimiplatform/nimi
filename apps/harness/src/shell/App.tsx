@@ -9,7 +9,7 @@ import { useAppTheme } from '../theme.js';
 import { AppNavigationProvider, useAppNavigation } from './routes/app-navigation.js';
 import { AuthenticatedShell } from './authenticated-shell.js';
 import { appId, appTitle } from './auth/app-identity.js';
-import { getTargetAppSession, useTargetAppSession } from './workbench-target-adapter.js';
+import { useTargetAppSession } from './workbench-target-adapter.js';
 
 declare const __NIMI_APP_SHELL_BOOTSTRAP__: NimiShellBootstrap;
 
@@ -81,10 +81,7 @@ function AppFrame() {
           label: t('app.account'),
           menu: 'file',
           state: () => ({ visible: true, enabled: true }),
-          execute: async () => {
-            const account = getTargetAppSession().account;
-            if (account.kind === 'home-managed') await account.openAccountOwner();
-          },
+          execute: () => shellRef.current?.openCenter({ section: 'account' }),
         }]}
         sidebar={owner.ready ? { visible: owner.sidebarVisible, onVisibleChange: owner.setSidebarVisible } : undefined}
       />

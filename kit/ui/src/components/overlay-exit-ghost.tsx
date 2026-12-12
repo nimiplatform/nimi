@@ -1,3 +1,4 @@
+import { useOverlayContainer } from './overlay-container.js';
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -110,6 +111,7 @@ export function OverlayExitGhost({
   reducedMotion: boolean;
   onComplete: (id: number) => void;
 }) {
+  const container = useOverlayContainer();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const completedRef = useRef<number | null>(null);
@@ -185,6 +187,6 @@ export function OverlayExitGhost({
         }}
       />
     </div>,
-    document.body,
+    container ?? document.body,
   );
 }

@@ -45,9 +45,11 @@ CREATE TABLE IF NOT EXISTS platform_shell_state (
   active_version TEXT NOT NULL,
   active_shell_digest TEXT NOT NULL,
   active_preload_digest TEXT NOT NULL,
+  active_agent_digest TEXT NOT NULL,
   canary_version TEXT,
   canary_shell_digest TEXT,
   canary_preload_digest TEXT,
+  canary_agent_digest TEXT,
   canary_slugs_json TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL
 );

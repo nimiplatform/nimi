@@ -409,14 +409,22 @@ export type NimiAppLocalSessionState =
   | 'account-changed'
   | 'runtime-restarted';
 
+export type NimiAppFeatureAvailability = Readonly<{
+  modelSettings: boolean;
+  localAgents: boolean;
+  agentManagement: boolean;
+}>;
+
 export type NimiAppLocalSessionProjection = {
   readonly mode: NimiAppAuthMode;
   readonly state: NimiAppLocalSessionState;
-  readonly sessionBound: boolean;
   readonly reasonCode: string;
   readonly actionHint: string;
   readonly retryable: boolean;
-};
+} & (
+  | { readonly sessionBound: true; readonly features: NimiAppFeatureAvailability }
+  | { readonly sessionBound: false }
+);
 
 export type NimiAppAuthUnavailable = {
   readonly mode: NimiAppAuthMode;
@@ -903,7 +911,7 @@ function projectHostLocale(value: unknown): NimiHostLocale | null {
 
 function projectAuth(value: unknown): NimiAppAuthProjection {
   const record = asRecord(value);
-  assertExactProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser'], 'auth');
+  assertExactProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser', 'features'], 'auth');
   projectCurrentUserStatus(record.currentUser);
   const rawState = projectionText(record.state, 'state');
   const reasonCode = projectionText(record.reasonCode, 'reasonCode');
@@ -920,19 +928,20 @@ function projectAuth(value: unknown): NimiAppAuthProjection {
       retryable: record.retryable,
     };
   }
-  return {
-    mode: 'local-app',
-    state,
-    sessionBound: state === 'session-bound',
-    reasonCode,
-    actionHint,
-    retryable: record.retryable,
-  };
+  const status = { mode: 'local-app' as const, state, reasonCode, actionHint, retryable: record.retryable };
+  if (state !== 'session-bound') return { ...status, sessionBound: false };
+  const fields = asRecord(record.features);
+  assertExactProjectionKeys(fields, ['modelSettings', 'localAgents', 'agentManagement'], 'App features');
+  const { modelSettings, localAgents, agentManagement } = fields;
+  if (typeof modelSettings !== 'boolean' || typeof localAgents !== 'boolean' || typeof agentManagement !== 'boolean') {
+    return localAppProjectionError('App features');
+  }
+  return { ...status, sessionBound: true, features: Object.freeze({ modelSettings, localAgents, agentManagement }) };
 }
 
 function projectCurrentUser(value: unknown): NimiCurrentUserDisplay {
   const record = asRecord(value);
-  assertExactProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser'], 'Current User session');
+  assertExactProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser', 'features'], 'Current User session');
   const status = projectCurrentUserStatus(record.currentUser);
   if (status === null) {
     return localAppError(

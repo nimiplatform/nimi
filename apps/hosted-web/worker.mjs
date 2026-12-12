@@ -73,11 +73,11 @@ const types = {
 const readProduct =
   `SELECT p.*, EXISTS (SELECT 1 FROM storefront_products_v2 c JOIN storefront_active_catalog active ON active.singleton=1 AND active.revision=c.revision WHERE c.app_id=p.app_id AND c.detail_key IS NOT NULL AND p.visible=1 AND p.blocked=0) AS has_storefront FROM products p CROSS JOIN registry_state s WHERE s.singleton = 1 AND p.slug = ?`;
 const readPlatformShellStateSql =
-  'SELECT active_version, active_shell_digest, active_preload_digest, canary_version, canary_shell_digest, canary_preload_digest, canary_slugs_json FROM platform_shell_state WHERE singleton = ?';
+  'SELECT active_version, active_shell_digest, active_preload_digest, active_agent_digest, canary_version, canary_shell_digest, canary_preload_digest, canary_agent_digest, canary_slugs_json FROM platform_shell_state WHERE singleton = ?';
 
 const appIdPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u;
 const publicMediaFilenamePattern = /^[0-9a-f]{64}(?:\.(?:png|webp)|\.w(?:480|960)\.webp)$/u;
-const platformShellPathPattern = /^__nimi\/shell\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\/(shell\.js|shell-preload\.js)$/u;
+const platformShellPathPattern = /^__nimi\/shell\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\/(shell\.js|shell-preload\.js|agent-center\.js)$/u;
 
 function webSourceAvailable(row) {
   return Boolean(!row.blocked && row.source_active);
@@ -95,7 +95,7 @@ async function readPlatformShellState(env) {
     !row ||
     typeof row.active_version !== 'string' ||
     typeof row.active_shell_digest !== 'string' ||
-    typeof row.active_preload_digest !== 'string'
+    typeof row.active_preload_digest !== 'string' || typeof row.active_agent_digest !== 'string'
   ) {
     return null;
   }
@@ -178,7 +178,8 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
     const isCanarySlug = canarySlugs.includes(row.slug);
     if (requestedVersion === state.active_version && isValidShellVersion(state.active_version)) {
       admitted = true;
-      expectedDigest = assetName === 'shell.js' ? state.active_shell_digest : state.active_preload_digest;
+      expectedDigest = assetName === 'shell.js' ? state.active_shell_digest
+        : assetName === 'agent-center.js' ? state.active_agent_digest : state.active_preload_digest;
     } else if (
       isCanarySlug &&
       state.canary_version &&
@@ -186,10 +187,11 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
       isValidShellVersion(state.canary_version)
     ) {
       admitted = true;
-      expectedDigest = assetName === 'shell.js' ? state.canary_shell_digest : state.canary_preload_digest;
+      expectedDigest = assetName === 'shell.js' ? state.canary_shell_digest
+        : assetName === 'agent-center.js' ? state.canary_agent_digest : state.canary_preload_digest;
     }
   }
-  if (!admitted) {
+  if (!admitted || !expectedDigest) {
     return error(404, 'not_found', request.method);
   }
 

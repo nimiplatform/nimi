@@ -166,7 +166,7 @@ test('cross-checks declared ai_slots against optional <nimi-model-pill slot-id="
     rmSync(undeclaredDir, { recursive: true, force: true });
   }
 
-  // Declared ai_slots without inline <nimi-model-pill> are served automatically by <nimi-shell>'s floating Control Hub
+  // Declared ai_slots without inline <nimi-model-pill> are served automatically by <nimi-shell>'s Nimi Center
   const hubManagedDir = makeProject({
     'index.html': '<nimi-shell></nimi-shell>',
   });
@@ -711,7 +711,7 @@ test('hybrid apps allow explicit *.desktop.* / *Desktop.* entries under apps/web
   );
 });
 
-test('AST model-pill scanner strips HTML comments, handles quoted > and slot= inside values, ignores prose, scopes openModelDrawer to shell receivers, and ignores child selectors in setAttribute', () => {
+test('AST model-pill scanner strips HTML comments, handles quoted > and slot= inside values, ignores prose, scopes retired model calls to shell receivers, and ignores child selectors in setAttribute', () => {
   const cleanDir = makeProject({
     'index.html': [
       '<!doctype html><html><body>',
@@ -738,11 +738,16 @@ test('AST model-pill scanner strips HTML comments, handles quoted > and slot= in
     rmSync(cleanDir, { recursive: true, force: true });
   }
 
-  // Shell-like receivers on openModelDrawer still count valid slots and catch undeclared slots
+  const retired = runAppAstChecks(cleanDir, baseManifest(), {
+    plannedSources: new Map([['src/legacy.ts', "shell.openModelDrawer('main'); shell.closeModelDrawer(); statusPill.toggleMenu();"]]),
+  });
+  assert.equal(retired.errors.length, 3);
+
+  // Validate literal Center slots, leaving dynamic choices to the shell.
   const shellDrawerValidDir = makeProject({
     'src/drawer.ts': [
-      'export function open(shellRef: { current: { openModelDrawer(id: string): void } | null }) {',
-      "  shellRef.current?.openModelDrawer('main');",
+      'export function open(shellRef: { current: { openCenter(target: { slotId: string }): void } | null }) {',
+      "  shellRef.current?.openCenter({section:'models', slotId:'main'});",
       '}',
     ].join('\n'),
   });
@@ -755,7 +760,7 @@ test('AST model-pill scanner strips HTML comments, handles quoted > and slot= in
   }
 
   const shellDrawerUndeclaredDir = makeProject({
-    'src/drawer.ts': "export function open(getNimiShell: () => any) { getNimiShell()?.openModelDrawer('vision'); }\n",
+    'src/drawer.ts': "export function open(getNimiShell: () => any) { getNimiShell()?.openCenter({section:'models',slotId:'vision'}); }\n",
   });
   try {
     const res = runAppAstChecks(shellDrawerUndeclaredDir, baseManifest());

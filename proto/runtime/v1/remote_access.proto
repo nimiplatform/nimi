@@ -315,6 +315,9 @@ enum RemoteTransportFrameKind {
   REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_DATA = 8;
   REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END = 9;
   REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT = 10;
+  // Server-only opening frame on an ordinary App's primary channel.
+  // request_id is zero and payload is one complete AppFeatureAvailability.
+  REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES = 11;
 }
 
 message RemoteTransportFrame {

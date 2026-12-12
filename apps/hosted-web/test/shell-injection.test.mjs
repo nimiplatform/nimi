@@ -38,9 +38,11 @@ async function createShellBundleDir(root, version, { shellSource, preloadSource,
   const dir = path.join(root, 'shell-dist-' + version);
   await mkdir(dir, { recursive: true });
   const shellCode = shellSource ?? `console.log("nimi-shell:${version}");\n`;
+  const agentCode = 'export const mount = () => {};\n';
   const preloadCode = preloadSource ?? `window.__NIMI_PRELOAD__="${version}";\n`;
   await writeFile(path.join(dir, 'shell.js'), shellCode, 'utf8');
   await writeFile(path.join(dir, 'shell-preload.js'), preloadCode, 'utf8');
+  await writeFile(path.join(dir, 'agent-center.js'), agentCode, 'utf8');
   await writeFile(
     path.join(dir, 'manifest.json'),
     JSON.stringify({
@@ -48,11 +50,12 @@ async function createShellBundleDir(root, version, { shellSource, preloadSource,
       files: {
         'shell.js': { sha256: corruptManifest ? '0'.repeat(64) : sha256(shellCode) },
         'shell-preload.js': { sha256: sha256(preloadCode) },
+        'agent-center.js': { sha256: sha256(agentCode) },
       },
     }),
     'utf8',
   );
-  return { dir, shellCode, preloadCode, shellDigest: sha256(shellCode), preloadDigest: sha256(preloadCode) };
+  return { dir, shellCode, preloadCode, agentCode, shellDigest: sha256(shellCode), preloadDigest: sha256(preloadCode) };
 }
 
 async function setupMiniflareHostedWeb(t, { isolatedApps = '', extraBindings = {} } = {}) {
@@ -306,6 +309,7 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
     const titleIdx = html.indexOf('<title>');
     assert.ok(headIdx !== -1 && bootstrapIdx > headIdx, `bootstrap prepended inside <head> for ${pathname}`);
     assert.ok(shellScriptIdx > bootstrapIdx && shellScriptIdx < titleIdx, `shell.js ordered after bootstrap and before app <head> tags for ${pathname}`);
+    assert.equal(html.includes('agent-center.js'), false, 'Agent Center must load only on demand');
     assert.equal(html.includes('shell-preload.js'), false, 'direct mode must not inject shell-preload.js');
     assert.equal(html.includes('tunnel-sw.js'), false, 'locked 1A forbids tunnel-sw.js');
     assert.equal(html.includes('shell-v1.js'), false, 'v7 §1 #1 forbids 2-level shell-v1.js loader');
@@ -372,6 +376,10 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   assert.equal(alpha304V1.headers.get('Cache-Control'), 'no-cache');
 
   // 3. Direct immutable /__nimi/shell/<version>/shell.js serving & forbidden paths fail closed.
+  const agentAsset = await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/agent-center.js');
+  assert.equal(agentAsset.status, 200);
+  assert.equal(agentAsset.headers.get('ETag'), '"' + sha256(v1.agentCode) + '"');
+  assert.equal(await agentAsset.text(), v1.agentCode);
   const shellAssetRes = await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js');
   assert.equal(shellAssetRes.status, 200);
   assert.equal(await shellAssetRes.text(), v1.shellCode);
@@ -617,6 +625,7 @@ test('suspended or disabled product returns 403 on /__nimi/shell/* BEFORE caches
     active_version: '1.0.0',
     active_shell_digest: 'a'.repeat(64),
     active_preload_digest: 'b'.repeat(64),
+    active_agent_digest: 'c'.repeat(64),
     canary_version: null,
     canary_shell_digest: null,
     canary_preload_digest: null,
@@ -932,10 +941,10 @@ test('publishPlatformShell enforces immutable versions: identical digests are id
     },
   };
 
-  // First publish writes both R2 keys.
+  // First publish writes the immutable three-file release.
   const first = await publishPlatformShell(v1a.dir, '1.0.0', trackingStore);
   assert.equal(first.version, '1.0.0');
-  assert.deepEqual(putKeys, ['platform-shell/1.0.0/shell.js', 'platform-shell/1.0.0/shell-preload.js']);
+  assert.deepEqual(putKeys, ['platform-shell/1.0.0/shell.js', 'platform-shell/1.0.0/shell-preload.js', 'platform-shell/1.0.0/agent-center.js']);
 
   // Idempotent republish with identical bytes performs ZERO R2 overwrites.
   putKeys.length = 0;
@@ -966,7 +975,7 @@ test('publishPlatformShell enforces immutable versions: identical digests are id
   assert.deepEqual(putKeys, []);
   const recovered = await publishPlatformShell(v1a.dir, '3.0.0', trackingStore);
   assert.equal(recovered.version, '3.0.0');
-  assert.deepEqual(putKeys, ['platform-shell/3.0.0/shell-preload.js']);
+  assert.deepEqual(putKeys, ['platform-shell/3.0.0/shell-preload.js', 'platform-shell/3.0.0/agent-center.js']);
 
   // Concurrent first-publish conflict (412 preconditionFailed with different bytes) throws.
   const raceStore = {

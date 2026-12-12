@@ -7,7 +7,7 @@ Acme Widget helps you [describe the main task in one clear sentence].
 ## Get Started
 
 1. Open Acme Widget from Nimi Home or its hosted Web URL while Nimi Runtime is running.
-2. Open the Nimi menu to apply your account defaults or choose a model for this App.
+2. Open Nimi Center to apply your account defaults or choose a model for this App.
 
 ## Data, Limits & Help
 

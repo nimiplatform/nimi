@@ -214,7 +214,10 @@ function browserCookieSession(
 }
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.remote-app-session
-export function createWebNimiAppSession(config: NimiRemoteAppConfig): NimiAppSession {
+export function createWebNimiAppSession(
+  config: NimiRemoteAppConfig,
+  center?: NimiRemoteAppPlatform['center'],
+): NimiAppSession {
   const enableTunnel =
     config.enableTunnel !== undefined
       ? config.enableTunnel
@@ -234,6 +237,7 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig): NimiAppSes
     kind: 'remote',
     sourceKind: 'web',
     config: resolvedConfig,
+    center,
     web,
     storage: window.sessionStorage,
     callbackUrl: () => window.location.href,

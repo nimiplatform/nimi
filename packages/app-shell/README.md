@@ -1,18 +1,30 @@
 # `@nimiplatform/app-shell`
 
-Zero-framework, zero-Kit precompiled Shadow DOM platform shell for Nimi Apps across Hosted Web, Desktop (`managed-web` & `native`), and Android Capacitor.
+Nimi Center is the shared Shadow DOM account, PC connection, model and partner control surface for Nimi Apps across Hosted Web, Desktop (`managed-web` & `native`), and Android Capacitor.
 
 ## Subpaths (Strict 3-Subpath Contract)
 
 - `@nimiplatform/app-shell` — Runtime-free (<2 KB) accessor (`getNimiShell()`, `waitForNimiShell()`) and TypeScript/DOM/JSX contracts only. Never bundles Shadow DOM runtime or calls `customElements.define`.
-- `@nimiplatform/app-shell/runtime` — Full Shadow DOM Custom Elements (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id="...">`), zero-Kit headless session & Electron renderer IPC bridge, and precompiled browser bundles (`dist/browser/{shell.js,shell-preload.js,manifest.json}`).
+- `@nimiplatform/app-shell/runtime` — Full Shadow DOM Custom Elements (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id="...">`), headless session, Electron renderer bridge, and version-matched browser assets (`dist/browser/{shell.js,shell-preload.js,agent-center.js,manifest.json}`). The core loads the self-contained Kit and React asset only on entry to full partner management.
 - `@nimiplatform/app-shell/mobile` — Android 12+ Capacitor session adapter (`createMobileNimiAppSession`) and native `NimiAppAccess` Android plugin (`android/`).
 
 ## Custom Elements
 
 - `<nimi-shell>` — Singleton Shadow DOM orchestrator and portal root.
-- `<nimi-status-pill variant="pill|compact|icon" align="start|end">` — Account, PC connection status, and model drawer trigger. Automatically suppresses `<nimi-shell>`'s floating corner dock when connected.
-- `<nimi-model-pill slot-id="<id>">` — Displays the active model, its source (`Local` / `Local Service` / `Cloud`), and the verification state for Local and Local Service models. Click to open the model drawer. Cloud choices show whether a model was found on refresh or entered manually. Always uses `slot-id` (never HTML `slot`).
+- `<nimi-status-pill variant="pill|compact|icon">` opens the account and connection section.
+- `<nimi-model-pill slot-id="<id>">` — Displays the active model, its source (`Local` / `Local Service` / `Cloud`), and the verification state for Local and Local Service models. Click to open the slot in Nimi Center. Cloud choices show whether a model was found on refresh or entered manually. Always uses `slot-id` (never HTML `slot`).
+
+## Opening Nimi Center
+
+The edge handle is available by default. Use `hide-handle` only with a persistent alternative entry. `hide-models` and `hide-agents` may omit optional sections. The current connection supplies display availability. Every operation is authorized independently by Runtime.
+
+```ts
+const shell = await waitForNimiShell();
+shell.openCenter({ section: 'models', slotId: 'main' });
+shell.closeCenter();
+```
+
+Use `openCenter()` for the default view or select `account` or `agents`. A current-session `agentHandle` may accompany the latter. The model drawer and status menu methods have been removed. Update their callers when upgrading the SDK, App Shell and Host together.
 
 ## Host CSS Custom Properties
 

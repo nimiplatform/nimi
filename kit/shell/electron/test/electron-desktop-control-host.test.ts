@@ -161,6 +161,7 @@ describe('Electron verified Desktop control host', () => {
     'keeps a first-party content refusal through the formal Host and renderer: %j', async (reasonMetadata) => {
       const sessionBytes = Uint8Array.from(OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
         state: LocalAppSessionState.READY, reasonCode: RuntimeReasonCode.ACTION_EXECUTED,
+        features: { modelSettings: true, localAgents: false, agentManagement: false },
         currentUserReasonCode: RuntimeReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
       })));
       const calls: string[] = [];
@@ -207,6 +208,7 @@ describe('Electron verified Desktop control host', () => {
   it('carries the bounded Integration owner code through formal Home and renderer error details', async () => {
     const sessionBytes = Uint8Array.from(OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
       state: LocalAppSessionState.READY, reasonCode: RuntimeReasonCode.ACTION_EXECUTED,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
       currentUserReasonCode: RuntimeReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
     })));
     const control = createNimiElectronDesktopControlHostForBinding(binding({

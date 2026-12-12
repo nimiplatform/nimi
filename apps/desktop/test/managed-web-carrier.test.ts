@@ -101,6 +101,7 @@ test('managed capture rejects without caching when the window is replaced during
 
 const TEST_PLATFORM_SHELL: ManagedWebPlatformShellAsset = {
   version: '0.24.0-test',
+  agentCenterJs: Buffer.from('export function mount() {}'),
   shellJs: Buffer.from('export const nimiPlatformShell = "0.24.0-test";\n', 'utf8'),
 };
 
@@ -270,7 +271,7 @@ test('managed-web snapshot fails closed when platformShell is missing, rejects r
     );
     assert.throws(
       () => loadVerifiedManagedWebSnapshot(dir, digest, undefined, {
-        platformShell: { version: '1.0.0', shellJs: Buffer.alloc(0) },
+        platformShell: { agentCenterJs: TEST_PLATFORM_SHELL.agentCenterJs, version: '1.0.0', shellJs: Buffer.alloc(0) },
       }),
       /managed-web-platform-shell-missing/u,
     );
@@ -395,6 +396,7 @@ test('managed-web snapshot fails closed when platformShell is missing, rejects r
     const rawShell = 'export const bundled = true;\n';
     writeFileSync(path.join(fakeAppShellRoot, 'dist', 'browser', 'shell.js'), rawShell, 'utf8');
 
+    writeFileSync(path.join(fakeAppShellRoot, 'dist', 'browser', 'agent-center.js'), TEST_PLATFORM_SHELL.agentCenterJs);
     const staged = stageManagedWebPlatformShell({ appShellRoot: fakeAppShellRoot, outDir });
     assert.equal(staged.version, '0.24.0-rc.99');
     assert.equal(staged.sha256, createHash('sha256').update(rawShell, 'utf8').digest('hex'));
@@ -403,6 +405,11 @@ test('managed-web snapshot fails closed when platformShell is missing, rejects r
     assert.ok(loaded);
     assert.equal(loaded.version, '0.24.0-rc.99');
     assert.equal(loaded.shellJs.toString('utf8'), rawShell);
+
+    assert.deepEqual(loaded.agentCenterJs, TEST_PLATFORM_SHELL.agentCenterJs);
+    writeFileSync(path.join(outDir, 'nimi-agent-center.js'), 'changed');
+    assert.equal(loadBundledManagedWebPlatformShell(outDir), undefined);
+    writeFileSync(path.join(outDir, 'nimi-agent-center.js'), TEST_PLATFORM_SHELL.agentCenterJs);
 
     // Tampering with staged nimi-app-shell.js without matching meta sha256 fails closed!
     writeFileSync(path.join(outDir, 'nimi-app-shell.js'), 'export const tampered = true;\n', 'utf8');
@@ -474,7 +481,7 @@ test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shel
     const digest = computeManagedWebPayloadRootDigest(files);
     const fakeShellJs = Buffer.from('export const shellLoaded = true;\n', 'utf8');
     const snapshot = loadVerifiedManagedWebSnapshot(dir, digest, undefined, {
-      platformShell: { version: '1.2.3', shellJs: fakeShellJs },
+      platformShell: { agentCenterJs: TEST_PLATFORM_SHELL.agentCenterJs, version: '1.2.3', shellJs: fakeShellJs },
     });
     const handler = createManagedWebProtocolHandler(snapshot);
 
@@ -520,6 +527,12 @@ test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shel
     assert.equal(await headHtml.text(), '');
 
     // Versioned shell script served cleanly; mismatched version and legacy shell-v1.js fail closed with 404.
+    const agentUrl = 'nimi-app://nimi.shijing/__nimi/shell/1.2.3/agent-center.js';
+    const agentResp = handler(new Request(agentUrl));
+    assert.equal(agentResp.status, 200);
+    assert.equal(agentResp.headers.get('content-type'), 'text/javascript; charset=utf-8');
+    assert.equal(await agentResp.text(), TEST_PLATFORM_SHELL.agentCenterJs.toString());
+    assert.equal(handler(new Request(agentUrl.replace('1.2.3', '1.2.4'))).status, 404);
     const shellResp = handler(new Request('nimi-app://nimi.shijing/__nimi/shell/1.2.3/shell.js'));
     assert.equal(shellResp.status, 200);
     assert.equal(shellResp.headers.get('content-type'), 'text/javascript; charset=utf-8');
@@ -587,7 +600,7 @@ test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shel
     const evilDigest = computeManagedWebPayloadRootDigest(files);
     assert.throws(
       () => loadVerifiedManagedWebSnapshot(dir, evilDigest, undefined, {
-        platformShell: { version: '1.2.3', shellJs: fakeShellJs },
+        platformShell: { agentCenterJs: TEST_PLATFORM_SHELL.agentCenterJs, version: '1.2.3', shellJs: fakeShellJs },
       }),
       /managed-web-forbidden-payload-entry/u,
     );

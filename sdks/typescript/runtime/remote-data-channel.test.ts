@@ -29,6 +29,25 @@ class Channel implements RuntimeDataChannel {
   receive(frame: Partial<RemoteTransportFrame>) { const data = RemoteTransportFrame.toBinary(RemoteTransportFrame.create(frame)); for (const next of this.receivers) next(data); }
 }
 
+test('an App connection accepts one initial feature frame and rejects a late replacement or a response in its place', () => {
+  const channel = new Channel();
+  let opened = 0;
+  const transport = new RuntimeDataChannelTransport(channel, () => true, () => { opened++; });
+  const frame = { kind: Kind.APP_FEATURES, chunkEnd: true };
+  channel.receive(frame);
+  assert.equal(opened, 1);
+  assert.equal(transport.signal.aborted, false);
+  channel.receive(frame);
+  assert.equal(opened, 1);
+  assert.equal(transport.signal.aborted, true);
+
+  const missing = new Channel();
+  const unopened = new RuntimeDataChannelTransport(missing, () => true, () => { opened++; });
+  missing.receive({ ...frame, requestId: 1 });
+  assert.equal(opened, 1);
+  assert.equal(unopened.signal.aborted, true);
+});
+
 test('remote AI realtime preserves PCM frames and rejects pending work when the peer closes', async () => {
   const channel = new Channel();
   const transport = new RuntimeDataChannelTransport(channel, () => true);

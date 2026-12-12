@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createNimiNavigation } from '@nimiplatform/kit/core/navigation';
 import { NimiNavigationProvider } from '@nimiplatform/kit/ui/app-chrome';
 
-export type Destination = { id: 'conversations' | 'models' };
+export type Destination = { id: 'conversations' };
 export function createAppNavigation() {
   return createNimiNavigation<Destination>({
     initial: { id: 'conversations' },
     validate(value: unknown) {
       if (!value || typeof value !== 'object' || Array.isArray(value)
         || Object.keys(value).length !== 1 || !('id' in value)
-        || (value.id !== 'conversations' && value.id !== 'models')) throw new Error('Unknown App destination.');
+        || value.id !== 'conversations') throw new Error('Unknown App destination.');
       return { id: value.id };
     },
   });

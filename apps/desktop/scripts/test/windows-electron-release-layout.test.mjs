@@ -90,8 +90,8 @@ test('Windows Electron ASAR inventory carries the current shell and rejects reti
     assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource), /system-entry/u);
   }
   assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== 'dist-electron/zhiyu-preload.cjs'), mainSource), /zhiyu-preload/u);
-  for (const required of ['dist-electron/nimi-app-shell.js', 'dist-electron/nimi-app-shell.meta.json']) {
-    assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource), /nimi-app-shell/u);
+  for (const required of ['dist-electron/nimi-app-shell.js', 'dist-electron/nimi-agent-center.js', 'dist-electron/nimi-app-shell.meta.json']) {
+    assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource), (error) => error.message.includes(required));
   }
   assert.throws(
     () => assertWindowsElectronAsarInventory([

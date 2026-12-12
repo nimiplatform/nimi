@@ -214,6 +214,7 @@ async function stageApplicationSource(sourceRoot, packageVersion) {
     cp(path.join(desktopRoot, 'dist-electron', 'entry.js'), path.join(sourceRoot, 'dist-electron', 'entry.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'main.js'), path.join(sourceRoot, 'dist-electron', 'main.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'managed-web-carrier.js'), path.join(sourceRoot, 'dist-electron', 'managed-web-carrier.js')),
+    cp(path.join(desktopRoot, 'dist-electron', 'nimi-agent-center.js'), path.join(sourceRoot, 'dist-electron', 'nimi-agent-center.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'nimi-app-shell.js'), path.join(sourceRoot, 'dist-electron', 'nimi-app-shell.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'nimi-app-shell.meta.json'), path.join(sourceRoot, 'dist-electron', 'nimi-app-shell.meta.json')),
     cp(

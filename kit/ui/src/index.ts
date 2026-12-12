@@ -7,6 +7,7 @@ export * from './components/app-surface.js';
 export * from './components/ambient-background.js';
 export * from './components/typography.js';
 export * from './components/button.js';
+export { NimiOverlayContainer } from './components/overlay-container.js';
 export * from './components/dialog.js';
 export * from './components/popover.js';
 export * from './components/tooltip.js';

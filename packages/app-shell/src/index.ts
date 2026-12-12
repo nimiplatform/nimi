@@ -27,7 +27,7 @@ import type {
   NimiShellTunnelTransport,
   NimiShellTunnelWebSocketChannel,
   NimiShellTunnelWebSocketConnectOptions,
-  NimiStatusPillAlign,
+  NimiCenterTarget,
   NimiStatusPillElement,
   NimiStatusPillVariant,
   NimiTunnelRouteRule,
@@ -62,7 +62,7 @@ export type {
   NimiShellTunnelTransport,
   NimiShellTunnelWebSocketChannel,
   NimiShellTunnelWebSocketConnectOptions,
-  NimiStatusPillAlign,
+  NimiCenterTarget,
   NimiStatusPillElement,
   NimiStatusPillVariant,
   NimiTunnelRouteRule,
@@ -124,6 +124,9 @@ export interface NimiShellIntrinsicProps {
   'app-id'?: string;
   'access-mode'?: NimiShellAccessMode;
   'surface-tone'?: NimiShellSurfaceTone;
+  'hide-handle'?: boolean;
+  'hide-models'?: boolean;
+  'hide-agents'?: boolean;
   id?: string;
   class?: string;
   className?: string;
@@ -131,7 +134,6 @@ export interface NimiShellIntrinsicProps {
 
 export interface NimiStatusPillIntrinsicProps {
   variant?: NimiStatusPillVariant;
-  align?: NimiStatusPillAlign;
   id?: string;
   class?: string;
   className?: string;

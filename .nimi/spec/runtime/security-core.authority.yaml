@@ -614,7 +614,7 @@ units:
     kind: rule
     title: Effective App access facts are Runtime derived
     modality: must
-    statement: Runtime derives the App subject, account context, protected session, source generation, declaration generation, Effective App Access Snapshot, declaration-domain coverage, AppOperationId, and operation classification from the verified connection and canonical contract; the snapshot and its identity remain Runtime-private, SDK and Host receive neither its contents nor a snapshot identifier, and the App cannot submit or override any authority fact.
+    statement: Runtime derives the App subject, account context, protected session, source generation, declaration generation, Effective App Access Snapshot, declaration-domain coverage, AppOperationId, and operation classification from the verified connection and canonical contract; the snapshot and its identity remain Runtime-private, SDK and Host receive neither its contents nor a snapshot identifier, and the App cannot submit or override any authority fact. On an ordinary App connection the Runtime may separately project only three display booleans for model settings, local partner access and partner management. They travel in the protected session response or the initial server-only direct channel frame and expire with that connection. They confer no permission and never replace operation admission.
     condition: Whenever Runtime admits a protected Third-party App call or stream.
     failure: Reject caller-authored authority facts and fail closed when the current Runtime-private snapshot or the required classified Base or AppAccess admission fact is absent or stale.
     relations:

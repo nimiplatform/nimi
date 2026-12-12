@@ -958,7 +958,14 @@ export enum RemoteTransportFrameKind {
     /**
      * @generated from protobuf enum value: REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT = 10;
      */
-    CLIENT_STREAM_CREDIT = 10
+    CLIENT_STREAM_CREDIT = 10,
+    /**
+     * Server-only opening frame on an ordinary App's primary channel.
+     * request_id is zero and payload is one complete AppFeatureAvailability.
+     *
+     * @generated from protobuf enum value: REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES = 11;
+     */
+    APP_FEATURES = 11
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {

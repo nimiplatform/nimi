@@ -143,9 +143,9 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     await db.prepare(stmt).run();
   await db
     .prepare(
-      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
+      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,active_agent_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
     )
-    .bind('a'.repeat(64), 'b'.repeat(64))
+    .bind('a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64))
     .run();
   const store = {
     query: (sql, ...params) =>
@@ -558,8 +558,8 @@ test('SPA routing_mode validates reviewed bundles and serves deep links, conditi
       ? Response.json({ appId: 'test.spa', clientId: 'test.spa.web', role: 'app', sourceRevision: 1, origin: 'https://spa.nimi.xyz', redirectUri: 'https://spa.nimi.xyz/' })
       : new Response(null, {headers: {'X-Nimi-Web-Digest':deployed.digest,'X-Nimi-Web-Version':'1.0.0'}}),
   });
-  await db.prepare('INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,updated_at) VALUES(1,?,?,?,?)')
-    .bind('1.0.0', 'a'.repeat(64), 'b'.repeat(64), new Date().toISOString()).run();
+  await db.prepare('INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,active_agent_digest,updated_at) VALUES(1,?,?,?,?,?)')
+    .bind('1.0.0', 'a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64), new Date().toISOString()).run();
   const get = (path, headers = {}) => mf.dispatchFetch('https://spa.nimi.xyz/' + path, { headers: { Accept: 'text/html', ...headers } });
   const cold = await get('deep/path');
   assert.equal(cold.status, 200);
@@ -601,9 +601,9 @@ test('media.nimi.ai enforces D1 visibility/suspension gate before caches.default
   }
   await db
     .prepare(
-      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
+      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,active_agent_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
     )
-    .bind('a'.repeat(64), 'b'.repeat(64))
+    .bind('a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64))
     .run();
   await db
     .prepare(
@@ -714,9 +714,9 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   }
   await db
     .prepare(
-      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
+      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,active_agent_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
     )
-    .bind('a'.repeat(64), 'b'.repeat(64))
+    .bind('a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64))
     .run();
   const store = {
     query: (sql, ...params) => db.prepare(sql).bind(...params).all(),

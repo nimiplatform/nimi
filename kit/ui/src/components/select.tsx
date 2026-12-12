@@ -1,3 +1,4 @@
+import { useOverlayContainer } from './overlay-container.js';
 import React, { forwardRef, type ReactNode } from 'react';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { FIELD_TRIGGER_FOCUS_CLASS_NAME } from '../a11y/focus.js';
@@ -114,6 +115,7 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
   ref,
 ) {
   // Radix reserves the empty string for clearing selection and showing the placeholder.
+  const container = useOverlayContainer();
   const safeOptions = options.filter((option) => option.value !== '');
 
   React.useEffect(() => {
@@ -199,6 +201,41 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
     onOpenChange?.(nextOpen);
   };
 
+  const triggerClass = cn(
+    'flex min-h-[var(--nimi-sizing-field-md-height)] w-full items-center justify-between gap-2 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-3 text-left text-[var(--nimi-field-text)] transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] active:scale-[var(--nimi-motion-pressed-scale)] disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
+    FIELD_TRIGGER_FOCUS_CLASS_NAME,
+    fieldToneClassName(tone),
+    className,
+    selectClassName,
+  );
+
+  // Native single selection keeps keyboard focus and the picker inside the
+  // host dialog without Radix's document-wide focus guards and scroll lock.
+  if (container && !ref && open === undefined && !onOpenChange
+    && safeOptions.every(({ label }) => typeof label === 'string' || typeof label === 'number')) {
+    return (
+      <select
+        id={id}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-invalid={tone === 'danger' ? true : undefined}
+        data-testid={dataTestId}
+        name={name}
+        required={required}
+        disabled={disabled}
+        value={value}
+        defaultValue={value === undefined ? defaultValue ?? (placeholder ? '' : undefined) : undefined}
+        className={triggerClass}
+        onChange={(event) => handleValueChange(event.currentTarget.value)}
+      >
+        {(placeholder || value === '') && <option disabled value="">{placeholder}</option>}
+        {safeOptions.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>
+        ))}
+      </select>
+    );
+  }
+
   return (
     <>
       <SelectPrimitive.Root
@@ -218,13 +255,7 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
           aria-labelledby={ariaLabelledBy}
           aria-invalid={tone === 'danger' ? true : undefined}
           data-testid={dataTestId}
-          className={cn(
-            'flex min-h-[var(--nimi-sizing-field-md-height)] w-full items-center justify-between gap-2 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-3 text-left text-[var(--nimi-field-text)] transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] active:scale-[var(--nimi-motion-pressed-scale)] disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
-            FIELD_TRIGGER_FOCUS_CLASS_NAME,
-            fieldToneClassName(tone),
-            className,
-            selectClassName,
-          )}
+          className={triggerClass}
         >
           {/* Radix Value ignores className and style, so Kit's own span keeps a
               long value inside the trigger. Type size stays inherited from the
@@ -238,7 +269,7 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
             <span className="shrink-0 text-[var(--nimi-text-muted)]">{CHEVRON_ICON}</span>
           </SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
-        <SelectPrimitive.Portal>
+        <SelectPrimitive.Portal container={container}>
           {/* Unmount Radix Select synchronously on close so DismissableLayer,
               RemoveScroll, FocusScope, and hideOthers release immediately;
               OverlayExitGhost runs the symmetric spring exit without locking

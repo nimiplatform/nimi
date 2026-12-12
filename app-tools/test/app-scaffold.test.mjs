@@ -670,11 +670,14 @@ test('generated tsconfig.json compiles starter TypeScript options with DOM and s
     writeFileSync(path.join(shellDir, 'runtime.d.ts'), 'export {};\n');
     writeFileSync(path.join(shellDir, 'index.d.ts'), [
       'export type NimiAppScope = Readonly<{',
+      '  features: { modelSettings: boolean; localAgents: boolean; agentManagement: boolean };',
       '  signal: AbortSignal;',
       '  client: { ai: { text: { streamTurn(input: { messages: Array<{ role: string; text: string }> }): Promise<AsyncIterable<{ type: "delta"; text: string } | { type: "failed"; reasonCode: string; actionHint: string }>> } } };',
       '}>;',
       'export interface NimiShellElement extends HTMLElement {',
       '  readonly scope: NimiAppScope | null;',
+      '  openCenter(target: { section: "models"; slotId: string }): void;',
+      '  addEventListener(type: "nimi:revoked", listener: () => void): void;',
       '  getSlotState(slotId: string): { source: "local" | "cloud" | "local-service" | "unset"; modelName: string } | null;',
       '  addEventListener(type: "nimi:scope-change", listener: (ev: CustomEvent<{ scope: NimiAppScope | null }>) => void): void;',
       '  addEventListener(type: "nimi:slot-change", listener: (ev: CustomEvent<{ slotId: string; slot: { modelName: string } }>) => void): void;',

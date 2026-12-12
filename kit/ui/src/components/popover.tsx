@@ -1,3 +1,4 @@
+import { useOverlayContainer } from './overlay-container.js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEventHandler, type ReactNode } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '../design-tokens.js';
@@ -112,9 +113,10 @@ function PopoverPresenceLayer({
   panelMotion: NimiOverlayMotionProps;
   children?: ReactNode;
 }) {
+  const container = useOverlayContainer();
   const isPresent = useIsPresent();
   return (
-    <PopoverPrimitive.Portal forceMount>
+    <PopoverPrimitive.Portal container={container} forceMount>
       <PopoverPrimitive.Content
         ref={contentRef}
         forceMount
@@ -152,6 +154,7 @@ export function PopoverContent({
   children,
   ...rest
 }: PopoverContentProps) {
+  const container = useOverlayContainer();
   const { open, modal, registerBeforeClose } = useContext(PopoverPresenceContext);
   const openRef = useRef(open);
   openRef.current = open;
@@ -222,7 +225,7 @@ export function PopoverContent({
     return (
       <>
         {open ? (
-          <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Portal container={container}>
             <PopoverPrimitive.Content
               ref={contentRef}
               align={align}

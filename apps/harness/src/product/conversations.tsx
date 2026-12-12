@@ -15,7 +15,6 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { localizeDefaultSessionTitle, useI18n } from '../i18n.js';
-import { ModelSettings } from '../shell/model-settings.js';
 import { draftsForScope } from './session-drafts.js';
 import { errorText, type HarnessView } from './harness-types.js';
 import { SessionSidebar } from './session-sidebar.js';
@@ -32,14 +31,12 @@ function formatCompactTokens(tokens: number): string {
 
 export function Conversations({
   sidebarVisible,
-  activeDestination,
   openModels,
-  openConversations,
+  openPartnerSettings,
 }: {
   sidebarVisible: boolean;
-  activeDestination: 'conversations' | 'models';
   openModels(): void;
-  openConversations(): void;
+  openPartnerSettings(): void;
 }) {
   const { t } = useI18n();
   const [snapshot, setView] = useState<HarnessView>();
@@ -136,7 +133,6 @@ export function Conversations({
     refreshSnapshot.current = refresh;
     const unsubscribe = bridge.onViewChanged(() => { void refresh(); });
     const unsubscribeFocus = bridge.onFocusSession?.(() => {
-      openConversations();
       void refresh();
     });
     document.addEventListener('visibilitychange', refresh);
@@ -149,7 +145,7 @@ export function Conversations({
       unsubscribeFocus?.();
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [bridge, openingSession, openConversations]);
+  }, [bridge, openingSession]);
 
   const act = useCallback(async (action: () => Promise<void>) => {
     try { setError(''); await action(); return true; }
@@ -167,7 +163,6 @@ export function Conversations({
     setOpeningSession(true);
     setSelectedFile(undefined);
     setEditingTitle(false);
-    openConversations();
     await act(async () => {
       if (id) {
         await bridge.select(id);
@@ -312,11 +307,9 @@ export function Conversations({
         <SessionSidebar
           sessions={displaySessions}
           activeSessionId={snapshot?.sessionId}
-          activeDestination={activeDestination}
           disabled={!snapshot || openingSession}
           onSelectSession={id => {
             setNarrowDrawerOpen(false);
-            if (activeDestination !== 'conversations') openConversations();
             if (id !== snapshot?.sessionId) void openSession(id);
           }}
           onCreateSession={pickFolder => {
@@ -339,9 +332,6 @@ export function Conversations({
       )}
 
       <div className="harness-center">
-        {activeDestination === 'models' ? (
-          <ModelSettings onBack={openConversations} />
-        ) : (
           <section className="harness-workspace-pane" aria-label={t('app.conversations')}>
             {/* Crisp Workspace Top Bar */}
             <header className="harness-topbar">
@@ -609,7 +599,7 @@ export function Conversations({
                       {t('partner.manageInHome')}
                     </Button>
                   )}
-                  <Button size="sm" tone="ghost" onClick={openModels}>
+                  <Button size="sm" tone="ghost" onClick={openPartnerSettings}>
                     {t('model.openSettings')}
                   </Button>
                 </div>
@@ -654,19 +644,18 @@ export function Conversations({
                     setView(await bridge.snapshot());
                   });
                 }}
-                onOpenModels={openModels}
+                onOpenModels={openPartnerSettings}
                 onStop={() => void act(() => bridge.stop(view.sessionId))}
                 onResume={() => void act(() => bridge.resume(view.sessionId))}
                 onWithdraw={inputId => void act(() => bridge.withdraw(view.sessionId, inputId))}
               />
             )}
           </section>
-        )}
       </div>
 
       {/* Collapsible Right Inspector Drawer (never replaces transcript) */}
       <AnimatePresence initial={false}>
-        {activeDestination === 'conversations' && inspectorOpen && view && (
+        {inspectorOpen && view && (
           <InspectorDrawer
             key="harness-inspector-drawer"
             id="harness-inspector-drawer"

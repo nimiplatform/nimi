@@ -26,6 +26,10 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
   pretendToBeVisual: true,
 });
 
+// jsdom does not implement native dialog methods.
+dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+
 for (const name of [
   'window',
   'document',
@@ -208,7 +212,7 @@ function dispatchEscape(target: EventTarget = document.activeElement ?? document
   return event;
 }
 
-test('NaturalLanguageTunerSection delegates model selection 100% to platform shell (<nimi-model-pill> + openModelDrawer) with zero direct AI config writes', async () => {
+test('NaturalLanguageTunerSection delegates model selection 100% to platform shell (<nimi-model-pill> + openCenter) with zero direct AI config writes', async () => {
   const sectionSource = await fs.readFile(path.join(UTOPIA_ROOT, 'src/panels/NaturalLanguageTunerSection.tsx'), 'utf8');
   assert.doesNotMatch(sectionSource, /ModelConfigAIConfigSurface/u);
   assert.doesNotMatch(sectionSource, /cloneCapabilitiesForSurface/u);
@@ -251,9 +255,10 @@ test('NaturalLanguageTunerSection delegates model selection 100% to platform she
 
   const drawerOpenedSlots: Array<string | undefined> = [];
   const fakeShell = document.createElement('nimi-shell') as HTMLElement & {
-    openModelDrawer: (slotId?: string) => void;
+    openCenter: (target: { section: 'models'; slotId: string }) => void;
   };
-  fakeShell.openModelDrawer = (slotId?: string) => {
+  fakeShell.openCenter = ({ section, slotId }) => {
+    assert.equal(section, 'models');
     drawerOpenedSlots.push(slotId);
   };
   document.body.appendChild(fakeShell);
@@ -277,13 +282,8 @@ test('NaturalLanguageTunerSection delegates model selection 100% to platform she
     });
     await flushMicrotasks();
 
-    // Renders <nimi-model-pill slot-id="main"> and never mounts a local AI config writer modal.
-    const pill = container.querySelector('nimi-model-pill');
-    assert.ok(pill, 'expected <nimi-model-pill> element');
-    assert.equal(pill.getAttribute('slot-id'), UTOPIA_MAIN_AI_SLOT_ID);
-    assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
-
-    // Clicking "配置模型路由" delegates directly to getNimiShell().openModelDrawer('main').
+    assert.ok(!container.querySelector('nimi-model-pill'));
+    // While unconfigured the setup action is the single model trigger.
     const configureBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('配置模型路由'),
     );
@@ -321,15 +321,12 @@ test('NaturalLanguageTunerSection delegates model selection 100% to platform she
     });
     await waitForCondition(() => Boolean(container.textContent?.includes('模型已就绪')));
 
-    // Header "模型路由" button also delegates to openModelDrawer('main').
-    const headerRouteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.trim() === '模型路由',
-    );
-    assert.ok(headerRouteBtn, 'expected 模型路由 button');
-    await act(async () => {
-      headerRouteBtn.click();
-    });
-    assert.deepEqual(drawerOpenedSlots, ['main', 'main']);
+    assert.equal(container.querySelector('nimi-model-pill')?.getAttribute('slot-id'), UTOPIA_MAIN_AI_SLOT_ID);
+    assert.equal(container.textContent?.includes('配置模型路由'), false);
+    setSnapshot({ revision: 'rev-ai-2', config: null, effectiveSelections: [] });
+    await act(async () => { fakeShell.dispatchEvent(new CustomEvent('nimi:slot-change', { bubbles: true })); });
+    await waitForCondition(() => Boolean(container.textContent?.includes('配置模型路由')));
+    const headerRouteBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('配置模型路由'))!;
 
     // Without <nimi-shell> mounted, falls back cleanly to Nimi Home openDesktopIntent (still zero local writes).
     fakeShell.remove();
@@ -521,6 +518,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
         if (command === 'nimi.shell.localApp.sessionStatus') {
           return {
             state: 'ready', reasonCode: 'action-executed', retryable: false,
+            features: { modelSettings: true, localAgents: true, agentManagement: false },
             currentUser: {
               state: 'ready', reasonCode: 'action-executed', retryable: false,
               value: { handle: 'reader', displayName: 'Reader', avatarUrl: null },
@@ -635,26 +633,27 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
       container.querySelector('aside.utopia-floating-drawer'),
       'Escape closing Pack Library modal must NOT collapse the underlying Utopia floating drawer',
     );
-    assert.equal(
-      document.activeElement,
-      packLibraryTrigger,
+    // Radix restores focus after unmount, on its own task.
+    await waitForCondition(() => document.activeElement === packLibraryTrigger);
+    assert.ok(
+      document.activeElement === packLibraryTrigger,
       'Escape closing Pack Library modal must return focus to its trigger button',
     );
 
     // 4. Tuner panel delegates model selection via <nimi-model-pill slot-id="main"> + real mounted <nimi-shell> without a second AI config modal
-    assert.ok(container.querySelector('nimi-model-pill[slot-id="main"]'), 'expected <nimi-model-pill slot-id="main"> inside tuner panel');
+    assert.ok(!container.querySelector('nimi-model-pill'));
     assert.ok(document.getElementById('nimi-shell-bootstrap'), 'expected src/main.tsx to inject #nimi-shell-bootstrap');
     const mountedShell = document.querySelector('nimi-shell') as (HTMLElement & {
-      openModelDrawer?: (slotId?: string) => void;
-      closeModelDrawer?: () => void;
+      openCenter?: (target: { section: 'models'; slotId: string }) => void;
+      closeCenter?: () => void;
     }) | null;
     assert.ok(mountedShell, 'expected src/main.tsx to mount real <nimi-shell>');
-    assert.equal(typeof mountedShell.openModelDrawer, 'function', 'expected <nimi-shell> custom element to be upgraded');
+    assert.equal(typeof mountedShell.openCenter, 'function', 'expected <nimi-shell> custom element to be upgraded');
     const drawerCalls: Array<string | undefined> = [];
-    const origOpenDrawer = mountedShell.openModelDrawer!.bind(mountedShell);
-    mountedShell.openModelDrawer = (slotId?: string) => {
-      drawerCalls.push(slotId);
-      origOpenDrawer(slotId);
+    const origOpenDrawer = mountedShell.openCenter!.bind(mountedShell);
+    mountedShell.openCenter = (target) => {
+      drawerCalls.push(target.slotId);
+      origOpenDrawer(target);
     };
     try {
       const configTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -668,7 +667,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
       assert.deepEqual(drawerCalls, ['main']);
       assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
     } finally {
-      mountedShell.openModelDrawer = origOpenDrawer;
+      mountedShell.openCenter = origOpenDrawer;
     }
 
     // 4b. Populate an in-progress draft in the floating drawer and verify Escape does NOT collapse the drawer
@@ -761,7 +760,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
 
     // Ensure <nimi-shell> model drawer is closed before testing unguarded Escape dismissal
     await act(async () => {
-      mountedShell.closeModelDrawer?.();
+      mountedShell.closeCenter?.();
     });
     await flushMicrotasks();
 

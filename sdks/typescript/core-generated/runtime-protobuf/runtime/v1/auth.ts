@@ -66,6 +66,26 @@ export interface CurrentUserDisplayProjection {
     avatarUrl?: string;
 }
 /**
+ * Display only, bound to the current App connection. These fields are never
+ * accepted as authorization input or a substitute for operation admission.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AppFeatureAvailability
+ */
+export interface AppFeatureAvailability {
+    /**
+     * @generated from protobuf field: bool model_settings = 1
+     */
+    modelSettings: boolean;
+    /**
+     * @generated from protobuf field: bool local_agents = 2
+     */
+    localAgents: boolean;
+    /**
+     * @generated from protobuf field: bool agent_management = 3
+     */
+    agentManagement: boolean;
+}
+/**
  * Session posture stays non-authoritative. The optional Current User display
  * value contains exactly the three display-safe fields; its independent reason
  * cannot fail or downgrade the private App Access session.
@@ -89,6 +109,10 @@ export interface OpenLocalAppSessionResponse {
      * @generated from protobuf field: nimi.runtime.v1.ReasonCode current_user_reason_code = 7
      */
     currentUserReasonCode: ReasonCode;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppFeatureAvailability features = 8
+     */
+    features?: AppFeatureAvailability;
 }
 /**
  * Request-empty by design. Runtime accepts renewal only on the same verified
@@ -366,13 +390,77 @@ class CurrentUserDisplayProjection$Type extends MessageType<CurrentUserDisplayPr
  */
 export const CurrentUserDisplayProjection = new CurrentUserDisplayProjection$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AppFeatureAvailability$Type extends MessageType<AppFeatureAvailability> {
+    constructor() {
+        super("nimi.runtime.v1.AppFeatureAvailability", [
+            { no: 1, name: "model_settings", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 2, name: "local_agents", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "agent_management", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AppFeatureAvailability>): AppFeatureAvailability {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.modelSettings = false;
+        message.localAgents = false;
+        message.agentManagement = false;
+        if (value !== undefined)
+            reflectionMergePartial<AppFeatureAvailability>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppFeatureAvailability): AppFeatureAvailability {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bool model_settings */ 1:
+                    message.modelSettings = reader.bool();
+                    break;
+                case /* bool local_agents */ 2:
+                    message.localAgents = reader.bool();
+                    break;
+                case /* bool agent_management */ 3:
+                    message.agentManagement = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AppFeatureAvailability, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bool model_settings = 1; */
+        if (message.modelSettings !== false)
+            writer.tag(1, WireType.Varint).bool(message.modelSettings);
+        /* bool local_agents = 2; */
+        if (message.localAgents !== false)
+            writer.tag(2, WireType.Varint).bool(message.localAgents);
+        /* bool agent_management = 3; */
+        if (message.agentManagement !== false)
+            writer.tag(3, WireType.Varint).bool(message.agentManagement);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AppFeatureAvailability
+ */
+export const AppFeatureAvailability = new AppFeatureAvailability$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class OpenLocalAppSessionResponse$Type extends MessageType<OpenLocalAppSessionResponse> {
     constructor() {
         super("nimi.runtime.v1.OpenLocalAppSessionResponse", [
             { no: 1, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.LocalAppSessionState", LocalAppSessionState, "LOCAL_APP_SESSION_STATE_"] },
             { no: 5, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
             { no: 6, name: "current_user", kind: "message", T: () => CurrentUserDisplayProjection },
-            { no: 7, name: "current_user_reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+            { no: 7, name: "current_user_reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 8, name: "features", kind: "message", T: () => AppFeatureAvailability }
         ]);
     }
     create(value?: PartialMessage<OpenLocalAppSessionResponse>): OpenLocalAppSessionResponse {
@@ -401,6 +489,9 @@ class OpenLocalAppSessionResponse$Type extends MessageType<OpenLocalAppSessionRe
                 case /* nimi.runtime.v1.ReasonCode current_user_reason_code */ 7:
                     message.currentUserReasonCode = reader.int32();
                     break;
+                case /* nimi.runtime.v1.AppFeatureAvailability features */ 8:
+                    message.features = AppFeatureAvailability.internalBinaryRead(reader, reader.uint32(), options, message.features);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -425,6 +516,9 @@ class OpenLocalAppSessionResponse$Type extends MessageType<OpenLocalAppSessionRe
         /* nimi.runtime.v1.ReasonCode current_user_reason_code = 7; */
         if (message.currentUserReasonCode !== 0)
             writer.tag(7, WireType.Varint).int32(message.currentUserReasonCode);
+        /* nimi.runtime.v1.AppFeatureAvailability features = 8; */
+        if (message.features)
+            AppFeatureAvailability.internalBinaryWrite(message.features, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

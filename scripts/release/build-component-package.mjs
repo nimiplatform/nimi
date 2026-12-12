@@ -208,6 +208,7 @@ function verifyAppShellTarball(tarball, expectedVersion, expectedSdkRange) {
     'package/dist/mobile.d.ts',
     'package/dist/browser/shell.js',
     'package/dist/browser/shell-preload.js',
+    'package/dist/browser/agent-center.js',
     'package/dist/browser/manifest.json',
     'package/android/build.gradle',
   ];

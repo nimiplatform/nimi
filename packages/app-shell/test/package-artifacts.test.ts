@@ -60,6 +60,7 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
       'mobile.d.ts',
       'browser/shell.js',
       'browser/shell-preload.js',
+      'browser/agent-center.js',
       'browser/manifest.json',
     ];
     for (const rel of expectedFiles) {
@@ -81,6 +82,12 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
     expect(shellJs).not.toMatch(/["']node:/u);
     expect(shellJs).not.toMatch(/\brequire\s*\(/u);
 
+    const agentJs = fs.readFileSync(path.join(browserDir, 'agent-center.js'), 'utf8');
+    expect(shellJs).toContain('./agent-center.js');
+    expect(shellJs).not.toContain('data-nimi-app-agent-center-entry');
+    expect(agentJs).toContain('data-nimi-app-agent-center-entry');
+    expect(agentJs).not.toMatch(/customElements\.define\(|@import ["']|@source ["']/u);
+
     // shell-preload.js never uses `class extends WebSocket`
     const preloadJs = fs.readFileSync(path.join(browserDir, 'shell-preload.js'), 'utf8');
     expect(preloadJs).not.toMatch(/extends\s+WebSocket/u);
@@ -88,7 +95,7 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
     // Verify manifest.json digests match actual browser bundle bytes
     const manifest = JSON.parse(fs.readFileSync(path.join(browserDir, 'manifest.json'), 'utf8'));
     expect(manifest.package).toBe('@nimiplatform/app-shell');
-    for (const filename of ['shell.js', 'shell-preload.js'] as const) {
+    for (const filename of ['shell.js', 'shell-preload.js', 'agent-center.js'] as const) {
       const entry = manifest.files[filename];
       const bytes = fs.readFileSync(path.join(browserDir, filename));
       const actualSha = createHash('sha256').update(bytes).digest('hex');

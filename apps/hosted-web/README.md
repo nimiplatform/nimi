@@ -34,7 +34,7 @@ Run the focused gateway and release tests with `pnpm --filter @nimiplatform/host
 
 ## Platform shell delivery
 
-The Worker injects `<script type="application/json" id="nimi-shell-bootstrap">`, optional blocking `/__nimi/shell/<version>/shell-preload.js` (for `pc-app-tunnel` releases), and `/__nimi/shell/<version>/shell.js` directly into the `<head>` of every served HTML document via `HTMLRewriter`, keyed by D1 `platform_shell_state` (`active_version` / `canary_version` / `canary_slugs_json`) while keeping published App ZIP32 archives immutable. App archives cannot contain `__nimi/**` or `_releases/**/*.html`.
+The Worker injects `<script type="application/json" id="nimi-shell-bootstrap">`, optional blocking `/__nimi/shell/<version>/shell-preload.js` (for `pc-app-tunnel` releases), and `/__nimi/shell/<version>/shell.js` directly into the `<head>` of every served HTML document via `HTMLRewriter`, keyed by D1 `platform_shell_state` (`active_version` / `canary_version` / `canary_slugs_json`) while keeping published App ZIP32 archives immutable. The selected shell loads `agent-center.js` from its own immutable version only when the user enters partner management. Publish all three platform scripts together with the updated D1 schema. App archives cannot contain `__nimi/**` or `_releases/**/*.html`.
 
 Manage platform shell rollouts and instant rollbacks without rebuilding Apps:
 - `node apps/hosted-web/publish.mjs shell-publish <version> <browser-dist-dir> [--canary slug1,slug2]`

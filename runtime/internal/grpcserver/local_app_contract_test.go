@@ -34,13 +34,22 @@ func TestLocalAppSessionWireKeepsPrivateAuthorityOutOfMessages(t *testing.T) {
 			t.Fatalf("OpenLocalAppSessionResponse exposes private authority field %q", forbidden)
 		}
 	}
-	for _, required := range []string{"state", "reason_code", "current_user", "current_user_reason_code"} {
+	for _, required := range []string{"state", "reason_code", "current_user", "current_user_reason_code", "features"} {
 		if response.Fields().ByName(protoreflect.Name(required)) == nil {
 			t.Fatalf("OpenLocalAppSessionResponse missing typed projection field %q", required)
 		}
 	}
-	if response.Fields().Len() != 4 {
-		t.Fatalf("OpenLocalAppSessionResponse fields = %d, want session posture plus isolated Current User posture", response.Fields().Len())
+	if response.Fields().Len() != 5 {
+		t.Fatalf("OpenLocalAppSessionResponse fields = %d, want session posture, isolated Current User and App feature availability", response.Fields().Len())
+	}
+	features := response.Fields().ByName("features").Message().Fields()
+	if features.Len() != 3 {
+		t.Fatalf("unexpected App feature fields: %v", features)
+	}
+	for _, name := range []protoreflect.Name{"model_settings", "local_agents", "agent_management"} {
+		if field := features.ByName(name); field == nil || field.Kind() != protoreflect.BoolKind {
+			t.Fatalf("missing boolean %s", name)
+		}
 	}
 	currentUser := (&runtimev1.CurrentUserDisplayProjection{}).ProtoReflect().Descriptor()
 	if currentUser.Fields().Len() != 3 {

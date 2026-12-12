@@ -572,6 +572,7 @@ function scanDistWebRuntimeLeaks(targetDir, manifest, plannedSources, errors) {
         [...candidateDirs].flatMap((dir) => [
           `${dir}/__nimi/shell/standalone/shell.js`,
           `${dir}/__nimi/shell/standalone/shell-preload.js`,
+          `${dir}/__nimi/shell/standalone/agent-center.js`,
         ]),
       );
   const chunkPaths = new Set();
@@ -772,6 +773,10 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
     const nimiNamespaceBindings = new Set();
 
     const checkSymbolFromNimi = (symbolName, specifier) => {
+      if (specifier.startsWith('@nimiplatform/kit/features/agent-center')
+        && (symbolName === 'mountEmbeddedAgentCenter' || symbolName === 'AppAgentCenterEntry')) {
+        errors.push(`${relativePath}: ordinary Apps open partner management with shell.openCenter({ section: 'agents' })`);
+      }
       if (RETIRED_NIMI_IMPORT_SYMBOLS.has(symbolName)) {
         errors.push(`${relativePath}: retired Nimi symbol import "${symbolName}" from ${specifier} is forbidden`);
       }
@@ -872,16 +877,22 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
         if (dynamicSpecifier) {
           checkModuleSpecifier(dynamicSpecifier);
         }
-        // Check openModelDrawer('slotId') calls on Nimi shell handles as valid slot references
-        if (
-          ts.isPropertyAccessExpression(node.expression)
-          && node.expression.name.text === 'openModelDrawer'
-          && node.arguments.length >= 1
-          && /shell/iu.test(node.expression.expression.getText(sourceFile))
-        ) {
-          const slotArg = stringLiteralText(node.arguments[0]);
-          if (slotArg && slotArg.trim()) {
-            referencedSlotIds.push({ file: relativePath, slotId: slotArg.trim(), kind: 'drawer' });
+        if (ts.isPropertyAccessExpression(node.expression)) {
+          const receiver = node.expression.expression.getText(sourceFile);
+          const method = node.expression.name.text;
+          if (/shell/iu.test(receiver) && (method === 'openModelDrawer' || method === 'closeModelDrawer')) {
+            errors.push(`${relativePath}: retired ${method} call. Use openCenter or closeCenter.`);
+          }
+          if (/statusPill|nimi-status-pill/iu.test(receiver) && ['openMenu', 'closeMenu', 'toggleMenu'].includes(method)) {
+            errors.push(`${relativePath}: retired status menu. Use shell.openCenter({ section: 'account' }).`);
+          }
+          if (method === 'openCenter' && node.arguments.length && /shell/iu.test(receiver)) {
+            const target = unwrapExpr(node.arguments[0]);
+            if (ts.isObjectLiteralExpression(target)) {
+              const field = target.properties.find(p => ts.isPropertyAssignment(p) && propertyNameText(p.name) === 'slotId');
+              const slotId = field && stringLiteralText(field.initializer);
+              if (typeof slotId === 'string') referencedSlotIds.push({ file: relativePath, slotId, kind: 'center' });
+            }
           }
         }
         // Check el.setAttribute('slot', ...) on nimi-model-pill creation/selection
@@ -1223,7 +1234,7 @@ export function runAppAstChecks(targetDir, manifest, { plannedSources } = {}) {
   for (const ref of referencedSlotIds) {
     if (!declaredSlotIds.has(ref.slotId)) {
       errors.push(
-        `${ref.file}: <nimi-model-pill slot-id="${ref.slotId}"> references undeclared ai_slots entry "${ref.slotId}"`,
+        `${ref.file}: ${ref.kind === 'center' ? 'openCenter' : '<nimi-model-pill>'} references undeclared ai_slots entry "${ref.slotId}"`,
       );
     }
   }

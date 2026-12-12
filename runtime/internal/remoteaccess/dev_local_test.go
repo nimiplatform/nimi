@@ -116,15 +116,24 @@ func dialLocalDevClient(t *testing.T, ctx context.Context, svc *Service, req Loc
 	case <-ctx.Done():
 		t.Fatalf("datachannel did not open (maskMDNS=%v): %v", maskOfferHostAsMDNS, ctx.Err())
 	}
-	// Wait briefly for server-side OnOpen to mark peer ready.
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if peer := svc.LocalDevPeerByID(res.ConnectionID); peer != nil && peer.Ready() {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	assertAppFeatures(t, ctx, frames)
 	return res, clientPC, dc, frames
+}
+
+func assertAppFeatures(t *testing.T, ctx context.Context, frames <-chan *runtimev1.RemoteTransportFrame) {
+	t.Helper()
+	select {
+	case frame := <-frames:
+		var features runtimev1.AppFeatureAvailability
+		if frame.GetKind() != runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES ||
+			frame.RequestId != 0 || !frame.ChunkEnd || frame.Method != "" ||
+			proto.Unmarshal(frame.Payload, &features) != nil ||
+			!features.ModelSettings || features.LocalAgents || features.AgentManagement {
+			t.Fatalf("unexpected App opening frame: %v", frame)
+		}
+	case <-ctx.Done():
+		t.Fatal("missing App availability")
+	}
 }
 
 func TestLocalDevWebPeerRealLoopbackConnectAndPrflxAllowed(t *testing.T) {
@@ -605,6 +614,7 @@ func TestLocalDevWebPeerAttachesTunnelDataChannel(t *testing.T) {
 		t.Fatal("DC2 did not open")
 	}
 
+	assertAppFeatures(t, ctx, dc1Frames)
 	nextDC1ReqID := uint32(0)
 	callDC1 := func(method string, out proto.Message) {
 		t.Helper()

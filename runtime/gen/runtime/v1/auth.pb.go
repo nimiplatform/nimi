@@ -325,6 +325,68 @@ func (x *CurrentUserDisplayProjection) GetAvatarUrl() string {
 	return ""
 }
 
+// Display only, bound to the current App connection. These fields are never
+// accepted as authorization input or a substitute for operation admission.
+type AppFeatureAvailability struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ModelSettings   bool                   `protobuf:"varint,1,opt,name=model_settings,json=modelSettings,proto3" json:"model_settings,omitempty"`
+	LocalAgents     bool                   `protobuf:"varint,2,opt,name=local_agents,json=localAgents,proto3" json:"local_agents,omitempty"`
+	AgentManagement bool                   `protobuf:"varint,3,opt,name=agent_management,json=agentManagement,proto3" json:"agent_management,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AppFeatureAvailability) Reset() {
+	*x = AppFeatureAvailability{}
+	mi := &file_runtime_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppFeatureAvailability) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppFeatureAvailability) ProtoMessage() {}
+
+func (x *AppFeatureAvailability) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AppFeatureAvailability.ProtoReflect.Descriptor instead.
+func (*AppFeatureAvailability) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AppFeatureAvailability) GetModelSettings() bool {
+	if x != nil {
+		return x.ModelSettings
+	}
+	return false
+}
+
+func (x *AppFeatureAvailability) GetLocalAgents() bool {
+	if x != nil {
+		return x.LocalAgents
+	}
+	return false
+}
+
+func (x *AppFeatureAvailability) GetAgentManagement() bool {
+	if x != nil {
+		return x.AgentManagement
+	}
+	return false
+}
+
 // Session posture stays non-authoritative. The optional Current User display
 // value contains exactly the three display-safe fields; its independent reason
 // cannot fail or downgrade the private App Access session.
@@ -334,13 +396,14 @@ type OpenLocalAppSessionResponse struct {
 	ReasonCode            ReasonCode                    `protobuf:"varint,5,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
 	CurrentUser           *CurrentUserDisplayProjection `protobuf:"bytes,6,opt,name=current_user,json=currentUser,proto3" json:"current_user,omitempty"`
 	CurrentUserReasonCode ReasonCode                    `protobuf:"varint,7,opt,name=current_user_reason_code,json=currentUserReasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"current_user_reason_code,omitempty"`
+	Features              *AppFeatureAvailability       `protobuf:"bytes,8,opt,name=features,proto3" json:"features,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *OpenLocalAppSessionResponse) Reset() {
 	*x = OpenLocalAppSessionResponse{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[4]
+	mi := &file_runtime_v1_auth_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -352,7 +415,7 @@ func (x *OpenLocalAppSessionResponse) String() string {
 func (*OpenLocalAppSessionResponse) ProtoMessage() {}
 
 func (x *OpenLocalAppSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[4]
+	mi := &file_runtime_v1_auth_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -365,7 +428,7 @@ func (x *OpenLocalAppSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenLocalAppSessionResponse.ProtoReflect.Descriptor instead.
 func (*OpenLocalAppSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *OpenLocalAppSessionResponse) GetState() LocalAppSessionState {
@@ -396,6 +459,13 @@ func (x *OpenLocalAppSessionResponse) GetCurrentUserReasonCode() ReasonCode {
 	return ReasonCode_REASON_CODE_UNSPECIFIED
 }
 
+func (x *OpenLocalAppSessionResponse) GetFeatures() *AppFeatureAvailability {
+	if x != nil {
+		return x.Features
+	}
+	return nil
+}
+
 // Request-empty by design. Runtime accepts renewal only on the same verified
 // local_app_host connection that already owns the current private session.
 // No request data or metadata may select session, process, account, or trust.
@@ -407,7 +477,7 @@ type RenewLocalAppSessionRequest struct {
 
 func (x *RenewLocalAppSessionRequest) Reset() {
 	*x = RenewLocalAppSessionRequest{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[5]
+	mi := &file_runtime_v1_auth_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -419,7 +489,7 @@ func (x *RenewLocalAppSessionRequest) String() string {
 func (*RenewLocalAppSessionRequest) ProtoMessage() {}
 
 func (x *RenewLocalAppSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[5]
+	mi := &file_runtime_v1_auth_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -432,7 +502,7 @@ func (x *RenewLocalAppSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewLocalAppSessionRequest.ProtoReflect.Descriptor instead.
 func (*RenewLocalAppSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{6}
 }
 
 // Host-private and request-empty. Only a still-verified connection previously
@@ -447,7 +517,7 @@ type RebindLocalAppSessionRequest struct {
 
 func (x *RebindLocalAppSessionRequest) Reset() {
 	*x = RebindLocalAppSessionRequest{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[6]
+	mi := &file_runtime_v1_auth_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -459,7 +529,7 @@ func (x *RebindLocalAppSessionRequest) String() string {
 func (*RebindLocalAppSessionRequest) ProtoMessage() {}
 
 func (x *RebindLocalAppSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[6]
+	mi := &file_runtime_v1_auth_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -472,7 +542,7 @@ func (x *RebindLocalAppSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RebindLocalAppSessionRequest.ProtoReflect.Descriptor instead.
 func (*RebindLocalAppSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{7}
 }
 
 // Native App Host lifetime notification for its already-bound connection.
@@ -485,7 +555,7 @@ type WaitLocalAppSessionEndRequest struct {
 
 func (x *WaitLocalAppSessionEndRequest) Reset() {
 	*x = WaitLocalAppSessionEndRequest{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[7]
+	mi := &file_runtime_v1_auth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +567,7 @@ func (x *WaitLocalAppSessionEndRequest) String() string {
 func (*WaitLocalAppSessionEndRequest) ProtoMessage() {}
 
 func (x *WaitLocalAppSessionEndRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[7]
+	mi := &file_runtime_v1_auth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +580,7 @@ func (x *WaitLocalAppSessionEndRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitLocalAppSessionEndRequest.ProtoReflect.Descriptor instead.
 func (*WaitLocalAppSessionEndRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{8}
 }
 
 type WaitLocalAppSessionEndResponse struct {
@@ -521,7 +591,7 @@ type WaitLocalAppSessionEndResponse struct {
 
 func (x *WaitLocalAppSessionEndResponse) Reset() {
 	*x = WaitLocalAppSessionEndResponse{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[8]
+	mi := &file_runtime_v1_auth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -533,7 +603,7 @@ func (x *WaitLocalAppSessionEndResponse) String() string {
 func (*WaitLocalAppSessionEndResponse) ProtoMessage() {}
 
 func (x *WaitLocalAppSessionEndResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[8]
+	mi := &file_runtime_v1_auth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -546,7 +616,7 @@ func (x *WaitLocalAppSessionEndResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitLocalAppSessionEndResponse.ProtoReflect.Descriptor instead.
 func (*WaitLocalAppSessionEndResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{9}
 }
 
 var File_runtime_v1_auth_proto protoreflect.FileDescriptor
@@ -564,13 +634,18 @@ const file_runtime_v1_auth_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\"\n" +
 	"\n" +
 	"avatar_url\x18\x03 \x01(\tH\x00R\tavatarUrl\x88\x01\x01B\r\n" +
-	"\v_avatar_url\"\x87\x03\n" +
+	"\v_avatar_url\"\x8d\x01\n" +
+	"\x16AppFeatureAvailability\x12%\n" +
+	"\x0emodel_settings\x18\x01 \x01(\bR\rmodelSettings\x12!\n" +
+	"\flocal_agents\x18\x02 \x01(\bR\vlocalAgents\x12)\n" +
+	"\x10agent_management\x18\x03 \x01(\bR\x0fagentManagement\"\xcc\x03\n" +
 	"\x1bOpenLocalAppSessionResponse\x12;\n" +
 	"\x05state\x18\x01 \x01(\x0e2%.nimi.runtime.v1.LocalAppSessionStateR\x05state\x12<\n" +
 	"\vreason_code\x18\x05 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12P\n" +
 	"\fcurrent_user\x18\x06 \x01(\v2-.nimi.runtime.v1.CurrentUserDisplayProjectionR\vcurrentUser\x12T\n" +
-	"\x18current_user_reason_code\x18\a \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\x15currentUserReasonCodeJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vtrust_classR\x12account_generationR\x12runtime_boot_epoch\"\x1d\n" +
+	"\x18current_user_reason_code\x18\a \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\x15currentUserReasonCode\x12C\n" +
+	"\bfeatures\x18\b \x01(\v2'.nimi.runtime.v1.AppFeatureAvailabilityR\bfeaturesJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vtrust_classR\x12account_generationR\x12runtime_boot_epoch\"\x1d\n" +
 	"\x1bRenewLocalAppSessionRequest\"\x1e\n" +
 	"\x1cRebindLocalAppSessionRequest\"\x1f\n" +
 	"\x1dWaitLocalAppSessionEndRequest\" \n" +
@@ -607,7 +682,7 @@ func file_runtime_v1_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_runtime_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_runtime_v1_auth_proto_goTypes = []any{
 	(LocalAppSessionState)(0),              // 0: nimi.runtime.v1.LocalAppSessionState
 	(LocalAppTrustClass)(0),                // 1: nimi.runtime.v1.LocalAppTrustClass
@@ -615,33 +690,35 @@ var file_runtime_v1_auth_proto_goTypes = []any{
 	(*OpenDesktopSessionResponse)(nil),     // 3: nimi.runtime.v1.OpenDesktopSessionResponse
 	(*OpenLocalAppSessionRequest)(nil),     // 4: nimi.runtime.v1.OpenLocalAppSessionRequest
 	(*CurrentUserDisplayProjection)(nil),   // 5: nimi.runtime.v1.CurrentUserDisplayProjection
-	(*OpenLocalAppSessionResponse)(nil),    // 6: nimi.runtime.v1.OpenLocalAppSessionResponse
-	(*RenewLocalAppSessionRequest)(nil),    // 7: nimi.runtime.v1.RenewLocalAppSessionRequest
-	(*RebindLocalAppSessionRequest)(nil),   // 8: nimi.runtime.v1.RebindLocalAppSessionRequest
-	(*WaitLocalAppSessionEndRequest)(nil),  // 9: nimi.runtime.v1.WaitLocalAppSessionEndRequest
-	(*WaitLocalAppSessionEndResponse)(nil), // 10: nimi.runtime.v1.WaitLocalAppSessionEndResponse
-	(ReasonCode)(0),                        // 11: nimi.runtime.v1.ReasonCode
+	(*AppFeatureAvailability)(nil),         // 6: nimi.runtime.v1.AppFeatureAvailability
+	(*OpenLocalAppSessionResponse)(nil),    // 7: nimi.runtime.v1.OpenLocalAppSessionResponse
+	(*RenewLocalAppSessionRequest)(nil),    // 8: nimi.runtime.v1.RenewLocalAppSessionRequest
+	(*RebindLocalAppSessionRequest)(nil),   // 9: nimi.runtime.v1.RebindLocalAppSessionRequest
+	(*WaitLocalAppSessionEndRequest)(nil),  // 10: nimi.runtime.v1.WaitLocalAppSessionEndRequest
+	(*WaitLocalAppSessionEndResponse)(nil), // 11: nimi.runtime.v1.WaitLocalAppSessionEndResponse
+	(ReasonCode)(0),                        // 12: nimi.runtime.v1.ReasonCode
 }
 var file_runtime_v1_auth_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.OpenLocalAppSessionResponse.state:type_name -> nimi.runtime.v1.LocalAppSessionState
-	11, // 1: nimi.runtime.v1.OpenLocalAppSessionResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	12, // 1: nimi.runtime.v1.OpenLocalAppSessionResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	5,  // 2: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user:type_name -> nimi.runtime.v1.CurrentUserDisplayProjection
-	11, // 3: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user_reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	2,  // 4: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:input_type -> nimi.runtime.v1.OpenDesktopSessionRequest
-	4,  // 5: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:input_type -> nimi.runtime.v1.OpenLocalAppSessionRequest
-	7,  // 6: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:input_type -> nimi.runtime.v1.RenewLocalAppSessionRequest
-	8,  // 7: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:input_type -> nimi.runtime.v1.RebindLocalAppSessionRequest
-	9,  // 8: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:input_type -> nimi.runtime.v1.WaitLocalAppSessionEndRequest
-	3,  // 9: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:output_type -> nimi.runtime.v1.OpenDesktopSessionResponse
-	6,  // 10: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
-	6,  // 11: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
-	6,  // 12: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
-	10, // 13: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:output_type -> nimi.runtime.v1.WaitLocalAppSessionEndResponse
-	9,  // [9:14] is the sub-list for method output_type
-	4,  // [4:9] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	12, // 3: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user_reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	6,  // 4: nimi.runtime.v1.OpenLocalAppSessionResponse.features:type_name -> nimi.runtime.v1.AppFeatureAvailability
+	2,  // 5: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:input_type -> nimi.runtime.v1.OpenDesktopSessionRequest
+	4,  // 6: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:input_type -> nimi.runtime.v1.OpenLocalAppSessionRequest
+	8,  // 7: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:input_type -> nimi.runtime.v1.RenewLocalAppSessionRequest
+	9,  // 8: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:input_type -> nimi.runtime.v1.RebindLocalAppSessionRequest
+	10, // 9: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:input_type -> nimi.runtime.v1.WaitLocalAppSessionEndRequest
+	3,  // 10: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:output_type -> nimi.runtime.v1.OpenDesktopSessionResponse
+	7,  // 11: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
+	7,  // 12: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
+	7,  // 13: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
+	11, // 14: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:output_type -> nimi.runtime.v1.WaitLocalAppSessionEndResponse
+	10, // [10:15] is the sub-list for method output_type
+	5,  // [5:10] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_auth_proto_init() }
@@ -657,7 +734,7 @@ func file_runtime_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_auth_proto_rawDesc), len(file_runtime_v1_auth_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -172,7 +172,7 @@ struct PlatformLocalAppSession {
     session_bound: AtomicBool,
     account_required: AtomicBool,
     retired: AtomicBool,
-    current_user: RwLock<LocalAppCurrentUserStatus>,
+    ready_status: RwLock<Option<LocalAppSessionStatus>>,
     active_tunnel: Arc<StdMutex<crate::local_app_tunnel::ActiveTunnelSlot>>,
 }
 
@@ -205,7 +205,7 @@ impl PlatformLocalAppSession {
     }
 
     async fn store_ready_status(&self, status: &LocalAppSessionStatus) {
-        *self.current_user.write().await = status.current_user.clone();
+        *self.ready_status.write().await = Some(status.clone());
         self.session_bound.store(true, Ordering::Release);
         self.account_required.store(false, Ordering::Release);
     }
@@ -230,7 +230,7 @@ impl PlatformLocalAppSession {
         let _opening = self.operation_gate.write().await;
         if self.session_bound.load(Ordering::Acquire) {
             self.checked_channel()?;
-            return Ok(ready_session_status(self.current_user.read().await.clone()));
+            return self.ready_status.read().await.clone().ok_or_else(untrusted);
         }
         let response = crate::grpc_limits::runtime_auth_client(self.transport_channel()?)
             .open_local_app_session(OpenLocalAppSessionRequest {})
@@ -313,7 +313,7 @@ impl PlatformLocalAppSession {
             session_bound: AtomicBool::new(true),
             account_required: AtomicBool::new(false),
             retired: AtomicBool::new(false),
-            current_user: RwLock::new(status.current_user.clone()),
+            ready_status: RwLock::new(Some(status.clone())),
             active_tunnel: Arc::new(StdMutex::new(
                 crate::local_app_tunnel::ActiveTunnelSlot::default(),
             )),
@@ -355,8 +355,7 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
             }
             let _operation = self.operation_gate.read().await;
             self.checked_channel()?;
-            let current_user = self.current_user.read().await.clone();
-            Ok(ready_session_status(current_user))
+            self.ready_status.read().await.clone().ok_or_else(untrusted)
         })
     }
 
@@ -2176,7 +2175,7 @@ async fn open_local_app_session() -> Result<Box<dyn NimiLocalAppSession>, LocalA
         session_bound: AtomicBool::new(false),
         account_required: AtomicBool::new(false),
         retired: AtomicBool::new(false),
-        current_user: RwLock::new(unavailable_current_user()),
+        ready_status: RwLock::new(None),
         active_tunnel: Arc::new(StdMutex::new(
             crate::local_app_tunnel::ActiveTunnelSlot::default(),
         )),
@@ -2201,7 +2200,7 @@ async fn open_local_app_session() -> Result<Box<dyn NimiLocalAppSession>, LocalA
         session_bound: AtomicBool::new(false),
         account_required: AtomicBool::new(false),
         retired: AtomicBool::new(false),
-        current_user: RwLock::new(unavailable_current_user()),
+        ready_status: RwLock::new(None),
         active_tunnel: Arc::new(StdMutex::new(
             crate::local_app_tunnel::ActiveTunnelSlot::default(),
         )),
@@ -2214,15 +2213,7 @@ async fn open_local_app_session() -> Result<Box<dyn NimiLocalAppSession>, LocalA
     Ok(Box::new(session))
 }
 
-fn ready_session_status(current_user: LocalAppCurrentUserStatus) -> LocalAppSessionStatus {
-    LocalAppSessionStatus {
-        state: LocalAppSessionState::Ready,
-        reason_code: LocalAppReasonCode::ActionExecuted,
-        retryable: false,
-        current_user,
-    }
-}
-
+#[cfg(test)]
 fn unavailable_current_user() -> LocalAppCurrentUserStatus {
     LocalAppCurrentUserStatus {
         value: None,
@@ -2288,7 +2279,18 @@ fn validate_session_projection(
         },
         _ => return Err(untrusted()),
     };
-    Ok(ready_session_status(current_user))
+    let features = response.features.ok_or_else(untrusted)?;
+    Ok(LocalAppSessionStatus {
+        state: LocalAppSessionState::Ready,
+        reason_code: LocalAppReasonCode::ActionExecuted,
+        retryable: false,
+        current_user,
+        features: crate::LocalAppFeatureAvailability {
+            model_settings: features.model_settings,
+            local_agents: features.local_agents,
+            agent_management: features.agent_management,
+        },
+    })
 }
 
 fn valid_current_user_text(value: &str, maximum: usize) -> bool {
@@ -2444,7 +2446,7 @@ mod tests {
             session_bound: AtomicBool::new(true),
             account_required: AtomicBool::new(false),
             retired: AtomicBool::new(false),
-            current_user: RwLock::new(unavailable_current_user()),
+            ready_status: RwLock::new(None),
             active_tunnel: Arc::new(StdMutex::new(
                 crate::local_app_tunnel::ActiveTunnelSlot::default(),
             )),
@@ -2485,14 +2487,20 @@ mod tests {
             session_bound: AtomicBool::new(false),
             account_required: AtomicBool::new(false),
             retired: AtomicBool::new(false),
-            current_user: RwLock::new(unavailable_current_user()),
+            ready_status: RwLock::new(None),
             active_tunnel: Arc::new(StdMutex::new(
                 crate::local_app_tunnel::ActiveTunnelSlot::default(),
             )),
         };
         assert!(session.can_retry_initial_bootstrap());
         session
-            .store_ready_status(&ready_session_status(unavailable_current_user()))
+            .store_ready_status(&LocalAppSessionStatus {
+                state: LocalAppSessionState::Ready,
+                reason_code: LocalAppReasonCode::ActionExecuted,
+                retryable: false,
+                current_user: unavailable_current_user(),
+                features: Default::default(),
+            })
             .await;
         assert!(!session.can_retry_initial_bootstrap());
         session.record_session_error(&runtime_unauthenticated());
@@ -2526,6 +2534,7 @@ mod tests {
                 avatar_url: None,
             }),
             current_user_reason_code: ACTION_EXECUTED,
+            features: Some(Default::default()),
         })
         .expect("ready Current User");
         assert_eq!(
@@ -2543,6 +2552,7 @@ mod tests {
                 reason_code: ACTION_EXECUTED,
                 current_user: None,
                 current_user_reason_code: CURRENT_USER_DISPLAY_UNAVAILABLE,
+                features: Some(Default::default()),
             })
             .expect("display failure must not fail the App session");
         assert_eq!(unavailable.state, LocalAppSessionState::Ready);
@@ -2566,6 +2576,7 @@ mod tests {
                     avatar_url: Some(avatar.to_string()),
                 }),
                 current_user_reason_code: ACTION_EXECUTED,
+                features: Some(Default::default()),
             };
             assert!(
                 validate_session_projection(response).is_err(),

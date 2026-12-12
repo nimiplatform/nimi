@@ -1,0 +1,44 @@
+@import "../../ui/src/styles.css";
+@import "../../ui/src/themes/light.css";
+@import "../../ui/src/themes/dark.css";
+@import "../../ui/src/themes/nimi-density-compact.css";
+@import "tailwindcss" source(none);
+
+:host {
+  display: block;
+  min-width: 0;
+  font: normal var(--nimi-type-body-size)/1.5 var(--nimi-font-sans);
+  color: var(--nimi-text-primary);
+  text-align: start;
+}
+
+/* Only the drawer owns this compact layout. Other placements retain Kit defaults. */
+.agent-details {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.agent-details [data-chat-agent-center] > .nimi-tabs {
+  flex-wrap: nowrap;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nimi-border-strong) transparent;
+}
+
+.agent-details [data-chat-agent-center] > .nimi-tabs > button {
+  flex: 1 0 auto;
+  padding-inline: 7px;
+  font-size: 13px;
+}
+
+:host(:lang(en)) .agent-details [data-chat-agent-center] > .nimi-tabs > button svg {
+  display: none;
+}
+
+dialog:modal {
+  color-scheme: inherit;
+  font: inherit;
+}

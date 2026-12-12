@@ -10,6 +10,8 @@ export interface NimiAppVitePluginOptions {
 }
 
 export declare const DEV_SHELL_PREFIX: string;
+export declare const DEV_AGENT_CENTER_PATH: string;
+export declare const STANDALONE_AGENT_CENTER_FILE: string;
 export declare const DEV_SHELL_JS_PATH: string;
 export declare const DEV_SHELL_PRELOAD_PATH: string;
 export declare const DEV_PREVIEW_SANDBOX_PATH: string;

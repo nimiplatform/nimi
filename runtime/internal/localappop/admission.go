@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 var (
@@ -49,6 +51,16 @@ func NewEffectiveAppAccessSnapshot(binding SnapshotBinding, declaredDomains []st
 		domains[domain] = struct{}{}
 	}
 	return &EffectiveAppAccessSnapshot{binding: binding, domains: domains, present: true}, nil
+}
+
+// FeatureAvailability projects controls for the current connection. The caller
+// cannot use the projection to select a principal or admit an operation.
+func FeatureAvailability(activated []string) *runtimev1.AppFeatureAvailability {
+	return &runtimev1.AppFeatureAvailability{
+		ModelSettings:   slices.Contains(activated, "runtime.consume"),
+		LocalAgents:     slices.Contains(activated, "agent.local"),
+		AgentManagement: slices.Contains(activated, "agent.configure"),
+	}
 }
 
 // Domains returns a deterministic sorted copy of all activated AppAccess domains

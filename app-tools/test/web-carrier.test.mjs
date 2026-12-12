@@ -550,6 +550,7 @@ test('standalone Vite plugin injects #nimi-shell-bootstrap and emits standalone 
     }));
     writeFileSync(path.join(pkgDir, 'dist', 'index.js'), 'export const waitForNimiShell = async () => null;\n');
     writeFileSync(path.join(pkgDir, 'dist', 'browser', 'shell.js'), 'export const nimiStandaloneShell = true;\n');
+    writeFileSync(path.join(pkgDir, 'dist', 'browser', 'agent-center.js'), 'export const mount = () => {};\n');
     writeFileSync(path.join(pkgDir, 'dist', 'browser', 'shell-preload.js'), 'globalThis.__NIMI_STANDALONE_PRELOAD__ = true;\n');
   };
 
@@ -625,12 +626,13 @@ test('standalone Vite plugin injects #nimi-shell-bootstrap and emits standalone 
   assert.equal(devBootstrap.carrier, 'hosted-web');
   assert.equal(devBootstrap.realmBaseUrl, 'https://standalone.localhost:4479');
   assert.ok(existsSync(path.join(root, 'dist-web-dev', '__nimi', 'shell', 'standalone', 'shell.js')));
+  assert.equal(existsSync(path.join(root, 'dist-web-dev', '__nimi', 'shell', 'standalone', 'agent-center.js')), false);
   assert.ok(readFileSync(path.join(root, 'dist-web-dev', '__nimi', 'shell', 'standalone', 'shell.js'), 'utf8').includes('nimiStandaloneShell'));
 
   // 2. Standalone release build (`!serve`, `release: true`, `base: '/'`) with pc-app-tunnel emits both shell.js & shell-preload.js.
   const tunnelManifest = {
     ...manifest,
-    app_access: ['runtime.consume', 'remote.tunnel'],
+    app_access: ['runtime.consume', 'remote.tunnel', 'agent.local', 'agent.configure'],
     remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/api/items', methods: ['GET'] }] },
   };
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(tunnelManifest));
@@ -660,6 +662,8 @@ test('standalone Vite plugin injects #nimi-shell-bootstrap and emits standalone 
   assert.ok(relHtml.includes('<script src="/__nimi/shell/standalone/shell-preload.js"></script>'));
   assert.ok(relHtml.includes('<script type="module" src="/__nimi/shell/standalone/shell.js"></script>'));
   assert.ok(existsSync(path.join(root, 'dist-web-release', '__nimi', 'shell', 'standalone', 'shell.js')));
+  assert.ok(existsSync(path.join(root, 'dist-web-release', '__nimi', 'shell', 'standalone', 'agent-center.js')));
+  assert.equal(relHtml.includes('agent-center.js'), false);
   assert.ok(existsSync(path.join(root, 'dist-web-release', '__nimi', 'shell', 'standalone', 'shell-preload.js')));
 
   // 3. Dev serve mode (`NIMI_WEB_LOCAL_DEV=1`) serves /__nimi/shell/dev/shell.js, rejects /__nimi/tunnel-sw.js, and injects dev bootstrap.
@@ -711,6 +715,10 @@ test('standalone Vite plugin injects #nimi-shell-bootstrap and emits standalone 
   assert.equal(shellAssetRes.headers['x-nimi-shell-version'], 'dev');
   assert.ok(shellAssetRes.text.includes('nimiStandaloneShell'));
 
+  const agentAsset = await sendLocalHttp('/__nimi/shell/dev/agent-center.js');
+  assert.equal(agentAsset.status, 200);
+  assert.ok(agentAsset.text.includes('export const mount'));
+  assert.equal((await sendLocalHttp('/__nimi/shell/dev/unknown.js')).status, 404);
   const swRes = await sendLocalHttp('/__nimi/tunnel-sw.js');
   assert.equal(swRes.status, 404);
 

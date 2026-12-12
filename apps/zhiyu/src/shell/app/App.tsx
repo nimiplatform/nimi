@@ -2,6 +2,7 @@ import { ZhiyuCharacterDiscovery, type ZhiyuCharacterCache } from '../discovery/
 import { useZhiyuTransportConnected } from '../../production/transport-context.js';
 import type { ZhiyuConversationOpenRequest } from './conversation-open.js';
 import { logRendererEvent } from '@nimiplatform/kit/telemetry';
+import { getNimiShell, type NimiShellEvents } from '@nimiplatform/app-shell';
 import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
 import { ConfirmDialog } from '@nimiplatform/kit/ui';
 import { useZhiyuNavigationOwner, type ZhiyuDestination } from './navigation.js';
@@ -252,6 +253,34 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     ),
     [agentCenterBinding, agentCenterConversationAnchorId, agentCenterHandle, resourcePackController],
   );
+  // The Conversation owns the only live Pack preview and Manager Session.
+  // Let Center navigate here without loading a second React root.
+  useEffect(() => {
+    const shell = getNimiShell();
+    if (!shell || !runtimeSignal) return;
+    const open = (event: NimiShellEvents['nimi:open-agent-center']) => {
+      event.preventDefault();
+      if (runtimeSignal.aborted || !shell.scope?.features.agentManagement) return;
+      const handle = event.detail.agentHandle;
+      if (handle && handle !== agentCenterHandle) {
+        if (!evidence.inventory.localAgents.some(agent => agent.agentHandle === handle)) {
+          setSubmissionError('这位伙伴当前不可用，请重新选择。');
+          return;
+        }
+        handleSelectLocalAgent(handle, 'overview');
+        return;
+      }
+      const current = navigation.getSnapshot().current.destination;
+      if (current.id === 'partner' && current.panel) return;
+      void navigation.push({
+        ...(current.id === 'partner' ? current : { id: 'partner' as const }),
+        panel: 'overview',
+      });
+    };
+    shell.addEventListener('nimi:open-agent-center', open);
+    return () => shell.removeEventListener('nimi:open-agent-center', open);
+  }, [runtimeSignal, agentCenterHandle, agentCenterSession, evidence.inventory.localAgents, navigation]);
+
   const agentCenterSessionRef = useRef(agentCenterSession);
   const agentCenterSnapshot = useSyncExternalStore(
     agentCenterSession?.subscribe ?? subscribeNoop,

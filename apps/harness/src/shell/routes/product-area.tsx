@@ -1,19 +1,14 @@
-import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
+import { getNimiShell } from '@nimiplatform/app-shell';
 import { Conversations } from '../../product/conversations.js';
-import { useAppNavigation, type Destination } from './app-navigation.js';
+import { useAppNavigation } from './app-navigation.js';
 
 export function ProductArea() {
-  const { navigation, sidebarVisible } = useAppNavigation();
-  const id = useNimiNavigationSnapshot<Destination>().current.destination.id;
-
-  const select = (target: Destination['id']) => { void navigation.push({ id: target }); };
-
+  const { sidebarVisible } = useAppNavigation();
   return (
     <Conversations
       sidebarVisible={sidebarVisible}
-      activeDestination={id}
-      openModels={() => select('models')}
-      openConversations={() => select('conversations')}
+      openModels={() => getNimiShell()?.openCenter({ section: 'models' })}
+      openPartnerSettings={() => getNimiShell()?.openCenter({ section: 'agents' })}
     />
   );
 }

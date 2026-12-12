@@ -15,6 +15,8 @@ registerHooks({
 
 test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating RightAgentPanel drawer', async (t) => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   let matchesDark = true;
   const listeners = new Set();
   const mediaQuery = {
@@ -192,7 +194,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
       await act(async () => {
         snapshot = {
           identity: { status: 'signed-in', user: { displayName: 'Tester' }, viewKey: 'in-1' },
-          runtime: { status: 'connected', scope: { client: {}, signal: new AbortController().signal, viewKey: 'rt-1' }, displayName: 'My PC' },
+          runtime: { status: 'connected', scope: { client: {}, features: { localAgents: true, agentManagement: true, modelSettings: false }, signal: new AbortController().signal, viewKey: 'rt-1' }, displayName: 'My PC' },
           busy: 'none',
           pendingRevocation: false,
           issue: null,

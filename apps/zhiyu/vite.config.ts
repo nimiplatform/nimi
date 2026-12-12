@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => {
   }
   if (mode !== 'web' && mode !== 'web-release') return nativeConfig;
   return mergeConfig(nativeConfig, {
+    // The scanner runs before transformIndexHtml swaps the native entry.
+    optimizeDeps: { entries: ['src/web/main.tsx'] },
     plugins: [nimiAppVitePlugin({ root: __dirname,
       env: { ...loadEnv(mode, __dirname, ''), ...process.env, NIMI_APP_CARRIER: 'web' },
     }),

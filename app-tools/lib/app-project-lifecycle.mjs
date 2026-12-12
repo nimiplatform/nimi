@@ -876,6 +876,10 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
     if (!browserDir) {
       throw installRequiredError('Installed @nimiplatform/app-shell is missing dist/browser/shell.js');
     }
+    if (manifest.app_access.includes('agent.configure')
+      && !statSync(path.join(browserDir, 'agent-center.js'), { throwIfNoEntry: false })?.isFile()) {
+      throw installRequiredError('Installed @nimiplatform/app-shell is missing dist/browser/agent-center.js for agent.configure');
+    }
     if (manifest.remote_access?.mode === 'pc-app-tunnel'
       && !statSync(path.join(browserDir, 'shell-preload.js'), { throwIfNoEntry: false })?.isFile()) {
       throw installRequiredError('Installed @nimiplatform/app-shell is missing dist/browser/shell-preload.js required by pc-app-tunnel');

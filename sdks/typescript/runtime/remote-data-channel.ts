@@ -3,6 +3,7 @@ import type { CoreUnaryRequest, CoreStreamRequest, CoreClientStreamRequest, Nimi
 import { createNimiError } from '../types/index.js';
 import { getRuntimeWireCodec, type RuntimeWireCodec } from '../core-generated/runtime-wire-codecs.js';
 import { RemoteTransportFrame, RemoteTransportFrameKind as Kind } from '../core-generated/runtime-protobuf/runtime/v1/remote_access.js';
+import { AppFeatureAvailability } from '../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import { ReasonCode } from '../core-generated/runtime-protobuf/runtime/v1/common.js';
 import { projectRuntimeExecutionDiagnostic } from './execution-diagnostic.js';
 import {
@@ -47,7 +48,10 @@ export class RuntimeDataChannelTransport implements CoreTransport {
   #closed = false;
   #sending: Promise<void> = Promise.resolve();
 
-  constructor(channel: RuntimeDataChannel, current: () => boolean) {
+  #opening?: (features: Readonly<AppFeatureAvailability>) => void;
+
+  constructor(channel: RuntimeDataChannel, current: () => boolean, opening?: (features: Readonly<AppFeatureAvailability>) => void) {
+    this.#opening = opening;
     this.#channel = channel; this.#current = current;
     this.#dispose = [channel.onMessage(bytes => this.#receive(bytes)), channel.onClose(() => this.close())];
   }
@@ -254,6 +258,17 @@ export class RuntimeDataChannelTransport implements CoreTransport {
     try {
       if (bytes.byteLength > CHUNK_BYTES + 8192) throw protocolError('Oversized direct frame.');
       const frame = RemoteTransportFrame.fromBinary(bytes, { readUnknownField: 'throw' });
+      if (this.#opening) {
+        if (frame.kind !== Kind.APP_FEATURES || frame.requestId !== 0 || !frame.chunkEnd || frame.payload.byteLength > CHUNK_BYTES
+          || frame.method || frame.timeoutMs || frame.traceId || frame.idempotencyKey || frame.diagnostic
+          || frame.grpcCode || frame.message || frame.errorInfo || frame.inputCredits) {
+          throw protocolError('Invalid App opening frame.');
+        }
+        const features = AppFeatureAvailability.fromBinary(frame.payload, { readUnknownField: 'throw' });
+        this.#opening(Object.freeze(features));
+        this.#opening = undefined;
+        return;
+      }
       if (!frame.requestId || frame.requestId >= this.#nextId || frame.method || frame.timeoutMs || frame.traceId || frame.idempotencyKey || frame.payload.byteLength > CHUNK_BYTES) throw protocolError('Invalid direct response.');
       const pending = this.#pending.get(frame.requestId); if (!pending) return;
       if (frame.kind === Kind.ERROR) {

@@ -1,4 +1,6 @@
 import React, { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { currentFocusTarget, NimiOverlayContainer, useOverlayContainer } from './overlay-container.js';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { FOCUSABLE_ELEMENTS_SELECTOR } from '../a11y/focus.js';
@@ -72,11 +74,12 @@ function DialogPresenceLayer({
   onClose?: () => void;
   children?: ReactNode;
 }) {
+  const container = useOverlayContainer();
   const isPresent = useIsPresent();
   const exitingPointerStyle: CSSProperties | undefined = isPresent ? undefined : { pointerEvents: 'none' };
 
   return (
-    <DialogPrimitive.Portal forceMount>
+    <DialogPrimitive.Portal container={container} forceMount>
       <DialogPrimitive.Overlay asChild forceMount style={exitingPointerStyle}>
         <motion.div
           className={cn(
@@ -130,7 +133,7 @@ export function DialogContent({
   // captured on open and restored on close, while Radix performs its default
   // initial focus (first focusable child, else the content container).
   const handleOpenAutoFocus = () => {
-    const activeElement = document.activeElement;
+    const activeElement = currentFocusTarget();
     focusReturnTargetRef.current = activeElement instanceof HTMLElement ? activeElement : null;
   };
 
@@ -238,12 +241,40 @@ type OverlayShellProps = {
   'data-testid'?: string;
 };
 
-function currentFocusTarget(): HTMLElement | null {
-  return typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-    ? document.activeElement : null;
+// Inside another modal, the browser must own modality for the inner overlay
+// too. Keep descendant portals inside it, away from the inert parent surface.
+function EmbeddedOverlay({ children, onClose, titleId, descriptionId }: {
+  children: ReactNode;
+  onClose?: () => void;
+  titleId?: string;
+  descriptionId?: string;
+}) {
+  const [dialog, setDialog] = React.useState<HTMLDialogElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (!dialog) return;
+    const trigger = currentFocusTarget();
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (trigger?.isConnected && !trigger.matches(':disabled')) trigger.focus({ preventScroll: true });
+    };
+  }, [dialog]);
+  return (
+    <dialog
+      ref={setDialog}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-inherit backdrop:bg-transparent"
+      onCancel={(event) => { event.preventDefault(); onClose?.(); }}
+    >
+      {dialog && <NimiOverlayContainer value={dialog}>{children}</NimiOverlayContainer>}
+    </dialog>
+  );
 }
 
 function OverlayShellPresenceLayer({
+  titleId,
+  descriptionId,
   drawerBackdropPositionClass,
   backdropKindClass,
   className,
@@ -262,6 +293,8 @@ function OverlayShellPresenceLayer({
   mergedPanelStyle,
   panelInner,
 }: {
+  titleId?: string;
+  descriptionId?: string;
   drawerBackdropPositionClass: string;
   backdropKindClass: string;
   className?: string;
@@ -280,13 +313,14 @@ function OverlayShellPresenceLayer({
   mergedPanelStyle?: CSSProperties;
   panelInner: ReactNode;
 }) {
+  const container = useOverlayContainer();
   const isPresent = useIsPresent();
   const exitingPointerStyle: CSSProperties | undefined = isPresent ? undefined : { pointerEvents: 'none' };
 
   const handleOpenAutoFocus = (event: Event) => {
     const candidate = event.currentTarget ?? event.target;
     if (!(candidate instanceof HTMLElement)) return;
-    const active = document.activeElement;
+    const active = currentFocusTarget();
     if (active instanceof HTMLElement && active !== candidate && candidate.contains(active)) {
       event.preventDefault();
       return;
@@ -295,7 +329,7 @@ function OverlayShellPresenceLayer({
       for (const control of section.querySelectorAll<HTMLElement>(FOCUSABLE_ELEMENTS_SELECTOR)) {
         if (control.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
         control.focus({ preventScroll: true });
-        if (document.activeElement === control) {
+        if (currentFocusTarget() === control) {
           event.preventDefault();
           return;
         }
@@ -303,20 +337,56 @@ function OverlayShellPresenceLayer({
     }
   };
 
+  const backdrop = (
+    <motion.div
+      onClick={container && closeOnBackdrop && isPresent ? onClose : undefined}
+      className={cn(
+        'nimi-overlay-backdrop fixed z-[var(--nimi-z-dialog)] bg-[var(--nimi-overlay-backdrop)]',
+        !isPresent && 'pointer-events-none',
+        drawerBackdropPositionClass,
+        backdropKindClass,
+        className,
+      )}
+      {...backdropMotion}
+      style={{ ...backdropMotion.style, pointerEvents: isPresent ? 'auto' : 'none' }}
+    />
+  );
+  const panel = (
+    <motion.div
+      data-testid={resolvedDataTestId}
+      className={cn(
+        'nimi-overlay-panel fixed top-1/2 left-1/2 z-[var(--nimi-z-dialog)] -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] shadow-[var(--nimi-elevation-modal)]',
+        !isPresent && 'pointer-events-none',
+        defaultWidthClass,
+        panelKindClass,
+        drawerClasses,
+        sizeClass,
+        panelClassName,
+      )}
+      {...panelMotion}
+      style={{
+        ...panelMotion.style,
+        ...mergedPanelStyle,
+        ...(isPresent ? undefined : { pointerEvents: 'none' }),
+      }}
+    >
+      {panelInner}
+    </motion.div>
+  );
+  if (container) {
+    return createPortal(
+      <EmbeddedOverlay titleId={titleId} descriptionId={descriptionId} onClose={isPresent ? onClose : undefined}>
+        {backdrop}
+        {panel}
+      </EmbeddedOverlay>,
+      container,
+    );
+  }
+
   return (
     <DialogPrimitive.Portal forceMount>
       <DialogPrimitive.Overlay asChild forceMount style={exitingPointerStyle}>
-        <motion.div
-          className={cn(
-            'nimi-overlay-backdrop fixed z-[var(--nimi-z-dialog)] bg-[var(--nimi-overlay-backdrop)]',
-            !isPresent && 'pointer-events-none',
-            drawerBackdropPositionClass,
-            backdropKindClass,
-            className,
-          )}
-          {...backdropMotion}
-          style={{ ...backdropMotion.style, pointerEvents: isPresent ? 'auto' : 'none' }}
-        />
+        {backdrop}
       </DialogPrimitive.Overlay>
       <DialogPrimitive.Content asChild forceMount
         aria-modal={isPresent ? 'true' : undefined}
@@ -333,26 +403,7 @@ function OverlayShellPresenceLayer({
         onInteractOutside={closeOnBackdrop ? undefined : (e) => e.preventDefault()}
         style={exitingPointerStyle}
       >
-        <motion.div
-          data-testid={resolvedDataTestId}
-          className={cn(
-            'nimi-overlay-panel fixed top-1/2 left-1/2 z-[var(--nimi-z-dialog)] -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] shadow-[var(--nimi-elevation-modal)]',
-            !isPresent && 'pointer-events-none',
-            defaultWidthClass,
-            panelKindClass,
-            drawerClasses,
-            sizeClass,
-            panelClassName,
-          )}
-          {...panelMotion}
-          style={{
-            ...panelMotion.style,
-            ...mergedPanelStyle,
-            ...(isPresent ? undefined : { pointerEvents: 'none' }),
-          }}
-        >
-          {panelInner}
-        </motion.div>
+        {panel}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
@@ -438,7 +489,7 @@ export function OverlayShell({
     // old overlay exits. Neither our restoration nor Radix's fallback may
     // take that focus back, even when the old trigger is still mounted.
     event.preventDefault();
-    const activeElement = document.activeElement;
+    const activeElement = currentFocusTarget();
     const closingScope = event.target instanceof HTMLElement ? event.target : null;
     if (activeElement && activeElement !== document.body && activeElement !== document.documentElement
       && !closingScope?.contains(activeElement)) return;
@@ -485,14 +536,17 @@ export function OverlayShell({
     && resolvedCloseLabel.length > 0
     && (hasHeader || showCloseButton === true || closeLabel !== undefined),
   );
+  const embeddedTitleId = React.useId();
+  const embeddedDescriptionId = React.useId();
+  const embedded = useOverlayContainer();
   const titleHeading = title ? (
     <DialogPrimitive.Title asChild>
-      <div className="text-[length:var(--nimi-type-section-title-size)] font-[var(--nimi-type-section-title-weight)] leading-[var(--nimi-type-section-title-line-height)] tracking-[var(--nimi-type-section-title-letter-spacing)] text-[var(--nimi-text-primary)]">{title}</div>
+      <div {...(embedded ? { id: embeddedTitleId } : {})} className="text-[length:var(--nimi-type-section-title-size)] font-[var(--nimi-type-section-title-weight)] leading-[var(--nimi-type-section-title-line-height)] tracking-[var(--nimi-type-section-title-letter-spacing)] text-[var(--nimi-text-primary)]">{title}</div>
     </DialogPrimitive.Title>
   ) : null;
   const titleDescription = description ? (
     <DialogPrimitive.Description asChild>
-      <div className="mt-1 text-[length:var(--nimi-type-body-sm-size)] font-normal leading-[var(--nimi-type-body-sm-line-height)] text-[var(--nimi-text-secondary)]">{description}</div>
+      <div {...(embedded ? { id: embeddedDescriptionId } : {})} className="mt-1 text-[length:var(--nimi-type-body-sm-size)] font-normal leading-[var(--nimi-type-body-sm-line-height)] text-[var(--nimi-text-secondary)]">{description}</div>
     </DialogPrimitive.Description>
   ) : null;
   const titleNode = title || description || hasCloseButton ? (
@@ -553,6 +607,8 @@ export function OverlayShell({
       {presenceMounted || open ? <AnimatePresence onExitComplete={finishExit}>
         {open ? (
           <OverlayShellPresenceLayer
+            titleId={title ? embeddedTitleId : undefined}
+            descriptionId={description ? embeddedDescriptionId : undefined}
             drawerBackdropPositionClass={drawerBackdropPositionClass}
             backdropKindClass={backdropKindClass}
             className={className}

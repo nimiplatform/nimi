@@ -1,5 +1,5 @@
 import { UserRound, X } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useState } from 'react';
 import {
   Button,
   ConfirmDialog,
@@ -544,7 +544,7 @@ export function AgentCenter(props: AgentCenterProps) {
   );
   const activeSection = props.activeSection || uncontrolledSection;
   const [behaviorNavigation, setBehaviorNavigation] = useState({ dirty: false, saving: false });
-  const [pendingExit, setPendingExit] = useState<AgentCenterSectionId | 'close' | null>(null);
+  const [pendingExit, setPendingExit] = useState<(() => void) | null>(null);
   const chrome = props.chrome || 'standalone';
   const setup = agentCenterSetupProgress(state);
   const sectionLabels = useMemo(
@@ -569,22 +569,21 @@ export function AgentCenter(props: AgentCenterProps) {
     }
     props.onSectionChange?.(section);
   }, [props.activeSection, props.onSectionChange]);
-  const setSection = useCallback((section: AgentCenterSectionId) => {
-    if (behaviorNavigation.saving) return;
-    if (activeSection === 'behavior' && section !== 'behavior' && behaviorNavigation.dirty) {
-      setPendingExit(section);
-      return;
-    }
-    commitSection(section);
-  }, [activeSection, behaviorNavigation.dirty, behaviorNavigation.saving, commitSection]);
-  const requestClose = useCallback(() => {
+  const requestLeave = useCallback((proceed: () => void) => {
     if (behaviorNavigation.saving) return;
     if (activeSection === 'behavior' && behaviorNavigation.dirty) {
-      setPendingExit('close');
+      setPendingExit(() => proceed);
       return;
     }
-    props.placementActions?.close?.();
-  }, [activeSection, behaviorNavigation.dirty, behaviorNavigation.saving, props.placementActions]);
+    proceed();
+  }, [activeSection, behaviorNavigation.dirty, behaviorNavigation.saving]);
+  useImperativeHandle(props.navigationRef, () => ({ requestLeave }), [requestLeave]);
+  const setSection = useCallback((section: AgentCenterSectionId) => {
+    if (section !== activeSection) requestLeave(() => commitSection(section));
+  }, [activeSection, requestLeave, commitSection]);
+  const requestClose = useCallback(() => {
+    if (props.placementActions?.close) requestLeave(props.placementActions.close);
+  }, [requestLeave, props.placementActions]);
   const placementActions = useMemo(() => {
     if (!props.placementActions?.close) return props.placementActions;
     return { ...props.placementActions, close: requestClose };
@@ -703,11 +702,8 @@ export function AgentCenter(props: AgentCenterProps) {
         message={translateAgentCenter(props.i18n, 'AgentCenter.lifeSettings.leaveMessage', agentCenterEnCatalog['AgentCenter.lifeSettings.leaveMessage'])}
         onClose={() => setPendingExit(null)}
         onConfirm={() => {
-          if (!pendingExit) return;
-          const destination = pendingExit;
           setPendingExit(null);
-          if (destination === 'close') props.placementActions?.close?.();
-          else commitSection(destination);
+          pendingExit?.();
         }}
         open={pendingExit !== null}
         title={translateAgentCenter(props.i18n, 'AgentCenter.lifeSettings.leaveTitle', agentCenterEnCatalog['AgentCenter.lifeSettings.leaveTitle'])}

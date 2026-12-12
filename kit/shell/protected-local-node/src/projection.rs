@@ -15,6 +15,11 @@ pub(super) fn project_session_status(status: LocalAppSessionStatus) -> JsonValue
         "state": status.state.as_str(),
         "reasonCode": status.reason_code.as_str(),
         "retryable": status.retryable,
+        "features": {
+            "modelSettings": status.features.model_settings,
+            "localAgents": status.features.local_agents,
+            "agentManagement": status.features.agent_management,
+        },
         "currentUser": {
             "state": current_user_state,
             "value": status.current_user.value.map(|value| json!({
@@ -527,6 +532,11 @@ mod tests {
     #[test]
     pub(super) fn session_status_is_ready_without_access_material() {
         let value = project_session_status(LocalAppSessionStatus {
+            features: nimi_shell_protected_local::LocalAppFeatureAvailability {
+                model_settings: true,
+                local_agents: true,
+                agent_management: false,
+            },
             state: LocalAppSessionState::Ready,
             reason_code: LocalAppReasonCode::ActionExecuted,
             retryable: false,
@@ -546,6 +556,7 @@ mod tests {
                 "state": "ready",
                 "reasonCode": "action-executed",
                 "retryable": false,
+                "features": { "modelSettings": true, "localAgents": true, "agentManagement": false },
                 "currentUser": {
                     "state": "ready",
                     "value": { "handle": "tester", "displayName": "Tester", "avatarUrl": null },

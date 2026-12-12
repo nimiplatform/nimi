@@ -1,5 +1,6 @@
 import { CoreClient } from '../core-client/index.js';
 import { RuntimeTypedClient, type RuntimeTypedCallOptions } from '../core-generated/runtime-typed-client.js';
+import type { NimiAppFeatureAvailability } from '../core/app/local-app-runtime-platform.js';
 import type { RuntimeClientSession } from '../realm/runtime-client.js';
 import { createNimiError, isNimiError } from '../types/index.js';
 import type { RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
@@ -225,11 +226,20 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
       reasonCode: answer.rejectionReason || 'DIRECT_CONNECTION_UNAVAILABLE', source: 'runtime' });
     if (!answer.answerSdp || hasRelayCandidate(answer.answerSdp)) throw unavailable();
     options.onState?.('connecting');
-    await peer.setRemoteDescription({ type: 'answer', sdp: answer.answerSdp });
-    await waitFor(() => channel.readyState === 'open', listener => channel.onOpen(listener), controller.signal, 15000);
-    if (!session.active || closed) throw unavailable();
-    transport = new RuntimeDataChannelTransport(channel, () => session.active);
+    // Subscribe before applying the answer so even a loopback peer's first
+    // ordered frame belongs to this connection. Owner sessions do not send it.
+    let features: NimiAppFeatureAvailability | undefined;
+    let notifyReady: (() => void) | undefined;
+    transport = new RuntimeDataChannelTransport(channel, () => session.active,
+      current.source.role === 'app' ? value => { features = value; notifyReady?.(); } : undefined);
     transport.signal.addEventListener('abort', close, { once: true });
+    await peer.setRemoteDescription({ type: 'answer', sdp: answer.answerSdp });
+    await waitFor(
+      () => channel.readyState === 'open' && (current.source.role === 'official_manager' || !!features),
+      listener => { notifyReady = listener; return channel.onOpen(listener); },
+      controller.signal, 15000,
+    );
+    if (!session.active || closed) throw unavailable();
     const runtime = new RuntimeTypedClient(new CoreClient({ transport }));
     options.onState?.('connected');
     const base = { identity: session.identity, primary: current.primary, sourceRevision: current.source.sourceRevision, close };
@@ -254,6 +264,7 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
       ...base,
       get closed() { return closed; },
       role: 'app' as const,
+      features: features!,
       ...appClients!(runtime, current.appId),
       getRemoteAppTunnelStatus: (callOptions?: RuntimeTypedCallOptions) => getRemoteAppTunnelStatus(runtime, callOptions),
       requestRemoteAppWake: (callOptions?: RuntimeTypedCallOptions) => requestRemoteAppWake(runtime, callOptions),

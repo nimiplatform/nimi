@@ -62,6 +62,8 @@ test('web development enforces the Lab origin, scoped browser protocol, and mult
 
 test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances cleanly under StrictMode without inert', async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'https://lab.localhost:4468/', pretendToBeVisual: true });
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   const prev = new Map();
   const injected = {
     window: dom.window,
@@ -222,7 +224,7 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), '<nimi-shell> renders signed-out gate card');
 
     // Connected under StrictMode: exactly 1 live (non-disposed) instance, <nimi-shell> floating dock, no inert.
-    const scope1 = { viewKey: 'conn-1', client: {}, signal: new AbortController().signal };
+    const scope1 = { viewKey: 'conn-1', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal };
     await transition({
       ...snapshot,
       identity: { status: 'signed-in', user: { displayName: 'Alice' }, viewKey: 'id-1', signal: new AbortController().signal },
@@ -244,7 +246,7 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]'), null);
 
     // Reconnect: creates new instance and disposes previous instance cleanly.
-    const scope2 = { viewKey: 'conn-2', client: {}, signal: new AbortController().signal };
+    const scope2 = { viewKey: 'conn-2', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal };
     await transition({
       ...snapshot,
       runtime: { status: 'connected', scope: scope2 },

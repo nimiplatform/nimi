@@ -71,6 +71,7 @@ function listFocusableElements(root: HTMLElement): HTMLElement[] {
 
 function hasExternalOpenOverlay(panel: HTMLElement | null): boolean {
   if (typeof document === 'undefined') return false;
+  if (document.activeElement?.localName === 'nimi-shell') return true;
   const dialogs = document.querySelectorAll('[role="dialog"][data-state="open"]');
   for (const dialog of dialogs) {
     if (dialog !== panel) return true;

@@ -15,6 +15,7 @@ import { integrationErrorCode } from '../src/shell/renderer/features/integration
 test('formal Home setup rejection reaches the SDK consumer through actual IPC and preload projection', async () => {
   const session = OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
     state: LocalAppSessionState.READY, reasonCode: ReasonCode.ACTION_EXECUTED,
+    features: { modelSettings: true, localAgents: true, agentManagement: true },
     currentUserReasonCode: ReasonCode.CURRENT_USER_DISPLAY_UNAVAILABLE,
   }));
   const previous = Object.getOwnPropertyDescriptor(globalThis, '__NIMI_ELECTRON_RUNTIME__');

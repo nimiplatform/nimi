@@ -1,3 +1,5 @@
+import * as bridge from '../src/core/renderer-bridge.js';
+import * as agentLoader from '../src/browser/center-loader.js';
 import { FORBIDDEN_PRIMARY_UI_JARGON } from '../src/core/i18n.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
@@ -146,6 +148,167 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     vi.restoreAllMocks();
   });
 
+  function mountWithFeatures(features: { modelSettings: boolean; localAgents: boolean; agentManagement: boolean }, desktop = false) {
+    const get = vi.fn(async () => ({ revision: '0', config: null, effectiveSelections: [] }));
+    const listOptions = vi.fn(async ({ kind }) => ({ kind, options: [], truncated: false }));
+    const listReferences = vi.fn(async () => [{ displayName: 'River', agentHandle: 'session-a' }]);
+    const open = vi.fn(async () => ({ conversationAnchorId: 'partner_context' }));
+    const client = { conversation: { open }, agents: { listReferences }, aiConfig: { get, listOptions }, agentConfigure: {} } as unknown as NimiAppRuntimeClient;
+    const scope = { client, features, signal: new AbortController().signal, viewKey: 'conn-1' };
+    mountBootstrap({ appId: 'test.center', aiSlots: [{ slotId: 'main', capabilityContract: 'text.generate' }] });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'A' }, viewKey: 'id', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope }, webView: { viewKey: 'view', scope },
+      busy: 'none', issue: null, pendingRevocation: false,
+    });
+    shell.attachSession(desktop ? { ...mock.session, account: { kind: 'home-managed', openAccountOwner: vi.fn() } } : mock.session, { autoStart: false });
+    document.body.append(shell);
+    return { shell, mock, get, listOptions, listReferences, open, shadow: shell.shadowRoot! };
+  }
+
+  it('does not probe namespaces without coverage or assume a slot declaration grants access', async () => {
+    const load = vi.spyOn(agentLoader, 'loadAgentCenter');
+    const { shell, get, listOptions, listReferences, shadow } = mountWithFeatures({
+      modelSettings: false, localAgents: false, agentManagement: true,
+    });
+    shell.openCenter({ section: 'models', slotId: 'main' });
+    await shell.refreshSlots();
+    expect(get).not.toHaveBeenCalled();
+    expect(listOptions).not.toHaveBeenCalled();
+    expect(shadow.querySelector('.center-models')).toBeNull();
+    shell.openCenter({ section: 'agents' });
+    expect(shadow.textContent).toContain('Partner selection is unavailable');
+    expect(listReferences).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('reads lightweight partners only on demand and never loads Kit for a local-only viewer', async () => {
+    const load = vi.spyOn(agentLoader, 'loadAgentCenter');
+    const { shell, shadow, listReferences } = mountWithFeatures({
+      modelSettings: true, localAgents: true, agentManagement: false,
+    });
+    shell.openCenter();
+    expect(listReferences).not.toHaveBeenCalled();
+    shadow.querySelector<HTMLButtonElement>('.center-section[data-section="agents"]')!.click();
+    await vi.waitFor(() => expect(shadow.textContent).toContain('River'));
+    expect(shadow.querySelector('dialog')?.dataset.wide).toBe('false');
+    expect(shadow.querySelector('.partner-avatar')?.textContent).toBe('R');
+    expect(shadow.querySelector('.center-agents h2')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    shell.setAttribute('hide-agents', '');
+    expect(shadow.querySelector('.center-agents')).toBeNull();
+  });
+
+  it('opens Home for a lightweight partner only on activation, using the current conversation anchor', async () => {
+    const send = vi.spyOn(bridge, 'openDesktopIntent').mockResolvedValue({
+      status: 'accepted', confirmation: 'desktop-accepted', bridgeId: 'home', requestId: 'test', appliedTarget: 'open-agent-center',
+    });
+    const { shell, shadow, open } = mountWithFeatures({
+      modelSettings: false, localAgents: true, agentManagement: false,
+    }, true);
+    shell.openCenter({ section: 'agents' });
+    await vi.waitFor(() => expect(shadow.querySelector('.partner-row button')).not.toBeNull());
+    expect(open).not.toHaveBeenCalled();
+    shadow.querySelector<HTMLButtonElement>('.partner-row button')!.click();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith({
+      intent: { kind: 'open-agent-center', conversationAnchorId: 'partner_context' },
+    }));
+    expect(open).toHaveBeenCalledWith({ agentHandle: 'session-a' });
+  });
+
+  it('keeps account navigation actionable, with a single return to an AI-only view', () => {
+    const { shell, shadow } = mountWithFeatures({ modelSettings: true, localAgents: false, agentManagement: false });
+    shell.openCenter();
+    shadow.querySelector<HTMLButtonElement>('button.center-account')!.click();
+    expect(shadow.querySelector('.account-settings')).not.toBeNull();
+    expect(shadow.querySelector('.center-nav, .card-header, .details-box')).toBeNull();
+    const back = shadow.querySelector<HTMLButtonElement>('button.center-account')!;
+    expect(back.getAttribute('aria-label')).toBe('Back to AI models');
+    back.click();
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('models');
+  });
+
+  it('preserves the current section and filter when a model tab is activated twice', async () => {
+    const { shell, shadow, listOptions } = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: false });
+    shell.openCenter();
+    const search = shadow.querySelector<HTMLInputElement>('.search-input')!;
+    search.value = 'partially typed';
+    search.dispatchEvent(new Event('input'));
+    const calls = listOptions.mock.calls.length;
+    shadow.querySelector<HTMLButtonElement>('.center-section[data-section="models"]')!.click();
+    expect(shadow.querySelector('.search-input')).toBe(search);
+    expect(search.value).toBe('partially typed');
+    expect(listOptions.mock.calls).toHaveLength(calls);
+  });
+
+  it('mounts the full partner view once, respects the edit guard and forces disposal on revocation', async () => {
+    let allow: (() => void) | undefined;
+    const dispose = vi.fn();
+    const requestLeave = vi.fn((next: () => void) => { allow = next; });
+    const mount = vi.fn(() => ({ dispose, requestLeave, selectedAgentHandle: 'current' as never }));
+    const load = vi.spyOn(agentLoader, 'loadAgentCenter').mockResolvedValue({ mount });
+    const { shell, mock, shadow } = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: true });
+    shell.openCenter();
+    const dialog = shadow.querySelector('dialog')!;
+    expect(dialog.dataset.wide).toBe('false');
+    expect(load).not.toHaveBeenCalled();
+    shell.openCenter({ section: 'agents' });
+    await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
+    expect(shadow.querySelector('dialog')).toBe(dialog);
+    expect(dialog.dataset.wide).toBe('true');
+    shadow.querySelector<HTMLButtonElement>('.center-section[data-section="agents"]')!.click();
+    shell.openCenter({ section: 'agents', agentHandle: 'current' as never });
+    expect(requestLeave).not.toHaveBeenCalled();
+    shell.openCenter({ section: 'agents', agentHandle: 'another' as never });
+    expect(requestLeave).toHaveBeenCalledOnce();
+    shell.closeCenter();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+    allow!();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    shell.openCenter({ section: 'agents' });
+    await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
+    mock.setSnapshot({ ...mock.session.getSnapshot(), issue: { area: 'runtime', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED', message: 'Paused' },
+      runtime: { status: 'unavailable' }, webView: null });
+    expect(dispose).toHaveBeenCalledTimes(2);
+    const gate = shadow.querySelector('dialog')!;
+    gate.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(gate.open).toBe(true);
+    expect(shadow.querySelector('.center-agents')).toBeNull();
+  });
+
+  it('lets an existing in-place manager take the navigation without loading an extension', () => {
+    const load = vi.spyOn(agentLoader, 'loadAgentCenter');
+    const { shell, shadow } = mountWithFeatures({ modelSettings: false, localAgents: true, agentManagement: true });
+    shell.openCenter();
+    const dialog = shadow.querySelector('dialog')!;
+    expect(shadow.querySelector('.center-nav, button.center-account, .details-box')).toBeNull();
+    const navigate = vi.fn((event: Event) => {
+      expect(dialog.dataset.section).toBe('account');
+      expect(dialog.dataset.wide).toBe('false');
+      expect(dialog.querySelector('.center-agents')).toBeNull();
+      event.preventDefault();
+    });
+    shell.addEventListener('nimi:open-agent-center', navigate);
+    shadow.querySelector<HTMLButtonElement>('.account-action[data-section="agents"]')!.click();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(load).not.toHaveBeenCalled();
+    expect(shadow.querySelector('dialog')).toBeNull();
+  });
+
+  it('discards the result of a module load after the user leaves the section', async () => {
+    const mount = vi.fn();
+    let resolve!: (module: { mount: typeof mount }) => void;
+    vi.spyOn(agentLoader, 'loadAgentCenter').mockReturnValue(new Promise(done => { resolve = done; }));
+    const { shell } = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: true });
+    shell.openCenter({ section: 'agents' });
+    shell.openCenter({ section: 'models' });
+    resolve({ mount });
+    await Promise.resolve();
+    expect(mount).not.toHaveBeenCalled();
+  });
+
   it('State 1 (signed-out & guest-preview): renders 3-step onboarding card, blocks Light DOM when auth-required, stays non-blocking in guest-preview', async () => {
     mountBootstrap({
       appId: 'app.demo.notes',
@@ -199,7 +362,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(appMain.hasAttribute('inert')).toBe(false);
     expect(appMain.getAttribute('aria-hidden')).toBeNull();
     const guestPill = shadow.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
-    expect(guestPill?.textContent).toContain('Sign in with Nimi');
+    expect(guestPill.getAttribute('aria-label')).toContain('Sign in with Nimi');
   });
 
   it('State 2 (pre-connection): renders distinct cards for unbound PC, awaiting-pc-approval, offline PC, and PC app not running (wake on/off/no-Home)', () => {
@@ -283,11 +446,11 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     const scopeCtrl = new AbortController();
     mock.setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
-      runtime: { status: 'connected', scope: { client: dummyClient, signal: scopeCtrl.signal, viewKey: 'conn-1' }, displayName: 'Studio PC' },
+      runtime: { status: 'connected', scope: { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeCtrl.signal, viewKey: 'conn-1' }, displayName: 'Studio PC' },
       busy: 'none',
       issue: null,
       pendingRevocation: false,
-      webView: { viewKey: 'web-1', scope: { client: dummyClient, signal: scopeCtrl.signal, viewKey: 'conn-1' } },
+      webView: { viewKey: 'web-1', scope: { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeCtrl.signal, viewKey: 'conn-1' } },
     });
 
     const requestWake = vi.fn(async (): Promise<NimiShellTunnelStatus> => ({ state: 'ready', pcDisplayName: 'Studio PC' }));
@@ -350,7 +513,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     shell.onAccountSwitchReload = reloadSpy;
     const identitySignal = new AbortController().signal;
     const firstScopeCtrl = new AbortController();
-    const firstScope = { client: dummyClient, signal: firstScopeCtrl.signal, viewKey: 'conn-1' };
+    const firstScope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: firstScopeCtrl.signal, viewKey: 'conn-1' };
 
     const mock = createMockSession({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
@@ -397,7 +560,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(scopeEvents.at(-1)?.scope).toBeNull();
 
     // Reconnect binds fresh scope cleanly
-    const secondScope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-2' };
+    const secondScope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-2' };
     mock.setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope: secondScope, displayName: 'Workstation' },
@@ -480,10 +643,10 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(getPrimaryVisibleText(shadow)).toContain('Sign in with Nimi');
   });
 
-  it('<nimi-status-pill> suppresses default floating corner dock and opens unified account + PC popover', () => {
+  it('a persistent status trigger opens the same Center when the host explicitly hides the handle', () => {
     mountBootstrap({ appId: 'app.demo.dock', displayName: 'Studio' });
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
-    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
     const mock = createMockSession({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
       runtime: { status: 'connected', scope, displayName: 'Alice Mac' },
@@ -498,32 +661,23 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     // Before pill mounts, default floating dock is visible
     expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).not.toBeNull();
 
-    // Mount <nimi-status-pill variant="pill" align="end"> -> floating dock automatically suppressed!
     const pill = document.createElement('nimi-status-pill') as NimiStatusPillCustomElement;
-    pill.setAttribute('variant', 'pill');
-    pill.setAttribute('align', 'end');
     document.body.appendChild(pill);
-
-    expect(shell.hasExternalStatusPill).toBe(true);
+    shell.setAttribute('hide-handle', '');
     expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).toBeNull();
     assertNoInlineStylesOrStyleTags(pill.shadowRoot!);
 
-    // Open popover
     const trigger = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
     expect(trigger.textContent).toContain('PC Connected · Alice Mac');
     trigger.click();
-    expect(pill.popoverOpen).toBe(true);
-    const popoverText = pill.shadowRoot!.querySelector('.popover')?.textContent ?? '';
-    expect(popoverText).toContain('Alice');
-    expect(popoverText).toContain('My Nimi PC');
-    expect(popoverText).toContain('Manage models');
-    expect(popoverText).toContain('Disconnect');
-    expect(popoverText).toContain('Sign out');
-    assertNoForbiddenJargon(pill.shadowRoot!, 'status-pill popover');
-
-    // Disconnecting pill restores floating dock
-    pill.remove();
-    expect(shell.hasExternalStatusPill).toBe(false);
+    const center = shell.shadowRoot!.querySelector('dialog.center')!;
+    expect(center.textContent).toContain('Alice');
+    expect(center.textContent).toContain('Alice Mac');
+    expect(center.textContent).toContain('Disconnect');
+    expect(center.textContent).toContain('Sign out');
+    expect(pill.shadowRoot!.querySelectorAll('button')).toHaveLength(1);
+    shell.closeCenter();
+    shell.removeAttribute('hide-handle');
     expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).not.toBeNull();
   });
 
@@ -541,7 +695,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     const reloadSpy = vi.fn();
     shell.onAccountSwitchReload = reloadSpy;
     const identitySignal = new AbortController().signal;
-    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
     const mock = createMockSession({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope, displayName: 'Alice PC' },
@@ -660,7 +814,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
       expect((await window.fetch('/api/workspaces')).status).toBe(503);
 
       // 3. Connected + transport attached -> clears unavailable and succeeds!
-      const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+      const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
       shell.attachTunnelTransport({ fetch: async () => new Response('live-ok', { status: 200 }) });
       mock.setSnapshot({
         identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
@@ -774,7 +928,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
 
     // While detached, external session transitions to signed-in + connected
     const identitySignal = new AbortController().signal;
-    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-reattach-1' };
+    const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-reattach-1' };
     mock.setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope, displayName: 'Studio PC' },
@@ -805,7 +959,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(appMain.getAttribute('aria-hidden')).toBe('true');
 
     // Transition back to connected -> clears inert again!
-    const scope2 = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-reattach-2' };
+    const scope2 = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-reattach-2' };
     mock.setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope: scope2, displayName: 'Studio PC' },
@@ -897,7 +1051,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
 
     // Unblock via sign-in + connect -> both original and dynamically appended siblings are cleanly restored!
     const identitySignal = new AbortController().signal;
-    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
     mock.setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope, displayName: 'Studio PC' },
@@ -920,7 +1074,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(afterPortal.getAttribute('aria-hidden')).toBeNull();
   });
 
-  it('closes guest modal on Escape without leaking to host keydown listeners and restores focus to trigger', () => {
+  it('closes guest Center on native cancel and restores the trigger without changing app inert attributes', () => {
     mountBootstrap({
       appId: 'app.demo.guest-escape',
       displayName: 'Guest Escape App',
@@ -942,46 +1096,17 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     shell.attachSession(mock.session, { autoStart: false });
     document.body.appendChild(shell);
 
-    const hostWindowKeydown = vi.fn();
-    const hostDocKeydown = vi.fn();
-    window.addEventListener('keydown', hostWindowKeydown);
-    document.addEventListener('keydown', hostDocKeydown);
-
-    try {
-      // 1) When guest modal is closed, Escape passes through to host app untouched
-      const passThroughEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-      document.body.dispatchEvent(passThroughEvent);
-      expect(hostDocKeydown).toHaveBeenCalledTimes(1);
-      expect(hostWindowKeydown).toHaveBeenCalledTimes(1);
-      expect(passThroughEvent.defaultPrevented).toBe(false);
-
-      // 2) Click guest-preview pill to open modal
-      const guestPill = shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
-      guestPill.focus();
-      guestPill.click();
-      expect(shell.shadowRoot!.querySelector('[data-shell-part="gate-backdrop"]')).not.toBeNull();
-      expect(appMain.hasAttribute('inert')).toBe(true);
-
-      // 3) Dispatch Escape from inside Shadow DOM -> closes modal, stops propagation, does NOT leak to host listeners!
-      const closeBtn = shell.shadowRoot!.querySelector('[data-shell-part="gate-card"] button') as HTMLButtonElement;
-      closeBtn.focus();
-      const modalEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-      const stopSpy = vi.spyOn(modalEsc, 'stopPropagation');
-      closeBtn.dispatchEvent(modalEsc);
-
-      expect(modalEsc.defaultPrevented).toBe(true);
-      expect(stopSpy).toHaveBeenCalled();
-      expect(hostDocKeydown).toHaveBeenCalledTimes(1);
-      expect(hostWindowKeydown).toHaveBeenCalledTimes(1);
-      expect(shell.shadowRoot!.querySelector('[data-shell-part="gate-backdrop"]')).toBeNull();
-      expect(appMain.hasAttribute('inert')).toBe(false);
-      // Focus restored to re-rendered guest pill inside Shadow DOM
-      const restoredPill = shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
-      expect(shell.shadowRoot!.activeElement).toBe(restoredPill);
-    } finally {
-      window.removeEventListener('keydown', hostWindowKeydown);
-      document.removeEventListener('keydown', hostDocKeydown);
-    }
+    const trigger = shell.shadowRoot!.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!;
+    trigger.focus();
+    trigger.click();
+    const center = shell.shadowRoot!.querySelector<HTMLDialogElement>('dialog')!;
+    expect(center.open).toBe(true);
+    expect(center.dataset.locked).toBe('false');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect(mock.signIn).not.toHaveBeenCalled();
+    center.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(shell.shadowRoot!.querySelector('dialog')).toBeNull();
+    expect(shell.shadowRoot!.activeElement).toBe(trigger);
   });
 
   it('preserves validated previewSandboxUrl values and strips untrusted previewSandboxUrl values from #nimi-shell-bootstrap', () => {
@@ -1030,7 +1155,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     });
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
     const identitySignal = new AbortController().signal;
-    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-drag-1' };
+    const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-drag-1' };
     const mock = createMockSession({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope, displayName: 'Studio PC' },
@@ -1090,7 +1215,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(dock.getAttribute('data-side')).toBe('left');
     const snappedLeftLayout = (shadow.adoptedStyleSheets.at(-1)!.cssRules[0] as CSSStyleRule).style;
     expect(snappedLeftLayout.getPropertyValue('--_dock-left').trim()).toBe('0px');
-    expect(shadow.querySelector('[data-shell-part="control-hub"]')).toBeNull();
+    expect(shadow.querySelector('[data-shell-part="center"]')).toBeNull();
     assertNoInlineStylesOrStyleTags(shadow);
 
     const stored = JSON.parse(window.localStorage.getItem('nimi:shell:dock-pos:v1') ?? '{}') as { side?: string };
@@ -1132,50 +1257,25 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     window.localStorage.removeItem('nimi:shell:dock-pos:v1');
   });
 
-  it.each([
-    { yRatio: 0.43, direction: 'down' },
-    { yRatio: 0.57, direction: 'up' },
-  ])('bounds the $direction-opening Hub at a middle dock anchor, including after resize', ({ yRatio, direction }) => {
+  it.each(['left', 'right'])('opens from the saved %s edge and keeps the same modal across resize', (side) => {
     const key = 'nimi:shell:dock-pos:v1';
-    const originalHeight = window.innerHeight;
-    window.localStorage.setItem(key, JSON.stringify({ side: 'right', yRatio }));
+    window.localStorage.setItem(key, JSON.stringify({ side, yRatio: 0.5 }));
     try {
-      window.innerHeight = 800;
-      mountBootstrap({ appId: 'app.demo.hub.layout', displayName: 'Studio' });
-      const signal = new AbortController().signal;
-      const scope = { client: dummyClient, signal, viewKey: 'conn-1' };
+      mountBootstrap({ appId: 'app.center.layout', accessMode: 'guest-preview' });
       const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
-      const mock = createMockSession({
-        identity: { status: 'signed-in', user: { accountId: 'acc-1', displayName: 'Alice' }, viewKey: 'id-1', signal },
-        runtime: { status: 'connected', scope },
-        busy: 'none', issue: null, pendingRevocation: false, webView: { viewKey: 'web-1', scope },
-      });
-      shell.attachSession(mock.session, { autoStart: false });
-      document.body.appendChild(shell);
-      const shadow = shell.shadowRoot!;
-      shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
-      let previousBudget = Infinity;
-      for (const viewportHeight of [800, 500]) {
-        window.innerHeight = viewportHeight;
-        window.dispatchEvent(new Event('resize'));
-        const hub = shadow.querySelector<HTMLElement>('[data-shell-part="control-hub"]')!;
-        expect(hub.dataset.openDir).toBe(direction);
-        const layoutSheet = shadow.adoptedStyleSheets.at(-1)!;
-        const layout = (layoutSheet.cssRules[0] as CSSStyleRule).style;
-        const heightBudget = Number.parseFloat(layout.getPropertyValue('--_hub-max-height'));
-        const dockTop = Number.parseFloat(layout.getPropertyValue('--_dock-top'));
-        const triggerRule = Array.from(shadow.adoptedStyleSheets[0]!.cssRules).find(
-          (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === '.dock-icon-btn',
-        )!;
-        const dockHeight = Number.parseFloat(triggerRule.style.height);
-        const space = direction === 'up' ? dockTop : viewportHeight - dockTop - dockHeight;
-        expect(heightBudget).toBeGreaterThan(0);
-        expect(heightBudget).toBeLessThan(space);
-        expect(heightBudget).toBeLessThan(previousBudget);
-        previousBudget = heightBudget;
-      }
+      shell.attachSession(createMockSession({
+        identity: { status: 'signed-out' }, runtime: { status: 'disconnected' },
+        busy: 'none', issue: null, pendingRevocation: false, webView: null,
+      }).session, { autoStart: false });
+      document.body.append(shell);
+      shell.openCenter();
+      const dialog = shell.shadowRoot!.querySelector('dialog')!;
+      expect(dialog.dataset.side).toBe(side);
+      window.dispatchEvent(new Event('resize'));
+      expect(shell.shadowRoot!.querySelector('dialog')).toBe(dialog);
+      shell.shadowRoot!.querySelector<HTMLButtonElement>('.center-grip')!.click();
+      expect(dialog.open).toBe(false);
     } finally {
-      window.innerHeight = originalHeight;
       window.localStorage.removeItem(key);
     }
   });

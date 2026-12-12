@@ -428,8 +428,16 @@ pub struct LocalAppCurrentUserStatus {
     pub retryable: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LocalAppFeatureAvailability {
+    pub model_settings: bool,
+    pub local_agents: bool,
+    pub agent_management: bool,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalAppSessionStatus {
+    pub features: LocalAppFeatureAvailability,
     pub state: LocalAppSessionState,
     pub reason_code: LocalAppReasonCode,
     pub retryable: bool,

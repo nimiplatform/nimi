@@ -6,7 +6,7 @@ import type {
   NimiLocalAppAgentHandle,
   NimiLocalAppClient,
 } from '@nimiplatform/kit/core/sdk-contract';
-import { AppAgentCenterEntry } from '../src/components/AppAgentCenterEntry.js';
+import { AppAgentCenterEntry, type AgentCenterEntryNavigation } from '../src/components/AppAgentCenterEntry.js';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -108,10 +108,13 @@ describe('App Agent Center entry', () => {
     ] });
     const placement = vi.fn((_handle: NimiLocalAppAgentHandle) => null);
     const selected = vi.fn();
-    const node = await renderEntry({ client, initialAgentHandle: HANDLE_A, conversationAnchorId: 'anchor-a', resourcePackPlacementForAgent: placement, onSelectedAgentChange: selected });
+    const navigationRef: { current: AgentCenterEntryNavigation | null } = { current: null };
+    const node = await renderEntry({ client, initialAgentHandle: HANDLE_A, conversationAnchorId: 'anchor-a', resourcePackPlacementForAgent: placement, onSelectedAgentChange: selected, navigationRef });
+    expect(navigationRef.current?.selectedAgentHandle).toBe(HANDLE_A);
     for (const handle of [HANDLE_B, HANDLE_A]) {
       await act(async () => { (node.querySelector(`[data-nimi-app-agent-center-agent-handle="${handle}"]`) as HTMLButtonElement).click(); });
       await flush();
+      expect(navigationRef.current?.selectedAgentHandle).toBe(handle);
     }
     expect(managerCalls.at(-1)).toEqual({ agentHandle: HANDLE_A, conversationAnchorId: 'anchor-a' });
     expect(managerCalls).toContainEqual({ agentHandle: HANDLE_B });
@@ -132,6 +135,26 @@ describe('App Agent Center entry', () => {
     });
     expect(node.querySelector('[data-chat-agent-center="true"]')).toBeTruthy();
     expect(managerCalls).toContainEqual({ agentHandle: HANDLE_A, conversationAnchorId: 'anchor-1' });
+  });
+
+  it('embeds one partner and the six sections without a second page header', async () => {
+    const client = entryClient({ managerCalls: [], references: async () => [
+      { agentHandle: HANDLE_A, agentBinding: 'binding-a', activityAgentRef: 'agr_A', displayName: 'Ada', avatarUrl: null },
+    ] });
+    const node = await renderEntry({ client, chrome: 'embedded' });
+    expect(node.querySelector('h1')).toBeNull();
+    expect(node.querySelector('[role="status"]')?.textContent).toContain('Ada');
+    expect(node.querySelectorAll('[role="tab"]')).toHaveLength(6);
+  });
+
+  it('rejects a stale initial handle before creating a manager session', async () => {
+    const managerCalls: unknown[] = [];
+    const client = entryClient({ managerCalls, references: async () => [
+      { agentHandle: HANDLE_B, agentBinding: 'binding-b', activityAgentRef: 'agr_B', displayName: 'B', avatarUrl: null },
+    ] });
+    const node = await renderEntry({ client, initialAgentHandle: HANDLE_A });
+    expect(node.querySelector('[data-chat-agent-center]')).toBeNull();
+    expect(managerCalls).toEqual([]);
   });
 
   it('requires explicit choice for multiple current references and does not associate by display name or order', async () => {

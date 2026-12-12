@@ -198,7 +198,7 @@ pub use carrier::{
     LocalAppConversationSubscriptionReceiver, LocalAppConversationVoiceRenderRequest,
     LocalAppConversationVoiceRenderResult, LocalAppConversationVoiceTranscriptionRequest,
     LocalAppConversationVoiceTranscriptionResult, LocalAppCurrentUserDisplay,
-    LocalAppCurrentUserStatus, LocalAppEmbodimentSnapshotRequest,
+    LocalAppCurrentUserStatus, LocalAppEmbodimentSnapshotRequest, LocalAppFeatureAvailability,
     LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
     LocalAppPersonaCharacterCreateRequest, LocalAppPersonaCharacterDeleteRequest,
     LocalAppPersonaCharacterGetOwnedRequest, LocalAppPersonaCharacterListOwnedRequest,

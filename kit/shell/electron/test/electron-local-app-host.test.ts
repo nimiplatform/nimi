@@ -1691,6 +1691,7 @@ describe('Electron protected local-app host', () => {
 function statusProjection() {
   return {
     state: 'ready', reasonCode: 'action-executed', retryable: false,
+    features: { modelSettings: true, localAgents: false, agentManagement: false },
     currentUser: {
       state: 'ready',
       value: { handle: 'tester', displayName: 'Tester', avatarUrl: null },

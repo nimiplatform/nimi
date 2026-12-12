@@ -498,6 +498,9 @@ const (
 	RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_DATA   RemoteTransportFrameKind = 8
 	RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END    RemoteTransportFrameKind = 9
 	RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT RemoteTransportFrameKind = 10
+	// Server-only opening frame on an ordinary App's primary channel.
+	// request_id is zero and payload is one complete AppFeatureAvailability.
+	RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES RemoteTransportFrameKind = 11
 )
 
 // Enum value maps for RemoteTransportFrameKind.
@@ -514,6 +517,7 @@ var (
 		8:  "REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_DATA",
 		9:  "REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END",
 		10: "REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT",
+		11: "REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES",
 	}
 	RemoteTransportFrameKind_value = map[string]int32{
 		"REMOTE_TRANSPORT_FRAME_KIND_UNSPECIFIED":          0,
@@ -527,6 +531,7 @@ var (
 		"REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_DATA":   8,
 		"REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END":    9,
 		"REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT": 10,
+		"REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES":         11,
 	}
 )
 
@@ -2922,7 +2927,7 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"$REMOTE_APP_WAKE_STATUS_WAKE_DISABLED\x10\x02\x123\n" +
 	"/REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE\x10\x03\x12(\n" +
 	"$REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED\x10\x04\x12$\n" +
-	" REMOTE_APP_WAKE_STATUS_TIMED_OUT\x10\x05*\x93\x04\n" +
+	" REMOTE_APP_WAKE_STATUS_TIMED_OUT\x10\x05*\xc1\x04\n" +
 	"\x18RemoteTransportFrameKind\x12+\n" +
 	"'REMOTE_TRANSPORT_FRAME_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#REMOTE_TRANSPORT_FRAME_KIND_REQUEST\x10\x01\x12(\n" +
@@ -2935,7 +2940,8 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	".REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_DATA\x10\b\x121\n" +
 	"-REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END\x10\t\x124\n" +
 	"0REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT\x10\n" +
-	"2\x8b\f\n" +
+	"\x12,\n" +
+	"(REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES\x10\v2\x8b\f\n" +
 	"\x1aRuntimeRemoteAccessService\x12s\n" +
 	"\x14GetRemoteAccessState\x12,.nimi.runtime.v1.GetRemoteAccessStateRequest\x1a-.nimi.runtime.v1.GetRemoteAccessStateResponse\x12\x85\x01\n" +
 	"\x1aDisconnectRemoteConnection\x122.nimi.runtime.v1.DisconnectRemoteConnectionRequest\x1a3.nimi.runtime.v1.DisconnectRemoteConnectionResponse\x12y\n" +

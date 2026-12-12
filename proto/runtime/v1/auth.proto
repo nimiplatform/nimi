@@ -49,6 +49,14 @@ message CurrentUserDisplayProjection {
   optional string avatar_url = 3;
 }
 
+// Display only, bound to the current App connection. These fields are never
+// accepted as authorization input or a substitute for operation admission.
+message AppFeatureAvailability {
+  bool model_settings = 1;
+  bool local_agents = 2;
+  bool agent_management = 3;
+}
+
 // Session posture stays non-authoritative. The optional Current User display
 // value contains exactly the three display-safe fields; its independent reason
 // cannot fail or downgrade the private App Access session.
@@ -59,6 +67,7 @@ message OpenLocalAppSessionResponse {
   ReasonCode reason_code = 5;
   CurrentUserDisplayProjection current_user = 6;
   ReasonCode current_user_reason_code = 7;
+  AppFeatureAvailability features = 8;
 }
 
 // Request-empty by design. Runtime accepts renewal only on the same verified

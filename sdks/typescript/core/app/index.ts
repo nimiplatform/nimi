@@ -197,6 +197,7 @@ export {
 } from './local-app-runtime-platform-configure.js';
 export type {
   NimiAppAuthMode,
+  NimiAppFeatureAvailability,
   NimiAppAuthProjection,
   NimiAppAuthUnavailable,
   NimiAppLocalSessionProjection,

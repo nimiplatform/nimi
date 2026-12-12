@@ -108,8 +108,11 @@ func TestLocalAppSessionRequestsRejectCallerAssertions(t *testing.T) {
 }
 
 func TestLocalAppSessionResultAndErrorArePostureOnly(t *testing.T) {
-	response := localAppSessionResponse(LocalAppSessionProjection{})
-	if response.ProtoReflect().Descriptor().Fields().Len() != 4 ||
+	response := localAppSessionResponse(LocalAppSessionProjection{
+		Features: &runtimev1.AppFeatureAvailability{AgentManagement: true, LocalAgents: true},
+	})
+	if response.ProtoReflect().Descriptor().Fields().Len() != 5 ||
+		!response.GetFeatures().GetAgentManagement() || !response.GetFeatures().GetLocalAgents() || response.GetFeatures().GetModelSettings() ||
 		response.GetState() != runtimev1.LocalAppSessionState_LOCAL_APP_SESSION_STATE_READY ||
 		response.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED || response.GetCurrentUser() != nil ||
 		response.GetCurrentUserReasonCode() != runtimev1.ReasonCode_CURRENT_USER_DISPLAY_UNAVAILABLE {

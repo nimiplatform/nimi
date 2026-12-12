@@ -97,6 +97,7 @@ impl UnaryService<RebindLocalAppSessionRequest> for Rebind {
                 reason_code: ACTION_EXECUTED,
                 current_user: None,
                 current_user_reason_code: CURRENT_USER_DISPLAY_UNAVAILABLE,
+                features: Some(Default::default()),
             }))
         })
     }
@@ -110,7 +111,7 @@ fn view(channel: Channel) -> PlatformLocalAppSession {
         session_bound: AtomicBool::new(true),
         account_required: AtomicBool::new(false),
         retired: AtomicBool::new(false),
-        current_user: RwLock::new(unavailable_current_user()),
+        ready_status: RwLock::new(None),
         active_tunnel: Arc::new(StdMutex::new(
             crate::local_app_tunnel::ActiveTunnelSlot::default(),
         )),

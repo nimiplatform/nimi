@@ -14,7 +14,8 @@ New Apps start with the verified dependency defaults in `nimiScaffoldVersions`. 
 2. **Remove retired legacy `.nimi` files**:
    - Delete `.nimi/app-scaffold/intent.json`, `.nimi/scaffold.lock.json`, `.nimi/config/app-identity.yaml`, `.nimi/config/build-profile.yaml`, `.nimi/admission/submission.yaml`, and `.nimi/contracts/scaffold-boundary.yaml`. `nimi-app check`/`sync`/`init` fail closed if any of these remain.
 3. **Migrate UI & session wiring to `@nimiplatform/app-shell`**:
-   - Mount `<nimi-shell>` (its built-in floating dock and Control Hub expose status and all `ai_slots` without adding a Nimi header row; inline `<nimi-status-pill>` and `<nimi-model-pill slot-id="<id>">` — never `slot=` — are optional).
+   - Mount `<nimi-shell>` (its built-in Nimi Center exposes account, PC, model and partner controls without adding a Nimi header row; inline `<nimi-status-pill>` and `<nimi-model-pill slot-id="<id>">` — never `slot=` — are optional).
+   - Use `shell.openCenter({ section: 'models', slotId: 'main' })` and `shell.closeCenter()` in place of the retired drawer and pill menu APIs. `account` and `agents` open the respective sections. Only hide the handle with a persistent alternate entry. Keep the App view across same-identity reconnections and discard old operation handles.
    - Replace retired Kit/SDK imports (`@nimiplatform/kit/auth/app*`, `@nimiplatform/kit/core/app-session`, `AppModelConfigSurface`, `ModelConfigPanel`, `AIConfigRecordControls`, `NimiAppClient`, `createNimiRuntimePlatformClient`, `createNimiVercelProvider`, `@nimiplatform/sdk/ai-runner`, `nimi-ui-module--lab`) with `waitForNimiShell()` from `@nimiplatform/app-shell`.
    - Use `@nimiplatform/app-shell/runtime` ONLY in `native` Electron renderers (never in `web`/`managed-web`) and `@nimiplatform/app-shell/mobile` ONLY in `mobile` Android Capacitor apps.
    - Switch `vite.config.ts` to `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`.

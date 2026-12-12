@@ -35,7 +35,6 @@ export const MANAGED_WEB_CONTENT_SECURITY_POLICY = [
 ].join('; ');
 
 const SHA256_REF_PATTERN = /^sha256:[0-9a-f]{64}$/u;
-const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/u;
 const APP_ID_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/u;
 const SHELL_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const FORBIDDEN_NIMI_ENTRY_PATTERN = /^__nimi(?:\/|$)/iu;
@@ -92,6 +91,7 @@ export type ManagedWebShellBootstrap = {
 export type ManagedWebPlatformShellAsset = {
   readonly version: string;
   readonly shellJs: Buffer;
+  readonly agentCenterJs: Buffer;
 };
 
 export type LoadVerifiedManagedWebSnapshotOptions = {
@@ -124,6 +124,7 @@ export type VerifiedManagedWebSnapshot = {
   readonly shellBootstrap: ManagedWebShellBootstrap;
   readonly rewrittenHtmlPaths: ReadonlySet<string>;
   readonly platformShellJs: Buffer;
+  readonly agentCenterJs: Buffer;
   readonly payloadFiles: ReadonlyMap<string, Buffer>;
 };
 
@@ -380,62 +381,37 @@ export function loadBundledManagedWebPlatformShell(
   carrierDir: string,
   options?: { readonly fallbackAppShellRoot?: string | null },
 ): ManagedWebPlatformShellAsset | undefined {
-  const stagedShellPath = path.join(carrierDir, 'nimi-app-shell.js');
-  const stagedMetaPath = path.join(carrierDir, 'nimi-app-shell.meta.json');
+  const readAsset = (file: string) => {
+    const stat = nodeFs.lstatSync(file);
+    if (!stat.isFile() || stat.size === 0) throw new Error('managed-web-platform-shell-invalid');
+    return nodeFs.readFileSync(file);
+  };
+  const digest = (value: Buffer) => createHash('sha256').update(value).digest('hex');
   try {
-    const stat = nodeFs.lstatSync(stagedShellPath);
-    const metaStat = nodeFs.lstatSync(stagedMetaPath);
-    if (
-      stat.isFile()
-      && !stat.isSymbolicLink()
-      && stat.size > 0
-      && metaStat.isFile()
-      && !metaStat.isSymbolicLink()
-      && metaStat.size > 0
-    ) {
-      const shellJs = nodeFs.readFileSync(stagedShellPath);
-      const meta = JSON.parse(nodeFs.readFileSync(stagedMetaPath, 'utf8')) as {
-        version?: unknown;
-        sha256?: unknown;
-      };
-      if (
-        isValidManagedWebShellVersion(meta.version)
-        && typeof meta.sha256 === 'string'
-        && SHA256_HEX_PATTERN.test(meta.sha256)
-      ) {
-        const digest = createHash('sha256').update(shellJs).digest('hex');
-        if (digest === meta.sha256) {
-          return { version: meta.version, shellJs };
-        }
-      }
+    const shellJs = readAsset(path.join(carrierDir, 'nimi-app-shell.js'));
+    const agentCenterJs = readAsset(path.join(carrierDir, 'nimi-agent-center.js'));
+    const meta = JSON.parse(readAsset(path.join(carrierDir, 'nimi-app-shell.meta.json')).toString('utf8'));
+    if (isValidManagedWebShellVersion(meta.version) && digest(shellJs) === meta.sha256
+      && digest(agentCenterJs) === meta.agentSha256) {
+      return { version: meta.version, shellJs, agentCenterJs };
     }
   } catch {
-    // Fall through to optional monorepo development fallback when staged files are absent.
+    // Only development may resolve the complete asset set from its workspace.
   }
-
-  const fallbackRoot = options?.fallbackAppShellRoot;
-  if (typeof fallbackRoot === 'string' && fallbackRoot.length > 0) {
-    const devShellPath = path.join(fallbackRoot, 'dist', 'browser', 'shell.js');
-    const devPkgPath = path.join(fallbackRoot, 'package.json');
+  const root = options?.fallbackAppShellRoot;
+  if (root) {
     try {
-      const stat = nodeFs.lstatSync(devShellPath);
-      const pkgStat = nodeFs.lstatSync(devPkgPath);
-      if (
-        stat.isFile()
-        && !stat.isSymbolicLink()
-        && stat.size > 0
-        && pkgStat.isFile()
-        && !pkgStat.isSymbolicLink()
-        && pkgStat.size > 0
-      ) {
-        const shellJs = nodeFs.readFileSync(devShellPath);
-        const pkg = JSON.parse(nodeFs.readFileSync(devPkgPath, 'utf8')) as { version?: unknown };
-        if (isValidManagedWebShellVersion(pkg.version)) {
-          return { version: pkg.version, shellJs };
-        }
+      const dir = path.join(root, 'dist', 'browser');
+      const { version } = JSON.parse(readAsset(path.join(root, 'package.json')).toString('utf8'));
+      if (isValidManagedWebShellVersion(version)) {
+        return {
+          version,
+          shellJs: readAsset(path.join(dir, 'shell.js')),
+          agentCenterJs: readAsset(path.join(dir, 'agent-center.js')),
+        };
       }
     } catch {
-      // No dev platform shell available.
+      // No complete development asset set.
     }
   }
   return undefined;
@@ -710,6 +686,7 @@ export function loadVerifiedManagedWebSnapshot(
     !rawPlatformShell
     || !Buffer.isBuffer(rawPlatformShell.shellJs)
     || rawPlatformShell.shellJs.byteLength === 0
+    || !Buffer.isBuffer(rawPlatformShell.agentCenterJs) || rawPlatformShell.agentCenterJs.byteLength === 0
   ) {
     throw new Error('managed-web-platform-shell-missing');
   }
@@ -766,6 +743,7 @@ export function loadVerifiedManagedWebSnapshot(
     shellBootstrap,
     rewrittenHtmlPaths,
     platformShellJs,
+    agentCenterJs: Buffer.from(rawPlatformShell.agentCenterJs),
     payloadFiles,
   });
 }
@@ -931,14 +909,16 @@ export function managedWebContentType(relativePath: string): string {
 export function createManagedWebProtocolHandler(
   snapshot: Pick<
     VerifiedManagedWebSnapshot,
-    'appId' | 'payloadFiles' | 'shellVersion' | 'rewrittenHtmlPaths' | 'platformShellJs'
+    'appId' | 'payloadFiles' | 'shellVersion' | 'rewrittenHtmlPaths' | 'platformShellJs' | 'agentCenterJs'
   >,
 ): (request: Request) => Response {
   const expectedHost = snapshot.appId.toLowerCase();
   const shellVersion = snapshot.shellVersion;
-  const expectedShellRelativePath = isValidManagedWebShellVersion(shellVersion)
-    ? `__nimi/shell/${shellVersion}/shell.js`
-    : null;
+  const assets = new Map<string, Buffer>();
+  if (isValidManagedWebShellVersion(shellVersion)) {
+    assets.set(`__nimi/shell/${shellVersion}/shell.js`, snapshot.platformShellJs);
+    assets.set(`__nimi/shell/${shellVersion}/agent-center.js`, snapshot.agentCenterJs);
+  }
   const rewrittenHtmlPaths = snapshot.rewrittenHtmlPaths ?? new Set<string>();
   return (request: Request): Response => {
     const method = (request.method || 'GET').toUpperCase();
@@ -987,12 +967,8 @@ export function createManagedWebProtocolHandler(
       });
     }
     if (FORBIDDEN_NIMI_ENTRY_PATTERN.test(relative)) {
-      if (
-        expectedShellRelativePath
-        && relative === expectedShellRelativePath
-        && snapshot.platformShellJs
-      ) {
-        const shellBytes = snapshot.platformShellJs;
+      const shellBytes = assets.get(relative);
+      if (shellBytes) {
         const body = method === 'HEAD'
           ? null
           : new Uint8Array(shellBytes.buffer as ArrayBuffer, shellBytes.byteOffset, shellBytes.byteLength);

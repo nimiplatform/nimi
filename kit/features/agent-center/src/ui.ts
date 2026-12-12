@@ -1,3 +1,4 @@
+export { mountEmbeddedAgentCenter } from './embedded.js';
 export { AgentCenter } from './components/AgentCenter.js';
 export { AppAgentCenterEntry } from './components/AppAgentCenterEntry.js';
 export type { AppAgentCenterEntryProps } from './components/AppAgentCenterEntry.js';

@@ -525,6 +525,7 @@ export enum RemoteTransportFrameKind {
   CLIENT_STREAM_DATA = 8,
   CLIENT_STREAM_END = 9,
   CLIENT_STREAM_CREDIT = 10,
+  APP_FEATURES = 11,
 }
 
 export enum RemoteTunnelFrameKind {

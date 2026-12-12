@@ -20,9 +20,10 @@ export function stageManagedWebPlatformShell({
   const resolvedAppShellRoot = path.resolve(appShellRoot);
   const resolvedOutDir = path.resolve(outDir);
   const shellSourcePath = path.join(resolvedAppShellRoot, 'dist', 'browser', 'shell.js');
+  const agentSourcePath = path.join(resolvedAppShellRoot, 'dist', 'browser', 'agent-center.js');
   const packageJsonPath = path.join(resolvedAppShellRoot, 'package.json');
 
-  if (!existsSync(shellSourcePath) && allowAutoBuild) {
+  if (allowAutoBuild && (!existsSync(shellSourcePath) || !existsSync(agentSourcePath))) {
     const buildScript = path.join(resolvedAppShellRoot, 'scripts', 'build.mjs');
     if (!existsSync(buildScript)) {
       throw new Error(`managed-web-platform-shell-build-script-missing:${buildScript}`);
@@ -40,14 +41,10 @@ export function stageManagedWebPlatformShell({
     }
   }
 
-  let stat;
-  try {
-    stat = lstatSync(shellSourcePath);
-  } catch (error) {
-    throw new Error(`managed-web-platform-shell-missing:${shellSourcePath}`, { cause: error });
-  }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size <= 0) {
-    throw new Error(`managed-web-platform-shell-invalid:${shellSourcePath}`);
+  for (const source of [shellSourcePath, agentSourcePath]) {
+    const stat = lstatSync(source, { throwIfNoEntry: false });
+    if (!stat) throw new Error(`managed-web-platform-shell-missing:${source}`);
+    if (!stat.isFile() || stat.size <= 0) throw new Error(`managed-web-platform-shell-invalid:${source}`);
   }
 
   let pkg;
@@ -61,6 +58,8 @@ export function stageManagedWebPlatformShell({
     throw new Error(`managed-web-platform-shell-version-invalid:${version}`);
   }
 
+  const agentBytes = readFileSync(agentSourcePath);
+  const agentSha256 = createHash('sha256').update(agentBytes).digest('hex');
   const shellBytes = readFileSync(shellSourcePath);
   if (shellBytes.byteLength <= 0) {
     throw new Error(`managed-web-platform-shell-empty:${shellSourcePath}`);
@@ -71,7 +70,8 @@ export function stageManagedWebPlatformShell({
   const shellPath = path.join(resolvedOutDir, MANAGED_WEB_PLATFORM_SHELL_FILENAME);
   const metaPath = path.join(resolvedOutDir, MANAGED_WEB_PLATFORM_SHELL_META_FILENAME);
   writeFileSync(shellPath, shellBytes);
-  writeFileSync(metaPath, `${JSON.stringify({ version, sha256 }, null, 2)}\n`, 'utf8');
+  writeFileSync(path.join(resolvedOutDir, 'nimi-agent-center.js'), agentBytes);
+  writeFileSync(metaPath, `${JSON.stringify({ version, sha256, agentSha256 }, null, 2)}\n`, 'utf8');
 
   return Object.freeze({
     version,

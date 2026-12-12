@@ -1,3 +1,4 @@
+import { getNimiShell } from '@nimiplatform/app-shell';
 import { createDesktopNimiAppSession } from '@nimiplatform/app-shell/runtime';
 import type { NimiAppSession, NimiAppSessionSnapshot } from '@nimiplatform/app-shell';
 import type { NimiAppCommand } from '@nimiplatform/kit/core/app-commands';
@@ -70,9 +71,9 @@ function DesktopZhiyuFrame({
   const name = snapshot.identity.status === 'signed-in' ? snapshot.identity.user?.displayName : null;
   const commands = useMemo<readonly NimiAppCommand[]>(() => account.kind === 'home-managed' ? [{
     id: 'zhiyu.account.manage', menu: 'file', group: 'account', order: 10,
-    label: name ? `在 Home 管理账号 · ${name}` : '在 Home 管理账号',
+    label: name ? `Nimi Center · ${name}` : 'Nimi Center',
     state: () => ({ visible: true, enabled: true }),
-    execute: () => account.openAccountOwner(),
+    execute: () => getNimiShell()?.openCenter({ section: 'account' }),
   }] : [], [account, name]);
   return <ZhiyuFrame host={rendererHost.facade} client={client} commands={commands} />;
 }

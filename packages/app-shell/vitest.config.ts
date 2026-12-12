@@ -23,6 +23,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    setupFiles: ['./test/dialog-dom.ts'],
     include: ['test/**/*.test.ts'],
     testTimeout: process.platform === 'win32' ? 15_000 : 5_000,
   },

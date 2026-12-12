@@ -445,15 +445,17 @@ function sha256Buffer(bytes) {
 
 async function readShellBundleFiles(bundleDir) {
   const dirPath = path.resolve(bundleDir);
-  const [shellBytes, preloadBytes] = await Promise.all([
+  const [shellBytes, preloadBytes, agentBytes] = await Promise.all([
     readFile(path.join(dirPath, 'shell.js')),
     readFile(path.join(dirPath, 'shell-preload.js')),
+    readFile(path.join(dirPath, 'agent-center.js')),
   ]);
-  if (shellBytes.length === 0 || preloadBytes.length === 0) {
+  if (shellBytes.length === 0 || preloadBytes.length === 0 || agentBytes.length === 0) {
     throw new Error('Platform shell bundle files must be non-empty');
   }
   const shellDigest = sha256Buffer(shellBytes);
   const preloadDigest = sha256Buffer(preloadBytes);
+  const agentDigest = sha256Buffer(agentBytes);
   let manifest = null;
   try {
     manifest = JSON.parse(await readFile(path.join(dirPath, 'manifest.json'), 'utf8'));
@@ -461,6 +463,9 @@ async function readShellBundleFiles(bundleDir) {
     if (err.code !== 'ENOENT') throw err;
   }
   if (manifest && typeof manifest === 'object') {
+    if (manifest.files?.['agent-center.js']?.sha256 !== agentDigest) {
+      throw new Error('Platform agent-center.js digest mismatch against manifest.json');
+    }
     const manifestShellDigest = manifest.files?.['shell.js']?.sha256;
     const manifestPreloadDigest = manifest.files?.['shell-preload.js']?.sha256;
     if (typeof manifestShellDigest === 'string' && manifestShellDigest !== shellDigest) {
@@ -470,7 +475,7 @@ async function readShellBundleFiles(bundleDir) {
       throw new Error('Platform shell-preload.js digest mismatch against manifest.json');
     }
   }
-  return { shellBytes, preloadBytes, shellDigest, preloadDigest };
+  return { shellBytes, preloadBytes, agentBytes, shellDigest, preloadDigest, agentDigest };
 }
 
 function normalizeCanarySlugs(slugs) {
@@ -493,7 +498,7 @@ export async function publishPlatformShell(bundleDir, version, store, options = 
   }
   const isCanary = Boolean(options.canary || (options.canarySlugs !== undefined && options.promote === false));
   const canarySlugs = isCanary ? normalizeCanarySlugs(options.canarySlugs ?? []) : [];
-  const { shellBytes, preloadBytes, shellDigest, preloadDigest } = await readShellBundleFiles(bundleDir);
+  const { shellBytes, preloadBytes, agentBytes, shellDigest, preloadDigest, agentDigest } = await readShellBundleFiles(bundleDir);
   const shellKey = `platform-shell/${version}/shell.js`;
   const preloadKey = `platform-shell/${version}/shell-preload.js`;
   const ensureImmutableAsset = async (assetKey, bytes, expectedDigest) => {
@@ -518,36 +523,40 @@ export async function publishPlatformShell(bundleDir, version, store, options = 
   };
   await ensureImmutableAsset(shellKey, shellBytes, shellDigest);
   await ensureImmutableAsset(preloadKey, preloadBytes, preloadDigest);
+  await ensureImmutableAsset(`platform-shell/${version}/agent-center.js`, agentBytes, agentDigest);
   const updatedAt = options.now ?? new Date().toISOString();
 
   if (isCanary) {
     const result = await store.query(
-      'UPDATE platform_shell_state SET canary_version=?,canary_shell_digest=?,canary_preload_digest=?,canary_slugs_json=?,updated_at=? WHERE singleton=1',
+      'UPDATE platform_shell_state SET canary_version=?,canary_shell_digest=?,canary_preload_digest=?,canary_agent_digest=?,canary_slugs_json=?,updated_at=? WHERE singleton=1',
       version,
       shellDigest,
       preloadDigest,
+      agentDigest,
       JSON.stringify(canarySlugs),
       updatedAt,
     );
     if (!result.meta?.changes) {
       throw new Error('Cannot stage canary platform shell before active platform_shell_state exists');
     }
-    return { version, mode: 'canary', shellDigest, preloadDigest, canarySlugs, updatedAt };
+    return { version, mode: 'canary', shellDigest, preloadDigest, agentDigest, canarySlugs, updatedAt };
   }
 
   const clearCanary = Number(options.clearCanary !== false);
   await store.query(
-    "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,?,?,?,NULL,NULL,NULL,'[]',?) ON CONFLICT(singleton) DO UPDATE SET active_version=excluded.active_version,active_shell_digest=excluded.active_shell_digest,active_preload_digest=excluded.active_preload_digest,canary_version=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_preload_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE platform_shell_state.canary_slugs_json END,updated_at=excluded.updated_at",
+    "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,active_agent_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,?,?,?,?,NULL,NULL,NULL,'[]',?) ON CONFLICT(singleton) DO UPDATE SET active_version=excluded.active_version,active_shell_digest=excluded.active_shell_digest,active_preload_digest=excluded.active_preload_digest,active_agent_digest=excluded.active_agent_digest,canary_version=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_preload_digest END,canary_agent_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_agent_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE platform_shell_state.canary_slugs_json END,updated_at=excluded.updated_at",
     version,
     shellDigest,
     preloadDigest,
+    agentDigest,
     updatedAt,
     clearCanary,
     clearCanary,
     clearCanary,
     clearCanary,
+    clearCanary,
   );
-  return { version, mode: 'active', shellDigest, preloadDigest, canarySlugs: [], updatedAt };
+  return { version, mode: 'active', shellDigest, preloadDigest, agentDigest, canarySlugs: [], updatedAt };
 }
 
 export async function promoteCanaryPlatformShell(store, { expectedVersion = null, now = new Date().toISOString() } = {}) {
@@ -556,12 +565,12 @@ export async function promoteCanaryPlatformShell(store, { expectedVersion = null
   }
   const result = expectedVersion
     ? await store.query(
-        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version=? AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL",
+        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,active_agent_digest=canary_agent_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_agent_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version=? AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL AND canary_agent_digest IS NOT NULL",
         now,
         expectedVersion,
       )
     : await store.query(
-        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version IS NOT NULL AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL",
+        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,active_agent_digest=canary_agent_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_agent_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version IS NOT NULL AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL AND canary_agent_digest IS NOT NULL",
         now,
       );
   if (!result.meta?.changes) {
@@ -577,6 +586,7 @@ export async function rollbackPlatformShell(
     bundleDir = null,
     shellDigest = null,
     preloadDigest = null,
+    agentDigest = null,
     expectedActiveVersion = null,
     clearCanary = true,
     verifyR2 = true,
@@ -592,6 +602,7 @@ export async function rollbackPlatformShell(
 
   let resolvedShellDigest = shellDigest;
   let resolvedPreloadDigest = preloadDigest;
+  let resolvedAgentDigest = agentDigest;
 
   if (bundleDir) {
     const files = await readShellBundleFiles(bundleDir);
@@ -601,16 +612,21 @@ export async function rollbackPlatformShell(
     if (resolvedPreloadDigest && resolvedPreloadDigest !== files.preloadDigest) {
       throw new Error('Rollback preloadDigest does not match bundleDir shell-preload.js');
     }
+    if (resolvedAgentDigest && resolvedAgentDigest !== files.agentDigest) {
+      throw new Error('Rollback agentDigest does not match bundleDir agent-center.js');
+    }
+    resolvedAgentDigest = files.agentDigest;
     resolvedShellDigest = files.shellDigest;
     resolvedPreloadDigest = files.preloadDigest;
   }
 
   if (verifyR2 && typeof store.get === 'function') {
-    const [shellBytes, preloadBytes] = await Promise.all([
+    const [shellBytes, preloadBytes, agentBytes] = await Promise.all([
       store.get(`platform-shell/${targetVersion}/shell.js`),
       store.get(`platform-shell/${targetVersion}/shell-preload.js`),
+      store.get(`platform-shell/${targetVersion}/agent-center.js`),
     ]);
-    if (!shellBytes || !preloadBytes) {
+    if (!shellBytes || !preloadBytes || !agentBytes) {
       throw new Error('Retained platform shell assets are missing in R2 for version ' + targetVersion);
     }
     const r2ShellDigest = sha256Buffer(shellBytes);
@@ -621,21 +637,28 @@ export async function rollbackPlatformShell(
     if (resolvedPreloadDigest && resolvedPreloadDigest !== r2PreloadDigest) {
       throw new Error('Rollback preloadDigest does not match retained R2 shell-preload.js');
     }
+    const r2AgentDigest = sha256Buffer(agentBytes);
+    if (resolvedAgentDigest && resolvedAgentDigest !== r2AgentDigest) {
+      throw new Error('Rollback agentDigest does not match retained R2 agent-center.js');
+    }
+    resolvedAgentDigest = r2AgentDigest;
     resolvedShellDigest = r2ShellDigest;
     resolvedPreloadDigest = r2PreloadDigest;
   }
 
-  if (!isValidSha256(resolvedShellDigest) || !isValidSha256(resolvedPreloadDigest)) {
-    throw new Error('Rollback requires valid shell and preload SHA-256 digests');
+  if (!isValidSha256(resolvedShellDigest) || !isValidSha256(resolvedPreloadDigest) || !isValidSha256(resolvedAgentDigest)) {
+    throw new Error('Rollback requires valid shell, preload and Agent Center SHA-256 digests');
   }
 
   const clearFlag = Number(Boolean(clearCanary));
   const result = expectedActiveVersion
     ? await store.query(
-        "UPDATE platform_shell_state SET active_version=?,active_shell_digest=?,active_preload_digest=?,canary_version=CASE WHEN ? THEN NULL ELSE canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE canary_preload_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE canary_slugs_json END,updated_at=? WHERE singleton=1 AND active_version=?",
+        "UPDATE platform_shell_state SET active_version=?,active_shell_digest=?,active_preload_digest=?,active_agent_digest=?,canary_version=CASE WHEN ? THEN NULL ELSE canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE canary_preload_digest END,canary_agent_digest=CASE WHEN ? THEN NULL ELSE canary_agent_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE canary_slugs_json END,updated_at=? WHERE singleton=1 AND active_version=?",
         targetVersion,
         resolvedShellDigest,
         resolvedPreloadDigest,
+        resolvedAgentDigest,
+        clearFlag,
         clearFlag,
         clearFlag,
         clearFlag,
@@ -644,10 +667,12 @@ export async function rollbackPlatformShell(
         expectedActiveVersion,
       )
     : await store.query(
-        "UPDATE platform_shell_state SET active_version=?,active_shell_digest=?,active_preload_digest=?,canary_version=CASE WHEN ? THEN NULL ELSE canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE canary_preload_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE canary_slugs_json END,updated_at=? WHERE singleton=1",
+        "UPDATE platform_shell_state SET active_version=?,active_shell_digest=?,active_preload_digest=?,active_agent_digest=?,canary_version=CASE WHEN ? THEN NULL ELSE canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE canary_preload_digest END,canary_agent_digest=CASE WHEN ? THEN NULL ELSE canary_agent_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE canary_slugs_json END,updated_at=? WHERE singleton=1",
         targetVersion,
         resolvedShellDigest,
         resolvedPreloadDigest,
+        resolvedAgentDigest,
+        clearFlag,
         clearFlag,
         clearFlag,
         clearFlag,
@@ -661,13 +686,14 @@ export async function rollbackPlatformShell(
     activeVersion: targetVersion,
     shellDigest: resolvedShellDigest,
     preloadDigest: resolvedPreloadDigest,
+    agentDigest: resolvedAgentDigest,
     updatedAt: now,
   };
 }
 
 export async function clearCanaryPlatformShell(store, { now = new Date().toISOString() } = {}) {
   const result = await store.query(
-    "UPDATE platform_shell_state SET canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1",
+    "UPDATE platform_shell_state SET canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_agent_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1",
     now,
   );
   if (!result.meta?.changes) {

@@ -142,8 +142,8 @@ export function NaturalLanguageTunerSection(props: {
   const handleConfigureModelRoute = useCallback(() => {
     setOwnerOpenError(null);
     const shell = getNimiShell();
-    if (typeof shell?.openModelDrawer === 'function') {
-      shell.openModelDrawer(UTOPIA_MAIN_AI_SLOT_ID);
+    if (shell) {
+      shell.openCenter({ section: 'models', slotId: UTOPIA_MAIN_AI_SLOT_ID });
       return;
     }
     void handleOpenOwnerConfiguration();
@@ -218,12 +218,7 @@ export function NaturalLanguageTunerSection(props: {
             {modelReady ? '模型已就绪' : '待配置模型'}
           </StatusBadge>
         </div>
-        <div className="utopia-section-title-pair">
-          <nimi-model-pill slot-id={UTOPIA_MAIN_AI_SLOT_ID} />
-          <Button tone="ghost" size="sm" onClick={handleConfigureModelRoute}>
-            模型路由
-          </Button>
-        </div>
+        {modelReady && <nimi-model-pill slot-id={UTOPIA_MAIN_AI_SLOT_ID} />}
       </div>
 
       {ownerOpenError && (

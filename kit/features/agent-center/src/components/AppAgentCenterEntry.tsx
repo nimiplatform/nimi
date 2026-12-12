@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, Settings2 } from 'lucide-react';
 import type {
   NimiLocalAppAgentHandle,
@@ -10,6 +10,7 @@ import { createAgentCenterI18n } from '../locales/index.js';
 import { createAppAgentCenterSession } from '../session.js';
 import type {
   AgentCenterHostMechanics,
+  AgentCenterNavigation,
   AgentCenterPlacementActions,
   AgentCenterResourcePackPlacementAdapter,
   AgentCenterSession,
@@ -22,8 +23,14 @@ type AppAgentCenterEntryClient = Pick<NimiLocalAppClient, 'agentConfigure'> & {
   readonly aiConfig?: NimiLocalAppClient['aiConfig'];
 };
 
+export type AgentCenterEntryNavigation = AgentCenterNavigation & {
+  readonly selectedAgentHandle?: NimiLocalAppAgentHandle;
+};
+
 export type AppAgentCenterEntryProps = Readonly<{
   readonly client: AppAgentCenterEntryClient;
+  readonly chrome?: 'standalone' | 'embedded';
+  readonly navigationRef?: { current: AgentCenterEntryNavigation | null };
   readonly initialAgentHandle?: NimiLocalAppAgentHandle | null;
   readonly initialAgentReference?: NimiLocalAppAgentReference | null;
   readonly conversationAnchorId?: string | null;
@@ -83,13 +90,15 @@ function errorMessage(error: unknown, fallback: string): string {
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-agent-center-010
 export function AppAgentCenterEntry(props: AppAgentCenterEntryProps) {
   const copy = useMemo(() => resolveEntryCopy(props.language), [props.language]);
+  const embedded = props.chrome === 'embedded';
   const i18n = useMemo(() => createAgentCenterI18n({ language: props.language }), [props.language]);
+  const navigationRef = useRef<AgentCenterNavigation | null>(null);
   const initialHandle = props.initialAgentReference?.agentHandle ?? props.initialAgentHandle ?? null;
   const [references, setReferences] = useState<readonly NimiLocalAppAgentReference[] | null>(
     props.initialAgentReference ? [props.initialAgentReference] : null,
   );
   const [selectedHandle, setSelectedHandle] = useState<NimiLocalAppAgentHandle | null>(
-    initialHandle,
+    props.client.agents ? null : initialHandle,
   );
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState('');
@@ -113,9 +122,13 @@ export function AppAgentCenterEntry(props: AppAgentCenterEntryProps) {
       if (!props.client.agents) throw new Error(copy.loadFailed);
       const next = await props.client.agents.listReferences();
       if (loadEpochRef.current !== epoch) return;
+      if (initialHandle && !next.some((entry) => entry.agentHandle === initialHandle)) {
+        throw new Error(copy.loadFailed);
+      }
       setReferences(next);
       setSelectedHandle((current) => {
         if (current && next.some((entry) => entry.agentHandle === current)) return current;
+        if (initialHandle) return initialHandle;
         const soleReference = next.length === 1 ? next.at(0) : undefined;
         return soleReference?.agentHandle ?? null;
       });
@@ -169,20 +182,30 @@ export function AppAgentCenterEntry(props: AppAgentCenterEntryProps) {
     selectedHandle,
   ]);
 
+  useImperativeHandle(props.navigationRef, () => ({
+    selectedAgentHandle: selectedHandle ?? undefined,
+    requestLeave(proceed: () => void) {
+      if (navigationRef.current) navigationRef.current.requestLeave(proceed);
+      else proceed();
+    },
+  }), [selectedHandle]);
+
   const selected = references?.find((entry) => entry.agentHandle === selectedHandle) ?? null;
   const label = (reference: NimiLocalAppAgentReference) => references && references.filter(entry => entry.displayName === reference.displayName).length > 1
     ? `${reference.displayName} · ${reference.agentBinding.slice(-6)}` : reference.displayName;
   return (
     <div className={cn('@container mx-auto max-w-[76rem] space-y-5', props.className)} data-nimi-app-agent-center-entry="true">
-      <header className="flex items-start gap-4 py-2">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]">
-          <Settings2 className="size-5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="m-0 text-2xl font-semibold tracking-tight text-[var(--nimi-text-primary)]">{copy.title}</h1>
-          <p className="m-0 mt-1 max-w-xl text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{copy.description}</p>
-        </div>
-      </header>
+      {!embedded && (
+        <header className="flex items-start gap-4 py-2">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]">
+            <Settings2 className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="m-0 text-2xl font-semibold tracking-tight text-[var(--nimi-text-primary)]">{copy.title}</h1>
+            <p className="m-0 mt-1 max-w-xl text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{copy.description}</p>
+          </div>
+        </header>
+      )}
       <div className={cn('grid items-start gap-4', session && references && references.length > 1 && '@min-[50rem]:grid-cols-[14rem_minmax(0,1fr)]')}>
         {loading ? <LoadingSkeleton lines={2} label={copy.loading} /> : null}
         {failure ? (
@@ -206,8 +229,12 @@ export function AppAgentCenterEntry(props: AppAgentCenterEntryProps) {
                 className="min-h-14 min-w-0 justify-start gap-3 px-3 text-left [&>span]:w-full [&>span]:justify-start"
                 onClick={() => {
                   if (reference.agentHandle === selectedHandle) return;
-                  setSelectedHandle(reference.agentHandle);
-                  props.onSelectedAgentChange?.(reference.agentHandle);
+                  const select = () => {
+                    setSelectedHandle(reference.agentHandle);
+                    props.onSelectedAgentChange?.(reference.agentHandle);
+                  };
+                  if (navigationRef.current) navigationRef.current.requestLeave(select);
+                  else select();
                 }}
                 data-nimi-app-agent-center-agent-handle={reference.agentHandle}
               >
@@ -226,16 +253,26 @@ export function AppAgentCenterEntry(props: AppAgentCenterEntryProps) {
           </div>
         ) : null}
         {session ? (
-          <Surface tone="panel" className="min-w-0 px-3 pb-3 @min-[36rem]:px-5 @min-[36rem]:pb-5">
-          {selected ? <p className="m-0 border-b border-[var(--nimi-border-subtle)] px-1.5 py-4 text-base font-semibold" role="status">{label(selected)}</p> : null}
-          <AgentCenter
-            session={session}
-            i18n={i18n}
-            identity={selected ? { displayName: selected.displayName, avatarUrl: selected.avatarUrl } : null}
-            chrome="embedded"
-            placementActions={props.placementActions}
-            showResourcePack={props.showResourcePack}
-          />
+          <Surface tone="panel" className={embedded ? 'agent-details min-w-0' : 'min-w-0 px-3 pb-3 @min-[36rem]:px-5 @min-[36rem]:pb-5'}>
+            {selected && !embedded && (
+              <p className="m-0 border-b border-[var(--nimi-border-subtle)] px-1.5 py-4 text-base font-semibold" role="status">{label(selected)}</p>
+            )}
+            {selected && embedded && references?.length === 1 && (
+              <div className="flex min-w-0 items-center gap-3 px-1.5 pb-3 text-base font-semibold" role="status">
+                <Avatar size="md" src={selected.avatarUrl ?? undefined} alt="" fallback={Array.from(selected.displayName)[0]} />
+                <span className="truncate">{label(selected)}</span>
+              </div>
+            )}
+            <AgentCenter
+              key={selectedHandle}
+              navigationRef={navigationRef}
+              session={session}
+              i18n={i18n}
+              identity={selected ? { displayName: selected.displayName, avatarUrl: selected.avatarUrl } : null}
+              chrome="embedded"
+              placementActions={props.placementActions}
+              showResourcePack={props.showResourcePack}
+            />
           </Surface>
         ) : null}
       </div>

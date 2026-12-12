@@ -34,7 +34,7 @@ export function ZhiyuWebFrame({
       host={host}
       client={view.scope?.client ?? null}
       appName={title}
-      chromeTrailing={<nimi-status-pill variant="compact" align="end" />}
+      chromeTrailing={<nimi-status-pill variant="compact" />}
     >
       {handoff && 'invalid' in handoff ? (
         <section role="alert" className="m-auto flex max-w-md flex-col items-start gap-3 p-6 text-sm">
@@ -113,7 +113,7 @@ export function ZhiyuRemoteShell({
               host={host}
               client={connectedScope.client}
               appName={title}
-              chromeTrailing={<nimi-status-pill variant="compact" align="end" />}
+              chromeTrailing={<nimi-status-pill variant="compact" />}
             >
               {renderSurface}
             </ZhiyuFrame>

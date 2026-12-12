@@ -21,11 +21,25 @@ export interface NimiShellCopy {
   readonly checkingAccount: string;
   readonly signedOutSubtitle: (appName: string) => string;
   readonly signedInLabel: string;
-  readonly guestPreviewPill: string;
+  readonly centerTitle: string;
+  readonly accountHeading: string;
+  readonly backToModels: string;
+  readonly partnerDetails: string;
+  readonly agentsHeading: string;
+  readonly openPartnersInHome: string;
+  readonly managePartner: string;
+  readonly noPartners: string;
+  readonly partnersUnavailable: string;
+  readonly agentsLoading: string;
+  readonly agentLoadFailed: string;
+  readonly agentReadFailed: string;
+  readonly sectionUnavailable: string;
+  readonly partnerScope: string;
   readonly onboardingStep1: string;
   readonly onboardingStep2: string;
   readonly onboardingStep3: (appName: string) => string;
   readonly destinationNotice: string;
+  readonly localDestinationNotice: string;
   readonly aboutApp: string;
   readonly learnNimi: string;
   readonly unboundTitle: string;
@@ -70,14 +84,9 @@ export interface NimiShellCopy {
   readonly statusPillAriaLabel: (statusLabel: string) => string;
   readonly myPcStatusHeading: string;
   readonly aiModelsHeading: string;
-  readonly back: string;
-  readonly applyDefaultsShort: string;
   readonly dockTitle: (statusLabel: string) => string;
   readonly unsetSlotsBadgeLabel: (count: number) => string;
-  readonly manageModels: string;
   readonly viewDeviceStatus: string;
-  readonly modelsDrawerTitle: string;
-  readonly modelsDrawerSubtitle: string;
   readonly noModelSelected: string;
   readonly selectModelCta: string;
   readonly searchModelsPlaceholder: string;
@@ -87,7 +96,9 @@ export interface NimiShellCopy {
     readonly unavailable: string;
     readonly levels: Readonly<Record<ModelConfigReasoningLevel, string>>;
   };
-  readonly currentCloudModel: string;
+  readonly currentModel: string;
+  readonly unconfigured: string;
+  readonly availableModels: string;
   readonly cloudModelSources: { readonly discovered: string; readonly direct: string };
   readonly cloudConnection: string;
   readonly chooseCloudConnection: string;
@@ -150,11 +161,25 @@ const EN_COPY: NimiShellCopy = {
   checkingAccount: 'Checking your Nimi account…',
   signedOutSubtitle: (appName) => `Sign in with your Nimi account to use ${appName} with your own AI models and files.`,
   signedInLabel: 'Signed in with Nimi',
-  guestPreviewPill: 'Sign in with Nimi',
+  centerTitle: 'Nimi Center',
+  accountHeading: 'Account & connection',
+  backToModels: 'Back to AI models',
+  partnerDetails: 'Manage appearance, models, and behavior in Nimi Home.',
+  agentsHeading: 'Local agents',
+  openPartnersInHome: 'View partners in Nimi Home',
+  managePartner: 'Manage in Home',
+  noPartners: 'No partners are available on this PC.',
+  partnersUnavailable: 'Partner selection is unavailable for this connection.',
+  agentsLoading: 'Loading partners…',
+  agentLoadFailed: 'Could not load partner settings. Refresh the App to try again.',
+  agentReadFailed: 'Could not load partners. Check your PC connection.',
+  sectionUnavailable: 'This setting is unavailable in the current session.',
+  partnerScope: 'Manage partners on your PC in Nimi Home.',
   onboardingStep1: '1. Sign in with Nimi',
   onboardingStep2: '2. Connect your Nimi PC',
   onboardingStep3: (appName) => `3. Use ${appName}`,
   destinationNotice: 'You will confirm your identity on the official Nimi website.',
+  localDestinationNotice: 'Confirm the account signed in to Nimi Home on this computer.',
   aboutApp: 'About this App',
   learnNimi: 'Learn about Nimi',
   unboundTitle: 'Connect your Nimi PC first',
@@ -207,14 +232,9 @@ const EN_COPY: NimiShellCopy = {
   statusPillAriaLabel: (statusLabel) => `Nimi account and PC status: ${statusLabel}`,
   myPcStatusHeading: 'My Nimi PC',
   aiModelsHeading: 'AI Models',
-  back: 'Back',
-  applyDefaultsShort: 'Use defaults',
   dockTitle: (statusLabel) => `${statusLabel} · Drag to move, click to open Nimi`,
   unsetSlotsBadgeLabel: (count) => `${count} model slot${count === 1 ? '' : 's'} not configured`,
-  manageModels: 'Manage models',
   viewDeviceStatus: 'Check PC status',
-  modelsDrawerTitle: 'AI Models',
-  modelsDrawerSubtitle: 'Choose which model powers each slot in this App.',
   noModelSelected: 'Choose model',
   selectModelCta: 'Select model',
   searchModelsPlaceholder: 'Search models…',
@@ -225,9 +245,11 @@ const EN_COPY: NimiShellCopy = {
     levels: { default: 'Model default', disabled: 'Off', 'model-default': 'On', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', maximum: 'Maximum' },
   },
   cloudModelSources: { discovered: 'Live', direct: 'Custom' },
-  currentCloudModel: 'Current cloud model',
+  currentModel: 'Current model',
+  unconfigured: 'Not configured',
+  availableModels: 'Available models',
   cloudConnection: 'Cloud connection',
-  chooseCloudConnection: 'Select a connection to refresh or enter an ID',
+  chooseCloudConnection: 'Choose connection',
   refreshCloudModels: 'Refresh models',
   refreshingCloudModels: 'Refreshing…',
   cloudModelsRefreshed: 'Model list refreshed.',
@@ -248,8 +270,8 @@ const EN_COPY: NimiShellCopy = {
   currentMachineLocalHint: 'Runs directly on your Nimi PC without changing your PC model settings.',
   voiceSectionLabel: 'Voice',
   defaultVoiceOption: 'Default voice',
-  applyAccountDefaultsCta: 'Apply account default models',
-  applyingAccountDefaults: 'Applying account default models…',
+  applyAccountDefaultsCta: 'Use account defaults',
+  applyingAccountDefaults: 'Applying…',
   accountDefaultsApplied: 'Applied account default models to empty slots.',
   accountDefaultsApplyFailed: 'Could not apply account default models. Please try again.',
   savingModel: 'Updating model…',
@@ -292,11 +314,25 @@ const ZH_COPY: NimiShellCopy = {
   checkingAccount: '正在检查 Nimi 账号…',
   signedOutSubtitle: (appName) => `登录你的 Nimi 账号，即可使用你自己的 AI 模型与个人空间来运行 ${appName}。`,
   signedInLabel: '已登录 Nimi',
-  guestPreviewPill: '使用 Nimi 登录',
+  centerTitle: 'Nimi Center',
+  accountHeading: '账号与连接',
+  backToModels: '返回 AI 模型',
+  partnerDetails: '在 Nimi Home 中管理伙伴的外观、模型和行为。',
+  agentsHeading: '本地伙伴',
+  openPartnersInHome: '在 Nimi Home 查看伙伴',
+  managePartner: '在 Home 管理',
+  noPartners: '这台电脑上还没有可用伙伴。',
+  partnersUnavailable: '当前连接下无法选择伙伴。',
+  agentsLoading: '正在加载伙伴…',
+  agentLoadFailed: '未能载入伙伴设置，请刷新应用后重试。',
+  agentReadFailed: '未能加载伙伴，请检查电脑连接。',
+  sectionUnavailable: '当前会话无法使用此设置。',
+  partnerScope: '前往电脑端 Nimi Home 管理伙伴。',
   onboardingStep1: '1. 登录 Nimi 账号',
   onboardingStep2: '2. 连接你的 Nimi 电脑',
   onboardingStep3: (appName) => `3. 使用 ${appName}`,
   destinationNotice: '将前往 Nimi 官方网站确认身份。',
+  localDestinationNotice: '下一步将确认这台电脑上登录 Nimi Home 的账号。',
   aboutApp: '查看应用介绍',
   learnNimi: '了解 Nimi',
   unboundTitle: '请先绑定你的 Nimi 电脑',
@@ -349,14 +385,9 @@ const ZH_COPY: NimiShellCopy = {
   statusPillAriaLabel: (statusLabel) => `Nimi 账号与电脑状态：${statusLabel}`,
   myPcStatusHeading: '我的 Nimi 电脑',
   aiModelsHeading: 'AI 模型',
-  back: '返回',
-  applyDefaultsShort: '应用默认',
   dockTitle: (statusLabel) => `${statusLabel} · 可拖拽吸边，点击打开 Nimi`,
   unsetSlotsBadgeLabel: (count) => `${count} 个模型槽位未配置`,
-  manageModels: '管理模型',
   viewDeviceStatus: '查看电脑状态',
-  modelsDrawerTitle: 'AI 模型设置',
-  modelsDrawerSubtitle: '为应用中的每个能力槽位选择使用的模型。',
   noModelSelected: '选择模型',
   selectModelCta: '选择模型',
   searchModelsPlaceholder: '搜索模型…',
@@ -367,9 +398,11 @@ const ZH_COPY: NimiShellCopy = {
     levels: { default: '模型默认', disabled: '关闭', 'model-default': '开启', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', maximum: '最高' },
   },
   cloudModelSources: { discovered: '实时发现', direct: '手动输入' },
-  currentCloudModel: '当前云模型',
+  currentModel: '当前模型',
+  unconfigured: '未配置',
+  availableModels: '可用模型',
   cloudConnection: '云连接',
-  chooseCloudConnection: '选择要刷新或输入模型 ID 的连接',
+  chooseCloudConnection: '选择连接',
   refreshCloudModels: '刷新模型',
   refreshingCloudModels: '正在刷新…',
   cloudModelsRefreshed: '模型列表已刷新。',
@@ -390,8 +423,8 @@ const ZH_COPY: NimiShellCopy = {
   currentMachineLocalHint: '直接使用你的 Nimi 电脑本地模型，不会修改电脑端全局模型配置。',
   voiceSectionLabel: '音色',
   defaultVoiceOption: '默认音色',
-  applyAccountDefaultsCta: '应用账号默认模型',
-  applyingAccountDefaults: '正在应用账号默认模型…',
+  applyAccountDefaultsCta: '补齐默认模型',
+  applyingAccountDefaults: '正在补齐…',
   accountDefaultsApplied: '已为未配置槽位应用账号默认模型。',
   accountDefaultsApplyFailed: '应用账号默认模型失败，请稍后重试。',
   savingModel: '正在切换模型…',

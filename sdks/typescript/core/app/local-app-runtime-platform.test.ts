@@ -728,6 +728,7 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
       async status() {
         return {
           state: 'runtime-unavailable', reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE', retryable: true,
+          features: { modelSettings: false, localAgents: false, agentManagement: false },
           currentUser: {
             state: 'unavailable', value: null,
             reasonCode: 'current-user-display-unavailable', retryable: true,
@@ -1460,6 +1461,7 @@ test('Current User failure is isolated from the ready App session', async () => 
     ...base,
     session: { status: async () => ({
       state: 'ready', reasonCode: 'action-executed', retryable: false,
+      features: { modelSettings: false, localAgents: true, agentManagement: true },
       currentUser: {
         state: 'unavailable', value: null,
         reasonCode: 'current-user-display-unavailable', retryable: true,
@@ -1467,7 +1469,13 @@ test('Current User failure is isolated from the ready App session', async () => 
     }) },
   };
   const client = createNimiLocalAppClient({ standardShell: shell });
-  assert.equal((await client.auth.status()).state, 'session-bound');
+  const status = await client.auth.status();
+  assert.ok(status.sessionBound);
+  assert.deepEqual(status.features, { modelSettings: false, localAgents: true, agentManagement: true });
+  const malformed = createNimiLocalAppClient({ standardShell: { ...shell, session: { status: async () => ({
+    ...await shell.session.status() as object, features: { ...status.features, snapshot: 'invalid' },
+  }) } } });
+  await assert.rejects(() => malformed.auth.status());
   await assert.rejects(
     () => client.currentUser.get(),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_CURRENT_USER_UNAVAILABLE',
@@ -1480,6 +1488,7 @@ test('Current User projects exactly four display-safe fields', async () => {
     ...base,
     session: { status: async () => ({
       state: 'ready', reasonCode: 'action-executed', retryable: false,
+      features: { modelSettings: false, localAgents: true, agentManagement: true },
       currentUser: {
         state: 'ready',
         value: { handle: 'halliday', displayName: 'Halliday', avatarUrl: null },

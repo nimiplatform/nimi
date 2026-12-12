@@ -1,4 +1,4 @@
-import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import type { NimiAppFeatureAvailability, NimiAppRuntimeClient, NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
 import type { NimiExecutionDiagnostic } from '@nimiplatform/sdk/types';
 import type { RuntimeClientIdentity, RuntimeClientLoginOptions } from '@nimiplatform/sdk/realm/runtime-client';
 
@@ -8,7 +8,10 @@ export type NimiShellResolvedTone = 'light' | 'dark';
 export type NimiShellLocale = 'en' | 'zh';
 export type NimiShellCarrier = 'hosted-web' | 'managed-web' | 'native' | 'mobile' | 'unknown';
 export type NimiStatusPillVariant = 'pill' | 'compact' | 'icon';
-export type NimiStatusPillAlign = 'start' | 'end';
+export type NimiCenterTarget =
+  | { readonly section?: 'account' }
+  | { readonly section: 'models'; readonly slotId?: string }
+  | { readonly section: 'agents'; readonly agentHandle?: NimiLocalAppAgentHandle };
 
 export type NimiShellConnectStage =
   | 'gathering'
@@ -76,6 +79,7 @@ export type NimiAppIdentity = Readonly<{
 
 export type NimiAppScope<TClient extends NimiAppRuntimeClient = NimiAppRuntimeClient> = Readonly<{
   client: TClient;
+  features: NimiAppFeatureAvailability;
   signal: AbortSignal;
   viewKey: string;
 }>;
@@ -204,6 +208,8 @@ export interface NimiShellTunnelTransport {
 }
 
 export interface NimiShellEvents {
+  /** A host with an in-place Kit partner panel may take this navigation. */
+  'nimi:open-agent-center': CustomEvent<{ readonly agentHandle?: NimiLocalAppAgentHandle }>;
   'nimi:ready': CustomEvent<{ readonly shell: NimiShellElement; readonly snapshot: NimiAppSessionSnapshot }>;
   'nimi:scope-change': CustomEvent<{ readonly scope: NimiAppScope | null; readonly viewKey: string | null }>;
   'nimi:state-change': CustomEvent<{ readonly snapshot: NimiAppSessionSnapshot }>;
@@ -225,8 +231,8 @@ export interface NimiShellElement extends HTMLElement {
   readonly tunnelStatus: NimiShellTunnelStatus | null;
   getSlotState(slotId: string): NimiShellSlotState | null;
   listSlotStates(): readonly NimiShellSlotState[];
-  openModelDrawer(slotId?: string): void;
-  closeModelDrawer(): void;
+  openCenter(target?: NimiCenterTarget): void;
+  closeCenter(): void;
   attachSession(session: NimiAppSession, options?: { readonly autoStart?: boolean }): void;
   attachTunnelTransport(transport: NimiShellTunnelTransport | null): void;
   getTunnelTransport(): NimiShellTunnelTransport | null;
@@ -259,17 +265,9 @@ export interface NimiShellElement extends HTMLElement {
 
 export interface NimiStatusPillElement extends HTMLElement {
   variant: NimiStatusPillVariant;
-  align: NimiStatusPillAlign;
-  readonly popoverOpen: boolean;
-  openMenu(): void;
-  closeMenu(): void;
-  toggleMenu(): boolean;
 }
 
 export interface NimiModelPillElement extends HTMLElement {
   slotId: string;
   readonly slotState: NimiShellSlotState | null;
-  readonly switcherOpen: boolean;
-  openSwitcher(): void;
-  closeSwitcher(): void;
 }

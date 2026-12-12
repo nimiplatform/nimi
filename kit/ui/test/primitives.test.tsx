@@ -19,6 +19,7 @@ import {
   InlineAlert,
   LoadingSkeleton,
   NimiThemeProvider,
+  NimiOverlayContainer,
   NimiTabs,
   NimiText,
   NumberStepper,
@@ -384,6 +385,32 @@ test('textarea field danger tone applies danger chrome and auto-sets aria-invali
   const explicitFalseTextarea = document.querySelector('[data-testid="ta-danger-explicit-false"]') as HTMLTextAreaElement | null;
   expect(explicitFalseTextarea).toBeTruthy();
   expect(explicitFalseTextarea!.getAttribute('aria-invalid')).toBe('false');
+});
+
+test('embedded select stays inside its root and preserves the disabled option and change contract', async () => {
+  container = document.createElement('div');
+  document.body.append(container);
+  const shadow = container.attachShadow({ mode: 'open' });
+  const mount = document.createElement('div');
+  const portals = document.createElement('div');
+  shadow.append(mount, portals);
+  root = createRoot(mount);
+  const onValueChange = vi.fn();
+  await act(async () => {
+    root?.render(
+      <NimiOverlayContainer value={portals}>
+        <SelectField aria-label="Effort" value="saved" onValueChange={onValueChange}
+          options={[{ value: 'saved', label: 'High', disabled: true }, { value: 'default', label: 'Default' }]} />
+      </NimiOverlayContainer>,
+    );
+  });
+  const field = shadow.querySelector('select')!;
+  expect(field.value).toBe('saved');
+  expect(field.selectedOptions[0].disabled).toBe(true);
+  field.value = 'default';
+  act(() => { field.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(onValueChange).toHaveBeenCalledWith('default');
+  expect(document.body.style.pointerEvents).toBe('');
 });
 
 test('overlay shell connects its visible title and description to dialog semantics', async () => {

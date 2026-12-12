@@ -1049,7 +1049,10 @@ function isSessionInvalidOutcome(outcome: NativeLocalAppOutcome): outcome is Ext
 
 function isReadySessionOutcome(outcome: NativeLocalAppOutcome): boolean {
   if (outcome?.status !== 'ok' || !isPlainRecord(outcome.value)) return false;
-  if (!hasExactKeys(outcome.value, ['state', 'reasonCode', 'retryable', 'currentUser'])
+  if (!hasExactKeys(outcome.value, ['state', 'reasonCode', 'retryable', 'currentUser', 'features'])
+    || !isPlainRecord(outcome.value.features)
+    || !hasExactKeys(outcome.value.features, ['modelSettings', 'localAgents', 'agentManagement'])
+    || Object.values(outcome.value.features).some((field) => typeof field !== 'boolean')
     || outcome.value.state !== 'ready'
     || outcome.value.reasonCode !== 'action-executed'
     || outcome.value.retryable !== false

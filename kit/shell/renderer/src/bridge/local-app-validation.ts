@@ -50,6 +50,7 @@ export type NimiLocalAppSessionStatus = {
   readonly reasonCode: string;
   readonly retryable: boolean;
   readonly currentUser: NimiLocalAppCurrentUserStatus;
+  readonly features: Readonly<{ modelSettings: boolean; localAgents: boolean; agentManagement: boolean }>;
 };
 
 export function getNimiLocalAppSessionStatus(): Promise<NimiLocalAppSessionStatus> {
@@ -278,13 +279,20 @@ export function safeAgentAvatarUrl(value: unknown): value is string {
 
 function parseSessionStatus(value: unknown, command: string): NimiLocalAppSessionStatus {
   const record = parseSafeProjection(value, command);
-  assertProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser'], command, 'session status');
+  assertProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser', 'features'], command, 'session status');
   const state = parseRequiredString(record.state, 'state', command);
   const reasonCode = parseRequiredString(record.reasonCode, 'reasonCode', command);
   if (!LOCAL_APP_STATUS_STATES.has(state) || typeof record.retryable !== 'boolean') {
     throw new Error(`${command}: session status projection is invalid`);
   }
+  const features = assertRecord(record.features, `${command}: App features are invalid`);
+  assertProjectionKeys(features, ['modelSettings', 'localAgents', 'agentManagement'], command, 'App features');
+  const { modelSettings, localAgents, agentManagement } = features;
+  if (typeof modelSettings !== 'boolean' || typeof localAgents !== 'boolean' || typeof agentManagement !== 'boolean') {
+    throw new Error(`${command}: App features are invalid`);
+  }
   return {
+    features: { modelSettings, localAgents, agentManagement },
     state: state as NimiLocalAppSessionStatus['state'],
     reasonCode,
     retryable: record.retryable,

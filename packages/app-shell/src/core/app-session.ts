@@ -1,4 +1,4 @@
-import type { NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
+import type { NimiAppFeatureAvailability, NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import {
   matchesRuntimeClientCallback,
   type completeRuntimeClientLogin,
@@ -19,6 +19,7 @@ import type {
   NimiAppIdentity,
   NimiAppSession,
   NimiAppSessionSnapshot,
+  NimiCenterTarget,
   NimiRemoteAppConfig,
   NimiShellConnectStage,
 } from './types.js';
@@ -45,6 +46,10 @@ export type NimiRemoteAppPlatform = {
   callbackUrl(): string;
   navigate(url: string): void | Promise<void>;
   clearCallback(returnPath?: string): void;
+  center?: {
+    current(): NimiCenterTarget | null;
+    restore(target: unknown): void;
+  };
   web?: {
     restore(options: RuntimeClientLoginOptions, expectedAccountId?: string): Promise<RuntimeClientSession | null>;
     exclusive<T>(work: () => Promise<T>): Promise<T>;
@@ -212,10 +217,10 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     });
   }
 
-  function connected(client: NimiAppRuntimeClient, displayName?: string) {
+  function connected(client: NimiAppRuntimeClient, features: NimiAppFeatureAvailability, displayName?: string) {
     if (displayName) knownPcDisplayName = displayName;
     runtimeScope = new AbortController();
-    const scope = { client, signal: runtimeScope.signal, viewKey: `connection-${++connectionKey}` };
+    const scope = { client, features, signal: runtimeScope.signal, viewKey: `connection-${++connectionKey}` };
     publish({
       runtime: { status: 'connected', scope, ...(displayName ? { displayName } : {}) },
       webView: webAdmission && { viewKey: webAdmission.viewKey, scope },
@@ -385,7 +390,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         };
       }
       peer = connection;
-      connected(connection, connection.primary.displayName);
+      connected(connection, connection.features, connection.primary.displayName);
     } catch (error) {
       if (!disposed && current === operation) {
         const { reasonCode, retryable } = extractNimiErrorFields(error);
@@ -490,9 +495,13 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     );
     if (disposed || current !== operation) return;
     web?.rememberAttempt(prepared.transaction.state);
+    // A callback creates a new document. Carry only navigation in the existing
+    // tab-local transaction, never an Agent handle from a previous session.
+    const target = web && platform.center?.current();
+    const center = target ? { section: target.section, slotId: target.section === 'models' ? target.slotId : undefined } : undefined;
     platform.storage.setItem(
       transactionKey,
-      JSON.stringify({ ...prepared.transaction, ...(web ? { returnPath: web.returnPath() } : {}) }),
+      JSON.stringify({ ...prepared.transaction, ...(web ? { returnPath: web.returnPath(), center } : {}) }),
     );
     await platform.navigate(prepared.authorizationUrl);
   }
@@ -526,7 +535,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         if (disposed || current !== operation || read !== readOperation) return;
         publish({ issue: null });
         identify(user);
-        if (snapshot.runtime.status !== 'connected') connected(platform.client);
+        if (snapshot.runtime.status !== 'connected') connected(platform.client, status.features);
       } catch (error) {
         if (!disposed && current === operation && read === readOperation) {
           clearIdentity('unavailable');
@@ -804,6 +813,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         try {
           if (await adopt(verified, current)) {
             if (web && typeof parsed.returnPath === 'string') platform.clearCallback(parsed.returnPath);
+            if (web && parsed.center) platform.center?.restore(parsed.center);
             return true;
           }
         } finally {

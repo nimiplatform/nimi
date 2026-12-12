@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChatComposer } from '@nimiplatform/kit/features/chat';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
-import { Check, ChevronDown, Eye, Loader2, Paperclip, Play, Settings, Shield, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, Loader2, Paperclip, Play, Shield, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import { emptyDraft, type Material, type SessionDrafts, type TaskDraft } from './session-drafts.js';
 import { errorText, type PermissionMode } from './harness-types.js';
@@ -60,7 +60,6 @@ export function TaskComposer({
   const composer = useRef<HTMLDivElement>(null);
   const initialFocus = useRef(focusOnOpen);
   const draftReady = Boolean(draft);
-  const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
   const [permPopoverOpen, setPermPopoverOpen] = useState(false);
   useEffect(() => {
     if (draftReady && initialFocus.current) {
@@ -145,22 +144,11 @@ export function TaskComposer({
 
   const leadingControls = (
     <div className="harness-composer-controls">
-      <Popover open={modelPopoverOpen} onOpenChange={setModelPopoverOpen}>
-        <PopoverTrigger asChild>
-          <button type="button" className="harness-composer-pill">
-            <Sparkles size={12} aria-hidden="true" />
-            <span className="harness-composer-pill__label">{modelLabel ?? (canSend ? t('model.choose') : t('partner.noneReady'))}</span>
-            <ChevronDown size={12} aria-hidden="true" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" side="top" className="harness-popover harness-popover--models">
-          <div className="harness-popover__footer">
-            <Button size="sm" tone="ghost" fullWidth leadingIcon={<Settings size={13} />} onClick={() => { setModelPopoverOpen(false); onOpenModels(); }}>
-              {t('model.openSettings')}
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
+      <button type="button" className="harness-composer-pill" onClick={onOpenModels} title={t('model.openSettings')}>
+        <Sparkles size={12} aria-hidden="true" />
+        <span className="harness-composer-pill__label">{modelLabel ?? (canSend ? t('model.choose') : t('partner.noneReady'))}</span>
+        <ChevronDown size={12} aria-hidden="true" />
+      </button>
 
       <Popover open={permPopoverOpen} onOpenChange={setPermPopoverOpen}>
         <PopoverTrigger asChild>

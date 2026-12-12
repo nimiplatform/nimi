@@ -144,7 +144,7 @@ function createConnectedSession(client: NimiAppRuntimeClient, displayName = 'Stu
 } {
   const identitySignal = new AbortController().signal;
   const scopeSignal = new AbortController().signal;
-  const scope = { client, signal: scopeSignal, viewKey: 'conn-1' };
+  const scope = { client, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeSignal, viewKey: 'conn-1' };
   let snapshot: NimiAppSessionSnapshot = Object.freeze<NimiAppSessionSnapshot>({
     identity: {
       status: 'signed-in',

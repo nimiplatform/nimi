@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestFeatureAvailabilityKeepsPartnerAndModelAccessIndependent(t *testing.T) {
+	for _, tc := range []struct {
+		domains                              []string
+		models, localAgents, agentManagement bool
+	}{
+		{[]string{"app.activity", "realm.data"}, false, false, false},
+		{[]string{"agent.configure"}, false, false, true},
+		{[]string{"agent.local", "agent.configure"}, false, true, true},
+		{[]string{"runtime.consume", "agent.local"}, true, true, false},
+	} {
+		got := FeatureAvailability(tc.domains)
+		if got.ModelSettings != tc.models || got.LocalAgents != tc.localAgents || got.AgentManagement != tc.agentManagement {
+			t.Errorf("unexpected display projection for %v: %v", tc.domains, got)
+		}
+	}
+}
+
 func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 	if err := validateContractRows(canonicalAppOperationContract[:]); err != nil {
 		t.Fatal(err)

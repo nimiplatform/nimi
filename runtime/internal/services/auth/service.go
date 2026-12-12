@@ -20,6 +20,7 @@ type runtimeAccountSecurityContextProvider interface {
 }
 
 type LocalAppSessionProjection struct {
+	Features              *runtimev1.AppFeatureAvailability
 	CurrentUser           *runtimev1.CurrentUserDisplayProjection
 	CurrentUserReasonCode runtimev1.ReasonCode
 	// AppID and AccountID attribute the session's audit record. They never

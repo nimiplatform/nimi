@@ -1,8 +1,7 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.scaffold-web-carrier
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-preview-sandbox
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_BUILD_OUTPUT_DIR,
@@ -14,17 +13,15 @@ import {
   hostedWebViteConfig,
   packHostedWeb,
 } from './hosted-web-release.mjs';
+import { DEV_PREVIEW_SANDBOX_PATH } from './hosted-web-sandbox.mjs';
 import {
-  DEV_PREVIEW_SANDBOX_PATH,
-  buildPreviewSandboxHeaders,
-  buildPreviewSandboxHtml,
-} from './hosted-web-sandbox.mjs';
+  DEV_SHELL_PREFIX, DEV_SHELL_JS_PATH, DEV_SHELL_PRELOAD_PATH, DEV_AGENT_CENTER_PATH,
+  resolveAppShellBrowserDir, resolveAppShellBrowserDirFrom, createDevShellAssetMiddleware,
+} from './web-shell-assets.mjs';
 import { validateWebCredentialMode } from './web-coordination.mjs';
 import { readLocalWebDevelopment } from './web-server.mjs';
 
-const DEV_SHELL_PREFIX = '/__nimi/shell/dev/';
-const DEV_SHELL_JS_PATH = '/__nimi/shell/dev/shell.js';
-const DEV_SHELL_PRELOAD_PATH = '/__nimi/shell/dev/shell-preload.js';
+const STANDALONE_AGENT_CENTER_FILE = '__nimi/shell/standalone/agent-center.js';
 const STANDALONE_SHELL_JS_FILE = '__nimi/shell/standalone/shell.js';
 const STANDALONE_SHELL_PRELOAD_FILE = '__nimi/shell/standalone/shell-preload.js';
 const PRIVATE_WATCH_PATTERNS = Object.freeze([
@@ -87,7 +84,7 @@ export function buildStandaloneInjectedHeadHtml(bootstrap, base = './') {
   return parts.join('\n    ');
 }
 
-export function emitStandaloneShellAssets(pluginContext, { root, shellDistDir, includePreload = false }) {
+export function emitStandaloneShellAssets(pluginContext, { root, shellDistDir, includePreload = false, includeAgentCenter = false }) {
   const shellDir = resolveAppShellBrowserDir(root, shellDistDir);
   if (!shellDir) {
     throw new Error(
@@ -99,6 +96,13 @@ export function emitStandaloneShellAssets(pluginContext, { root, shellDistDir, i
     fileName: STANDALONE_SHELL_JS_FILE,
     source: readFileSync(path.join(shellDir, 'shell.js')),
   });
+  if (includeAgentCenter) {
+    pluginContext.emitFile({
+      type: 'asset',
+      fileName: STANDALONE_AGENT_CENTER_FILE,
+      source: readFileSync(path.join(shellDir, 'agent-center.js')),
+    });
+  }
   if (includePreload) {
     const preloadPath = path.join(shellDir, 'shell-preload.js');
     if (!existsSync(preloadPath)) {
@@ -112,26 +116,6 @@ export function emitStandaloneShellAssets(pluginContext, { root, shellDistDir, i
       source: readFileSync(preloadPath),
     });
   }
-}
-
-export function resolveAppShellBrowserDirFrom(baseFile) {
-  let entry;
-  try {
-    entry = createRequire(baseFile).resolve('@nimiplatform/app-shell');
-  } catch {
-    return null;
-  }
-  const dir = path.join(path.dirname(entry), 'browser');
-  return statSync(path.join(dir, 'shell.js'), { throwIfNoEntry: false })?.isFile() ? dir : null;
-}
-
-export function resolveAppShellBrowserDir(root, explicitDir) {
-  if (explicitDir) {
-    const dir = path.resolve(explicitDir);
-    if (statSync(path.join(dir, 'shell.js'), { throwIfNoEntry: false })?.isFile()) return dir;
-  }
-  return (root && resolveAppShellBrowserDirFrom(path.resolve(root, 'package.json')))
-    || resolveAppShellBrowserDirFrom(import.meta.url);
 }
 
 function readManifestForRoot(root) {
@@ -152,96 +136,13 @@ export function injectHeadTagsIntoHtml(html, headSnippet) {
   return `${headSnippet}\n${html}`;
 }
 
-export function createDevShellAssetMiddleware(root, explicitDir) {
-  const shellDir = resolveAppShellBrowserDir(root, explicitDir);
-  return (req, res, next) => {
-    const rawUrl = req.url || '/';
-    const pathname = rawUrl.split('?')[0];
-    if (!pathname.startsWith('/__nimi/') && pathname !== '/__nimi') {
-      next();
-      return;
-    }
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
-      res.end();
-      return;
-    }
-    if (pathname === DEV_PREVIEW_SANDBOX_PATH) {
-      const queryIndex = rawUrl.indexOf('?');
-      if (queryIndex !== -1 && queryIndex < rawUrl.length - 1) {
-        res.writeHead(404, {
-          'Content-Type': 'text/plain; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        res.end('Not found.');
-        return;
-      }
-      const bytes = Buffer.from(buildPreviewSandboxHtml(), 'utf8');
-      res.writeHead(200, {
-        ...buildPreviewSandboxHeaders({
-          frameAncestors: "'self'",
-          includeHsts: false,
-          cacheControl: 'no-store',
-        }),
-        'Content-Length': String(bytes.byteLength),
-      });
-      if (req.method === 'HEAD') {
-        res.end();
-      } else {
-        res.end(bytes);
-      }
-      return;
-    }
-    let targetFile = null;
-    if (pathname === DEV_SHELL_JS_PATH) {
-      targetFile = 'shell.js';
-    } else if (pathname === DEV_SHELL_PRELOAD_PATH) {
-      targetFile = 'shell-preload.js';
-    }
-    if (!targetFile || !shellDir) {
-      res.writeHead(404, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end('Not found.');
-      return;
-    }
-    const fullPath = path.join(shellDir, targetFile);
-    if (!existsSync(fullPath)) {
-      res.writeHead(404, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end('Not found.');
-      return;
-    }
-    const bytes = readFileSync(fullPath);
-    res.writeHead(200, {
-      'Content-Type': 'text/javascript; charset=utf-8',
-      'Content-Length': String(bytes.byteLength),
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'X-Nimi-Shell-Version': 'dev',
-    });
-    if (req.method === 'HEAD') {
-      res.end();
-    } else {
-      res.end(bytes);
-    }
-  };
-}
-
 /**
  * Unified Nimi App Vite plugin for managed-web, web, and native desktop carriers.
  *
  * - In dev (`serve`), injects `#nimi-shell-bootstrap` JSON, single-track
  *   `/__nimi/shell/dev/shell-preload.js` (when `remote_access.mode === 'pc-app-tunnel'`,
  *   with ZERO Service Worker), and `/__nimi/shell/dev/shell.js` (for web / managed-web).
- * - Serves `/__nimi/shell/dev/{shell.js,shell-preload.js}` directly from the installed
+ * - Serves `/__nimi/shell/dev/{shell.js,shell-preload.js,agent-center.js}` directly from the installed
  *   `@nimiplatform/app-shell` browser bundle and fails closed (`404`) on any other `/__nimi/*`
  *   path and any unmatched `/api/*` request.
  * - In `web-release` builds with `public_slug`, emits `nimi-web-bundle.json` (including
@@ -585,6 +486,7 @@ export function nimiAppVitePlugin(options = {}) {
           root: resolvedRoot,
           shellDistDir: options.shellDistDir,
           includePreload: parsedManifest?.remote_access?.mode === 'pc-app-tunnel',
+          includeAgentCenter: parsedManifest.app_access.includes('agent.configure'),
         });
       }
     },
@@ -601,6 +503,9 @@ export function nimiAppVitePlugin(options = {}) {
 }
 
 export {
+  createDevShellAssetMiddleware, resolveAppShellBrowserDirFrom, resolveAppShellBrowserDir,
+  DEV_AGENT_CENTER_PATH,
+  STANDALONE_AGENT_CENTER_FILE,
   DEV_SHELL_PREFIX,
   DEV_SHELL_JS_PATH,
   DEV_SHELL_PRELOAD_PATH,

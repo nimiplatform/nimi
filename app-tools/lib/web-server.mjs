@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { createDevShellAssetMiddleware } from './web-shell-assets.mjs';
 import { isAppId } from './app-identifiers.mjs';
 
 const PUBLIC_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
@@ -116,6 +117,7 @@ export async function createNimiLocalWebDevServer({ root, publicDir }) {
   if (!status.active || !status.developerMode || !status.account || status.app?.appId !== manifest.app_id) {
     throw new Error('A signed-in Nimi Home must supervise this Web project with Developer Mode enabled.');
   }
+  const serveAssets = createDevShellAssetMiddleware(projectRoot);
   const handle = createLocalWebDevMiddleware({ root: projectRoot, publicDir, localWeb, manifest, env, bridge });
   const host = '127.0.0.1';
   return Object.freeze({
@@ -132,7 +134,7 @@ export async function createNimiLocalWebDevServer({ root, publicDir }) {
         res.end();
         return;
       }
-      handle(req, res, next);
+      serveAssets(req, res, () => handle(req, res, next));
     },
   });
 }

@@ -448,7 +448,7 @@ async function packageLocalAppHost(input) {
   });
   await runReleaseCommand(process.execPath, ['--check', packagedMainPath], { cwd: source });
   await Promise.all(
-    ['managed-web-preload.cjs', 'nimi-app-shell.js', 'nimi-app-shell.meta.json'].map((assetName) =>
+    ['managed-web-preload.cjs', 'nimi-app-shell.js', 'nimi-agent-center.js', 'nimi-app-shell.meta.json'].map((assetName) =>
       cp(
         path.join(buildStage, assetName),
         path.join(source, assetName),

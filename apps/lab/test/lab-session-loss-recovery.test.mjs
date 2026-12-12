@@ -11,6 +11,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const kitRequire = createRequire(path.resolve(root, '../../kit/package.json'));
 const { JSDOM } = kitRequire('jsdom');
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/' });
+dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
 for (const key of ['window', 'document', 'navigator', 'customElements', 'CSSStyleSheet', 'HTMLElement', 'HTMLInputElement', 'HTMLFormElement', 'Element', 'Node', 'NodeFilter', 'Event', 'CustomEvent', 'KeyboardEvent', 'DocumentFragment', 'MutationObserver', 'getComputedStyle']) {
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: dom.window[key] });
 }
@@ -140,7 +142,7 @@ test('AuthGate binds <nimi-shell> to session state, unmounts on disconnect, and 
   let mounts = 0;
   let snapshot = {
     identity: { status: 'signed-in', user: { displayName: 'Lab User' }, viewKey: 'id-1', signal: new AbortController().signal },
-    runtime: { status: 'connected', scope: { viewKey: 'scope-1', client: {}, signal: new AbortController().signal } },
+    runtime: { status: 'connected', scope: { viewKey: 'scope-1', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal } },
     busy: 'none',
     issue: null,
     pendingRevocation: false,
@@ -194,7 +196,7 @@ test('AuthGate binds <nimi-shell> to session state, unmounts on disconnect, and 
       snapshot = {
         ...snapshot,
         identity: { status: 'signed-in', user: { displayName: 'Lab User' }, viewKey: 'id-2', signal: new AbortController().signal },
-        runtime: { status: 'connected', scope: { viewKey: 'scope-2', client: {}, signal: new AbortController().signal } },
+        runtime: { status: 'connected', scope: { viewKey: 'scope-2', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal } },
         issue: null,
       };
       notify();

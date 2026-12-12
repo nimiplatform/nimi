@@ -32,7 +32,6 @@ export class NimiModelPillCustomElement extends HTMLElement implements NimiModel
   private _shell: NimiShellInternalHost | null = null;
   private _unwatchShell: (() => void) | null = null;
   private _unsubscribeHost: (() => void) | null = null;
-  private _switcherOpen = false;
 
   constructor() {
     super();
@@ -51,22 +50,6 @@ export class NimiModelPillCustomElement extends HTMLElement implements NimiModel
 
   get slotState(): NimiShellSlotState | null {
     return this._shell?.getSlotState(this.slotId) ?? null;
-  }
-
-  get switcherOpen(): boolean {
-    return this._switcherOpen;
-  }
-
-  openSwitcher(): void {
-    this._switcherOpen = true;
-    this._shell?.openModelDrawer(this.slotId);
-    this.render();
-  }
-
-  closeSwitcher(): void {
-    this._switcherOpen = false;
-    this._shell?.closeModelDrawer();
-    this.render();
   }
 
   connectedCallback(): void {
@@ -136,9 +119,8 @@ export class NimiModelPillCustomElement extends HTMLElement implements NimiModel
       trigger.appendChild(verifyTag);
     }
 
-    trigger.addEventListener('click', () => {
-      this.openSwitcher();
-    });
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.addEventListener('click', () => this._shell?.openCenter({ section: 'models', slotId: this.slotId }));
 
     this.container.appendChild(trigger);
   }

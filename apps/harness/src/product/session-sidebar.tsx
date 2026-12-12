@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTargetAppSession } from '../shell/workbench-target-adapter.js';
 import { ConfirmDialog, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import {
   ChevronDown,
@@ -43,7 +42,6 @@ function formatRelativeTime(
 export function SessionSidebar({
   sessions,
   activeSessionId,
-  activeDestination,
   disabled,
   onSelectSession,
   onCreateSession,
@@ -55,7 +53,6 @@ export function SessionSidebar({
 }: {
   sessions: HarnessSessionSummary[];
   activeSessionId?: string;
-  activeDestination: 'conversations' | 'models';
   disabled: boolean;
   onSelectSession: (id: string) => void;
   onCreateSession: (pickFolder?: boolean) => void;
@@ -67,7 +64,6 @@ export function SessionSidebar({
 }) {
   const { t, locale, toggleLocale } = useI18n();
   const { preference, cyclePreference } = useAppTheme();
-  const { session: appSession, snapshot: access } = useTargetAppSession();
   const [query, setQuery] = useState('');
   const [partnerFilter, setPartnerFilter] = useState<string>('all');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -77,10 +73,10 @@ export function SessionSidebar({
   const activeRowRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (activeDestination === 'conversations' && activeSessionId) {
+    if (activeSessionId) {
       activeRowRef.current?.scrollIntoView({ block: 'nearest' });
     }
-  }, [activeDestination, activeSessionId]);
+  }, [activeSessionId]);
 
   const partnerBindings = Array.from(
     new Set(sessions.map(item => item.agentBinding?.trim()).filter((v): v is string => Boolean(v))),
@@ -100,8 +96,6 @@ export function SessionSidebar({
   const pinned = filtered.filter(item => item.pinned);
   const recent = filtered.filter(item => !item.pinned);
 
-  const user = access.identity.status === 'signed-in' ? access.identity.user : null;
-  const runtimeStatus = access.runtime.status;
   const ThemeIcon = preference === 'light' ? Sun : preference === 'dark' ? Moon : Monitor;
   const themeLabel = preference === 'light' ? t('app.theme.light') : preference === 'dark' ? t('app.theme.dark') : t('app.theme.system');
 
@@ -112,7 +106,7 @@ export function SessionSidebar({
   }
 
   function renderSessionRow(item: HarnessSessionSummary) {
-    const selected = activeDestination === 'conversations' && item.id === activeSessionId;
+    const selected = item.id === activeSessionId;
     const isEditing = editingId === item.id;
     const relTime = formatRelativeTime(item.updatedAt, t);
     const hasSubMeta = Boolean(item.hasPendingDecision || item.workspaceLabel || relTime);
@@ -315,32 +309,7 @@ export function SessionSidebar({
         )}
       </nav>
 
-      {/* Persistent Account + Runtime + Theme + Language + Models Footer (Contract 1.3) */}
       <footer className="harness-sidebar__footer">
-        <button
-          type="button"
-          className="harness-account-pill"
-          title={t('app.openHome')}
-          onClick={() => {
-            if (appSession.account.kind === 'home-managed') {
-              void appSession.account.openAccountOwner();
-            } else {
-              onOpenModels();
-            }
-          }}
-        >
-          <span className="harness-account-pill__avatar" aria-hidden="true">
-            {(user?.displayName?.[0] ?? 'N').toUpperCase()}
-          </span>
-          <span className="harness-account-pill__info">
-            <span className="harness-account-pill__name">{user?.displayName || t('app.account')}</span>
-            <span className="harness-account-pill__runtime">
-              <span className={`harness-runtime-dot harness-runtime-dot--${runtimeStatus}`} />
-              <span>{t(`app.runtimeStatus.${runtimeStatus}` as const)}</span>
-            </span>
-          </span>
-        </button>
-
         <div className="harness-sidebar__footer-tools">
           <div className="harness-sidebar__footer-quick">
             <button
@@ -365,7 +334,7 @@ export function SessionSidebar({
           </div>
           <button
             type="button"
-            className={`harness-footer-text-btn ${activeDestination === 'models' ? 'harness-footer-text-btn--active' : ''}`}
+            className="harness-footer-text-btn"
             onClick={onOpenModels}
           >
             <Settings size={13} aria-hidden="true" />

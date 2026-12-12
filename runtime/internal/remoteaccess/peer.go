@@ -15,6 +15,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/pion/webrtc/v4"
@@ -51,18 +52,18 @@ func PeerFromContext(ctx context.Context) (*Peer, bool) {
 }
 
 type PeerInfo struct {
-	Scope              localappkernel.RemoteAccessScope
-	ContextID          string
-	AccountGeneration  uint64
-	AccountInvalidated <-chan struct{}
+	Scope                   localappkernel.RemoteAccessScope
+	ContextID               string
+	AccountGeneration       uint64
+	AccountInvalidated      <-chan struct{}
 	Registration            localappkernel.Registration
 	Source                  localappkernel.RemoteSource
 	BoundWakeLaunchSelector string
 	SessionID               protectedlocal.Identifier
-	RuntimeInstanceID  protectedlocal.Identifier
-	Deadline           time.Time
-	DevLocal           bool
-	DevSupervisorRunID []byte
+	RuntimeInstanceID       protectedlocal.Identifier
+	Deadline                time.Time
+	DevLocal                bool
+	DevSupervisorRunID      []byte
 }
 
 type Call struct {
@@ -189,6 +190,16 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 				p.connectedAt = time.Now().UTC()
 			}
 			p.mu.Unlock()
+			if p.info.Source.Role == "app" {
+				// Only the ordinary App's primary ordered channel receives this frame.
+				payload, err := proto.Marshal(localappop.FeatureAvailability(p.info.Registration.ActivatedDomains))
+				if err != nil || p.sendFrame(p.ctx, &runtimev1.RemoteTransportFrame{
+					Kind:    runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES,
+					Payload: payload, ChunkEnd: true,
+				}) != nil {
+					go p.Close()
+				}
+			}
 		})
 		channel.OnClose(func() { go p.Close() })
 		channel.OnError(func(error) { go p.Close() })

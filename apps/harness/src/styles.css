@@ -475,83 +475,6 @@ body {
   flex-shrink: 0;
 }
 
-.harness-account-pill {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 9px;
-  border: 1px solid var(--harness-hairline);
-  border-radius: 10px;
-  background: var(--harness-row-active);
-  color: var(--nimi-text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--nimi-motion-fast) ease;
-}
-
-.harness-account-pill:hover {
-  border-color: var(--harness-hairline-strong);
-}
-
-.harness-account-pill__avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--nimi-action-primary-bg);
-  color: var(--nimi-action-primary-text);
-  font-size: 0.75rem;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.harness-account-pill__info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-
-.harness-account-pill__name {
-  font-size: 0.78125rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.harness-account-pill__runtime {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.6875rem;
-  color: var(--nimi-text-muted);
-}
-
-.harness-runtime-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--nimi-status-neutral);
-  flex-shrink: 0;
-}
-
-.harness-runtime-dot--connected {
-  background: var(--nimi-status-success);
-}
-
-.harness-runtime-dot--connecting {
-  background: var(--nimi-status-warning);
-}
-
-.harness-runtime-dot--unavailable,
-.harness-runtime-dot--disconnected {
-  background: var(--nimi-status-danger);
-}
-
 .harness-sidebar__footer-tools {
   display: flex;
   align-items: center;
@@ -2345,7 +2268,6 @@ body {
 .harness-sidebar__search-clear:focus-visible,
 .harness-session-row__main:focus-visible,
 .harness-icon-action:focus-visible,
-.harness-account-pill:focus-visible,
 .harness-footer-icon-btn:focus-visible,
 .harness-footer-text-btn:focus-visible,
 .harness-title-btn:focus-visible,
@@ -2369,7 +2291,6 @@ body {
 .harness-new-menu-btn:active:not(:disabled),
 .harness-sidebar__search-clear:active:not(:disabled),
 .harness-icon-action:active:not(:disabled),
-.harness-account-pill:active:not(:disabled),
 .harness-footer-icon-btn:active:not(:disabled),
 .harness-footer-text-btn:active:not(:disabled),
 .harness-title-btn:active:not(:disabled),
@@ -2944,7 +2865,6 @@ body {
   .harness-new-menu-btn:active:not(:disabled),
   .harness-sidebar__search-clear:active:not(:disabled),
   .harness-icon-action:active:not(:disabled),
-  .harness-account-pill:active:not(:disabled),
   .harness-footer-icon-btn:active:not(:disabled),
   .harness-footer-text-btn:active:not(:disabled),
   .harness-title-btn:active:not(:disabled),
@@ -3007,7 +2927,6 @@ body {
   .harness-sidebar__group-label,
   .harness-session-row__time,
   .harness-folder-tag,
-  .harness-account-pill__runtime,
   .harness-composer-foot {
     color: var(--nimi-text-secondary);
   }
