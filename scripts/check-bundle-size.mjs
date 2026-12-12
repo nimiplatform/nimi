@@ -47,6 +47,7 @@ async function readEntryChunkSize(targetName) {
   return {
     scriptPath,
     bytes: stats.size,
+    html,
   };
 }
 
@@ -82,8 +83,28 @@ async function checkDesktopStartup(budgets, failures) {
   }
 }
 
-async function readLargestAppChunk(targetName) {
-  return readLargestChunk(targetName, ({ fileName }) => !fileName.startsWith('vendor-'), 'non-vendor app chunk');
+// Vite copies the standalone URL asset byte-for-byte. Lab also emits its own
+// agent-center-*.js chunk, which must stay under the ordinary App limit.
+async function checkLabAgentCenter(html, budget, failures) {
+  const assets = path.join(await resolveTargetDistDir('lab'), 'assets');
+  const standalone = await fs.readFile(path.join(repoRoot, 'packages/app-shell/dist/browser/agent-center.js'));
+  let asset;
+  for (const name of await fs.readdir(assets)) {
+    if (!/^agent-center-[\w-]+\.js$/u.test(name)) continue;
+    if (!standalone.equals(await fs.readFile(path.join(assets, name)))) continue;
+    if (asset) throw new Error('lab: duplicate standalone Agent Center asset');
+    asset = name;
+  }
+  if (!asset) throw new Error('lab: missing standalone Agent Center asset from App Shell');
+  if (html.includes(asset)) failures.push('lab: Agent Center must not load at startup');
+  if (!(standalone.length <= budget)) failures.push(`lab: Agent Center asset ${standalone.length} exceeds max ${budget}`);
+  process.stdout.write(`[bundle-size] lab ${asset}=${standalone.length} bytes, budget ${budget}\n`);
+  return asset;
+}
+
+async function readLargestAppChunk(targetName, standaloneAsset) {
+  return readLargestChunk(targetName, ({ fileName }) => !fileName.startsWith('vendor-')
+    && fileName !== standaloneAsset, 'non-vendor app chunk');
 }
 
 async function readLargestVendorChunk(targetName, separatelyBudgetedPrefixes) {
@@ -165,7 +186,10 @@ async function main() {
       : Math.floor(baselineBytes * (1 - minReductionPercent / 100));
     if (targetName === 'desktop') await checkDesktopStartup(targetBaseline.startupBudgetBytes, failures);
     const current = await readEntryChunkSize(targetName);
-    const largestAppChunk = await readLargestAppChunk(targetName);
+    const standaloneAsset = targetName === 'lab'
+      ? await checkLabAgentCenter(current.html, targetBaseline.agentCenterAssetBudgetBytes, failures)
+      : undefined;
+    const largestAppChunk = await readLargestAppChunk(targetName, standaloneAsset);
     const maxLargestAppChunkBytes = Number(targetBaseline.maxLargestAppChunkBytes || 0);
     const maxLargestVendorChunkBytes = Number(targetBaseline.maxLargestVendorChunkBytes || 0);
     const vendorChunkBudgets = targetBaseline.vendorChunkBudgets || {};
