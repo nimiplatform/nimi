@@ -80,7 +80,7 @@ func (s *Service) testChatGPTPlanConnector(ctx context.Context, record Connector
 	if err != nil {
 		return chatGPTPlanReasonOf(err), chatGPTPlanActionHintOf(err)
 	}
-	cloud := s.cloudProvider()
+	cloud := s.store.cloudProvider()
 	if cloud == nil {
 		return runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, ""
 	}
@@ -107,15 +107,7 @@ func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID st
 	if err != nil {
 		return nil, err
 	}
-	accessToken, err := s.store.OpenChatGPTPlanAccessToken(ctx, record.ConnectorID)
-	if err != nil {
-		return nil, err
-	}
-	cloud := s.cloudProvider()
-	if cloud == nil {
-		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	inventory, err := cloud.DiscoverChatGPTPlanModels(ctx, chatGPTPlanTarget(record, accessToken))
+	inventory, err := s.store.discoverChatGPTPlanModels(ctx, record)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +152,18 @@ func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID st
 		})
 	}
 	return catalogModels, nil
+}
+
+func (s *ConnectorStore) discoverChatGPTPlanModels(ctx context.Context, record ConnectorRecord) ([]nimillm.ChatGPTPlanModel, error) {
+	accessToken, err := s.OpenChatGPTPlanAccessToken(ctx, record.ConnectorID)
+	if err != nil {
+		return nil, err
+	}
+	cloud := s.cloudProvider()
+	if cloud == nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	return cloud.DiscoverChatGPTPlanModels(ctx, chatGPTPlanTarget(record, accessToken))
 }
 
 // chatGPTPlanTarget uses the Connector's fixed endpoint; the transport admits

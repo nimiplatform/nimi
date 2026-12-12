@@ -1085,6 +1085,7 @@ pub struct LocalAppSharedAgentAIConfigLocalOptionsRequest {
     pub connector_ref: String,
     pub executor_ref: String,
     pub search: String,
+    pub refresh_live: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1101,6 +1102,7 @@ pub struct LocalAppAIConfigLocalOptionsRequest {
     pub connector_ref: String,
     pub executor_ref: String,
     pub search: String,
+    pub refresh_live: bool,
     pub slot_id: Option<String>,
 }
 

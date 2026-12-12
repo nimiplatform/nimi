@@ -155,6 +155,25 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
             };
           }
           if (query.kind === 'cloud-targets') {
+            if (query.refreshLive) {
+              const { connectorRef, capabilityContract } = query;
+              liveRefreshCalls += 1;
+              return { kind: query.kind, truncated: false, options: [...catalogTargets, {
+                connectorRef,
+                label: 'Live Discovered Model',
+                capabilityContract,
+                supportedFeatures: [],
+                state: 'ready',
+                reasons: [],
+                verificationState: 'unverified',
+                target: {
+                  provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
+                  modelId: 'live-model-v2',
+                  wireDialect: 'openai.chat_completions',
+                  targetSource: 'discovered',
+                },
+              }] };
+            }
             return {
               kind: 'cloud-targets',
               truncated: false,
@@ -164,24 +183,6 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
           return { kind: 'local-loadouts', truncated: false, options: [] };
         },
       }),
-      refreshLiveCloudModels: async ({ connectorRef, capabilityContract }) => {
-        liveRefreshCalls += 1;
-        return [{
-          connectorRef,
-          label: 'Live Discovered Model',
-          capabilityContract,
-          supportedFeatures: [],
-          state: 'ready',
-          reasons: [],
-          verificationState: 'unverified',
-          target: {
-            provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
-            modelId: 'live-model-v2',
-            wireDialect: 'openai.chat_completions',
-            targetSource: 'discovered',
-          },
-        }];
-      },
       account: { currentAccountId: async () => 'acct-1' },
       now: () => '2026-12-05T00:00:00Z',
     } as unknown as RuntimeSetupRunnerPorts;
@@ -604,33 +605,34 @@ test('P1-C06 setup cloud panel: discards stale live refresh responses after swit
             };
           }
           if (query.kind === 'cloud-targets') {
+            if (query.refreshLive) {
+              const { connectorRef, capabilityContract } = query;
+              if (connectorRef === 'conn-a') {
+                return new Promise((resolve) => {
+                  resolveConnALive = (options) => resolve({ kind: query.kind, truncated: false, options });
+                });
+              }
+              return { kind: query.kind, truncated: false, options: [{
+                connectorRef,
+                label: 'Connector B Live Model',
+                capabilityContract,
+                supportedFeatures: [],
+                state: 'ready',
+                reasons: [],
+                verificationState: 'unverified',
+                target: {
+                  provider: 'nimillm',
+                  modelId: 'claude-live-b',
+                  wireDialect: 'anthropic.messages',
+                  targetSource: 'discovered',
+                },
+              }] };
+            }
             return { kind: 'cloud-targets', truncated: false, options: [] };
           }
           return { kind: 'local-loadouts', truncated: false, options: [] };
         },
       }),
-      refreshLiveCloudModels: async ({ connectorRef, capabilityContract }) => {
-        if (connectorRef === 'conn-a') {
-          return new Promise((resolve) => {
-            resolveConnALive = resolve;
-          });
-        }
-        return [{
-          connectorRef,
-          label: 'Connector B Live Model',
-          capabilityContract,
-          supportedFeatures: [],
-          state: 'ready',
-          reasons: [],
-          verificationState: 'unverified',
-          target: {
-            provider: 'nimillm',
-            modelId: 'claude-live-b',
-            wireDialect: 'anthropic.messages',
-            targetSource: 'discovered',
-          },
-        }];
-      },
       account: { currentAccountId: async () => 'acct-1' },
       now: () => '2026-12-06T00:00:00Z',
     } as unknown as RuntimeSetupRunnerPorts;

@@ -80,6 +80,22 @@ export interface NimiShellCopy {
   readonly noModelSelected: string;
   readonly selectModelCta: string;
   readonly searchModelsPlaceholder: string;
+  readonly currentCloudModel: string;
+  readonly cloudConnection: string;
+  readonly chooseCloudConnection: string;
+  readonly refreshCloudModels: string;
+  readonly refreshingCloudModels: string;
+  readonly cloudModelsRefreshed: string;
+  readonly cloudRefreshFailed: string;
+  readonly cloudOptionsFailed: string;
+  readonly enterModelId: string;
+  readonly modelId: string;
+  readonly modelProtocol: string;
+  readonly autoProtocol: string;
+  readonly saveModel: string;
+  readonly directModelInvalid: string;
+  readonly cloudBindingRequired: string;
+  readonly noModelMatches: string;
   readonly loadingModels: string;
   readonly noModelsAvailable: string;
   readonly localOnlyBadge: string;
@@ -194,6 +210,22 @@ const EN_COPY: NimiShellCopy = {
   noModelSelected: 'Choose model',
   selectModelCta: 'Select model',
   searchModelsPlaceholder: 'Search models…',
+  currentCloudModel: 'Current cloud model',
+  cloudConnection: 'Cloud connection',
+  chooseCloudConnection: 'Select a connection to refresh or enter an ID',
+  refreshCloudModels: 'Refresh models',
+  refreshingCloudModels: 'Refreshing…',
+  cloudModelsRefreshed: 'Model list refreshed.',
+  cloudRefreshFailed: 'Couldn\'t refresh the model list. Your previous results are still shown.',
+  cloudOptionsFailed: 'Couldn\'t load all cloud models.',
+  enterModelId: 'Enter model ID',
+  modelId: 'Model ID',
+  modelProtocol: 'Advanced · API protocol',
+  autoProtocol: 'Automatic',
+  saveModel: 'Save model',
+  directModelInvalid: 'Check the model ID and connection settings in Nimi Home.',
+  cloudBindingRequired: 'Set up this model’s deployment or invocation ID in Nimi Home first.',
+  noModelMatches: 'No matching models.',
   loadingModels: 'Loading available models…',
   noModelsAvailable: 'No models are available for this slot yet. Configure models in Nimi Home.',
   localOnlyBadge: 'On-device only',
@@ -313,6 +345,22 @@ const ZH_COPY: NimiShellCopy = {
   noModelSelected: '选择模型',
   selectModelCta: '选择模型',
   searchModelsPlaceholder: '搜索模型…',
+  currentCloudModel: '当前云模型',
+  cloudConnection: '云连接',
+  chooseCloudConnection: '选择要刷新或输入模型 ID 的连接',
+  refreshCloudModels: '刷新模型',
+  refreshingCloudModels: '正在刷新…',
+  cloudModelsRefreshed: '模型列表已刷新。',
+  cloudRefreshFailed: '刷新失败，已保留之前的模型列表。',
+  cloudOptionsFailed: '部分云模型未能加载。',
+  enterModelId: '输入模型 ID',
+  modelId: '模型 ID',
+  modelProtocol: '高级选项 · 调用协议',
+  autoProtocol: '自动选择',
+  saveModel: '保存模型',
+  directModelInvalid: '请检查模型 ID 和 Nimi Home 中的连接配置。',
+  cloudBindingRequired: '请先在 Nimi Home 中配置这个模型的部署或调用 ID。',
+  noModelMatches: '没有匹配的模型。',
   loadingModels: '正在加载可用模型…',
   noModelsAvailable: '当前暂无可用模型，请先在 Nimi Home 中添加模型。',
   localOnlyBadge: '仅限本机',

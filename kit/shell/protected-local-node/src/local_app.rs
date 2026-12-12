@@ -472,6 +472,7 @@ pub async fn local_app_ai_config_local_options(
                 connector_ref: input.connector_ref.unwrap_or_default(),
                 executor_ref: input.executor_ref.unwrap_or_default(),
                 search: input.search.unwrap_or_default(),
+                refresh_live: input.refresh_live.unwrap_or_default(),
                 slot_id: input.slot_id,
             })
             .await
@@ -1621,6 +1622,7 @@ pub async fn local_app_shared_agent_ai_config_local_options(
                 connector_ref: input.connector_ref.unwrap_or_default(),
                 executor_ref: input.executor_ref.unwrap_or_default(),
                 search: input.search.unwrap_or_default(),
+                refresh_live: input.refresh_live.unwrap_or_default(),
             })
             .await
     })

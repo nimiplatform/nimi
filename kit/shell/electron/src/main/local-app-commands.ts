@@ -1399,14 +1399,18 @@ function aiConfigOptionsPayload(
   assertExactKeys(
     payload,
     kind === 'cloud-targets'
-      ? ['kind', 'capabilityContract', 'connectorRef', 'search']
+      ? ['kind', 'capabilityContract', 'connectorRef', 'search', ...(Object.hasOwn(payload, 'refreshLive') ? ['refreshLive'] : [])]
       : kind === 'external-targets'
         ? ['kind', 'capabilityContract', 'executorRef', 'search']
         : ['kind', 'capabilityContract', 'search'],
     command,
   );
+  if (payload.refreshLive !== undefined && typeof payload.refreshLive !== 'boolean') {
+    throw invalidPayload(command, 'refreshLive must be a boolean');
+  }
   return {
     kind,
+    ...(payload.refreshLive !== undefined ? { refreshLive: payload.refreshLive } : {}),
     capabilityContract: requiredText(payload.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH),
     ...(kind === 'cloud-targets'
       ? { connectorRef: requiredText(payload.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH) }
@@ -2360,7 +2364,7 @@ function mapHostError(error: NimiElectronLocalAppHostError, command: string): Ni
     code: standardCode(error.reasonCode),
     message: error.reasonCode,
     reasonCode: error.reasonCode,
-    actionHint: actionHint(error.reasonCode),
+    actionHint: error.reasonMetadata.action_hint ?? actionHint(error.reasonCode),
     source: error.reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
     ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     details: {

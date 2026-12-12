@@ -221,6 +221,7 @@ pub struct NativeAIConfigLocalOptionsInput {
     pub connector_ref: Option<String>,
     pub executor_ref: Option<String>,
     pub search: Option<String>,
+    pub refresh_live: Option<bool>,
     pub slot_id: Option<String>,
 }
 

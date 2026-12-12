@@ -26,6 +26,25 @@ afterEach(() => {
   delete (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__;
 });
 
+it('passes the selected connector and refresh intent through both cloud option commands', async () => {
+  const calls: unknown[] = [];
+  const query = { kind: 'cloud-targets' as const, capabilityContract: 'text.generate', connectorRef: 'chosen', search: 'new', refreshLive: true };
+  (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+    invoke: async (command: string, payload: unknown) => {
+      calls.push([command, payload]);
+      return { kind: 'cloud-targets', options: [], truncated: false };
+    },
+    listen: () => () => {},
+  };
+  const surface = createNimiLocalAppStandardShellSurface();
+  await surface.aiConfig.listOptions(query);
+  await surface.agentConfigure.sharedAIConfig.listOptions(query);
+  expect(calls).toEqual([
+    [NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigLocalOptions'], query],
+    [NIMI_STANDARD_SHELL_COMMANDS['local-app.sharedAgentAIConfigLocalOptions'], query],
+  ]);
+});
+
 it('carries message reads and quote intent through the exact renderer commands', async () => {
   const calls: unknown[] = [];
   const message = { messageId: 'source', turnId: 'turn', role: 'assistant', parts: [{ kind: 'text', text: '中文' }], partial: false, quote: null };

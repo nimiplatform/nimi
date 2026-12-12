@@ -362,6 +362,19 @@ describe('Electron local-app standard-shell operations', () => {
     expect(calls[1]).toMatchObject({input});
   });
 
+  it('preserves the reason and deployment setup action when the connection lacks a binding', async () => {
+    const hint = 'configure_bedrock_model_invocation';
+    await expect(dispatchElectronLocalAppCommand({
+      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.aiConfigOverwrite'],
+      payload: { expectedRevision: '0', capabilities: [] },
+      host: {
+        aiConfigOverwrite: async () => {
+          throw new NimiElectronLocalAppHostError('ai-config-invalid', false, { action_hint: hint });
+        },
+      } as never,
+    })).rejects.toMatchObject({ reasonCode: 'ai-config-invalid', actionHint: hint, source: 'runtime' });
+  });
+
   it('keeps committed Cloud target reasons with a reselect next step', async () => {
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, clientSubmissionId: 'song-action' };
@@ -1433,6 +1446,27 @@ describe('Electron local-app standard-shell operations', () => {
       })).rejects.toMatchObject({ code: 'invalid-payload' });
     }
     expect(calls).toHaveLength(17);
+  });
+
+  it('allows an explicit refresh only for cloud targets on the App and shared Agent channels', async () => {
+    const ipcMain = new FakeIpcMain();
+    const calls: unknown[] = [];
+    registerBridge(ipcMain, calls);
+    const query = { kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: 'selected', search: 'new' };
+    for (const operation of ['local-app.aiConfigLocalOptions', 'local-app.sharedAgentAIConfigLocalOptions'] as const) {
+      const send = (payload: unknown) => invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS[operation], payload: { payload },
+      });
+      await send(query);
+      await send({ ...query, refreshLive: true });
+      await expect(send({ ...query, refreshLive: 1 })).rejects.toMatchObject({ code: 'invalid-payload' });
+      await expect(send({ ...query, refreshLive: true, endpoint: 'no' })).rejects.toMatchObject({ code: 'invalid-payload' });
+      await expect(send({ kind: 'cloud-connectors', capabilityContract: 'text.generate', search: '', refreshLive: true }))
+        .rejects.toMatchObject({ code: 'invalid-payload' });
+    }
+    expect(calls).toEqual(['aiConfigLocalOptions', 'sharedAgentAIConfigLocalOptions'].flatMap((method) => [
+      [method, query], [method, { ...query, refreshLive: true }],
+    ]));
   });
 
   it('admits External AIConfig options and overwrite routes while rejecting forbidden or unknown fields', async () => {

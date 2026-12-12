@@ -48,7 +48,7 @@ func assertRetiredTextTargetsFailBeforeDispatch(t *testing.T, providerID, active
 	}))
 	defer provider.Close()
 	fixture := newManagedCloudScenarioTestFixture(t, providerID, activeModel, provider.URL, Config{AllowLoopbackEndpoint: true})
-	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), fixture.service.connStore, fixture.service.speechCatalog, "user-001", "text.generate", fixture.connectorID, "", 500)
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), fixture.service.connStore, fixture.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "text.generate", ConnectorRef: fixture.connectorID}, 500)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 			fixture.service.SetRemoteMediaExecutionHost(host)
 			const committedCatalogID = "remote-model-catalog-committed-before-retirement"
 
-			options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), fixture.service.connStore, fixture.service.speechCatalog, "user-001", tc.capability, fixture.connectorID, "", 500)
+			options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), fixture.service.connStore, fixture.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: tc.capability, ConnectorRef: fixture.connectorID}, 500)
 			if err != nil {
 				t.Fatalf("ListAIConfigCloudTargetOptions: %v", err)
 			}
@@ -317,7 +317,7 @@ func TestRetiredHunyuanProviderFailsTypedWithoutDispatch(t *testing.T) {
 					t.Fatalf("retired Hunyuan connector is still offered for %s: %+v", tc.capability, option)
 				}
 			}
-			_, _, err = connector.ListAIConfigCloudTargetOptions(context.Background(), svc.connStore, svc.speechCatalog, "user-001", tc.capability, created.ConnectorID, "", 500)
+			_, _, err = connector.ListAIConfigCloudTargetOptions(context.Background(), svc.connStore, svc.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: tc.capability, ConnectorRef: created.ConnectorID}, 500)
 			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND {
 				t.Fatalf("retired Hunyuan target options: reason=%v ok=%v err=%v", reason, ok, err)
 			}

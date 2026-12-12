@@ -906,7 +906,7 @@ func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testi
 	f.service.SetRemoteRealtimeDial(fixtureRealtimeDial(server.URL))
 
 	// 1. ListAIConfigOptions for openai + realtime.interact MUST return gpt-live-1 with wire_dialect="openai.live_ws".
-	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", aicapabilities.RealtimeInteract, f.connectorID, "gpt-live-1", 50)
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: aicapabilities.RealtimeInteract, ConnectorRef: f.connectorID, Search: "gpt-live-1"}, 50)
 	if err != nil {
 		t.Fatalf("ListAIConfigCloudTargetOptions: %v", err)
 	}

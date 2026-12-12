@@ -365,6 +365,7 @@ const ADMITTED_REASON_METADATA_KEYS: ReadonlySet<string> = new Set([
   'capability',
   'grpc_status_code',
   'integration_reason',
+  'action_hint',
   'rule_id', 'failure_stage', 'content_part',
 ]);
 
@@ -2819,6 +2820,14 @@ function validateReasonMetadata(value: unknown, reasonCode: string): Readonly<Re
           : ['system', 'message', 'message_part', 'history', 'tool_name', 'tool_arguments', 'tool_result', 'tool_definition', 'tool_schema', 'text_options', 'response_schema', 'text', 'text_item'];
       if (reasonCode !== 'ai-content-filter-blocked' || typeof entry !== 'string' || !allowed.includes(entry)) throw untrustedRuntimeError();
       metadata[key] = entry; continue;
+    }
+    if (key === 'action_hint') {
+      if (reasonCode !== 'ai-config-invalid'
+        || (entry !== 'configure_azure_model_deployment' && entry !== 'configure_bedrock_model_invocation')) {
+        throw untrustedRuntimeError();
+      }
+      metadata[key] = entry;
+      continue;
     }
     if (key === 'integration_reason') {
       if (isIntegrationOwnerReasonMetadata(reasonCode, entry)) metadata[key] = entry;

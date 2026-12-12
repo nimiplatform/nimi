@@ -5,5 +5,4 @@ export { ModelConfigAIConfigSurface } from './components/model-config-ai-config-
 export type {
   ModelConfigAIConfigSurfaceProps,
   ModelConfigCapabilitySection,
-  ModelConfigRefreshLiveCloudModels,
 } from './components/model-config-ai-config-surface.js';

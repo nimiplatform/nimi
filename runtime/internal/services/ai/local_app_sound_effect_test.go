@@ -33,7 +33,7 @@ func TestLocalAppSoundEffectReturnsOwnedAudio(t *testing.T) {
 	const model = "eleven_text_to_sound_v2"
 	const capability = "audio.sound_effect.generate"
 	f := newManagedCloudScenarioTestFixture(t, "elevenlabs", model, server.URL, Config{AllowLoopbackEndpoint: true})
-	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", capability, f.connectorID, "", 100)
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: capability, ConnectorRef: f.connectorID}, 100)
 	if err != nil || len(options) != 1 {
 		t.Fatalf("sound effect route options=%v error=%v", options, err)
 	}

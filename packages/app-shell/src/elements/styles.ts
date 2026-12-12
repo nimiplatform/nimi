@@ -1057,6 +1057,8 @@ export const SHELL_BASE_CSS = /* css */ `
   color: var(--_accent-text);
 }
 
+.model-id-input,
+.cloud-select,
 .search-input,
 .select-input {
   width: 100%;
@@ -1070,20 +1072,105 @@ export const SHELL_BASE_CSS = /* css */ `
   font-size: 0.875rem;
 }
 
+.model-id-input::placeholder,
 .search-input::placeholder {
   color: var(--_field-placeholder);
 }
 
+.model-id-input:focus-visible,
+.cloud-select:focus-visible,
 .search-input:focus-visible,
 .select-input:focus-visible {
   outline: 2px solid var(--_accent-bg);
   outline-offset: 1px;
 }
 
+.cloud-actions {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--_text-secondary);
+  font-size: 0.8125rem;
+}
+
+.cloud-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cloud-actions-row:empty,
+.cloud-feedback:empty {
+  display: none;
+}
+
+.cloud-name {
+  flex: 1;
+  min-width: 48px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cloud-actions-row .btn {
+  flex: 1 0 auto;
+  min-height: 30px;
+}
+
+.cloud-actions-row [data-shell-action="refresh-cloud-models"]::before {
+  content: '↻';
+  font-size: 1rem;
+}
+
+.cloud-actions-row [data-shell-action="enter-model-id"][aria-expanded="false"]::before {
+  content: '+';
+  font-size: 1rem;
+}
+
+.cloud-actions form:not([hidden]) {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin-top: 6px;
+  border: 1px solid var(--_border-subtle);
+  border-radius: var(--_radius, 12px);
+  background: var(--_surface-panel);
+}
+
+.cloud-actions summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.cloud-actions .cloud-select {
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+
+.cloud-actions details .cloud-select,
+.cloud-actions .cloud-select + .cloud-actions-row,
+.cloud-feedback {
+  margin-top: 6px;
+}
+
+.cloud-feedback[role="alert"] {
+  color: var(--_status-danger-text);
+}
+
 .option-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.current-cloud {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--_accent-bg);
 }
 
 .option-card {
@@ -1124,12 +1211,14 @@ export const SHELL_BASE_CSS = /* css */ `
 }
 
 .option-title {
+  overflow-wrap: anywhere;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--_text-primary);
 }
 
 .option-sub {
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
   color: var(--_text-secondary);
 }

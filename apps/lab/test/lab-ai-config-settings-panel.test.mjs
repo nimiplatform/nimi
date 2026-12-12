@@ -229,7 +229,7 @@ test('unmount ignores late UI results but preserves the committed-write notifica
   } finally { await panel.close(); }
 });
 
-test('Lab settings panel hides Refresh live models and scopes Wire Dialect options to Runtime selectableDialects', async () => {
+test('Lab hides refresh when the connector omits supportsLiveDiscovery and uses its selectableDialects', async () => {
   await labI18n.changeLanguage('en');
   const node = document.createElement('div');
   document.body.appendChild(node);
@@ -299,7 +299,7 @@ test('Lab settings panel hides Refresh live models and scopes Wire Dialect optio
     await act(async () => { connectorOption.click(); });
     await flush();
 
-    // Lab does not provide onRefreshLiveCloudModels, so the Refresh live models button must NOT be rendered.
+    // Only connectors that advertise live discovery offer a refresh action.
     assert.equal(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]'), null);
 
     const wireToggle = document.body.querySelector('[data-nimi-model-config-wire-dialect-toggle="true"]');

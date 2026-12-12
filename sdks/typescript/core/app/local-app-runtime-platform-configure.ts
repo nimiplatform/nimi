@@ -865,14 +865,15 @@ export function createNimiLocalAppAgentConfigureClient(
         assertExactKeys(query, query.kind === 'preset-voices' || query.kind === 'voice-assets'
           ? ['kind']
           : query.kind === 'cloud-targets'
-            ? ['kind', 'capabilityContract', 'connectorRef', 'search']
+            ? ['kind', 'capabilityContract', 'connectorRef', 'search', 'refreshLive']
             : query.kind === 'external-targets'
               ? ['kind', 'capabilityContract', 'executorRef', 'search']
               : ['kind', 'capabilityContract', 'search'], 'shared AIConfig options query');
         if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices', 'voice-assets'].includes(query.kind)) return localAppProjectionError('shared AIConfig options kind');
         if (query.kind !== 'preset-voices' && query.kind !== 'voice-assets' && (typeof query.capabilityContract !== 'string' || !query.capabilityContract.trim()
           || query.capabilityContract.trim() !== query.capabilityContract
-          || (query.kind === 'cloud-targets' && (!query.connectorRef || query.connectorRef.trim() !== query.connectorRef))
+          || (query.kind === 'cloud-targets' && (!query.connectorRef || query.connectorRef.trim() !== query.connectorRef
+            || (query.refreshLive !== undefined && typeof query.refreshLive !== 'boolean')))
           || (query.kind === 'external-targets' && (!query.executorRef || query.executorRef.trim() !== query.executorRef))
           || (query.search !== undefined && (typeof query.search !== 'string' || query.search.trim() !== query.search)))) {
           return localAppProjectionError('shared AIConfig options query');
@@ -1605,6 +1606,7 @@ function runtimeSharedOptionsQuery(
       return { query: { oneofKind: 'cloudTargets', cloudTargets: {
         capabilityContract: query.capabilityContract,
         connectorRef: query.connectorRef,
+        refreshLive: query.refreshLive ?? false,
         search: query.search ?? '',
       } } };
     case 'external-executors':

@@ -20,11 +20,7 @@ import {
 import { getRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
 import { openOrCreateRuntimeSetupTask } from '../runtime-config/runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from '../runtime-config/runtime-setup-task-ports.js';
-import {
-  formatNimiErrorTechnicalDetail,
-  listLiveDiscoverySupportByProvider,
-  refreshLiveCloudTargetOptions,
-} from '../runtime-config/runtime-config-error-diagnostic.js';
+import { formatNimiErrorTechnicalDetail } from '../runtime-config/runtime-config-error-diagnostic.js';
 
 export const APPS_AI_CONFIG_APP_ACCESS_DOMAIN = 'runtime.consume';
 
@@ -765,19 +761,6 @@ export function AppsAIConfigSection({
       returnFocus,
     });
   }, [activeConfigRef, appId, runtimeConfigNavigation, returnFocus]);
-  const [liveDiscoveryByProvider, setLiveDiscoveryByProvider] = useRecordState<ReadonlyMap<string, boolean>>(() => new Map());
-
-  useEffect(() => {
-    let active = true;
-    void listLiveDiscoverySupportByProvider(sdk.connectorAdmin())
-      .then((byProvider) => {
-        if (active) setLiveDiscoveryByProvider(byProvider);
-      })
-      .catch(() => {
-        // Keep conservative default (hidden) when provider catalog is unavailable.
-      });
-    return () => { active = false; };
-  }, [sdk]);
 
   return (
     <section data-testid={`apps-ai-config-${appId}`}>
@@ -810,14 +793,6 @@ export function AppsAIConfigSection({
           query.kind === 'preset-voices' && activeConfigRef
             ? { ...query, slotId: activeConfigRef }
             : query,
-        )}
-        onRefreshLiveCloudModels={(input) => refreshLiveCloudTargetOptions({
-          connectors: sdk.connectorAdmin(),
-          connectorRef: input.connectorRef,
-          capabilityContract: input.capabilityContract,
-        })}
-        supportsLiveCloudDiscovery={(connector) => (
-          liveDiscoveryByProvider.get(connector.provider.trim().toLowerCase().replaceAll('-', '_')) === true
         )}
         loading={appAIConfig.isPending}
         loadError={appAIConfig.isError ? copy.loadFailed : null}

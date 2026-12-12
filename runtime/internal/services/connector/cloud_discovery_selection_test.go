@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -109,6 +110,9 @@ func TestListConnectorModelsSnapshotZeroOutboundVsLiveDiscoveryCacheAndForceRefr
 	modelUnknownCtx := byID["day0-model-unknown-ctx"]
 	if modelUnknownCtx == nil {
 		t.Fatalf("missing day0-model-unknown-ctx in LIVE models: %+v", firstLive.GetModels())
+	}
+	if len(modelUnknownCtx.Capabilities) != 0 {
+		t.Fatalf("ID-only model has fabricated capabilities: %v", modelUnknownCtx.Capabilities)
 	}
 	if modelUnknownCtx.ContextWindowTokens != nil {
 		t.Fatalf("unknown context_window_tokens = %v, want nil", *modelUnknownCtx.ContextWindowTokens)
@@ -375,7 +379,7 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndOrthogonalVeri
 	}
 
 	// Ensure context import is exercised cleanly with ListAIConfigCloudTargetOptions on openai_compatible (no static catalog rows).
-	opts, _, err := ListAIConfigCloudTargetOptions(context.Background(), svc.Store(), catalog, "account-a", "text.generate", compatID, "", 50)
+	opts, _, err := ListAIConfigCloudTargetOptions(context.Background(), svc.Store(), catalog, "account-a", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "text.generate", ConnectorRef: compatID}, 50)
 	if err != nil || len(opts) != 0 {
 		t.Fatalf("openai_compatible static options = %d err=%v, want 0 nil", len(opts), err)
 	}
@@ -607,6 +611,12 @@ func TestListConnectorModelsLiveGatedOnSupportsLiveDiscoveryAndPreservesOverride
 	})
 	if status.Code(err) != codes.Unimplemented {
 		t.Fatalf("minimax LIVE code = %v, want Unimplemented (err=%v)", status.Code(err), err)
+	}
+	_, _, err = ListAIConfigCloudTargetOptions(ctx, svc.Store(), svc.modelCatalogResolver(), "user-1", &runtimev1.AIConfigCloudTargetOptionsQuery{
+		CapabilityContract: "text.generate", ConnectorRef: minimaxConn.GetConnector().GetConnectorId(), RefreshLive: true,
+	}, 100)
+	if status.Code(err) != codes.Unimplemented {
+		t.Fatalf("non-discoverable refresh code = %v, want Unimplemented", status.Code(err))
 	}
 	if hits.Load() != 0 {
 		t.Fatalf("non-discovery provider triggered %d outbound requests, want 0", hits.Load())
@@ -850,7 +860,11 @@ func TestListConnectorModelsLiveStrictCatalogPathOpenAIAndOpenAICompatibleV1Beta
 			case "/v1beta/openai/models":
 				compatHits.Add(1)
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"object":"list","data":[{"id":"compat-v1beta-model"}]}`)
+				_, _ = io.WriteString(w, `{"object":"list","data":[
+					{"id":"compat-v1beta-model"},
+					{"id":"compat-embed","architecture":{"output_modalities":["embeddings"]}},
+					{"id":"compat-unknown","architecture":{"output_modalities":["unknown"]}}
+				]}`)
 			case "/v1beta/models":
 				geminiHits.Add(1)
 				http.NotFound(w, r)
@@ -885,8 +899,14 @@ func TestListConnectorModelsLiveStrictCatalogPathOpenAIAndOpenAICompatibleV1Beta
 		if compatHits.Load() != 1 || geminiHits.Load() != 0 || otherHits.Load() != 0 {
 			t.Fatalf("openai_compatible LIVE hits: /v1beta/openai/models=%d /v1beta/models=%d other=%d, want 1/0/0", compatHits.Load(), geminiHits.Load(), otherHits.Load())
 		}
-		if len(resp.GetModels()) != 1 || resp.GetModels()[0].GetProviderModelId() != "compat-v1beta-model" {
+		if len(resp.GetModels()) != 2 || resp.GetModels()[1].GetProviderModelId() != "compat-v1beta-model" {
 			t.Fatalf("unexpected openai_compatible LIVE models: %+v", resp.GetModels())
+		}
+		opts, _, err := ListAIConfigCloudTargetOptions(ctx, svc.Store(), svc.modelCatalogResolver(), "user-1", &runtimev1.AIConfigCloudTargetOptionsQuery{
+			CapabilityContract: "text.generate", ConnectorRef: created.GetConnector().GetConnectorId(),
+		}, 100)
+		if err != nil || len(opts) != 1 || opts[0].Target.ModelId != "compat-v1beta-model" || compatHits.Load() != 1 {
+			t.Fatalf("compatible text options=%v err=%v requests=%d", opts, err, compatHits.Load())
 		}
 	})
 }
@@ -901,6 +921,8 @@ func TestListConnectorModelsLiveFireworksDeletingGeminiMethodsAndOfficialBareOri
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"models":[
 				{"name":"accounts/fireworks/models/live-ready","displayName":"Live Ready","state":"READY"},
+				{"name":"accounts/fireworks/models/embedding","state":"READY","baseModelDetails":{"modelType":"embedding"}},
+				{"name":"accounts/fireworks/models/rerank","state":"READY","baseModelDetails":{"modelType":"rerank"}},
 				{"name":"accounts/fireworks/models/live-deleting","displayName":"Live Deleting","state":"DELETING"}
 			]}`)
 		}))
@@ -930,6 +952,9 @@ func TestListConnectorModelsLiveFireworksDeletingGeminiMethodsAndOfficialBareOri
 		byID := map[string]*runtimev1.ConnectorModelDescriptor{}
 		for _, item := range resp.GetModels() {
 			byID[item.GetProviderModelId()] = item
+		}
+		if len(byID) != 2 {
+			t.Fatalf("Fireworks published incompatible models: %v", byID)
 		}
 		ready := byID["accounts/fireworks/models/live-ready"]
 		deleting := byID["accounts/fireworks/models/live-deleting"]
@@ -1036,5 +1061,214 @@ func TestCloudImageProfileAdvertisesOnlyReviewedSupportedOptions(t *testing.T) {
 		if len(image.GetSupportedBackgrounds()) != 0 {
 			t.Fatalf("%s/%s unexpectedly advertised %v", target.provider, target.model, image.GetSupportedBackgrounds())
 		}
+	}
+}
+
+func TestCloudOptionsShareLiveInventoryWithoutPassiveProbes(t *testing.T) {
+	var hits atomic.Int32
+	var reject atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if reject.Load() {
+			http.Error(w, "rate limited", http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"models":[
+			{"name":"models/fresh-text","displayName":"New text","inputTokenLimit":98304,"supportedGenerationMethods":["generateContent"]},
+			{"name":"models/fresh-embed","supportedGenerationMethods":["embedContent"]},
+			{"name":"models/fresh-unknown","supportedGenerationMethods":["newUnsupportedMethod"]},
+			{"name":"models/fresh-empty","supportedGenerationMethods":[]},
+			{"name":"models/fresh-bare"},
+			{"name":"models/gemini-embedding-001"},
+			{"name":"models/gemini-4-argon","supportedGenerationMethods":["generateContent"]}
+		]}`)
+	}))
+	defer server.Close()
+	now := time.Now()
+	store := NewConnectorStoreWithMemorySecrets(t.TempDir(), WithClock(func() time.Time { return now }))
+	svc := New(slog.Default(), store, auditlog.New(128))
+	svc.SetCloudProvider(nimillm.NewCloudProvider(nimillm.CloudConfig{AllowLoopbackEndpoint: true}))
+	ctx := userContext("owner")
+	create := func(provider, endpoint string) string {
+		t.Helper()
+		response, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: provider, Endpoint: endpoint, ApiKey: "test-key"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.GetConnector().GetConnectorId()
+	}
+	conn := create("gemini", server.URL+"/v1beta/openai")
+	read := func(ref, capability, search string, refresh bool) []AIConfigCloudTargetOption {
+		t.Helper()
+		opts, _, err := ListAIConfigCloudTargetOptions(ctx, store, svc.modelCatalogResolver(), "owner", &runtimev1.AIConfigCloudTargetOptionsQuery{
+			ConnectorRef: ref, CapabilityContract: capability, Search: search, RefreshLive: refresh,
+		}, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return opts
+	}
+	if got := read(conn, "text.generate", "fresh-", false); len(got) != 0 || hits.Load() != 0 {
+		t.Fatalf("cold read: %v, requests=%d", got, hits.Load())
+	}
+	fresh := read(conn, "text.generate", "fresh-", true)
+	if len(fresh) != 2 || hits.Load() != 1 {
+		t.Fatalf("text candidates: %+v hits=%d", fresh, hits.Load())
+	}
+	textRow := read(conn, "text.generate", "fresh-text", false)
+	if len(textRow) != 1 || textRow[0].Label != "New text" || textRow[0].VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED ||
+		textRow[0].Target.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED ||
+		!slices.Contains(textRow[0].SupportedFeatures, "input.image") || textRow[0].CapabilityProfile.GetContextWindowTokens() != 98304 {
+		t.Fatalf("discovered projection: %+v", textRow)
+	}
+	if got := read(conn, "text.embed", "fresh-", false); len(got) != 2 {
+		t.Fatalf("embedding candidates: %v", got)
+	}
+	if got := read(conn, "text.generate", "gemini-embedding-001", false); len(got) != 0 {
+		t.Fatal("bare ID overrode catalog type")
+	}
+	if got := read(conn, "text.generate", "gemini-4-argon", false); len(got) != 1 || got[0].Target.WireDialect != nimillm.DialectGeminiInteractions {
+		t.Fatalf("reviewed dialect lost: %+v", got)
+	}
+	live, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: conn, Mode: runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE})
+	if err != nil || hits.Load() != 1 {
+		t.Fatalf("LIVE failed to reuse options cache: %v, hits=%d", err, hits.Load())
+	}
+	bare := false
+	for _, model := range live.Models {
+		switch model.ProviderModelId {
+		case "fresh-unknown", "fresh-empty":
+			t.Fatalf("unsupported declaration admitted: %v", model)
+		case "fresh-bare":
+			bare = true
+			if len(model.Capabilities) != 0 {
+				t.Fatalf("manufactured capabilities: %v", model.Capabilities)
+			}
+		}
+	}
+	if !bare {
+		t.Fatal("missing ID-only model")
+	}
+	snapshot, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, model := range snapshot.Models {
+		if model.ProviderModelId == "fresh-text" {
+			t.Fatal("LIVE polluted SNAPSHOT")
+		}
+	}
+	reject.Store(true)
+	query := &runtimev1.AIConfigCloudTargetOptionsQuery{ConnectorRef: conn, CapabilityContract: "text.generate", RefreshLive: true}
+	if _, _, err := ListAIConfigCloudTargetOptions(ctx, store, svc.modelCatalogResolver(), "other", query, 100); status.Code(err) != codes.NotFound || hits.Load() != 1 {
+		t.Fatalf("foreign owner: %v, hits=%d", err, hits.Load())
+	}
+	if _, _, err := ListAIConfigCloudTargetOptions(ctx, store, svc.modelCatalogResolver(), "owner", query, 100); err == nil || hits.Load() != 2 {
+		t.Fatalf("refresh hid failure: %v, hits=%d", err, hits.Load())
+	} else if _, ok := grpcerr.ExtractReasonCode(err); !ok {
+		t.Fatalf("untyped failure %v", err)
+	}
+	if got := read(conn, "text.generate", "fresh-text", false); len(got) != 1 {
+		t.Fatal("failed refresh discarded cache")
+	}
+	now = now.Add(6 * time.Minute)
+	if got := read(conn, "text.generate", "fresh-text", false); len(got) != 0 || hits.Load() != 2 {
+		t.Fatalf("expired passive read %v hits=%d", got, hits.Load())
+	}
+	reject.Store(false)
+	_, err = svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: conn, Mode: runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE})
+	if err != nil || len(read(conn, "text.generate", "fresh-text", false)) != 1 || hits.Load() != 3 {
+		t.Fatalf("options did not reuse LIVE: %v", err)
+	}
+	secret := "different-test-key"
+	if _, err := store.Update(conn, ConnectorMutations{SecretPayload: &secret}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(conn, "text.generate", "fresh-text", false); len(got) != 0 || hits.Load() != 3 {
+		t.Fatal("rotated credentials reused inventory")
+	}
+}
+
+func TestCloudOptionsSearchBeforeLimitAndRankExactThenVerified(t *testing.T) {
+	svc := newTestService(t)
+	ctx := userContext("owner")
+	created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: "gemini", ApiKey: "test-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := svc.Store()
+	record, _, err := store.Get(created.Connector.ConnectorId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed a large inventory at the official endpoint without contacting a provider.
+	entry := liveDiscoveryCacheEntry{ownerID: record.OwnerID, provider: record.Provider, endpoint: EffectiveDiscoveryEndpoint(record), credentialRevision: record.CredentialRevision, expiresAt: time.Now().Add(time.Hour)}
+	for i := range 500 {
+		id := fmt.Sprintf("a-%03d", i)
+		entry.models = append(entry.models, nimillm.ProbeModel{ModelID: id, ModelLabel: id, Available: true})
+	}
+	entry.models = append(entry.models, nimillm.ProbeModel{ModelID: "gemini", ModelLabel: "Z", Available: true})
+	store.discoveryCache[record.ConnectorID] = entry
+	query := &runtimev1.AIConfigCloudTargetOptionsQuery{ConnectorRef: record.ConnectorID, CapabilityContract: "text.generate"}
+	read := func(search string, wantTruncated bool) []AIConfigCloudTargetOption {
+		t.Helper()
+		query.Search = search
+		opts, truncated, err := ListAIConfigCloudTargetOptions(ctx, store, svc.modelCatalogResolver(), "owner", query, 100)
+		if err != nil || truncated != wantTruncated {
+			t.Fatalf("search %q: %v, truncated=%v", search, err, truncated)
+		}
+		return opts
+	}
+	if got := read("", true); len(got) != 100 || got[0].VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED || got[99].VerificationState != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+		t.Fatalf("verified priority lost, got %d", len(got))
+	}
+	if got := read("GEMINI", true); got[0].Target.ModelId != "gemini" {
+		t.Fatalf("exact match lost: %v", got[0].Target)
+	}
+	if got := read("a-499", false); len(got) != 1 || got[0].Target.ModelId != "a-499" {
+		t.Fatalf("search missed last row %v", got)
+	}
+}
+
+func TestDiscoveredAzureTargetsUseTheConnectorsDeployment(t *testing.T) {
+	svc := newTestServiceWithModelCatalog(t)
+	ctx := userContext("owner")
+	created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
+		Provider: "azure", Endpoint: "https://example.openai.azure.com/openai/v1", ApiKey: "test-key",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectorID := created.GetConnector().GetConnectorId()
+	_, err = svc.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{
+		ConnectorId: connectorID,
+		AzureDeployments: &runtimev1.ConnectorAzureDeployments{
+			Deployments: []*runtimev1.ConnectorAzureDeployment{{ProviderModelId: "new-mapped", DeploymentName: "deployment-1"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, _, err := svc.store.Get(connectorID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.store.discoveryCache[connectorID] = liveDiscoveryCacheEntry{
+		ownerID: record.OwnerID, provider: record.Provider, endpoint: EffectiveDiscoveryEndpoint(record), credentialRevision: record.CredentialRevision, expiresAt: time.Now().Add(time.Minute),
+		models: []nimillm.ProbeModel{
+			{ModelID: "new-mapped", ModelLabel: "Mapped", Available: true},
+			{ModelID: "new-missing", ModelLabel: "Missing", Available: true},
+		},
+	}
+	options, _, err := ListAIConfigCloudTargetOptions(ctx, svc.store, svc.modelCatalogResolver(), "owner", &runtimev1.AIConfigCloudTargetOptionsQuery{
+		CapabilityContract: "text.generate", ConnectorRef: connectorID, Search: "new-",
+	}, 100)
+	if err != nil || len(options) != 2 {
+		t.Fatalf("Azure options: %v err=%v", options, err)
+	}
+	if options[0].State != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY || options[0].Target.ProviderBindingId != "deployment-1" ||
+		options[1].State != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || !slices.Contains(options[1].Reasons, runtimev1.ReasonCode_AI_CONFIG_INVALID) {
+		t.Fatalf("Azure deployment projection: %+v", options)
 	}
 }

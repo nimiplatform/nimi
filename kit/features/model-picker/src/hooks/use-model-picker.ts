@@ -57,13 +57,14 @@ export function useModelPicker<TCandidate>({
   const [capabilityFilter, setCapabilityFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState(initialSourceFilter);
   const deferredQuery = useDeferredValue(searchQuery);
+  const ownerSearch = adapter.searchSource === sourceFilter ? deferredQuery.trim() : '';
   const currentSelectedId = selectedId ?? internalSelectedId;
 
   const refresh = useCallback(async (cancelled?: () => boolean) => {
     setIsLoading(true);
     setError(null);
     try {
-      const next = await adapter.listCandidates();
+      const next = await (ownerSearch ? adapter.listCandidates(ownerSearch) : adapter.listCandidates());
       if (cancelled?.()) return;
       setCandidates(next);
     } catch (nextError) {
@@ -73,7 +74,7 @@ export function useModelPicker<TCandidate>({
     } finally {
       if (!cancelled?.()) setIsLoading(false);
     }
-  }, [adapter]);
+  }, [adapter, ownerSearch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,11 +94,11 @@ export function useModelPicker<TCandidate>({
 
   const filteredCandidates = useMemo(
     () => filterModelPickerCandidates(adapter, candidates, {
-      searchQuery: deferredQuery,
+      searchQuery: ownerSearch ? '' : deferredQuery,
       capabilityFilter,
       sourceFilter,
     }),
-    [adapter, candidates, capabilityFilter, deferredQuery, sourceFilter],
+    [adapter, candidates, capabilityFilter, deferredQuery, ownerSearch, sourceFilter],
   );
 
   const selectedCandidate = useMemo(

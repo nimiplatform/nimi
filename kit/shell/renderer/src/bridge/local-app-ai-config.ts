@@ -93,7 +93,10 @@ export function listNimiLocalAppAIConfigOptions(
         kind: query.kind,
         capabilityContract: requiredText(query.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH),
         ...(query.kind === 'cloud-targets'
-          ? { connectorRef: requiredText(query.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH) }
+          ? {
+              connectorRef: requiredText(query.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH),
+              ...(query.refreshLive !== undefined ? { refreshLive: query.refreshLive } : {}),
+            }
           : {}),
         ...(query.kind === 'external-targets'
           ? { executorRef: requiredText(query.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH) }
@@ -174,7 +177,10 @@ export function listNimiLocalAppSharedAgentAIConfigOptions(
       ? ''
       : requiredText(query.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH),
     ...(query.kind === 'cloud-targets'
-      ? { connectorRef: requiredText(query.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH) }
+      ? {
+          connectorRef: requiredText(query.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH),
+          ...(query.refreshLive !== undefined ? { refreshLive: query.refreshLive } : {}),
+        }
       : {}),
     ...(query.kind === 'external-targets'
       ? { executorRef: requiredText(query.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH) }

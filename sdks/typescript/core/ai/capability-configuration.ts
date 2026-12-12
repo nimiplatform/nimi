@@ -273,7 +273,7 @@ export type NimiSharedLocalAgentAIConfigOverwriteResult =
 export type NimiAIConfigOptionsQuery =
   | { readonly kind: 'local-loadouts'; readonly capabilityContract: string; readonly search?: string }
   | { readonly kind: 'cloud-connectors'; readonly capabilityContract: string; readonly search?: string }
-  | { readonly kind: 'cloud-targets'; readonly capabilityContract: string; readonly connectorRef: string; readonly search?: string }
+  | { readonly kind: 'cloud-targets'; readonly capabilityContract: string; readonly connectorRef: string; readonly search?: string; readonly refreshLive?: boolean }
   | { readonly kind: 'external-executors'; readonly capabilityContract: string; readonly search?: string }
   | { readonly kind: 'external-targets'; readonly capabilityContract: string; readonly executorRef: string; readonly search?: string }
   | { readonly kind: 'preset-voices'; readonly slotId?: string };
@@ -597,6 +597,9 @@ function createAppAIConfigOperations(
       if (!query || !['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(query.kind)) {
         return invalidConfiguration('App AIConfig options query is invalid');
       }
+      if ('refreshLive' in query && (query.kind !== 'cloud-targets' || (query.refreshLive !== undefined && typeof query.refreshLive !== 'boolean'))) {
+        return invalidConfiguration('App AIConfig refreshLive requires a Cloud target query and boolean value');
+      }
       let wireQuery: ListAppAIConfigOptionsRequest['query'];
       if (query.kind === 'preset-voices') {
         const validatedSlotId = query.slotId === undefined ? undefined : validateAIConfigSlotId(query.slotId);
@@ -615,6 +618,7 @@ function createAppAIConfigOperations(
                   cloudTargets: {
                     capabilityContract,
                     connectorRef: requireText(query.connectorRef, 'App AIConfig Cloud targets require connectorRef'),
+                    refreshLive: query.refreshLive ?? false,
                     search,
                   },
                 }

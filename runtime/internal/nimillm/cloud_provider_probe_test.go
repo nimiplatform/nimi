@@ -215,13 +215,13 @@ func TestDiscoverConnectorModelsAzureCohereGeminiAndBoundedPagination(t *testing
 			w.Header().Set("Content-Type", "application/json")
 			switch r.URL.Query().Get("page_token") {
 			case "":
-				_, _ = w.Write([]byte(`{"models":[{"name":"command-a","context_length":256000}],"next_page_token":"p2"}`))
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-a","context_length":256000,"endpoints":["chat"]}],"next_page_token":"p2"}`))
 			case "p2":
-				_, _ = w.Write([]byte(`{"models":[{"name":"command-b","context_length":128000}],"next_page_token":"p3"}`))
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-b","context_length":128000,"endpoints":["embed"]}],"next_page_token":"p3"}`))
 			case "p3":
-				_, _ = w.Write([]byte(`{"models":[{"name":"command-c"}],"next_page_token":"p4"}`))
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-c","endpoints":["rerank"]}],"next_page_token":"p4"}`))
 			case "p4":
-				_, _ = w.Write([]byte(`{"models":[{"name":"command-d"}],"next_page_token":"p5"}`))
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-d","endpoints":["classify"]}],"next_page_token":"p5"}`))
 			case "p5":
 				_, _ = w.Write([]byte(`{"models":[{"name":"command-e"}],"next_page_token":"p6"}`))
 			default:
@@ -240,6 +240,14 @@ func TestDiscoverConnectorModelsAzureCohereGeminiAndBoundedPagination(t *testing
 		}
 		if len(models) != 5 {
 			t.Fatalf("got %d models, want 5: %+v", len(models), models)
+		}
+		for i, want := range []string{"text.generate", "text.embed", "text.rerank"} {
+			if !models[i].CapabilitiesDeclared || len(models[i].Capabilities) != 1 || models[i].Capabilities[0] != want {
+				t.Fatalf("cohere capability %s: %+v", want, models[i])
+			}
+		}
+		if !models[3].CapabilitiesDeclared || len(models[3].Capabilities) != 0 || models[4].CapabilitiesDeclared {
+			t.Fatal("unsupported endpoints and missing endpoints must stay distinct")
 		}
 		if models[0].ContextWindowTokens == nil || *models[0].ContextWindowTokens != 256000 {
 			t.Fatalf("cohere context_length = %v, want 256000", models[0].ContextWindowTokens)

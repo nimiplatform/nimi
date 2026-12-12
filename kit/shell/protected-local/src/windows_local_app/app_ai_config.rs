@@ -358,7 +358,9 @@ fn project_overwrite_response(
 fn build_local_options_query(
     request: &LocalAppAIConfigLocalOptionsRequest,
 ) -> Result<list_app_ai_config_options_request::Query, LocalAppOperationError> {
-    if request.kind != "preset-voices" && request.slot_id.is_some() {
+    if (request.kind != "preset-voices" && request.slot_id.is_some())
+        || (request.kind != "cloud-targets" && request.refresh_live)
+    {
         return Err(invalid_payload());
     }
     match request.kind.as_str() {
@@ -378,6 +380,7 @@ fn build_local_options_query(
             AiConfigCloudTargetOptionsQuery {
                 capability_contract: required_text_value(&request.capability_contract)?,
                 connector_ref: required_text_value(&request.connector_ref)?,
+                refresh_live: request.refresh_live,
                 search: request.search.clone(),
             },
         )),
@@ -2062,6 +2065,30 @@ mod tests {
     }
 
     #[test]
+    fn live_refresh_is_scoped_to_one_cloud_connector() {
+        let mut request = LocalAppAIConfigLocalOptionsRequest {
+            kind: "cloud-targets".into(),
+            capability_contract: "text.generate".into(),
+            connector_ref: "selected".into(),
+            executor_ref: String::new(),
+            search: "new".into(),
+            refresh_live: true,
+            slot_id: None,
+        };
+        let list_app_ai_config_options_request::Query::CloudTargets(query) =
+            build_local_options_query(&request).unwrap()
+        else {
+            panic!("expected cloud targets")
+        };
+        assert!(query.refresh_live);
+        assert_eq!(query.connector_ref, "selected");
+        assert_eq!(query.search, "new");
+        request.kind = "cloud-connectors".into();
+        request.connector_ref.clear();
+        assert!(build_local_options_query(&request).is_err());
+    }
+
+    #[test]
     fn cloud_target_projects_canonical_target_verification_and_image_capability_profile() {
         let projected = project_cloud_target(AiConfigCloudTargetProjection {
             connector_ref: "connector-1".into(),
@@ -2380,6 +2407,7 @@ mod tests {
             connector_ref: String::new(),
             executor_ref: String::new(),
             search: String::new(),
+            refresh_live: false,
             slot_id: Some("narrator".into()),
         })
         .unwrap();
@@ -2393,6 +2421,7 @@ mod tests {
             connector_ref: String::new(),
             executor_ref: String::new(),
             search: String::new(),
+            refresh_live: false,
             slot_id: Some("INVALID".into()),
         })
         .is_err());
@@ -2402,6 +2431,7 @@ mod tests {
             connector_ref: String::new(),
             executor_ref: String::new(),
             search: String::new(),
+            refresh_live: false,
             slot_id: Some("main".into()),
         })
         .is_err());

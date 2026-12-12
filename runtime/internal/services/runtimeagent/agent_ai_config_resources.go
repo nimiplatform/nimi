@@ -437,7 +437,7 @@ func (s *Service) listSharedAIConfigCloudTargetOptions(
 	}
 	options, truncated, err := connector.ListAIConfigCloudTargetOptions(
 		ctx, s.connectorStore, s.modelCatalog, accountNamespace,
-		query.GetCapabilityContract(), query.GetConnectorRef(), query.GetSearch(), sharedAIConfigOptionsLimit,
+		query, sharedAIConfigOptionsLimit,
 	)
 	if err != nil {
 		return nil, false, err

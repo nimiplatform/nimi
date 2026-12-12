@@ -670,7 +670,7 @@ func TestChatGPTPlanAIConfigProjectsAccountAvailability(t *testing.T) {
 	})
 	ctx := context.Background()
 	states := func() map[string]*connector.AIConfigCloudTargetOption {
-		options, _, err := connector.ListAIConfigCloudTargetOptions(ctx, fixture.service.connStore, fixture.service.speechCatalog, "user-001", "text.generate", fixture.connectorID, "", 50)
+		options, _, err := connector.ListAIConfigCloudTargetOptions(ctx, fixture.service.connStore, fixture.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "text.generate", ConnectorRef: fixture.connectorID}, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -868,7 +868,7 @@ func TestChatGPTPlanCannotOfferOrExecuteImageGeneration(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 	})
 	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog,
-		"user-001", "image.generate", f.connectorID, "", 50)
+		"user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: "image.generate", ConnectorRef: f.connectorID}, 50)
 	if err != nil || len(options) != 0 {
 		t.Fatalf("image target options = %v, err = %v", options, err)
 	}

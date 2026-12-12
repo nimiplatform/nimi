@@ -5843,8 +5843,11 @@ type AIConfigCloudTargetOptionsQuery struct {
 	CapabilityContract string                 `protobuf:"bytes,1,opt,name=capability_contract,json=capabilityContract,proto3" json:"capability_contract,omitempty"`
 	ConnectorRef       string                 `protobuf:"bytes,2,opt,name=connector_ref,json=connectorRef,proto3" json:"connector_ref,omitempty"`
 	Search             string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Explicitly refresh this Connector's live inventory before filtering.
+	// Ordinary reads reuse only the catalog and fresh cached discovery results.
+	RefreshLive   bool `protobuf:"varint,4,opt,name=refresh_live,json=refreshLive,proto3" json:"refresh_live,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AIConfigCloudTargetOptionsQuery) Reset() {
@@ -5896,6 +5899,13 @@ func (x *AIConfigCloudTargetOptionsQuery) GetSearch() string {
 		return x.Search
 	}
 	return ""
+}
+
+func (x *AIConfigCloudTargetOptionsQuery) GetRefreshLive() bool {
+	if x != nil {
+		return x.RefreshLive
+	}
+	return false
 }
 
 type AIConfigCloudTargetOptions struct {
@@ -8026,11 +8036,12 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12\x16\n" +
 	"\x06search\x18\x02 \x01(\tR\x06search\"l\n" +
 	"\x1dAIConfigCloudConnectorOptions\x12K\n" +
-	"\aoptions\x18\x01 \x03(\v21.nimi.runtime.v1.AIConfigCloudConnectorProjectionR\aoptions\"\x8f\x01\n" +
+	"\aoptions\x18\x01 \x03(\v21.nimi.runtime.v1.AIConfigCloudConnectorProjectionR\aoptions\"\xb2\x01\n" +
 	"\x1fAIConfigCloudTargetOptionsQuery\x12/\n" +
 	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12#\n" +
 	"\rconnector_ref\x18\x02 \x01(\tR\fconnectorRef\x12\x16\n" +
-	"\x06search\x18\x03 \x01(\tR\x06search\"f\n" +
+	"\x06search\x18\x03 \x01(\tR\x06search\x12!\n" +
+	"\frefresh_live\x18\x04 \x01(\bR\vrefreshLive\"f\n" +
 	"\x1aAIConfigCloudTargetOptions\x12H\n" +
 	"\aoptions\x18\x01 \x03(\v2..nimi.runtime.v1.AIConfigCloudTargetProjectionR\aoptions\"o\n" +
 	"$AIConfigExternalExecutorOptionsQuery\x12/\n" +

@@ -272,7 +272,7 @@ export function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
     query.kind === 'preset-voices'
       ? ['kind', 'slotId']
       : query.kind === 'cloud-targets'
-        ? ['kind', 'capabilityContract', 'connectorRef', 'search']
+        ? ['kind', 'capabilityContract', 'connectorRef', 'search', 'refreshLive']
         : query.kind === 'external-targets'
           ? ['kind', 'capabilityContract', 'executorRef', 'search']
           : ['kind', 'capabilityContract', 'search'],
@@ -284,7 +284,10 @@ export function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
     return;
   }
   requireText(query.capabilityContract, 'ai_config_options_capability_contract');
-  if (query.kind === 'cloud-targets') requireText(query.connectorRef, 'ai_config_options_connector_ref');
+  if (query.kind === 'cloud-targets') {
+    requireText(query.connectorRef, 'ai_config_options_connector_ref');
+    if (query.refreshLive !== undefined && typeof query.refreshLive !== 'boolean') invalidIntent('options refreshLive');
+  }
   if (query.kind === 'external-targets') requireText(query.executorRef, 'ai_config_options_executor_ref');
   if (query.search !== undefined && (typeof query.search !== 'string' || query.search.trim() !== query.search)) {
     invalidIntent('options search');

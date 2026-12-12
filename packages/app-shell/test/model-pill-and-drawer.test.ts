@@ -1488,6 +1488,152 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(ai.overwriteCalls).toEqual([]);
   });
 
+  it('refreshes one connection, retains results on failure and commits its exact manual protocol', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    const live: string[] = [];
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind === 'cloud-connectors') {
+        const first = result.options[0]!;
+        return { ...result, options: [first, {
+          ...first, connectorRef: 'second', label: 'Second', supportsLiveDiscovery: true,
+          selectableDialects: ['openai.responses', 'openai.chat_completions'],
+        }] };
+      }
+      if (query.kind !== 'cloud-targets' || result.kind !== 'cloud-targets' || query.connectorRef !== 'second') return result;
+      if (!query.refreshLive) return { ...result, options: [] };
+      live.push(query.connectorRef);
+      if (live.length > 1) throw new Error('rate limited');
+      return { ...result, options: [{
+        ...result.options[0]!, connectorRef: query.connectorRef, label: 'New release', verificationState: 'unverified',
+        target: { provider: 'openai', modelId: 'new-release', wireDialect: 'openai.responses', targetSource: 'discovered' },
+      }] };
+    });
+    const shadow = shell.shadowRoot!;
+    shell.openModelDrawer('chat');
+    await vi.waitFor(() => expect(shadow.querySelector('.cloud-actions select')).not.toBeNull());
+    const selector = shadow.querySelector<HTMLSelectElement>('.cloud-actions select')!;
+    const select = (ref: string) => {
+      selector.value = ref;
+      selector.dispatchEvent(new Event('change'));
+    };
+    select('conn-openai');
+    expect(shadow.querySelector('[data-shell-action="refresh-cloud-models"]')).toBeNull();
+    expect(shadow.querySelector('[data-shell-action="enter-model-id"]')).not.toBeNull();
+    select('second');
+    expect(live).toEqual([]);
+    const refresh = shadow.querySelector<HTMLButtonElement>('[data-shell-action="refresh-cloud-models"]')!;
+    refresh.click();
+    const discovered = '[data-candidate-id="cloud:second:new-release"]';
+    await vi.waitFor(() => expect(shadow.querySelector(discovered)?.textContent).toContain('UNVERIFIED'));
+    expect(shadow.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]')).not.toBeNull();
+    refresh.click();
+    await vi.waitFor(() => expect(shadow.querySelector('[role="alert"]')?.textContent).toMatch(/refresh/i));
+    expect(shadow.querySelector(discovered)).not.toBeNull();
+    expect(live).toEqual(['second', 'second']);
+    expect(ai.overwriteCalls).toHaveLength(0);
+    shadow.querySelector<HTMLButtonElement>(discovered)!.click();
+    await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(1));
+    const discoveredRoute = ai.overwriteCalls[0]!.capabilities[0]!.route;
+    expect(discoveredRoute.oneofKind === 'cloud' && discoveredRoute.cloud.target?.modelId).toBe('new-release');
+    await vi.waitFor(() => expect(refresh.matches(':disabled')).toBe(false));
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="enter-model-id"]')!.click();
+    const model = shadow.querySelector<HTMLInputElement>('.model-id-input')!;
+    expect(shadow.activeElement).toBe(model);
+    const protocol = shadow.querySelector<HTMLSelectElement>('details .cloud-select')!;
+    expect(protocol.closest('details')?.open).toBe(false);
+    expect(protocol.value).toBe('');
+    protocol.value = 'openai.chat_completions';
+    model.value = ' custom-text ';
+    model.dispatchEvent(new Event('input'));
+    shadow.querySelector<HTMLButtonElement>('.cloud-actions button[type="submit"]')!.click();
+    await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(2));
+    const manual = ai.overwriteCalls[1]!;
+    expect(manual.slotId).toBe('chat');
+    expect(manual.expectedRevision).toBe('1');
+    expect(manual.capabilities[0]?.route).toEqual({
+      oneofKind: 'cloud',
+      cloud: {
+        connectorRef: 'second',
+        target: { provider: 'openai', modelId: 'custom-text', targetSource: 'direct', wireDialect: 'openai.chat_completions' },
+      },
+    });
+    expect(live).toHaveLength(2);
+  });
+
+  it('offers direct entry in the dock with a single empty, non-discoverable connection', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      return result.kind === 'cloud-targets' ? { ...result, options: [] } : result;
+    });
+    const shadow = shell.shadowRoot!;
+    shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('[data-hub-slot-id="chat"]')!.click();
+    const entry = '[data-shell-action="enter-model-id"]';
+    await vi.waitFor(() => expect(shadow.querySelector(entry)).not.toBeNull());
+    expect(shadow.querySelector('.cloud-actions select')).toBeNull();
+    expect(shadow.querySelector('[data-shell-action="refresh-cloud-models"]')).toBeNull();
+    shadow.querySelector<HTMLButtonElement>(entry)!.click();
+    const model = shadow.querySelector<HTMLInputElement>('.model-id-input')!;
+    model.value = 'custom';
+    model.dispatchEvent(new Event('input'));
+    shadow.querySelector<HTMLButtonElement>('.cloud-actions button[type="submit"]')!.click();
+    await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(1));
+    const route = ai.overwriteCalls[0]!.capabilities[0]!.route;
+    expect(route.oneofKind === 'cloud' && route.cloud.target?.wireDialect).toBe('');
+    expect(route.oneofKind === 'cloud' && route.cloud.connectorRef).toBe('conn-openai');
+  });
+
+  it('keeps the manual draft and directs missing deployment setup to Home', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    const client = {
+      ...ai.client,
+      aiConfig: {
+        ...ai.client.aiConfig,
+        overwrite: async () => {
+          throw { reasonCode: 'ai-config-invalid', actionHint: 'configure_azure_model_deployment' };
+        },
+      },
+    };
+    const shell = mountChatPicker(client, ai.client.aiConfig.listOptions);
+    shell.openModelDrawer('chat');
+    const shadow = shell.shadowRoot!;
+    await vi.waitFor(() => expect(shadow.querySelector('.cloud-actions')).not.toBeNull());
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="enter-model-id"]')!.click();
+    const model = shadow.querySelector<HTMLInputElement>('.model-id-input')!;
+    model.value = 'new-deployment';
+    model.dispatchEvent(new Event('input'));
+    shadow.querySelector<HTMLButtonElement>('.cloud-actions button[type="submit"]')!.click();
+    await vi.waitFor(() => expect(shadow.querySelector('[role="alert"]')?.textContent).toContain('deployment or invocation ID in Nimi Home'));
+    expect(model.isConnected).toBe(true);
+    expect(model.value).toBe('new-deployment');
+    expect(model.closest('form')?.hidden).toBe(false);
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+  });
+
+  it('keeps a custom binding visible without selecting another protocol for the same ID', async () => {
+    const selection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'unverified');
+    const target = { ...selection.resource.cloud.target.target, wireDialect: 'openai.responses', targetSource: 'direct' as const };
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '3',
+        capabilities: [createNimiCloudAIConfigCapabilityIntent({
+          capabilityContract: 'text.generate', connectorRef: 'conn-openai', target,
+        })],
+        effectiveSelections: [{ ...selection, resource: { oneofKind: 'cloud', cloud: {
+          ...selection.resource.cloud, target: { ...selection.resource.cloud.target, target },
+        } } }],
+      },
+    });
+    const shell = mountChatPicker(ai.client, ai.client.aiConfig.listOptions);
+    shell.openModelDrawer('chat');
+    const shadow = shell.shadowRoot!;
+    await vi.waitFor(() => expect(shadow.querySelector('.current-cloud')?.textContent).toContain('openai.responses'));
+    expect(shadow.querySelector('[data-candidate-id="cloud:conn-openai:gpt-4.1"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(ai.overwriteCalls).toHaveLength(0);
+  });
+
   it('highlights only the active connector when two cloud candidates share the same model and label', async () => {
     const selection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1');
     selection.resource.cloud.connector.connectorRef = 'conn-secondary';

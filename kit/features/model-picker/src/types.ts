@@ -20,7 +20,9 @@ export type ModelPickerGroup<TCandidate> = {
 
 /** Owner-supplied candidate projection. It has no mutation or Runtime seam. */
 export interface ModelPickerCandidateAdapter<TCandidate> {
-  listCandidates(): Promise<readonly TCandidate[]> | readonly TCandidate[];
+  /** For a bounded source, pass its search to the owner before the result limit. */
+  readonly searchSource?: string;
+  listCandidates(search?: string): Promise<readonly TCandidate[]> | readonly TCandidate[];
   getId(candidate: TCandidate): string;
   getTitle(candidate: TCandidate): string;
   getDescription?(candidate: TCandidate): string | undefined;

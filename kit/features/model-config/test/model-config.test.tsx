@@ -53,8 +53,6 @@ async function renderSurface(
   onOpenMachineLoadout = vi.fn(),
   options: {
     readonly listOptions?: ModelConfigListOptions;
-    readonly onRefreshLiveCloudModels?: Parameters<typeof ModelConfigAIConfigSurface>[0]['onRefreshLiveCloudModels'];
-    readonly supportsLiveCloudDiscovery?: Parameters<typeof ModelConfigAIConfigSurface>[0]['supportsLiveCloudDiscovery'];
     readonly language?: string | null;
     readonly initialCapabilityContract?: string;
     readonly onOpenOwnerConfiguration?: () => void;
@@ -131,8 +129,6 @@ async function renderSurface(
             truncated: false,
           };
         })}
-        onRefreshLiveCloudModels={options.onRefreshLiveCloudModels}
-        supportsLiveCloudDiscovery={options.supportsLiveCloudDiscovery}
         language={options.language}
         effectiveSelections={options.effectiveSelections === null ? undefined : options.effectiveSelections || [{
           capabilityContract: 'text.generate',
@@ -1633,25 +1629,23 @@ describe('Model Config capability sections', () => {
 
   it('renders 3-source Cloud Picker with zero auto-network, explicit live refresh, official Wire Dialect collapsed by default, and openai_compatible expanded by default', async () => {
     const onOverwrite = committedOverwrite();
-    const onRefreshLiveCloudModels = vi.fn(async ({ connectorRef, capabilityContract, mode, forceRefresh }) => {
-      expect(mode).toBe('live');
-      expect(forceRefresh).toBe(true);
-      return [{
-        connectorRef,
-        label: 'gpt-5.4-preview',
-        capabilityContract,
-        target: {
-          provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
-          modelId: 'gpt-5.4-preview',
-          wireDialect: 'openai.responses',
-          targetSource: 'discovered' as const,
-        },
-        verificationState: 'unverified' as const,
-        supportedFeatures: [],
-        state: 'ready' as const,
-        reasons: [],
-      }];
-    });
+    const refresh = vi.fn();
+    let refreshed = '';
+    const discovered = (connectorRef: string, capabilityContract: string) => [{
+      connectorRef,
+      label: 'gpt-5.4-preview',
+      capabilityContract,
+      target: {
+        provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
+        modelId: 'gpt-5.4-preview',
+        wireDialect: 'openai.responses',
+        targetSource: 'discovered' as const,
+      },
+      verificationState: 'unverified' as const,
+      supportedFeatures: [],
+      state: 'ready' as const,
+      reasons: [],
+    }];
     const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
       if (query.kind === 'cloud-connectors') {
         return {
@@ -1680,6 +1674,16 @@ describe('Model Config capability sections', () => {
         };
       }
       if (query.kind === 'cloud-targets') {
+        if (query.refreshLive) {
+          refresh(query);
+          refreshed = query.connectorRef;
+        }
+        if (query.search) {
+          return {
+            kind: query.kind, truncated: false,
+            options: query.search === 'last' ? discovered(query.connectorRef, query.capabilityContract) : [],
+          };
+        }
         return {
           kind: query.kind,
           options: [{
@@ -1701,8 +1705,8 @@ describe('Model Config capability sections', () => {
             supportedFeatures: [],
             state: 'ready' as const,
             reasons: [],
-          }],
-          truncated: false,
+          }, ...(refreshed === query.connectorRef ? discovered(query.connectorRef, query.capabilityContract) : [])],
+          truncated: true,
         };
       }
       return { kind: query.kind, options: [], truncated: false } as never;
@@ -1710,7 +1714,6 @@ describe('Model Config capability sections', () => {
 
     const node = await renderSurface(onOverwrite, vi.fn(), {
       listOptions,
-      onRefreshLiveCloudModels,
       allowedRoutes: ['cloud'],
       capabilityContracts: ['text.generate'],
       initialCapabilityContract: 'text.generate',
@@ -1723,11 +1726,11 @@ describe('Model Config capability sections', () => {
       (node.querySelector('[data-testid="model-config-model-trigger:text.generate"]') as HTMLButtonElement).click();
     });
     await flush();
-    expect(onRefreshLiveCloudModels).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
 
     // Select Official OpenAI Connector -> Wire Dialect advanced options COLLAPSED by default
     await selectField(document.body, 'Cloud Connector', 'OpenAI Official');
-    expect(onRefreshLiveCloudModels).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
     const officialToggle = document.body.querySelector('[data-nimi-model-config-wire-dialect-toggle="true"]') as HTMLButtonElement;
     expect(officialToggle).toBeTruthy();
     expect(officialToggle.getAttribute('aria-expanded')).toBe('false');
@@ -1743,22 +1746,58 @@ describe('Model Config capability sections', () => {
     expect(officialToggle.getAttribute('aria-expanded')).toBe('true');
     expect(document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"]')).toBeTruthy();
 
-    // Explicit Refresh live models button calls mode='live', forceRefresh=true and adds Unverified live model
+    // Explicit refresh goes through the same bounded query.
     const refreshBtn = document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]') as HTMLButtonElement;
     expect(refreshBtn).toBeTruthy();
     await act(async () => { refreshBtn.click(); await Promise.resolve(); });
     await flush();
-    expect(onRefreshLiveCloudModels).toHaveBeenCalledTimes(1);
-    expect(onRefreshLiveCloudModels).toHaveBeenCalledWith({
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith({
       connectorRef: 'conn-openai',
       capabilityContract: 'text.generate',
-      mode: 'live',
-      forceRefresh: true,
+      kind: 'cloud-targets', refreshLive: true,
     });
     const cloudRows = Array.from(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]'));
     expect(cloudRows).toHaveLength(2);
     expect(cloudRows[1]?.textContent).toContain('gpt-5.4-preview');
     expect(cloudRows[1]?.textContent).toContain('Unverified');
+
+    refresh.mockImplementationOnce(() => { throw new Error('Rate limited'); });
+    await act(async () => { refreshBtn.click(); });
+    await flush();
+    expect(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]')).toHaveLength(2);
+    expect(document.body.textContent).toMatch(/could not be refreshed|failed to refresh/i);
+    const search = document.body.querySelector<HTMLInputElement>('[data-nimi-model-picker] input[placeholder*="Search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(search, 'last');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    expect(listOptions).toHaveBeenCalledWith({
+      kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: 'conn-openai', search: 'last',
+    });
+    expect(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]')).toHaveLength(1);
+    expect(document.body.textContent).toContain('gpt-5.4-preview');
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(search, '');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    // Confirm the existing selection, close, then observe an inventory change from another surface.
+    act(() => { document.body.querySelector<HTMLButtonElement>('[data-nimi-model-picker-source="cloud"]')!.click(); });
+    await flush();
+    const confirmChoice = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[data-testid="nimi-model-picker-dialog"] button'))
+      .find((button) => button.textContent?.trim() === 'Use selection');
+    expect(confirmChoice).toBeTruthy();
+    act(() => { confirmChoice!.click(); });
+    await flush();
+    refreshed = '';
+    act(() => { node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!.click(); });
+    await flush();
+    expect(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]')).toHaveLength(1);
+    expect(refresh).toHaveBeenCalledTimes(2);
 
     // Switch to openai_compatible Connector -> Wire Dialect advanced options EXPANDED by default!
     await selectField(document.body, 'Cloud Connector', 'Custom Proxy');
@@ -1950,7 +1989,7 @@ describe('Model Config capability sections', () => {
 
     await selectField(document.body, 'Cloud Connector', 'OpenAI Official');
 
-    // Without onRefreshLiveCloudModels callback, the dead Refresh live models button must NOT render.
+    // An unsupported Connector has no live refresh action.
     expect(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]')).toBeNull();
 
     // Expand advanced Wire Dialect dropdown and verify ONLY Runtime selectableDialects are offered.
@@ -1978,8 +2017,7 @@ describe('Model Config capability sections', () => {
     expect(optionLabels).not.toContain('dashscope.images');
   });
 
-  it('gates Refresh live models by supportsLiveCloudDiscovery, expands wire dialect for nimillm, never infers verified from catalog, and labels detail row Verification', async () => {
-    const onRefreshLiveCloudModels = vi.fn(async () => []);
+  it('gates Refresh live models by supportsLiveDiscovery, expands wire dialect for nimillm, never infers verified from catalog, and labels detail row Verification', async () => {
     const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
       if (query.kind === 'cloud-connectors') {
         return {
@@ -1987,6 +2025,7 @@ describe('Model Config capability sections', () => {
           options: [
             {
               connectorRef: 'conn-nimillm',
+              supportsLiveDiscovery: true,
               label: 'Nimi Gateway',
               provider: 'nimillm',
               state: 'ready',
@@ -2032,8 +2071,6 @@ describe('Model Config capability sections', () => {
 
     const node = await renderSurface(committedOverwrite(), vi.fn(), {
       listOptions,
-      onRefreshLiveCloudModels,
-      supportsLiveCloudDiscovery: (connector) => connector.connectorRef === 'conn-nimillm',
       allowedRoutes: ['cloud'],
       capabilityContracts: ['text.generate'],
       initialCapabilityContract: 'text.generate',
@@ -2061,7 +2098,7 @@ describe('Model Config capability sections', () => {
     expect(dialogText).toContain('Verification');
     expect(dialogText).not.toMatch(/\bVerifiedUnverified\b/);
 
-    // 3. Switch to connector where supportsLiveCloudDiscovery returns false: Refresh live models MUST be hidden.
+    // 3. Switch to connector where supportsLiveDiscovery returns false: Refresh live models MUST be hidden.
     await selectField(document.body, 'Cloud Connector', 'Static Provider');
     expect(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]')).toBeNull();
   });

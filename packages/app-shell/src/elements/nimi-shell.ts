@@ -1,9 +1,12 @@
+import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import type { NimiJsonObject, NimiJsonValue } from '@nimiplatform/sdk/contracts';
 import {
   createNimiCloudAIConfigCapabilityIntent,
   createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
+  type NimiAIConfigCloudConnectorOption,
   type NimiAIConfigCloudTargetOption,
+  type NimiCloudModelTarget,
   type NimiAIConfigEffectiveSelection,
   type NimiAIConfigExternalTargetOption,
   type NimiAIConfigLocalLoadoutOption,
@@ -55,13 +58,14 @@ import {
   unregisterShellHost,
   type NimiShellInternalHost,
 } from './shell-registry.js';
+import { createCloudModelActions } from './cloud-model-actions.js';
 import { attachConstructableSheets, type AdoptedSheetPair } from './styles.js';
 
 type SlotConfig = Pick<NimiAIConfigSnapshot, 'config' | 'revision'> &
   Partial<Pick<NimiAIConfigSnapshot, 'effectiveSelections'>>;
 
 interface SlotCandidateOption {
-  readonly availability?: Pick<NimiAIConfigCloudTargetOption, 'state' | 'reasons'>;
+  readonly cloudTarget?: NimiAIConfigCloudTargetOption;
   readonly id: string;
   readonly title: string;
   readonly subtitle: string;
@@ -73,6 +77,24 @@ interface SlotCandidateOption {
     slot: NimiDeclaredAiSlot,
     existingDefaults?: NimiJsonObject,
   ) => NimiPortableAppAIConfigIntent;
+}
+
+interface SlotCandidates {
+  readonly options: readonly SlotCandidateOption[];
+  readonly connectors: readonly NimiAIConfigCloudConnectorOption[];
+  readonly truncated: ReadonlySet<string>;
+  readonly search: string;
+  readonly cloudError: boolean;
+}
+
+function cloudIntent(connectorRef: string, target: NimiCloudModelTarget): SlotCandidateOption['applyIntent'] {
+  return (slot, defaults) => createNimiCloudAIConfigCapabilityIntent({
+    capabilityContract: slot.capabilityContract,
+    connectorRef,
+    target,
+    requiredFeatures: [...(slot.requiredFeatures ?? [])],
+    defaults,
+  });
 }
 
 const DEFAULT_EMPTY_SNAPSHOT: NimiAppSessionSnapshot = Object.freeze({
@@ -367,8 +389,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _slotSnapshots = new Map<string, SlotConfig>();
   private _slotReads = new Map<string, symbol>();
   private _slotStates = new Map<string, NimiShellSlotState>();
-  private _slotCandidates = new Map<string, readonly SlotCandidateOption[]>();
-  private _truncatedSlots = new Set<string>();
+  private _slotCandidates = new Map<string, SlotCandidates>();
   private _candidateLoads = new Map<string, symbol>();
   private _slotPresetVoices = new Map<string, readonly NimiAppAIConfigPresetVoiceOption[]>();
   private _slotCacheEpoch = 0;
@@ -769,7 +790,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._slotStates.clear();
     this._slotReads.clear();
     this._slotCandidates.clear();
-    this._truncatedSlots.clear();
     this._candidateLoads.clear();
     this._slotPresetVoices.clear();
     this._drawerOpen = false;
@@ -978,9 +998,21 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
       candidates = this._slotCandidates.get(slotId);
     }
-    const candidate = candidates?.find((entry) => entry.id === candidateId);
-    if (!candidate || candidate.availability?.state === 'blocked') return;
+    const candidate = candidates?.options.find((entry) => entry.id === candidateId);
+    if (!candidate || candidate.cloudTarget?.state === 'blocked') return;
 
+    await this.saveSlotChoice(slot, candidate.applyIntent);
+  }
+
+  private async saveSlotChoice(
+    slot: NimiDeclaredAiSlot,
+    applyIntent: SlotCandidateOption['applyIntent'],
+    direct = false,
+  ): Promise<boolean> {
+    const capturedScope = this.scope;
+    const capturedEpoch = this._slotCacheEpoch;
+    const client = capturedScope?.client;
+    if (!client?.aiConfig || this._drawerSaving || this._drawerSeeding) return false;
     this._drawerSaving = true;
     this._drawerError = null;
     this._drawerNotice = null;
@@ -989,7 +1021,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       let slotSnapshot = this._slotSnapshots.get(slot.slotId);
       if (!slotSnapshot) {
         slotSnapshot = await client.aiConfig.get({ slotId: slot.slotId });
-        if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
+        if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return false;
         this._slotSnapshots.set(slot.slotId, slotSnapshot);
       }
       const existingIntents = [...(slotSnapshot.config?.capabilities ?? [])];
@@ -997,7 +1029,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         (intent) => intent.capabilityContract === slot.capabilityContract,
       );
       const existingDefaults = existingIndex >= 0 ? readDefaultsFromIntent(existingIntents[existingIndex]!) : undefined;
-      const nextIntent = candidate.applyIntent(slot, existingDefaults);
+      const nextIntent = applyIntent(slot, existingDefaults);
       if (existingIndex >= 0) {
         existingIntents[existingIndex] = nextIntent;
       } else {
@@ -1009,17 +1041,25 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         expectedRevision: slotSnapshot.revision,
         capabilities: existingIntents,
       });
-      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
+      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return false;
       if (result.outcome === 'conflict') {
         this._drawerError = getShellCopy(this._locale).modelRevisionConflict;
         await this.refreshSlotInternal(slot.slotId);
-        return;
+        return false;
       }
       await this.acceptSlotWrite(slot, result, capturedScope, capturedEpoch);
-    } catch {
+      return true;
+    } catch (error) {
       if (this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
-        this._drawerError = getShellCopy(this._locale).modelSaveFailed;
+        const copy = getShellCopy(this._locale);
+        const { actionHint, reasonCode } = extractNimiErrorFields(error);
+        this._drawerError = actionHint === 'configure_azure_model_deployment' || actionHint === 'configure_bedrock_model_invocation'
+          ? copy.cloudBindingRequired
+          : direct && (reasonCode === 'AI_CONFIG_INVALID' || reasonCode === 'ai-config-invalid')
+            ? copy.directModelInvalid
+            : copy.modelSaveFailed;
       }
+      return false;
     } finally {
       if (this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
         this._drawerSaving = false;
@@ -1859,18 +1899,22 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     slot: NimiDeclaredAiSlot,
     capturedScope: NimiAppScope | null = this.scope,
     capturedEpoch: number = this._slotCacheEpoch,
-    searchOnly = false,
+    update?: 'search' | { refresh: string },
   ): Promise<void> {
     const client = capturedScope?.client;
     if (!client?.aiConfig) return;
     const copy = getShellCopy(this._locale);
     const allowedRoutes = resolveSlotAllowedRoutes(slot);
-    const cached = searchOnly ? this._slotCandidates.get(slot.slotId) : undefined;
-    const options: SlotCandidateOption[] = cached?.filter((candidate) => candidate.source !== 'cloud') ?? [];
+    const cached = update ? this._slotCandidates.get(slot.slotId) : undefined;
+    const refreshRef = typeof update === 'object' ? update.refresh : undefined;
+    const cachedOptions = cached?.options ?? [];
+    const options = cachedOptions.filter((candidate) => candidate.source !== 'cloud');
     const request = Symbol();
     this._candidateLoads.set(slot.slotId, request);
     const search = this._drawerSearch.trim();
-    let truncated = false;
+    const truncated = new Set(refreshRef ? cached?.truncated : []);
+    let connectors: readonly NimiAIConfigCloudConnectorOption[] = cached?.connectors ?? [];
+    let cloudError = false;
 
     // 1. Current machine local choice (NEVER mutates Machine Loadout!)
     if (!cached && allowedRoutes.has('local')) {
@@ -1945,51 +1989,49 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
 
-    // 3. Cloud targets
+    // Search uses the existing Connector choices. Live refresh replaces only
+    // the requested connection and commits no partial list on failure.
     if (allowedRoutes.has('cloud')) {
-      const cloudConnRes = await client.aiConfig
-        .listOptions({ kind: 'cloud-connectors', capabilityContract: slot.capabilityContract })
-        .catch(() => null);
-      if (cloudConnRes && cloudConnRes.kind === 'cloud-connectors') {
-        for (const conn of cloudConnRes.options) {
-          const cloudTargets = await client.aiConfig
-            .listOptions({
-              kind: 'cloud-targets',
+      if (!cached) {
+        const result = await client.aiConfig
+          .listOptions({ kind: 'cloud-connectors', capabilityContract: slot.capabilityContract })
+          .catch(() => null);
+        if (result?.kind === 'cloud-connectors') connectors = result.options;
+        else cloudError = true;
+      }
+      for (const connection of connectors) {
+        if (this.scope !== capturedScope || this._candidateLoads.get(slot.slotId) !== request) return;
+        const { connectorRef } = connection;
+        if (refreshRef && connectorRef !== refreshRef) {
+          options.push(...cachedOptions.filter((item) => item.cloudTarget?.connectorRef === connectorRef));
+          continue;
+        }
+        try {
+          const result = await client.aiConfig.listOptions({
+            kind: 'cloud-targets', capabilityContract: slot.capabilityContract, connectorRef,
+            ...(search ? { search } : {}),
+            ...(refreshRef ? { refreshLive: true } : {}),
+          });
+          if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+          if (result.truncated) truncated.add(connectorRef);
+          else truncated.delete(connectorRef);
+          for (const target of result.options) {
+            options.push({
+              id: cloudCandidateId(target),
+              cloudTarget: target,
+              title: target.label || target.target.modelId,
+              subtitle: target.target.targetSource === 'discovered' && target.label && target.label !== target.target.modelId
+                ? `${connection.label || connection.provider} · ${target.target.modelId}`
+                : connection.label || connection.provider,
+              source: 'cloud',
+              verificationState: target.verificationState,
               capabilityContract: slot.capabilityContract,
-              connectorRef: conn.connectorRef,
-              ...(search ? { search } : {}),
-            })
-            .catch(() => null);
-          if (cloudTargets && cloudTargets.kind === 'cloud-targets') {
-            truncated ||= cloudTargets.truncated;
-            for (const target of cloudTargets.options as readonly NimiAIConfigCloudTargetOption[]) {
-              options.push({
-                id: cloudCandidateId(target),
-                availability: { state: target.state, reasons: target.reasons },
-                title: target.label || target.target.modelId,
-                subtitle: conn.label || conn.provider,
-                source: 'cloud',
-                verificationState:
-                  target.verificationState === 'verified' || target.verificationState === 'unverified'
-                    ? target.verificationState
-                    : undefined,
-                capabilityContract: slot.capabilityContract,
-                applyIntent: (targetSlot, existingDefaults) => ({
-                  ...createNimiCloudAIConfigCapabilityIntent({
-                    capabilityContract: targetSlot.capabilityContract,
-                    connectorRef: conn.connectorRef,
-                    target: target.target,
-                    requiredFeatures: [...(targetSlot.requiredFeatures ?? [])],
-                  }),
-                  ...(existingDefaults && Object.keys(existingDefaults).length > 0
-                    ? {
-                        defaults: nimiRuntimeJsonToProtoStruct(existingDefaults),
-                      }
-                    : {}),
-                }),
-              });
-            }
+              applyIntent: cloudIntent(connectorRef, target.target),
+            });
           }
+        } catch (error) {
+          if (refreshRef) throw error;
+          cloudError = true;
         }
       }
     }
@@ -2007,9 +2049,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
     if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
     if (this._candidateLoads.get(slot.slotId) !== request) return;
-    if (truncated) this._truncatedSlots.add(slot.slotId);
-    else this._truncatedSlots.delete(slot.slotId);
-    this._slotCandidates.set(slot.slotId, options);
+    this._slotCandidates.set(slot.slotId, { options, connectors, truncated, search, cloudError });
   }
 
   private render(): void {
@@ -3003,8 +3043,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this._drawerSearch = search.value;
       this.populateDrawerCandidateList(candidates, slot);
       if (resolveSlotAllowedRoutes(slot).has('cloud')) {
-        void this.loadCandidatesForSlot(slot, this.scope, this._slotCacheEpoch, true).then(() => {
-          if (candidates.isConnected) this.populateDrawerCandidateList(candidates, slot);
+        void this.loadCandidatesForSlot(slot, this.scope, this._slotCacheEpoch, 'search').then(() => {
+          if (candidates.isConnected) this.updateSlotPicker(body, slot);
         });
       }
     };
@@ -3024,8 +3064,33 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const copy = getShellCopy(this._locale);
     const candidates = body.querySelector<HTMLElement>('.candidate-list-container')!;
     const snapshot = this._slotSnapshots.get(activeSlot.slotId);
+    const results = this._slotCandidates.get(activeSlot.slotId);
+    const search = body.querySelector<HTMLInputElement>('.search-input')!;
+    let actions = body.querySelector<HTMLFieldSetElement>('.cloud-actions');
+    if (this._drawerLoading) actions?.remove();
+    if (!actions && !this._drawerLoading && results) {
+      const ready = results.connectors.filter((connector) => connector.state === 'ready');
+      if (ready.length) {
+        const route = snapshot?.config?.capabilities.find((entry) => entry.capabilityContract === activeSlot.capabilityContract)?.route;
+        actions = createCloudModelActions(
+          doc, copy, ready, route?.oneofKind === 'cloud' ? route.cloud.connectorRef : undefined,
+          async (refresh) => {
+            search.disabled = true;
+            try {
+              await this.loadCandidatesForSlot(activeSlot, this.scope, this._slotCacheEpoch, { refresh });
+              if (candidates.isConnected) this.populateDrawerCandidateList(candidates, activeSlot);
+            } finally {
+              search.disabled = false;
+            }
+          },
+          (connectorRef, target) => this.saveSlotChoice(activeSlot, cloudIntent(connectorRef, target), true),
+        );
+        search.after(actions);
+      }
+    }
+    if (actions) actions.disabled = this._drawerSaving || this._drawerSeeding || actions.hasAttribute('aria-busy');
     const waiting = snapshot && snapshot.effectiveSelections === undefined;
-    const message = this._drawerError || this._drawerNotice || (waiting ? copy.savedAwaitingStatus : '');
+    const message = this._drawerError || this._drawerNotice || (waiting ? copy.savedAwaitingStatus : results?.cloudError ? copy.cloudOptionsFailed : '');
     const banner = body.querySelector<HTMLElement>('.status-banner');
     if (message) {
       const current = banner ?? createEl(doc, 'div', 'status-banner');
@@ -3191,9 +3256,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     let selectedId: string | undefined;
     if (resource?.oneofKind === 'local') selectedId = `local:${resource.local.loadoutRef}`;
     if (resource?.oneofKind === 'external') selectedId = externalCandidateId(resource.external.target);
-    if (resource?.oneofKind === 'cloud') selectedId = cloudCandidateId(resource.cloud.target);
+    const currentCloud = resource?.oneofKind === 'cloud' ? resource.cloud : undefined;
+    if (currentCloud) selectedId = cloudCandidateId(currentCloud.target);
 
-    const allCandidates = this._slotCandidates.get(activeSlot.slotId) ?? [];
+    const results = this._slotCandidates.get(activeSlot.slotId);
+    const allCandidates = results?.options ?? [];
     const candidates = allCandidates.map((item) => {
       if (!item.localLoadouts) return { ...item, targetId: item.id };
       // A portable local intent follows the Machine Loadout. It cannot pin a model.
@@ -3209,18 +3276,38 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     });
     const query = this._drawerSearch.trim().toLowerCase();
     const filtered = query ? candidates.filter((item) =>
-      [item.id, item.title, item.subtitle, item.source].join(' ').toLowerCase().includes(query),
+      (item.cloudTarget && results?.search.toLowerCase() === query)
+      || [item.id, item.title, item.subtitle, item.source].join(' ').toLowerCase().includes(query),
     ) : candidates;
 
-    const truncated = this._truncatedSlots.has(activeSlot.slotId);
-    if (filtered.length === 0) return createEl(doc, 'p', 'subtitle', truncated ? copy.refineModelSearch : copy.noModelsAvailable);
-
+    const truncated = results?.truncated.size;
     const list = createEl(doc, 'div', 'option-list');
+    const selected = filtered.find((candidate) => selectedId !== undefined && candidate.targetId === selectedId
+      && (!currentCloud || (
+        candidate.cloudTarget?.target.wireDialect === currentCloud.target.target.wireDialect
+        && candidate.cloudTarget?.target.providerBindingId === currentCloud.target.target.providerBindingId
+      )));
+    // DIRECT targets and previously discovered models may be outside the
+    // returned page. Keep the actual binding visible without inventing a choice.
+    if (!query && !selected && currentCloud && resolveSlotAllowedRoutes(activeSlot).has('cloud')) {
+      const { connector, target } = currentCloud;
+      const current = createEl(doc, 'div', 'current-cloud');
+      current.append(
+        createEl(doc, 'span', 'option-sub', copy.currentCloudModel),
+        createEl(doc, 'strong', 'option-title', target.target.modelId),
+        createEl(doc, 'span', 'option-sub', `${connector.label || connector.provider} · ${target.target.wireDialect}`),
+      );
+      list.append(current);
+    }
+    if (!filtered.length && !list.childElementCount) {
+      const empty = query ? copy.noModelMatches : copy.noModelsAvailable;
+      return createEl(doc, 'p', 'subtitle', truncated ? copy.refineModelSearch : empty);
+    }
     for (const candidate of filtered) {
-      const isSelected = selectedId !== undefined && candidate.targetId === selectedId;
+      const isSelected = candidate === selected;
       const btn = createEl(doc, 'button', 'option-card');
       btn.type = 'button';
-      const blocked = candidate.availability?.state === 'blocked';
+      const blocked = candidate.cloudTarget?.state === 'blocked';
       btn.disabled = this._drawerSaving || this._drawerSeeding || blocked;
       btn.setAttribute('data-candidate-id', candidate.id);
       btn.setAttribute('data-selected', String(isSelected));
@@ -3253,7 +3340,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       list.appendChild(btn);
       if (blocked) {
         btn.appendChild(createEl(doc, 'span', 'option-sub', copy.blockedModel));
-        const reasons = candidate.availability?.reasons ?? [];
+        const reasons = candidate.cloudTarget?.reasons ?? [];
         if (reasons.length) {
           const details = createEl(doc, 'details');
           details.append(createEl(doc, 'summary', undefined, copy.technicalDetails), doc.createTextNode(reasons.join(', ')));

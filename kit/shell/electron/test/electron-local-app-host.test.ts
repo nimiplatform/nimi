@@ -179,6 +179,21 @@ describe('Electron protected local-app host', () => {
     },
   );
 
+  it('admits only deployment setup guidance for invalid cloud bindings', async () => {
+    const create = (hint: string) => createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppAIConfigOverwrite: async () => ({
+        status: 'error' as const, reasonCode: 'ai-config-invalid', retryable: false,
+        reasonMetadata: { action_hint: hint },
+      }),
+    });
+    const hint = 'configure_azure_model_deployment';
+    await expect(create(hint).aiConfigOverwrite({})).rejects.toMatchObject({
+      reasonCode: 'ai-config-invalid', reasonMetadata: { action_hint: hint },
+    });
+    await expect(create('private').aiConfigOverwrite({})).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+  });
+
   it.each([
     ['local-app-operation-unavailable', 'INTEGRATION_TELEGRAM_BOT_ALREADY_CONNECTED'],
     ['local-app-owner-unavailable', 'INTEGRATION_TELEGRAM_BOT_ALREADY_CONNECTED'],

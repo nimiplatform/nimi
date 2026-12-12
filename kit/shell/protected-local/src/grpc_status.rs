@@ -710,6 +710,13 @@ fn public_reason_metadata(info: Option<&GoogleRpcErrorInfo>) -> BTreeMap<String,
             }
             return metadata;
         }
+        if info.domain == ERROR_INFO_DOMAIN && info.reason == "AI_CONFIG_INVALID" {
+            if let Some(hint) = info.metadata.get("action_hint") {
+                if matches!(hint.as_str(), "configure_azure_model_deployment" | "configure_bedrock_model_invocation") {
+                    metadata.insert("action_hint".into(), hint.clone());
+                }
+            }
+        }
         if let Some(reason) = integration_reason_metadata(info) {
             metadata.insert("integration_reason".to_string(), reason.to_string());
         }
@@ -869,6 +876,29 @@ mod tests {
                 .map(|s| BTreeMap::from([("retry_after_seconds".into(), s.into())]))
                 .unwrap_or_default();
             assert_eq!(metadata, expected_metadata);
+        }
+    }
+
+    #[test]
+    fn cloud_binding_hints_expose_only_owner_actions() {
+        for (domain, reason, hint, admitted) in [
+            (ERROR_INFO_DOMAIN, "AI_CONFIG_INVALID", "configure_azure_model_deployment", true),
+            (ERROR_INFO_DOMAIN, "AI_CONFIG_INVALID", "configure_bedrock_model_invocation", true),
+            (ERROR_INFO_DOMAIN, "AI_CONFIG_INVALID", "private", false),
+            (ERROR_INFO_DOMAIN, "AI_PROVIDER_AUTH_FAILED", "configure_azure_model_deployment", false),
+            ("foreign", "AI_CONFIG_INVALID", "configure_azure_model_deployment", false),
+        ] {
+            let info = GoogleRpcErrorInfo {
+                reason: reason.into(),
+                domain: domain.into(),
+                metadata: HashMap::from([("action_hint".into(), hint.into()), ("endpoint".into(), "private".into())]),
+            };
+            let expected = if admitted {
+                BTreeMap::from([("action_hint".into(), hint.into())])
+            } else {
+                BTreeMap::new()
+            };
+            assert_eq!(public_reason_metadata(Some(&info)), expected);
         }
     }
 

@@ -16,7 +16,6 @@ import {
   isNimiRuntimeLocalEnvironmentDependencyReadyState,
 } from '@nimiplatform/sdk/runtime';
 import type {
-  NimiAIConfigCloudTargetOption,
   NimiAIConfigOptionsQuery,
   NimiAIConfigOptionsResult,
   NimiAIConfigOverwriteResult,
@@ -77,13 +76,6 @@ export type RuntimeSetupRunnerPorts = {
     & Partial<Pick<NimiRuntimeLocalEnvironmentClient, 'listVerifiedAssets'>>;
   /** null when the source has no consumer AIConfig route to save. */
   readonly aiConfigForSource: (source: RuntimeSetupTaskSource) => RuntimeSetupRunnerAIConfigPort | null;
-  /** Optional explicit live cloud discovery handler (never called passively on open). */
-  readonly refreshLiveCloudModels?: (input: {
-    readonly connectorRef: string;
-    readonly capabilityContract: string;
-  }) => Promise<readonly NimiAIConfigCloudTargetOption[]>;
-  /** Optional provider live-discovery capability map from Runtime provider catalog. */
-  readonly listLiveDiscoveryProviders?: () => Promise<ReadonlyMap<string, boolean>>;
   readonly account: { readonly currentAccountId: () => string | Promise<string> };
   readonly now: () => string;
   /** Test hook for the dependency-job polling wait; defaults to setTimeout. */

@@ -8,6 +8,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -155,15 +156,13 @@ func ListAIConfigCloudTargetOptions(
 	store *ConnectorStore,
 	modelCatalog *aicatalog.Resolver,
 	accountID string,
-	capabilityContract string,
-	connectorRef string,
-	search string,
+	query *runtimev1.AIConfigCloudTargetOptionsQuery,
 	limit int,
 ) ([]AIConfigCloudTargetOption, bool, error) {
 	accountID = strings.TrimSpace(accountID)
-	capabilityContract = strings.TrimSpace(capabilityContract)
-	connectorRef = strings.TrimSpace(connectorRef)
-	search = strings.ToLower(strings.TrimSpace(search))
+	capabilityContract := strings.TrimSpace(query.GetCapabilityContract())
+	connectorRef := strings.TrimSpace(query.GetConnectorRef())
+	search := strings.ToLower(strings.TrimSpace(query.GetSearch()))
 	if store == nil || modelCatalog == nil || accountID == "" || capabilityContract == "" || connectorRef == "" || limit <= 0 {
 		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
@@ -194,131 +193,178 @@ func ListAIConfigCloudTargetOptions(
 		state = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
 		reasons = append(reasons, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	}
-	// A Connector whose account list is readable projects the same availability
-	// its model listing and dispatch gate use; an unreadable list stays unknown.
-	listed, listedKnown := map[string]struct{}(nil), false
-	if state == runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
-		listed, listedKnown = store.accountListedModels(ctx, record)
-	}
-	options := make([]AIConfigCloudTargetOption, 0)
-	seenTargets := make(map[string]struct{})
-	matchingTargets := make(map[string]bool)
-	officialDefaultEndpoint := IsOfficialDefaultEndpoint(record)
 	defaultDialect, dialectOK := ResolveProviderWireDialect(provider, capabilityContract, "")
-	for _, model := range models {
-		caps := catalogConnectorModelCapabilities(modelCatalog, accountID, provider, model.Model.ModelID, model.Model.Capabilities)
+	if query.GetRefreshLive() {
+		if len(reasons) > 0 {
+			return nil, false, grpcerr.WithReasonCode(codes.FailedPrecondition, reasons[0])
+		}
+		if !dialectOK {
+			return nil, false, grpcerr.WithReasonCode(codes.Unimplemented, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+		}
+	}
+
+	var liveByID map[string]nimillm.ProbeModel
+	var accountListKnown bool
+	if state == runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+		liveByID, accountListKnown, err = store.cloudOptionInventory(ctx, record, query.GetRefreshLive())
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	// Keep the first matching catalog row for each executable ID. A nil row
+	// means the catalog covers this ID, but not for the requested task.
+	catalogTargets := make(map[string]*aicatalog.CatalogModelRecord, len(models))
+	matchedAlias := make(map[string]bool)
+	for i := range models {
+		row := &models[i]
+		id := catalogProviderModelID(row.Model)
+		if _, known := catalogTargets[id]; !known {
+			catalogTargets[id] = nil
+		}
+		caps := catalogConnectorModelCapabilities(modelCatalog, accountID, provider, row.Model.ModelID, row.Model.Capabilities)
 		if !containsExact(caps, capabilityContract) {
 			continue
 		}
-		cp := model
-		modelDialect, modelDialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, "", &cp)
-		if !modelDialectOK {
-			continue
+		if catalogTargets[id] == nil {
+			catalogTargets[id] = row
 		}
-		modelState := state
+		if search != "" && strings.Contains(strings.ToLower(row.Model.ModelID), search) {
+			matchedAlias[id] = true
+		}
+	}
+
+	options := make([]AIConfigCloudTargetOption, 0, len(catalogTargets)+len(liveByID))
+	official := IsOfficialDefaultEndpoint(record)
+	addTarget := func(id, label, dialect string, source runtimev1.CloudModelTargetSource) {
+		live, discovered := liveByID[id]
 		modelReasons := append([]runtimev1.ReasonCode(nil), reasons...)
-		providerModelID := catalogProviderModelID(model.Model)
-		deployment := ""
-		if provider == "azure" {
-			deployment = AzureDeploymentForModel(record.AzureDeployments, providerModelID)
-			if deployment == "" {
-				modelState = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
-				modelReasons = append(modelReasons, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-			}
+		var binding string
+		switch provider {
+		case "azure":
+			binding = AzureDeploymentForModel(record.AzureDeployments, id)
+		case "bedrock":
+			binding = BedrockInvocationForModel(record.BedrockInvocations, id)
 		}
-		if provider == "bedrock" {
-			deployment = BedrockInvocationForModel(record.BedrockInvocations, providerModelID)
-			if deployment == "" {
-				modelState = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
-				modelReasons = append(modelReasons, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-			}
+		if (provider == "azure" || provider == "bedrock") && binding == "" {
+			modelReasons = append(modelReasons, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 		}
-		if _, offered := listed[providerModelID]; listedKnown && !offered {
-			modelState = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
+		if (accountListKnown && !discovered) || (discovered && !live.Available) {
 			modelReasons = append(modelReasons, AIConfigAccountModelMissingReason)
 		}
-		label := strings.TrimSpace(model.Model.ModelID)
 		if label == "" {
-			label = providerModelID
+			label = id
 		}
-		if deployment != "" {
-			label += " · " + deployment
+		if binding != "" {
+			label += " · " + binding
 		}
-		if search == "" || strings.Contains(strings.ToLower(label+" "+providerModelID+" "+provider), search) {
-			matchingTargets[providerModelID] = true
+		if search != "" && !matchedAlias[id] && !strings.Contains(strings.ToLower(label+" "+live.ModelLabel+" "+id+" "+provider), search) {
+			return
 		}
-		if _, found := seenTargets[providerModelID]; found {
-			continue
-		}
-		seenTargets[providerModelID] = struct{}{}
 		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
-		if officialDefaultEndpoint {
+		if official && catalogTargets[id] != nil {
 			verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
 		}
-		profile := ProjectCloudCapabilityProfile(provider, capabilityContract, providerModelID, modelDialect, verification, &cp, nil)
-		supportedFeatures := ResolveCloudSupportedFeatures(provider, capabilityContract, modelDialect, &cp, true)
+		modelState := runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY
+		if len(modelReasons) != 0 {
+			modelState = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
+		}
 		options = append(options, AIConfigCloudTargetOption{
 			ConnectorRef: connectorRef,
 			Label:        label,
 			Capability:   capabilityContract,
 			Target: &runtimev1.CloudModelTarget{
 				Provider:          provider,
-				ModelId:           providerModelID,
-				WireDialect:       modelDialect,
-				TargetSource:      runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
-				ProviderBindingId: deployment,
+				ModelId:           id,
+				WireDialect:       dialect,
+				TargetSource:      source,
+				ProviderBindingId: binding,
 			},
-			SupportedFeatures: supportedFeatures,
 			VerificationState: verification,
-			CapabilityProfile: profile,
 			State:             modelState,
 			Reasons:           modelReasons,
 		})
 	}
-	// For ChatGPT Plan connectors, include any account-listed Day-0 models not yet
-	// in the built-in catalog as DISCOVERED/UNVERIFIED options.
-	if listedKnown && dialectOK {
-		discoveredFeatures, _ := DeriveCloudDialectFeatures(provider, capabilityContract, defaultDialect)
-		for providerModelID := range listed {
-			if _, seen := seenTargets[providerModelID]; seen {
-				continue
-			}
-			if search != "" && !strings.Contains(strings.ToLower(providerModelID+" "+provider), search) {
-				continue
-			}
-			seenTargets[providerModelID] = struct{}{}
-			matchingTargets[providerModelID] = true
-			profile := ProjectCloudCapabilityProfile(provider, capabilityContract, providerModelID, defaultDialect, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
-			options = append(options, AIConfigCloudTargetOption{
-				ConnectorRef: connectorRef,
-				Label:        providerModelID,
-				Capability:   capabilityContract,
-				Target: &runtimev1.CloudModelTarget{
-					Provider:     provider,
-					ModelId:      providerModelID,
-					WireDialect:  defaultDialect,
-					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
-				},
-				SupportedFeatures: append([]string(nil), discoveredFeatures...),
-				VerificationState: runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
-				CapabilityProfile: profile,
-				State:             state,
-				Reasons:           append([]runtimev1.ReasonCode(nil), reasons...),
-			})
+	for id, row := range catalogTargets {
+		if row == nil {
+			continue
+		}
+		if dialect, ok := ResolveCloudModelWireDialect(provider, capabilityContract, "", row); ok {
+			addTarget(id, strings.TrimSpace(row.Model.ModelID), dialect, runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG)
 		}
 	}
-	filtered := options[:0]
-	for _, option := range options {
-		if matchingTargets[option.Target.GetModelId()] {
-			filtered = append(filtered, option)
+	if dialectOK {
+		for id, item := range liveByID {
+			if _, reviewed := catalogTargets[id]; reviewed || !item.Available || !ValidateCloudModelIDSyntax(id) ||
+				(item.CapabilitiesDeclared && !containsExact(item.Capabilities, capabilityContract)) {
+				continue
+			}
+			addTarget(id, item.ModelLabel, defaultDialect, runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED)
 		}
 	}
-	options = filtered
-	sort.Slice(options, func(i, j int) bool { return options[i].Label < options[j].Label })
-	if len(options) > limit {
-		return options[:limit], true, nil
+	sort.Slice(options, func(i, j int) bool {
+		a, b := options[i], options[j]
+		aExact, bExact := strings.EqualFold(a.Target.ModelId, search), strings.EqualFold(b.Target.ModelId, search)
+		if aExact != bExact {
+			return aExact
+		}
+		if a.VerificationState != b.VerificationState {
+			return a.VerificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+		}
+		if a.Label != b.Label {
+			return a.Label < b.Label
+		}
+		return a.Target.ModelId < b.Target.ModelId
+	})
+	truncated := len(options) > limit
+	if truncated {
+		options = options[:limit]
 	}
-	return options, false, nil
+	// Resolve profiles only for the bounded result, even on large inventories.
+	for i := range options {
+		option := &options[i]
+		id, dialect := option.Target.ModelId, option.Target.WireDialect
+		row := catalogTargets[id]
+		option.CapabilityProfile = ProjectCloudCapabilityProfile(provider, capabilityContract, id, dialect, option.VerificationState, row, liveByID[id].ContextWindowTokens)
+		option.SupportedFeatures = ResolveCloudSupportedFeatures(provider, capabilityContract, dialect, row, row != nil)
+	}
+	return options, truncated, nil
+}
+
+// Only ChatGPT Plan's entitlement list is authoritative for absent models.
+// Ordinary discovery adds candidates without invalidating unlisted targets.
+func (store *ConnectorStore) cloudOptionInventory(ctx context.Context, record ConnectorRecord, refresh bool) (models map[string]nimillm.ProbeModel, accountListKnown bool, err error) {
+	if IsChatGPTPlanRecord(record) {
+		models = make(map[string]nimillm.ProbeModel)
+		if refresh {
+			live, err := store.discoverChatGPTPlanModels(ctx, record)
+			if err != nil {
+				return nil, false, err
+			}
+			for _, model := range live {
+				models[model.ID] = nimillm.ProbeModel{ModelID: model.ID, ModelLabel: model.ID, Available: true}
+			}
+			return models, true, nil
+		}
+		listed, known := store.accountListedModels(ctx, record)
+		for id := range listed {
+			models[id] = nimillm.ProbeModel{ModelID: id, ModelLabel: id, Available: true}
+		}
+		return models, known, nil
+	}
+	var inventory []nimillm.ProbeModel
+	if refresh {
+		inventory, err = store.refreshModels(ctx, record)
+		if err != nil {
+			return nil, false, err
+		}
+	} else {
+		inventory, _ = store.cachedModels(record)
+	}
+	models = make(map[string]nimillm.ProbeModel, len(inventory))
+	for _, item := range inventory {
+		models[item.ModelID] = item
+	}
+	return models, false, nil
 }
 
 func containsExact(values []string, expected string) bool {

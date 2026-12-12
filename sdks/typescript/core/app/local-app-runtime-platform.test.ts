@@ -1860,6 +1860,10 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
   assert.deepEqual(await client.aiConfig.get(), { config: portableConfig, revision: '1', effectiveSelections: [] });
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'text.generate' })).options, [option]);
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'cloud-connectors', capabilityContract: 'text.generate' })).options, [cloudConnector]);
+  const liveQuery = { kind: 'cloud-targets' as const, capabilityContract: 'text.generate', connectorRef: 'connector:work', refreshLive: true };
+  assert.deepEqual((await client.aiConfig.listOptions(liveQuery)).options, [cloudTarget]);
+  await assert.rejects(client.aiConfig.listOptions({ ...liveQuery, refreshLive: 1 } as never));
+  await assert.rejects(client.aiConfig.listOptions({ kind: 'cloud-connectors', capabilityContract: 'text.generate', refreshLive: true } as never));
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: 'connector:work' })).options, [cloudTarget]);
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'preset-voices' })).options, [presetVoice]);
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'preset-voices', slotId: 'fast' })).options, [presetVoice]);

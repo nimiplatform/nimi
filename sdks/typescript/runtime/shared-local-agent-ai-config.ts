@@ -254,7 +254,8 @@ export function createNimiSharedLocalAgentAISurface(
       assertSharedAIConfigOptionsInputKeys(input);
       if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(input.kind)
         || (input.kind !== 'preset-voices' && !normalizeNimiRuntimeAgentText(input.capabilityContract))
-        || (input.kind === 'cloud-targets' && !normalizeNimiRuntimeAgentText(input.connectorRef))
+        || (input.kind === 'cloud-targets' && (!normalizeNimiRuntimeAgentText(input.connectorRef)
+          || (input.refreshLive !== undefined && typeof input.refreshLive !== 'boolean')))
         || (input.kind === 'external-targets' && !normalizeNimiRuntimeAgentText(input.executorRef))
         || ('search' in input && input.search !== undefined && input.search.trim() !== input.search)) {
         inputError('Shared LocalAgent AIConfig options query is invalid');
@@ -269,7 +270,7 @@ export function createNimiSharedLocalAgentAISurface(
             : input.kind === 'cloud-connectors'
               ? { oneofKind: 'cloudConnectors', cloudConnectors: { capabilityContract: input.capabilityContract, search: input.search ?? '' } }
               : input.kind === 'cloud-targets'
-                ? { oneofKind: 'cloudTargets', cloudTargets: { capabilityContract: input.capabilityContract, connectorRef: input.connectorRef, search: input.search ?? '' } }
+                ? { oneofKind: 'cloudTargets', cloudTargets: { capabilityContract: input.capabilityContract, connectorRef: input.connectorRef, search: input.search ?? '', refreshLive: input.refreshLive ?? false } }
                 : input.kind === 'external-executors'
                   ? { oneofKind: 'externalExecutors', externalExecutors: { capabilityContract: input.capabilityContract, search: input.search ?? '' } }
                   : input.kind === 'external-targets'
@@ -622,7 +623,7 @@ function assertSharedAIConfigOptionsInputKeys(input: NimiSharedLocalAgentAIConfi
   const expected = input.kind === 'preset-voices'
     ? ['kind', 'subjectUserId']
     : input.kind === 'cloud-targets'
-      ? ['kind', 'capabilityContract', 'connectorRef', 'search', 'subjectUserId']
+      ? ['kind', 'capabilityContract', 'connectorRef', 'search', 'refreshLive', 'subjectUserId']
       : input.kind === 'external-targets'
         ? ['kind', 'capabilityContract', 'executorRef', 'search', 'subjectUserId']
         : ['kind', 'capabilityContract', 'search', 'subjectUserId'];

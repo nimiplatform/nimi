@@ -695,6 +695,9 @@ message AIConfigCloudTargetOptionsQuery {
   string capability_contract = 1;
   string connector_ref = 2;
   string search = 3;
+  // Explicitly refresh this Connector's live inventory before filtering.
+  // Ordinary reads reuse only the catalog and fresh cached discovery results.
+  bool refresh_live = 4;
 }
 
 message AIConfigCloudTargetOptions {

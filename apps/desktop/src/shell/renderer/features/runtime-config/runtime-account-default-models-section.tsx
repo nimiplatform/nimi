@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { CANONICAL_CAPABILITY_IDS } from '@nimiplatform/kit/core/runtime-capabilities';
@@ -14,11 +14,7 @@ import {
   partitionAppsAIConfigCapabilities,
   useAppsModelConfigCopy,
 } from '../apps/apps-ai-config-section.js';
-import {
-  formatNimiErrorTechnicalDetail,
-  listLiveDiscoverySupportByProvider,
-  refreshLiveCloudTargetOptions,
-} from './runtime-config-error-diagnostic.js';
+import { formatNimiErrorTechnicalDetail } from './runtime-config-error-diagnostic.js';
 
 export const ACCOUNT_DEFAULT_AI_CONFIG_QUERY_KEY = ['account-default-ai-config'] as const;
 
@@ -65,19 +61,6 @@ export function RuntimeAccountDefaultModelsSection({
   const { t, i18n } = useTranslation();
   const accountDefaults = useDesktopAccountDefaultAIConfig();
   const overwriteAccountDefaults = useOverwriteDesktopAccountDefaultAIConfig();
-  const [liveDiscoveryByProvider, setLiveDiscoveryByProvider] = useState<ReadonlyMap<string, boolean>>(() => new Map());
-
-  useEffect(() => {
-    let active = true;
-    void listLiveDiscoverySupportByProvider(sdk.connectorAdmin())
-      .then((byProvider) => {
-        if (active) setLiveDiscoveryByProvider(byProvider);
-      })
-      .catch(() => {
-        // Keep conservative default (hidden) when provider catalog is unavailable.
-      });
-    return () => { active = false; };
-  }, [sdk]);
 
   const copyOverrides = useMemo<Partial<ModelConfigCopy>>(() => ({
     title: t('runtimeConfig.accountDefaults.title', { defaultValue: 'Account default models' }),
@@ -152,14 +135,6 @@ export function RuntimeAccountDefaultModelsSection({
         revision={accountDefaults.data?.revision}
         effectiveSelections={accountDefaults.data?.effectiveSelections}
         listOptions={(query) => sdk.accountProduct().accountDefaultAIConfig.listOptions(query)}
-        onRefreshLiveCloudModels={(input) => refreshLiveCloudTargetOptions({
-          connectors: sdk.connectorAdmin(),
-          connectorRef: input.connectorRef,
-          capabilityContract: input.capabilityContract,
-        })}
-        supportsLiveCloudDiscovery={(connector) => (
-          liveDiscoveryByProvider.get(connector.provider.trim().toLowerCase().replaceAll('-', '_')) === true
-        )}
         loading={accountDefaults.isPending}
         disabled={runtimeWritesDisabled}
         loadError={accountDefaults.isError ? copy.loadFailed : null}

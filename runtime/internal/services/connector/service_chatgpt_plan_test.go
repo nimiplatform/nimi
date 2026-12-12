@@ -157,6 +157,17 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 	if err != nil || !tested.GetAck().GetOk() || modelRequests.Load() != 2 {
 		t.Fatalf("test SIWC connector = %+v err=%v requests=%d", tested, err, modelRequests.Load())
 	}
+	options, _, err := ListAIConfigCloudTargetOptions(ctx, svc.store, svc.modelCatalogResolver(), "user-1", &runtimev1.AIConfigCloudTargetOptionsQuery{
+		CapabilityContract: "text.generate", ConnectorRef: record.ConnectorID, RefreshLive: true,
+	}, 100)
+	if err != nil || len(options) != len(availability) || modelRequests.Load() != 3 {
+		t.Fatalf("account options=%v error=%v requests=%d", options, err, modelRequests.Load())
+	}
+	for _, option := range options {
+		if (option.State == runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY) != availability[option.Target.ModelId] {
+			t.Fatalf("account visibility mismatch: %+v", option)
+		}
+	}
 	// A terminal renewal failure projects an explicit reauthorization action
 	// instead of an empty inventory or a silently healthy Connector.
 	svc.store.chatGPTPlanRenewer = &fakeChatGPTPlanRenewer{result: func(int32, string) (ChatGPTPlanTokenSet, error) {
@@ -171,7 +182,7 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 		ConnectorId: record.ConnectorID,
 		Mode:        runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE,
 	})
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING || modelRequests.Load() != 2 {
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING || modelRequests.Load() != 3 {
 		t.Fatalf("unrenewable credential listing = %v requests=%d", err, modelRequests.Load())
 	}
 }

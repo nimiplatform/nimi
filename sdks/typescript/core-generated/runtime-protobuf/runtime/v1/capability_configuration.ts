@@ -1907,6 +1907,13 @@ export interface AIConfigCloudTargetOptionsQuery {
      * @generated from protobuf field: string search = 3
      */
     search: string;
+    /**
+     * Explicitly refresh this Connector's live inventory before filtering.
+     * Ordinary reads reuse only the catalog and fresh cached discovery results.
+     *
+     * @generated from protobuf field: bool refresh_live = 4
+     */
+    refreshLive: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AIConfigCloudTargetOptions
@@ -8052,7 +8059,8 @@ class AIConfigCloudTargetOptionsQuery$Type extends MessageType<AIConfigCloudTarg
         super("nimi.runtime.v1.AIConfigCloudTargetOptionsQuery", [
             { no: 1, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "connector_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "search", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 3, name: "search", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "refresh_live", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<AIConfigCloudTargetOptionsQuery>): AIConfigCloudTargetOptionsQuery {
@@ -8060,6 +8068,7 @@ class AIConfigCloudTargetOptionsQuery$Type extends MessageType<AIConfigCloudTarg
         message.capabilityContract = "";
         message.connectorRef = "";
         message.search = "";
+        message.refreshLive = false;
         if (value !== undefined)
             reflectionMergePartial<AIConfigCloudTargetOptionsQuery>(this, message, value);
         return message;
@@ -8077,6 +8086,9 @@ class AIConfigCloudTargetOptionsQuery$Type extends MessageType<AIConfigCloudTarg
                     break;
                 case /* string search */ 3:
                     message.search = reader.string();
+                    break;
+                case /* bool refresh_live */ 4:
+                    message.refreshLive = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8099,6 +8111,9 @@ class AIConfigCloudTargetOptionsQuery$Type extends MessageType<AIConfigCloudTarg
         /* string search = 3; */
         if (message.search !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.search);
+        /* bool refresh_live = 4; */
+        if (message.refreshLive !== false)
+            writer.tag(4, WireType.Varint).bool(message.refreshLive);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

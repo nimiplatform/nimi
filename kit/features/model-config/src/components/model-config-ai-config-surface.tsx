@@ -117,13 +117,6 @@ export type { ModelConfigCapabilitySection } from '../types.js';
 
 const DEFAULT_ALLOWED_ROUTES: readonly ModelConfigAllowedRoute[] = ['local', 'cloud', 'external'];
 
-export type ModelConfigRefreshLiveCloudModels = (input: {
-  readonly connectorRef: string;
-  readonly capabilityContract: string;
-  readonly mode: 'live';
-  readonly forceRefresh: true;
-}) => Promise<readonly NimiAIConfigCloudTargetOption[] | void>;
-
 export type ModelConfigAIConfigSurfaceProps = {
   readonly context: ModelConfigAIConfigOwnerContext;
   readonly capabilityContracts: readonly string[];
@@ -143,10 +136,6 @@ export type ModelConfigAIConfigSurfaceProps = {
   /** Route-neutral Runtime effective facts; undefined means this host cannot observe them. */
   readonly effectiveSelections?: readonly ModelConfigEffectiveSelectionProjection[];
   readonly listOptions?: ModelConfigListOptions;
-  /** Explicit user-triggered live model discovery on an active Cloud Connector (`mode: 'live', forceRefresh: true`). Never called automatically on open. */
-  readonly onRefreshLiveCloudModels?: ModelConfigRefreshLiveCloudModels;
-  /** Optional connector-level live-discovery gate; when provided and returning false, hides Refresh live models for that Connector. */
-  readonly supportsLiveCloudDiscovery?: (connector: NimiAIConfigCloudConnectorOption) => boolean;
   /** Optional custom list of selectable wire dialects for inline Custom Model ID (`direct`) entry. */
   readonly cloudWireDialectOptions?: (input: {
     readonly provider: string;
@@ -850,8 +839,6 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
             context={props.context}
             revision={props.revision}
             listOptions={props.listOptions}
-            onRefreshLiveCloudModels={props.onRefreshLiveCloudModels}
-            supportsLiveCloudDiscovery={props.supportsLiveCloudDiscovery}
             cloudWireDialectOptions={props.cloudWireDialectOptions}
             onOverwrite={props.onOverwrite}
             onOpenOwnerConfiguration={props.onOpenOwnerConfiguration}
@@ -932,8 +919,6 @@ type CapabilityIntentEditorProps = {
   readonly context: ModelConfigAIConfigOwnerContext;
   readonly revision?: string;
   readonly listOptions?: ModelConfigListOptions;
-  readonly onRefreshLiveCloudModels?: ModelConfigRefreshLiveCloudModels;
-  readonly supportsLiveCloudDiscovery?: (connector: NimiAIConfigCloudConnectorOption) => boolean;
   readonly cloudWireDialectOptions?: ModelConfigAIConfigSurfaceProps['cloudWireDialectOptions'];
   readonly onOverwrite?: ModelConfigOverwrite;
   readonly onOpenOwnerConfiguration?: () => void;
@@ -1013,8 +998,8 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const [cloudError, setCloudError] = useState('');
   const [liveRefreshError, setLiveRefreshError] = useState('');
   const [refreshingLiveModels, setRefreshingLiveModels] = useState(false);
-  const [liveRefreshVersion, setLiveRefreshVersion] = useState(0);
-  const liveTargetsByKeyRef = useRef<Map<string, readonly NimiAIConfigCloudTargetOption[]>>(new Map());
+  const [optionsVersion, setOptionsVersion] = useState(0);
+  const liveRequest = useRef(0);
   const [connectorObservedDialects, setConnectorObservedDialects] = useState<readonly string[]>([]);
   const [customModelId, setCustomModelId] = useState('');
   const [customWireDialect, setCustomWireDialect] = useState('');
@@ -1053,13 +1038,15 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
 
   // Read the latest host bindings when opening or changing the picker scope.
   // Background snapshot updates must not replace an open list with loading UI.
-  const choicesProps = useRef(props);
-  useLayoutEffect(() => { choicesProps.current = props; });
+  const choicesProps = useRef({ props, connectors });
+  useLayoutEffect(() => { choicesProps.current = { props, connectors }; });
   const allowedRoutesKey = props.allowedRoutes.join(',');
-  const listChoices = useCallback(async (): Promise<readonly ModelConfigRouteChoice[]> => {
-    const props = choicesProps.current;
+  const listChoices = useCallback(async (search?: string): Promise<readonly ModelConfigRouteChoice[]> => {
+    const { props, connectors: loadedConnectors } = choicesProps.current;
+    // A search only queries the selected cloud source. Other routes use local filtering.
+    const includeLocal = !search && props.allowedRoutes.includes('local');
     let localSelection: ModelConfigEffectiveSelectionProjection | undefined;
-    if (props.allowedRoutes.includes('local')) {
+    if (includeLocal) {
       try {
         const result = await props.listOptions!({ kind: 'local-loadouts', capabilityContract: props.capabilityContract });
         if (result.kind !== 'local-loadouts' || result.truncated || result.options.length > 1) {
@@ -1086,7 +1073,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           capabilityContract: props.capabilityContract,
           requiredFeatures: [...(props.currentIntent?.requiredFeatures || [])],
         });
-    const choices: ModelConfigRouteChoice[] = props.allowedRoutes.includes('local')
+    const choices: ModelConfigRouteChoice[] = includeLocal
       ? [localChoice(
           localSelection,
           props.copy,
@@ -1097,37 +1084,25 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     setCloudError('');
     if (props.allowedRoutes.includes('cloud')) {
       try {
-        const connectorResult = await props.listOptions!({
-          kind: 'cloud-connectors', capabilityContract: props.capabilityContract,
-        });
-        if (connectorResult.kind !== 'cloud-connectors') throw new Error('Cloud Connector options mismatch');
-        setConnectors(connectorResult.options);
-        const connector = connectorResult.options.find((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready');
-        if (connector) {
-          const targetResult = await props.listOptions!({
-            kind: 'cloud-targets', capabilityContract: props.capabilityContract,
-            connectorRef: connector.connectorRef,
+        let available = loadedConnectors;
+        if (!search) {
+          const result = await props.listOptions!({
+            kind: 'cloud-connectors', capabilityContract: props.capabilityContract,
           });
-          if (targetResult.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
-          const liveTargets = liveTargetsByKeyRef.current.get(
-            `${connector.connectorRef}::${props.capabilityContract}`,
-          ) || [];
-          const mergedTargets: NimiAIConfigCloudTargetOption[] = [];
-          const seenTargets = new Set<string>();
-          const dialects = new Set<string>();
-          for (const target of [...targetResult.options, ...liveTargets]) {
-            if (target.state !== 'ready') continue;
-            const dedupeKey = `${target.target.provider}::${target.target.modelId}::${target.target.wireDialect}`;
-            if (seenTargets.has(dedupeKey)) continue;
-            seenTargets.add(dedupeKey);
-            mergedTargets.push(target);
-            const dialect = target.capabilityProfile?.wireDialect || target.target.wireDialect;
-            if (dialect) dialects.add(dialect);
-          }
-          setConnectorObservedDialects([...dialects]);
-          choices.push(
-            ...mergedTargets.map((target) => cloudOptionChoice(connector, target)),
-          );
+          if (result.kind !== 'cloud-connectors') throw new Error('Cloud Connector options mismatch');
+          available = result.options;
+          setConnectors(available);
+        }
+        const connector = available.find((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready');
+        if (connector) {
+          const result = await props.listOptions!({
+            kind: 'cloud-targets', capabilityContract: props.capabilityContract,
+            connectorRef: connector.connectorRef, ...(search ? { search } : {}),
+          });
+          if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+          const targets = result.options.filter((target) => target.state === 'ready');
+          if (!search) setConnectorObservedDialects(targets.map((target) => target.target.wireDialect));
+          choices.push(...targets.map((target) => cloudOptionChoice(connector, target)));
         } else {
           setConnectorObservedDialects([]);
         }
@@ -1135,6 +1110,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         setCloudError(props.copy.cloudLoadFailed);
       }
     }
+    if (search) return choices;
     setExternalError('');
     if (props.allowedRoutes.includes('external')) {
       try {
@@ -1161,9 +1137,10 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       }
     }
     return choices;
-  }, [pickerConnectorRef, pickerExecutorRef, allowedRoutesKey, props.capabilityContract, liveRefreshVersion]);
+  }, [pickerConnectorRef, pickerExecutorRef, allowedRoutesKey, props.capabilityContract, optionsVersion]);
 
   const pickerAdapter = useMemo<ModelPickerCandidateAdapter<ModelConfigRouteChoice>>(() => ({
+    searchSource: 'cloud',
     listCandidates: listChoices,
     getId: (choice) => choice.id,
     getTitle: (choice) => choice.label,
@@ -1248,6 +1225,8 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     const key = `${pickerConnectorRef}::${selectedPickerConnector?.provider || ''}`;
     if (lastWireDialectConnectorKeyRef.current === key) return;
     lastWireDialectConnectorKeyRef.current = key;
+    liveRequest.current += 1;
+    setRefreshingLiveModels(false);
     setWireDialectExpanded(shouldExpandWireDialectByDefault(selectedPickerConnector?.provider));
     setCustomWireDialect('');
     setCustomModelId('');
@@ -1255,35 +1234,23 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   }, [pickerConnectorRef, selectedPickerConnector?.provider]);
 
   const handleRefreshLiveModels = async (connector: NimiAIConfigCloudConnectorOption) => {
-    const liveHandler = choicesProps.current.onRefreshLiveCloudModels;
-    if (refreshingLiveModels || typeof liveHandler !== 'function') return;
+    const request = ++liveRequest.current;
     setLiveRefreshError('');
     setRefreshingLiveModels(true);
     try {
-      const discovered = await liveHandler({
+      await props.listOptions!({
+        kind: 'cloud-targets',
         connectorRef: connector.connectorRef,
         capabilityContract: props.capabilityContract,
-        mode: 'live',
-        forceRefresh: true,
+        refreshLive: true,
       });
-      if (Array.isArray(discovered)) {
-        const normalized = discovered
-          .filter((item) => item && item.state === 'ready'
-            && modelConfigJsonHasExactCloudTarget(item.target as unknown as Record<string, unknown>))
-          .map((item) => ({
-            ...item,
-            verificationState: item.verificationState ?? ('unverified' as const),
-          }));
-        liveTargetsByKeyRef.current.set(
-          `${connector.connectorRef}::${props.capabilityContract}`,
-          normalized,
-        );
-      }
-      setLiveRefreshVersion((version) => version + 1);
+      // Reload with the current search only after a successful refresh. On failure
+      // the picker retains the visible candidates and the user's selection.
+      if (request === liveRequest.current) setOptionsVersion((version) => version + 1);
     } catch {
-      setLiveRefreshError(props.copy.cloudLiveRefreshFailed);
+      if (request === liveRequest.current) setLiveRefreshError(props.copy.cloudLiveRefreshFailed);
     } finally {
-      setRefreshingLiveModels(false);
+      if (request === liveRequest.current) setRefreshingLiveModels(false);
     }
   };
 
@@ -1561,6 +1528,9 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           onClick={() => {
             setPickerConnectorRef(connectorRef);
             setPickerExecutorRef(executorRef);
+            // Another surface may have refreshed the same Connector since this dialog closed.
+            setOptionsVersion((version) => version + 1);
+            setLiveRefreshError('');
             setPickerOpen(true);
           }}
         />
@@ -1679,11 +1649,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
                       ],
                 )]
               : [];
-            const canRefreshLiveModels = typeof props.onRefreshLiveCloudModels === 'function'
-              && selectedPickerConnector !== null
-              && (typeof props.supportsLiveCloudDiscovery === 'function'
-                ? props.supportsLiveCloudDiscovery(selectedPickerConnector)
-                : Boolean(selectedPickerConnector.supportsLiveDiscovery));
+            const canRefreshLiveModels = selectedPickerConnector?.supportsLiveDiscovery;
             return (
               <div className="space-y-2.5">
                 <label

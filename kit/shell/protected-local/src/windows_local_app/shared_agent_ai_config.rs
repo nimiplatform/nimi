@@ -87,6 +87,9 @@ pub(super) async fn list_local_options(
     channel: Channel,
     request: LocalAppSharedAgentAIConfigLocalOptionsRequest,
 ) -> Result<JsonValue, LocalAppOperationError> {
+    if request.kind != "cloud-targets" && request.refresh_live {
+        return Err(super::invalid_payload());
+    }
     let query = match request.kind.as_str() {
         "local-loadouts" => {
             list_local_app_shared_local_agent_ai_config_options_request::Query::LocalLoadouts(
@@ -109,6 +112,7 @@ pub(super) async fn list_local_options(
                 AiConfigCloudTargetOptionsQuery {
                     capability_contract: required_text_value(&request.capability_contract)?,
                     connector_ref: required_text_value(&request.connector_ref)?,
+                    refresh_live: request.refresh_live,
                     search: request.search,
                 },
             )

@@ -96,6 +96,29 @@ test('App AIConfig client uses exact whole-object owner intent', async () => {
   assert.ok(overwrite.options.metadata?.['x-nimi-idempotency-key']);
 });
 
+test('App AIConfig forwards search and refresh only on the selected cloud target query', async () => {
+  const requests: unknown[] = [];
+  const client = createNimiAppAIConfigClient({
+    appId: 'app.models',
+    runtime: {
+      async getAppAIConfig() { throw new Error('unused'); },
+      async overwriteAppAIConfig() { throw new Error('unused'); },
+      async listAppAIConfigOptions(request) {
+        requests.push(request.query);
+        return { result: { oneofKind: 'cloudTargets' as const, cloudTargets: { options: [] } }, truncated: false };
+      },
+    },
+  });
+  const scope = { capabilityContract: 'text.generate', connectorRef: 'chosen', search: 'new' };
+  const query = { kind: 'cloud-targets' as const, ...scope };
+  await client.listOptions(query);
+  await client.listOptions({ ...query, refreshLive: true });
+  await assert.rejects(client.listOptions({ ...query, refreshLive: 'true' } as never));
+  assert.deepEqual(requests, [false, true].map((refreshLive) => ({
+    oneofKind: 'cloudTargets', cloudTargets: { ...scope, refreshLive },
+  })));
+});
+
 test('App AIConfig client projects bounded preset voices through the existing options operation', async () => {
   const requests: unknown[] = [];
   const runtime = {

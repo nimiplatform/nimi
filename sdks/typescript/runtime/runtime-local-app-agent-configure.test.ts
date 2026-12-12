@@ -290,8 +290,11 @@ test('Runtime configure adapter carries all canonical Agent Product operations w
   assert.equal((await client.memory.deleteAll({ agentHandle: HANDLE, confirmed: true })).outcome, 'deleted');
 
   const targets = await client.sharedAIConfig.listOptions({
-    kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: 'connector-test',
+    kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: 'connector-test', refreshLive: true, search: 'model',
   });
+  assert.deepEqual(calls.at(-1)?.[1], { query: { oneofKind: 'cloudTargets', cloudTargets: {
+    capabilityContract: 'text.generate', connectorRef: 'connector-test', refreshLive: true, search: 'model',
+  } } });
   assert.equal(targets.kind, 'cloud-targets');
   if (targets.kind !== 'cloud-targets') throw new Error('Expected Cloud targets');
   assert.deepEqual(targets.options.map((target) => target.target),

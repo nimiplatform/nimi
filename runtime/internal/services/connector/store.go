@@ -14,6 +14,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 )
@@ -99,6 +100,8 @@ type ConnectorStore struct {
 	chatGPTPlanLocks    chatGPTPlanRefreshLocks
 	chatGPTPlanBackoff  chatGPTPlanRenewalBackoff
 	accountAvailability AccountModelAvailability
+	cloud               *nimillm.CloudProvider
+	discoveryCache      map[string]liveDiscoveryCacheEntry
 	clock               func() time.Time
 }
 
@@ -136,6 +139,7 @@ func newConnectorStore(basePath string, secretStore SecretStore, options ...Stor
 		registryPath:     filepath.Join(basePath, registryFileName),
 		secretStore:      secretStore,
 		ephemeralCustody: make(map[string][]byte),
+		discoveryCache:   make(map[string]liveDiscoveryCacheEntry),
 	}
 	for _, option := range options {
 		if option != nil {
@@ -410,6 +414,7 @@ func (s *ConnectorStore) Delete(connectorID string) error {
 		return fmt.Errorf("mark delete_pending: %w", err)
 	}
 
+	delete(s.discoveryCache, connectorID)
 	// Step 2: delete credential secret (missing = ok)
 	if err := s.deleteSecretPayloadLocked(connectorID); err != nil {
 		return fmt.Errorf("delete connector credential: %w", err)

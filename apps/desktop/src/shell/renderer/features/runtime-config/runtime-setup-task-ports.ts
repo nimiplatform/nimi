@@ -10,10 +10,6 @@ import type {
   RuntimeSetupRunnerAIConfigPort,
   RuntimeSetupRunnerPorts,
 } from './runtime-setup-task-runner.js';
-import {
-  listLiveDiscoverySupportByProvider,
-  refreshLiveCloudTargetOptions,
-} from './runtime-config-error-diagnostic.js';
 
 async function currentDesktopAccountId(): Promise<string> {
   const status = await getRuntimeAccountSessionStatusResponse();
@@ -84,12 +80,6 @@ export function createRuntimeSetupTaskRunnerPorts(
       }
       return null;
     },
-    refreshLiveCloudModels: (input) => refreshLiveCloudTargetOptions({
-      connectors: sdk.connectorAdmin(),
-      connectorRef: input.connectorRef,
-      capabilityContract: input.capabilityContract,
-    }),
-    listLiveDiscoveryProviders: () => listLiveDiscoverySupportByProvider(sdk.connectorAdmin()),
     account: { currentAccountId: currentDesktopAccountId },
     now: () => new Date().toISOString(),
   };

@@ -20,11 +20,13 @@ import (
 
 // ProbeModel describes a model entry returned by provider model discovery.
 type ProbeModel struct {
-	ModelID             string
-	ModelLabel          string
-	Available           bool
-	Capabilities        []string
-	ContextWindowTokens *uint64
+	ModelID      string
+	ModelLabel   string
+	Available    bool
+	Capabilities []string
+	// An explicit declaration may map to no Nimi capabilities. A bare ID has none to filter by.
+	CapabilitiesDeclared bool
+	ContextWindowTokens  *uint64
 }
 
 type openAIModelArchitecture struct {
@@ -51,9 +53,10 @@ type openAIModelsResponse struct {
 
 type cohereModelsResponse struct {
 	Models []struct {
-		Name          string `json:"name"`
-		DisplayName   string `json:"display_name"`
-		ContextLength uint64 `json:"context_length"`
+		Name          string   `json:"name"`
+		DisplayName   string   `json:"display_name"`
+		ContextLength uint64   `json:"context_length"`
+		Endpoints     []string `json:"endpoints"`
 	} `json:"models"`
 	NextPageToken string `json:"next_page_token"`
 }
@@ -721,10 +724,12 @@ func mapOpenAIProbeModels(payload openAIModelsResponse) []ProbeModel {
 			ctxWindow = &v
 		}
 		out = append(out, ProbeModel{
-			ModelID:             modelID,
-			ModelLabel:          modelLabel,
-			Available:           true,
-			Capabilities:        inferOpenAICompatibleProbeCapabilities(item),
+			ModelID:      modelID,
+			ModelLabel:   modelLabel,
+			Available:    true,
+			Capabilities: inferOpenAICompatibleProbeCapabilities(item),
+			CapabilitiesDeclared: item.Architecture != nil && (item.Architecture.InputModalities != nil ||
+				item.Architecture.OutputModalities != nil || strings.TrimSpace(item.Architecture.Modality) != ""),
 			ContextWindowTokens: ctxWindow,
 		})
 	}
@@ -752,11 +757,24 @@ func mapCohereProbeModels(payload cohereModelsResponse) []ProbeModel {
 			v := item.ContextLength
 			ctxWindow = &v
 		}
+		var caps []string
+		for _, endpoint := range item.Endpoints {
+			switch endpoint {
+			case "chat":
+				caps = append(caps, "text.generate")
+			case "embed":
+				caps = append(caps, "text.embed")
+			case "rerank":
+				caps = append(caps, "text.rerank")
+			}
+		}
 		out = append(out, ProbeModel{
-			ModelID:             modelID,
-			ModelLabel:          label,
-			Available:           true,
-			ContextWindowTokens: ctxWindow,
+			ModelID:              modelID,
+			ModelLabel:           label,
+			Available:            true,
+			CapabilitiesDeclared: item.Endpoints != nil,
+			Capabilities:         caps,
+			ContextWindowTokens:  ctxWindow,
 		})
 	}
 	return out
@@ -787,11 +805,12 @@ func mapGeminiProbeModels(payload geminiModelsResponse) []ProbeModel {
 			ctxWindow = &v
 		}
 		out = append(out, ProbeModel{
-			ModelID:             modelID,
-			ModelLabel:          label,
-			Available:           true,
-			Capabilities:        inferGeminiProbeCapabilities(item.Supported),
-			ContextWindowTokens: ctxWindow,
+			ModelID:              modelID,
+			ModelLabel:           label,
+			Available:            true,
+			Capabilities:         inferGeminiProbeCapabilities(item.Supported),
+			CapabilitiesDeclared: item.Supported != nil,
+			ContextWindowTokens:  ctxWindow,
 		})
 	}
 	return out
@@ -844,10 +863,11 @@ func mapFireworksProbeModels(payload fireworksModelsResponse) []ProbeModel {
 			label = modelID
 		}
 		out = append(out, ProbeModel{
-			ModelID:      modelID,
-			ModelLabel:   label,
-			Available:    fireworksModelAvailable(item),
-			Capabilities: inferFireworksProbeCapabilities(item),
+			ModelID:              modelID,
+			ModelLabel:           label,
+			Available:            fireworksModelAvailable(item),
+			Capabilities:         inferFireworksProbeCapabilities(item),
+			CapabilitiesDeclared: strings.TrimSpace(item.BaseModelDetails.ModelType) != "",
 		})
 	}
 	return out
@@ -870,10 +890,9 @@ func mapAnthropicProbeModels(payload anthropicModelsResponse) []ProbeModel {
 			label = modelID
 		}
 		out = append(out, ProbeModel{
-			ModelID:      modelID,
-			ModelLabel:   label,
-			Available:    true,
-			Capabilities: []string{"text.generate"},
+			ModelID:    modelID,
+			ModelLabel: label,
+			Available:  true,
 		})
 	}
 	return out
@@ -893,7 +912,7 @@ func fireworksModelAvailable(item fireworksModelRecord) bool {
 
 func inferFireworksProbeCapabilities(item fireworksModelRecord) []string {
 	modelType := strings.ToLower(strings.TrimSpace(item.BaseModelDetails.ModelType))
-	if strings.Contains(modelType, "embedding") || strings.Contains(modelType, "rerank") {
+	if modelType == "" || strings.Contains(modelType, "embedding") || strings.Contains(modelType, "rerank") {
 		return nil
 	}
 	return []string{"text.generate"}

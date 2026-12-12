@@ -400,7 +400,7 @@ func (s *Service) ListAppAIConfigOptions(
 		}
 		options, truncated, err := connector.ListAIConfigCloudTargetOptions(
 			ctx, s.connStore, s.speechCatalog, caller.accountNamespace,
-			cloudQuery.GetCapabilityContract(), cloudQuery.GetConnectorRef(), cloudQuery.GetSearch(), appAIConfigOptionsLimit,
+			cloudQuery, appAIConfigOptionsLimit,
 		)
 		if err != nil {
 			return nil, err

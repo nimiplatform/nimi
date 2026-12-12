@@ -114,7 +114,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const [connectors, setConnectors] = useState<readonly NimiAIConfigCloudConnectorOption[] | null>(null);
   const [connectorsError, setConnectorsError] = useState('');
   const [targets, setTargets] = useState<readonly NimiAIConfigCloudTargetOption[] | null>(null);
-  const [liveTargets, setLiveTargets] = useState<readonly NimiAIConfigCloudTargetOption[]>([]);
   const [customTarget, setCustomTarget] = useState<NimiAIConfigCloudTargetOption | null>(null);
   const [targetsError, setTargetsError] = useState('');
   const [liveRefreshBusy, setLiveRefreshBusy] = useState(false);
@@ -129,7 +128,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const [busy, setBusy] = useState(false);
   const [blockedMessage, setBlockedMessage] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [liveDiscoveryByProvider, setLiveDiscoveryByProvider] = useState<ReadonlyMap<string, boolean> | null>(null);
   const recommendation = task.draft?.cloudRecommendation;
   const liveRefreshSeqRef = useRef(0);
   const selectedConnectorRefRef = useRef(selectedConnectorRef);
@@ -146,27 +144,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
     setCustomWireDialect('');
     setCustomModelId('');
     setLiveRefreshBusy(false);
-    setLiveTargets([]);
     setCustomTarget(null);
     setLiveRefreshError('');
   }, [selectedConnectorRef, selectedConnector?.provider, task.capabilityContract, reloadNonce]);
-
-  useEffect(() => {
-    const loader = props.ports.listLiveDiscoveryProviders;
-    if (!loader) {
-      setLiveDiscoveryByProvider(null);
-      return undefined;
-    }
-    let active = true;
-    void loader()
-      .then((byProvider) => {
-        if (active) setLiveDiscoveryByProvider(byProvider);
-      })
-      .catch(() => {
-        if (active) setLiveDiscoveryByProvider(new Map());
-      });
-    return () => { active = false; };
-  }, [props.ports]);
 
   useEffect(() => {
     if (!aiConfig) return undefined;
@@ -203,12 +183,11 @@ export function RuntimeSetupTaskCloudPanel(props: {
       kind: 'cloud-targets',
       capabilityContract: task.capabilityContract,
       connectorRef: selectedConnectorRef,
+      ...(targetQuery.trim() ? { search: targetQuery.trim() } : {}),
     })
       .then((result) => {
         if (!active) return;
-        setTargets(result.kind === 'cloud-targets'
-          ? [...new Map(result.options.map((target) => [runtimeSetupCloudTargetKey(target), target])).values()]
-          : []);
+        setTargets(result.kind === 'cloud-targets' ? result.options : []);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -217,24 +196,13 @@ export function RuntimeSetupTaskCloudPanel(props: {
     return () => {
       active = false;
     };
-  }, [aiConfig, connectors, reloadNonce, selectedConnectorRef, task.capabilityContract, t]);
+  }, [aiConfig, connectors, reloadNonce, selectedConnectorRef, targetQuery, task.capabilityContract, t]);
 
   const mergedTargets = useMemo(() => {
-    const byKey = new Map<string, NimiAIConfigCloudTargetOption>();
-    for (const target of targets ?? []) {
-      if (target.connectorRef !== selectedConnectorRef) continue;
-      byKey.set(runtimeSetupCloudTargetKey(target), target);
-    }
-    for (const target of liveTargets) {
-      if (target.connectorRef !== selectedConnectorRef) continue;
-      const key = runtimeSetupCloudTargetKey(target);
-      if (!byKey.has(key)) byKey.set(key, target);
-    }
-    if (customTarget && customTarget.connectorRef === selectedConnectorRef) {
-      byKey.set(runtimeSetupCloudTargetKey(customTarget), customTarget);
-    }
-    return [...byKey.values()];
-  }, [targets, liveTargets, customTarget, selectedConnectorRef]);
+    const available = (targets ?? []).filter((target) => target.connectorRef === selectedConnectorRef);
+    if (customTarget?.connectorRef === selectedConnectorRef) available.push(customTarget);
+    return available;
+  }, [targets, customTarget, selectedConnectorRef]);
 
   // Prefill only after the user chooses a connection, and never replace an
   // explicit target selection with a late recommendation response.
@@ -284,20 +252,25 @@ export function RuntimeSetupTaskCloudPanel(props: {
   }, [props.store, props.task.taskId]);
 
   const onRefreshLive = useCallback(() => {
-    if (!props.ports.refreshLiveCloudModels || !selectedConnectorRef || liveRefreshBusy) return;
+    if (!aiConfig || !selectedConnector?.supportsLiveDiscovery || liveRefreshBusy) return;
     const requestConnectorRef = selectedConnectorRef;
     const requestSeq = liveRefreshSeqRef.current + 1;
     liveRefreshSeqRef.current = requestSeq;
     setLiveRefreshBusy(true);
     setLiveRefreshError('');
-    void props.ports.refreshLiveCloudModels({
+    void aiConfig.listOptions({
+      kind: 'cloud-targets',
+      refreshLive: true,
+      ...(targetQuery.trim() ? { search: targetQuery.trim() } : {}),
       connectorRef: requestConnectorRef,
       capabilityContract: task.capabilityContract,
-    }).then((discovered) => {
+    }).then((result) => {
       if (liveRefreshSeqRef.current !== requestSeq || selectedConnectorRefRef.current !== requestConnectorRef) {
         return;
       }
-      setLiveTargets(discovered.filter((entry) => entry.connectorRef === requestConnectorRef));
+      if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+      setTargets(result.options);
+      setTargetsError('');
     }).catch((error: unknown) => {
       if (liveRefreshSeqRef.current !== requestSeq || selectedConnectorRefRef.current !== requestConnectorRef) {
         return;
@@ -309,7 +282,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
       }
       setLiveRefreshBusy(false);
     });
-  }, [liveRefreshBusy, props.ports, selectedConnectorRef, task.capabilityContract]);
+  }, [aiConfig, liveRefreshBusy, selectedConnector, selectedConnectorRef, targetQuery, task.capabilityContract]);
 
   const onApplyCustomDirectModel = useCallback(() => {
     if (!selectedConnector) return;
@@ -330,12 +303,13 @@ export function RuntimeSetupTaskCloudPanel(props: {
       reasons: [],
       verificationState: 'unverified',
     };
+    setTargetQuery('');
     setCustomTarget(directTarget);
     onSelectTarget(directTarget);
   }, [customModelId, customWireDialect, onSelectTarget, selectedConnector, task.capabilityContract]);
 
   const selectedTarget = mergedTargets.find((target) => runtimeSetupCloudTargetKey(target) === selectedTargetKey) ?? null;
-  const visibleTargets = mergedTargets.filter((target) => (
+  const visibleTargets = mergedTargets.filter((target) => target !== customTarget || (
     `${target.label} ${target.target.modelId}`.toLocaleLowerCase().includes(targetQuery.trim().toLocaleLowerCase())
   ));
   const selectedTargetReady = selectedTarget?.state === 'ready'
@@ -495,17 +469,12 @@ export function RuntimeSetupTaskCloudPanel(props: {
         <DesktopRecessedWell as="section" padding="md" className="space-y-4" data-testid="runtime-setup-cloud-targets">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t('runtimeConfig.setupTask.cloud.targetLabel', { defaultValue: 'Choose a model' })}</h2>
-            {props.ports.refreshLiveCloudModels
-              && selectedConnector
-              && (typeof selectedConnector.supportsLiveDiscovery === 'boolean'
-                ? selectedConnector.supportsLiveDiscovery
-                : liveDiscoveryByProvider !== null
-                  && liveDiscoveryByProvider.get(selectedConnector.provider.trim().toLowerCase().replaceAll('-', '_')) === true) ? (
+            {selectedConnector?.supportsLiveDiscovery ? (
               <Button
                 tone="ghost"
                 size="sm"
                 loading={liveRefreshBusy}
-                disabled={busy || liveRefreshBusy}
+                disabled={busy || liveRefreshBusy || (targets === null && !targetsError)}
                 onClick={onRefreshLive}
                 data-testid="runtime-setup-cloud-refresh-live"
               >
@@ -530,25 +499,25 @@ export function RuntimeSetupTaskCloudPanel(props: {
               <Button tone="secondary" size="sm" className="mt-2" onClick={() => setReloadNonce((value) => value + 1)}>{t('Common.retry', { defaultValue: 'Retry' })}</Button>
             </InlineAlert>
           ) : null}
-          {targets !== null && mergedTargets.length === 0 ? (
+          {targets !== null && !targetQuery && mergedTargets.length === 0 ? (
             <p className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-muted)]">
               {t('runtimeConfig.setupTask.cloud.noTargets', {
                 defaultValue: 'This connection has no available models for this capability.',
               })}
             </p>
           ) : null}
-          {mergedTargets.length > 0 ? (
+          {mergedTargets.length > 0 || targetQuery ? (
             <SearchField
               value={targetQuery} onChange={(event) => setTargetQuery(event.currentTarget.value)}
               onClear={() => setTargetQuery('')} clearLabel={t('Common.clear')}
-              disabled={busy}
+              disabled={busy || liveRefreshBusy}
               aria-label={t('runtimeConfig.setupTask.cloud.searchModels', { defaultValue: 'Search models' })}
               placeholder={t('runtimeConfig.setupTask.cloud.searchModels', { defaultValue: 'Search models' })}
               className="w-full"
               data-testid="runtime-setup-cloud-search"
             />
           ) : null}
-          {mergedTargets.length > 0 && visibleTargets.length === 0 ? (
+          {targets !== null && targetQuery && visibleTargets.length === 0 ? (
             <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.noSearchMatches', { defaultValue: 'No matching models. Try another name.' })}</p>
           ) : null}
           <div className="space-y-2.5" role="radiogroup" aria-label={t('runtimeConfig.setupTask.cloud.targetLabel')}>

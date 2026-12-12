@@ -98,7 +98,7 @@ func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnecto
 		return finish(runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING, "")
 	}
 
-	cloud := s.cloudProvider()
+	cloud := s.store.cloudProvider()
 	if cloud == nil {
 		return finish(runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, "")
 	}
@@ -207,83 +207,94 @@ func (s *Service) ListConnectorModels(ctx context.Context, req *runtimev1.ListCo
 	}, nil
 }
 
-func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, rec ConnectorRecord, forceRefresh bool) ([]*runtimev1.ConnectorModelDescriptor, error) {
-	provider := strings.TrimSpace(rec.Provider)
-	policy, hasPolicy := ProviderDialectPolicyFor(provider)
-	if !hasPolicy || !policy.SupportsLiveDiscovery {
-		return nil, grpcerr.WithReasonCodeOptions(
-			codes.Unimplemented,
-			runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
-			grpcerr.ReasonOptions{
-				Message:    "provider does not support live model discovery",
-				ActionHint: "use_snapshot_catalog_or_direct_model_id",
-			},
-		)
-	}
-	discoveryEndpoint := EffectiveDiscoveryEndpoint(rec)
-	cacheKey := strings.Join([]string{
-		strings.TrimSpace(rec.ConnectorID),
-		strings.TrimSpace(discoveryEndpoint),
-		strings.TrimSpace(rec.CredentialRevision),
-	}, "|")
-	now := s.store.now()
-	var probeModels []nimillm.ProbeModel
-	cacheHit := false
-	if !forceRefresh {
-		s.discoveryMu.Lock()
-		if entry, ok := s.discoveryCache[cacheKey]; ok && now.Before(entry.expiresAt) {
-			probeModels = append([]nimillm.ProbeModel(nil), entry.models...)
-			cacheHit = true
-		}
-		s.discoveryMu.Unlock()
-	}
+// The Connector store shares raw inventory across listing, App and Agent reads.
+// Each consumer projects the requested capability from the same immutable data.
+type liveDiscoveryCacheEntry struct {
+	ownerID, provider, endpoint, credentialRevision string
+	models                                          []nimillm.ProbeModel
+	expiresAt                                       time.Time
+}
 
-	if !cacheHit {
-		captured, secretPayload, found, err := s.store.captureCheck(rec.ConnectorID)
-		if err != nil {
-			return nil, s.internalProviderError("list_connector_models.load_credential", err)
-		}
-		if !found {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
-		}
-		if captured.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
-		}
-		resolvedCredential, err := ResolveCredential(captured, secretPayload)
-		if err != nil {
-			return nil, err
-		}
-		if resolvedCredential.APIKey == "" {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
-		}
-		cloud := s.cloudProvider()
-		if cloud == nil {
-			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-		}
-		probeCtx, cancel := context.WithTimeout(ctx, connectorProbeTimeout)
-		defer cancel()
-		discovered, err := cloud.DiscoverConnectorModels(probeCtx, captured.Provider, EffectiveDiscoveryEndpoint(captured), resolvedCredential.APIKey, nil, nimillm.DiscoverySpec{
-			Transport: policy.Discovery.Transport,
-			Path:      policy.Discovery.Path,
-		})
-		if err != nil {
-			return nil, err
-		}
-		probeModels = discovered
-		ttl := defaultLiveDiscoveryCacheTTL
-		if policy.Discovery.CacheTTLSeconds > 0 {
-			ttl = time.Duration(policy.Discovery.CacheTTLSeconds) * time.Second
-		}
-		s.discoveryMu.Lock()
-		if s.discoveryCache == nil {
-			s.discoveryCache = make(map[string]liveDiscoveryCacheEntry)
-		}
-		s.discoveryCache[cacheKey] = liveDiscoveryCacheEntry{
-			models:    append([]nimillm.ProbeModel(nil), probeModels...),
-			expiresAt: now.Add(ttl),
-		}
-		s.discoveryMu.Unlock()
+func (e liveDiscoveryCacheEntry) matches(rec ConnectorRecord) bool {
+	return e.ownerID == rec.OwnerID && e.provider == rec.Provider &&
+		e.endpoint == EffectiveDiscoveryEndpoint(rec) && e.credentialRevision == rec.CredentialRevision
+}
+
+func (s *ConnectorStore) cachedModels(rec ConnectorRecord) ([]nimillm.ProbeModel, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.discoveryCache[rec.ConnectorID]
+	if !ok || !s.now().Before(entry.expiresAt) || !entry.matches(rec) {
+		return nil, false
 	}
+	return entry.models, true
+}
+
+func (s *ConnectorStore) refreshModels(ctx context.Context, rec ConnectorRecord) ([]nimillm.ProbeModel, error) {
+	policy, ok := ProviderDialectPolicyFor(rec.Provider)
+	if !ok || !policy.SupportsLiveDiscovery {
+		return nil, grpcerr.WithReasonCodeOptions(codes.Unimplemented, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
+			grpcerr.ReasonOptions{Message: "provider does not support live model discovery", ActionHint: "use_snapshot_catalog_or_direct_model_id"})
+	}
+	captured, secretPayload, found, err := s.captureCheck(rec.ConnectorID)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
+	}
+	entry := liveDiscoveryCacheEntry{ownerID: rec.OwnerID, provider: rec.Provider, endpoint: EffectiveDiscoveryEndpoint(rec), credentialRevision: rec.CredentialRevision}
+	if !found || !entry.matches(captured) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+	}
+	if captured.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+	}
+	credential, err := ResolveCredential(captured, secretPayload)
+	if err != nil {
+		return nil, err
+	}
+	if credential.APIKey == "" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+	}
+	cloud := s.cloudProvider()
+	if cloud == nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, connectorProbeTimeout)
+	defer cancel()
+	entry.models, err = cloud.DiscoverConnectorModels(probeCtx, captured.Provider, entry.endpoint, credential.APIKey, nil, nimillm.DiscoverySpec{
+		Transport: policy.Discovery.Transport, Path: policy.Discovery.Path,
+	})
+	if err != nil {
+		return nil, err
+	}
+	ttl := defaultLiveDiscoveryCacheTTL
+	if policy.Discovery.CacheTTLSeconds > 0 {
+		ttl = time.Duration(policy.Discovery.CacheTTLSeconds) * time.Second
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, found, err := s.getRecordLocked(rec.ConnectorID)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
+	}
+	if !found || !entry.matches(current) || current.Status != captured.Status {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+	}
+	entry.expiresAt = s.now().Add(ttl)
+	s.discoveryCache[rec.ConnectorID] = entry
+	return entry.models, nil
+}
+
+func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, rec ConnectorRecord, forceRefresh bool) ([]*runtimev1.ConnectorModelDescriptor, error) {
+	provider := rec.Provider
+	probeModels, hit := s.store.cachedModels(rec)
+	if forceRefresh || !hit {
+		var err error
+		probeModels, err = s.store.refreshModels(ctx, rec)
+		if err != nil {
+			return nil, err
+		}
+	}
+	policy, _ := ProviderDialectPolicyFor(provider)
 
 	// Build catalog lookup map for orthogonal VERIFIED enrichment and WireDialectOverrides.
 	catalogByID := make(map[string]*runtimev1.ConnectorModelDescriptor)
@@ -292,12 +303,6 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 			catalogByID[strings.TrimSpace(item.GetProviderModelId())] = item
 		}
 	}
-
-	providerDefaultCaps := make([]string, 0, len(policy.DefaultByCapability))
-	for capName := range policy.DefaultByCapability {
-		providerDefaultCaps = append(providerDefaultCaps, capName)
-	}
-	sort.Strings(providerDefaultCaps)
 
 	seen := make(map[string]struct{}, len(probeModels))
 	descriptors := make([]*runtimev1.ConnectorModelDescriptor, 0, len(probeModels))
@@ -329,16 +334,14 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 				}
 			}
 		}
-		if len(caps) == 0 {
-			if len(item.Capabilities) > 0 {
-				for _, capName := range item.Capabilities {
-					if _, supported := policy.DefaultByCapability[capName]; supported {
-						caps = append(caps, capName)
-					}
+		if !hasCatalogMatch && item.CapabilitiesDeclared {
+			for _, capName := range item.Capabilities {
+				if _, supported := policy.DefaultByCapability[capName]; supported {
+					caps = append(caps, capName)
 				}
 			}
 			if len(caps) == 0 {
-				caps = append([]string(nil), providerDefaultCaps...)
+				continue
 			}
 		}
 		if ctxWindow == nil && item.ContextWindowTokens != nil && *item.ContextWindowTokens > 0 {
