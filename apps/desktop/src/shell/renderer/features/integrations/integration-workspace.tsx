@@ -1,6 +1,6 @@
 import { Blocks, Clock3, KeyRound, SearchX } from 'lucide-react';
-import { Button, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
-import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
+import { Button, ScrollArea } from '@nimiplatform/kit/ui';
+import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
 import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import type { NimiIntegrationTarget } from '@nimiplatform/sdk/app';
@@ -108,26 +108,13 @@ export function IntegrationSidebar({
   const itemClass = 'desktop-sidebar__row flex w-full items-center text-left';
   return (
     <DesktopModuleSidebar ref={sidebarRef} label={t('Integrations.title')} selectionKey={selected} data-testid="integrations-sidebar">
-      <div className="desktop-sidebar__header flex min-w-0 items-center justify-between gap-2">
-        <h2 className="desktop-sidebar__title shrink-0 font-semibold text-[var(--nimi-text-primary)]">{t('Integrations.title')}</h2>
-        <p className="min-w-0 text-right text-xs leading-4 text-[var(--nimi-text-secondary)]">
-          {t('Integrations.serviceCount', { count: services.length })}
-        </p>
-      </div>
-      <div className="desktop-sidebar__search">
-        <SearchField
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onClear={() => setQuery('')}
-          clearLabel={t('Common.clear')}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setQuery('');
-          }}
-          placeholder={t('Integrations.searchServices')}
-          aria-label={t('Integrations.searchServices')}
-          className="min-w-0 flex-1"
-        />
-      </div>
+      <DesktopSidebarSearch
+        value={query}
+        onValueChange={setQuery}
+        clearLabel={t('Common.clear')}
+        label={t('Integrations.searchServices')}
+        results={{ count: visible.length, label: t('Integrations.serviceTypes') }}
+      />
       <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body desktop-sidebar__items">
         {visible.map((kind) => {
           const count = targets.filter((target) => target.kind === kind).length;
@@ -135,6 +122,7 @@ export function IntegrationSidebar({
             <button
               type="button"
               key={kind}
+              data-sidebar-result
               data-testid={`integration-service-${kind}`}
               disabled={disabled}
               className={itemClass}

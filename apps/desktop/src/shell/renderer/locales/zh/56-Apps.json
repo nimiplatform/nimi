@@ -998,8 +998,8 @@
     "previewError": "展示页预览暂不可用，请检查声明的图片和说明文件或重试。"
   },
   "unified": {
-    "homeButton": "主页",
-    "homeAria": "全部应用主页",
+    "status": "状态",
+    "catalogGenre": "目录品类",
     "readyToOpen": "仅显示立即可用",
     "readyToOpenTooltip": "只显示当前可直接打开的应用",
     "genreFilterLabel": "按品类筛选",

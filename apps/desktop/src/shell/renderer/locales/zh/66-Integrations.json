@@ -299,7 +299,7 @@
     "media": "将消息中引用的入站媒体下载到调用应用自身的资产存储中。"
   },
   "appProvided": "应用提供的集成",
-  "serviceCount": "{{count}} 类服务",
+  "serviceTypes": "服务类型",
   "searchServices": "搜索服务",
   "noMatchingServices": "没有匹配的服务",
   "clearFilters": "清除筛选",

@@ -1,11 +1,12 @@
 import { nimiRuntimeConfigConnectorVendorLabel } from '@nimiplatform/sdk/runtime';
-import { ActionMenu, Button, IconButton, Popover, PopoverContent, PopoverTrigger, ScrollArea, SearchField, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
+import { ActionMenu, Button, IconButton, Popover, PopoverContent, PopoverTrigger, ScrollArea, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
 import {
   DesktopModuleSidebar,
+  DesktopSidebarSearch,
   useDesktopModuleSidebarClose,
   type DesktopModuleSidebarHandle,
 } from '../../components/desktop-module-sidebar.js';
-import { Check, History, ListFilter, Plus } from 'lucide-react';
+import { Check, Funnel, History, Plus, SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ProviderLogoTile } from '../../components/provider-logo-tile.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
@@ -77,6 +78,11 @@ export function CloudConnectorListPanel(props: {
   const sidebarRef = useRef<DesktopModuleSidebarHandle>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ConnectorFilter>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const showUnchecked = filter === 'all' && !query.trim() && uncheckedCount > 0;
+  const filterSummary = showUnchecked
+    ? t('runtimeConfig.product.cloudSummaryUnchecked', { count: uncheckedCount })
+    : t(`runtimeConfig.cloudWorkspace.filter.${filter}`);
   const visibleConnectors = filterConnectors(connectors, query, filter);
   const selectedConnector = connectors.find(connector => connector.id === props.selectedConnectorId);
   const selectedHidden = selectedConnector
@@ -92,38 +98,43 @@ export function CloudConnectorListPanel(props: {
   };
   return (
     <DesktopModuleSidebar ref={sidebarRef} label={t('runtimeConfig.nav.cloudServices')} selectionKey={props.selectedConnectorId}>
-      <div className="desktop-sidebar__header flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <h2 className="desktop-sidebar__title font-semibold text-[var(--nimi-text-primary)]">
-          {t('runtimeConfig.nav.cloudServices')}
-        </h2>
-        <p className="text-xs leading-4 text-[var(--nimi-text-secondary)]">{t('runtimeConfig.product.yourConnections', { count: connectors.length })}</p>
-      </div>
       {connectors.length > 0 ? (
-        <div className="desktop-sidebar__search flex flex-wrap items-center">
-          <SearchField
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            onClear={() => setQuery('')}
-            clearLabel={t('Common.clear')}
-            aria-label={t('runtimeConfig.cloudWorkspace.searchConnections')}
-            placeholder={t('runtimeConfig.cloudWorkspace.searchConnections')}
-            className="min-w-0 flex-1"
-          />
-          <Popover>
-            <Tooltip content={`${t('runtimeConfig.cloudWorkspace.filterConnections')} · ${t(`runtimeConfig.cloudWorkspace.filter.${filter}`)}`} placement="bottom">
+        <DesktopSidebarSearch
+          value={query}
+          onValueChange={setQuery}
+          clearLabel={t('Common.clear')}
+          label={t('runtimeConfig.cloudWorkspace.searchConnections')}
+          results={{ count: visibleConnectors.length, label: t('runtimeConfig.nav.cloudServices') }}
+        >
+          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+            <Tooltip content={filterOpen ? undefined : `${t('runtimeConfig.cloudWorkspace.filterConnections')} · ${filterSummary}`} placement="right">
               <PopoverTrigger asChild>
                 <IconButton
-                  icon={<ListFilter className="h-3.5 w-3.5" aria-hidden="true" />}
-                  tone="ghost"
+                  icon={filter !== 'all' ? <Funnel size={16} fill="currentColor" aria-hidden="true" /> : (
+                    <>
+                      <SlidersHorizontal size={16} aria-hidden="true" />
+                      {showUnchecked && (
+                        <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-[var(--nimi-status-warning-soft-bg)] px-1 text-[10px] leading-3.5 tabular-nums text-[var(--nimi-status-warning-soft-text)]">
+                          {uncheckedCount}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  active={filter !== 'all'}
                   size="sm"
                   aria-label={t('runtimeConfig.cloudWorkspace.filterConnections')}
-                  className="desktop-sidebar__icon-action shrink-0"
+                  aria-description={filterSummary}
+                  className="relative h-8 w-8 rounded-[var(--nimi-radius-sm)]"
                 />
               </PopoverTrigger>
             </Tooltip>
-            <PopoverContent align="end" sideOffset={6} className="p-1">
+            <PopoverContent align="start" side="right" sideOffset={12} className="p-1">
+              {showUnchecked && (
+                <p className="px-3 py-1.5 text-xs text-[var(--nimi-text-muted)]">{filterSummary}</p>
+              )}
               <ActionMenu
                 ariaLabel={t('runtimeConfig.cloudWorkspace.filterConnections')}
+                onRequestClose={() => setFilterOpen(false)}
                 items={CONNECTOR_FILTERS.map(id => ({
                   id,
                   label: t(`runtimeConfig.cloudWorkspace.filter.${id}`),
@@ -133,9 +144,7 @@ export function CloudConnectorListPanel(props: {
               />
             </PopoverContent>
           </Popover>
-          {filter === 'all' && !query.trim() && uncheckedCount > 0 ? <p className="basis-full px-2 text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.product.cloudSummaryUnchecked', { count: uncheckedCount })}</p> : null}
-          {selectedHidden ? <p className="basis-full px-2 text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.selectedHidden', { name: selectedConnector.label })} <button className="underline" onClick={() => { setQuery(''); setFilter('all'); }}>{t('runtimeConfig.cloudWorkspace.clearFilters')}</button></p> : null}
-        </div>
+        </DesktopSidebarSearch>
       ) : null}
       <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body min-w-0">
         {connectors.length === 0 ? (
@@ -160,6 +169,12 @@ export function CloudConnectorListPanel(props: {
             />
           ))}
         </div>
+        {selectedHidden && (
+          <p className="px-2 py-1.5 text-xs leading-5 text-[var(--nimi-text-secondary)]">
+            {t('runtimeConfig.cloudWorkspace.selectedHidden', { name: selectedConnector.label })}{' '}
+            <button className="underline" onClick={() => { setQuery(''); setFilter('all'); }}>{t('runtimeConfig.cloudWorkspace.clearFilters')}</button>
+          </p>
+        )}
       </ScrollArea>
       <div className="desktop-sidebar__footer border-t border-[var(--nimi-border-subtle)]">
         <Button
@@ -218,6 +233,7 @@ function CloudConnectorRow(props: {
     >
       <button
         type="button"
+        data-sidebar-result
         onClick={() => {
           void props.onSelectConnector(connector.id).then((allowed) => {
             if (allowed) closeSidebar();

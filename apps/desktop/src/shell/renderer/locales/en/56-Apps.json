@@ -998,8 +998,8 @@
     "previewError": "The declared app preview could not be loaded. Check the source files or retry."
   },
   "unified": {
-    "homeButton": "Home",
-    "homeAria": "All apps home",
+    "status": "Status",
+    "catalogGenre": "Catalog genre",
     "readyToOpen": "Ready to open",
     "readyToOpenTooltip": "Show apps ready to open now",
     "genreFilterLabel": "Filter by genre",

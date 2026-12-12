@@ -249,9 +249,9 @@ test('OBS-008(a): AI Capabilities sidebar adds bottom scroll clearance and fade 
       await new Promise((resolve) => setTimeout(resolve, 35));
     });
 
-    const homeHeaderButton = dom.window.document.querySelector('[data-testid="ai-capabilities-home"]');
-    assert.ok(homeHeaderButton, 'AI Capabilities sidebar header rendered');
-    const scrollRoot = homeHeaderButton.nextElementSibling as HTMLElement | null;
+    const search = dom.window.document.querySelector('[data-testid="ai-capabilities-search"]');
+    assert.ok(search?.querySelector('input[aria-label="Search capabilities"]'), 'AI Capabilities sidebar search rendered');
+    const scrollRoot = search.nextElementSibling as HTMLElement | null;
     const footer = dom.window.document.querySelector('.desktop-sidebar__footer');
     assert.ok(scrollRoot && footer, 'Sidebar ScrollArea and sticky footer rendered');
     assert.equal(scrollRoot.nextElementSibling, footer, 'ScrollArea sits directly above the sticky footer');

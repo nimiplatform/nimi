@@ -260,6 +260,7 @@
   "loadEarlierMessages": "Load earlier messages",
   "retryReadReceipt": "Retry marking as read",
   "rail": {
+    "search": "Search",
     "people": "Friends",
     "companions": "AI partners",
     "switchToPeople": "Switch to friends",

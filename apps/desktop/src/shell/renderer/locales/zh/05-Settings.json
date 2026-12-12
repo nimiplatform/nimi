@@ -209,7 +209,6 @@
     "openLocalPreview": "打开本机预览",
     "openInBrowser": "在浏览器中打开",
     "managerOpenFailed": "暂时无法打开网页管理端，请检查当前环境配置。",
-    "refreshStatus": "刷新状态",
-    "description": "管理本机远程直连，决定哪些外部应用可以访问你的服务。"
+    "refreshStatus": "刷新状态"
   }
 }

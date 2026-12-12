@@ -260,6 +260,7 @@
   "loadEarlierMessages": "加载更早消息",
   "retryReadReceipt": "重试标为已读",
   "rail": {
+    "search": "搜索",
     "people": "好友",
     "companions": "AI 伙伴",
     "switchToPeople": "切换到好友",

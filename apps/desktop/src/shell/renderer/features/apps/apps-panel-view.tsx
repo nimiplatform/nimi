@@ -332,11 +332,9 @@ export function AppsPanelView({
     onCardActionRef.current(candidate.entryKey, 'update');
   }, [pendingActions, installConfirmation, projection, updatePreferenceRevision]);
 
-  const filterMenuItems: NimiMenuItem[] = FILTER_IDS.map((id) => ({
+  const filterOptions = FILTER_IDS.map((id) => ({
     id,
     label: unifiedDirectory && id === 'installed' ? t('Apps.unified.readyToOpen') : t(FILTER_LABEL_KEYS[id]),
-    trailingIcon: id === filterId ? <Check className="h-4 w-4" aria-hidden="true" /> : undefined,
-    onSelect: () => setFilterId(id),
   }));
 
   const resetAllFilters = () => {
@@ -371,13 +369,12 @@ export function AppsPanelView({
         genreFilter={effectiveGenre}
         onGenreChange={setGenre}
         filterId={filterId}
-        onToggleReadyOnly={() => setFilterId((current) => (current === 'installed' ? 'all' : 'installed'))}
+        filterOptions={filterOptions}
+        onFilterChange={setFilterId}
         onResetFilters={resetAllFilters}
-        filterMenuItems={filterMenuItems}
         searchInputRef={railSearchRef}
         sidebarRef={railRef}
         hostTarget={hostTarget}
-        onGoHome={onBack}
         onSelectProductSlug={(slug) => {
           if (onSelectProductSlug) onSelectProductSlug(slug);
           else if (navigation) {
@@ -416,7 +413,12 @@ export function AppsPanelView({
         searchInputRef={railSearchRef}
         sidebarRef={railRef}
         filterId={filterId}
-        filterMenuItems={filterMenuItems}
+        filterMenuItems={filterOptions.map(({ id, label }) => ({
+          id,
+          label,
+          trailingIcon: id === filterId ? <Check className="h-4 w-4" aria-hidden="true" /> : undefined,
+          onSelect: () => setFilterId(id),
+        }))}
         downloads={downloads}
         pendingActions={pendingActions}
         actionDispatcherFor={actionDispatcherFor}

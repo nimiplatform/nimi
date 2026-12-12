@@ -99,8 +99,14 @@ async function setup() {
 test('state filters include failed connections and keep the selected detail in the visible results', async () => {
   const ui = await setup();
   try {
+    const count = ui.rail().querySelector('[role="status"]');
+    const filter = ui.rail().querySelector('button[aria-label="筛选连接"]');
+    assert.equal(filter?.getAttribute('aria-description'), '1 个未检查');
+    assert.match(count?.textContent ?? '', /5$/);
     await ui.chooseFilter('需处理');
     assert.deepEqual(ui.rows(), ['Failed', 'Missing', 'Disabled']);
+    assert.equal(filter?.getAttribute('aria-description'), '需处理');
+    assert.match(count?.textContent ?? '', /3$/);
     assert.equal(ui.selected(), 'failed');
     assert.equal(ui.activeRow(), 'Failed');
     assert.doesNotMatch(ui.rail().textContent!, /不在当前|1 个未检查/);
@@ -147,6 +153,7 @@ test('filter selection respects search and empty results identify the retained d
     await ui.search('no-such-connection');
     await ui.chooseFilter('未检查');
     assert.deepEqual(ui.rows(), []);
+    assert.match(ui.rail().querySelector('[role="status"]')?.textContent ?? '', /0$/);
     assert.equal(ui.selected(), 'missing');
     assert.match(ui.rail().textContent!, /右侧正在显示“Missing”的详情/);
     assert.match(ui.rail().textContent!, /没有符合当前搜索或筛选条件的连接/);

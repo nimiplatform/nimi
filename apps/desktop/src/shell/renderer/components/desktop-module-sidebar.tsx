@@ -3,6 +3,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SearchField,
   SidebarShell,
   cn,
 } from '@nimiplatform/kit/ui';
@@ -16,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -37,6 +39,62 @@ export type DesktopModuleSidebarHandle = {
   open: () => void;
   close: () => void;
 };
+
+type DesktopSidebarSearchProps = Pick<ComponentProps<typeof SearchField>,
+  'ref' | 'clearButtonTestId' | 'clearLabel' | 'aria-keyshortcuts'
+> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  label: string;
+  placeholder?: string;
+  results?: { count: number; label: string };
+  children?: ReactNode;
+  'data-testid'?: string;
+};
+
+/** One search row for the Home module list and its adjacent actions. */
+export function DesktopSidebarSearch({
+  value, onValueChange, label, placeholder = label, results, children,
+  'data-testid': testId, ...field
+}: DesktopSidebarSearchProps) {
+  return (
+    <div className={cn('flex min-w-0 shrink-0 items-center gap-1 pb-1 pl-3 pt-3', children ? 'pr-2' : 'pr-3')} data-testid={testId}>
+      <SearchField
+        {...field}
+        value={value}
+        aria-label={label}
+        placeholder={placeholder}
+        onChange={event => onValueChange(event.target.value)}
+        onClear={() => onValueChange('')}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Escape') onValueChange('');
+          if (event.key === 'ArrowDown') {
+            // Skip fixed navigation, notices and footer actions. Enter remains the explicit selection.
+            const first = event.currentTarget.closest('.desktop-module-sidebar')
+              ?.querySelector<HTMLButtonElement>('button[data-sidebar-result]:enabled');
+            if (first) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        }}
+        className={cn(
+          'h-8 min-h-8 min-w-0 flex-1 gap-1.5 rounded-[var(--nimi-radius-sm)] px-2',
+          // Reclaim the magnifier's space when the clear button appears.
+          value && 'gap-1 pr-0.5 [&>span:has(+input)]:hidden [&>input+span]:flex [&>input+span]:items-center',
+        )}
+        trailing={results && (
+          <span role="status" className="text-xs tabular-nums text-[var(--nimi-text-muted)]">
+            <span className="sr-only">{results.label} </span>
+            {results.count}
+          </span>
+        )}
+      />
+      {children}
+    </div>
+  );
+}
 
 export type DesktopModuleSidebarProps = {
   children: ReactNode;

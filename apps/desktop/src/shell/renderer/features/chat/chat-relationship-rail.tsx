@@ -4,13 +4,12 @@ import {
   Button,
   IconButton,
   ScrollArea,
-  SearchField,
   Tooltip,
 } from '@nimiplatform/kit/ui';
 import type { ConversationTargetSummary } from '@nimiplatform/kit/features/chat/headless';
 import { Rotate3d, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
+import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion.js';
 import type { PartnerDirectoryItem } from '../agents/partner-directory-model.js';
@@ -42,6 +41,7 @@ function PartnerConversationRow({ target, selected, onSelect }: {
       <button
         type="button"
         data-testid={E2E_IDS.chatTarget(String(target.id))}
+        data-sidebar-result
         data-active={selected ? 'true' : undefined}
         aria-label={label}
         aria-pressed={selected}
@@ -108,6 +108,7 @@ function HumanConversationRow({ target, selected, onSelect }: {
       <button
         type="button"
         data-testid={E2E_IDS.chatRow(String(target.canonicalSessionId || target.id))}
+        data-sidebar-result
         data-active={selected ? 'true' : undefined}
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
@@ -150,7 +151,7 @@ export type ContactsSidebarProps = {
   selectedPartnerRef?: string | null;
   side: 'human' | 'companion';
   manageOpen: boolean;
-  manageContent?: ReactNode;
+  manageTriggerRef: Ref<HTMLButtonElement>;
   listNotice?: ReactNode;
   initialPartnerQuery?: string;
   onPartnerQueryChange?: (query: string) => void;
@@ -174,7 +175,7 @@ export function ContactsSidebar({
   selectedPartnerRef = null,
   side,
   manageOpen,
-  manageContent,
+  manageTriggerRef,
   listNotice,
   initialPartnerQuery,
   onPartnerQueryChange,
@@ -229,9 +230,11 @@ export function ContactsSidebar({
   const otherUnread = human ? hasUnreadPartners : pendingRequests > 0
     || targets.some(target => target.source === 'human' && Boolean(target.unreadCount));
   const flipLabel = t(human ? 'Chat.rail.switchToCompanions' : 'Chat.rail.switchToPeople');
-  const manageLabel = pendingRequests > 0
-    ? `${t('Relationship.contacts.requests')} (${pendingRequests})`
-    : t('Relationship.findByHandleTitle');
+  const manageLabel = manageOpen
+    ? t('Common.close')
+    : pendingRequests > 0
+      ? `${t('Relationship.contacts.requests')} (${pendingRequests})`
+      : t('Relationship.findByHandleTitle');
   const searchPlaceholder = human ? t('Chat.searchPlaceholder') : t('runtimeConfig.partners.search');
   const totalCountOnSide = visible.length + (human ? 0 : inventoryPartners.length);
   const filteredCountOnSide = filtered.length + filteredInventoryPartners.length;
@@ -243,163 +246,151 @@ export function ContactsSidebar({
     }
   }, [selectedId, selectedPartnerRef, side, manageOpen]);
 
+  const sideSwitch = (
+    <div className="relative shrink-0">
+      <Tooltip content={flipLabel} placement="bottom">
+        <Button
+          size="sm"
+          tone="ghost"
+          aria-label={flipLabel}
+          data-testid="chat-side-flip"
+          onClick={() => onSwitch(human ? 'companion' : 'human')}
+          className="chat-side-toggle h-8 rounded-[var(--nimi-radius-sm)] px-1"
+        >
+          <span className="flex items-center gap-1">
+            {t(human ? 'Chat.rail.people' : 'Chat.rail.companions')}
+            <span className="chat-side-flip" data-side={side} aria-hidden="true">
+              <Rotate3d size={17} strokeWidth={1.75} />
+            </span>
+          </span>
+        </Button>
+      </Tooltip>
+      {otherUnread && (
+        <span
+          className="pointer-events-none absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
+          role="status"
+          aria-label={t(human ? 'Chat.rail.companionUnread' : 'Chat.rail.otherUnread')}
+        />
+      )}
+    </div>
+  );
+
   return (
     <DesktopModuleSidebar
       ref={sidebarRef}
       label={t('Relationship.contacts.title')}
       selectionKey={selectionKey}
       data-testid="contacts-sidebar"
-      header={(
-        <div className="desktop-sidebar__header flex min-w-0 items-center justify-between gap-2">
-          <h2 className="desktop-sidebar__title truncate font-semibold text-[var(--nimi-text-primary)]">
-            {t(human ? 'Chat.rail.people' : 'Chat.rail.companions')}
-          </h2>
-          <div className="relative shrink-0">
-            <Tooltip content={flipLabel} placement="bottom">
-              <IconButton
-                size="sm"
-                tone="ghost"
-                icon={(
-                  <span className="chat-side-flip" data-side={side} aria-hidden="true">
-                    <Rotate3d size={20} strokeWidth={1.65} />
-                  </span>
-                )}
-                aria-label={flipLabel}
-                data-testid="chat-side-flip"
-                onClick={() => onSwitch(human ? 'companion' : 'human')}
-                className="chat-side-toggle h-8 w-8 rounded-full"
-              />
-            </Tooltip>
-            {otherUnread ? (
-              <span
-                className="pointer-events-none absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
-                role="status"
-                aria-label={t(human ? 'Chat.rail.companionUnread' : 'Chat.rail.otherUnread')}
-              />
-            ) : null}
-          </div>
-        </div>
-      )}
     >
-      {human && manageOpen ? (
-        <div
-          data-testid="contacts-manage-friends-panel"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      <div
+        data-testid="contacts-conversations-panel"
+        data-chat-side={side}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <DesktopSidebarSearch
+          value={searchQuery}
+          onValueChange={updateSearch}
+          clearLabel={t('Common.clear')}
+          label={searchPlaceholder}
+          placeholder={t('Chat.rail.search')}
         >
-          {manageContent}
-        </div>
-      ) : (
-        <div
-          data-testid="contacts-conversations-panel"
-          data-chat-side={side}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          <div className="shrink-0">
-            <div className="desktop-sidebar__search flex items-center">
-              <SearchField
-                className="min-w-0 flex-1"
-                value={searchQuery}
-                onChange={event => updateSearch(event.target.value)}
-                onClear={() => updateSearch('')}
-                clearLabel={t('Common.clear')}
-                aria-label={searchPlaceholder}
-                placeholder={searchPlaceholder}
-              />
-              {human ? (
-                <div className="relative shrink-0">
-                  <Tooltip content={manageLabel} placement="bottom">
-                    <IconButton
-                      size="sm"
-                      tone="ghost"
-                      icon={<UserPlus size={15} />}
-                      aria-label={manageLabel}
-                      data-testid="contacts-manage-friends-trigger"
-                      onClick={onToggleManage}
-                      className="h-8 w-8 rounded-[var(--nimi-radius-sm)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]"
-                    />
-                  </Tooltip>
-                  {pendingRequests > 0 ? (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-[var(--nimi-status-danger)] px-1 text-[9px] font-semibold leading-tight tabular-nums text-[var(--nimi-text-inverse)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
-                    >
-                      {pendingRequests > 99 ? '99+' : pendingRequests}
-                    </span>
-                  ) : null}
-                </div>
+          {human ? (
+            <div className="relative shrink-0">
+              <Tooltip content={manageLabel} placement="bottom">
+                <IconButton
+                  ref={manageTriggerRef}
+                  size="sm"
+                  tone="ghost"
+                  active={manageOpen}
+                  aria-expanded={manageOpen}
+                  icon={<UserPlus size={15} />}
+                  aria-label={manageLabel}
+                  data-testid="contacts-manage-friends-trigger"
+                  onClick={onToggleManage}
+                  className="h-8 w-8 rounded-[var(--nimi-radius-sm)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]"
+                />
+              </Tooltip>
+              {pendingRequests > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-[var(--nimi-status-danger)] px-1 text-[9px] font-semibold leading-tight tabular-nums text-[var(--nimi-text-inverse)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
+                >
+                  {pendingRequests > 99 ? '99+' : pendingRequests}
+                </span>
               ) : null}
             </div>
-          </div>
+          ) : null}
+          {sideSwitch}
+        </DesktopSidebarSearch>
 
-          <ScrollArea
-            viewportRef={listRef}
-            className="min-h-0 flex-1"
-            contentClassName="space-y-0.5 px-2 pb-4 pt-0.5"
+        <ScrollArea
+          viewportRef={listRef}
+          className="min-h-0 flex-1"
+          contentClassName="space-y-0.5 px-2 pb-4 pt-0.5"
+        >
+          <motion.div
+            key={side}
+            initial={reducedMotion ? false : { opacity: 0.35, x: human ? -8 : 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={springTransition}
+            data-testid={E2E_IDS.chatList}
+            data-chat-side={side}
+            className="flex flex-col gap-0.5"
           >
-            <motion.div
-              key={side}
-              initial={reducedMotion ? false : { opacity: 0.35, x: human ? -8 : 8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={springTransition}
-              data-testid={E2E_IDS.chatList}
-              data-chat-side={side}
-              className="flex flex-col gap-0.5"
-            >
-              {listNotice}
-              {filtered.map(target => (target.source === 'agent'
-                ? (
-                  <PartnerConversationRow
-                    key={target.id}
-                    target={target}
-                    selected={selectedId === target.id}
-                    onSelect={() => onSelect(target)}
-                  />
-                )
-                : (
-                  <HumanConversationRow
-                    key={target.id}
-                    target={target}
-                    selected={selectedId === target.id}
-                    onSelect={() => onSelect(target)}
-                  />
-                )))}
-              {filteredInventoryPartners.map(item => (
-                <PartnerDirectoryRow
-                  key={item.partner.localAgentRef}
-                  {...item}
-                  selected={selectedPartnerRef === item.partner.localAgentRef}
-                  onSelect={() => onSelectInventoryPartner?.(item.partner)}
+            {listNotice}
+            {filtered.map(target => (target.source === 'agent'
+              ? (
+                <PartnerConversationRow
+                  key={target.id}
+                  target={target}
+                  selected={selectedId === target.id}
+                  onSelect={() => onSelect(target)}
                 />
-              ))}
-              {totalCountOnSide > 0 && filteredCountOnSide === 0 ? (
-                <p className="px-2.5 py-6 text-center text-xs text-[var(--nimi-text-secondary)]">
-                  {human ? t('Chat.rail.noSearchResults') : t('runtimeConfig.partners.noMatch')}
-                </p>
-              ) : null}
-              {human && onMore ? (
-                <Button
-                  size="sm"
-                  tone="ghost"
-                  className="mt-1 w-full"
-                  onClick={onMore}
-                >
-                  {t('Relationship.contacts.loadMore')}
-                </Button>
-              ) : null}
-              {!human && onMorePartners ? (
-                <Button
-                  size="sm"
-                  tone="ghost"
-                  className="mt-1 w-full"
-                  onClick={onMorePartners}
-                >
-                  {t('runtimeConfig.partners.loadMore')}
-                </Button>
-              ) : null}
-            </motion.div>
-          </ScrollArea>
-        </div>
-      )}
+              )
+              : (
+                <HumanConversationRow
+                  key={target.id}
+                  target={target}
+                  selected={selectedId === target.id}
+                  onSelect={() => onSelect(target)}
+                />
+              )))}
+            {filteredInventoryPartners.map(item => (
+              <PartnerDirectoryRow
+                key={item.partner.localAgentRef}
+                {...item}
+                selected={selectedPartnerRef === item.partner.localAgentRef}
+                onSelect={() => onSelectInventoryPartner?.(item.partner)}
+              />
+            ))}
+            {totalCountOnSide > 0 && filteredCountOnSide === 0 ? (
+              <p className="px-2.5 py-6 text-center text-xs text-[var(--nimi-text-secondary)]">
+                {human ? t('Chat.rail.noSearchResults') : t('runtimeConfig.partners.noMatch')}
+              </p>
+            ) : null}
+            {human && onMore ? (
+              <Button
+                size="sm"
+                tone="ghost"
+                className="mt-1 w-full"
+                onClick={onMore}
+              >
+                {t('Relationship.contacts.loadMore')}
+              </Button>
+            ) : null}
+            {!human && onMorePartners ? (
+              <Button
+                size="sm"
+                tone="ghost"
+                className="mt-1 w-full"
+                onClick={onMorePartners}
+              >
+                {t('runtimeConfig.partners.loadMore')}
+              </Button>
+            ) : null}
+          </motion.div>
+        </ScrollArea>
+      </div>
     </DesktopModuleSidebar>
   );
 }

@@ -295,7 +295,7 @@
     "media": "Download referenced received media into the invoking app’s own asset storage."
   },
   "appProvided": "App-provided integrations",
-  "serviceCount": "{{count}} service types",
+  "serviceTypes": "Service types",
   "searchServices": "Search services",
   "noMatchingServices": "No matching services",
   "clearFilters": "Clear filters",

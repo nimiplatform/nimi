@@ -104,6 +104,29 @@ test('Home does not report cancellation when Runtime returns a completed connect
   });
 });
 
+test('service search counts service types, keeps the active service and clears with Escape', async () => {
+  await homePanel({ getManagement: empty }, async (document, dom) => {
+    const close = document.querySelector<HTMLButtonElement>('[data-testid="integration-connection-drawer"] button[aria-label="Close"]');
+    if (close) await act(async () => close.click());
+    const sidebar = document.querySelector('[data-testid="integrations-sidebar"]')!;
+    const input = sidebar.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const count = sidebar.querySelector('[role="status"]')!;
+    const selected = sidebar.querySelector('[aria-current="page"]')!;
+    const initial = count.textContent;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'MCP');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    assert.equal(count.textContent, 'Service types 1');
+    assert.ok(sidebar.querySelector('[data-testid="integration-service-mcp"]'));
+    assert.ok(sidebar.querySelector('[data-testid="integration-all-permissions"]'));
+    await act(async () => input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.equal(input.value, '');
+    assert.equal(count.textContent, initial);
+    assert.equal(sidebar.querySelector('[aria-current="page"]')?.getAttribute('data-testid'), selected.getAttribute('data-testid'));
+  });
+});
+
 test('service navigation preserves every connection, instance grant, and unavailable-source permission without writes', async () => {
   const operation = { name: 'feishu.messages.reply', description: 'Original reply description', effect: 'write', inputSchemaJson: '{}', outputSchemaJson: '{}' };
   const targets = [

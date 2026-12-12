@@ -26,26 +26,22 @@ import { FriendHandleLookupView } from './friend-handle-lookup-view.js';
 import { MyHandleShareCard } from './my-handle-share-card.js';
 import { loadHumanContactPage, useReceivedFriendRequests, type ContactSection, type ContactRow, type ContactPage } from './human-contact-data.js';
 import { RelationshipActionsMenu } from './relationship-actions-menu.js';
-import { ArrowLeft, ChevronDown, ChevronUp, Inbox, MessageCircle, UserPlus } from 'lucide-react';
+import { ArrowLeft, Ban, ChevronDown, ChevronUp, Inbox, MessageCircle, UserPlus, X } from 'lucide-react';
 
 type RelationshipAction = RealmModel<'FriendshipAction'>;
 type Confirmation = { row: ContactRow; action: 'remove' | 'block' | 'unblock' };
 type ContactsPanelView = Exclude<ContactSection, 'conversations'> | 'add';
 export type HumanContactsManageView = 'add' | 'received' | 'sent' | 'blocked';
 
-export function HumanContactsPanel({
-  unreadByUserId,
-  onOpenConversation,
-  mode = 'full',
-  initialManageView,
-  onCloseManage,
-}: {
+type HumanContactsPanelProps = {
   unreadByUserId?: ReadonlyMap<string, number>;
   onOpenConversation?: () => void;
   mode?: 'full' | 'manage';
   initialManageView?: HumanContactsManageView;
   onCloseManage?: () => void;
-}) {
+};
+
+export function HumanContactsPanel(props: HumanContactsPanelProps) {
   const accountId = useAppStore(state => String(state.auth.user?.id || ''));
   const realmBaseUrl = useAppStore(state => String(state.runtimeDefaults?.realm.realmBaseUrl || ''));
   return (
@@ -53,11 +49,7 @@ export function HumanContactsPanel({
       key={realmBaseUrl + '|' + accountId}
       accountId={accountId}
       realmBaseUrl={realmBaseUrl}
-      unreadByUserId={unreadByUserId}
-      onOpenConversation={onOpenConversation}
-      mode={mode}
-      initialManageView={initialManageView}
-      onCloseManage={onCloseManage}
+      {...props}
     />
   );
 }
@@ -71,14 +63,9 @@ function AccountContactsPanel({
   mode = 'full',
   initialManageView,
   onCloseManage,
-}: {
+}: HumanContactsPanelProps & {
   accountId: string;
   realmBaseUrl: string;
-  unreadByUserId?: ReadonlyMap<string, number>;
-  onOpenConversation?: () => void;
-  mode?: 'full' | 'manage';
-  initialManageView?: HumanContactsManageView;
-  onCloseManage?: () => void;
 }) {
   const { t } = useTranslation();
   const closeSidebar = useDesktopModuleSidebarClose();
@@ -163,7 +150,7 @@ function AccountContactsPanel({
   const total = contacts.data?.pages[0]?.total;
   const sentCache = queryClient.getQueryData<{ pages: ContactPage[] }>(['human-contacts', realmBaseUrl, accountId, 'sent', '']);
   const sentCount = view === 'sent' ? total : sentCache?.pages[0]?.total;
-  const viewport = useHomeListPosition(`contacts:${view}:${search}`, !contacts.isPending, false);
+  const viewport = useHomeListPosition(`contacts:${view}:${search}`, view === 'add' || !contacts.isPending, false);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['human-contacts', realmBaseUrl, accountId] });
@@ -240,18 +227,12 @@ function AccountContactsPanel({
   const normalizedSearchHandle = trimmedSearch.replace(/^@+/, '');
   const canPrefillHandle = Boolean(normalizedSearchHandle) && !/\s/.test(normalizedSearchHandle);
 
-  const subViewTitle = view === 'add'
-    ? t('Relationship.findByHandleTitle')
-    : view === 'blocked'
-      ? t('Relationship.contacts.tabs.blocked')
-      : t('Relationship.contacts.requests');
-
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-testid="human-contacts-panel"
       onKeyDown={event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || confirmation) return;
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented || confirmation) return;
         if (isManageMode) {
           event.preventDefault();
           event.stopPropagation();
@@ -315,68 +296,83 @@ function AccountContactsPanel({
           </div>
         </div>
       ) : (
-        <div className="min-w-0 shrink-0 space-y-2 border-b border-[var(--nimi-border-subtle)] px-3 pb-2.5 pt-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {isManageMode ? (
-              <IconButton
-                tone="ghost"
-                size="sm"
-                className="h-7 w-7 shrink-0"
-                icon={<ArrowLeft size={15} />}
-                aria-label={t('Relationship.backToFriends')}
-                data-testid="contacts-manage-back"
-                onClick={() => onCloseManage?.()}
+        <div className="min-w-0 shrink-0 space-y-4">
+          {isManageMode ? (
+            <div className="flex min-w-0 items-center gap-2 border-b border-[var(--nimi-border-subtle)]">
+              <NimiTabs
+                ariaLabel={t('Relationship.contacts.title')}
+                value={view === 'sent' ? 'received' : view}
+                onValueChange={value => {
+                  if (value === 'received') setView(view === 'sent' ? 'sent' : 'received');
+                  else if (value === 'add' || value === 'blocked') setView(value);
+                }}
+                className="min-w-0 flex-1 gap-0 border-0 sm:gap-2"
+                items={[
+                  {
+                    value: 'add',
+                    dataTestId: 'contacts-manage-tab-add',
+                    label: <>
+                      <UserPlus size={15} aria-hidden="true" className="hidden sm:block" />
+                      {t('Relationship.contacts.addFriendShort')}
+                    </>,
+                  },
+                  {
+                    value: 'received',
+                    dataTestId: 'contacts-manage-tab-requests',
+                    label: <>
+                      <Inbox size={15} aria-hidden="true" className="hidden sm:block" />
+                      {t('Relationship.contacts.requestsShort')}
+                      {requestCount ? (
+                        <span className="rounded-full bg-[var(--nimi-action-primary-bg)] px-1.5 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-action-primary-text)]">
+                          {requestCount > 99 ? '99+' : requestCount}
+                        </span>
+                      ) : null}
+                    </>,
+                  },
+                  {
+                    value: 'blocked',
+                    dataTestId: 'contacts-manage-tab-blocked',
+                    label: <>
+                      <Ban size={15} aria-hidden="true" className="hidden sm:block" />
+                      {t('Relationship.contacts.blockedShort')}
+                      {view === 'blocked' && total !== undefined && <span className="tabular-nums">{total}</span>}
+                    </>,
+                  },
+                ]}
               />
-            ) : (
+              <Tooltip content={t('Common.close')} placement="bottom">
+                <IconButton
+                  size="sm"
+                  icon={<X size={16} aria-hidden="true" />}
+                  aria-label={t('Common.close')}
+                  data-testid="contacts-manage-back"
+                  onClick={onCloseManage}
+                />
+              </Tooltip>
+            </div>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 tone="ghost"
                 size="sm"
-                className="shrink-0"
                 leadingIcon={<ArrowLeft size={15} />}
                 data-testid="contacts-manage-back"
                 onClick={() => setView('friends')}
               >
                 {t('Relationship.contacts.tabs.friends')}
               </Button>
-            )}
-            <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--nimi-text-primary)]">
-              {subViewTitle}
-              {view === 'blocked' && total !== undefined ? (
-                <span className="ml-1.5 text-xs font-normal tabular-nums text-[var(--nimi-text-secondary)]">{total}</span>
-              ) : null}
-            </h2>
-          </div>
-          {isManageMode ? (
-            <NimiTabs
-              ariaLabel={t('Relationship.contacts.title')}
-              value={view === 'sent' ? 'received' : view}
-              onValueChange={value => {
-                if (value === 'received') setView(view === 'sent' ? 'sent' : 'received');
-                else if (value === 'add' || value === 'blocked') setView(value);
-              }}
-              className="gap-0 [&_.nimi-tabs__tab]:px-2"
-              items={[
-                { value: 'add', label: t('Relationship.contacts.addFriendShort'), dataTestId: 'contacts-manage-tab-add' },
-                {
-                  value: 'received',
-                  dataTestId: 'contacts-manage-tab-requests',
-                  label: <>
-                    <span className="truncate">{t('Relationship.contacts.requests')}</span>
-                    {requestCount ? (
-                      <span className="shrink-0 rounded-full bg-[var(--nimi-action-primary-bg)] px-1.5 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-action-primary-text)]">
-                        {requestCount > 99 ? '99+' : requestCount}
-                      </span>
-                    ) : null}
-                  </>,
-                },
-                { value: 'blocked', label: t('Relationship.contacts.blockedShort'), dataTestId: 'contacts-manage-tab-blocked' },
-              ]}
-            />
-          ) : null}
+              {view !== 'add' && (
+                <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+                  {view === 'blocked' ? t('Relationship.contacts.tabs.blocked') : t('Relationship.contacts.requests')}
+                  {view === 'blocked' && total !== undefined && <span className="ml-1.5 tabular-nums">{total}</span>}
+                </h2>
+              )}
+            </div>
+          )}
           {view === 'received' || view === 'sent' ? (
             <SegmentedControl
               size="sm"
-              className="grid w-full grid-cols-2"
+              className="grid w-full max-w-sm grid-cols-2"
               ariaLabel={t('Relationship.contacts.requests')}
               value={view}
               onValueChange={value => setView(value as 'received' | 'sent')}
@@ -414,18 +410,23 @@ function AccountContactsPanel({
         </div>
       )}
 
-      <ScrollArea viewportRef={viewport} className="min-h-0 flex-1" contentClassName="space-y-1 px-2 pb-16 pt-1">
-        {view === 'add' ? (
-          <FriendHandleLookupView
-            key={addPrefill}
-            initialHandle={addPrefill}
-            myHandle={myHandle}
-            onSuccess={refresh}
-            onBackToFriends={() => setView('friends')}
-            onOpenSentRequests={() => setView('sent')}
-            onOpenReceivedRequests={() => setView('received')}
-          />
-        ) : (
+      <ScrollArea viewportRef={viewport} className="min-h-0 flex-1" contentClassName="space-y-1 px-1 pb-8 pt-3">
+        {/* Keep the draft and in-flight request local to this management session across tab changes. */}
+        {(isManageMode || view === 'add') && (
+          <div hidden={view !== 'add'}>
+            <FriendHandleLookupView
+              key={addPrefill}
+              autoFocus={view === 'add'}
+              initialHandle={addPrefill}
+              myHandle={myHandle}
+              onSuccess={refresh}
+              onBackToFriends={() => setView('friends')}
+              onOpenSentRequests={() => setView('sent')}
+              onOpenReceivedRequests={() => setView('received')}
+            />
+          </div>
+        )}
+        {view !== 'add' && (
           <>
             {feedback ? (
               <div className="space-y-1.5 px-1">

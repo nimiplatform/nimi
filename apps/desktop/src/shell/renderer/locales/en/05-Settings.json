@@ -209,7 +209,6 @@
     "openLocalPreview": "Open local preview",
     "openInBrowser": "Open in browser",
     "managerOpenFailed": "Could not open the web manager. Check the current environment configuration.",
-    "refreshStatus": "Refresh status",
-    "description": "Manage direct remote access on this PC and decide which external applications can connect."
+    "refreshStatus": "Refresh status"
   }
 }

@@ -256,20 +256,18 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     });
     await settle();
 
-    // 1. Default Friends side renders header "Friends" + original Rotate3d flip button on the right, NO 3-tab bar and NO inline filter pills.
+    // 1. The side switch names the current list next to search without a separate row of tabs.
     assert.equal(
       dom.window.document.querySelector('[data-testid="contacts-page"]')?.getAttribute('data-stage-layout'),
       'sidebar-content',
     );
     const sidebar = dom.window.document.querySelector('[data-testid="contacts-sidebar"]');
     assert.ok(sidebar, 'joined left 248px sidebar is shown');
-    assert.equal(
-      sidebar.querySelector('.desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
-      'Friends',
-      'header shows current Friends side title',
-    );
-    const flipButton = sidebar.querySelector<HTMLButtonElement>('.desktop-sidebar__header [data-testid="chat-side-flip"]');
-    assert.ok(flipButton, 'header renders the Rotate3d flip button on the right of the title');
+    const flipButton = sidebar.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
+    assert.ok(flipButton);
+    assert.equal(flipButton.textContent?.trim(), 'Friends');
+    assert.equal(flipButton.getAttribute('aria-label'), 'Switch to AI partners');
+    assert.equal(sidebar.querySelector('input[type="search"]')?.getAttribute('aria-label'), 'Search friends and chats');
     assert.equal(flipButton.querySelector('.chat-side-flip')?.getAttribute('data-side'), 'human');
     assert.equal(sidebar.querySelector('[data-testid="contacts-tab-conversations"]'), null, 'no top Chats tab');
     assert.equal(sidebar.querySelector('[data-testid="contacts-tab-friends"]'), null, 'no top Friends tab');
@@ -307,20 +305,42 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     await act(async () => { await store.navigation.back(); });
     await settle();
 
-    // 2. Clicking the compact manage trigger opens Add / Requests / Blocked subview in place, and Back returns to pure list.
+    // 2. Friend management uses the main pane. Switching tabs keeps the unsent invitation.
     await act(async () => {
       dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-friends-trigger"]')?.click();
     });
     await settle();
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]'), 'management subview opens in place');
+    const management = dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]')!;
+    assert.ok(management);
+    assert.equal(sidebar.contains(management), false);
+    assert.ok(sidebar.querySelector('input[type="search"]'), 'the list stays searchable');
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]'), null);
+    assert.ok(sidebar.querySelector('[data-testid="chat-side-flip"]'), 'side switch stays available while managing friends');
     assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-add"]'));
     assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-requests"]'));
     assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-blocked"]'));
+    const username = management.querySelector<HTMLInputElement>('[data-testid="friend-handle-lookup"] input')!;
+    const note = management.querySelector<HTMLTextAreaElement>('textarea')!;
+    assert.equal(dom.window.document.activeElement, username);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(username, '@alex');
+      username.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'Hello Alex');
+      note.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    for (const tab of ['requests', 'blocked', 'add']) {
+      await act(async () => management.querySelector<HTMLButtonElement>(`[data-testid="contacts-manage-tab-${tab}"]`)!.click());
+      await settle();
+      assert.equal(Boolean(username.closest('[hidden]')), tab !== 'add');
+    }
+    assert.equal(management.querySelector<HTMLInputElement>('input')?.value, '@alex');
+    assert.equal(management.querySelector('textarea')?.value, 'Hello Alex');
     await act(async () => {
       dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-back"]')?.click();
     });
     await settle();
     assert.equal(dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]'), null, 'Back returns to pure Search + List');
+    assert.equal(dom.window.document.activeElement, sidebar.querySelector('[data-testid="contacts-manage-friends-trigger"]'));
 
     // Routing directly to friend requests (e.g. from Home notification) opens management subview on Requests tab.
     await act(async () => {
@@ -364,16 +384,41 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     assert.deepEqual(startedHumanTargets, ['eric', 'eric']);
     assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, 'thread-eric');
 
-    // 4. Clicking the header flip icon flips ONLY the sidebar to AI partners while keeping Eric's ongoing chat open in the main pane.
+    // The underlying conversation stays mounted and inert until management closes.
+    const manage = sidebar.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-friends-trigger"]')!;
+    await act(async () => manage.click());
+    await settle();
+    const retainedPane = dom.window.document.querySelector('[data-testid="contacts-page"] [inert]')!;
+    assert.ok(retainedPane);
+    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, 'thread-eric');
+    const nextLookup = dom.window.document.querySelector<HTMLInputElement>('[data-testid="friend-handle-lookup"] input')!;
+    assert.equal(nextLookup.value, '', 'closing management ends the previous draft');
+    await act(async () => {
+      nextLookup.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    assert.equal(retainedPane.isConnected, true);
+    assert.equal(retainedPane.hasAttribute('inert'), false);
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]'), null);
+
+    // 4. Searches stay with their own side, independently of the conversation in the main pane.
+    const friendsSearch = dom.window.document.querySelector<HTMLInputElement>('[data-testid="contacts-sidebar"] input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(friendsSearch, 'eric');
+      friendsSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    const matchingFriends = dom.window.document.querySelectorAll('[data-testid="contacts-sidebar"] .contacts-conversation-row');
+    assert.equal(matchingFriends.length, 1);
+    assert.match(matchingFriends[0]!.textContent ?? '', /Eric/);
     const flipToPartner = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
     assert.ok(flipToPartner);
     await act(async () => { flipToPartner.click(); });
     await settle();
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
       'AI partners',
-      'header switches title to AI partners',
+      'the switch names the active list',
     );
+    assert.equal(dom.window.document.querySelector<HTMLInputElement>('[data-testid="contacts-sidebar"] input[type="search"]')?.value, '');
     assert.equal(
       dom.window.document.querySelector('[data-testid="chat-side-flip"] .chat-side-flip')?.getAttribute('data-side'),
       'companion',
@@ -409,9 +454,10 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     });
     await settle();
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
       'Friends',
     );
+    assert.equal(dom.window.document.querySelector<HTMLInputElement>('[data-testid="contacts-sidebar"] input[type="search"]')?.value, 'eric');
     assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, undefined, 'flip never restores a previous thread');
     assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'flip preserves the active main pane without dismissing it');
 
@@ -660,9 +706,22 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
 
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'clicking Friend back button opens compact Contacts drawer');
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
       'Friends',
     );
+
+    // The compact drawer closes when management opens. Returning restores the same profile.
+    await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-friends-trigger"]')!.click());
+    await settle();
+    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'false');
+    assert.ok(dom.window.document.querySelector('[data-testid="friend-handle-lookup"]'));
+    assert.ok(profilePanel.closest('[inert]'));
+    await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-back"]')!.click());
+    await settle();
+    assert.equal(dom.window.document.querySelector('[data-testid="panel:profile"]'), profilePanel);
+    assert.equal(profilePanel.closest('[inert]'), null);
+    await act(async () => friendBackButton.click());
+    await settle();
 
     // 2. Flipping inside the compact drawer keeps it open and switches to AI partners; selecting a Partner closes the drawer.
     const flipButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
@@ -671,7 +730,7 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     await settle();
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'flipping side keeps compact Contacts drawer open');
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
       'AI partners',
     );
 

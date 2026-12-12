@@ -513,13 +513,66 @@ test('diagnostics shares the right pane, preserves the capability rail and retur
     assert.equal(row.getAttribute('aria-current'), 'page');
     await ui.click('[data-testid="ai-capabilities-advanced-diagnostics"]');
     await ui.waitFor('[data-testid="diagnostics-test-content"]');
-    assert.equal(ui.document.querySelector('[data-testid="ai-capabilities-home"]')?.textContent, 'runtimeConfig.capabilities.title');
-    await ui.click('[data-testid="ai-capabilities-home"]');
+    await ui.click('[data-testid="ai-capabilities-overview"]');
     await ui.waitFor('[data-testid="ai-profile-quick-start"]');
     assert.equal(ui.document.querySelector('[data-testid="diagnostics-test-content"]'), null);
     assert.strictEqual(ui.document.querySelector('[data-testid="ai-capability:text.generate"]'), row);
     assert.deepEqual(ui.calls.loadoutWrites, []);
   }, { diagnosticsInitiallyOpen: true });
+});
+
+test('capability search filters the rail by label, group, ID or selected model while preserving the current detail', async () => {
+  await withHome(async (ui) => {
+    const text = '[data-testid="ai-capability:text.generate"]';
+    const image = '[data-testid="ai-capability:image.generate"]';
+    const rail = await ui.waitFor('.desktop-module-sidebar');
+    const search = rail.querySelector<HTMLInputElement>('[data-testid="ai-capabilities-search"] input')!;
+    const enter = async (query: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, query);
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const count = () => rail.querySelector('[data-testid="ai-capabilities-search"] [role="status"]')?.textContent;
+    await ui.waitFor(text, row => row.textContent!.includes('Gemma'));
+    assert.match(count()!, /2$/);
+    await enter('geMMA');
+    assert.equal(rail.querySelector(image), null);
+    assert.ok(rail.querySelector(`${text} [data-rail-state="ready"]`));
+    assert.match(count()!, /1$/);
+    assert.ok(ui.document.querySelector('[data-testid="ai-profile-quick-start"]'));
+    await ui.click(text);
+    const detail = await ui.waitFor('[data-testid="ai-capability-detail:text.generate"]');
+    await enter('  IMAGE GENERATION  ');
+    assert.equal(rail.querySelector(text), null);
+    assert.ok(rail.querySelector(image));
+    await act(async () => {
+      search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    assert.equal(ui.document.activeElement, rail.querySelector(image), 'Down skips Overview and focuses the matching capability');
+    assert.strictEqual(ui.document.querySelector('[data-testid="ai-capability-detail:text.generate"]'), detail);
+    assert.equal(rail.querySelectorAll('.desktop-sidebar__section-label').length, 1);
+    await enter('conversation');
+    assert.equal(rail.querySelector(text)?.getAttribute('aria-current'), 'page');
+    assert.equal(rail.querySelector(image), null);
+    await enter('IMAGE.GENERATE');
+    assert.ok(rail.querySelector(image));
+    assert.equal(rail.querySelector(text), null);
+    await enter('Same name'); // Unselected configuration names do not appear on the rail.
+    assert.match(count()!, /0$/);
+    assert.ok(rail.textContent?.includes('No matching capabilities.'));
+    assert.equal(rail.querySelectorAll('.desktop-sidebar__section-label').length, 0);
+    for (const id of ['overview', 'account-defaults', 'external-executors', 'model-files', 'advanced-diagnostics']) {
+      assert.ok(rail.querySelector(`[data-testid="ai-capabilities-${id}"]`));
+    }
+    assert.strictEqual(ui.document.querySelector('[data-testid="ai-capability-detail:text.generate"]'), detail);
+    await ui.click('[data-testid="ai-capabilities-search"] button');
+    assert.equal(search.value, '');
+    assert.match(count()!, /2$/);
+    assert.equal(rail.querySelector(text)?.getAttribute('aria-current'), 'page');
+    assert.ok(rail.querySelector(image));
+    assert.deepEqual(ui.calls.loadoutWrites, []);
+  }, { incompleteExamples: true });
 });
 
 test('capabilities and bottom tools keep one selection through navigation and history', async () => {
@@ -628,9 +681,10 @@ test('the home lists on-device models, expands with read-only candidate checks, 
     assert.ok(ui.document.querySelector('[data-testid="local-model-configuration-check:L-failing"]'), 'a failed check offers a retry');
     assert.deepEqual([...new Set(ui.calls.environmentPlans.filter(Boolean))].sort(), ['L-custom', 'L-default', 'L-failing']);
 
-    // Refresh through the home button: the list is still there and still read-only.
-    assert.equal(ui.document.querySelector('[data-testid="ai-capabilities-home"]')?.textContent, 'runtimeConfig.capabilities.title');
-    await ui.click('[data-testid="ai-capabilities-home"]');
+    // Reopening Overview refreshes the list without a write.
+    const reads = ui.calls.inventorySignals.length;
+    await ui.click('[data-testid="ai-capabilities-overview"]');
+    assert.ok(ui.calls.inventorySignals.length > reads);
     await ui.waitFor('[data-testid="local-model-configuration-badge:L-default"]');
 
     // Multiple configurations offer a choice in place, then open the exact non-default one.

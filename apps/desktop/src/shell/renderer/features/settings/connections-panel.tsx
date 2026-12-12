@@ -278,15 +278,7 @@ export function ConnectionsPanel() {
 
   return (
     <DesktopUnifiedStageLayout data-testid="panel:connections">
-      <PageShell
-        headingAs="h1"
-        title={t('Navigation.connections')}
-        description={
-          t('Settings.connections.description')
-        }
-        status={<ConnectionsHeaderActions />}
-        contentClassName="gap-5"
-      >
+      <PageShell headingAs="h1" title={t('Navigation.connections')} status={<ConnectionsHeaderActions />}>
         <HomePrimaryRuntime />
       </PageShell>
     </DesktopUnifiedStageLayout>

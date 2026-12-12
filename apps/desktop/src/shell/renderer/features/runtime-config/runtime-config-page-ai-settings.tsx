@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
 import { capabilityIcon, Button, ConfirmDialog, InlineAlert, ScrollArea, Tooltip } from '@nimiplatform/kit/ui';
-import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
+import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
 import {
   DesktopStageContent,
   DesktopUnifiedStageLayout,
@@ -19,6 +19,7 @@ import { RuntimeCapabilityDetail } from './runtime-capability-detail.js';
 import { resetRuntimePageViewport } from './runtime-config-page-shell.js';
 import { type CapabilityPreparationState, capabilityPreparationState, useCapabilityInventory } from './runtime-capability-inventory.js';
 import {
+  capabilityGroup,
   capabilityModelIdentity,
   capabilityRecommendedFilesOnDevice,
   capabilityRecommendedRecipeOnDevice,
@@ -135,6 +136,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<RuntimeSetupFailureNotice | null>(null);
   const [homeRevision, setHomeRevision] = useState(0);
+  const [capabilityQuery, setCapabilityQuery] = useState('');
   const [openCreateOnSaved, setOpenCreateOnSaved] = useState(false);
   useEffect(() => {
     if (section === 'saved') setOpenCreateOnSaved(false);
@@ -225,6 +227,15 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     }),
     [inventory.capabilities, observedInventory, inventory.tasks, inventory.isError, library.data],
   );
+  const search = capabilityQuery.trim().toLocaleLowerCase();
+  const visibleRailEntries = search
+    ? railEntries.filter(({ id, state, model }) => [
+      id,
+      label(id),
+      t(`runtimeConfig.capabilities.group.${capabilityGroup(id)}`),
+      state.state === 'ready' ? model : '',
+    ].some((value) => value.toLocaleLowerCase().includes(search)))
+    : railEntries;
   const railStateLabel = (entry: { state: { state: CapabilityPreparationState }; downloaded: boolean }) =>
     t(entry.downloaded && entry.state.state === 'unset'
       ? 'runtimeConfig.capabilities.state.downloaded'
@@ -564,16 +575,14 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
             label={t('runtimeConfig.capabilities.title')}
             selectionKey={entryKey}
           >
-        <button
-          type="button"
-          onClick={onHome}
-          className="desktop-sidebar__header flex min-w-0 items-center rounded-lg text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
-          data-testid="ai-capabilities-home"
-        >
-          <span className="desktop-sidebar__title min-w-0 truncate font-semibold text-[var(--nimi-text-primary)]">
-            {t('runtimeConfig.capabilities.title')}
-          </span>
-        </button>
+        <DesktopSidebarSearch
+          data-testid="ai-capabilities-search"
+          value={capabilityQuery}
+          onValueChange={setCapabilityQuery}
+          label={t('runtimeConfig.capabilities.search')}
+          clearLabel={t('Common.clear')}
+          results={{ count: visibleRailEntries.length, label: t('runtimeConfig.capabilities.title') }}
+        />
         <ScrollArea
           className="min-h-0 flex-1 pb-3"
           fadeEdges="bottom"
@@ -617,7 +626,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
               </span>
             </button>
           </div>
-          {groupCapabilities(railEntries.map((entry) => entry.id)).map(({ group, items }) => (
+          {groupCapabilities(visibleRailEntries.map((entry) => entry.id)).map(({ group, items }) => (
             <div key={group}>
               <p className="desktop-sidebar__section-label">
                 {t(`runtimeConfig.capabilities.group.${group}`)}
@@ -648,6 +657,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
                     >
                       <button
                         type="button"
+                        data-sidebar-result
                         aria-current={activeNavigationItem === id ? 'page' : undefined}
                         className="desktop-sidebar__row flex w-full items-center text-left"
                         data-active={activeNavigationItem === id}
@@ -682,6 +692,9 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
             </div>
           ))}
           {inventory.isPending ? <p className="px-3 text-sm">{t('Common.loading')}</p> : null}
+          {search && !inventory.isPending && !inventory.isError && !visibleRailEntries.length ? (
+            <p className="px-2 py-4 text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.capabilities.noMatches')}</p>
+          ) : null}
           </div>
         </ScrollArea>
         <div className="desktop-sidebar__footer border-t border-[var(--nimi-border-subtle)]">

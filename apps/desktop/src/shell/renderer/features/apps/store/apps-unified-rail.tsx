@@ -1,5 +1,6 @@
 import { zhiyuIcon as zhiyuBundledIcon } from '@nimiplatform/zhiyu/home/icon';
 import {
+  useId,
   useMemo,
   type KeyboardEvent,
   type ReactElement,
@@ -9,29 +10,26 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
+  Check,
   Code2,
   Download,
   Globe,
-  Home,
-  ListFilter,
   LoaderCircle,
   PackageOpen,
   Play,
   SearchX,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 import {
-  ActionMenu,
   Button,
   IconButton,
   Popover,
   PopoverContent,
   PopoverTrigger,
   ScrollArea,
-  SearchField,
-  SelectField,
   Tooltip,
-  type NimiMenuItem,
+  cn,
 } from '@nimiplatform/kit/ui';
 import { appName as sfAppName } from '@nimiplatform/storefront-ui';
 import {
@@ -39,7 +37,7 @@ import {
   storefrontText as sfStorefrontText,
   type StorefrontCard as SfCard,
 } from '@nimiplatform/storefront-ui/core';
-import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../../components/desktop-module-sidebar.js';
+import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../../components/desktop-module-sidebar.js';
 import type { AppsPendingAction } from '../apps-card-actions.js';
 import { appRunVisualState, entryNeedsAttention } from '../apps-card-fields.js';
 import { AppArtworkIcon } from '../apps-card-visuals.js';
@@ -54,6 +52,50 @@ import {
 } from '../apps-unified-model.js';
 import type { UnifiedDirectoryState } from './apps-store-view.js';
 
+type RailFilterOption<T> = { readonly id: T; readonly label: string };
+
+function RailFilterGroup<T extends string | undefined>({ label, options, value, onChange }: {
+  readonly label: string;
+  readonly options: readonly RailFilterOption<T>[];
+  readonly value: T;
+  readonly onChange: (id: T) => void;
+}): ReactElement {
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-labelledby={name} className="grid grid-cols-2 items-center gap-x-1 gap-y-0.5">
+      <span id={name} className="px-2 text-xs font-semibold text-[var(--nimi-text-muted)]">{label}</span>
+      {options.map((option, index) => (
+        <label key={option.id ?? ''} className={cn('cursor-pointer', index === 0 && 'justify-self-end')}>
+          <input
+            className="peer sr-only"
+            type="radio"
+            name={name}
+            value={option.id ?? ''}
+            checked={option.id === value}
+            onChange={() => onChange(option.id)}
+          />
+          <span className={cn(
+            'flex min-h-8 items-center justify-between gap-1 rounded-[var(--nimi-radius-sm)] px-2',
+            'text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)]',
+            'peer-checked:bg-[var(--nimi-surface-active)] peer-checked:text-[var(--nimi-text-primary)]',
+            'peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--nimi-focus-ring-color)]',
+          )}>
+            {option.label}
+            <Check className={cn('h-3.5 w-3.5 shrink-0', option.id !== value && 'invisible')} aria-hidden="true" />
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function RailSectionLabel({ children }: { children: string }): ReactElement {
+  return (
+    <h2 className="flex h-7 items-center gap-2 px-2 text-xs text-[var(--nimi-text-secondary)] after:h-px after:flex-1 after:bg-[var(--nimi-border-subtle)]">
+      {children}
+    </h2>
+  );
+}
 
 interface UnifiedRailRowItem {
   readonly appId: string;
@@ -87,13 +129,12 @@ export function AppsUnifiedRail({
   genreFilter,
   onGenreChange,
   filterId,
-  onToggleReadyOnly,
+  filterOptions,
+  onFilterChange,
   onResetFilters,
-  filterMenuItems,
   searchInputRef,
   sidebarRef,
   hostTarget,
-  onGoHome,
   onSelectProductSlug,
   onOpenLocalEntry,
   onOpenBundledZhiyu,
@@ -111,13 +152,12 @@ export function AppsUnifiedRail({
   readonly genreFilter: string | undefined;
   readonly onGenreChange: (genre: string | undefined) => void;
   readonly filterId: AppsRailFilterId;
-  readonly onToggleReadyOnly: () => void;
+  readonly filterOptions: readonly RailFilterOption<AppsRailFilterId>[];
+  readonly onFilterChange: (id: AppsRailFilterId) => void;
   readonly onResetFilters: () => void;
-  readonly filterMenuItems: NimiMenuItem[];
   readonly searchInputRef: RefObject<HTMLInputElement | null>;
   readonly sidebarRef: RefObject<DesktopModuleSidebarHandle | null>;
   readonly hostTarget?: string | null;
-  readonly onGoHome: () => void;
   readonly onSelectProductSlug: (slug: string) => void;
   readonly onOpenLocalEntry: (entryKey: string) => void;
   readonly onOpenBundledZhiyu: () => void;
@@ -130,8 +170,16 @@ export function AppsUnifiedRail({
   const inventoryError = projection?.status === 'error' ? projection.detail : projection?.runtimeError;
   const readyOnly = filterId === 'installed';
   const searching = searchQuery.trim() !== '';
-  const hasSelection = Boolean(selectedProductSlug || selectedEntryKey);
-  const genres = directory.home?.taxonomy.genres ?? [];
+  const filtering = filterId !== 'all' || Boolean(genreFilter);
+  const genres = (directory.home?.taxonomy.genres ?? []).map((genre) => ({
+    id: genre.id,
+    label: sfStorefrontText(genre.label, language, 'en'),
+  }));
+  const activeFilters = [
+    filterId !== 'all' && !readyOnly && filterOptions.find((option) => option.id === filterId)?.label,
+    genreFilter && (genres.find((genre) => genre.id === genreFilter)?.label ?? genreFilter),
+  ].filter(Boolean);
+  const filterLabel = [t('Apps.library.filterLabel'), ...activeFilters].join(' · ');
 
   const localDevEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -339,93 +387,71 @@ export function AppsUnifiedRail({
       collapseQuery="(max-width: 1099px)"
       data-testid="apps-sidebar"
     >
-      <div className="desktop-sidebar__header flex min-w-0 items-center justify-between gap-2">
-        <button
-          type="button"
-          data-testid="apps-rail-home"
-          aria-current={!hasSelection ? 'page' : undefined}
-          aria-label={t('Apps.unified.homeAria')}
-          onClick={() => {
-            onGoHome();
-            closeSidebar();
-          }}
-          data-active={!hasSelection}
-          className="desktop-sidebar__row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-semibold text-[var(--nimi-text-primary)]"
-        >
-          <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('Apps.unified.homeButton')}</span>
-        </button>
-        <p className="shrink-0 text-right text-xs leading-4 text-[var(--nimi-text-secondary)]">
-          {t('Apps.inventoryCount', { count: totalCount })}
-        </p>
-      </div>
-
-      <div className="desktop-sidebar__search flex items-center" data-testid="apps-sidebar-search">
-        <SearchField
-          ref={searchInputRef}
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') onSearchChange('');
-          }}
-          onClear={() => onSearchChange('')}
-          clearLabel={t('Apps.sidebar.clearSearch')}
-          clearButtonTestId="apps-search-clear"
-          placeholder={t('Apps.sidebar.searchPlaceholder')}
-          aria-label={t('Apps.sidebar.searchLabel')}
-          className="min-w-0 flex-1"
-        />
+      <DesktopSidebarSearch
+        data-testid="apps-sidebar-search"
+        ref={searchInputRef}
+        value={searchQuery}
+        onValueChange={onSearchChange}
+        clearLabel={t('Apps.sidebar.clearSearch')}
+        clearButtonTestId="apps-search-clear"
+        label={t('Apps.sidebar.searchPlaceholder')}
+        aria-keyshortcuts="Control+f Meta+f"
+        results={{ count: totalCount, label: t('Apps.unified.matchingAppsTitle') }}
+      >
         <Tooltip content={t('Apps.unified.readyToOpenTooltip')} placement="bottom">
           <IconButton
             data-testid="apps-filter-installed-toggle"
-            icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
-            tone={readyOnly ? 'primary' : 'ghost'}
+            icon={<Play className="h-4 w-4" fill={readyOnly ? 'currentColor' : 'none'} aria-hidden="true" />}
             active={readyOnly}
             size="sm"
             aria-label={t('Apps.unified.readyToOpen')}
             aria-pressed={readyOnly}
-            onClick={onToggleReadyOnly}
-            className="desktop-sidebar__icon-action shrink-0"
+            onClick={() => onFilterChange(readyOnly ? 'all' : 'installed')}
+            className="h-8 w-8 rounded-[var(--nimi-radius-sm)]"
           />
         </Tooltip>
         <Popover>
-          <Tooltip content={t('Apps.library.filterLabel')} placement="bottom">
+          <Tooltip content={filterLabel} placement="bottom">
             <PopoverTrigger asChild>
               <IconButton
                 data-testid="apps-filter-menu"
-                icon={<ListFilter className="h-3.5 w-3.5" aria-hidden="true" />}
-                tone={filterId !== 'all' && filterId !== 'installed' ? 'primary' : 'ghost'}
-                active={filterId !== 'all' && filterId !== 'installed'}
+                icon={
+                  <>
+                    <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                    {activeFilters.length > 0 && (
+                      <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[10px] text-[var(--nimi-action-primary-text)]">
+                        {activeFilters.length}
+                      </span>
+                    )}
+                  </>
+                }
+                active={activeFilters.length > 0}
                 size="sm"
-                aria-label={t('Apps.library.filterLabel')}
-                className="desktop-sidebar__icon-action shrink-0"
+                aria-label={filterLabel}
+                className="relative h-8 w-8 rounded-[var(--nimi-radius-sm)]"
               />
             </PopoverTrigger>
           </Tooltip>
-          <PopoverContent align="end" sideOffset={6} className="p-1">
-            <ActionMenu items={filterMenuItems} ariaLabel={t('Apps.library.filterLabel')} />
+          <PopoverContent side="right" align="start" sideOffset={12} className="max-h-[var(--radix-popover-content-available-height)] w-[22rem] space-y-2 overflow-y-auto p-2">
+            <RailFilterGroup
+              label={t('Apps.unified.status')}
+              options={filterOptions}
+              value={filterId}
+              onChange={onFilterChange}
+            />
+            {(genres.length > 0 || genreFilter) && (
+              <div data-testid="apps-rail-genre-filter" className="border-t border-[var(--nimi-border-subtle)] pt-2">
+                <RailFilterGroup
+                  label={t('Apps.unified.catalogGenre')}
+                  options={[{ id: undefined, label: t('Apps.unified.allGenres') }, ...genres]}
+                  value={genreFilter}
+                  onChange={onGenreChange}
+                />
+              </div>
+            )}
           </PopoverContent>
         </Popover>
-      </div>
-
-      {genres.length > 0 && (
-        <div className="px-2 pb-1.5">
-          <SelectField
-            data-testid="apps-rail-genre-filter"
-            aria-label={t('Apps.unified.genreFilterLabel')}
-            value={genreFilter ?? '__all__'}
-            onValueChange={(nextValue) => onGenreChange(nextValue === '__all__' ? undefined : nextValue)}
-            className="h-8 min-h-8 w-full text-xs"
-            options={[
-              { value: '__all__', label: t('Apps.unified.allGenres') },
-              ...genres.map((genre) => ({
-                value: genre.id,
-                label: sfStorefrontText(genre.label, language, 'en'),
-              })),
-            ]}
-          />
-        </div>
-      )}
+      </DesktopSidebarSearch>
 
       <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body">
         {projection === null && directory.status === 'loading' ? (
@@ -438,16 +464,16 @@ export function AppsUnifiedRail({
           <div className="px-2 py-6 text-center">
             <SearchX className="mx-auto h-5 w-5 text-[var(--nimi-text-muted)]" aria-hidden="true" />
             <p className="mt-2 text-xs leading-5 text-[color:var(--nimi-text-muted)]">
-              {t('Apps.sidebar.noResultsDescription')}
+              {t(filtering ? 'Apps.unified.emptyMatch' : 'Apps.sidebar.noResultsDescription')}
             </p>
-            {(searching || filterId !== 'all' || genreFilter) && (
+            {(searching || filtering) && (
               <Button data-testid="apps-rail-reset-filters" tone="ghost" size="sm" className="mt-2" onClick={onResetFilters}>
-                {t(searching ? 'Apps.sidebar.clearSearch' : 'Apps.library.clearFilters')}
+                {t(filtering ? 'Apps.library.clearFilters' : 'Apps.sidebar.clearSearch')}
               </Button>
             )}
           </div>
         ) : (
-          <div className="desktop-sidebar__groups" data-app-rail-list>
+          <div className="flex flex-col gap-1" data-app-rail-list>
             {unifiedRows.length > 0 && (
               <section data-testid="apps-rail-unified-section" className="desktop-sidebar__items">
                 {unifiedRows.map((item) => {
@@ -467,6 +493,7 @@ export function AppsUnifiedRail({
                       <button
                         type="button"
                         data-app-row
+                        data-sidebar-result
                         data-testid={`apps-rail-app-${item.appId}`}
                         aria-current={active ? 'page' : undefined}
                         onKeyDown={onKeyDown}
@@ -511,9 +538,9 @@ export function AppsUnifiedRail({
               <section
                 data-testid="apps-rail-local-dev-section"
                 aria-label={t('Apps.unified.localDevSection')}
-                className="desktop-sidebar__items border-t border-[var(--nimi-border-subtle)] pt-2"
+                className="desktop-sidebar__items"
               >
-                <h2 className="desktop-sidebar__section-label">{t('Apps.unified.localDevSection')}</h2>
+                <RailSectionLabel>{t('Apps.unified.localDevSection')}</RailSectionLabel>
                 <div className="desktop-sidebar__items">
                   {localDevEntries.map((entry) => {
                     const active = selectedEntryKey === entry.identity.entryKey;
@@ -527,6 +554,7 @@ export function AppsUnifiedRail({
                         <button
                           type="button"
                           data-app-row
+                          data-sidebar-result
                           data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
                           aria-current={active ? 'page' : undefined}
                           onKeyDown={onKeyDown}
@@ -563,9 +591,9 @@ export function AppsUnifiedRail({
               <section
                 data-testid="apps-rail-private-imported-section"
                 aria-label={t('Apps.unified.privateImportedSection')}
-                className="desktop-sidebar__items border-t border-[var(--nimi-border-subtle)] pt-2"
+                className="desktop-sidebar__items"
               >
-                <h2 className="desktop-sidebar__section-label">{t('Apps.unified.privateImportedSection')}</h2>
+                <RailSectionLabel>{t('Apps.unified.privateImportedSection')}</RailSectionLabel>
                 <div className="desktop-sidebar__items">
                   {privateImportedEntries.map((entry) => {
                     const active = selectedEntryKey === entry.identity.entryKey;
@@ -579,6 +607,7 @@ export function AppsUnifiedRail({
                         <button
                           type="button"
                           data-app-row
+                          data-sidebar-result
                           data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
                           aria-current={active ? 'page' : undefined}
                           onKeyDown={onKeyDown}

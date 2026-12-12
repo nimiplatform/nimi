@@ -276,7 +276,17 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
   const home: StorefrontHome = {
     schema_version: 2,
     revision: rev,
-    taxonomy: { genres: [], tags: [] },
+    taxonomy: {
+      genres: [{
+        id: 'lifestyle',
+        slug: 'lifestyle',
+        label: { en: 'Lifestyle', zh: '生活' },
+        description: { en: 'Daily life', zh: '日常生活' },
+        icon_token: 'heart',
+        display_order: 1,
+      }],
+      tags: [],
+    },
     hero_spotlight: [],
     shelves: [],
   };
@@ -295,7 +305,6 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
 
   const root = createRoot(dom.window.document.getElementById('root')!);
   const selectedSlugs: string[] = [];
-  let goHomeCalls = 0;
 
   function CompactAppsHarness() {
     const [inventoryAttempts, setInventoryAttempts] = React.useState(0);
@@ -318,10 +327,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           hostTarget="windows-x86_64"
-          onBack={() => {
-            goHomeCalls += 1;
-            setSelectedSlug(null);
-          }}
+          onBack={() => setSelectedSlug(null)}
           onSelectProductSlug={(slug) => {
             selectedSlugs.push(slug);
             setSelectedSlug(slug);
@@ -370,6 +376,33 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(trigger.getAttribute('aria-expanded'), 'true');
     const searchInput = doc.querySelector<HTMLInputElement>('[data-testid="apps-sidebar-search"] input');
     assert.ok(searchInput, 'Apps search input renders inside open compact popover');
+    assert.equal(doc.querySelector('[data-testid="apps-sidebar"] :is(input, button)'), searchInput, 'search is the first sidebar control');
+    const resultCount = doc.querySelector('[data-testid="apps-sidebar-search"] [role="status"]');
+    assert.equal(resultCount?.textContent, '匹配的应用 3');
+    const filters = doc.querySelector<HTMLButtonElement>('[data-testid="apps-filter-menu"]')!;
+    assert.equal(doc.querySelector('[data-testid="apps-rail-genre-filter"]'), null);
+    await act(async () => filters.click());
+    const chooseFilter = async (label: string) => {
+      const choice = [...doc.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+        .find((input) => input.labels?.[0]?.textContent === label);
+      assert.ok(choice, label);
+      await act(async () => choice.click());
+      assert.equal(choice.checked, true);
+    };
+    await chooseFilter('生活');
+    assert.equal(resultCount?.textContent, '匹配的应用 2');
+    assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'), null);
+    await chooseFilter('运行中');
+    assert.equal(filters.getAttribute('aria-label'), '筛选 · 运行中 · 生活');
+    assert.equal(resultCount?.textContent, '匹配的应用 0');
+    assert.equal(doc.querySelector('[data-testid="apps-rail-reset-filters"]')?.textContent, '显示全部应用');
+    await chooseFilter('全部 App');
+    assert.equal(resultCount?.textContent, '匹配的应用 2', 'clearing status keeps the genre');
+    await chooseFilter('全部品类');
+    await act(async () => filters.click());
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'closing filters preserves the compact sidebar');
+    assert.equal(filters.getAttribute('aria-label'), '筛选');
+    assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'));
     const setInputValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => {
       setInputValue.call(searchInput, '奇物');
@@ -378,6 +411,13 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'searching keeps compact Apps popover open');
 
     assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'), null);
+    assert.equal(resultCount?.textContent, '匹配的应用 1');
+    await act(async () => {
+      searchInput.focus();
+      searchInput.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    assert.equal(doc.activeElement, doc.querySelector('[data-testid="apps-rail-app-nimi.qiwuju"]'));
+    assert.deepEqual(selectedSlugs, [], 'moving focus to the first result does not open it');
     const readyToggle = doc.querySelector<HTMLButtonElement>('[data-testid="apps-filter-installed-toggle"]');
     assert.ok(readyToggle);
     await act(async () => { readyToggle.click(); });
@@ -398,23 +438,6 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
       null,
       'compact Apps popover transitions to closed immediately on re-selection',
     );
-
-    // Selecting Home and then re-selecting Home also closes compact popover cleanly.
-    await act(async () => { trigger.click(); });
-    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-    const homeButton = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-home"]');
-    assert.ok(homeButton);
-    await act(async () => { homeButton.click(); });
-    assert.equal(goHomeCalls, 1);
-    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
-
-    await act(async () => { trigger.click(); });
-    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-    const homeButtonAgain = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-home"]');
-    assert.ok(homeButtonAgain);
-    await act(async () => { homeButtonAgain.click(); });
-    assert.equal(goHomeCalls, 2);
-    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 're-selecting Home closes compact Apps popover');
   } finally {
     await act(async () => {
       root.unmount();

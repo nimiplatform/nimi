@@ -118,7 +118,7 @@ test('AI capabilities use a master-detail workspace without the retired four-tab
   ]);
   assert.doesNotMatch(panel, /RUNTIME_NAV_DESTINATIONS/);
   assert.match(workspace, /<DesktopModuleSidebar\b/);
-  assert.match(workspace, /ai-capabilities-home/);
+  assert.match(workspace, /ai-capabilities-overview/);
 });
 
 test('Home quick jump opens the AI Capabilities profile home instead of saved loadouts', async () => {

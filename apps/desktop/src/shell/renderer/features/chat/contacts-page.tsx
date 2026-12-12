@@ -55,26 +55,22 @@ function NimiLogoWatermark() {
 }
 
 function ContactsEmptyStage({
-  manageOpen,
   canShowRail,
   hasVisibleConversations,
   suppressZeroPrompt,
   onDiscoverPartners,
 }: {
-  manageOpen: boolean;
   canShowRail: boolean;
   hasVisibleConversations: boolean;
   suppressZeroPrompt: boolean;
   onDiscoverPartners: () => void;
 }) {
   const { t } = useTranslation();
-  const mode = manageOpen
-    ? 'contacts-open'
-    : !canShowRail || suppressZeroPrompt
-      ? 'quiet'
-      : hasVisibleConversations
-        ? 'has-conversations'
-        : 'zero-conversations';
+  const mode = !canShowRail || suppressZeroPrompt
+    ? 'quiet'
+    : hasVisibleConversations
+      ? 'has-conversations'
+      : 'zero-conversations';
 
   return (
     <div
@@ -267,8 +263,11 @@ export function ContactsPage() {
 
   const hasMainView = hasPartnerProfile || hasUserProfile || Boolean(destination.partnerChat) || hasHuman;
 
+  const sidebarRef = useRef<DesktopModuleSidebarHandle>(null);
+  const manageTriggerRef = useRef<HTMLButtonElement>(null);
   const closeManage = () => {
     setManageState({ entryKey, open: false, view: 'add' });
+    manageTriggerRef.current?.focus();
     if (routeManageSection && !hasMainView && destination.id === 'contacts') {
       void navigation.replace({ id: 'contacts', conversationFilter: 'human' });
     }
@@ -277,6 +276,7 @@ export function ContactsPage() {
   const toggleManage = () => {
     ++openingTarget.current;
     setOpenFailure(null);
+    sidebarRef.current?.close();
     if (manageOpen) {
       closeManage();
       return;
@@ -361,7 +361,6 @@ export function ContactsPage() {
     ? { duration: 0 }
     : { duration: 0.2, ease: EASE_STAGE };
 
-  const sidebarRef = useRef<DesktopModuleSidebarHandle>(null);
   const sidebar = canShowRail ? (
     <ContactsSidebar
       key={scope}
@@ -369,25 +368,17 @@ export function ContactsPage() {
       targets={[...humanTargets, ...visiblePartnerTargets]}
       hasUnreadPartners={partnerTargets.some(target => Boolean(target.unreadCount))}
       inventoryPartners={sidebarInventoryPartners}
-      selectedId={selectedId}
+      selectedId={manageOpen ? null : selectedId}
       selectedPartnerRef={selectedPartner ?? null}
       side={side}
       manageOpen={manageOpen}
+      manageTriggerRef={manageTriggerRef}
       listNotice={sideTargetsFailed && auth.status === 'authenticated' ? (
         <InlineAlert tone="warning" action={<Button size="sm" onClick={retrySideTargets}>{t('Common.retry')}</Button>}>
           {side === 'companion' ? t('runtimeConfig.partners.loadFailed')
             : humans.isError ? t('Chat.contactsConversationsUnavailable') : t('Relationship.contacts.loadFailed')}
         </InlineAlert>
       ) : undefined}
-      manageContent={
-        <HumanContactsPanel
-          mode="manage"
-          initialManageView={manageInitialView}
-          unreadByUserId={unreadByUserId}
-          onCloseManage={closeManage}
-          onOpenConversation={() => setManageState(null)}
-        />
-      }
       initialPartnerQuery={destination.contactView === 'partners' ? destination.partnerQuery : undefined}
       onPartnerQueryChange={nextQuery => {
         if (destination.contactView === 'partners') {
@@ -423,12 +414,29 @@ export function ContactsPage() {
       sidebar={sidebar}
       contentPaneClassName="relative"
     >
+      {manageOpen && (
+        <div
+          key={scope}
+          data-testid="contacts-manage-friends-panel"
+          className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-3 pt-3 sm:px-6 sm:pt-5"
+        >
+          <HumanContactsPanel
+            mode="manage"
+            initialManageView={manageInitialView}
+            unreadByUserId={unreadByUserId}
+            onCloseManage={closeManage}
+            onOpenConversation={() => setManageState(null)}
+          />
+        </div>
+      )}
+      {/* Preserve the current conversation, including its composer, while managing friends. */}
       <motion.div
         key={stageKey}
         initial={reducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={stageTransition}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        inert={manageOpen}
+        className={manageOpen ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'}
       >
         {hasPartnerProfile ? (
           <PartnersPanel onBackToContacts={() => { sidebarRef.current?.open(); }} />
@@ -456,10 +464,9 @@ export function ContactsPage() {
               onSetupAction={() => {}}
             />
           </DesktopStageContent>
-        ) : (
+        ) : !manageOpen ? (
           <DesktopStageContent fillHeight contentClassName="items-center justify-center">
             <ContactsEmptyStage
-              manageOpen={manageOpen}
               canShowRail={canShowRail}
               hasVisibleConversations={visibleRailCount > 0}
               suppressZeroPrompt={loadingSideTargets || sideTargetsFailed}
@@ -472,7 +479,7 @@ export function ContactsPage() {
               }}
             />
           </DesktopStageContent>
-        )}
+        ) : null}
       </motion.div>
 
       {openFailure?.scope === scope && openFailure.entryKey === entryKey ? (

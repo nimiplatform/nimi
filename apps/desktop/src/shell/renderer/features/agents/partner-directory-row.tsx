@@ -29,6 +29,7 @@ export function PartnerDirectoryRow({ partner, accountId, scopeKey, enabled, sel
       type="button"
       ref={element}
       data-testid="partner-row"
+      data-sidebar-result
       data-view-key={partner.localAgentRef}
       data-active={selected ? 'true' : undefined}
       aria-label={label}

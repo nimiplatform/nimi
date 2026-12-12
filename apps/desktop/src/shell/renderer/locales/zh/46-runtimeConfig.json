@@ -2858,6 +2858,8 @@
   },
   "capabilities": {
     "title": "本地 AI 能力",
+    "search": "搜索能力",
+    "noMatches": "没有匹配的能力。",
     "quickStart": "让 AI 帮你做什么？",
     "quickStartDescription": "采用推荐设置，或载入别人分享的配置。也可以选择一项能力，了解模型并深入定制。",
     "backHome": "返回总览",
@@ -3256,7 +3258,7 @@
       "attention": "需处理",
       "unchecked": "未检查"
     },
-    "selectedHidden": "右侧正在显示“{{name}}”的详情，该连接不在当前搜索或筛选结果中。",
+    "selectedHidden": "右侧正在显示“{{name}}”的详情，该连接不在当前结果中。",
     "clearFilters": "清除筛选",
     "signInRequired": "请先登录 Nimi 账户，再为应用配置模型。",
     "configureFailed": "无法打开此配置，请检查账户和权限后重试。",

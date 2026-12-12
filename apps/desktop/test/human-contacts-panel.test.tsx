@@ -77,7 +77,7 @@ test('contacts page consumes pagination and submits only the request identity th
     </AppStoreProvider></QueryClientProvider>));
     await settle();
     assert.ok(dom.window.document.querySelector('[aria-label="View Alice’s profile"]'));
-    assert.equal(button('Sent requests'), undefined, 'requests are not top-level tabs');
+    assert.equal(button('Sent'), undefined, 'requests are not top-level tabs');
     assert.equal(dom.window.document.querySelector('[aria-label="Manage contacts"]'), null, 'no duplicate header overflow menu');
     const messageBtn = dom.window.document.querySelector<HTMLButtonElement>('[aria-label="Message"]');
     assert.ok(messageBtn, 'quick message action is directly rendered');
@@ -87,7 +87,7 @@ test('contacts page consumes pagination and submits only the request identity th
     assert.deepEqual(pages, [{ path: {}, query: { limit: 30 } }, { path: {}, query: { limit: 30, cursor: 'page-2' } }]);
     await act(async () => [...dom.window.document.querySelectorAll('button')].find(element => element.textContent?.startsWith('Friend requests'))!.click()); await settle();
     assert.ok(dom.window.document.querySelector('[role="radiogroup"]'), 'requests sub-view uses SegmentedControl');
-    await act(async () => button('Sent requests').click()); await settle();
+    await act(async () => button('Sent').click()); await settle();
     requestId = 'request-new';
     await act(async () => button('Cancel request').click()); await settle();
     assert.deepEqual(actions, [{ path: { id: 'Carol' }, body: { action: 'cancel', relationshipId: 'request-old' } }]);

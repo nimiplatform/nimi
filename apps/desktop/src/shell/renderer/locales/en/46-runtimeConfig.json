@@ -2858,6 +2858,8 @@
   },
   "capabilities": {
     "title": "Local AI Capabilities",
+    "search": "Search capabilities",
+    "noMatches": "No matching capabilities.",
     "quickStart": "What would you like your AI to do?",
     "quickStartDescription": "Use a recommended setup or load one shared with you. Choose a capability to explore models or customize it.",
     "backHome": "Back to overview",
@@ -3256,7 +3258,7 @@
       "attention": "Needs attention",
       "unchecked": "Unchecked"
     },
-    "selectedHidden": "The details on the right are for “{{name}}”, which is outside the current search or filter.",
+    "selectedHidden": "“{{name}}” is open but doesn’t match these filters.",
     "clearFilters": "Clear filters",
     "signInRequired": "Sign in to your Nimi account before configuring an app.",
     "configureFailed": "Could not open this configuration. Check your account and permissions, then try again.",
