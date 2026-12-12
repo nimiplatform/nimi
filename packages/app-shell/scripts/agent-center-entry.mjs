@@ -2,7 +2,11 @@
 import { mountEmbeddedAgentCenter, createAgentCenterShellHostMechanics } from '@nimiplatform/kit/features/agent-center';
 import { createAgentCenterShellBridge } from '@nimiplatform/kit/shell/renderer/bridge';
 
-export function mount(host, client, { language, initialAgentHandle, native, modelSettings }) {
+export function mount(
+  host,
+  client,
+  { language, initialAgentHandle, native, referenceVoiceSlotId, hostDisplaysSolePartner, onSolePartnerChange },
+) {
   const shadow = host.attachShadow({ mode: 'open' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(NIMI_AGENT_CENTER_CSS);
@@ -12,10 +16,13 @@ export function mount(host, client, { language, initialAgentHandle, native, mode
   return mountEmbeddedAgentCenter(root, {
     language,
     initialAgentHandle,
+    referenceVoiceSlotId,
+    hideSinglePartnerHeader: Boolean(hostDisplaysSolePartner),
+    onSolePartnerChange,
     client: {
       agents: client.agents,
       agentConfigure: client.agentConfigure,
-      ...(modelSettings ? { ai: client.ai, aiConfig: client.aiConfig } : {}),
+      ...(referenceVoiceSlotId ? { ai: client.ai, aiConfig: client.aiConfig } : {}),
     },
     hostMechanics: native ? createAgentCenterShellHostMechanics(createAgentCenterShellBridge()) : null,
   });

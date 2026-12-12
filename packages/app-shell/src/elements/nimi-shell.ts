@@ -26,7 +26,7 @@ import {
 } from '../browser/preload-bridge.js';
 import { createDesktopNimiAppSession } from '../core/desktop.js';
 import { detectShellLocale, getShellCopy } from '../core/i18n.js';
-import { loadAgentCenter, type AgentCenterMount } from '../browser/center-loader.js';
+import { loadAgentCenter, type AgentCenterMount, type SolePartnerHeaderInfo } from '../browser/center-loader.js';
 import type { NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
 import { hasElectronRuntime, openDesktopIntent } from '../core/renderer-bridge.js';
 import {
@@ -80,7 +80,7 @@ interface SlotCandidateOption {
   readonly capabilityContract: string;
   readonly applyIntent: (
     slot: NimiDeclaredAiSlot,
-    existingDefaults?: NimiJsonObject,
+    current?: NimiPortableAppAIConfigIntent,
   ) => NimiPortableAppAIConfigIntent;
 }
 
@@ -93,12 +93,12 @@ interface SlotCandidates {
 }
 
 function cloudIntent(connectorRef: string, target: NimiCloudModelTarget): SlotCandidateOption['applyIntent'] {
-  return (slot, defaults) => createNimiCloudAIConfigCapabilityIntent({
+  return (slot, current) => createNimiCloudAIConfigCapabilityIntent({
     capabilityContract: slot.capabilityContract,
     connectorRef,
     target,
     requiredFeatures: [...(slot.requiredFeatures ?? [])],
-    defaults,
+    defaults: current && readDefaultsFromIntent(current),
   });
 }
 
@@ -160,6 +160,18 @@ function isSlotLocalOnly(slot: NimiDeclaredAiSlot): boolean {
   if (slot.localOnly) return true;
   const allowed = resolveSlotAllowedRoutes(slot);
   return allowed.size === 1 && allowed.has('local');
+}
+
+function slotAllowedRoutesKey(slot: NimiDeclaredAiSlot): string {
+  return [...resolveSlotAllowedRoutes(slot)].sort().join(',');
+}
+
+function sameDeclaredSlotBinding(prev: NimiDeclaredAiSlot, next: NimiDeclaredAiSlot): boolean {
+  return (prev.recordSlotId?.trim() || prev.slotId) === (next.recordSlotId?.trim() || next.slotId)
+    && prev.capabilityContract === next.capabilityContract
+    && isSlotLocalOnly(prev) === isSlotLocalOnly(next)
+    && slotAllowedRoutesKey(prev) === slotAllowedRoutesKey(next)
+    && JSON.stringify(prev.requiredFeatures ?? null) === JSON.stringify(next.requiredFeatures ?? null);
 }
 
 function readDefaultsFromIntent(intent: NimiPortableAppAIConfigIntent): NimiJsonObject | undefined {
@@ -238,6 +250,20 @@ function mapSelectionToSlotState(
     ...(voiceId ? { voiceId } : {}),
     ...(voiceName ? { voiceName } : {}),
   });
+}
+
+type SlotTriState = 'ready' | 'unset' | 'blocked';
+
+function classifySlotPosture(state: NimiShellSlotState | undefined): SlotTriState {
+  if (!state || state.posture === 'not-configured' || state.source === 'unset') return 'unset';
+  if (
+    state.posture === 'local-configured'
+    || state.posture === 'cloud-configured'
+    || state.posture === 'external-configured'
+  ) {
+    return 'ready';
+  }
+  return 'blocked';
 }
 
 function hasSlotStateChanged(
@@ -354,8 +380,14 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _hadPrivateSession = false;
   private _manualDisconnect = false;
   private _centerTarget: NimiCenterTarget | null = null;
+  private _headerPopover: 'none' | 'connection' | 'access' = 'none';
+  private _pendingConfirm: 'disconnect' | 'sign-out' | null = null;
+  private _checkingConnection = false;
+  private _toastMessage: string | null = null;
+  private _toastTimer: ReturnType<typeof setTimeout> | null = null;
   private _agentHost: HTMLElement | null = null;
   private _agentMount: AgentCenterMount | null = null;
+  private _solePartnerHeader: SolePartnerHeaderInfo | null = null;
   private _dockSide: 'left' | 'right' = 'right';
   private _dockYRatio = DOCK_DEFAULT_Y_RATIO;
   private _dockDragging = false;
@@ -371,6 +403,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _wakingApp = false;
   private _activeDrawerSlotId: string | null = null;
   private _drawerSearch = '';
+  private _overviewSearch = '';
+  private _declaredSlotsOverride: readonly NimiDeclaredAiSlot[] | null = null;
   private _drawerLoading = false;
   private _drawerSaving = false;
   private _drawerSeeding = false;
@@ -383,6 +417,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _candidateLoads = new Map<string, symbol>();
   private _slotPresetVoices = new Map<string, readonly NimiAppAIConfigPresetVoiceOption[]>();
   private _slotCacheEpoch = 0;
+  private _slotChannel: BroadcastChannel | null = null;
   private _diagnosticsCopied = false;
   private readonly _internalListeners = new Set<() => void>();
   private readonly _savedSiblingState = new Map<
@@ -481,6 +516,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
 
     this._ready = true;
+    this.syncSlotChannel();
     this.render();
     this.dispatchEvent(
       new CustomEvent('nimi:ready', {
@@ -493,8 +529,17 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   disconnectedCallback(): void {
     this._ready = false;
+    this._lastScope = null;
+    this._lastViewKey = null;
     this.clearPrivateSlotCaches();
     this.removeDock();
+    if (this._toastTimer !== null) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    this._toastMessage = null;
+    this._headerPopover = 'none';
+    this._pendingConfirm = null;
     this.container.querySelector('dialog')?.close();
     this.container.replaceChildren();
     this.restoreSiblingLightDom();
@@ -516,6 +561,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   attributeChangedCallback(): void {
     if (!this.isConnected) return;
     this._bootstrap = this.readBootstrap();
+    this.syncSlotChannel();
     this.computeAndApplyTheme(false);
     this.render();
     this.notifyInternal();
@@ -628,14 +674,153 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     return [...this._slotStates.values()];
   }
 
+  setDeclaredSlots(slots: readonly NimiDeclaredAiSlot[]): void {
+    const previous = this.getDeclaredSlots();
+    if (
+      previous.length === slots.length
+      && previous.every((prev, index) => {
+        const next = slots[index]!;
+        return prev.slotId === next.slotId
+          && (prev.recordSlotId ?? '') === (next.recordSlotId ?? '')
+          && prev.capabilityContract === next.capabilityContract
+          && (prev.label ?? '') === (next.label ?? '')
+          && (prev.description ?? '') === (next.description ?? '')
+          && prev.required === next.required
+          && prev.localOnly === next.localOnly
+          && JSON.stringify(prev.allowedRoutes ?? null) === JSON.stringify(next.allowedRoutes ?? null)
+          && JSON.stringify(prev.requiredFeatures ?? null) === JSON.stringify(next.requiredFeatures ?? null);
+      })
+    ) {
+      return;
+    }
+    const previousById = new Map(previous.map((slot) => [slot.slotId, slot]));
+    const frozen = Object.freeze(slots.map((slot) => Object.freeze({ ...slot })));
+    this._declaredSlotsOverride = frozen;
+    if (this._agentMount && this.referenceVoiceSlotId(previous) !== this.referenceVoiceSlotId(frozen)) {
+      this.disposeAgent();
+    }
+    const validSlotIds = new Set(frozen.map((slot) => slot.slotId));
+    const validRecordIds = new Set(frozen.map((slot) => this.resolveRecordSlotId(slot)));
+    const invalidatedSlotIds = new Set<string>();
+    for (const slot of frozen) {
+      const prev = previousById.get(slot.slotId);
+      if (prev && !sameDeclaredSlotBinding(prev, slot)) {
+        invalidatedSlotIds.add(slot.slotId);
+      }
+    }
+    const trackedSlotIds = new Set([
+      ...this._slotStates.keys(),
+      ...this._slotCandidates.keys(),
+      ...this._candidateLoads.keys(),
+      ...this._slotPresetVoices.keys(),
+    ]);
+    for (const slotId of trackedSlotIds) {
+      if (!validSlotIds.has(slotId)) {
+        this._slotStates.delete(slotId);
+        this._slotCandidates.delete(slotId);
+        this._candidateLoads.delete(slotId);
+        this._slotPresetVoices.delete(slotId);
+      } else if (invalidatedSlotIds.has(slotId)) {
+        this._slotCandidates.delete(slotId);
+        this._candidateLoads.delete(slotId);
+        this._slotPresetVoices.delete(slotId);
+      }
+    }
+    for (const recordSlotId of [...this._slotSnapshots.keys()]) {
+      if (!validRecordIds.has(recordSlotId)) {
+        this._slotSnapshots.delete(recordSlotId);
+        this._slotReads.delete(recordSlotId);
+      }
+    }
+    if (this._activeDrawerSlotId && !validSlotIds.has(this._activeDrawerSlotId)) {
+      this._activeDrawerSlotId = null;
+    }
+    const activeOpenSlotId = this._activeDrawerSlotId ?? frozen[0]?.slotId;
+    if (activeOpenSlotId && invalidatedSlotIds.has(activeOpenSlotId)) {
+      this._drawerError = null;
+      this._drawerNotice = null;
+    }
+    let needsRefresh = false;
+    for (const slot of frozen) {
+      const recordSlotId = this.resolveRecordSlotId(slot);
+      if (this._slotSnapshots.has(recordSlotId)) {
+        this.projectSlotState(slot);
+        if (invalidatedSlotIds.has(slot.slotId) && slot.capabilityContract === 'audio.synthesize') {
+          needsRefresh = true;
+        }
+      } else {
+        if (invalidatedSlotIds.has(slot.slotId)) {
+          this._slotStates.delete(slot.slotId);
+        }
+        if (!this._slotReads.has(recordSlotId)) {
+          needsRefresh = true;
+        }
+      }
+    }
+    this.syncDeclaredSlotDefaults();
+    this.syncSlotChannel();
+    this.render();
+    this.notifyInternal();
+    if (needsRefresh && this.scope?.features.modelSettings && frozen.length > 0) {
+      void this.refreshSlots();
+    }
+  }
+
+  private resolveRecordSlotId(slot: NimiDeclaredAiSlot): string {
+    return slot.recordSlotId?.trim() || slot.slotId;
+  }
+
+  private referenceVoiceSlotId(slots: readonly NimiDeclaredAiSlot[]): string | undefined {
+    if (!this.scope?.features.modelSettings) return undefined;
+    // Reference audio creation currently requires a cloud route. Never infer
+    // a record from declaration order or use an undeclared default.
+    const records = new Set(slots
+      .filter(slot => slot.capabilityContract === 'voice.create' && resolveSlotAllowedRoutes(slot).has('cloud'))
+      .map(slot => this.resolveRecordSlotId(slot)));
+    if (records.has('main')) return 'main';
+    return records.size === 1 ? records.values().next().value : undefined;
+  }
+
+  private getSlotsForRecord(recordSlotId: string): readonly NimiDeclaredAiSlot[] {
+    return this.getDeclaredSlots().filter((slot) => this.resolveRecordSlotId(slot) === recordSlotId);
+  }
+
+  private isSlotAttentionNeeded(slot: NimiDeclaredAiSlot): boolean {
+    const posture = classifySlotPosture(this.getSlotState(slot.slotId) ?? undefined);
+    return posture === 'blocked' || (posture === 'unset' && slot.required !== false);
+  }
+
   private hasModelSection(): boolean {
     return !!this.scope?.features.modelSettings && !this.hasAttribute('hide-models') && this.getDeclaredSlots().length > 0;
+  }
+
+  private hasAgentSection(): boolean {
+    return !!(this.scope?.features.localAgents || this.scope?.features.agentManagement) && !this.hasAttribute('hide-agents');
+  }
+
+  private hasOverviewSection(hasModels: boolean, hasAgents: boolean): boolean {
+    if (!this.scope) return false;
+    // Overview is meaningful only when aggregating across domains (AI Models + Partners)
+    // or across multiple declared AI slots. Single-domain Apps open directly to their surface.
+    if (hasModels && hasAgents) return true;
+    if (hasModels && this.getDeclaredSlots().length > 1) return true;
+    return false;
+  }
+
+  private defaultCenterSection(): 'overview' | 'models' | 'agents' | 'account' {
+    if (!this.scope) return 'account';
+    const hasModels = this.hasModelSection();
+    const hasAgents = this.hasAgentSection();
+    if (this.hasOverviewSection(hasModels, hasAgents)) return 'overview';
+    if (hasModels) return 'models';
+    if (hasAgents) return 'agents';
+    return 'account';
   }
 
   private isCurrentTarget(target: NimiCenterTarget): boolean {
     const current = this._centerTarget;
     if (!current) return false;
-    const defaultSection = this.hasModelSection() ? 'models' : 'account';
+    const defaultSection = this.defaultCenterSection();
     if ((target.section ?? defaultSection) !== (current.section ?? defaultSection)) return false;
     if (target.section === 'models' && target.slotId !== undefined) {
       return target.slotId === (this._activeDrawerSlotId ?? this.getDeclaredSlots()[0]?.slotId);
@@ -645,6 +830,32 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         ?? (current.section === 'agents' ? current.agentHandle : undefined));
     }
     return true;
+  }
+
+  private flashToast(message: string): void {
+    this._toastMessage = message;
+    if (this._toastTimer !== null) clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this._toastTimer = null;
+      this._toastMessage = null;
+      this.render();
+    }, 3200);
+    this.render();
+  }
+
+  private countAttentionItems(hasModels: boolean): number {
+    let count = 0;
+    if (hasModels) {
+      for (const slot of this.getDeclaredSlots()) {
+        if (this.isSlotAttentionNeeded(slot)) {
+          count += 1;
+        }
+      }
+    }
+    if (this._tunnelStatus && this._tunnelStatus.state !== 'ready') {
+      count += 1;
+    }
+    return count;
   }
 
   openCenter(target: NimiCenterTarget = {}): void {
@@ -667,7 +878,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (target.section === 'agents' && this._agentHost) this.disposeAgent();
     if (target.section === 'models' && target.slotId) this._activeDrawerSlotId = target.slotId;
     this._centerTarget = target;
+    this._headerPopover = 'none';
+    this._pendingConfirm = null;
     this._drawerSearch = '';
+    if (target.section && target.section !== 'overview') {
+      this._overviewSearch = '';
+    }
     this._drawerError = null;
     this._drawerNotice = null;
     this.render();
@@ -683,7 +899,15 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const returnFocus = this._drawerReturnFocus;
     this._drawerReturnFocus = null;
     this._centerTarget = null;
+    this._headerPopover = 'none';
+    this._pendingConfirm = null;
+    if (this._toastTimer !== null) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    this._toastMessage = null;
     this._drawerSearch = '';
+    this._overviewSearch = '';
     this._drawerError = null;
     this._drawerNotice = null;
     this.render();
@@ -694,6 +918,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._agentMount?.dispose();
     this._agentMount = null;
     this._agentHost = null;
+    this._solePartnerHeader = null;
   }
 
   private captureFocusTarget(): { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } {
@@ -738,6 +963,28 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
   }
 
+  private syncSlotChannel(): void {
+    const { identity, pendingRevocation, issue } = this._snapshot;
+    const { appId } = this._bootstrap;
+    // Desktop identities may only have display details. Never send a snapshot
+    // or credentials between windows. Each reader uses its own bound client.
+    const name = this.isConnected && appId && this.scope?.features.modelSettings
+      && identity.status === 'signed-in' && !pendingRevocation
+      && !REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '') && this.getDeclaredSlots().length
+      ? `nimi.ai-config:${JSON.stringify([appId, identity.user?.accountId])}`
+      : null;
+    if (this._slotChannel?.name === name) return;
+    this._slotChannel?.close();
+    this._slotChannel = null;
+    if (!name || typeof BroadcastChannel !== 'function') return;
+    const channel = new BroadcastChannel(name);
+    this._slotChannel = channel;
+    channel.onmessage = ({ data }) => {
+      if (channel !== this._slotChannel || this.scope?.signal.aborted || typeof data !== 'string') return;
+      void this.refreshSlot(data);
+    };
+  }
+
   private clearModelData(): void {
     this._slotCacheEpoch += 1;
     this._slotSnapshots.clear();
@@ -750,6 +997,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   private clearPrivateSlotCaches(): void {
+    this._slotChannel?.close();
+    this._slotChannel = null;
     this.disposeAgent();
     this.clearModelData();
     this._centerTarget = null;
@@ -763,69 +1012,96 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._drawerNotice = null;
   }
 
-  private async fetchSlotSnapshotAndVoices(
-    slot: NimiDeclaredAiSlot,
+  private async fetchRecordSnapshot(
+    recordSlotId: string,
+    slotsForRecord: readonly NimiDeclaredAiSlot[],
     capturedScope: NimiAppScope | null = this.scope,
     capturedEpoch: number = this._slotCacheEpoch,
-  ): Promise<{ readonly applied: boolean; readonly changed: boolean; readonly state?: NimiShellSlotState }> {
+  ): Promise<{
+    readonly applied: boolean;
+    readonly entries: readonly { readonly slotId: string; readonly changed: boolean; readonly state: NimiShellSlotState }[];
+  }> {
     const client = capturedScope?.features.modelSettings ? capturedScope.client : undefined;
-    if (!client?.aiConfig) return { applied: false, changed: false };
+    if (!client?.aiConfig || slotsForRecord.length === 0) return { applied: false, entries: [] };
     const read = Symbol();
-    this._slotReads.set(slot.slotId, read);
-    const snap = await client.aiConfig.get({ slotId: slot.slotId });
-    if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
-      return { applied: false, changed: false };
+    this._slotReads.set(recordSlotId, read);
+    const snap = await client.aiConfig.get({ slotId: recordSlotId });
+    if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch || this._slotReads.get(recordSlotId) !== read) {
+      return { applied: false, entries: [] };
     }
+    const voiceSlots = slotsForRecord.filter((slot) => slot.capabilityContract === 'audio.synthesize');
+    const shouldLoadVoices = Boolean(
+      snap.config
+      && voiceSlots.length > 0
+      && (slotsForRecord.length === 1
+        || snap.config.capabilities.some((entry) => entry.capabilityContract === 'audio.synthesize')),
+    );
     let voices: readonly NimiAppAIConfigPresetVoiceOption[] | undefined;
-    if (slot.capabilityContract === 'audio.synthesize') {
+    if (shouldLoadVoices) {
       const voicesRes = await client.aiConfig
-        .listOptions({ kind: 'preset-voices', slotId: slot.slotId })
+        .listOptions({ kind: 'preset-voices', slotId: recordSlotId })
         .catch(() => null);
       if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
-        return { applied: false, changed: false };
+        return { applied: false, entries: [] };
       }
       if (voicesRes && voicesRes.kind === 'preset-voices') {
         voices = voicesRes.options;
       }
     }
-    // A later read or write can take ownership while this request is in flight.
-    if (this._slotReads.get(slot.slotId) !== read) return { applied: false, changed: false };
-    const current = this._slotSnapshots.get(slot.slotId);
-    if (current && BigInt(snap.revision) < BigInt(current.revision)) return { applied: false, changed: false };
-    this._slotSnapshots.set(slot.slotId, snap);
-    if (voices) {
-      this._slotPresetVoices.set(slot.slotId, voices);
+    // A missing record has revision zero. Recreated records get a fresh
+    // nonzero revision above the previous one.
+    if (this._slotReads.get(recordSlotId) !== read) return { applied: false, entries: [] };
+    const current = this._slotSnapshots.get(recordSlotId);
+    if (current && snap.revision !== '0' && BigInt(snap.revision) < BigInt(current.revision)) {
+      return { applied: false, entries: [] };
     }
-    const projected = this.projectSlotState(slot);
-    return { applied: true, changed: projected.changed, state: projected.state };
+    // Preserve the identity of a continuously empty slot. An intervening
+    // creation and deletion must produce a different empty snapshot.
+    if (snap.revision !== '0' || current?.revision !== '0') this._slotSnapshots.set(recordSlotId, snap);
+    if (voices) {
+      for (const voiceSlot of voiceSlots) {
+        this._slotPresetVoices.set(voiceSlot.slotId, voices);
+      }
+    }
+    const entries = slotsForRecord.map((slot) => {
+      const projected = this.projectSlotState(slot);
+      return { slotId: slot.slotId, changed: projected.changed, state: projected.state };
+    });
+    return { applied: true, entries };
   }
 
-  private async refreshSlotInternal(slotId: string): Promise<boolean> {
+  private async refreshSlotInternal(slotIdOrRecordId: string): Promise<ReadonlySet<string>> {
     const capturedScope = this.scope;
     const capturedEpoch = this._slotCacheEpoch;
-    const slot = this.getDeclaredSlots().find((entry) => entry.slotId === slotId);
-    if (!slot || !capturedScope?.features.modelSettings) return false;
+    const emitted = new Set<string>();
+    if (!capturedScope?.features.modelSettings) return emitted;
+    const matchedSlot = this.getDeclaredSlots().find((entry) => entry.slotId === slotIdOrRecordId);
+    const recordSlotId = matchedSlot ? this.resolveRecordSlotId(matchedSlot) : slotIdOrRecordId;
+    const group = this.getSlotsForRecord(recordSlotId);
+    if (group.length === 0) return emitted;
     try {
-      const result = await this.fetchSlotSnapshotAndVoices(slot, capturedScope, capturedEpoch);
+      const result = await this.fetchRecordSnapshot(recordSlotId, group, capturedScope, capturedEpoch);
       if (!result.applied || this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
-        return false;
+        return emitted;
       }
       this.render();
       this.notifyInternal();
-      if (result.changed && result.state) {
-        this.dispatchEvent(
-          new CustomEvent('nimi:slot-change', {
-            bubbles: true,
-            composed: true,
-            detail: { slotId: slot.slotId, slot: result.state },
-          }),
-        );
-        return true;
+      for (const entry of result.entries) {
+        if (entry.changed && this._slotStates.get(entry.slotId) === entry.state) {
+          emitted.add(entry.slotId);
+          this.dispatchEvent(
+            new CustomEvent('nimi:slot-change', {
+              bubbles: true,
+              composed: true,
+              detail: { slotId: entry.slotId, slot: entry.state },
+            }),
+          );
+        }
       }
     } catch {
       // Keep previous slot projection on transient read failure.
     }
-    return false;
+    return emitted;
   }
 
   async refreshSlot(slotId: string): Promise<void> {
@@ -839,8 +1115,18 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const client = capturedScope?.features.modelSettings ? capturedScope.client : undefined;
     if (!client?.aiConfig) return emitted;
     const declared = this.getDeclaredSlots();
+    const groups = new Map<string, NimiDeclaredAiSlot[]>();
+    for (const slot of declared) {
+      const recordSlotId = this.resolveRecordSlotId(slot);
+      const list = groups.get(recordSlotId);
+      if (list) list.push(slot);
+      else groups.set(recordSlotId, [slot]);
+    }
+    const groupedEntries = [...groups.entries()];
     const results = await Promise.allSettled(
-      declared.map((slot) => this.fetchSlotSnapshotAndVoices(slot, capturedScope, capturedEpoch)),
+      groupedEntries.map(([recordSlotId, slots]) =>
+        this.fetchRecordSnapshot(recordSlotId, slots, capturedScope, capturedEpoch),
+      ),
     );
     if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
       return emitted;
@@ -848,18 +1134,19 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this.syncDeclaredSlotDefaults();
     this.render();
     this.notifyInternal();
-    for (let i = 0; i < declared.length; i += 1) {
-      const slot = declared[i]!;
-      const result = results[i];
-      if (result?.status === 'fulfilled' && result.value.applied && result.value.changed && result.value.state) {
-        emitted.add(slot.slotId);
-        this.dispatchEvent(
-          new CustomEvent('nimi:slot-change', {
-            bubbles: true,
-            composed: true,
-            detail: { slotId: slot.slotId, slot: result.value.state },
-          }),
-        );
+    for (const result of results) {
+      if (result.status !== 'fulfilled' || !result.value.applied) continue;
+      for (const entry of result.value.entries) {
+        if (entry.changed && this._slotStates.get(entry.slotId) === entry.state) {
+          emitted.add(entry.slotId);
+          this.dispatchEvent(
+            new CustomEvent('nimi:slot-change', {
+              bubbles: true,
+              composed: true,
+              detail: { slotId: entry.slotId, slot: entry.state },
+            }),
+          );
+        }
       }
     }
     return emitted;
@@ -873,7 +1160,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const capturedScope = this.scope;
     const capturedEpoch = this._slotCacheEpoch;
     const client = capturedScope?.features.modelSettings ? capturedScope.client : undefined;
-    if (!client?.aiConfig || typeof client.aiConfig.seedFromAccountDefault !== 'function') return;
+    if (!client?.aiConfig || typeof client.aiConfig.seedFromAccountDefault !== 'function'
+      || this._drawerSaving || this._drawerSeeding) return;
     const declared = this.getDeclaredSlots();
     if (declared.length === 0) return;
 
@@ -882,30 +1170,45 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._drawerNotice = null;
     this.render();
     try {
+      const grouped = new Map<string, { capabilityContracts: string[]; localOnly: boolean }>();
+      for (const slot of declared) {
+        const recordSlotId = this.resolveRecordSlotId(slot);
+        const current = grouped.get(recordSlotId) ?? { capabilityContracts: [], localOnly: true };
+        if (!current.capabilityContracts.includes(slot.capabilityContract)) {
+          current.capabilityContracts.push(slot.capabilityContract);
+        }
+        if (!isSlotLocalOnly(slot)) current.localOnly = false;
+        grouped.set(recordSlotId, current);
+      }
       const seedResult = await client.aiConfig.seedFromAccountDefault({
-        slots: declared.map((slot) => ({
-          slotId: slot.slotId,
-          capabilityContracts: [slot.capabilityContract],
-          ...(isSlotLocalOnly(slot) ? { routePolicy: 'local-only' as const } : {}),
+        slots: [...grouped.entries()].map(([recordSlotId, group]) => ({
+          slotId: recordSlotId,
+          capabilityContracts: group.capabilityContracts,
+          ...(group.localOnly ? { routePolicy: 'local-only' as const } : {}),
         })),
       });
       if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
+      for (const seededRecordSlotId of seedResult.seededSlots) this._slotChannel?.postMessage(seededRecordSlotId);
       const emitted = await this.refreshSlotsInternal();
       if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
       if (seedResult.seededSlots.length > 0) {
         this._drawerNotice = getShellCopy(this._locale).accountDefaultsApplied;
       }
-      for (const seededSlotId of seedResult.seededSlots) {
-        if (emitted.has(seededSlotId)) continue;
-        const updated = this._slotStates.get(seededSlotId);
-        if (updated) {
-          this.dispatchEvent(
-            new CustomEvent('nimi:slot-change', {
-              bubbles: true,
-              composed: true,
-              detail: { slotId: seededSlotId, slot: updated },
-            }),
-          );
+      for (const seededRecordSlotId of seedResult.seededSlots) {
+        const matchingSlots = this.getSlotsForRecord(seededRecordSlotId);
+        const targets = matchingSlots.length > 0 ? matchingSlots.map((slot) => slot.slotId) : [seededRecordSlotId];
+        for (const targetSlotId of targets) {
+          if (emitted.has(targetSlotId)) continue;
+          const updated = this._slotStates.get(targetSlotId);
+          if (updated) {
+            this.dispatchEvent(
+              new CustomEvent('nimi:slot-change', {
+                bubbles: true,
+                composed: true,
+                detail: { slotId: targetSlotId, slot: updated },
+              }),
+            );
+          }
         }
       }
     } catch {
@@ -923,17 +1226,30 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   private async acceptSlotWrite(
     slot: NimiDeclaredAiSlot,
-    receipt: Pick<SlotConfig, 'config' | 'revision'>,
+    previous: SlotConfig,
+    receipt: SlotConfig,
     scope: NimiAppScope | null,
     epoch: number,
   ): Promise<void> {
-    this._slotReads.delete(slot.slotId);
-    this._slotSnapshots.set(slot.slotId, { config: receipt.config, revision: receipt.revision });
-    this.projectSlotState(slot);
+    const recordSlotId = this.resolveRecordSlotId(slot);
+    this._slotChannel?.postMessage(recordSlotId);
+    // A peer may have committed another change before this receipt arrived.
+    // Keep any intervening projection until a fresh read resolves the order.
+    const current = this._slotSnapshots.get(recordSlotId);
+    const intervened = previous.revision === '0' ? current !== previous : current?.revision !== previous.revision;
+    if (intervened) {
+      await this.refreshSlotInternal(slot.slotId);
+      return;
+    }
+    this._slotReads.delete(recordSlotId);
+    this._slotSnapshots.set(recordSlotId, receipt);
+    for (const sibling of this.getSlotsForRecord(recordSlotId)) {
+      this.projectSlotState(sibling);
+    }
     this.render();
     this.notifyInternal();
     const emitted = await this.refreshSlotInternal(slot.slotId);
-    if (this.scope !== scope || this._slotCacheEpoch !== epoch || emitted) return;
+    if (this.scope !== scope || this._slotCacheEpoch !== epoch || emitted.has(slot.slotId)) return;
     const state = this._slotStates.get(slot.slotId);
     if (state) {
       this.dispatchEvent(new CustomEvent('nimi:slot-change', {
@@ -963,58 +1279,90 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   private async saveSlotChoice(
     slot: NimiDeclaredAiSlot,
-    applyIntent: SlotCandidateOption['applyIntent'],
+    change: SlotCandidateOption['applyIntent'] | 'clear',
     direct = false,
   ): Promise<boolean> {
     const capturedScope = this.scope;
     const capturedEpoch = this._slotCacheEpoch;
     const client = capturedScope?.features.modelSettings ? capturedScope.client : undefined;
     if (!client?.aiConfig || this._drawerSaving || this._drawerSeeding) return false;
+    const initialCurrentSlot = this.getDeclaredSlots().find((entry) => entry.slotId === slot.slotId);
+    if (!initialCurrentSlot || !sameDeclaredSlotBinding(slot, initialCurrentSlot)) return false;
+    const recordSlotId = this.resolveRecordSlotId(initialCurrentSlot);
+    let slotSnapshot = this._slotSnapshots.get(recordSlotId);
+    if (change === 'clear' && !slotSnapshot?.config) return false;
     this._drawerSaving = true;
     this._drawerError = null;
     this._drawerNotice = null;
     this.render();
     try {
-      let slotSnapshot = this._slotSnapshots.get(slot.slotId);
       if (!slotSnapshot) {
-        slotSnapshot = await client.aiConfig.get({ slotId: slot.slotId });
+        await this.fetchRecordSnapshot(recordSlotId, this.getSlotsForRecord(recordSlotId), capturedScope, capturedEpoch);
         if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return false;
-        this._slotSnapshots.set(slot.slotId, slotSnapshot);
+        slotSnapshot = this._slotSnapshots.get(recordSlotId);
+        if (!slotSnapshot) return false;
       }
-      const existingIntents = [...(slotSnapshot.config?.capabilities ?? [])];
-      const existingIndex = existingIntents.findIndex(
-        (intent) => intent.capabilityContract === slot.capabilityContract,
-      );
-      const existingDefaults = existingIndex >= 0 ? readDefaultsFromIntent(existingIntents[existingIndex]!) : undefined;
-      const nextIntent = applyIntent(slot, existingDefaults);
-      if (existingIndex >= 0) {
-        existingIntents[existingIndex] = nextIntent;
+      const currentSlot = this.getDeclaredSlots().find((entry) => entry.slotId === slot.slotId);
+      if (!currentSlot || !sameDeclaredSlotBinding(slot, currentSlot)) return false;
+      const target = { slotId: recordSlotId, expectedRevision: slotSnapshot.revision };
+      let result;
+      if (change === 'clear') {
+        const existingCapabilities = slotSnapshot.config?.capabilities ?? [];
+        const remainingCapabilities = existingCapabilities.filter(
+          (intent) => intent.capabilityContract !== currentSlot.capabilityContract,
+        );
+        if (existingCapabilities.length > 0 && remainingCapabilities.length === existingCapabilities.length) {
+          return false;
+        }
+        if (remainingCapabilities.length > 0) {
+          result = await client.aiConfig.overwrite({ ...target, capabilities: remainingCapabilities });
+        } else {
+          result = await client.aiConfig.deleteSlot(target);
+        }
       } else {
-        existingIntents.push(nextIntent);
+        const capabilities = [...(slotSnapshot.config?.capabilities ?? [])];
+        const index = capabilities.findIndex((intent) => intent.capabilityContract === currentSlot.capabilityContract);
+        const next = change(currentSlot, capabilities[index]);
+        const allowedRoutes = resolveSlotAllowedRoutes(currentSlot);
+        const routeKind = next.route.oneofKind;
+        if (
+          (routeKind === 'local' && !allowedRoutes.has('local'))
+          || (routeKind === 'cloud' && !allowedRoutes.has('cloud'))
+          || (routeKind === 'external' && !allowedRoutes.has('external'))
+        ) {
+          return false;
+        }
+        if (index < 0) capabilities.push(next);
+        else capabilities[index] = next;
+        result = await client.aiConfig.overwrite({ ...target, capabilities });
       }
-
-      const result = await client.aiConfig.overwrite({
-        slotId: slot.slotId,
-        expectedRevision: slotSnapshot.revision,
-        capabilities: existingIntents,
-      });
       if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return false;
       if (result.outcome === 'conflict') {
         this._drawerError = getShellCopy(this._locale).modelRevisionConflict;
         await this.refreshSlotInternal(slot.slotId);
         return false;
       }
-      await this.acceptSlotWrite(slot, result, capturedScope, capturedEpoch);
+      const receipt = result.outcome === 'deleted'
+        ? { config: null, revision: result.revision, effectiveSelections: [] }
+        : { config: result.config, revision: result.revision };
+      await this.acceptSlotWrite(slot, slotSnapshot, receipt, capturedScope, capturedEpoch);
       return true;
     } catch (error) {
       if (this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
         const copy = getShellCopy(this._locale);
         const { actionHint, reasonCode } = extractNimiErrorFields(error);
-        this._drawerError = actionHint === 'configure_azure_model_deployment' || actionHint === 'configure_bedrock_model_invocation'
-          ? copy.cloudBindingRequired
-          : direct && (reasonCode === 'AI_CONFIG_INVALID' || reasonCode === 'ai-config-invalid')
+        if (change === 'clear' && (reasonCode === 'AI_CONFIG_NOT_FOUND' || reasonCode === 'ai-config-not-found')) {
+          this._drawerError = copy.modelRevisionConflict;
+          await this.refreshSlotInternal(slot.slotId);
+        } else if (change === 'clear') {
+          this._drawerError = copy.clearModelFailed;
+        } else if (actionHint === 'configure_azure_model_deployment' || actionHint === 'configure_bedrock_model_invocation') {
+          this._drawerError = copy.cloudBindingRequired;
+        } else {
+          this._drawerError = direct && (reasonCode === 'AI_CONFIG_INVALID' || reasonCode === 'ai-config-invalid')
             ? copy.directModelInvalid
             : copy.modelSaveFailed;
+        }
       }
       return false;
     } finally {
@@ -1027,42 +1375,20 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   async selectSlotVoice(slotId: string, voiceId: string): Promise<void> {
-    const capturedScope = this.scope;
-    const capturedEpoch = this._slotCacheEpoch;
-    const client = capturedScope?.features.modelSettings ? capturedScope.client : undefined;
-    if (!client?.aiConfig) return;
     const slot = this.getDeclaredSlots().find((entry) => entry.slotId === slotId);
     if (!slot) return;
-    this._drawerSaving = true;
-    this._drawerError = null;
-    this._drawerNotice = null;
-    this.render();
-    try {
-      let slotSnapshot = this._slotSnapshots.get(slot.slotId);
-      if (!slotSnapshot) {
-        slotSnapshot = await client.aiConfig.get({ slotId: slot.slotId });
-        if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
-        this._slotSnapshots.set(slot.slotId, slotSnapshot);
-      }
-      const existingIntents = [...(slotSnapshot.config?.capabilities ?? [])];
-      const existingIndex = existingIntents.findIndex(
-        (intent) => intent.capabilityContract === slot.capabilityContract,
-      );
-      const baseIntent =
-        existingIndex >= 0
-          ? existingIntents[existingIndex]!
-          : createNimiLocalAIConfigCapabilityIntent({
-              capabilityContract: slot.capabilityContract,
-              requiredFeatures: [...(slot.requiredFeatures ?? [])],
-            });
-      const existingDefaults = readDefaultsFromIntent(baseIntent) ?? {};
-      const nextDefaults: Record<string, NimiJsonValue> = { ...existingDefaults };
+    await this.saveSlotChoice(slot, (_, current) => {
+      const baseIntent = current ?? createNimiLocalAIConfigCapabilityIntent({
+        capabilityContract: slot.capabilityContract,
+        requiredFeatures: [...(slot.requiredFeatures ?? [])],
+      });
+      const nextDefaults: Record<string, NimiJsonValue> = { ...readDefaultsFromIntent(baseIntent) };
       if (voiceId) {
         nextDefaults.voiceId = voiceId;
       } else {
         delete nextDefaults.voiceId;
       }
-      const nextIntent: NimiPortableAppAIConfigIntent = {
+      return {
         capabilityContract: baseIntent.capabilityContract,
         requiredFeatures: [...baseIntent.requiredFeatures],
         route: baseIntent.route,
@@ -1072,32 +1398,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
             }
           : {}),
       };
-      if (existingIndex >= 0) existingIntents[existingIndex] = nextIntent;
-      else existingIntents.push(nextIntent);
-
-      const result = await client.aiConfig.overwrite({
-        slotId: slot.slotId,
-        expectedRevision: slotSnapshot.revision,
-        capabilities: existingIntents,
-      });
-      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
-      if (result.outcome === 'conflict') {
-        this._drawerError = getShellCopy(this._locale).modelRevisionConflict;
-        await this.refreshSlotInternal(slot.slotId);
-        return;
-      }
-      await this.acceptSlotWrite(slot, result, capturedScope, capturedEpoch);
-    } catch {
-      if (this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
-        this._drawerError = getShellCopy(this._locale).modelSaveFailed;
-      }
-    } finally {
-      if (this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
-        this._drawerSaving = false;
-        this.render();
-        this.notifyInternal();
-      }
-    }
+    });
   }
 
   triggerSignIn(): void {
@@ -1248,8 +1549,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           restore: (target) => {
             if (!this.isConnected || !target || typeof target !== 'object') return;
             if (!('section' in target)) this.openCenter();
-            else if (target.section === 'account' || target.section === 'agents') this.openCenter({ section: target.section });
-            else if (target.section === 'models') {
+            else if (target.section === 'overview' || target.section === 'account' || target.section === 'agents') {
+              this.openCenter({ section: target.section });
+            } else if (target.section === 'models') {
               const slot = 'slotId' in target && this.getDeclaredSlots().find(s => s.slotId === target.slotId);
               this.openCenter(slot ? { section: 'models', slotId: slot.slotId } : { section: 'models' });
             }
@@ -1458,6 +1760,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
 
+    this.syncSlotChannel();
     this.dispatchEvent(
       new CustomEvent('nimi:state-change', {
         bubbles: true,
@@ -1625,6 +1928,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         const localeChanged = nextLocale !== this._locale;
         if (localeChanged) {
           this._locale = nextLocale;
+          if (this._agentHost) this._agentHost.lang = nextLocale;
+          this._agentMount?.setLanguage(nextLocale);
         }
         this.computeAndApplyTheme(false);
         if (localeChanged) {
@@ -1756,6 +2061,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   private getDeclaredSlots(): readonly NimiDeclaredAiSlot[] {
+    if (this._declaredSlotsOverride) {
+      return this._declaredSlotsOverride;
+    }
     if (Array.isArray(this._bootstrap.aiSlots)) {
       return this._bootstrap.aiSlots;
     }
@@ -1789,15 +2097,22 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const previous =
       this._slotStates.get(slot.slotId)
       ?? mapSelectionToSlotState(slot, undefined, undefined, []);
-    const snapshot = this._slotSnapshots.get(slot.slotId);
+    const snapshot = this._slotSnapshots.get(this.resolveRecordSlotId(slot));
     const intents = snapshot?.config?.capabilities ?? [];
     const selections = snapshot?.effectiveSelections ?? [];
     const intent = intents.find((entry) => entry.capabilityContract === slot.capabilityContract);
+    if (!snapshot?.config || (slot.capabilityContract === 'audio.synthesize' && !intent)) {
+      this._slotPresetVoices.delete(slot.slotId);
+    }
     const selection = selections.find((entry) => entry.capabilityContract === slot.capabilityContract);
     const voices = this._slotPresetVoices.get(slot.slotId) ?? [];
     const next = mapSelectionToSlotState(slot, intent, selection, voices);
-    this._slotStates.set(slot.slotId, next);
-    return { state: next, changed: hasSlotStateChanged(previous, next) };
+    // A batch waiting for other slots can still emit this change after an
+    // identical single-slot refresh, but must not emit a superseded state.
+    const changed = hasSlotStateChanged(previous, next);
+    const state = changed ? next : previous;
+    this._slotStates.set(slot.slotId, state);
+    return { state, changed };
   }
 
   private async loadDrawerData(models: HTMLElement): Promise<void> {
@@ -1858,16 +2173,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         subtitle: copy.currentMachineLocalHint,
         source: 'local',
         capabilityContract: slot.capabilityContract,
-        applyIntent: (targetSlot, existingDefaults) => ({
+        applyIntent: (targetSlot, current) => ({
           ...createNimiLocalAIConfigCapabilityIntent({
             capabilityContract: targetSlot.capabilityContract,
             requiredFeatures: [...(targetSlot.requiredFeatures ?? [])],
           }),
-          ...(existingDefaults && Object.keys(existingDefaults).length > 0
-            ? {
-                defaults: nimiRuntimeJsonToProtoStruct(existingDefaults),
-              }
-            : {}),
+          ...(current?.defaults ? { defaults: current.defaults } : {}),
         }),
       });
     }
@@ -1898,18 +2209,14 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
                     ? target.verificationState
                     : undefined,
                 capabilityContract: slot.capabilityContract,
-                applyIntent: (targetSlot, existingDefaults) => ({
+                applyIntent: (targetSlot, current) => ({
                   ...createNimiExternalAIConfigCapabilityIntent({
                     capabilityContract: targetSlot.capabilityContract,
                     executorRef: exec.executorRef,
                     targetRef: target.targetRef,
                     requiredFeatures: [...(targetSlot.requiredFeatures ?? [])],
                   }),
-                  ...(existingDefaults && Object.keys(existingDefaults).length > 0
-                    ? {
-                        defaults: nimiRuntimeJsonToProtoStruct(existingDefaults),
-                      }
-                    : {}),
+                  ...(current?.defaults ? { defaults: current.defaults } : {}),
                 }),
               });
             }
@@ -1965,17 +2272,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
 
     if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
-    if (!cached && slot.capabilityContract === 'audio.synthesize') {
-      const voicesRes = await client.aiConfig
-        .listOptions({ kind: 'preset-voices', slotId: slot.slotId })
-        .catch(() => null);
-      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
-      if (voicesRes && voicesRes.kind === 'preset-voices') {
-        this._slotPresetVoices.set(slot.slotId, voicesRes.options);
-      }
-    }
-
-    if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
     if (this._candidateLoads.get(slot.slotId) !== request) return;
     this._slotCandidates.set(slot.slotId, { options, connectors, truncated, search, cloudError });
   }
@@ -2016,10 +2312,15 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       return;
     }
 
+    const appName = this._bootstrap.displayName || copy.defaultAppName;
     const hasModels = this.hasModelSection();
-    const hasAgents = !!(scope?.features.localAgents || scope?.features.agentManagement) && !this.hasAttribute('hide-agents');
+    const hasAgents = this.hasAgentSection();
+    const hasOverview = this.hasOverviewSection(hasModels, hasAgents);
     const target = this._centerTarget;
-    const requested = target?.section ?? (hasModels ? 'models' : 'account');
+    const rawRequested = target?.section ?? this.defaultCenterSection();
+    const requested = rawRequested === 'overview' && !hasOverview
+      ? (hasModels ? 'models' : hasAgents ? 'agents' : 'account')
+      : rawRequested;
     const suspended = !blocked && !scope && !!this._snapshot.webView && target?.section !== 'account'
       && dialog?.dataset.section === 'models';
     const section = suspended ? 'models' : blocked || !scope ? 'account'
@@ -2036,6 +2337,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
 
+    if (blocked) {
+      this._headerPopover = 'none';
+      this._pendingConfirm = null;
+    }
+
     const entering = !dialog?.open || dialog.dataset.section !== section || dialog.dataset.locked !== String(blocked);
     const viaKeyboard = entering && this.captureFocusTarget().deep?.matches('button:focus-visible, a:focus-visible');
     if (!dialog) {
@@ -2044,15 +2350,48 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       // Keep host-level shortcuts outside the active modal, without
       // canceling native Escape or stealing it from an inner control.
       dialog.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') event.stopPropagation();
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        if (this._pendingConfirm) {
+          event.preventDefault();
+          this._pendingConfirm = null;
+          this.render();
+          return;
+        }
+        if (this._headerPopover !== 'none') {
+          event.preventDefault();
+          const prev = this._headerPopover;
+          this._headerPopover = 'none';
+          this.render();
+          dialog?.querySelector<HTMLElement>(prev === 'connection' ? '.center-conn-btn' : '.center-access-btn')?.focus();
+        }
       });
       dialog.addEventListener('cancel', (event) => {
         if (event.target !== dialog) return;
         event.preventDefault();
+        if (this._pendingConfirm) {
+          this._pendingConfirm = null;
+          this.render();
+          return;
+        }
+        if (this._headerPopover !== 'none') {
+          this._headerPopover = 'none';
+          this.render();
+          return;
+        }
         this.closeCenter();
       });
       dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) this.closeCenter();
+        if (event.target === dialog) {
+          this.closeCenter();
+          return;
+        }
+        if (this._headerPopover !== 'none' && event.target instanceof Element) {
+          if (!event.target.closest('.center-conn-wrap, .center-access-wrap')) {
+            this._headerPopover = 'none';
+            this.render();
+          }
+        }
       });
       dialog.addEventListener('close', () => {
         // A platform back request can be non-cancelable. Keep a required
@@ -2065,7 +2404,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       handle.type = 'button';
       handle.append(centerIcon(doc, 'chevron'));
       handle.addEventListener('click', () => this.closeCenter());
-      panel.append(handle, createEl(doc, 'header', 'center-header'), createEl(doc, 'div', 'center-content'));
+      panel.append(
+        handle,
+        createEl(doc, 'header', 'center-header'),
+        createEl(doc, 'div', 'center-content'),
+        createEl(doc, 'footer', 'center-footer'),
+      );
       dialog.append(panel);
       this.container.append(dialog);
     }
@@ -2082,22 +2426,48 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     grip.hidden = blocked;
     grip.setAttribute('aria-label', copy.close);
 
+    const attentionCount = this.countAttentionItems(hasModels);
     const header = panel.querySelector<HTMLElement>('.center-header')!;
     header.hidden = blocked;
     if (!blocked) {
-      const next = this.centerHeader(pcName, section, hasModels, hasAgents);
+      const next = this.centerHeader(appName, pcName, section, hasOverview, hasModels, hasAgents, attentionCount);
       if (!header.isEqualNode(next)) header.replaceWith(next);
     }
+
+    const footer = panel.querySelector<HTMLElement>('.center-footer')!;
+    const showFooter = !blocked && this._snapshot.identity.status === 'signed-in';
+    footer.hidden = !showFooter;
+    if (showFooter) {
+      const nextFooter = this.centerFooter(appName, pcName);
+      if (!footer.isEqualNode(nextFooter)) footer.replaceWith(nextFooter);
+    }
+
+    panel.querySelector('.center-toast')?.remove();
+    if (!blocked && this._toastMessage) {
+      const toast = createEl(doc, 'div', 'center-toast');
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.append(createEl(doc, 'div', 'center-toast-pill', this._toastMessage));
+      panel.append(toast);
+    }
+
+    panel.querySelector('.center-confirm-scrim')?.remove();
+    if (!blocked && this._pendingConfirm) {
+      panel.append(this.renderConfirmOverlay(appName, pcName, this._pendingConfirm));
+    }
+
     if (section !== 'agents') this.disposeAgent();
 
     content.inert = suspended;
     if (suspended) return;
+    let pendingModelLoad: HTMLElement | null = null;
+    let pendingPartnerHost: HTMLElement | null = null;
     if (section === 'models') {
       const current = content.querySelector<HTMLElement>('.center-models');
       const models = this.renderModels(current);
       if (current !== models) {
         content.replaceChildren(models);
-        void this.loadDrawerData(models);
+        pendingModelLoad = models;
       }
     } else if (section === 'agents' && scope) {
       if (!this._agentHost) {
@@ -2107,14 +2477,18 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         host.dataset.nimiDensity = 'compact';
         host.lang = this._locale;
         content.replaceChildren(host);
-        void this.showPartners(host, scope, agentHandle);
+        pendingPartnerHost = host;
       }
+    } else if (section === 'overview' && hasOverview && !blocked && scope && this._snapshot.identity.status === 'signed-in') {
+      const current = content.querySelector<HTMLElement>('.center-overview');
+      const overview = this.renderOverview(current, appName, pcName, hasModels, hasAgents);
+      if (current !== overview) content.replaceChildren(overview);
     } else {
       const card = section === 'unavailable'
         ? createEl(doc, 'p', 'status-banner', copy.sectionUnavailable)
         : !blocked && scope && this._snapshot.identity.status === 'signed-in'
-          ? this.connectedAccount(hasAgents && !hasModels)
-          : this.renderAccountCard(this._bootstrap.displayName || copy.defaultAppName, pcName);
+          ? this.connectedAccount(hasAgents && !hasModels, pcName, true)
+          : this.renderAccountCard(appName, pcName);
       if (!content.firstElementChild?.isEqualNode(card)) content.replaceChildren(card);
     }
 
@@ -2126,64 +2500,774 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         : blocked ? content.querySelector<HTMLElement>('button:enabled, a[href]') : null;
       (focus ?? panel).focus({ preventScroll: true });
     }
+
+    if (pendingModelLoad) {
+      void this.loadDrawerData(pendingModelLoad);
+    } else if (pendingPartnerHost && scope) {
+      void this.showPartners(pendingPartnerHost, scope, agentHandle);
+    }
   }
 
-  private centerHeader(pcName: string, section: string, hasModels: boolean, hasAgents: boolean): HTMLElement {
+  private centerHeader(
+    appName: string,
+    pcName: string,
+    section: string,
+    hasOverview: boolean,
+    hasModels: boolean,
+    hasAgents: boolean,
+    attentionCount: number,
+  ): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const header = createEl(doc, 'header', 'center-header');
-    const row = createEl(doc, 'div', 'center-row');
+    const row = createEl(doc, 'div', 'center-header-row');
     const identity = this._snapshot.identity;
     const status = this._snapshot.runtime.status;
-    const backToModels = section === 'account' && hasModels && !hasAgents;
-    const canNavigate = section !== 'account' || backToModels;
-    const account = canNavigate ? createEl(doc, 'button', 'center-account') : createEl(doc, 'div', 'center-summary');
-    if (account instanceof HTMLButtonElement) {
-      account.type = 'button';
-      account.dataset.section = 'account';
-      account.title = backToModels ? copy.backToModels : copy.accountHeading;
-      account.setAttribute('aria-label', account.title);
-      account.addEventListener('click', () => this.openCenter({ section: backToModels ? 'models' : 'account' }));
+    const isDesktop = this._session?.account.kind === 'home-managed';
+    const homeTitle = isDesktop ? copy.openNimiHomeDesktop : copy.openNimiHome;
+
+    // 1. Left: Nimi Home brand mark link/button
+    const homeUrl = !isDesktop ? this.getOfficialUrl('/account') : undefined;
+    if (homeUrl) {
+      const homeLink = createEl(doc, 'a', 'center-home-btn');
+      homeLink.href = homeUrl;
+      homeLink.target = '_blank';
+      homeLink.rel = 'noreferrer';
+      homeLink.title = homeTitle;
+      homeLink.setAttribute('aria-label', homeTitle);
+      homeLink.append(createNimiBrandSvg(doc, 'center-logo', 'nimi-center-logo'));
+      row.append(homeLink);
+    } else {
+      const homeBtn = createEl(doc, 'button', 'center-home-btn');
+      homeBtn.type = 'button';
+      homeBtn.title = homeTitle;
+      homeBtn.setAttribute('aria-label', homeTitle);
+      homeBtn.append(createNimiBrandSvg(doc, 'center-logo', 'nimi-center-logo'));
+      homeBtn.addEventListener('click', () => {
+        this._headerPopover = 'none';
+        this.triggerOpenAccountOwner();
+      });
+      row.append(homeBtn);
     }
-    if (identity.status === 'signed-in') account.appendChild(createNimiBrandSvg(doc, 'center-logo', 'nimi-center-logo'));
-    const label = createEl(doc, 'span', 'center-user');
-    label.append(createEl(doc, 'strong', undefined, identity.status === 'signed-in'
-      ? identity.user?.displayName || copy.signedInLabel : copy.centerTitle));
-    const connection = createEl(doc, 'span', 'center-connection');
-    const dot = createEl(doc, 'span', 'status-dot');
-    dot.dataset.status = status;
-    const text = identity.status !== 'signed-in' ? copy.statusSignedOut : status === 'connected'
-      ? `${pcName} · ${copy.statusConnected}` : status === 'recovering' ? copy.statusReconnecting
-        : status === 'connecting' ? copy.statusConnecting : copy.statusDisconnected;
-    connection.append(dot, text);
-    if (identity.status === 'signed-in') label.append(connection);
-    account.append(label);
-    if (canNavigate) {
-      const arrow = centerIcon(doc, 'chevron');
-      arrow.classList.add(backToModels ? 'account-back' : 'account-expand');
-      account.append(arrow);
+
+    // 2. Center: Single-row task tabs (or quiet title when no task tabs apply)
+    const center = createEl(doc, 'div', 'center-head-center');
+    const signedInConnected = identity.status === 'signed-in' && Boolean(this.scope);
+    const tabItems: Array<{ readonly key: 'overview' | 'models' | 'agents'; readonly title: string; readonly icon: 'home' | 'models' | 'partners' }> = [];
+    if (signedInConnected && hasOverview) {
+      tabItems.push({ key: 'overview', title: copy.overviewHeading, icon: 'home' });
+      if (hasModels) tabItems.push({ key: 'models', title: copy.aiModelsHeading, icon: 'models' });
+      if (hasAgents) tabItems.push({ key: 'agents', title: copy.agentsHeading, icon: 'partners' });
     }
+    if (tabItems.length > 1) {
+      const tablist = createEl(doc, 'div', 'center-tabs');
+      tablist.setAttribute('role', 'tablist');
+      tablist.setAttribute('aria-label', copy.centerTitle);
+      tabItems.forEach((item, index) => {
+        const selected = section === item.key;
+        const tab = createEl(doc, 'button', 'center-tab');
+        tab.type = 'button';
+        tab.setAttribute('role', 'tab');
+        tab.dataset.section = item.key;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        tab.append(centerIcon(doc, item.icon), createEl(doc, 'span', undefined, item.title));
+        if (item.key === 'overview' && attentionCount > 0) {
+          const badge = createEl(doc, 'span', 'center-tab-badge', String(attentionCount));
+          badge.setAttribute('aria-label', copy.overviewTabAttentionLabel(attentionCount));
+          tab.append(badge);
+        }
+        tab.addEventListener('click', () => {
+          this._headerPopover = 'none';
+          this.openCenter({ section: item.key });
+        });
+        tab.addEventListener('keydown', (event) => {
+          const last = tabItems.length - 1;
+          const next =
+            event.key === 'ArrowRight' ? (index + 1) % tabItems.length
+              : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
+                : event.key === 'Home' ? 0
+                  : event.key === 'End' ? last
+                    : -1;
+          if (next < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          const nextItem = tabItems[next]!;
+          this.openCenter({ section: nextItem.key });
+          const nextBtn = this.root.querySelector<HTMLButtonElement>(`.center-tab[data-section="${nextItem.key}"]`);
+          nextBtn?.focus();
+        });
+        tablist.append(tab);
+      });
+      center.append(tablist);
+    } else if (signedInConnected && section === 'agents' && this._solePartnerHeader) {
+      const partnerHead = createEl(doc, 'div', 'center-head-partner');
+      partnerHead.setAttribute('role', 'status');
+      const avatar = createEl(
+        doc,
+        'span',
+        'center-head-partner-avatar',
+        Array.from(this._solePartnerHeader.displayName)[0] ?? 'A',
+      );
+      avatar.setAttribute('aria-hidden', 'true');
+      if (this._solePartnerHeader.avatarUrl) {
+        const img = createEl(doc, 'img');
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.remove(), { once: true });
+        img.src = this._solePartnerHeader.avatarUrl;
+        avatar.append(img);
+      }
+      partnerHead.append(avatar, createEl(doc, 'span', 'center-head-title', this._solePartnerHeader.displayName));
+      center.append(partnerHead);
+    } else {
+      const quietTitle = !signedInConnected
+        ? copy.centerTitle
+        : section === 'models'
+          ? copy.aiModelsHeading
+          : section === 'agents'
+            ? copy.agentsHeading
+            : copy.connectionAndAccessHeading;
+      center.append(createEl(doc, 'span', 'center-head-title', quietTitle));
+    }
+    row.append(center);
+
+    // 3. Right: Connection trigger (icon+dot when healthy; readable semantic pill when unhealthy) + divider + explicit Close (×)
+    const tools = createEl(doc, 'div', 'center-head-tools');
+    if (identity.status === 'signed-in') {
+      const tunnelUnready = Boolean(this._tunnelStatus && this._tunnelStatus.state !== 'ready');
+      const healthy = status === 'connected' && !tunnelUnready && !this._checkingConnection;
+      const statusText = this._checkingConnection
+        ? copy.checkingConnection
+        : status === 'connecting'
+          ? copy.statusConnecting
+          : status === 'recovering'
+            ? copy.statusReconnecting
+            : status !== 'connected'
+              ? copy.statusDisconnected
+              : tunnelUnready
+                ? copy.pcAppStoppedTitle(appName)
+                : copy.statusConnected;
+      const shortStatusText = this._checkingConnection
+        ? copy.checkingConnection
+        : status === 'connecting'
+          ? copy.statusConnecting
+          : status === 'recovering'
+            ? copy.statusReconnecting
+            : status !== 'connected'
+              ? copy.statusDisconnected
+              : copy.tunnelUnavailableTitle(appName);
+
+      const connWrap = createEl(doc, 'div', 'center-conn-wrap');
+      const connBtn = createEl(doc, 'button', 'center-conn-btn');
+      connBtn.type = 'button';
+      connBtn.dataset.healthy = String(healthy);
+      connBtn.dataset.shellAction = 'connection-menu';
+      connBtn.setAttribute('aria-expanded', String(this._headerPopover === 'connection'));
+      connBtn.setAttribute('aria-label', copy.connectionOptionsAriaLabel(pcName, statusText));
+      connBtn.title = copy.connectionOptionsAriaLabel(pcName, statusText);
+      const iconWrap = createEl(doc, 'span', 'center-conn-icon-wrap');
+      iconWrap.append(centerIcon(doc, 'computer'));
+      if (healthy) {
+        const dot = createEl(doc, 'span', 'center-conn-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        iconWrap.append(dot);
+      }
+      connBtn.append(iconWrap);
+      if (!healthy) {
+        connBtn.append(createEl(doc, 'span', undefined, shortStatusText));
+      }
+      connBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this._headerPopover = this._headerPopover === 'connection' ? 'none' : 'connection';
+        this.render();
+      });
+      connWrap.append(connBtn);
+
+      if (this._headerPopover === 'connection') {
+        const popover = createEl(doc, 'div', 'center-conn-popover');
+        popover.setAttribute('role', 'group');
+        popover.setAttribute('aria-label', copy.accountHeading);
+        popover.dataset.shellPart = 'connection-popover';
+
+        const meta = createEl(doc, 'div', 'center-conn-meta');
+        const metaRow = createEl(doc, 'div', 'center-conn-meta-row');
+        metaRow.append(createEl(doc, 'strong', undefined, pcName));
+        const stSpan = createEl(doc, 'span', 'center-conn-status', statusText);
+        stSpan.dataset.healthy = String(healthy);
+        const dot = createEl(doc, 'span', 'status-dot');
+        dot.dataset.status = healthy ? 'connected' : status === 'connected' ? 'recovering' : status;
+        dot.setAttribute('aria-hidden', 'true');
+        stSpan.prepend(dot);
+        metaRow.append(stSpan);
+        meta.append(metaRow, createEl(doc, 'small', undefined, isDesktop ? copy.localHostConnectionNote : copy.remoteHostConnectionNote));
+        popover.append(meta);
+
+        // Carrier-truthful actions
+        if (isDesktop) {
+          const manageBtn = createEl(doc, 'button', 'center-conn-action');
+          manageBtn.type = 'button';
+          manageBtn.append(centerIcon(doc, 'shield'), copy.manageConnectionsInHome, centerIcon(doc, 'external'));
+          manageBtn.addEventListener('click', () => {
+            this._headerPopover = 'none';
+            this.render();
+            this.triggerOpenAccountOwner();
+          });
+          popover.append(manageBtn);
+        } else {
+          const deviceUrl = this.getOfficialUrl('/account/runtime');
+          if (deviceUrl) {
+            const link = createEl(doc, 'a', 'center-conn-action');
+            link.href = deviceUrl;
+            link.target = '_blank';
+            link.rel = 'noreferrer';
+            link.append(centerIcon(doc, 'computer'), copy.viewDeviceStatus, centerIcon(doc, 'external'));
+            popover.append(link);
+          }
+        }
+
+        const checkBtn = createEl(doc, 'button', 'center-conn-action');
+        checkBtn.type = 'button';
+        checkBtn.disabled = this._checkingConnection || this._snapshot.busy !== 'none';
+        checkBtn.append(centerIcon(doc, 'refresh'), status === 'connected' ? copy.checkConnection : copy.connectPcCta);
+        checkBtn.addEventListener('click', () => {
+          this._headerPopover = 'none';
+          if (status === 'connected') {
+            this._checkingConnection = true;
+            this.render();
+            void this._session?.recheck().finally(() => {
+              this._checkingConnection = false;
+              if (this._snapshot.runtime.status === 'connected') {
+                this.flashToast(copy.connectionHealthyNotice);
+              } else {
+                this.render();
+              }
+            });
+          } else {
+            this.render();
+            this.triggerConnect();
+          }
+        });
+        popover.append(checkBtn);
+
+        // Remote carriers only: Disconnect this App (with confirmation)
+        if (!isDesktop && status === 'connected') {
+          const discBtn = createEl(doc, 'button', 'center-conn-action');
+          discBtn.type = 'button';
+          discBtn.dataset.tone = 'danger';
+          discBtn.dataset.shellAction = 'connection';
+          discBtn.append(centerIcon(doc, 'disconnect'), copy.disconnectThisApp);
+          discBtn.addEventListener('click', () => {
+            this._headerPopover = 'none';
+            this._pendingConfirm = 'disconnect';
+            this.render();
+          });
+          popover.append(discBtn);
+        }
+
+        connWrap.append(popover);
+      }
+
+      tools.append(connWrap, createEl(doc, 'span', 'center-head-divider'));
+    }
+
     const close = createEl(doc, 'button', 'center-close');
     close.append(centerIcon(doc, 'close'));
     close.type = 'button';
     close.setAttribute('aria-label', copy.close);
+    close.title = copy.close;
     close.addEventListener('click', () => this.closeCenter());
-    row.append(account, close);
+    tools.append(close);
+
+    row.append(tools);
     header.append(row);
-    if (!hasModels || !hasAgents) return header;
-    const tabs = createEl(doc, 'div', 'center-nav');
-    const addSection = (name: 'models' | 'agents', title: string) => {
-      const button = createEl(doc, 'button', 'center-section', title);
-      button.type = 'button';
-      button.dataset.section = name;
-      button.setAttribute('aria-pressed', String(section === name));
-      button.addEventListener('click', () => this.openCenter({ section: name }));
-      tabs.append(button);
-    };
-    addSection('models', copy.aiModelsHeading);
-    addSection('agents', copy.agentsHeading);
-    header.append(tabs);
     return header;
+  }
+
+  private centerFooter(appName: string, pcName: string): HTMLElement {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const footer = createEl(doc, 'footer', 'center-footer');
+    footer.dataset.shellPart = 'center-footer';
+    const identity = this._snapshot.identity;
+    const displayName = identity.status === 'signed-in' ? identity.user?.displayName || copy.signedInLabel : copy.signedInLabel;
+    const isDesktop = this._session?.account.kind === 'home-managed';
+
+    const left = createEl(doc, 'div', 'center-footer-left');
+    const userChip = createEl(doc, 'div', 'center-user-chip');
+    const initial = createEl(doc, 'span', 'center-user-initial', Array.from(displayName)[0] ?? 'N');
+    initial.setAttribute('aria-hidden', 'true');
+    userChip.append(initial, createEl(doc, 'strong', undefined, displayName));
+    left.append(userChip);
+
+    // Truthful App Access & Trust Scope Popover (strictly derived from scope.features + bootstrap)
+    const accessWrap = createEl(doc, 'div', 'center-access-wrap');
+    const accessBtn = createEl(doc, 'button', 'center-access-btn');
+    accessBtn.type = 'button';
+    accessBtn.dataset.shellAction = 'access-scope';
+    accessBtn.setAttribute('aria-expanded', String(this._headerPopover === 'access'));
+    accessBtn.append(centerIcon(doc, 'shield'), createEl(doc, 'span', undefined, copy.accessScopeLabel));
+    accessBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this._headerPopover = this._headerPopover === 'access' ? 'none' : 'access';
+      this.render();
+    });
+    accessWrap.append(accessBtn);
+
+    if (this._headerPopover === 'access') {
+      const popover = createEl(doc, 'div', 'center-access-popover');
+      popover.setAttribute('role', 'group');
+      popover.setAttribute('aria-label', copy.accessScopeTitle(appName));
+      popover.dataset.shellPart = 'access-popover';
+
+      const head = createEl(doc, 'div', 'center-access-head');
+      head.append(
+        createEl(doc, 'strong', undefined, copy.accessScopeTitle(appName)),
+        createEl(doc, 'small', undefined, `${pcName} · ${isDesktop ? copy.localHostConnectionNote : copy.remoteHostConnectionNote}`),
+      );
+      popover.append(head);
+
+      const list = createEl(doc, 'ul', 'center-access-list');
+      const items = this.collectActiveAccessItems();
+      for (const [title, desc] of items) {
+        const li = createEl(doc, 'li');
+        const box = createEl(doc, 'div');
+        box.append(createEl(doc, 'strong', undefined, title), createEl(doc, 'small', undefined, desc));
+        li.append(centerIcon(doc, 'check'), box);
+        list.append(li);
+      }
+      popover.append(list);
+
+      const pledge = createEl(doc, 'div', 'center-access-pledge');
+      pledge.append(centerIcon(doc, 'shield'), createEl(doc, 'span', undefined, copy.accessScopePledge));
+      popover.append(pledge);
+
+      const links = createEl(doc, 'div', 'center-access-links');
+      if (isDesktop) {
+        const manageBtn = createEl(doc, 'button', 'summary-action');
+        manageBtn.type = 'button';
+        manageBtn.append(copy.manageConnectionsInHome, centerIcon(doc, 'external'));
+        manageBtn.addEventListener('click', () => {
+          this._headerPopover = 'none';
+          this.render();
+          this.triggerOpenAccountOwner();
+        });
+        links.append(manageBtn);
+      } else {
+        const runtimeUrl = this.getOfficialUrl('/account/runtime');
+        if (runtimeUrl) {
+          const link = createEl(doc, 'a');
+          link.href = runtimeUrl;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          link.append(copy.manageConnectionsInHome, centerIcon(doc, 'external'));
+          links.append(link);
+        }
+      }
+      const introUrl = this._bootstrap.introductionUrl
+        ? safeExternalUrl(this._bootstrap.officialWebBaseUrl, this._bootstrap.introductionUrl)
+        : undefined;
+      if (introUrl) {
+        const about = createEl(doc, 'a');
+        about.href = introUrl;
+        about.target = '_blank';
+        about.rel = 'noreferrer';
+        about.append(copy.aboutApp, centerIcon(doc, 'external'));
+        links.append(about);
+      }
+      if (links.childNodes.length > 0) popover.append(links);
+      accessWrap.append(popover);
+    }
+
+    left.append(accessWrap);
+
+    const right = createEl(doc, 'div', 'center-footer-right');
+    if (isDesktop) {
+      right.append(createEl(doc, 'span', 'center-account-role', copy.currentAccountRole));
+    } else {
+      const signOutBtn = createEl(doc, 'button', 'center-signout-btn', copy.signOut);
+      signOutBtn.type = 'button';
+      signOutBtn.dataset.shellAction = 'footer-sign-out';
+      signOutBtn.disabled = this._snapshot.busy !== 'none';
+      signOutBtn.addEventListener('click', () => {
+        this._headerPopover = 'none';
+        this._pendingConfirm = 'sign-out';
+        this.render();
+      });
+      right.append(signOutBtn);
+    }
+
+    const mobileBack = createEl(doc, 'button', 'center-mobile-return');
+    mobileBack.type = 'button';
+    mobileBack.append(centerIcon(doc, 'arrowLeft'), copy.backToApp);
+    mobileBack.addEventListener('click', () => this.closeCenter());
+    right.append(mobileBack);
+
+    footer.append(left, right);
+    return footer;
+  }
+
+  private collectActiveAccessItems(): Array<readonly [string, string]> {
+    const copy = getShellCopy(this._locale);
+    const items: Array<readonly [string, string]> = [];
+    const features = this.scope?.features;
+    if (features?.modelSettings) {
+      items.push([copy.accessScopeModelsTitle, copy.accessScopeModelsDesc]);
+    }
+    if (features?.agentManagement) {
+      items.push([copy.accessScopeAgentsManageTitle, copy.accessScopeAgentsManageDesc]);
+    } else if (features?.localAgents) {
+      items.push([copy.accessScopeAgentsViewTitle, copy.accessScopeAgentsViewDesc]);
+    }
+    if (this._tunnelStatus || this.hasDeclaredTunnelRoutes()) {
+      items.push([copy.accessScopeTunnelTitle, copy.accessScopeTunnelDesc]);
+    }
+    items.push([copy.accessScopeStorageTitle, copy.accessScopeStorageDesc]);
+    return items;
+  }
+
+  private computeOverviewPostures(largeCatalog: boolean): Array<{
+    readonly slot: NimiDeclaredAiSlot;
+    readonly state: NimiShellSlotState | undefined;
+    readonly posture: SlotTriState;
+  }> {
+    const slots = this.getDeclaredSlots();
+    const raw = slots.map((slot, index) => ({
+      slot,
+      index,
+      state: this.getSlotState(slot.slotId) ?? undefined,
+      posture: classifySlotPosture(this.getSlotState(slot.slotId) ?? undefined),
+    }));
+    if (largeCatalog) {
+      const rank = (posture: SlotTriState) => (posture === 'blocked' ? 0 : posture === 'ready' ? 1 : 2);
+      raw.sort((left, right) => (rank(left.posture) - rank(right.posture)) || (left.index - right.index));
+    }
+    return raw.map(({ slot, state, posture }) => ({ slot, state, posture }));
+  }
+
+  private populateOverviewSlotList(
+    list: HTMLElement,
+    postures: ReadonlyArray<{
+      readonly slot: NimiDeclaredAiSlot;
+      readonly state: NimiShellSlotState | undefined;
+      readonly posture: SlotTriState;
+    }>,
+    largeCatalog: boolean,
+  ): void {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const query = largeCatalog ? this._overviewSearch.trim().toLowerCase() : '';
+    const filtered = query
+      ? postures.filter(({ slot, state }) =>
+        [
+          slot.label || modelConfigCapabilityFallbackLabel(slot.capabilityContract),
+          slot.capabilityContract,
+          slot.slotId,
+          state?.modelName ?? '',
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(query))
+      : postures;
+    const rows: HTMLElement[] = [];
+    if (filtered.length === 0 && query) {
+      rows.push(createEl(doc, 'p', 'overview-slot-empty', copy.noCapabilityMatches));
+    } else {
+      for (const { slot, state, posture } of filtered) {
+        const rowBtn = createEl(doc, 'button', 'overview-slot-row');
+        rowBtn.type = 'button';
+        rowBtn.dataset.slotId = slot.slotId;
+        const info = createEl(doc, 'div', 'overview-slot-info');
+        const labelText = slot.label || modelConfigCapabilityFallbackLabel(slot.capabilityContract);
+        const titleRow = createEl(doc, 'span', 'overview-slot-title', labelText);
+        if (isSlotLocalOnly(slot)) {
+          const localTag = createEl(doc, 'span', 'badge', copy.localOnlyBadge);
+          localTag.dataset.source = 'local';
+          titleRow.append(localTag);
+        }
+        const subParts: string[] = [];
+        if (posture === 'unset') {
+          subParts.push(copy.unconfigured);
+        } else {
+          if (state && state.source !== 'unset') subParts.push(copy.sourceLabels[state.source]);
+          subParts.push(state?.modelName || copy.currentMachineLocalOption);
+          if (state?.verificationState) {
+            subParts.push(state.verificationState === 'verified' ? copy.verifiedLabel : copy.unverifiedLabel);
+          }
+        }
+        if (largeCatalog && slot.capabilityContract && labelText !== slot.capabilityContract) {
+          subParts.push(slot.capabilityContract);
+        }
+        info.append(titleRow, createEl(doc, 'span', 'overview-slot-sub', subParts.join(' · ')));
+        const pill = createEl(
+          doc,
+          'span',
+          'posture-pill',
+          posture === 'ready' ? copy.slotPostureReady : posture === 'blocked' ? copy.slotPostureBlocked : copy.slotPostureUnset,
+        );
+        pill.dataset.posture = posture;
+        rowBtn.append(info, pill, centerIcon(doc, 'chevron'));
+        rowBtn.addEventListener('click', () => this.openCenter({ section: 'models', slotId: slot.slotId }));
+        rows.push(rowBtn);
+      }
+    }
+    list.replaceChildren(...rows);
+  }
+
+  private buildOverviewSectionHead(slots: readonly NimiDeclaredAiSlot[], readyCount: number): HTMLElement {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const sectionHead = createEl(doc, 'div', 'overview-section-head');
+    const heading = createEl(doc, 'h3');
+    heading.append(copy.aiModelsHeading, createEl(doc, 'span', 'overview-count', `${readyCount}/${slots.length}`));
+    sectionHead.append(heading);
+    if (this.scope?.client?.aiConfig?.seedFromAccountDefault
+      && slots.some((item) => this._slotSnapshots.get(this.resolveRecordSlotId(item))?.config === null)) {
+      const seedBtn = createEl(doc, 'button', 'summary-action');
+      seedBtn.type = 'button';
+      seedBtn.dataset.shellAction = 'seed-account-default';
+      seedBtn.disabled = this._drawerSaving || this._drawerSeeding;
+      seedBtn.append(centerIcon(doc, 'sparkles'), this._drawerSeeding ? copy.applyingAccountDefaults : copy.applyAccountDefaultsCta);
+      seedBtn.addEventListener('click', () => { void this.seedSlotsFromAccountDefault(); });
+      sectionHead.append(seedBtn);
+    }
+    return sectionHead;
+  }
+
+  private buildOverviewBlockedCard(
+    blockedEntries: ReadonlyArray<{ readonly slot: NimiDeclaredAiSlot }>,
+  ): HTMLElement | null {
+    if (blockedEntries.length === 0) return null;
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const firstBlocked = blockedEntries[0]!;
+    const blockedCard = createEl(doc, 'div', 'overview-blocked-card');
+    const banner = createEl(doc, 'div', 'status-banner');
+    banner.dataset.tone = 'danger';
+    banner.setAttribute('role', 'status');
+    const bannerText = createEl(doc, 'div');
+    bannerText.append(
+      createEl(doc, 'strong', undefined, copy.overviewSlotBlockedTitle(firstBlocked.slot.label || modelConfigCapabilityFallbackLabel(firstBlocked.slot.capabilityContract))),
+      createEl(doc, 'p', 'subtitle', copy.overviewSlotBlockedBody),
+    );
+    banner.append(centerIcon(doc, 'alert'), bannerText);
+    blockedCard.append(banner);
+    const actionsRow = createEl(doc, 'div', 'actions-row');
+    const fixBtn = createEl(doc, 'button', 'btn btn-primary btn-inline btn-sm', copy.changeModelCta);
+    fixBtn.type = 'button';
+    fixBtn.addEventListener('click', () => this.openCenter({ section: 'models', slotId: firstBlocked.slot.slotId }));
+    actionsRow.append(fixBtn);
+    blockedCard.append(actionsRow);
+    return blockedCard;
+  }
+
+  private renderOverview(
+    existing: HTMLElement | null,
+    appName: string,
+    pcName: string,
+    hasModels: boolean,
+    hasAgents: boolean,
+  ): HTMLElement {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const slots = hasModels ? this.getDeclaredSlots() : [];
+    const largeCatalog = slots.length > 6;
+    const postures = hasModels ? this.computeOverviewPostures(largeCatalog) : [];
+    const readyCount = postures.filter((entry) => entry.posture === 'ready').length;
+    const unsetEntries = postures.filter((entry) => entry.posture === 'unset');
+    const requiredUnsetEntries = unsetEntries.filter((entry) => entry.slot.required !== false);
+    const blockedEntries = postures.filter((entry) => entry.posture === 'blocked');
+
+    const computeOverallPill = () => {
+      const overallPosture: SlotTriState =
+        blockedEntries.length > 0
+          ? 'blocked'
+          : requiredUnsetEntries.length > 0
+            ? 'unset'
+            : unsetEntries.length === 0 || readyCount > 0
+              ? 'ready'
+              : 'unset';
+      const overallText =
+        blockedEntries.length > 0
+          ? copy.overviewBlockedCount(blockedEntries.length)
+          : requiredUnsetEntries.length > 0
+            ? copy.overviewPendingCount(requiredUnsetEntries.length)
+            : unsetEntries.length === 0
+              ? copy.overviewAllReady
+              : readyCount > 0
+                ? copy.overviewConfiguredCount(readyCount, slots.length)
+                : copy.slotPostureUnset;
+      const pill = createEl(doc, 'span', 'posture-pill', overallText);
+      pill.dataset.posture = overallPosture;
+      return pill;
+    };
+
+    if (
+      largeCatalog
+      && existing
+      && existing.dataset.largeCatalog === 'true'
+      && existing.lang === this._locale
+      && existing.dataset.hasAgents === String(hasAgents)
+    ) {
+      const nextPill = computeOverallPill();
+      const prevPill = existing.querySelector('.overview-app-head .posture-pill');
+      if (prevPill && !prevPill.isEqualNode(nextPill)) prevPill.replaceWith(nextPill);
+      const nextHead = this.buildOverviewSectionHead(slots, readyCount);
+      const prevHead = existing.querySelector('.overview-section-head');
+      if (prevHead && !prevHead.isEqualNode(nextHead)) prevHead.replaceWith(nextHead);
+      const blockedWrap = existing.querySelector<HTMLElement>('.overview-blocked-slot');
+      if (blockedWrap) {
+        const nextBlocked = this.buildOverviewBlockedCard(blockedEntries);
+        if (!nextBlocked) blockedWrap.replaceChildren();
+        else if (!blockedWrap.firstElementChild?.isEqualNode(nextBlocked)) blockedWrap.replaceChildren(nextBlocked);
+      }
+      const list = existing.querySelector<HTMLElement>('.overview-slot-list');
+      if (list) this.populateOverviewSlotList(list, postures, true);
+      return existing;
+    }
+
+    const root = createEl(doc, 'section', 'center-overview');
+    root.dataset.shellPart = 'overview';
+    root.dataset.largeCatalog = String(largeCatalog);
+    root.dataset.hasAgents = String(hasAgents);
+    root.lang = this._locale;
+    root.setAttribute('aria-label', copy.overviewHeading);
+
+    // App Header
+    const appHead = createEl(doc, 'div', 'overview-app-head');
+    if (this._bootstrap.iconUrl) {
+      const img = createEl(doc, 'img', 'overview-app-icon');
+      img.src = this._bootstrap.iconUrl;
+      img.alt = '';
+      appHead.append(img);
+    } else {
+      const iconBox = createEl(doc, 'span', 'overview-app-icon');
+      iconBox.setAttribute('aria-hidden', 'true');
+      iconBox.append(centerIcon(doc, hasModels ? 'models' : hasAgents ? 'partners' : 'computer'));
+      appHead.append(iconBox);
+    }
+    const meta = createEl(doc, 'div', 'overview-app-meta');
+    meta.append(createEl(doc, 'small', undefined, copy.currentAppLabel), createEl(doc, 'h2', undefined, appName));
+    appHead.append(meta);
+    if (slots.length > 0) {
+      appHead.append(computeOverallPill());
+    }
+    root.append(appHead);
+
+    // Block 1: Multi-Slot AI Models overview
+    if (slots.length > 0) {
+      root.append(this.buildOverviewSectionHead(slots, readyCount));
+      const blockedWrap = createEl(doc, 'div', 'overview-blocked-slot');
+      const blockedCard = this.buildOverviewBlockedCard(blockedEntries);
+      if (blockedCard) blockedWrap.append(blockedCard);
+      root.append(blockedWrap);
+
+      const list = createEl(doc, 'div', 'overview-slot-list');
+      if (largeCatalog) {
+        const searchBox = createEl(doc, 'label', 'model-search overview-slot-search');
+        const searchInput = createEl(doc, 'input', 'search-input');
+        searchInput.type = 'search';
+        searchInput.dataset.shellPart = 'overview-search';
+        searchInput.placeholder = copy.searchCapabilitiesPlaceholder;
+        searchInput.setAttribute('aria-label', copy.searchCapabilitiesPlaceholder);
+        searchInput.value = this._overviewSearch;
+        let composing = false;
+        const applyFilter = () => {
+          if (this._overviewSearch === searchInput.value) return;
+          this._overviewSearch = searchInput.value;
+          this.populateOverviewSlotList(list, this.computeOverviewPostures(true), true);
+        };
+        searchInput.addEventListener('compositionstart', () => { composing = true; });
+        searchInput.addEventListener('compositionend', () => {
+          composing = false;
+          applyFilter();
+        });
+        searchInput.addEventListener('input', () => {
+          if (!composing) applyFilter();
+        });
+        searchBox.append(centerIcon(doc, 'search'), searchInput);
+        root.append(searchBox);
+      }
+
+      this.populateOverviewSlotList(list, postures, largeCatalog);
+      root.append(list);
+    }
+
+    // Block 2: Local Partners quick entry (strictly on-demand; NEVER eagerly calls agents.listReferences!)
+    if (hasAgents) {
+      const partnerHead = createEl(doc, 'div', 'overview-section-head');
+      partnerHead.append(createEl(doc, 'h3', undefined, copy.agentsHeading));
+      root.append(partnerHead);
+      const partnerCard = createEl(doc, 'button', 'overview-partner-card');
+      partnerCard.type = 'button';
+      partnerCard.dataset.section = 'agents';
+      const pInfo = createEl(doc, 'div', 'overview-slot-info');
+      pInfo.append(
+        createEl(doc, 'span', 'overview-slot-title', copy.openPartnersCta),
+        createEl(doc, 'span', 'overview-slot-sub', copy.openPartnersCardHint),
+      );
+      partnerCard.append(centerIcon(doc, 'partners'), pInfo, centerIcon(doc, 'chevron'));
+      partnerCard.addEventListener('click', () => this.openCenter({ section: 'agents' }));
+      root.append(partnerCard);
+    }
+
+    // Block 3: Zero-model, zero-partner Apps (e.g., tunnel / data-only) get direct account & connection actions
+    if (!hasModels && !hasAgents) {
+      root.append(this.connectedAccount(false, pcName, false));
+    }
+
+    if (this._snapshot.issue || this._tunnelStatus?.reasonCode) {
+      root.append(this.renderTechnicalDetails());
+    }
+    return existing?.isEqualNode(root) ? existing : root;
+  }
+
+  private renderConfirmOverlay(appName: string, pcName: string, kind: 'disconnect' | 'sign-out'): HTMLElement {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    const scrim = createEl(doc, 'div', 'center-confirm-scrim');
+    scrim.addEventListener('click', (event) => {
+      if (event.target === scrim) {
+        this._pendingConfirm = null;
+        this.render();
+      }
+    });
+    const sheet = createEl(doc, 'div', 'center-confirm-sheet');
+    sheet.setAttribute('role', 'alertdialog');
+    sheet.setAttribute('aria-modal', 'true');
+    const title = createEl(doc, 'h2', undefined, kind === 'disconnect' ? copy.disconnectConfirmTitle : copy.signOutConfirmTitle);
+    const body = createEl(
+      doc,
+      'p',
+      undefined,
+      kind === 'disconnect' ? copy.disconnectConfirmBody(appName, pcName) : copy.signOutConfirmBody(appName),
+    );
+    const warn = createEl(doc, 'p', 'center-confirm-warning', copy.disconnectConfirmWarning);
+    const actions = createEl(doc, 'div', 'center-confirm-actions');
+    const cancelBtn = createEl(doc, 'button', 'btn btn-secondary btn-inline btn-sm', copy.cancel);
+    cancelBtn.type = 'button';
+    cancelBtn.dataset.shellAction = 'confirm-cancel';
+    cancelBtn.addEventListener('click', () => {
+      this._pendingConfirm = null;
+      this.render();
+    });
+    const confirmBtn = createEl(
+      doc,
+      'button',
+      'btn btn-danger btn-inline btn-sm',
+      kind === 'disconnect' ? copy.confirmDisconnectCta : copy.confirmSignOutCta,
+    );
+    confirmBtn.type = 'button';
+    confirmBtn.dataset.shellAction = kind === 'disconnect' ? 'confirm-disconnect' : 'confirm-sign-out';
+    confirmBtn.addEventListener('click', () => {
+      this._pendingConfirm = null;
+      this.render();
+      if (kind === 'disconnect') this.triggerDisconnect();
+      else this.triggerSignOut();
+    });
+    actions.append(cancelBtn, confirmBtn);
+    sheet.append(title, body, warn, actions);
+    scrim.append(sheet);
+    return scrim;
   }
 
   private async showPartners(host: HTMLElement, scope: NimiAppScope, agentHandle?: NimiLocalAppAgentHandle): Promise<void> {
@@ -2199,10 +3283,22 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         const module = await loadAgentCenter();
         if (!current()) return;
         host.textContent = '';
+        const hostDisplaysSolePartner = !this.hasOverviewSection(this.hasModelSection(), this.hasAgentSection());
         this._agentMount = module.mount(host, scope.client, {
-          language: this._locale, initialAgentHandle: agentHandle,
+          language: this._locale,
+          initialAgentHandle: agentHandle,
           native: this._session?.account.kind === 'home-managed',
-          modelSettings: scope.features.modelSettings,
+          referenceVoiceSlotId: this.referenceVoiceSlotId(this.getDeclaredSlots()),
+          hostDisplaysSolePartner,
+          onSolePartnerChange: hostDisplaysSolePartner
+            ? (partner) => {
+              if (!current()) return;
+              const prev = this._solePartnerHeader;
+              if (prev?.displayName === partner?.displayName && prev?.avatarUrl === partner?.avatarUrl) return;
+              this._solePartnerHeader = partner;
+              this.render();
+            }
+            : undefined,
         });
         return;
       }
@@ -2210,7 +3306,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       if (!current()) return;
       host.replaceChildren();
       host.setAttribute('aria-label', copy.agentsHeading);
-      if (!this.hasModelSection()) host.append(createEl(this.ownerDocument, 'h2', 'center-subtitle', copy.agentsHeading));
       if (!refs.length) host.append(createEl(this.ownerDocument, 'p', 'subtitle', copy.noPartners));
       const desktop = this._session?.account.kind === 'home-managed';
       const notice = createEl(this.ownerDocument, 'p', 'subtitle', copy.partnerScope);
@@ -2285,11 +3380,21 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     return bar;
   }
 
-  private connectedAccount(showPartners: boolean): HTMLElement {
+  private connectedAccount(showPartners: boolean, pcName: string, standalone: boolean): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const section = createEl(doc, 'section', 'account-settings');
     section.setAttribute('aria-label', copy.accountHeading);
+    if (standalone) {
+      const ambient = createEl(doc, 'div', 'overview-ambient');
+      const ambientRow = createEl(doc, 'div', 'overview-ambient-row');
+      const dot = createEl(doc, 'span', 'status-dot');
+      dot.dataset.status = this._snapshot.runtime.status;
+      dot.setAttribute('aria-hidden', 'true');
+      ambientRow.append(dot, createEl(doc, 'span', undefined, `${pcName} · ${copy.statusConnected}`));
+      ambient.append(ambientRow);
+      section.append(ambient);
+    }
     const actions = createEl(doc, 'div', 'account-actions');
     if (showPartners) {
       const partners = createEl(doc, 'button', 'account-action');
@@ -2320,13 +3425,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       disconnect.type = 'button';
       disconnect.dataset.shellAction = 'connection';
       disconnect.append(centerIcon(doc, 'disconnect'), copy.disconnect);
-      disconnect.addEventListener('click', () => this.triggerDisconnect());
-      const signOut = createEl(doc, 'button', 'account-action account-sign-out');
-      signOut.type = 'button';
-      signOut.disabled = this._snapshot.busy !== 'none';
-      signOut.append(centerIcon(doc, 'signOut'), copy.signOut);
-      signOut.addEventListener('click', () => this.triggerSignOut());
-      actions.append(disconnect, signOut);
+      disconnect.addEventListener('click', () => {
+        this._headerPopover = 'none';
+        this._pendingConfirm = 'disconnect';
+        this.render();
+      });
+      actions.append(disconnect);
     }
     section.append(actions);
     if (this._snapshot.issue || this._tunnelStatus?.reasonCode) section.append(this.renderTechnicalDetails());
@@ -2872,7 +3976,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const declaredSlots = this.getDeclaredSlots();
     const unsetSlotCount =
       status === 'connected'
-        ? declaredSlots.filter((slot) => (this._slotStates.get(slot.slotId)?.source ?? 'unset') === 'unset').length
+        ? declaredSlots.filter((slot) => this.isSlotAttentionNeeded(slot)).length
         : 0;
     const isAttentionNeeded =
       status === 'disconnected' || status === 'unavailable' || unsetSlotCount > 0;
@@ -2952,9 +4056,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const header = createEl(doc, 'div', 'model-summary-header');
     const label = createEl(doc, 'div', 'summary-label', copy.currentModel);
     // Only an absent record can be seeded. An unresolved Local route is already configured.
-    if (this.scope?.client.aiConfig.seedFromAccountDefault
-      && this.getDeclaredSlots().some(item => this._slotSnapshots.get(item.slotId)?.config === null)) {
-      const seed = createEl(doc, 'button', 'seed-action', this._drawerSeeding ? copy.applyingAccountDefaults : copy.applyAccountDefaultsCta);
+    if (this.scope?.client?.aiConfig?.seedFromAccountDefault
+      && this.getDeclaredSlots().some(item => this._slotSnapshots.get(this.resolveRecordSlotId(item))?.config === null)) {
+      const seed = createEl(doc, 'button', 'summary-action', this._drawerSeeding ? copy.applyingAccountDefaults : copy.applyAccountDefaultsCta);
       seed.type = 'button';
       seed.dataset.shellAction = 'seed-account-default';
       seed.disabled = this._drawerSaving || this._drawerSeeding;
@@ -2964,10 +4068,33 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const title = createEl(doc, 'div', 'model-line');
     const name = state?.modelName || (state?.source === 'local' ? copy.currentMachineLocalOption : copy.unconfigured);
     title.append(createEl(doc, 'strong', 'model-current', name));
+    const posture = classifySlotPosture(state ?? undefined);
+    const posturePill = createEl(
+      doc,
+      'span',
+      'posture-pill',
+      posture === 'ready' ? copy.slotPostureReady : posture === 'blocked' ? copy.slotPostureBlocked : copy.slotPostureUnset,
+    );
+    posturePill.dataset.posture = posture;
+    title.append(posturePill);
     if (state && state.source !== 'unset') {
       const source = createEl(doc, 'span', 'badge', copy.sourceLabels[state.source]);
       source.dataset.source = state.source;
       title.append(source);
+    }
+    const recordSlotId = this.resolveRecordSlotId(slot);
+    const canClearSlot = Boolean(
+      snapshot?.config
+      && (this.getSlotsForRecord(recordSlotId).length === 1
+        || snapshot.config.capabilities.some((entry) => entry.capabilityContract === slot.capabilityContract)),
+    );
+    if (canClearSlot) {
+      const clear = createEl(doc, 'button', 'summary-action', copy.clearModel);
+      clear.type = 'button';
+      clear.dataset.shellAction = 'clear-slot';
+      clear.disabled = this._drawerLoading || this._drawerSaving || this._drawerSeeding;
+      clear.addEventListener('click', () => { void this.saveSlotChoice(slot, 'clear'); });
+      title.append(clear);
     }
     header.append(label, title);
     const resource = snapshot?.effectiveSelections?.find(item => item.capabilityContract === slot.capabilityContract)?.resource;
@@ -2981,6 +4108,23 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const existing = summary.querySelector('.model-summary-header');
     if (!existing) summary.prepend(header);
     else if (!existing.isEqualNode(header)) existing.replaceWith(header);
+
+    const existingCloudNotice = body.querySelector<HTMLElement>('.cloud-notice');
+    if (state?.source === 'cloud') {
+      if (!existingCloudNotice) {
+        const notice = createEl(doc, 'div', 'cloud-notice');
+        notice.setAttribute('role', 'note');
+        notice.append(centerIcon(doc, 'alert'), createEl(doc, 'span', undefined, copy.cloudPrivacyCostNotice));
+        summary.after(notice);
+      } else {
+        const span = existingCloudNotice.querySelector('span');
+        if (span && span.textContent !== copy.cloudPrivacyCostNotice) {
+          span.textContent = copy.cloudPrivacyCostNotice;
+        }
+      }
+    } else {
+      existingCloudNotice?.remove();
+    }
   }
 
   private updateReasoningControl(body: HTMLElement, slot: NimiDeclaredAiSlot, snapshot: SlotConfig | undefined): void {
@@ -3048,7 +4192,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const candidates = body.querySelector<HTMLElement>('.candidate-list-container')!;
-    const snapshot = this._slotSnapshots.get(activeSlot.slotId);
+    const snapshot = this._slotSnapshots.get(this.resolveRecordSlotId(activeSlot));
     this.updateModelSummary(body, activeSlot, snapshot);
     this.updateReasoningControl(body, activeSlot, snapshot);
     const results = this._slotCandidates.get(activeSlot.slotId);
@@ -3068,7 +4212,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
               await this.loadCandidatesForSlot(activeSlot, this.scope, this._slotCacheEpoch, { refresh });
               if (!candidates.isConnected) return;
               this.populateDrawerCandidateList(candidates, activeSlot);
-              const intent = this._slotSnapshots.get(activeSlot.slotId)?.config?.capabilities
+              const intent = this._slotSnapshots.get(this.resolveRecordSlotId(activeSlot))?.config?.capabilities
                 .find((entry) => entry.capabilityContract === activeSlot.capabilityContract);
               if (activeSlot.capabilityContract === 'text.generate'
                 && intent?.route.oneofKind === 'cloud' && intent.route.cloud.connectorRef === refresh) {
@@ -3131,14 +4275,51 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     select.value = voices.some((voice) => voice.voiceId === voiceId) ? voiceId! : '';
   }
 
+  private formatSlotSelectOptionLabel(slot: NimiDeclaredAiSlot): string {
+    const copy = getShellCopy(this._locale);
+    const label = slot.label || modelConfigCapabilityFallbackLabel(slot.capabilityContract);
+    const posture = classifySlotPosture(this.getSlotState(slot.slotId) ?? undefined);
+    const parts = [label];
+    if (slot.capabilityContract && label !== slot.capabilityContract) {
+      parts.push(slot.capabilityContract);
+    }
+    if (posture === 'ready') parts.push(copy.slotPostureReady);
+    else if (posture === 'blocked') parts.push(copy.slotPostureBlocked);
+    return parts.join(' · ');
+  }
+
   private renderModels(existing: HTMLElement | null): HTMLElement {
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const declaredSlots = this.getDeclaredSlots();
     const activeSlot =
       declaredSlots.find((s) => s.slotId === this._activeDrawerSlotId) ?? declaredSlots[0];
+    const slotsKey = JSON.stringify(declaredSlots.map((s) => [
+      s.slotId,
+      this.resolveRecordSlotId(s),
+      s.capabilityContract,
+      s.label ?? '',
+      isSlotLocalOnly(s) ? 1 : 0,
+      slotAllowedRoutesKey(s),
+      s.requiredFeatures ?? null,
+    ]));
 
-    if (existing && activeSlot && existing.dataset.slotId === activeSlot.slotId && existing.lang === this._locale) {
+    if (
+      existing
+      && activeSlot
+      && existing.dataset.slotId === activeSlot.slotId
+      && existing.lang === this._locale
+      && existing.dataset.slotsKey === slotsKey
+    ) {
+      const slotSelect = existing.querySelector<HTMLSelectElement>('select.slot-select');
+      if (slotSelect) {
+        declaredSlots.forEach((slot, idx) => {
+          const opt = slotSelect.options[idx];
+          const text = this.formatSlotSelectOptionLabel(slot);
+          if (opt && opt.text !== text) opt.text = text;
+        });
+        slotSelect.value = activeSlot.slotId;
+      }
       this.updateSlotPicker(existing, activeSlot);
       return existing;
     }
@@ -3147,13 +4328,32 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     body.dataset.shellPart = 'models';
     if (!activeSlot) return body;
     body.dataset.slotId = activeSlot.slotId;
+    body.dataset.slotsKey = slotsKey;
     body.lang = this._locale;
     if (declaredSlots.length === 1) {
       body.append(createEl(doc, 'h2', 'center-subtitle', activeSlot.label || modelConfigCapabilityFallbackLabel(activeSlot.capabilityContract)));
     }
 
-    // Slot tabs
-    if (declaredSlots.length > 1) {
+    // Slot switcher: compact <select> for large catalogs (>6 slots), inline tablist for 2..6 slots
+    if (declaredSlots.length > 6) {
+      const bar = createEl(doc, 'div', 'slot-picker-bar');
+      const label = createEl(doc, 'label', 'slot-picker-label', copy.selectCapabilityLabel);
+      const select = createEl(doc, 'select', 'select-input slot-select');
+      select.id = 'nimi-slot-select';
+      select.dataset.shellPart = 'slot-select';
+      label.htmlFor = select.id;
+      for (const slot of declaredSlots) {
+        const opt = createEl(doc, 'option', undefined, this.formatSlotSelectOptionLabel(slot));
+        opt.value = slot.slotId;
+        select.appendChild(opt);
+      }
+      select.value = activeSlot.slotId;
+      select.addEventListener('change', () => {
+        if (select.value) this.openCenter({ section: 'models', slotId: select.value });
+      });
+      bar.append(label, select);
+      body.appendChild(bar);
+    } else if (declaredSlots.length > 1) {
       const tabs = createEl(doc, 'div', 'slot-tabs');
       tabs.setAttribute('role', 'tablist');
       for (const slot of declaredSlots) {
@@ -3199,7 +4399,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const copy = getShellCopy(this._locale);
     if (this._drawerLoading) return createEl(doc, 'p', 'subtitle', copy.loadingModels);
 
-    const resource = this._slotSnapshots.get(activeSlot.slotId)?.effectiveSelections
+    const resource = this._slotSnapshots.get(this.resolveRecordSlotId(activeSlot))?.effectiveSelections
       ?.find((entry) => entry.capabilityContract === activeSlot.capabilityContract)?.resource;
     let selectedId: string | undefined;
     if (resource?.oneofKind === 'local') selectedId = `local:${resource.local.loadoutRef}`;

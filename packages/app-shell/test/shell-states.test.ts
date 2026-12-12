@@ -148,14 +148,24 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     vi.restoreAllMocks();
   });
 
-  function mountWithFeatures(features: { modelSettings: boolean; localAgents: boolean; agentManagement: boolean }, desktop = false) {
+  function mountWithFeatures(
+    features: { modelSettings: boolean; localAgents: boolean; agentManagement: boolean },
+    desktop = false,
+    aiSlots: NimiShellBootstrap['aiSlots'] = [{ slotId: 'main', capabilityContract: 'text.generate' }],
+  ) {
     const get = vi.fn(async () => ({ revision: '0', config: null, effectiveSelections: [] }));
     const listOptions = vi.fn(async ({ kind }) => ({ kind, options: [], truncated: false }));
     const listReferences = vi.fn(async () => [{ displayName: 'River', agentHandle: 'session-a' }]);
     const open = vi.fn(async () => ({ conversationAnchorId: 'partner_context' }));
-    const client = { conversation: { open }, agents: { listReferences }, aiConfig: { get, listOptions }, agentConfigure: {} } as unknown as NimiAppRuntimeClient;
+    const getIntroduction = vi.fn(async () => ({ voiceSampleUrl: null }));
+    const submit = vi.fn();
+    const managerSnapshot = vi.fn(async () => { throw new Error('Manager unavailable'); });
+    const client = {
+      conversation: { open }, agents: { listReferences, getIntroduction }, aiConfig: { get, listOptions },
+      ai: { scenarioJobs: { submit } }, agentConfigure: { manager: { snapshot: managerSnapshot } },
+    } as unknown as NimiAppRuntimeClient;
     const scope = { client, features, signal: new AbortController().signal, viewKey: 'conn-1' };
-    mountBootstrap({ appId: 'test.center', aiSlots: [{ slotId: 'main', capabilityContract: 'text.generate' }] });
+    mountBootstrap({ appId: 'test.center', aiSlots });
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
     const mock = createMockSession({
       identity: { status: 'signed-in', user: { displayName: 'A' }, viewKey: 'id', signal: new AbortController().signal },
@@ -164,7 +174,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     });
     shell.attachSession(desktop ? { ...mock.session, account: { kind: 'home-managed', openAccountOwner: vi.fn() } } : mock.session, { autoStart: false });
     document.body.append(shell);
-    return { shell, mock, get, listOptions, listReferences, open, shadow: shell.shadowRoot! };
+    return { shell, mock, get, listOptions, listReferences, open, shadow: shell.shadowRoot!, getIntroduction, submit, managerSnapshot };
   }
 
   it('does not probe namespaces without coverage or assume a slot declaration grants access', async () => {
@@ -190,7 +200,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     });
     shell.openCenter();
     expect(listReferences).not.toHaveBeenCalled();
-    shadow.querySelector<HTMLButtonElement>('.center-section[data-section="agents"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('.center-tab[data-section="agents"]')!.click();
     await vi.waitFor(() => expect(shadow.textContent).toContain('River'));
     expect(shadow.querySelector('dialog')?.dataset.wide).toBe('false');
     expect(shadow.querySelector('.partner-avatar')?.textContent).toBe('R');
@@ -217,36 +227,100 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(open).toHaveBeenCalledWith({ agentHandle: 'session-a' });
   });
 
-  it('keeps account navigation actionable, with a single return to an AI-only view', () => {
+  it('keeps connection and access scope popovers actionable without a redundant Overview tab in a single-slot AI-only view', () => {
     const { shell, shadow } = mountWithFeatures({ modelSettings: true, localAgents: false, agentManagement: false });
     shell.openCenter();
-    shadow.querySelector<HTMLButtonElement>('button.center-account')!.click();
-    expect(shadow.querySelector('.account-settings')).not.toBeNull();
-    expect(shadow.querySelector('.center-nav, .card-header, .details-box')).toBeNull();
-    const back = shadow.querySelector<HTMLButtonElement>('button.center-account')!;
-    expect(back.getAttribute('aria-label')).toBe('Back to AI models');
-    back.click();
+    // Single-slot AI-only App opens directly in models with a quiet header title (no redundant Overview tab).
     expect(shadow.querySelector('dialog')?.dataset.section).toBe('models');
+    expect(shadow.querySelector('.center-tabs, .center-nav, .card-header, .details-box')).toBeNull();
+    expect(shadow.querySelector('.center-head-title')?.textContent).toBe('AI Models');
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!.click();
+    expect(shadow.querySelector('[data-shell-part="connection-popover"]')).not.toBeNull();
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="access-scope"]')!.click();
+    expect(shadow.querySelector('[data-shell-part="access-popover"]')).not.toBeNull();
+    expect(shadow.querySelector('[data-shell-part="connection-popover"]')).toBeNull();
   });
 
   it('preserves the current section and filter when a model tab is activated twice', async () => {
     const { shell, shadow, listOptions } = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: false });
-    shell.openCenter();
+    shell.openCenter({ section: 'models' });
     const search = shadow.querySelector<HTMLInputElement>('.search-input')!;
     search.value = 'partially typed';
     search.dispatchEvent(new Event('input'));
     const calls = listOptions.mock.calls.length;
-    shadow.querySelector<HTMLButtonElement>('.center-section[data-section="models"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('.center-tab[data-section="models"]')!.click();
     expect(shadow.querySelector('.search-input')).toBe(search);
     expect(search.value).toBe('partially typed');
     expect(listOptions.mock.calls).toHaveLength(calls);
+  });
+
+  async function useBuiltAgentCenter() {
+    const asset = '../dist/browser/agent-center.js';
+    const module = await import(/* @vite-ignore */ asset);
+    return vi.spyOn(agentLoader, 'loadAgentCenter').mockResolvedValue(module);
+  }
+
+  it('keeps a transcription-only App on its declared record and translates the open partner asset in place', async () => {
+    const load = await useBuiltAgentCenter();
+    const { shell, get, listReferences, shadow, getIntroduction, submit, managerSnapshot } = mountWithFeatures(
+      { modelSettings: true, localAgents: true, agentManagement: true }, false,
+      [{ slotId: 'transcription', capabilityContract: 'audio.transcribe' }],
+    );
+    shell.openCenter({ section: 'agents' });
+    const host = shadow.querySelector<HTMLElement>('.center-agents')!;
+    await vi.waitFor(() => expect(host.shadowRoot?.textContent).toContain('Proactive behavior'));
+    const manager = host.shadowRoot!.querySelector('[data-chat-agent-center]')!;
+    document.documentElement.lang = 'zh-CN';
+    document.documentElement.dataset.nimiScheme = 'dark';
+    try {
+      await vi.waitFor(() => expect(manager.textContent).toContain('主动陪伴'));
+      expect(host.lang).toBe('zh');
+      expect(host.dataset.nimiScheme).toBe('dark');
+      document.documentElement.lang = 'en-US';
+      document.documentElement.dataset.nimiScheme = 'light';
+      await vi.waitFor(() => expect(manager.textContent).toContain('Proactive behavior'));
+      expect(host.lang).toBe('en');
+      expect(host.dataset.nimiScheme).toBe('light');
+      expect(host.shadowRoot!.querySelector('[data-chat-agent-center]')).toBe(manager);
+      expect(load).toHaveBeenCalledOnce();
+      expect(listReferences).toHaveBeenCalledOnce();
+      expect(managerSnapshot).toHaveBeenCalledOnce();
+      expect(get.mock.calls).toEqual([[{ slotId: 'transcription' }]]);
+      expect(getIntroduction).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+    } finally {
+      delete document.documentElement.dataset.nimiScheme;
+      shell.closeCenter();
+    }
+  });
+
+  it.each([
+    { modelSettings: true, records: ['partner-voice'], expected: 'partner-voice' },
+    { modelSettings: true, records: ['other', 'main'], expected: 'main' },
+    { modelSettings: true, records: ['first', 'second'], expected: null },
+    { modelSettings: false, records: ['main'], expected: null },
+  ])('resolves voice.create records $records with modelSettings=$modelSettings for the embedded Kit asset', async ({
+    modelSettings, records, expected,
+  }) => {
+    await useBuiltAgentCenter();
+    const { shell, get, getIntroduction, submit, managerSnapshot } = mountWithFeatures(
+      { modelSettings, localAgents: true, agentManagement: true }, false,
+      records.map((recordSlotId, index) => ({ slotId: 'voice-' + index, recordSlotId, capabilityContract: 'voice.create' })),
+    );
+    get.mockClear();
+    shell.openCenter({ section: 'agents' });
+    await vi.waitFor(() => expect(managerSnapshot).toHaveBeenCalledOnce());
+    expect(getIntroduction).toHaveBeenCalledTimes(expected ? 1 : 0);
+    expect(get.mock.calls).toEqual(expected ? [[{ slotId: expected }]] : []);
+    expect(submit).not.toHaveBeenCalled();
+    shell.closeCenter();
   });
 
   it('mounts the full partner view once, respects the edit guard and forces disposal on revocation', async () => {
     let allow: (() => void) | undefined;
     const dispose = vi.fn();
     const requestLeave = vi.fn((next: () => void) => { allow = next; });
-    const mount = vi.fn(() => ({ dispose, requestLeave, selectedAgentHandle: 'current' as never }));
+    const mount = vi.fn(() => ({ dispose, requestLeave, setLanguage: vi.fn(), selectedAgentHandle: 'current' as never }));
     const load = vi.spyOn(agentLoader, 'loadAgentCenter').mockResolvedValue({ mount });
     const { shell, mock, shadow } = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: true });
     shell.openCenter();
@@ -257,7 +331,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
     expect(shadow.querySelector('dialog')).toBe(dialog);
     expect(dialog.dataset.wide).toBe('true');
-    shadow.querySelector<HTMLButtonElement>('.center-section[data-section="agents"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('.center-tab[data-section="agents"]')!.click();
     shell.openCenter({ section: 'agents', agentHandle: 'current' as never });
     expect(requestLeave).not.toHaveBeenCalled();
     shell.openCenter({ section: 'agents', agentHandle: 'another' as never });
@@ -278,23 +352,43 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(shadow.querySelector('.center-agents')).toBeNull();
   });
 
-  it('lets an existing in-place manager take the navigation without loading an extension', () => {
+  it('opens partner-only Apps directly in partners without a redundant Overview tab, while letting an in-place manager intercept cleanly', () => {
     const load = vi.spyOn(agentLoader, 'loadAgentCenter');
     const { shell, shadow } = mountWithFeatures({ modelSettings: false, localAgents: true, agentManagement: true });
-    shell.openCenter();
-    const dialog = shadow.querySelector('dialog')!;
-    expect(shadow.querySelector('.center-nav, button.center-account, .details-box')).toBeNull();
+    // 1. Host registers in-place manager before user opens Center -> 1-click interception without mounting dialog or loading Kit.
     const navigate = vi.fn((event: Event) => {
-      expect(dialog.dataset.section).toBe('account');
-      expect(dialog.dataset.wide).toBe('false');
-      expect(dialog.querySelector('.center-agents')).toBeNull();
       event.preventDefault();
     });
     shell.addEventListener('nimi:open-agent-center', navigate);
-    shadow.querySelector<HTMLButtonElement>('.account-action[data-section="agents"]')!.click();
+    shell.openCenter();
     expect(navigate).toHaveBeenCalledOnce();
     expect(load).not.toHaveBeenCalled();
     expect(shadow.querySelector('dialog')).toBeNull();
+
+    // 2. Account section (<nimi-status-pill>) still opens Connection & access without being hijacked,
+    // and its Partners button dispatches the same cancelable event.
+    const pill = document.createElement('nimi-status-pill');
+    document.body.append(pill);
+    pill.shadowRoot!.querySelector<HTMLButtonElement>('button')!.click();
+    expect(navigate).toHaveBeenCalledOnce();
+    const dialog = shadow.querySelector('dialog')!;
+    expect(dialog.dataset.section).toBe('account');
+    expect(dialog.dataset.wide).toBe('false');
+    expect(shadow.querySelector('.center-tabs, .center-nav, .details-box')).toBeNull();
+    shadow.querySelector<HTMLButtonElement>('.account-action[data-section="agents"]')!.click();
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(load).not.toHaveBeenCalled();
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    // 3. Without an in-place manager, a read-only partner-only App lands directly on Local agents (no Overview tab).
+    shell.removeEventListener('nimi:open-agent-center', navigate);
+    document.body.replaceChildren();
+    document.head.replaceChildren();
+    const ro = mountWithFeatures({ modelSettings: false, localAgents: true, agentManagement: false });
+    ro.shell.openCenter();
+    expect(ro.shadow.querySelector('dialog')?.dataset.section).toBe('agents');
+    expect(ro.shadow.querySelector('.center-tabs')).toBeNull();
+    expect(ro.shadow.querySelector('.center-head-title')?.textContent).toBe('Local agents');
   });
 
   it('discards the result of a module load after the user leaves the section', async () => {
@@ -1309,5 +1403,161 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     } finally {
       window.localStorage.removeItem(key);
     }
+  });
+
+  it('supports single-row tablist keyboard navigation, Desktop vs Remote connection popovers, confirmation dialogs, and truthful Access Scope popover in EN & ZH', async () => {
+    // 1. Remote carrier (app-session): Overview + AI Models + Partners, confirmation dialogs for Disconnect & Sign Out
+    const remote = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: false }, false);
+    remote.shell.openCenter();
+    const shadow = remote.shadow;
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('overview');
+    assertNoInlineStylesOrStyleTags(shadow);
+    assertNoForbiddenJargon(shadow, 'v2 remote overview EN');
+
+    // Keyboard tablist navigation: ArrowRight -> models, ArrowRight -> agents, Home -> overview, End -> agents
+    const overviewTab = shadow.querySelector<HTMLButtonElement>('.center-tab[data-section="overview"]')!;
+    overviewTab.focus();
+    overviewTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('models');
+    shadow.querySelector<HTMLButtonElement>('.center-tab[data-section="models"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('agents');
+    shadow.querySelector<HTMLButtonElement>('.center-tab[data-section="agents"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('overview');
+
+    // Connection popover on Remote shows Check PC status, Check connection, and Disconnect this App (with confirm sheet)
+    const connBtn = shadow.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!;
+    expect(connBtn.dataset.healthy).toBe('true');
+    connBtn.click();
+    const connPopover = shadow.querySelector<HTMLElement>('[data-shell-part="connection-popover"]')!;
+    expect(connPopover).not.toBeNull();
+    expect(connPopover.textContent).toContain('your Nimi PC');
+    expect(connPopover.textContent).toContain('Check PC status');
+    expect(connPopover.textContent).toContain('Check connection');
+    expect(connPopover.textContent).toContain('Disconnect this App');
+    assertNoForbiddenJargon(shadow, 'v2 remote connection popover');
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    // Clicking Disconnect opens confirmation alertdialog and does NOT disconnect immediately
+    connPopover.querySelector<HTMLButtonElement>('[data-shell-action="connection"]')!.click();
+    expect(remote.mock.disconnectRuntime).not.toHaveBeenCalled();
+    expect(shadow.querySelector('[role="alertdialog"]')).not.toBeNull();
+    assertNoForbiddenJargon(shadow, 'v2 disconnect confirm');
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="confirm-cancel"]')!.click();
+    expect(shadow.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(remote.mock.disconnectRuntime).not.toHaveBeenCalled();
+
+    // Footer Access Scope popover truthfully reflects ONLY granted features + API key isolation pledge
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="access-scope"]')!.click();
+    const accessPopover = shadow.querySelector<HTMLElement>('[data-shell-part="access-popover"]')!;
+    expect(accessPopover).not.toBeNull();
+    expect(accessPopover.textContent).toContain('AI model execution');
+    expect(accessPopover.textContent).toContain('Local partner access');
+    expect(accessPopover.textContent).toContain('Isolated App storage');
+    expect(accessPopover.textContent).not.toContain('Partner management');
+    expect(accessPopover.textContent).not.toContain('Local App service tunnel');
+    expect(accessPopover.textContent).toContain('API keys');
+    assertNoForbiddenJargon(shadow, 'v2 access scope EN');
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    // Switch to ZH and confirm clean Chinese copy with zero forbidden jargon
+    document.documentElement.setAttribute('lang', 'zh-CN');
+    await Promise.resolve();
+    expect(shadow.textContent).toContain('概览');
+    expect(shadow.textContent).toContain('权限范围');
+    assertNoForbiddenJargon(shadow, 'v2 access scope ZH');
+    document.documentElement.setAttribute('lang', 'en');
+    await Promise.resolve();
+
+    // Footer Sign Out opens confirmation dialog; Confirm calls signOut()
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="footer-sign-out"]')!.click();
+    expect(remote.mock.signOut).not.toHaveBeenCalled();
+    expect(shadow.querySelector('[role="alertdialog"]')).not.toBeNull();
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="confirm-sign-out"]')!.click();
+    expect(remote.mock.signOut).toHaveBeenCalledOnce();
+
+    // 2. Desktop Native (home-managed): NO local Disconnect or Sign Out; delegates to Nimi Home
+    document.body.replaceChildren();
+    document.head.replaceChildren();
+    const desktop = mountWithFeatures({ modelSettings: true, localAgents: false, agentManagement: false }, true);
+    desktop.shell.openCenter();
+    const dShadow = desktop.shadow;
+    expect(dShadow.querySelector('[data-shell-action="footer-sign-out"]')).toBeNull();
+    expect(dShadow.querySelector('[data-shell-part="center-footer"]')?.textContent).toContain('Current account');
+    dShadow.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!.click();
+    const dConnPopover = dShadow.querySelector<HTMLElement>('[data-shell-part="connection-popover"]')!;
+    expect(dConnPopover.textContent).toContain('Manage access in Nimi Home');
+    expect(dConnPopover.textContent).toContain('Check connection');
+    expect(dConnPopover.querySelector('[data-shell-action="connection"]')).toBeNull();
+    assertNoForbiddenJargon(dShadow, 'v2 desktop connection popover');
+
+    // Explicit Close (×) button dismisses the Center
+    dShadow.querySelector<HTMLButtonElement>('.center-close')!.click();
+    expect(dShadow.querySelector('dialog')).toBeNull();
+  });
+
+  it('shows unhealthy connection status pill in header and avoids pseudo-success toast on recheck when offline', async () => {
+    const { shell, shadow, mock } = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: false }, false);
+    shell.openCenter();
+    // Simulate recheck returning healthy -> flashes toast
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!.click();
+    const buttons = Array.from(shadow.querySelectorAll<HTMLButtonElement>('.center-conn-action'));
+    const checkBtn = buttons.find((b) => b.textContent?.includes('Check connection'))!;
+    checkBtn.click();
+    await vi.waitFor(() => expect(mock.recheck).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(shadow.querySelector('.center-toast-pill')?.textContent).toContain('Connection is active.'));
+
+    // Transient recovering state with retained webView renders readable unhealthy pill in header
+    const snap = mock.session.getSnapshot();
+    mock.setSnapshot({
+      ...snap,
+      runtime: { status: 'recovering', displayName: 'Studio PC' },
+      webView: { viewKey: 'web-1', scope: null },
+    });
+    const connBtn = shadow.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!;
+    expect(connBtn.dataset.healthy).toBe('false');
+    expect(connBtn.textContent).toContain('Reconnecting');
+  });
+
+  it('promotes a sole local partner into the single-row header when no top-level tabs exist, and keeps tabs when multi-domain', async () => {
+    let reportSolePartner: ((partner: { readonly displayName: string; readonly avatarUrl: string | null } | null) => void) | undefined;
+    const mount = vi.fn((_host: HTMLElement, _client: unknown, options: {
+      hostDisplaysSolePartner?: boolean;
+      onSolePartnerChange?: typeof reportSolePartner;
+    }) => {
+      reportSolePartner = options.onSolePartnerChange;
+      return { dispose: vi.fn(), setLanguage: vi.fn(), requestLeave: (next: () => void) => next(), selectedAgentHandle: 'sole' as never };
+    });
+    vi.spyOn(agentLoader, 'loadAgentCenter').mockResolvedValue({ mount });
+
+    // 1. Partner-only App (no tablist) -> promotes sole partner avatar & name into header
+    const solo = mountWithFeatures({ modelSettings: false, localAgents: true, agentManagement: true });
+    solo.shell.openCenter();
+    await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
+    expect(mount.mock.calls[0]![2].hostDisplaysSolePartner).toBe(true);
+    expect(solo.shadow.querySelector('.center-head-title')?.textContent).toBe('Local agents');
+
+    reportSolePartner?.({ displayName: '玉兔阿铃', avatarUrl: 'https://example.com/rabbit.png' });
+    const headPartner = solo.shadow.querySelector('.center-head-partner');
+    expect(headPartner).not.toBeNull();
+    expect(headPartner?.textContent).toContain('玉兔阿铃');
+    expect(headPartner?.querySelector('img')?.getAttribute('src')).toBe('https://example.com/rabbit.png');
+    assertNoInlineStylesOrStyleTags(solo.shadow);
+
+    // Reporting null (e.g. multiple partners) restores the generic title
+    reportSolePartner?.(null);
+    expect(solo.shadow.querySelector('.center-head-partner')).toBeNull();
+    expect(solo.shadow.querySelector('.center-head-title')?.textContent).toBe('Local agents');
+
+    // 2. Multi-domain App (AI Models + Partners -> has tablist) -> hostDisplaysSolePartner is false
+    document.body.replaceChildren();
+    document.head.replaceChildren();
+    const multi = mountWithFeatures({ modelSettings: true, localAgents: true, agentManagement: true });
+    multi.shell.openCenter({ section: 'agents' });
+    await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
+    expect(mount.mock.calls[1]![2].hostDisplaysSolePartner).toBe(false);
+    expect(mount.mock.calls[1]![2].onSolePartnerChange).toBeUndefined();
+    expect(multi.shadow.querySelector('.center-tabs')).not.toBeNull();
   });
 });

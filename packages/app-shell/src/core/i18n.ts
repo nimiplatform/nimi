@@ -22,8 +22,63 @@ export interface NimiShellCopy {
   readonly signedOutSubtitle: (appName: string) => string;
   readonly signedInLabel: string;
   readonly centerTitle: string;
+  readonly overviewHeading: string;
+  readonly connectionAndAccessHeading: string;
   readonly accountHeading: string;
   readonly backToModels: string;
+  readonly backToApp: string;
+  readonly currentAppLabel: string;
+  readonly openNimiHomeDesktop: string;
+  readonly manageConnectionsInHome: string;
+  readonly connectionOptionsAriaLabel: (device: string, status: string) => string;
+  readonly checkConnection: string;
+  readonly checkingConnection: string;
+  readonly connectionHealthyNotice: string;
+  readonly localHostConnectionNote: string;
+  readonly remoteHostConnectionNote: string;
+  readonly disconnectThisApp: string;
+  readonly disconnectConfirmTitle: string;
+  readonly disconnectConfirmBody: (appName: string, pcName: string) => string;
+  readonly disconnectConfirmWarning: string;
+  readonly confirmDisconnectCta: string;
+  readonly signOutConfirmTitle: string;
+  readonly signOutConfirmBody: (appName: string) => string;
+  readonly confirmSignOutCta: string;
+  readonly currentAccountRole: string;
+  readonly accessScopeLabel: string;
+  readonly accessScopeTitle: (appName: string) => string;
+  readonly accessScopePledge: string;
+  readonly accessScopeModelsTitle: string;
+  readonly accessScopeModelsDesc: string;
+  readonly accessScopeAgentsViewTitle: string;
+  readonly accessScopeAgentsViewDesc: string;
+  readonly accessScopeAgentsManageTitle: string;
+  readonly accessScopeAgentsManageDesc: string;
+  readonly accessScopeTunnelTitle: string;
+  readonly accessScopeTunnelDesc: string;
+  readonly accessScopeStorageTitle: string;
+  readonly accessScopeStorageDesc: string;
+  readonly overviewAllReady: string;
+  readonly overviewConfiguredCount: (ready: number, total: number) => string;
+  readonly overviewPendingCount: (count: number) => string;
+  readonly overviewBlockedCount: (count: number) => string;
+  readonly overviewTabAttentionLabel: (count: number) => string;
+  readonly searchCapabilitiesPlaceholder: string;
+  readonly noCapabilityMatches: string;
+  readonly selectCapabilityLabel: string;
+  readonly slotPostureReady: string;
+  readonly slotPostureUnset: string;
+  readonly slotPostureBlocked: string;
+  readonly overviewSlotBlockedTitle: (slotLabel: string) => string;
+  readonly overviewSlotBlockedBody: string;
+  readonly changeModelCta: string;
+  readonly openPartnersCardHint: string;
+  readonly openPartnersCta: string;
+  readonly cloudPrivacyCostNotice: string;
+  readonly ambientAuthorizedPrefix: string;
+  readonly clearModelConfirmTitle: (slotLabel: string) => string;
+  readonly clearModelConfirmBody: string;
+  readonly confirmClearCta: string;
   readonly partnerDetails: string;
   readonly agentsHeading: string;
   readonly openPartnersInHome: string;
@@ -98,6 +153,8 @@ export interface NimiShellCopy {
     readonly levels: Readonly<Record<ModelConfigReasoningLevel, string>>;
   };
   readonly currentModel: string;
+  readonly clearModel: string;
+  readonly clearModelFailed: string;
   readonly unconfigured: string;
   readonly availableModels: string;
   readonly cloudModelSources: { readonly discovered: string; readonly direct: string };
@@ -163,8 +220,63 @@ const EN_COPY: NimiShellCopy = {
   signedOutSubtitle: (appName) => `Sign in with your Nimi account to use ${appName} with your own AI models and files.`,
   signedInLabel: 'Signed in with Nimi',
   centerTitle: 'Nimi Center',
+  overviewHeading: 'Overview',
+  connectionAndAccessHeading: 'Connection & access',
   accountHeading: 'Account & connection',
   backToModels: 'Back to AI models',
+  backToApp: 'Back to App',
+  currentAppLabel: 'Current App',
+  openNimiHomeDesktop: 'Open Nimi Home',
+  manageConnectionsInHome: 'Manage access in Nimi Home',
+  connectionOptionsAriaLabel: (device, status) => `${device}, ${status}, connection options`,
+  checkConnection: 'Check connection',
+  checkingConnection: 'Checking…',
+  connectionHealthyNotice: 'Connection is active.',
+  localHostConnectionNote: 'Managed by Nimi Home on this computer',
+  remoteHostConnectionNote: 'Direct encrypted connection to this Nimi PC',
+  disconnectThisApp: 'Disconnect this App',
+  disconnectConfirmTitle: 'Disconnect from your Nimi PC?',
+  disconnectConfirmBody: (appName, pcName) => `Only ${appName} will disconnect from ${pcName}. Your account stays signed in and other Apps are unaffected.`,
+  disconnectConfirmWarning: 'Local drafts remain safe, but new requests are paused until you reconnect.',
+  confirmDisconnectCta: 'Disconnect',
+  signOutConfirmTitle: 'Sign out of this App?',
+  signOutConfirmBody: (appName) => `You will sign out of ${appName} and close this connection. Other Apps stay signed in.`,
+  confirmSignOutCta: 'Sign out',
+  currentAccountRole: 'Current account',
+  accessScopeLabel: 'Access scope',
+  accessScopeTitle: (appName) => `${appName} · Active access`,
+  accessScopePledge: "This App cannot read your cloud API keys, account password, or other Apps' private data.",
+  accessScopeModelsTitle: 'AI model execution',
+  accessScopeModelsDesc: 'Runs AI requests through your chosen local or cloud models without accessing your API keys.',
+  accessScopeAgentsViewTitle: 'Local partner access',
+  accessScopeAgentsViewDesc: 'Views local partners available on your Nimi PC for this session.',
+  accessScopeAgentsManageTitle: 'Local partner management',
+  accessScopeAgentsManageDesc: 'Adjusts partner appearance, behavior, memory, and shared partner models.',
+  accessScopeTunnelTitle: 'Remote PC App access',
+  accessScopeTunnelDesc: 'Connects directly to this approved App running on your Nimi PC.',
+  accessScopeStorageTitle: 'Isolated App storage',
+  accessScopeStorageDesc: 'Stores data for this App separately from other Apps.',
+  overviewAllReady: 'All ready',
+  overviewConfiguredCount: (ready, total) => `${ready}/${total} ready`,
+  overviewPendingCount: (count) => `${count} to set`,
+  overviewBlockedCount: (count) => `${count} blocked`,
+  overviewTabAttentionLabel: (count) => `${count} item${count === 1 ? '' : 's'} need attention`,
+  searchCapabilitiesPlaceholder: 'Filter capabilities...',
+  noCapabilityMatches: 'No matching capabilities.',
+  selectCapabilityLabel: 'Capability',
+  slotPostureReady: 'Ready',
+  slotPostureUnset: 'Not set',
+  slotPostureBlocked: 'Blocked',
+  overviewSlotBlockedTitle: (slotLabel) => `${slotLabel}: currently unavailable`,
+  overviewSlotBlockedBody: 'The selected model cannot run right now on this PC. Switch models or check your setup in Nimi Home.',
+  changeModelCta: 'Change model',
+  openPartnersCardHint: 'View or adjust local partners available to this App.',
+  openPartnersCta: 'Open partners',
+  cloudPrivacyCostNotice: 'When running, inputs may be sent outside your device. Your cloud provider may charge fees.',
+  ambientAuthorizedPrefix: 'Access:',
+  clearModelConfirmTitle: (slotLabel) => `Clear model for ${slotLabel}?`,
+  clearModelConfirmBody: 'Only this model choice will be cleared. Other settings in this App stay unchanged.',
+  confirmClearCta: 'Clear selection',
   partnerDetails: 'Manage appearance, models, and behavior in Nimi Home.',
   agentsHeading: 'Local agents',
   openPartnersInHome: 'View partners in Nimi Home',
@@ -199,7 +311,7 @@ const EN_COPY: NimiShellCopy = {
   pcOfflineSubtitle: (pcName) =>
     `Make sure ${pcName} is awake, connected to the internet, and running Nimi Home, then select Check again.`,
   pcCheckingTitle: 'Checking your Nimi PC',
-  connectionDetailsMissing: 'This app couldn’t read the connection details. Check for updates to Nimi Home and this app, then reconnect.',
+  connectionDetailsMissing: "This app couldn't read the connection details. Check for updates to Nimi Home and this app, then reconnect.",
   pcCheckingSubtitle: 'We could not confirm whether your Nimi PC is online right now. Try again shortly.',
   pcAppStoppedTitle: (appName) => `${appName} is not running on your PC`,
   pcAppStoppedWakeEnabled: (appName, pcName) =>
@@ -243,11 +355,13 @@ const EN_COPY: NimiShellCopy = {
   reasoning: {
     title: 'Thinking effort',
     hint: 'Higher effort can take longer and use more tokens.',
-    unavailable: 'This model can’t use the saved setting. Choose another level or restore the model default.',
+    unavailable: "This model can't use the saved setting. Choose another level or restore the model default.",
     levels: { default: 'Model default', disabled: 'Off', 'model-default': 'On', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', maximum: 'Maximum' },
   },
   cloudModelSources: { discovered: 'Live', direct: 'Custom' },
   currentModel: 'Current model',
+  clearModel: 'Clear selection',
+  clearModelFailed: 'Could not clear this model selection. Please try again.',
   unconfigured: 'Not configured',
   availableModels: 'Available models',
   cloudConnection: 'Cloud connection',
@@ -263,12 +377,12 @@ const EN_COPY: NimiShellCopy = {
   autoProtocol: 'Automatic',
   saveModel: 'Save model',
   directModelInvalid: 'Check the model ID and connection settings in Nimi Home.',
-  cloudBindingRequired: 'Set up this model’s deployment or invocation ID in Nimi Home first.',
+  cloudBindingRequired: "Set up this model's deployment or invocation ID in Nimi Home first.",
   noModelMatches: 'No matching models.',
   loadingModels: 'Loading available models…',
   noModelsAvailable: 'No models are available for this slot yet. Configure models in Nimi Home.',
   localOnlyBadge: 'On-device only',
-  currentMachineLocalOption: 'Use this PC’s active local model',
+  currentMachineLocalOption: "Use this PC's active local model",
   currentMachineLocalHint: 'Runs directly on your Nimi PC without changing your PC model settings.',
   voiceSectionLabel: 'Voice',
   defaultVoiceOption: 'Default voice',
@@ -282,7 +396,7 @@ const EN_COPY: NimiShellCopy = {
   blockedModel: 'Unavailable for this capability',
   modelSaved: 'Model updated',
   modelSaveFailed: 'Could not switch model. Please try again.',
-  modelRevisionConflict: 'Model settings changed elsewhere. Refreshed to latest; please try again.',
+  modelRevisionConflict: 'Model settings changed elsewhere. Check the current selection before trying again.',
   verifiedLabel: 'VERIFIED',
   unverifiedLabel: 'UNVERIFIED',
   sourceLabels: {
@@ -317,8 +431,63 @@ const ZH_COPY: NimiShellCopy = {
   signedOutSubtitle: (appName) => `登录你的 Nimi 账号，即可使用你自己的 AI 模型与个人空间来运行 ${appName}。`,
   signedInLabel: '已登录 Nimi',
   centerTitle: 'Nimi Center',
+  overviewHeading: '概览',
+  connectionAndAccessHeading: '连接与权限',
   accountHeading: '账号与连接',
   backToModels: '返回 AI 模型',
+  backToApp: '返回应用',
+  currentAppLabel: '当前应用',
+  openNimiHomeDesktop: '打开 Nimi Home',
+  manageConnectionsInHome: '在 Home 管理连接与访问',
+  connectionOptionsAriaLabel: (device, status) => `${device}，${status}，连接选项`,
+  checkConnection: '检查连接',
+  checkingConnection: '检查中…',
+  connectionHealthyNotice: '连接正常。',
+  localHostConnectionNote: '由本机 Nimi Home 提供当前会话',
+  remoteHostConnectionNote: '通过加密通道直连这台 Nimi 电脑',
+  disconnectThisApp: '断开此应用连接',
+  disconnectConfirmTitle: '断开此应用的电脑连接？',
+  disconnectConfirmBody: (appName, pcName) => `仅断开「${appName}」与「${pcName}」的连接，账号仍保持登录，其他应用不受影响。`,
+  disconnectConfirmWarning: '应用内的本地草稿会安全保留，但断开后暂无法提交新请求。',
+  confirmDisconnectCta: '确认断开',
+  signOutConfirmTitle: '退出当前应用？',
+  signOutConfirmBody: (appName) => `你将退出「${appName}」并结束当前连接。其他应用的登录状态不变。`,
+  confirmSignOutCta: '退出登录',
+  currentAccountRole: '当前账号',
+  accessScopeLabel: '权限范围',
+  accessScopeTitle: (appName) => `${appName} · 当前会话权限`,
+  accessScopePledge: '本应用无法读取你的云端 API 密钥、账号密码或其他应用的私有数据。',
+  accessScopeModelsTitle: 'AI 模型调用',
+  accessScopeModelsDesc: '按你选择的本机或云端模型执行请求，不接触你的云端密钥。',
+  accessScopeAgentsViewTitle: '本地伙伴查看',
+  accessScopeAgentsViewDesc: '在当前会话中访问你电脑上可见的本地伙伴。',
+  accessScopeAgentsManageTitle: '本地伙伴管理',
+  accessScopeAgentsManageDesc: '调整伙伴外观、行为、记忆与全账号共享伙伴模型。',
+  accessScopeTunnelTitle: '远程电脑应用连接',
+  accessScopeTunnelDesc: '经你确认后直连这台 Nimi 电脑上的应用服务。',
+  accessScopeStorageTitle: '独立应用存储',
+  accessScopeStorageDesc: '此应用的数据与其他应用相互隔离。',
+  overviewAllReady: '全部可运行',
+  overviewConfiguredCount: (ready, total) => `已可运行 ${ready}/${total}`,
+  overviewPendingCount: (count) => `${count} 项待配置`,
+  overviewBlockedCount: (count) => `${count} 项受阻`,
+  overviewTabAttentionLabel: (count) => `${count} 项待处理`,
+  searchCapabilitiesPlaceholder: '搜索能力…',
+  noCapabilityMatches: '没有匹配的能力。',
+  selectCapabilityLabel: '当前能力',
+  slotPostureReady: '可运行',
+  slotPostureUnset: '待配置',
+  slotPostureBlocked: '配置受阻',
+  overviewSlotBlockedTitle: (slotLabel) => `${slotLabel}：当前不可运行`,
+  overviewSlotBlockedBody: '当前选择的模型在这台电脑上暂不可用，请更换其他模型或前往 Nimi Home 检查设置。',
+  changeModelCta: '更换模型',
+  openPartnersCardHint: '查看或管理此应用可见的本地伙伴。',
+  openPartnersCta: '查看伙伴',
+  cloudPrivacyCostNotice: '运行时，输入可能会发送到设备以外。云服务商可能按用量收取费用。',
+  ambientAuthorizedPrefix: '已授权：',
+  clearModelConfirmTitle: (slotLabel) => `清除「${slotLabel}」的模型选择？`,
+  clearModelConfirmBody: '仅移除当前项的模型选择，应用内的其余设置将保持不变。',
+  confirmClearCta: '清除选择',
   partnerDetails: '在 Nimi Home 中管理伙伴的外观、模型和行为。',
   agentsHeading: '本地伙伴',
   openPartnersInHome: '在 Nimi Home 查看伙伴',
@@ -402,6 +571,8 @@ const ZH_COPY: NimiShellCopy = {
   },
   cloudModelSources: { discovered: '实时发现', direct: '手动输入' },
   currentModel: '当前模型',
+  clearModel: '清除选择',
+  clearModelFailed: '未能清除当前模型选择，请重试。',
   unconfigured: '未配置',
   availableModels: '可用模型',
   cloudConnection: '云连接',
@@ -436,7 +607,7 @@ const ZH_COPY: NimiShellCopy = {
   blockedModel: '此模型暂时无法用于本项能力',
   modelSaved: '已切换模型',
   modelSaveFailed: '切换模型失败，请稍后重试。',
-  modelRevisionConflict: '模型配置已在其他位置更新，已刷新为最新状态，请重试。',
+  modelRevisionConflict: '模型配置已在其他位置更新，请核对当前选择后再试。',
   verifiedLabel: '已验证',
   unverifiedLabel: '未验证',
   sourceLabels: {

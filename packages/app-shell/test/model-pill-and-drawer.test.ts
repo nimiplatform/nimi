@@ -9,6 +9,7 @@ import {
   modelConfigCapabilityPosture,
   runtimeAIConfigStructToJson,
   modelConfigMissingRequiredFeatures,
+  type NimiAIConfigDeleteSlotInput,
   type NimiAIConfigOptionsQuery,
   type NimiAIConfigOptionsResult,
   type NimiAIConfigOverwriteInput,
@@ -122,10 +123,18 @@ function makeExternalSelection(capabilityContract: string) {
  * (which enforces strict `validateCapabilityIntents(..., { requireRuntimeStruct: true })`,
  * exact keys, slotId regex, revision validation, and seed input validation).
  */
-function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecordState>) {
+function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecordState>, missingReason = 'AI_CONFIG_NOT_FOUND') {
   const slotStore = new Map<string, SlotRecordState>(Object.entries(initialSlots));
+  // Use a deterministic microsecond-scale floor for newly created records.
+  let revisionFloor = 1_800_000_000_000_000n;
+  const allocateRevision = (previous = '0') => {
+    const next = (previous === '0' ? revisionFloor : BigInt(previous)) + 1n;
+    if (next > revisionFloor) revisionFloor = next;
+    return String(next);
+  };
   const getQueries: Array<NimiAIConfigQuery | undefined> = [];
   const overwriteCalls: NimiAIConfigOverwriteInput[] = [];
+  const deleteCalls: NimiAIConfigDeleteSlotInput[] = [];
   const listOptionQueries: NimiAIConfigOptionsQuery[] = [];
   const seedCalls: NimiAIConfigSeedInput[] = [];
   const nextConflictSlots = new Set<string>();
@@ -152,6 +161,17 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
         effectiveSelections: entry.effectiveSelections,
       };
     },
+    deleteSlot: async (input) => {
+      deleteCalls.push(input);
+      const revision = slotStore.get(input.slotId)?.revision;
+      if (!revision) throw Object.assign(new Error('Missing slot'), { reasonCode: missingReason });
+      if (input.expectedRevision !== revision) {
+        return { outcome: 'conflict', revision, reasonCode: 'AI_CONFIG_REVISION_CONFLICT' };
+      }
+      if (BigInt(revision) > revisionFloor) revisionFloor = BigInt(revision);
+      slotStore.delete(input.slotId);
+      return { outcome: 'deleted', revision: '0' };
+    },
     overwrite: async (input: NimiAIConfigOverwriteInput) => {
       // Double-check against the exported SDK validator with requireRuntimeStruct: true
       validateNimiLocalAppAIConfigCapabilities(input.capabilities, { requireRuntimeStruct: true });
@@ -162,7 +182,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
 
       if (nextConflictSlots.has(slotId) || input.expectedRevision !== currentRev) {
         nextConflictSlots.delete(slotId);
-        const bumpedRev = String(Number(currentRev) + 1);
+        const bumpedRev = allocateRevision(currentRev);
         const updated: SlotRecordState = existing
           ? { ...existing, revision: bumpedRev }
           : {
@@ -183,7 +203,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
         };
       }
 
-      const nextRev = String(Number(currentRev) + 1);
+      const nextRev = allocateRevision(currentRev);
       const nextSelections = input.capabilities.map((cap) => {
         if (cap.route.oneofKind === 'local') {
           return makeLocalSelection(
@@ -316,6 +336,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
             ],
           };
         case 'preset-voices':
+          if (!slotStore.has(query.slotId ?? 'main')) throw Object.assign(new Error('Missing slot'), { reasonCode: missingReason });
           return {
             kind: 'preset-voices',
             truncated: false,
@@ -338,7 +359,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
         const contract = spec.capabilityContracts[0]!;
         if (spec.routePolicy === 'local-only') {
           slotStore.set(spec.slotId, {
-            revision: '1',
+            revision: allocateRevision(),
             capabilities: [
               {
                 capabilityContract: contract,
@@ -350,7 +371,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
           });
         } else {
           slotStore.set(spec.slotId, {
-            revision: '1',
+            revision: allocateRevision(),
             capabilities: [
               {
                 capabilityContract: contract,
@@ -384,6 +405,7 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
     slotStore,
     getQueries,
     overwriteCalls,
+    deleteCalls,
     listOptionQueries,
     seedCalls,
     forceNextConflict(slotId: string) {
@@ -392,10 +414,10 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
   };
 }
 
-function createConnectedSession(client: NimiAppRuntimeClient): NimiAppSession {
+function createConnectedSession(client: NimiAppRuntimeClient, accountId: string | null = 'acc-1'): NimiAppSession {
   const scope = { client, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
   const snapshot: NimiAppSessionSnapshot = {
-    identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
+    identity: { status: 'signed-in', user: accountId ? { displayName: 'Alice', accountId } : null, viewKey: 'id-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope, displayName: 'Studio PC' },
     busy: 'none',
     issue: null,
@@ -417,7 +439,7 @@ function createConnectedSession(client: NimiAppRuntimeClient): NimiAppSession {
   });
 }
 
-function mountChatPicker(client: NimiAppRuntimeClient, listOptions: NimiAppRuntimeClient['aiConfig']['listOptions']) {
+function mountChatPicker(client: NimiAppRuntimeClient, listOptions: NimiAppRuntimeClient['aiConfig']['listOptions'], accountId?: string | null) {
   const script = document.createElement('script');
   script.type = 'application/json';
   script.id = 'nimi-shell-bootstrap';
@@ -427,7 +449,7 @@ function mountChatPicker(client: NimiAppRuntimeClient, listOptions: NimiAppRunti
   });
   document.head.appendChild(script);
   const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
-  const session = createConnectedSession({ ...client, aiConfig: { ...client.aiConfig, listOptions } });
+  const session = createConnectedSession({ ...client, aiConfig: { ...client.aiConfig, listOptions } }, accountId);
   shell.attachSession(session, { autoStart: false });
   document.body.appendChild(shell);
   return shell;
@@ -444,6 +466,331 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
   afterEach(() => {
     document.head.replaceChildren();
     document.body.replaceChildren();
+  });
+
+  const clearAction = (shell: NimiShellCustomElement) =>
+    shell.shadowRoot!.querySelector<HTMLButtonElement>('[data-shell-action="clear-slot"]');
+
+  function cloudSlot(revision: string): SlotRecordState {
+    return {
+      revision,
+      capabilities: [reasoningIntent({ temperature: 0.6 })],
+      effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1')],
+    };
+  }
+
+  function mountSlots(client: NimiAppRuntimeClient, ids: string[], capabilityContract = 'text.generate') {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.models',
+      aiSlots: ids.map((slotId) => ({ slotId, capabilityContract })),
+    });
+    document.head.append(script);
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(client), { autoStart: false });
+    document.body.append(shell);
+    return shell;
+  }
+
+  it('clears only the selected slot, keeps the receipt on failed readback and reselects from revision zero', async () => {
+    const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('9'), summary: cloudSlot('3') });
+    const get = vi.fn(ai.client.aiConfig.get);
+    const shell = mountSlots({ ...ai.client, aiConfig: { ...ai.client.aiConfig, get } }, ['chat', 'summary']);
+    shell.openCenter({ section: 'models', slotId: 'chat' });
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    expect(clearAction(shell)?.textContent).toBe('Clear selection');
+    const events: string[] = [];
+    shell.addEventListener('nimi:slot-change', ({ detail }) => events.push(detail.slot.source));
+    const old = await ai.client.aiConfig.get({ slotId: 'chat' });
+    let finish!: (snapshot: NimiAIConfigSnapshot) => void;
+    get.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = shell.refreshSlot('chat');
+    get.mockRejectedValueOnce(new Error('Disconnected'));
+    clearAction(shell)!.click();
+    await vi.waitFor(() => expect(events).toEqual(['unset']));
+    expect(ai.deleteCalls).toEqual([{ slotId: 'chat', expectedRevision: '9' }]);
+    expect(ai.slotStore.has('chat')).toBe(false);
+    expect(ai.slotStore.get('summary')).toEqual(cloudSlot('3'));
+    expect(shell.getSlotState('summary')?.modelName).toBe('GPT-4.1');
+    expect(shell.shadowRoot!.querySelector('.model-current')?.textContent).toBe('Not configured');
+    expect(shell.shadowRoot!.querySelector('[data-shell-action="seed-account-default"]')).toBeTruthy();
+    expect(shell.shadowRoot!.querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(clearAction(shell)).toBeNull();
+    await shell.selectSlotCandidate('chat', 'local:text.generate');
+    expect(ai.overwriteCalls[0]?.expectedRevision).toBe('0');
+    expect(ai.overwriteCalls[0]?.capabilities[0]?.defaults).toBeUndefined();
+    finish(old);
+    await pending;
+    expect(shell.getSlotState('chat')?.source).toBe('local');
+    expect(events).toEqual(['unset', 'local']);
+  });
+
+  it('drops audio presets on local or remote clear and ignores a late voice list from the previous selection', async () => {
+    const ai = createRealValidatedAiConfigHost({ tts: {
+      revision: '4',
+      capabilities: [{
+        capabilityContract: 'audio.synthesize', route: { oneofKind: 'local', local: {} }, requiredFeatures: [],
+        defaults: { fields: { voiceId: { kind: { oneofKind: 'stringValue', stringValue: 'voice-aria' } } } },
+      }],
+      effectiveSelections: [makeLocalSelection('audio.synthesize', 'Kokoro 82M')],
+    } });
+    const get = vi.fn(ai.client.aiConfig.get);
+    const listOptions = vi.fn(ai.client.aiConfig.listOptions);
+    const shell = mountSlots({ ...ai.client, aiConfig: { ...ai.client.aiConfig, get, listOptions } }, ['tts'], 'audio.synthesize');
+    await shell.refreshSlots();
+    listOptions.mockClear();
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    const voice = () => shell.shadowRoot!.querySelector<HTMLSelectElement>('.voice-section select');
+    expect(voice()?.value).toBe('voice-aria');
+    expect(listOptions.mock.calls.filter(([query]) => query.kind === 'preset-voices')).toHaveLength(1);
+
+    const oldVoices = await ai.client.aiConfig.listOptions({ kind: 'preset-voices', slotId: 'tts' });
+    let finish!: (voices: NimiAIConfigOptionsResult) => void;
+    listOptions.mockClear().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = shell.refreshSlot('tts');
+    await vi.waitFor(() => expect(listOptions).toHaveBeenCalledTimes(1));
+    get.mockRejectedValueOnce(new Error('Offline'));
+    clearAction(shell)!.click();
+    await vi.waitFor(() => expect(voice()).toBeNull());
+    finish(oldVoices);
+    await pending;
+    await shell.refreshSlot('tts');
+    expect(voice()).toBeNull();
+    expect(shell.getSlotState('tts')?.voiceName).toBeUndefined();
+    expect(listOptions).toHaveBeenCalledTimes(1);
+
+    await shell.selectSlotCandidate('tts', 'local:audio.synthesize');
+    expect(voice()?.value).toBe('');
+    ai.slotStore.delete('tts');
+    await shell.refreshSlot('tts');
+    expect(voice()).toBeNull();
+    expect(shell.getSlotState('tts')?.source).toBe('unset');
+  });
+
+  it('keeps a conflicting model, reports a failed clear and accepts a later deletion by another client', async () => {
+    const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('4') });
+    const deleteSlot = vi.fn(ai.client.aiConfig.deleteSlot);
+    const client = { ...ai.client, aiConfig: { ...ai.client.aiConfig, deleteSlot } };
+    const shell = mountChatPicker(client, client.aiConfig.listOptions);
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    ai.slotStore.set('chat', { ...cloudSlot('5'), effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'Changed')] });
+    clearAction(shell)!.click();
+    await vi.waitFor(() => expect(shell.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('changed elsewhere'));
+    expect(ai.deleteCalls).toEqual([{ slotId: 'chat', expectedRevision: '4' }]);
+    expect(shell.getSlotState('chat')?.modelName).toBe('Changed');
+    ai.slotStore.set('chat', cloudSlot('4'));
+    await shell.refreshSlot('chat');
+    expect(shell.getSlotState('chat')?.modelName).toBe('Changed');
+    deleteSlot.mockRejectedValueOnce(new Error('Offline'));
+    clearAction(shell)!.click();
+    await vi.waitFor(() => expect(shell.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('Could not clear'));
+    expect(deleteSlot).toHaveBeenLastCalledWith({ slotId: 'chat', expectedRevision: '5' });
+    expect(shell.getSlotState('chat')?.modelName).toBe('Changed');
+    ai.slotStore.delete('chat');
+    await shell.refreshSlots();
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+    expect(clearAction(shell)).toBeNull();
+  });
+
+  it.each(['AI_CONFIG_NOT_FOUND', 'ai-config-not-found'])('rereads after a concurrent clear returns %s', async (reasonCode) => {
+    const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('6') }, reasonCode);
+    const first = mountSlots(ai.client, ['chat']);
+    const get = vi.fn(ai.client.aiConfig.get);
+    const second = document.createElement('nimi-shell') as NimiShellCustomElement;
+    second.attachSession(createConnectedSession({ ...ai.client, aiConfig: { ...ai.client.aiConfig, get } }), { autoStart: false });
+    document.body.append(second);
+    first.openCenter({ section: 'models' });
+    second.openCenter({ section: 'models' });
+    await vi.waitFor(() => {
+      expect(clearAction(first)?.disabled).toBe(false);
+      expect(clearAction(second)?.disabled).toBe(false);
+    });
+    const changes: string[] = [];
+    second.addEventListener('nimi:slot-change', ({ detail }) => changes.push(detail.slot.source));
+    let finish!: (snapshot: NimiAIConfigSnapshot) => void;
+    get.mockClear().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    clearAction(first)!.click();
+    // The notification read is still pending when the other window clears
+    // the same revision. Runtime reports a missing record, not a conflict.
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    clearAction(second)!.click();
+    await vi.waitFor(() => expect(second.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('changed elsewhere'));
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(ai.deleteCalls.map((input) => input.expectedRevision)).toEqual(['6', '6']);
+    expect(second.getSlotState('chat')?.source).toBe('unset');
+    expect(clearAction(second)).toBeNull();
+    finish(await ai.client.aiConfig.get({ slotId: 'chat' }));
+    expect(changes).toEqual(['unset']);
+  });
+
+  it('keeps a delete receipt across a same-revision refresh and failed readback', async () => {
+    const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('8') });
+    const get = vi.fn(ai.client.aiConfig.get);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const deleteSlot = async (input: NimiAIConfigDeleteSlotInput) => {
+      await pending;
+      return ai.client.aiConfig.deleteSlot(input);
+    };
+    const shell = mountSlots({ ...ai.client, aiConfig: { ...ai.client.aiConfig, get, deleteSlot } }, ['chat']);
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    const events: string[] = [];
+    shell.addEventListener('nimi:slot-change', ({ detail }) => events.push(detail.slot.source));
+    clearAction(shell)!.click();
+    await shell.refreshSlot('chat');
+    expect(shell.getSlotState('chat')?.source).toBe('cloud');
+    get.mockRejectedValueOnce(new Error('Offline'));
+    release();
+    await vi.waitFor(() => expect(events).toEqual(['unset']));
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+    expect(clearAction(shell)).toBeNull();
+  });
+
+  it('does not roll back a recreated slot when the earlier delete receipt arrives late', async () => {
+    const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('8') });
+    const get = vi.fn(ai.client.aiConfig.get);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const deleteSlot = async (input: NimiAIConfigDeleteSlotInput) => {
+      const receipt = await ai.client.aiConfig.deleteSlot(input);
+      await pending;
+      return receipt;
+    };
+    const client = { ...ai.client, aiConfig: { ...ai.client.aiConfig, get, deleteSlot } };
+    const shell = mountChatPicker(client, client.aiConfig.listOptions);
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    clearAction(shell)!.click();
+    expect(clearAction(shell)?.disabled).toBe(true);
+    await ai.client.aiConfig.overwrite({ slotId: 'chat', expectedRevision: '0', capabilities: [{
+      capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} },
+    }] });
+    await shell.refreshSlot('chat');
+    expect(shell.getSlotState('chat')?.source).toBe('local');
+    get.mockRejectedValueOnce(new Error('Disconnected'));
+    release();
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    expect(shell.getSlotState('chat')?.source).toBe('local');
+    expect(BigInt(ai.slotStore.get('chat')!.revision)).toBeGreaterThan(8n);
+  });
+
+  it('does not restore a late creation receipt after seeing the slot configured and then cleared', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    const get = vi.fn(ai.client.aiConfig.get);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const overwrite = async (input: NimiAIConfigOverwriteInput) => {
+      const receipt = await ai.client.aiConfig.overwrite(input);
+      await pending;
+      return receipt;
+    };
+    const shell = mountSlots({ ...ai.client, aiConfig: { ...ai.client.aiConfig, get, overwrite } }, ['chat']);
+    await shell.refreshSlots();
+    const events: string[] = [];
+    shell.addEventListener('nimi:slot-change', ({ detail }) => events.push(detail.slot.source));
+    const writing = shell.selectSlotCandidate('chat', 'local:text.generate');
+    await vi.waitFor(() => expect(ai.slotStore.has('chat')).toBe(true));
+    await shell.refreshSlot('chat');
+    await ai.client.aiConfig.deleteSlot({ slotId: 'chat', expectedRevision: ai.slotStore.get('chat')!.revision });
+    await shell.refreshSlot('chat');
+    expect(events).toEqual(['local', 'unset']);
+    get.mockRejectedValueOnce(new Error('Disconnected'));
+    release();
+    await writing;
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+    expect(events).toEqual(['local', 'unset']);
+  });
+
+  it('does not emit a superseded change while a batch is waiting for a slower slot', async () => {
+    const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('9'), summary: cloudSlot('3') });
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const get = async (query?: NimiAIConfigQuery) => {
+      if (query?.slotId === 'slow') await slow;
+      return ai.client.aiConfig.get(query);
+    };
+    const shell = mountSlots({ ...ai.client, aiConfig: { ...ai.client.aiConfig, get } }, ['chat', 'summary', 'slow']);
+    const events: string[] = [];
+    shell.addEventListener('nimi:slot-change', ({ detail }) => events.push(`${detail.slotId}:${detail.slot.source}`));
+    const batch = shell.refreshSlots();
+    await vi.waitFor(() => expect(shell.getSlotState('chat')?.source).toBe('cloud'));
+    ai.slotStore.delete('chat');
+    await shell.refreshSlot('chat');
+    await shell.refreshSlot('summary');
+    release();
+    await batch;
+    expect(events).toEqual(['chat:unset', 'summary:cloud']);
+  });
+
+  it.each(['acc-1', null])('refreshes an open Center, pill and peer cache with only a slot ID (account ID %s)', async (accountId) => {
+    const ai = createRealValidatedAiConfigHost({});
+    const get = vi.fn(ai.client.aiConfig.get);
+    const client = { ...ai.client, aiConfig: { ...ai.client.aiConfig, get } };
+    const main = mountChatPicker(client, client.aiConfig.listOptions, accountId);
+    const pill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    pill.slotId = 'chat';
+    document.body.append(pill);
+    main.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(main.shadowRoot!.querySelector('.option-card')).toBeTruthy());
+    const search = main.shadowRoot!.querySelector<HTMLInputElement>('.search-input')!;
+    search.value = 'pending';
+    search.dispatchEvent(new Event('compositionstart'));
+    const mountWindow = async (appId: string, peerAccount: string | null) => {
+      const frame = document.createElement('iframe');
+      document.body.append(frame);
+      const doc = frame.contentDocument!;
+      doc.head.append(document.getElementById('nimi-shell-bootstrap')!.cloneNode(true));
+      const shell = doc.adoptNode(document.createElement('nimi-shell')) as NimiShellCustomElement;
+      // The test shares one module instance across jsdom windows. Constructed
+      // stylesheets belong to the original document and cannot be adopted.
+      Object.defineProperty(shell.shadowRoot!, 'adoptedStyleSheets', { value: [], writable: true });
+      shell.setAttribute('app-id', appId);
+      const read = vi.fn(ai.client.aiConfig.get);
+      const peer = { ...ai.client, aiConfig: { ...ai.client.aiConfig, get: read } };
+      shell.attachSession(createConnectedSession(peer, peerAccount), { autoStart: false });
+      doc.body.append(shell);
+      await shell.refreshSlots();
+      read.mockClear();
+      return { shell, read };
+    };
+    const floating = await mountWindow('app.demo.models', accountId);
+    const otherApp = await mountWindow('app.demo.other', accountId);
+    const otherUser = await mountWindow('app.demo.models', 'acc-2');
+    get.mockClear();
+    const post = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
+    try {
+      await floating.shell.seedSlotsFromAccountDefault();
+      await vi.waitFor(() => expect(pill.slotState?.modelName).toBe('GPT-4.1 Mini'));
+      expect(main.shadowRoot!.querySelector('.model-current')?.textContent).toBe('GPT-4.1 Mini');
+      await floating.shell.selectSlotCandidate('chat', 'local:text.generate');
+      await vi.waitFor(() => expect(pill.slotState?.source).toBe('local'));
+      expect(main.shadowRoot!.querySelector('.model-current')?.textContent).toBe('Qwen3-8B Local');
+      expect(main.shadowRoot!.querySelector('.search-input')).toBe(search);
+      expect(search.value).toBe('pending');
+      expect(get.mock.calls).toEqual([[{ slotId: 'chat' }], [{ slotId: 'chat' }]]);
+      clearAction(main)!.click();
+      await vi.waitFor(() => expect(floating.shell.getSlotState('chat')?.source).toBe('unset'));
+      expect(pill.slotState?.source).toBe('unset');
+      expect(post.mock.calls).toEqual([['chat'], ['chat'], ['chat']]);
+      expect(otherApp.read).not.toHaveBeenCalled();
+      expect(otherUser.read).not.toHaveBeenCalled();
+
+      main.remove();
+      get.mockClear();
+      await floating.shell.seedSlotsFromAccountDefault();
+      expect(main.getSlotState('chat')?.source).toBe('unset');
+      document.body.append(main);
+      await vi.waitFor(() => expect(main.getSlotState('chat')?.source).toBe('cloud'));
+      expect(get).toHaveBeenCalledTimes(1);
+    } finally {
+      post.mockRestore();
+      for (const peer of [floating, otherApp, otherUser]) peer.shell.remove();
+    }
   });
 
   it('uses the write receipt if reading runtime selection fails or an older read finishes late', async () => {
@@ -472,8 +819,9 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     finishRead(old);
     await pending;
     expect(shell.getSlotState('main')?.source).toBe('cloud');
+    const createdRevision = ai.slotStore.get('main')!.revision;
     await shell.selectSlotCandidate('main', 'cloud:conn-openai:gpt-4.1-mini');
-    expect(ai.overwriteCalls.map((call) => call.expectedRevision)).toEqual(['0', '1']);
+    expect(ai.overwriteCalls.map((call) => call.expectedRevision)).toEqual(['0', createdRevision]);
   });
 
   it('tracks independent per-slot snapshots/revisions, validates Struct overwrite payloads through real SDK client, preserves all default types, and handles conflict + allowedRoutes + seedFromAccountDefault', async () => {
@@ -678,7 +1026,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(ai.overwriteCalls[0]?.slotId).toBe('chat');
     expect(ai.overwriteCalls[0]?.expectedRevision).toBe('3');
     expect(slotChanges.length).toBe(0);
-    expect(shell.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('Refreshed to latest');
+    expect(shell.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('changed elsewhere');
 
     // Retrying now uses the refreshed revision `'4'` and preserves ALL existing Struct defaults!
     const retryLocalCard = shell.shadowRoot!.querySelector('[data-candidate-id="local:text.generate"]') as HTMLButtonElement;
@@ -1570,6 +1918,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     shadow.querySelector<HTMLButtonElement>(discovered)!.click();
     await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(1));
     const discoveredRoute = ai.overwriteCalls[0]!.capabilities[0]!.route;
+    const discoveredRevision = ai.slotStore.get('chat')!.revision;
     expect(discoveredRoute.oneofKind === 'cloud' && discoveredRoute.cloud.target?.modelId).toBe('new-release');
     await vi.waitFor(() => expect(refresh.matches(':disabled')).toBe(false));
     shadow.querySelector<HTMLButtonElement>('[data-shell-action="enter-model-id"]')!.click();
@@ -1589,7 +1938,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     await vi.waitFor(() => expect(ai.overwriteCalls).toHaveLength(2));
     const manual = ai.overwriteCalls[1]!;
     expect(manual.slotId).toBe('chat');
-    expect(manual.expectedRevision).toBe('1');
+    expect(manual.expectedRevision).toBe(discoveredRevision);
     expect(manual.capabilities[0]?.route).toEqual({
       oneofKind: 'cloud',
       cloud: {
@@ -1745,7 +2094,7 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     await vi.waitFor(() => expect(shadow.querySelector('.reasoning-control select:enabled')).toBeTruthy());
     const select = shadow.querySelector<HTMLSelectElement>('.reasoning-control select')!;
     expect(select.selectedOptions[0]?.textContent).toBe('Extra high');
-    expect(shadow.querySelector('.reasoning-control [role="status"]')?.textContent).toContain('can’t use');
+    expect(shadow.querySelector('.reasoning-control [role="status"]')?.textContent).toContain("can't use");
     expect(ai.overwriteCalls).toHaveLength(0);
     select.value = 'default';
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1865,7 +2214,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     const hub = shell.shadowRoot!.querySelector('[data-shell-part="center"]')!;
     expect(hub).not.toBeNull();
     expect(hub.textContent).toContain('Alice');
-    expect(hub.textContent).toContain('Studio PC');
+    expect(hub.querySelector('[data-shell-action="connection-menu"]')?.getAttribute('aria-label')).toContain('Studio PC');
+    expect(hub.querySelector('.overview-ambient')).toBeNull();
     expect(hub.textContent).toContain('Dialogue');
     expect(hub.textContent).toContain('Qwen3-8B Local');
     expect(hub.textContent).toContain('Illustration');
@@ -1873,8 +2223,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       expect(hub.textContent ?? '').not.toMatch(new RegExp(`\\b${term}\\b`, 'i'));
     }
 
-    // Click Illustration slot row -> enters inline slot picker inside the Hub and commits model via real SDK
-    const imageRow = hub.querySelector('.slot-tab[data-slot-id="image"]') as HTMLButtonElement;
+    // Click Illustration slot row in Overview -> enters inline slot picker inside AI Models and commits model via real SDK
+    const imageRow = hub.querySelector('.overview-slot-row[data-slot-id="image"]') as HTMLButtonElement;
     imageRow.click();
     await new Promise((r) => setTimeout(r, 25));
 
@@ -1888,5 +2238,385 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
 
     hub.dispatchEvent(new Event('cancel', { cancelable: true }));
     expect(shell.shadowRoot!.querySelector('dialog')).toBeNull();
+  });
+
+  it('renders task-first Overview tri-state postures (Ready / Blocked / Unset), blocked repair jump, and Cloud privacy/cost notice in AI Models', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.tristate',
+      displayName: 'Storybook Studio',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Dialogue' },
+        { slotId: 'voice', capabilityContract: 'audio.synthesize', label: 'Speech' },
+        { slotId: 'image', capabilityContract: 'image.generate', label: 'Illustration' },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const cloudSelection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1');
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '1',
+        capabilities: [createNimiCloudAIConfigCapabilityIntent({
+          capabilityContract: 'text.generate',
+          connectorRef: 'conn-openai',
+          target: cloudSelection.resource.cloud.target.target,
+        })],
+        effectiveSelections: [cloudSelection],
+      },
+      voice: {
+        revision: '2',
+        capabilities: [{
+          capabilityContract: 'audio.synthesize',
+          requiredFeatures: [],
+          route: { oneofKind: 'local', local: {} },
+        }],
+        effectiveSelections: [{
+          capabilityContract: 'audio.synthesize',
+          state: 'missing',
+          reasons: ['LOCAL_LOADOUT_UNSET'],
+          resource: null,
+        } as never],
+      },
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+    await shell.refreshSlots();
+
+    shell.openCenter();
+    const shadow = shell.shadowRoot!;
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('overview');
+
+    // Attention badge counts 2 non-ready slots (1 blocked + 1 unset)
+    expect(shadow.querySelector('.center-tab-badge')?.textContent).toBe('2');
+    // Overall posture pill prioritizes blocked over unset
+    const appHeadPill = shadow.querySelector('.overview-app-head .posture-pill') as HTMLElement;
+    expect(appHeadPill.dataset.posture).toBe('blocked');
+    expect(appHeadPill.textContent).toContain('1 blocked');
+
+    // Individual slot tri-state postures
+    expect(shadow.querySelector('.overview-slot-row[data-slot-id="chat"] .posture-pill')?.getAttribute('data-posture')).toBe('ready');
+    expect(shadow.querySelector('.overview-slot-row[data-slot-id="voice"] .posture-pill')?.getAttribute('data-posture')).toBe('blocked');
+    expect(shadow.querySelector('.overview-slot-row[data-slot-id="image"] .posture-pill')?.getAttribute('data-posture')).toBe('unset');
+
+    // Blocked repair card jumps directly into the blocked Speech slot in AI Models
+    const repairCard = shadow.querySelector('.overview-blocked-card')!;
+    expect(repairCard).not.toBeNull();
+    expect(repairCard.textContent).toContain('Speech');
+    (repairCard.querySelector('button') as HTMLButtonElement).click();
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('models');
+    expect(shadow.querySelector('.center-models')?.getAttribute('data-slot-id')).toBe('voice');
+    // Blocked local slot shows blocked posture pill and NO cloud notice
+    expect(shadow.querySelector('.model-summary .posture-pill')?.getAttribute('data-posture')).toBe('blocked');
+    expect(shadow.querySelector('.cloud-notice')).toBeNull();
+
+    // Switch to Cloud slot -> displays amber Cloud privacy & cost notice
+    (shadow.querySelector('.slot-tab[data-slot-id="chat"]') as HTMLButtonElement).click();
+    expect(shadow.querySelector('.model-summary .posture-pill')?.getAttribute('data-posture')).toBe('ready');
+    const cloudNotice = shadow.querySelector('.cloud-notice')!;
+    expect(cloudNotice).not.toBeNull();
+    expect(cloudNotice.textContent).toContain('outside your device');
+
+    // Verify live locale update updates cloud notice to Chinese
+    document.documentElement.setAttribute('lang', 'zh-CN');
+    await Promise.resolve();
+    expect(shadow.querySelector('.cloud-notice')?.textContent).toContain('设备以外');
+    document.documentElement.setAttribute('lang', 'en');
+    await Promise.resolve();
+
+    // Verify zero forbidden jargon & zero inline styles
+    for (const term of FORBIDDEN_PRIMARY_UI_JARGON) {
+      expect(shadow.textContent ?? '').not.toMatch(new RegExp(`\\b${term}\\b`, 'i'));
+    }
+    expect(shadow.querySelectorAll('style')).toHaveLength(0);
+    expect(shadow.querySelectorAll('[style]')).toHaveLength(0);
+  });
+
+  it('supports shared recordSlotId catalogs (>6 slots): 1 deduplicated get, partial clear without wiping siblings, deduplicated seed, optional badge, overview filter/sort, and select switcher', async () => {
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    };
+    const cloudSelection = makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1');
+    const ai = createRealValidatedAiConfigHost({
+      main: {
+        revision: '3',
+        capabilities: [
+          createNimiCloudAIConfigCapabilityIntent({
+            capabilityContract: 'text.generate',
+            connectorRef: 'conn-openai',
+            target: cloudSelection.resource.cloud.target.target,
+          }),
+          {
+            capabilityContract: 'audio.synthesize',
+            requiredFeatures: [],
+            route: { oneofKind: 'local', local: {} },
+          },
+        ],
+        effectiveSelections: [
+          cloudSelection,
+          {
+            capabilityContract: 'audio.synthesize',
+            state: 'missing',
+            reasons: ['LOCAL_LOADOUT_UNSET'],
+            resource: null,
+          } as never,
+        ],
+      },
+    });
+
+    const sharedSlots = [
+      { slotId: 'text.generate', recordSlotId: 'main', capabilityContract: 'text.generate', label: 'Text Studio', required: false },
+      { slotId: 'text.embed', recordSlotId: 'main', capabilityContract: 'text.embed', label: 'Text Embed', required: false },
+      { slotId: 'image.generate', recordSlotId: 'main', capabilityContract: 'image.generate', label: 'Image Generate', required: false },
+      { slotId: 'video.generate', recordSlotId: 'main', capabilityContract: 'video.generate', label: 'Video Generate', required: false },
+      { slotId: 'music.generate', recordSlotId: 'main', capabilityContract: 'music.generate', label: 'Music Generate', required: false },
+      { slotId: 'audio.synthesize', recordSlotId: 'main', capabilityContract: 'audio.synthesize', label: 'Speech Synthesize', required: false },
+      { slotId: 'audio.transcribe', recordSlotId: 'main', capabilityContract: 'audio.transcribe', label: 'Speech Transcribe', required: false },
+      { slotId: 'document.ocr', recordSlotId: 'main', capabilityContract: 'document.ocr', label: 'Document OCR', required: false, localOnly: true },
+    ] as const;
+
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.shared-record',
+      displayName: 'Shared Record Workbench',
+      aiSlots: sharedSlots,
+    });
+    document.head.appendChild(script);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+    await flushMicrotasks();
+
+    // 1. All 8 slots share recordSlotId='main' -> EXACTLY ONE aiConfig.get({ slotId: 'main' }) call!
+    expect(ai.getQueries).toHaveLength(1);
+    expect(ai.getQueries[0]).toEqual({ slotId: 'main' });
+
+    // 2. Optional unset slots (required: false) do NOT inflate attention count: only the 1 blocked slot counts!
+    const shadow = shell.shadowRoot!;
+    expect(shadow.querySelector('.dock-corner-badge')?.textContent).toBe('1');
+
+    // 3. Overview renders search filter and priority-sorts Blocked -> Ready -> Unset
+    shell.openCenter();
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('overview');
+    expect(shadow.querySelector('.center-tab-badge')?.textContent).toBe('1');
+    const orderedIds = Array.from(shadow.querySelectorAll<HTMLElement>('.overview-slot-row')).map((el) => el.dataset.slotId);
+    expect(orderedIds[0]).toBe('audio.synthesize'); // blocked first
+    expect(orderedIds[1]).toBe('text.generate'); // ready second
+    expect(orderedIds.slice(2)).toContain('image.generate'); // unset after
+
+    // Filtering in Overview updates rows in place without replacing the search input element
+    const overviewSearch = shadow.querySelector<HTMLInputElement>('[data-shell-part="overview-search"]')!;
+    expect(overviewSearch).not.toBeNull();
+    overviewSearch.value = 'image';
+    overviewSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(shadow.querySelector('[data-shell-part="overview-search"]')).toBe(overviewSearch);
+    const filteredIds = Array.from(shadow.querySelectorAll<HTMLElement>('.overview-slot-row')).map((el) => el.dataset.slotId);
+    expect(filteredIds).toEqual(['image.generate']);
+
+    // 4. Opening AI Models for >6 slots renders <select data-shell-part="slot-select"> instead of .slot-tabs
+    (shadow.querySelector('.overview-slot-row[data-slot-id="image.generate"]') as HTMLButtonElement).click();
+    await flushMicrotasks();
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('models');
+    expect(shadow.querySelector('.slot-tabs')).toBeNull();
+    const slotSelect = shadow.querySelector<HTMLSelectElement>('[data-shell-part="slot-select"]')!;
+    expect(slotSelect).not.toBeNull();
+    expect(slotSelect.value).toBe('image.generate');
+    expect(slotSelect.options).toHaveLength(sharedSlots.length);
+
+    // Unconfigured capability on shared 'main' must NOT show a Clear button
+    expect(shadow.querySelector('[data-shell-action="clear-slot"]')).toBeNull();
+
+    // 5. Selecting a model for image.generate overwrites 'main' while preserving text.generate & audio.synthesize
+    const localCandidate = shadow.querySelector<HTMLButtonElement>('[data-candidate-id="local:image.generate"]')!;
+    expect(localCandidate).not.toBeNull();
+    localCandidate.click();
+    await flushMicrotasks();
+    expect(ai.overwriteCalls).toHaveLength(1);
+    expect(ai.overwriteCalls[0]!.slotId).toBe('main');
+    expect(ai.overwriteCalls[0]!.capabilities.map((c) => c.capabilityContract)).toEqual([
+      'text.generate',
+      'audio.synthesize',
+      'image.generate',
+    ]);
+    expect(shell.getSlotState('image.generate')?.source).toBe('local');
+    expect(shell.getSlotState('text.generate')?.source).toBe('cloud');
+
+    // 6. Clearing image.generate while siblings remain calls overwrite (NOT deleteSlot) and keeps siblings intact!
+    const clearBtn = shadow.querySelector<HTMLButtonElement>('[data-shell-action="clear-slot"]')!;
+    expect(clearBtn).not.toBeNull();
+    clearBtn.click();
+    await flushMicrotasks();
+    expect(ai.deleteCalls).toHaveLength(0);
+    expect(ai.overwriteCalls).toHaveLength(2);
+    expect(ai.overwriteCalls[1]!.slotId).toBe('main');
+    expect(ai.overwriteCalls[1]!.capabilities.map((c) => c.capabilityContract)).toEqual([
+      'text.generate',
+      'audio.synthesize',
+    ]);
+    expect(shell.getSlotState('image.generate')?.source).toBe('unset');
+    expect(shell.getSlotState('text.generate')?.source).toBe('cloud');
+
+    // 7. Switch via <select> to audio.synthesize, clear it, then switch to text.generate and clear the LAST capability -> calls deleteSlot!
+    slotSelect.value = 'audio.synthesize';
+    slotSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushMicrotasks();
+    expect(shadow.querySelector('.center-models')?.getAttribute('data-slot-id')).toBe('audio.synthesize');
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="clear-slot"]')!.click();
+    await flushMicrotasks();
+    expect(ai.deleteCalls).toHaveLength(0);
+    expect(ai.slotStore.get('main')?.capabilities.map((c) => c.capabilityContract)).toEqual(['text.generate']);
+
+    // Now clear the last remaining capability (text.generate) -> MUST call deleteSlot({ slotId: 'main', ... })!
+    const slotSelectAfter = shadow.querySelector<HTMLSelectElement>('[data-shell-part="slot-select"]')!;
+    slotSelectAfter.value = 'text.generate';
+    slotSelectAfter.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushMicrotasks();
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="clear-slot"]')!.click();
+    await flushMicrotasks();
+    expect(ai.deleteCalls).toHaveLength(1);
+    expect(ai.deleteCalls[0]!.slotId).toBe('main');
+    expect(ai.slotStore.has('main')).toBe(false);
+
+    // 8. seedSlotsFromAccountDefault deduplicates all 8 slots into 1 'main' entry!
+    await shell.seedSlotsFromAccountDefault();
+    expect(ai.seedCalls).toHaveLength(1);
+    expect(ai.seedCalls[0]!.slots).toHaveLength(1);
+    expect(ai.seedCalls[0]!.slots[0]!.slotId).toBe('main');
+    expect(ai.seedCalls[0]!.slots[0]!.capabilityContracts).toEqual(sharedSlots.map((s) => s.capabilityContract));
+
+    // 9. setDeclaredSlots updates localized labels dynamically without resetting the shell
+    shell.setDeclaredSlots(sharedSlots.map((slot) => ({ ...slot, label: `ZH:${slot.label}` })));
+    const updatedSelect = shadow.querySelector<HTMLSelectElement>('[data-shell-part="slot-select"]')!;
+    expect(updatedSelect.options[0]!.textContent).toContain('ZH:Text Studio');
+
+    // Verify zero forbidden jargon & zero inline styles
+    for (const term of FORBIDDEN_PRIMARY_UI_JARGON) {
+      expect(shadow.textContent ?? '').not.toMatch(new RegExp(`\\b${term}\\b`, 'i'));
+    }
+    expect(shadow.querySelectorAll('style')).toHaveLength(0);
+    expect(shadow.querySelectorAll('[style]')).toHaveLength(0);
+  });
+
+  it('invalidates cached candidates and open panel state when setDeclaredSlots narrows routes or changes recordSlotId/capabilityContract', async () => {
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    };
+    const ai = createRealValidatedAiConfigHost({
+      main: {
+        revision: '1',
+        capabilities: [],
+        effectiveSelections: [],
+      },
+      alt: {
+        revision: '2',
+        capabilities: [],
+        effectiveSelections: [],
+      },
+    });
+
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.redeclare-slot',
+      displayName: 'Redeclare Slot Demo',
+      aiSlots: [
+        {
+          slotId: 'primary',
+          recordSlotId: 'main',
+          capabilityContract: 'text.generate',
+          label: 'Primary Writer',
+          allowedRoutes: ['local', 'cloud'],
+        },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+    await flushMicrotasks();
+
+    // 1. Open slot with local + cloud -> Cloud candidates and Cloud actions render
+    shell.openCenter({ section: 'models', slotId: 'primary' });
+    await flushMicrotasks();
+    const shadow = shell.shadowRoot!;
+    const initialCloudButton = shadow.querySelector<HTMLButtonElement>('[data-candidate-id^="cloud:"]');
+    expect(initialCloudButton).not.toBeNull();
+    const staleCloudCandidateId = initialCloudButton!.dataset.candidateId!;
+    expect(shadow.querySelector('.cloud-actions')).not.toBeNull();
+
+    // 2. Narrow allowedRoutes on the SAME slotId to ['local'] while the panel is open
+    shell.setDeclaredSlots([
+      {
+        slotId: 'primary',
+        recordSlotId: 'main',
+        capabilityContract: 'text.generate',
+        label: 'Primary Writer',
+        allowedRoutes: ['local'],
+      },
+    ]);
+    await flushMicrotasks();
+
+    // Stale Cloud candidates and Cloud actions must be purged; local-only badge shown
+    expect(shadow.querySelectorAll('[data-candidate-id^="cloud:"]')).toHaveLength(0);
+    expect(shadow.querySelector('.cloud-actions')).toBeNull();
+    expect(shadow.querySelector('.badge[data-source="local"]')).not.toBeNull();
+
+    // Attempting to select the stale Cloud candidate programmatically must NOT overwrite
+    await shell.selectSlotCandidate('primary', staleCloudCandidateId);
+    await flushMicrotasks();
+    expect(ai.overwriteCalls).toHaveLength(0);
+
+    // Selecting the allowed Local candidate still works on 'main'
+    const localTextCandidate = shadow.querySelector<HTMLButtonElement>('[data-candidate-id="local:text.generate"]');
+    expect(localTextCandidate).not.toBeNull();
+    localTextCandidate!.click();
+    await flushMicrotasks();
+    expect(ai.overwriteCalls).toHaveLength(1);
+    expect(ai.overwriteCalls[0]!.slotId).toBe('main');
+    expect(ai.overwriteCalls[0]!.capabilities.map((c) => c.capabilityContract)).toEqual(['text.generate']);
+
+    // 3. Rebind the SAME slotId to a different recordSlotId ('alt') and capabilityContract ('image.generate')
+    shell.setDeclaredSlots([
+      {
+        slotId: 'primary',
+        recordSlotId: 'alt',
+        capabilityContract: 'image.generate',
+        label: 'Primary Visualizer',
+        allowedRoutes: ['local'],
+      },
+    ]);
+    await flushMicrotasks();
+
+    // Old text.generate candidate must be replaced by image.generate candidate
+    expect(shadow.querySelector('[data-candidate-id="local:text.generate"]')).toBeNull();
+    const localImageCandidate = shadow.querySelector<HTMLButtonElement>('[data-candidate-id="local:image.generate"]');
+    expect(localImageCandidate).not.toBeNull();
+
+    // Stale candidate ID for text.generate must NOT trigger an overwrite
+    await shell.selectSlotCandidate('primary', 'local:text.generate');
+    await flushMicrotasks();
+    expect(ai.overwriteCalls).toHaveLength(1);
+
+    // Selecting the new image.generate candidate overwrites 'alt' (never 'main')
+    localImageCandidate!.click();
+    await flushMicrotasks();
+    expect(ai.overwriteCalls).toHaveLength(2);
+    expect(ai.overwriteCalls[1]!.slotId).toBe('alt');
+    expect(ai.overwriteCalls[1]!.capabilities.map((c) => c.capabilityContract)).toEqual(['image.generate']);
+    expect(ai.slotStore.get('main')?.capabilities.map((c) => c.capabilityContract)).toEqual(['text.generate']);
+    expect(ai.slotStore.get('alt')?.capabilities.map((c) => c.capabilityContract)).toEqual(['image.generate']);
   });
 });

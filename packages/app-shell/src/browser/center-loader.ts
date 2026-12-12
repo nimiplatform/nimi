@@ -3,8 +3,14 @@ import type { NimiAppScope, NimiShellLocale } from '../core/types.js';
 
 export interface AgentCenterMount {
   readonly selectedAgentHandle?: NimiLocalAppAgentHandle;
+  setLanguage(language: NimiShellLocale): void;
   requestLeave(proceed: () => void): void;
   dispose(): void;
+}
+
+export interface SolePartnerHeaderInfo {
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
 }
 
 interface AgentCenterModule {
@@ -12,7 +18,9 @@ interface AgentCenterModule {
     language: NimiShellLocale;
     initialAgentHandle?: NimiLocalAppAgentHandle;
     native: boolean;
-    modelSettings: boolean;
+    referenceVoiceSlotId?: string;
+    hostDisplaysSolePartner?: boolean;
+    onSolePartnerChange?: (partner: SolePartnerHeaderInfo | null) => void;
   }): AgentCenterMount;
 }
 

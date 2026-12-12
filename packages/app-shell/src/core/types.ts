@@ -9,7 +9,7 @@ export type NimiShellLocale = 'en' | 'zh';
 export type NimiShellCarrier = 'hosted-web' | 'managed-web' | 'native' | 'mobile' | 'unknown';
 export type NimiStatusPillVariant = 'pill' | 'compact' | 'icon';
 export type NimiCenterTarget =
-  | { readonly section?: 'account' }
+  | { readonly section?: 'overview' | 'account' }
   | { readonly section: 'models'; readonly slotId?: string }
   | { readonly section: 'agents'; readonly agentHandle?: NimiLocalAppAgentHandle };
 
@@ -25,6 +25,8 @@ export type NimiAiSlotAllowedRoute = 'local' | 'cloud' | 'external';
 
 export interface NimiDeclaredAiSlot {
   readonly slotId: string;
+  /** Optional Runtime AIConfig record slot ID when multiple capability entries share one record (e.g. 'main'). Defaults to `slotId`. */
+  readonly recordSlotId?: string;
   readonly capabilityContract: string;
   readonly label?: string;
   readonly description?: string;
@@ -231,6 +233,7 @@ export interface NimiShellElement extends HTMLElement {
   readonly tunnelStatus: NimiShellTunnelStatus | null;
   getSlotState(slotId: string): NimiShellSlotState | null;
   listSlotStates(): readonly NimiShellSlotState[];
+  setDeclaredSlots(slots: readonly NimiDeclaredAiSlot[]): void;
   openCenter(target?: NimiCenterTarget): void;
   closeCenter(): void;
   attachSession(session: NimiAppSession, options?: { readonly autoStart?: boolean }): void;
