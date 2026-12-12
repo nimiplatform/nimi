@@ -811,6 +811,9 @@ func (a *cloudStreamAccumulator) flushRawReasoningContinuity() error {
 			ItemCompleted:       true,
 		})
 	case nimillm.DialectGeminiGenerateContent:
+		if err := a.closeText(true); err != nil {
+			return err
+		}
 		if a.wantSummary && raw != "" {
 			idx := a.nextItemIndex
 			a.nextItemIndex++

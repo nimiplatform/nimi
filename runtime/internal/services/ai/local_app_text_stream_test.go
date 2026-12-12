@@ -10,7 +10,9 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
@@ -340,5 +342,42 @@ func TestLocalAppTextRecordGuardPrecedesModelDispatch(t *testing.T) {
 	actual := stream.events[len(stream.events)-1].GetCompleted().GetConfiguration()
 	if calls != 1 || actual.GetSlotId() != "main" || actual.GetRevision() != currentRev || actual.GetLocalLoadoutRevision() != local.LoadoutRevision {
 		t.Fatalf("bad capture: %v calls=%d", actual, calls)
+	}
+}
+
+func TestGeminiSignedTextClosesBeforeLocalAppContinuity(t *testing.T) {
+	ctx := context.Background()
+	sink := &mockLocalAppTextTurnStream{ctx: ctx}
+	bridge := &localAppTextTurnStreamBridge{ServerStreamingServer: sink}
+	var deltas []textbehavior.OrderedDelta
+	acc := newCloudStreamAccumulator(ctx, &runtimev1.TextGenerateScenarioSpec{}, "gemini",
+		nimillm.DialectGeminiGenerateContent, "gemini-4-neon", func(d textbehavior.OrderedDelta) error {
+			deltas = append(deltas, d)
+			return bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Delta{
+				Delta: orderedTextOutputDelta(d),
+			}})
+		})
+	if err := acc.Emit(nimillm.TextStreamDelta{TextDelta: "完成", ThoughtSignature: "signed-final-part"}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := acc.finalize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Completed{
+		Completed: &runtimev1.ScenarioStreamCompleted{FinishReason: result.FinishReason},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	// The bridge consumes the empty text completion before projecting a dense public sequence.
+	if len(deltas) != 3 || deltas[0].ItemIndex != 0 || deltas[0].Text != "完成" || deltas[0].ItemCompleted ||
+		deltas[1].ItemIndex != 0 || deltas[1].Kind != textbehavior.OrderedItemText || !deltas[1].ItemCompleted ||
+		deltas[2].ItemIndex != 1 || deltas[2].Kind != textbehavior.OrderedItemReasoningContinuity || !deltas[2].ItemCompleted {
+		t.Fatalf("out-of-order deltas: %+v", deltas)
+	}
+	if len(sink.events) != 3 || sink.events[0].GetDelta().GetText() != "完成" ||
+		!strings.Contains(string(sink.events[1].GetReasoningContinuity().GetCarrier().GetPayload()), "signed-final-part") ||
+		sink.events[2].GetCompleted().GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_STOP {
+		t.Fatalf("local app stream: %v", sink.events)
 	}
 }
