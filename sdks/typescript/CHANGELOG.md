@@ -2,6 +2,14 @@
 
 # SDK migration notes
 
+## 0.25.0-rc.3
+
+Update SDK and App Shell to `0.25.0-rc.3`, Kit and its native carrier to `0.25.0-rc.4`, and the Vercel AI adapter to `0.9.0-rc.3` if used. An ordinary remote App now reports an invalid or missing opening message on an open connection separately from an offline PC. Check that the installed Nimi Home and the App support the same connection protocol before reconnecting.
+
+Remove `response_format` and `responseFormat` from `image.generate` defaults in authored AIProfiles and configuration writes. To request a particular image encoding, set `output_format` explicitly. The local OpenAI-compatible bridge returns images as `b64_json` and rejects `url`. Audio transcription retains its own response format.
+
+Runtime omits the retired image field when reading existing slots, account defaults and shared partner settings. The next successful save with the current revision removes it from that record. Read-only access leaves stored data unchanged. Use the returned revision for subsequent writes.
+
 ## 0.25.0-rc.2
 
 Use SDK and App Shell `0.25.0-rc.2` with the updated Runtime. Ordinary remote App connections now wait for the opening feature frame. Native Apps need the matching Kit `0.25.0-rc.3` carrier. Update the Vercel AI adapter to `0.9.0-rc.2` if used.

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.25.0-rc.4
+
+Use Kit and its native carrier at `0.25.0-rc.4` with SDK and App Shell `0.25.0-rc.3` and the updated Runtime. New projects created with App Tools `0.16.0-rc.45` select this combination.
+
+The image defaults editor now offers the model's output formats and background options without the old delivery field. Existing image encodings are preserved. For image requests to the local bridge, omit `response_format` or set it to `b64_json`. Transcription settings are unchanged.
+
 ## 0.25.0-rc.3
 
 Use Kit and its native package at `0.25.0-rc.3` with SDK and App Shell `0.25.0-rc.2`. App Tools `0.16.0-rc.44` selects these versions for new projects. Update the Runtime alongside these packages.
