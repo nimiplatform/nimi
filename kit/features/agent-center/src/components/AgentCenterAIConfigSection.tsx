@@ -3,6 +3,7 @@ import {
   ModelConfigAIConfigSurface,
   type ModelConfigCopy,
 } from '@nimiplatform/kit/features/model-config';
+import { InlineAlert } from '@nimiplatform/kit/ui';
 import type {
   AgentCenterI18n,
   AgentCenterPlacementActions,
@@ -198,6 +199,11 @@ export function AgentCenterAIConfigSection({
 }: AgentCenterAIConfigSectionProps) {
   const availability = snapshot.availability.overwriteSharedAIConfig;
   const copy = useMemo(() => aiConfigCopy(i18n), [i18n]);
+  const sharedScopeNotice = translateAgentCenter(
+    i18n,
+    'AgentCenter.aiConfig.sharedScopeNotice',
+    'Shared across all Local Partners on your account. Changing a model here applies to every partner and is separate from App-level AI Models.',
+  );
 
   if (availability.state === 'unavailable') {
     return (
@@ -220,6 +226,9 @@ export function AgentCenterAIConfigSection({
 
   return (
     <SectionShell labelledBy="agent-center-ai-config-title">
+      <div data-nimi-agent-center-shared-scope="true">
+        <InlineAlert tone="info">{sharedScopeNotice}</InlineAlert>
+      </div>
       <ModelConfigAIConfigSurface
         titleId="agent-center-ai-config-title"
         language={i18n?.language}

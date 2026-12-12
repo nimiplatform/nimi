@@ -28,7 +28,7 @@ function terminal(job: JobResult['job']): boolean {
 
 /** Coordinates existing owner calls; it owns no voice, route, source, or durable job store. */
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-agent-center-004
-export function createAgentReferenceVoiceController(client: Client, handle: Handle) {
+export function createAgentReferenceVoiceController(client: Client, handle: Handle, slotId?: string) {
   let state: AgentCenterReferenceVoiceProjection = { phase: 'loading', previewUrl: null, reason: null, reasonCode: null };
   const listeners = new Set<() => void>();
   let disposed = false;
@@ -49,7 +49,7 @@ export function createAgentReferenceVoiceController(client: Client, handle: Hand
     const [introduction, presentation, app, shared] = await Promise.all([
       client.agents.getIntroduction({ agentHandle: handle }),
       observation?.presentation ?? client.agentConfigure.presentation.snapshot({ agentHandle: handle }),
-      client.aiConfig.get().catch(error => {
+      client.aiConfig.get(slotId ? { slotId } : undefined).catch(error => {
         if (asNimiError(error).reasonCode === 'AI_CONFIG_NOT_FOUND') return { config: null, revision: '0', effectiveSelections: [] };
         throw error;
       }), observation?.shared ?? client.agentConfigure.sharedAIConfig.get(),
@@ -100,7 +100,9 @@ export function createAgentReferenceVoiceController(client: Client, handle: Hand
       return { presentation, sampleUrl, previewUrl, originalMimeType, reason: 'configuration-incompatible' as const };
     }
     return { presentation, sampleUrl, previewUrl, originalMimeType, audioRole: audioRole.role, reason: null,
-      identity: canonical({ source: sourceIdentity, connector: create.connector.connectorRef, target: createTargetId }) };
+      selection: slotId ? { slotId, expectedRevision: app.revision } : undefined,
+      identity: canonical({ source: sourceIdentity, connector: create.connector.connectorRef, target: createTargetId,
+        ...(slotId && slotId !== 'main' ? { slotId } : {}) }) };
   };
   // Only the same factory-owned read may supply observations. start() and its
   // final pre-commit prepare() always reread their owners independently.
@@ -156,7 +158,7 @@ export function createAgentReferenceVoiceController(client: Client, handle: Hand
             languageHints: [],
             preferredName: '',
             text: '',
-          }, { clientSubmissionId: id });
+          }, { clientSubmissionId: id, ...(prepared.selection ? { selection: prepared.selection } : {}) });
           jobId = submitted.job.jobId;
           if (disposed || epoch !== version || canceled) {
             await client.ai.scenarioJobs.cancel(jobId, 'Reference voice action canceled.');

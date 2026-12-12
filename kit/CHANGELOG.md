@@ -2,6 +2,11 @@
 
 # Changelog
 
+## Unreleased
+
+- **Embedded Agent Center**: Minor additions for embedded hosts. `mountEmbeddedAgentCenter` can update its language in place via `setLanguage()` without replacing the Manager Session, supports `referenceVoiceSlotId` so reference voice checks and job submission use the same App slot, and accepts `hideSinglePartnerHeader` / `onSolePartnerChange`. Kit UI provides a scoped overlay container (`NimiOverlayContainer`), and Agent Center exposes a single embedded mount with guarded navigation and disposal. Nimi Center uses the existing App client and Manager Session; ordinary Apps open it through App Shell while Zhiyu continues to present it on the Conversation stage.
+- **Protected local-app streams & r122 uncertain outcomes**: Separate `ai-stream-broken` and `ai-provider-endpoint-forbidden` from protected session lifetime, add `upstream-failed` to the standard `textTurnStream` negative states, and preserve Runtime's `confirm_outcome_and_charges_before_new_request` action hint for `ai-stream-broken`, `ai-provider-timeout`, and `ai-provider-unavailable` instead of falling back to `retry_later`.
+
 ## 0.25.0-rc.4
 
 Use Kit and its native carrier at `0.25.0-rc.4` with SDK and App Shell `0.25.0-rc.3` and the updated Runtime. New projects created with App Tools `0.16.0-rc.45` select this combination.
@@ -13,10 +18,6 @@ The image defaults editor now offers the model's output formats and background o
 Use Kit and its native package at `0.25.0-rc.3` with SDK and App Shell `0.25.0-rc.2`. App Tools `0.16.0-rc.44` selects these versions for new projects. Update the Runtime alongside these packages.
 
 Replace `shell.openModelDrawer(slotId)` with `shell.openCenter({ section: 'models', slotId })` and `shell.closeModelDrawer()` with `shell.closeCenter()`. For the former status menu, use `shell.openCenter({ section: 'account' })`. Hosted Web deployments must serve the matching `agent-center.js` alongside the shell and preload scripts.
-
-## Unreleased — Embedded Agent Center
-
-Kit UI supports a scoped overlay container for embedded surfaces. Agent Center exposes a single embedded mount with guarded navigation and disposal. Nimi Center uses the existing App client and Manager Session. Ordinary Apps open it through App Shell. Zhiyu continues to present it on the Conversation stage.
 
 ## Unreleased — Cloud model sources
 

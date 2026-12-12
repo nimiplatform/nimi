@@ -995,6 +995,8 @@ export interface CreateAppAgentCenterSessionInput {
   readonly client: NimiLocalAppAgentConfigureClient;
   /** The same canonical covered App client; only the reference-voice journey uses its AI operations. */
   readonly referenceVoiceClient?: Pick<NimiLocalAppClient, 'agents' | 'aiConfig' | 'agentConfigure'> & { readonly ai: Pick<NimiLocalAppClient['ai'], 'scenarioJobs'> };
+  /** Direct Kit hosts may retain the SDK's default record. */
+  readonly referenceVoiceSlotId?: string;
   readonly conversationAnchorId?: string;
   readonly hostMechanics?: AgentCenterHostMechanics | null;
   readonly resourcePackTargetController?: AgentCenterResourcePackTargetController | null;
@@ -1009,7 +1011,9 @@ export function createAppAgentCenterSession(
 ): AgentCenterSession {
   const handle = input.handle;
   if (input.referenceVoiceClient && input.referenceVoiceClient.agentConfigure !== input.client) throw new Error('Reference voice must use the same canonical App client.');
-  const referenceVoice = input.referenceVoiceClient ? createAgentReferenceVoiceController(input.referenceVoiceClient, handle) : null;
+  const referenceVoice = input.referenceVoiceClient
+    ? createAgentReferenceVoiceController(input.referenceVoiceClient, handle, input.referenceVoiceSlotId)
+    : null;
   let manager: ManagerSession | null = null;
   let presentation: NimiLocalAppAgentPresentationProjection | null = null;
   const resourcePackTargetController = input.resourcePackTargetController ?? null;

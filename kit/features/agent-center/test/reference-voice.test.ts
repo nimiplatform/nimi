@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createNimiError, type NimiLocalAppClient, type NimiLocalAppAgentHandle } from '@nimiplatform/kit/core/sdk-contract';
 import { createAgentReferenceVoiceController } from '../src/reference-voice.js';
 
-function fixture() {
+function fixture(slotId?: string) {
   let presentation: any = { presentationRevision: '1', defaultVoiceReference: '', profile: null };
   const makeTarget = (wireDialect: string, referenceTextMode: 'unsupported' | 'optional' | 'required' = 'unsupported') => ({
     target: { provider: 'dashscope', modelId: 'cosyvoice-v2', wireDialect, targetSource: 'catalog' },
@@ -58,11 +58,35 @@ function fixture() {
     },
     ai: { scenarioJobs: { lookupSubmission: vi.fn(async () => { throw missing(); }), submit: vi.fn(async () => ({ job: { jobId: 'job-1', status: 'running' } })), get: vi.fn(async () => result), cancel: vi.fn(async () => ({})) } },
   };
-  const controller = createAgentReferenceVoiceController(client as NimiLocalAppClient, 'opaque-agent' as NimiLocalAppAgentHandle);
+  const controller = createAgentReferenceVoiceController(client as NimiLocalAppClient, 'opaque-agent' as NimiLocalAppAgentHandle, slotId);
   return { client, controller, result, app, shared, setPresentation: (value: any) => { presentation = value; } };
 }
 
 describe('Agent reference voice owner journey', () => {
+  it('reads the declared creation record throughout and pins submission to the current revision', async () => {
+    const f = fixture('partner-voice');
+    await f.controller.refresh();
+    f.app.revision = '2';
+    await f.controller.start();
+    expect(f.client.aiConfig.get.mock.calls).toEqual(Array(3).fill([{ slotId: 'partner-voice' }]));
+    expect(f.client.ai.scenarioJobs.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'voice-create' }),
+      { selection: { slotId: 'partner-voice', expectedRevision: '2' }, clientSubmissionId: expect.any(String) },
+    );
+    expect(f.controller.getSnapshot().phase).toBe('bound');
+  });
+
+  it('keeps direct hosts on their default submission and isolates other records', async () => {
+    const direct = fixture();
+    const main = fixture('main');
+    const other = fixture('custom');
+    await Promise.all([direct.controller.start(), main.controller.start(), other.controller.start()]);
+    const submissionId = direct.client.ai.scenarioJobs.lookupSubmission.mock.calls[0][0];
+    expect(direct.client.ai.scenarioJobs.submit.mock.calls[0][1]).toEqual({ clientSubmissionId: submissionId });
+    expect(main.client.ai.scenarioJobs.lookupSubmission).toHaveBeenCalledWith(submissionId);
+    expect(other.client.ai.scenarioJobs.lookupSubmission).not.toHaveBeenCalledWith(submissionId);
+  });
+
   it('previews the derivative but clones original bytes and ignores URL lease changes in source identity', async () => {
     const f = fixture(); let lease = 0;
     f.client.agents.getIntroduction.mockImplementation(async () => ({ voiceSampleUrl: `https://assets.example.test/original.wav?grant=lease-${++lease}`, voicePreviewUrl: 'https://assets.example.test/preview.mp3', voiceSampleContentHash: 'a'.repeat(64), voiceSampleMimeType: 'audio/wav' }));

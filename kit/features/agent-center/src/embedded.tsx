@@ -6,18 +6,22 @@ import { AppAgentCenterEntry, type AgentCenterEntryNavigation, type AppAgentCent
 /** The embedding host owns the shadow tree and the lifetime of its connection. */
 export function mountEmbeddedAgentCenter(
   container: HTMLElement,
-  props: Pick<AppAgentCenterEntryProps, 'client' | 'initialAgentHandle' | 'language' | 'hostMechanics' | 'placementActions'>,
+  props: Pick<
+    AppAgentCenterEntryProps,
+    'client' | 'initialAgentHandle' | 'language' | 'hostMechanics' | 'placementActions' | 'hideSinglePartnerHeader' | 'onSolePartnerChange' | 'referenceVoiceSlotId'
+  >,
 ) {
   const root = createRoot(container);
   const navigationRef = createRef<AgentCenterEntryNavigation>();
   const portals = container.ownerDocument.createElement('div');
   container.after(portals);
-  root.render(
+  const render = (language: typeof props.language) => root.render(
     <NimiOverlayContainer value={portals}>
       <NimiMotionProvider>
         <TooltipProvider>
           <AppAgentCenterEntry
             {...props}
+            language={language}
             chrome="embedded"
             navigationRef={navigationRef}
           />
@@ -25,7 +29,9 @@ export function mountEmbeddedAgentCenter(
       </NimiMotionProvider>
     </NimiOverlayContainer>,
   );
+  render(props.language);
   return {
+    setLanguage: render,
     get selectedAgentHandle() { return navigationRef.current?.selectedAgentHandle; },
     requestLeave(proceed: () => void) {
       if (navigationRef.current) navigationRef.current.requestLeave(proceed);

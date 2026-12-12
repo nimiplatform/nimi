@@ -1143,6 +1143,8 @@ describe('AgentCenter UI session contract', () => {
 
     const node = render(<AgentCenter activeSection="ai-config" session={session} />);
     await flush();
+    expect(node.querySelector('[data-nimi-agent-center-shared-scope="true"]')?.textContent)
+      .toContain('Shared across all Local Partners');
     await openTextCapability(node);
     await chooseLocalIntent(node);
     const configure = node.querySelector(
@@ -1162,6 +1164,8 @@ describe('AgentCenter UI session contract', () => {
     const session = await sessionFor();
     const node = render(<AgentCenter activeSection="ai-config" session={session} />);
     await flush();
+    expect(node.querySelector('[data-nimi-agent-center-shared-scope="true"]')?.textContent)
+      .toContain('Shared across all Local Partners');
     await openTextCapability(node);
     expect(node.querySelector('[data-nimi-model-config-defaults="text.generate"]')).not.toBeNull();
     expect(node.textContent).toContain('Default parameters');
@@ -1205,6 +1209,8 @@ describe('AgentCenter UI session contract', () => {
     });
     const node = render(<AgentCenter activeSection="ai-config" session={session} />);
     await flush();
+    expect(node.querySelector('[data-nimi-agent-center-shared-scope="true"]')?.textContent)
+      .toContain('Shared across all Local Partners');
     await openTextCapability(node);
     const modelTrigger = node.querySelector(
       '[data-testid="model-config-model-trigger:text.generate"]',

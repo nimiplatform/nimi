@@ -402,6 +402,7 @@ export const agentCenterEnCatalog = {
   "AgentCenter.error.load": "Some companion settings could not be loaded.",
   "AgentCenter.error.details": "Technical details",
   "AgentCenter.aiConfig.capabilityConfigurationDescription": "Choose an on-device or cloud model. Runtime checks availability before the task starts.",
+  "AgentCenter.aiConfig.sharedScopeNotice": "Shared across all Local Partners on your account. Changing a model here applies to every partner and is separate from App-level AI Models.",
   "AgentCenter.aiConfig.advancedHint": "Required model capabilities and default parameters apply to every local agent.",
   "AgentCenter.aiConfig.advancedLabel": "Advanced settings",
   "AgentCenter.aiConfig.activeModelConfiguredLabel": "configured",

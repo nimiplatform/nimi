@@ -403,6 +403,7 @@ export const agentCenterZhCatalog = {
   "AgentCenter.error.load": "部分伙伴设置暂时无法读取。",
   "AgentCenter.error.details": "技术详情",
   "AgentCenter.aiConfig.capabilityConfigurationDescription": "选择使用本机或云端模型。运行时会在开始任务前检查模型是否可用。",
+  "AgentCenter.aiConfig.sharedScopeNotice": "此配置由账号下所有本地伙伴共用。在此调整模型会影响每一位伙伴，与应用级「AI 模型」槽位相互独立。",
   "AgentCenter.aiConfig.advancedHint": "所需模型能力和默认参数会应用到所有本地伙伴。",
   "AgentCenter.aiConfig.advancedLabel": "高级设置",
   "AgentCenter.aiConfig.activeModelConfiguredLabel": "已配置",
