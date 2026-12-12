@@ -109,7 +109,7 @@ func TestOpenRouterFiniteMediaJobsUseNativeEndpointsAndOwnedResults(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-2.1", "mistralai/voxtral-mini-tts-3-0", "openai/gpt-transcribe", "mistralai/voxtral-mini-transcribe-3-0"} {
+	for _, model := range []string{"openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-3", "mistralai/voxtral-mini-tts-3-0", "openai/gpt-transcribe", "mistralai/voxtral-mini-transcribe-3-0"} {
 		t.Run(model, func(t *testing.T) {
 			var calls atomic.Int32
 			png := l1CarrierPNGBytes(t)

@@ -1,6 +1,6 @@
 schema_version: 4
 provider: siliconflow
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-siliconflow-curated
 generated_target: runtime/catalog/cloud/siliconflow.yaml
 runtime:
   runtime_plane: remote
@@ -46,6 +46,7 @@ runtime:
       selectable:
         - openai.audio_transcriptions
 defaults:
+  default_text_model: deepseek-ai/DeepSeek-V4.1-Flash
   model_type: chat
   pricing:
     unit: token
@@ -53,12 +54,12 @@ defaults:
     output: unknown
     currency: CNY
     as_of: 2026-11-07
-    notes: Reviewed Mainland China API targets. Account availability is verified separately; this is not a full account inventory or an immutable weight identity.
+    notes: Mainland China API pricing varies by model, account and tier.
 sources:
   - source_id: siliconflow_chat
     url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-    retrieved_at: 2026-11-07
-    note: Current official contract; origin model facts do not establish SiliconFlow account access.
+    retrieved_at: 2026-12-12
+    note: Chat request and native high and max effort values for GLM-5.2.
   - source_id: siliconflow_reasoning
     url: https://docs.siliconflow.cn/docs/userguide/capabilities/reasoning
     retrieved_at: 2026-11-07
@@ -69,8 +70,8 @@ sources:
     note: Current official contract; origin model facts do not establish SiliconFlow account access.
   - source_id: siliconflow_releases
     url: https://docs.siliconflow.cn/docs/release-notes/overview
-    retrieved_at: 2026-11-07
-    note: Current official contract; origin model facts do not establish SiliconFlow account access.
+    retrieved_at: 2026-12-12
+    note: Model replacements, GLM-5.1 retirement and the stable DeepSeek V4.1 Flash route.
   - source_id: siliconflow_qwen38
     url: https://docs.siliconflow.cn/docs/usercases/use-siliconcloud-in-yan
     retrieved_at: 2026-11-07
@@ -174,24 +175,7 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Stable API ID serves the 1017 update since 2026-10-21. Native max_tokens excludes reasoning, so an explicit total output cap is unsupported in thinking mode. Conservative context floor, not a maximum-window claim.
-    source_ids:
-      - siliconflow_chat
-      - siliconflow_reasoning
-      - siliconflow_tools
-      - siliconflow_releases
-  - model_id: deepseek-ai/DeepSeek-V4-Flash
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Stable API ID serves the 1017 update since 2026-10-21. Native max_tokens excludes reasoning, so an explicit total output cap is unsupported in thinking mode.
     source_ids:
       - siliconflow_chat
       - siliconflow_reasoning
@@ -208,7 +192,7 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning.
     source_ids:
       - siliconflow_chat
       - siliconflow_reasoning
@@ -216,7 +200,7 @@ models:
       - siliconflow_releases
   - model_id: Pro/zai-org/GLM-5.2
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     pricing:
@@ -225,27 +209,17 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning.
     source_ids:
       - siliconflow_chat
       - siliconflow_reasoning
       - siliconflow_tools
-  - model_id: Pro/zai-org/GLM-5.1
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
-    source_ids:
-      - siliconflow_chat
-      - siliconflow_reasoning
-      - siliconflow_tools
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - high
+          - maximum
   - model_id: Qwen/Qwen3.8-27B
     model_type: chat
     updated_at: 2026-11-07
@@ -279,7 +253,7 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning.
     source_ids:
       - siliconflow_chat
       - siliconflow_reasoning

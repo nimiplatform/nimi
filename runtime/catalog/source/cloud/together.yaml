@@ -1,6 +1,6 @@
 schema_version: 4
 provider: together
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-together-curated
 generated_target: runtime/catalog/cloud/together.yaml
 runtime:
   runtime_plane: remote
@@ -46,6 +46,7 @@ runtime:
       selectable:
         - openai.audio_transcriptions
 defaults:
+  default_text_model: Qwen/Qwen4-Max
   model_type: chat
   pricing:
     unit: token
@@ -57,8 +58,8 @@ defaults:
 sources:
   - source_id: together_serverless
     url: https://docs.together.ai/docs/serverless/models
-    retrieved_at: 2026-11-07
-    note: Official Together contract; real account inference is recorded separately.
+    retrieved_at: 2026-12-12
+    note: Current Serverless model IDs, per-route context and token rates. DeepSeek V4.1 Flash uses the dated 1017 identifier.
   - source_id: together_chat
     url: https://docs.together.ai/reference/chat-completions
     retrieved_at: 2026-11-07
@@ -71,16 +72,8 @@ sources:
     url: https://docs.together.ai/docs/inference/chat/structured-outputs
     retrieved_at: 2026-11-07
     note: Official Together contract; real account inference is recorded separately.
-  - source_id: together_kimi
-    url: https://docs.together.ai/docs/kimi-k3-quickstart
-    retrieved_at: 2026-11-07
-    note: Official Together contract; real account inference is recorded separately.
   - source_id: together_glm
     url: https://docs.together.ai/docs/glm-5.3-quickstart
-    retrieved_at: 2026-11-07
-    note: Official Together contract; real account inference is recorded separately.
-  - source_id: together_deepseek
-    url: https://docs.together.ai/docs/deepseek-v4-quickstart
     retrieved_at: 2026-11-07
     note: Official Together contract; real account inference is recorded separately.
   - source_id: together_images
@@ -153,24 +146,19 @@ voice_sets:
         name: sohee
         langs_ref: together_qwen3_languages
 models:
-  - model_id: deepseek-ai/DeepSeek-V4-Pro-0813
+  - model_id: Qwen/Qwen4-Max
     model_type: chat
-    updated_at: 2026-11-07
-    context_window_tokens: 1000000
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
-    source_ids:
-      - together_serverless
-      - together_chat
-      - together_reasoning
-      - together_structured
-      - together_deepseek
-  - model_id: deepseek-ai/DeepSeek-V4.1-Flash
-    model_type: chat
-    updated_at: 2026-11-07
     context_window_tokens: 1000000
-    capabilities:
-      - text.generate
+    pricing:
+      unit: token
+      input: "1.5"
+      output: "4.5"
+      currency: USD
+      as_of: 2026-12-12
+      notes: Serverless USD per million tokens. Cached input is $0.075 per million.
     source_ids:
       - together_serverless
       - together_chat
@@ -187,20 +175,6 @@ models:
       - together_chat
       - together_reasoning
       - together_structured
-  - model_id: moonshotai/Kimi-K3
-    model_type: chat
-    updated_at: 2026-11-07
-    context_window_tokens: 1048576
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    source_ids:
-      - together_serverless
-      - together_chat
-      - together_reasoning
-      - together_structured
-      - together_kimi
   - model_id: moonshotai/Kimi-K3.1-Pro
     model_type: chat
     updated_at: 2026-11-07

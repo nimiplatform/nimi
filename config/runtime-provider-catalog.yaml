@@ -102,7 +102,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: fireworks
     default_endpoint: https://api.fireworks.ai/inference/v1
-    default_text_model: null
+    default_text_model: accounts/fireworks/models/qwen4-max
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: fish_audio
@@ -202,7 +202,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: openrouter
     default_endpoint: https://openrouter.ai/api/v1
-    default_text_model: null
+    default_text_model: openai/gpt-6.2-sol
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: perplexity
@@ -227,7 +227,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: siliconflow
     default_endpoint: https://api.siliconflow.cn/v1
-    default_text_model: null
+    default_text_model: deepseek-ai/DeepSeek-V4.1-Flash
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: soundverse
@@ -267,7 +267,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: together
     default_endpoint: https://api.together.ai/v1
-    default_text_model: null
+    default_text_model: Qwen/Qwen4-Max
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: typesafe

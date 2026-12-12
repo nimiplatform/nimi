@@ -1,6 +1,6 @@
 schema_version: 4
 provider: openrouter
-catalog_version: 2026-11-07-openrouter-six-capabilities
+catalog_version: 2026-12-12-openrouter-curated
 generated_target: runtime/catalog/cloud/openrouter.yaml
 runtime:
   runtime_plane: remote
@@ -48,6 +48,7 @@ runtime:
       selectable:
         - openai.audio_transcriptions
 defaults:
+  default_text_model: openai/gpt-6.2-sol
   model_type: chat
   pricing:
     unit: request
@@ -57,18 +58,14 @@ defaults:
     as_of: 2026-11-07
     notes: Provider and request dependent pricing; no inferred billing usage.
 sources:
-  - source_id: openrouter_models
-    url: https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties
-    retrieved_at: 2026-11-07
-    note: Official gateway request/result contract; account-level inference is verified separately.
   - source_id: openrouter_responses
     url: https://openrouter.ai/docs/api/api-reference/responses/create-a-response
     retrieved_at: 2026-11-07
     note: Official gateway request/result contract; account-level inference is verified separately.
   - source_id: openrouter_reasoning
     url: https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
-    retrieved_at: 2026-11-07
-    note: Official gateway request/result contract; account-level inference is verified separately.
+    retrieved_at: 2026-12-12
+    note: Use the gateway effort names, supported_efforts and mandatory settings.
   - source_id: openrouter_routing
     url: https://openrouter.ai/docs/guides/routing/provider-selection
     retrieved_at: 2026-11-07
@@ -93,82 +90,6 @@ sources:
     url: https://openrouter.ai/docs/api/api-reference/stt/create-transcription
     retrieved_at: 2026-11-07
     note: Official gateway request/result contract; account-level inference is verified separately.
-  - source_id: openrouter_model_0
-    url: https://openrouter.ai/openai/gpt-6.1-terra
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_1
-    url: https://openrouter.ai/openai/gpt-6.1-sol
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_2
-    url: https://openrouter.ai/openai/gpt-6-astra
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_3
-    url: https://openrouter.ai/openai/gpt-6-luna
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_4
-    url: https://openrouter.ai/anthropic/claude-fable-5.1
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_5
-    url: https://openrouter.ai/anthropic/claude-opus-5.5
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_6
-    url: https://openrouter.ai/anthropic/claude-sonnet-5.5
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_7
-    url: https://openrouter.ai/anthropic/claude-haiku-5.5
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_8
-    url: https://openrouter.ai/google/gemini-4-argon
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_9
-    url: https://openrouter.ai/google/gemini-3.8-flash
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_10
-    url: https://openrouter.ai/x-ai/grok-4.7
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_11
-    url: https://openrouter.ai/moonshotai/kimi-k3.1-pro
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_12
-    url: https://openrouter.ai/moonshotai/kimi-k3
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_13
-    url: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_14
-    url: https://openrouter.ai/z-ai/glm-5.3
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_15
-    url: https://openrouter.ai/z-ai/glm-5.3-flash
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_16
-    url: https://openrouter.ai/z-ai/glm-5.3-flashx
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_17
-    url: https://openrouter.ai/z-ai/glm-5.3-flashx-legal
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_18
-    url: https://openrouter.ai/minimax/minimax-m3.1-flash
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
   - source_id: openrouter_model_19
     url: https://openrouter.ai/cohere/embed-5-fast
     retrieved_at: 2026-11-07
@@ -193,10 +114,6 @@ sources:
     url: https://openrouter.ai/openai/gpt-image-2.6-flare
     retrieved_at: 2026-11-07
     note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
-  - source_id: openrouter_model_25
-    url: https://openrouter.ai/google/gemini-nano-banana-2.1
-    retrieved_at: 2026-11-07
-    note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
   - source_id: openrouter_model_26
     url: https://openrouter.ai/mistralai/voxtral-mini-transcribe-3-0
     retrieved_at: 2026-11-07
@@ -213,6 +130,22 @@ sources:
     url: https://openrouter.ai/google/gemini-omni-1.2-flash
     retrieved_at: 2026-11-07
     note: Exact public gateway model identity; reviewed alongside current official model and endpoint metadata.
+  - source_id: openrouter_inventory
+    url: https://openrouter.ai/api/v1/models
+    retrieved_at: 2026-12-12
+    note: Gateway model IDs, context lengths, input types and effort values. Routes and prices can vary by account.
+  - source_id: openrouter_pdf
+    url: https://openrouter.ai/docs/guides/overview/multimodal/pdfs
+    retrieved_at: 2026-12-12
+    note: PDF input_file on the Responses API.
+  - source_id: openrouter_audio
+    url: https://openrouter.ai/docs/guides/overview/multimodal/audio
+    retrieved_at: 2026-12-12
+    note: Embedded audio for models with audio input.
+  - source_id: openrouter_nano_banana_3
+    url: https://openrouter.ai/google/gemini-nano-banana-3
+    retrieved_at: 2026-12-12
+    note: Image output with text and image inputs through the gateway.
 language_profiles:
   voxtral3_languages:
     - en
@@ -508,400 +441,581 @@ voice_sets:
         langs:
           - zh
 models:
+  - model_id: openai/gpt-6.2-sol
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.pdf
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - openrouter_inventory
+      - openrouter_responses
+      - openrouter_reasoning
+      - openrouter_routing
+      - openrouter_pdf
+  - model_id: openai/gpt-6.3-astra
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.pdf
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - openrouter_inventory
+      - openrouter_responses
+      - openrouter_reasoning
+      - openrouter_routing
+      - openrouter_pdf
+      - openrouter_audio
   - model_id: openai/gpt-6.1-terra
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_0
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: openai/gpt-6.1-sol
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    context_window_tokens: 1050000
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
-    source_ids:
-      - openrouter_model_1
-      - openrouter_models
-      - openrouter_responses
-      - openrouter_reasoning
-      - openrouter_routing
-  - model_id: openai/gpt-6-astra
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    context_window_tokens: 1050000
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
-    source_ids:
-      - openrouter_model_2
-      - openrouter_models
-      - openrouter_responses
-      - openrouter_reasoning
-      - openrouter_routing
+      - openrouter_pdf
   - model_id: openai/gpt-6-luna
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_3
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: anthropic/claude-fable-5.1
+      - openrouter_pdf
+  - model_id: anthropic/claude-fable-5.2
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_4
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
+      - openrouter_pdf
   - model_id: anthropic/claude-opus-5.5
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_5
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
+      - openrouter_pdf
   - model_id: anthropic/claude-sonnet-5.5
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_6
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
+      - openrouter_pdf
   - model_id: anthropic/claude-haiku-5.5
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_7
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: google/gemini-4-argon
+      - openrouter_pdf
+  - model_id: google/gemini-4-hydrogen
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.audio
+      - input.pdf
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_8
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: google/gemini-3.8-flash
+      - openrouter_pdf
+      - openrouter_audio
+  - model_id: google/gemini-4-neon
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.audio
+      - input.pdf
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_9
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
+      - openrouter_pdf
+      - openrouter_audio
+  - model_id: google/gemini-4-carbon
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.pdf
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - openrouter_inventory
+      - openrouter_responses
+      - openrouter_reasoning
+      - openrouter_routing
+      - openrouter_pdf
+      - openrouter_audio
+  - model_id: google/gemini-3.5-flash-lite
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.pdf
+    context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - minimal
+          - low
+          - medium
+          - high
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
+    source_ids:
+      - openrouter_inventory
+      - openrouter_responses
+      - openrouter_reasoning
+      - openrouter_routing
+      - openrouter_pdf
+      - openrouter_audio
   - model_id: x-ai/grok-4.7
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 500000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_10
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
+      - openrouter_pdf
   - model_id: moonshotai/kimi-k3.1-pro
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_11
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: moonshotai/kimi-k3
+  - model_id: deepseek/deepseek-v4.1-flash
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_12
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: deepseek/deepseek-v4.1-flash-1017
+  - model_id: z-ai/glm-5.4
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_13
-      - openrouter_models
-      - openrouter_responses
-      - openrouter_reasoning
-      - openrouter_routing
-  - model_id: z-ai/glm-5.3
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
-    source_ids:
-      - openrouter_model_14
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
   - model_id: z-ai/glm-5.3-flash
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_15
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: z-ai/glm-5.3-flashx
+  - model_id: minimax/minimax-m4
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
-    context_window_tokens: 1048576
+    context_window_tokens: 1000000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_16
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
-  - model_id: z-ai/glm-5.3-flashx-legal
+  - model_id: stepfun/step-5
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
     context_window_tokens: 1048576
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
+      as_of: 2026-12-12
+      notes: Rates depend on service tier and the selected model or endpoint.
     source_ids:
-      - openrouter_model_17
-      - openrouter_models
-      - openrouter_responses
-      - openrouter_reasoning
-      - openrouter_routing
-  - model_id: minimax/minimax-m3.1-flash
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    context_window_tokens: 1048576
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-07
-      notes: Exact Responses text step. Native reasoning replay can contain signed plaintext and remains hidden unless an actual summary is requested. Parameters and combinations follow the versioned Driver; published upstream multimodality does not extend this text/image cohort.
-    source_ids:
-      - openrouter_model_18
-      - openrouter_models
+      - openrouter_inventory
       - openrouter_responses
       - openrouter_reasoning
       - openrouter_routing
@@ -1003,22 +1117,16 @@ models:
     source_ids:
       - openrouter_model_24
       - openrouter_images
-  - model_id: google/gemini-nano-banana-2.1
+  - model_id: google/gemini-nano-banana-3
     model_type: image
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - image.generate
     features:
       - input.image
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-07
-      notes: Native /images text or single owned reference image; 1K/2K/4K tiers, native output encoding.
     source_ids:
-      - openrouter_model_25
+      - openrouter_nano_banana_3
+      - openrouter_inventory
       - openrouter_images
   - model_id: google/gemini-omni-1.2-flash
     model_type: video

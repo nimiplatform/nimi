@@ -1,6 +1,6 @@
 schema_version: 4
 provider: siliconflow
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-siliconflow-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -44,6 +44,7 @@ runtime:
       default: openai.audio_transcriptions
       selectable:
         - openai.audio_transcriptions
+default_text_model: deepseek-ai/DeepSeek-V4.1-Flash
 models:
   - model_id: deepseek-ai/DeepSeek-V4.1-Flash
     provider: siliconflow
@@ -57,28 +58,11 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Stable API ID serves the 1017 update since 2026-10-21. Native max_tokens excludes reasoning, so an explicit total output cap is unsupported in thinking mode. Conservative context floor, not a maximum-window claim.
+      notes: Stable API ID serves the 1017 update since 2026-10-21. Native max_tokens excludes reasoning, so an explicit total output cap is unsupported in thinking mode.
     source_ref:
       url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
-  - model_id: deepseek-ai/DeepSeek-V4-Flash
-    provider: siliconflow
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
-    source_ref:
-      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+      retrieved_at: 2026-12-12
+      note: Chat request and native high and max effort values for GLM-5.2.
   - model_id: deepseek-ai/DeepSeek-V4-Pro
     provider: siliconflow
     model_type: chat
@@ -91,45 +75,34 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning.
     source_ref:
       url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+      retrieved_at: 2026-12-12
+      note: Chat request and native high and max effort values for GLM-5.2.
   - model_id: Pro/zai-org/GLM-5.2
     provider: siliconflow
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - high
+          - maximum
     pricing:
       unit: token
       input: unknown
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning.
     source_ref:
       url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
-  - model_id: Pro/zai-org/GLM-5.1
-    provider: siliconflow
-    model_type: chat
-    updated_at: 2026-11-07
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: CNY
-      as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
-    source_ref:
-      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+      retrieved_at: 2026-12-12
+      note: Chat request and native high and max effort values for GLM-5.2.
   - model_id: Qwen/Qwen3.8-27B
     provider: siliconflow
     model_type: chat
@@ -148,8 +121,8 @@ models:
       notes: Reviewed tool and PNG/JPEG input route. Explicit thinking-off permits a total output cap; exact thinking budgets are 128-32768. No inferred relative-effort mapping.
     source_ref:
       url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+      retrieved_at: 2026-12-12
+      note: Chat request and native high and max effort values for GLM-5.2.
   - model_id: moonshotai/Kimi-K2.7-Code
     provider: siliconflow
     model_type: chat
@@ -164,11 +137,11 @@ models:
       output: unknown
       currency: CNY
       as_of: 2026-11-07
-      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning.
     source_ref:
       url: https://docs.siliconflow.cn/docs/api/chat-completions-post
-      retrieved_at: 2026-11-07
-      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+      retrieved_at: 2026-12-12
+      note: Chat request and native high and max effort values for GLM-5.2.
   - model_id: Qwen/Qwen3-Embedding-0.6B
     provider: siliconflow
     model_type: embedding

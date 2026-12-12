@@ -1,6 +1,6 @@
 schema_version: 4
 provider: fireworks
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-fireworks-curated
 generated_target: runtime/catalog/cloud/fireworks.yaml
 runtime:
   runtime_plane: remote
@@ -29,6 +29,7 @@ runtime:
       selectable:
         - openai.embeddings
 defaults:
+  default_text_model: accounts/fireworks/models/qwen4-max
   model_type: chat
   pricing:
     unit: token
@@ -62,10 +63,6 @@ sources:
     url: https://fireworks.ai/models/fireworks/kimi-k3p1-pro/
     retrieved_at: 2026-11-07
     note: Current Ready Serverless model path, features, 1040k context metadata and standard token pricing.
-  - source_id: fireworks_deepseek_v4p1_flash
-    url: https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash/
-    retrieved_at: 2026-11-07
-    note: Current Ready Serverless model path, features, 1040k context metadata and standard token pricing.
   - source_id: fireworks_deepseek_v4p1_flash_1017
     url: https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1017/
     retrieved_at: 2026-11-07
@@ -86,7 +83,33 @@ sources:
     url: https://fireworks.ai/models/fireworks/glm-5p3/
     retrieved_at: 2026-11-07
     note: Current Ready Serverless model path, features, 1040k context metadata and standard token pricing.
+  - source_id: fireworks_qwen4_max
+    url: https://fireworks.ai/models/fireworks/qwen4-max
+    retrieved_at: 2026-12-12
+    note: Serverless model path with 262k context, image input, tools and standard pricing.
 models:
+  - model_id: accounts/fireworks/models/qwen4-max
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 262000
+    pricing:
+      unit: token
+      input: "1.5"
+      output: "4.5"
+      currency: USD
+      as_of: 2026-12-12
+      notes: Serverless rates per million tokens. Cached input is $0.075 per million.
+    source_ids:
+      - fireworks_qwen4_max
+      - fireworks_chat
+      - fireworks_reasoning
+      - fireworks_structured
+      - fireworks_tools
+      - fireworks_vision
   - model_id: accounts/fireworks/models/kimi-k3p1-pro
     updated_at: 2026-11-07
     context_window_tokens: 1040000
@@ -100,30 +123,9 @@ models:
       output: "10"
       currency: USD
       as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.2 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
+      notes: Standard Serverless per-million rates; cached input 0.2 USD per million. Other service tiers are not selected by this adapter. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim.
     source_ids:
       - fireworks_kimi_k3p1_pro
-      - fireworks_chat
-      - fireworks_reasoning
-      - fireworks_structured
-      - fireworks_tools
-      - fireworks_vision
-  - model_id: accounts/fireworks/models/deepseek-v4p1-flash
-    updated_at: 2026-11-07
-    context_window_tokens: 1040000
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "0.3"
-      output: "1.2"
-      currency: USD
-      as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.006 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
-    source_ids:
-      - fireworks_deepseek_v4p1_flash
       - fireworks_chat
       - fireworks_reasoning
       - fireworks_structured
@@ -142,7 +144,7 @@ models:
       output: "1.2"
       currency: USD
       as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.006 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
+      notes: Standard Serverless per-million rates; cached input 0.006 USD per million. Other service tiers are not selected by this adapter. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim.
     source_ids:
       - fireworks_deepseek_v4p1_flash_1017
       - fireworks_chat
@@ -163,7 +165,7 @@ models:
       output: "15"
       currency: USD
       as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.3 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
+      notes: Standard Serverless per-million rates; cached input 0.3 USD per million. Other service tiers are not selected by this adapter. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim.
     source_ids:
       - fireworks_ember_1
       - fireworks_chat
@@ -184,7 +186,7 @@ models:
       output: "0.6"
       currency: USD
       as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.015 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
+      notes: Standard Serverless per-million rates; cached input 0.015 USD per million. Other service tiers are not selected by this adapter. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim.
     source_ids:
       - fireworks_minimax_m3p1_flash
       - fireworks_chat
@@ -205,7 +207,7 @@ models:
       output: "0.5"
       currency: USD
       as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.03 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
+      notes: Standard Serverless per-million rates; cached input 0.03 USD per million. Other service tiers are not selected by this adapter. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim.
     source_ids:
       - fireworks_glm_5p3_flash
       - fireworks_chat
@@ -224,7 +226,7 @@ models:
       output: "4.4"
       currency: USD
       as_of: 2026-11-07
-      notes: Standard Serverless per-million rates; cached input 0.26 USD per million. Other service tiers are not selected by this adapter. Context is a conservative 1000000 floor. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim. Real provider inference is NOT-VERIFIED.
+      notes: Standard Serverless per-million rates; cached input 0.26 USD per million. Other service tiers are not selected by this adapter. Reasoning replay can contain native plaintext; it is not an answer, summary or encryption claim.
     source_ids:
       - fireworks_glm_5p3
       - fireworks_chat
