@@ -1,6 +1,7 @@
+// Use the same wire entry as App consumers so bundled enum initialization
+// stays shared without loading the configuration codecs.
+import { CloudModelTargetSource, TextReplayExecutionMode } from '../../runtime/wire-types/index.js';
 import {
-  CloudModelTargetSource,
-  TextReplayExecutionMode,
   type CapabilityProfile,
   type CloudModelTarget,
   type EmbedCapabilityProfile,

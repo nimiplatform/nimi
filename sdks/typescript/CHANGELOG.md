@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased
+
+- Import `CloudModelTargetSource` and `TextReplayExecutionMode` in `core/ai/capability-profile` from `runtime/wire-types` so bundled App consumers share enum initialization without pulling configuration protobuf codecs.
+
 ## 0.25.0-rc.3
 
 Update SDK and App Shell to `0.25.0-rc.3`, Kit and its native carrier to `0.25.0-rc.4`, and the Vercel AI adapter to `0.9.0-rc.3` if used. An ordinary remote App now reports an invalid or missing opening message on an open connection separately from an offline PC. Check that the installed Nimi Home and the App support the same connection protocol before reconnecting.
