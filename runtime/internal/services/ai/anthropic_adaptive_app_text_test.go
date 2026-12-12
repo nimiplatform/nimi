@@ -41,7 +41,7 @@ func anthropicAdaptiveAppFixture(t *testing.T, modelID string, handler http.Hand
 // carriers; the App replays them unchanged with the ToolResult, and plain
 // text uses the same hooks with thinking omitted.
 func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing.T) {
-	for _, modelID := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-haiku-5-5"} {
+	for _, modelID := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"} {
 		t.Run(modelID, func(t *testing.T) {
 			var calls atomic.Int32
 			fixture, decision := anthropicAdaptiveAppFixture(t, modelID, func(w http.ResponseWriter, r *http.Request) {

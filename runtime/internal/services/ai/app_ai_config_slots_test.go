@@ -73,7 +73,7 @@ func TestAccountDefaultOwnerManagerAuthorizedAndLocalAppDenied(t *testing.T) {
 }
 
 func TestSeedAppAIConfigFromAccountDefaultIdempotentAndRespectsLocalOnly(t *testing.T) {
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 	svc := f.service
 	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver{
 		"app.seeded/private": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
@@ -225,7 +225,7 @@ func TestUniversalLocalOnlyRejectsPrePopulatedCloudExternalAndRemoteURLs(t *test
 		CapabilityContract: "text.generate",
 		Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 		ConnectorRef:       "conn-1",
-		CloudModelTarget:   cloudModelTarget("openai", "gpt-4o-mini", "text.generate"),
+		CloudModelTarget:   cloudModelTarget("openai", "gpt-6-luna", "text.generate"),
 	})
 	_, err := svc.ExecuteScenario(cloudCtx, &runtimev1.ExecuteScenarioRequest{
 		Head: &runtimev1.ScenarioRequestHead{
@@ -338,7 +338,7 @@ func TestUniversalLocalOnlyRejectsPrePopulatedCloudExternalAndRemoteURLs(t *test
 }
 
 func TestOverwriteAppAIConfigRejectsNonLocalIntentsOnLocalOnlySlot(t *testing.T) {
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 	svc := f.service
 	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver{
 		"app.localonly/private": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,

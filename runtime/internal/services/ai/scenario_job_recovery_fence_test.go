@@ -124,7 +124,7 @@ func TestRecoveryFenceSurvivesQuarantineExpiryAndAnotherRestart(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); http.Error(w, "unexpected create", 500) }))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL, Config{AllowLoopbackEndpoint: true})
 	f.service.scenarioJobs = second
 	_, err = f.service.SubmitScenarioJob(withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "cup"}}}})
 	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_JOB_CAPACITY_EXCEEDED || calls.Load() != 0 {

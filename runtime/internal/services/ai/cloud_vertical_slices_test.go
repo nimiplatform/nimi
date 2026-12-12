@@ -137,7 +137,7 @@ func TestCloudVerticalSliceA_ThreeOrderedMediaInputsAndMaskAcrossAllPlanes(t *te
 		}))
 		defer server.Close()
 
-		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 		owner := &runtimeartifact.ArtifactOwner{AppID: "app.slice-a", SubjectUserID: "user-001"}
 		putImageArtifactRecordForTest(t, f.service, "art-oa-ref-1", owner, "image/png", ref1)
 		putImageArtifactRecordForTest(t, f.service, "art-oa-ref-2", owner, "image/png", ref2)
@@ -575,7 +575,7 @@ func TestCloudVerticalSliceB_StreamingToolsReasoningSchemaOnDirectDay0Models(t *
 			}))
 			defer server.Close()
 
-			f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+			f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 			ctx := executionintent.WithIntent(scenarioJobUserContext("app.slice-b", "user-001"), executionintent.Intent{
 				CapabilityContract: aicapabilities.TextGenerate,
 				Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
@@ -679,7 +679,7 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 	}))
 	defer server.Close()
 
-	f := newManagedCloudScenarioTestFixture(t, "openai", "whisper-1", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-transcribe", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	spec := &runtimev1.SpeechTranscribeScenarioSpec{
 		MimeType: "audio/wav",
 		Inputs: []*runtimev1.MediaInputItem{
@@ -694,7 +694,7 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 		ConnectorRef:       f.connectorID,
 		CloudModelTarget: &runtimev1.CloudModelTarget{
 			Provider:     "openai",
-			ModelId:      "whisper-1",
+			ModelId:      "gpt-transcribe",
 			WireDialect:  "openai.audio_transcriptions",
 			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 		},
@@ -722,7 +722,7 @@ func TestCloudVerticalPrivacyRedline_SpeechTranscribeLocalOnlyRejectsNonLocalRou
 			ConnectorRef: f.connectorID,
 			Target: &runtimev1.CloudModelTarget{
 				Provider:     "openai",
-				ModelId:      "whisper-1",
+				ModelId:      "gpt-transcribe",
 				WireDialect:  "openai.audio_transcriptions",
 				TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 			},
@@ -914,7 +914,7 @@ func TestCloudVerticalExecutionDiagnosticPropagationAcrossAllSurfaces(t *testing
 	}))
 	defer server.Close()
 
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	textTarget := &runtimev1.CloudModelTarget{
 		Provider:     "openai",
 		ModelId:      "day0-diag-text-v1",

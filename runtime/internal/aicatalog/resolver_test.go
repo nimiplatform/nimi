@@ -71,15 +71,15 @@ func TestSupportsFeatureUsesExactModelFeatures(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	supported, err := resolver.SupportsFeature("openai", "gpt-4o-mini", " INPUT.IMAGE ")
+	supported, err := resolver.SupportsFeature("openai", "gpt-6-luna", " INPUT.IMAGE ")
 	if err != nil {
 		t.Fatalf("SupportsFeature: %v", err)
 	}
 	if !supported {
-		t.Fatal("gpt-4o-mini should support input.image from its catalog row")
+		t.Fatal("gpt-6-luna should support input.image from its catalog row")
 	}
 
-	supported, err = resolver.SupportsFeature("openai", "gpt-4o-mini", "vision")
+	supported, err = resolver.SupportsFeature("openai", "gpt-6-luna", "vision")
 	if err != nil {
 		t.Fatalf("SupportsFeature alias check: %v", err)
 	}
@@ -584,7 +584,7 @@ func TestSupportsScenarioSpeechTranscribeForAuditedSourceProviders(t *testing.T)
 		provider string
 		modelID  string
 	}{
-		{provider: "openai", modelID: "gpt-4o-transcribe"},
+		{provider: "openai", modelID: "gpt-transcribe"},
 		{provider: "gemini", modelID: "gemini-transcribe-1"},
 		{provider: "dashscope", modelID: "qwen3-asr-flash"},
 		{provider: "glm", modelID: "glm-asr-2512"},

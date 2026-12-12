@@ -131,7 +131,7 @@ func TestCloudTextImmediatePathsPersistExactAssemblyBeforeHost(t *testing.T) {
 		{name: "stream", mode: runtimev1.ExecutionMode_EXECUTION_MODE_STREAM},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{
+			fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{
 				CloudProviders: map[string]nimillm.ProviderCredentials{},
 			})
 			store, _ := newDurableScenarioJobStoreForFailureTest(t)
@@ -191,7 +191,7 @@ func TestCapturedCloudJobExecutesAfterConnectorDeletionWithoutPersistingCredenti
 	}))
 	defer server.Close()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL, Config{
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", server.URL, Config{
 		CloudProviders:        map[string]nimillm.ProviderCredentials{},
 		AllowLoopbackEndpoint: true,
 	})
@@ -233,7 +233,7 @@ func TestCapturedCloudJobExecutesAfterConnectorDeletionWithoutPersistingCredenti
 }
 
 func TestCloudTextStreamFallbackPersistsActualReturnedCause(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{
 		CloudProviders: map[string]nimillm.ProviderCredentials{},
 	})
 	const appID = "app.cloud.stream-cause"
@@ -272,14 +272,14 @@ func TestCloudTextStartedSendFailurePersistsStreamBrokenWithoutCallingProvider(t
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" || r.URL.Path == "/models" {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"data":[{"id":"gpt-4o-mini"}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"id":"gpt-6-luna"}]}`))
 			return
 		}
 		providerCalled = true
 		http.Error(w, "provider should not be called", http.StatusInternalServerError)
 	}))
 	defer server.Close()
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL+"/v1", Config{
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", server.URL+"/v1", Config{
 		CloudProviders: map[string]nimillm.ProviderCredentials{},
 	})
 	const appID = "app.cloud.stream-delivery"

@@ -105,7 +105,7 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 			t.Errorf("unexpected account inventory request %s auth=%q", r.URL.Path, r.Header.Get("Authorization"))
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"models":[{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list"},{"slug":"gpt-6.1-sol","display_name":"GPT-6.1 Sol","visibility":"hidden"},{"slug":"remote-only","display_name":"Remote","visibility":"list"}]}`))
+		_, _ = w.Write([]byte(`{"models":[{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list"},{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol","visibility":"hidden"},{"slug":"remote-only","display_name":"Remote","visibility":"list"}]}`))
 	}))
 	defer server.Close()
 	svc, clock := newChatGPTPlanTestService(t, &fakeChatGPTPlanRenewer{})
@@ -145,7 +145,7 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 		availability[model.GetProviderModelId()] = model.GetAvailable()
 		byID[model.GetProviderModelId()] = model
 	}
-	if len(availability) != 4 || !availability["gpt-6-luna"] || availability["gpt-6.1-sol"] || availability["gpt-6-astra"] || !availability["remote-only"] {
+	if len(availability) != 5 || !availability["gpt-6-luna"] || availability["gpt-6.2-sol"] || availability["gpt-6.3-astra"] || availability["gpt-6.1-terra"] || !availability["remote-only"] {
 		t.Fatalf("account availability = %v", availability)
 	}
 	if remoteOnly := byID["remote-only"]; remoteOnly == nil ||

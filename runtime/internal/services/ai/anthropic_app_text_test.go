@@ -22,7 +22,7 @@ func anthropicAppFixture(t *testing.T, handler http.HandlerFunc) (managedCloudSc
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	fixture := newManagedCloudScenarioTestFixture(t, "anthropic", "claude-sonnet-4-6", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "anthropic", "claude-sonnet-5-5", server.URL, Config{AllowLoopbackEndpoint: true})
 	config := appAIConfig("app.anthropic", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: fixture.connectorID,
@@ -49,7 +49,7 @@ func TestAnthropicAppTextRoundTripUsesProductionHooksAndOrderedResults(t *testin
 			t.Error(err)
 			return
 		}
-		if body["model"] != "claude-sonnet-4-6" {
+		if body["model"] != "claude-sonnet-5-5" {
 			t.Errorf("model = %v", body["model"])
 		}
 		w.Header().Set("Content-Type", "application/json")

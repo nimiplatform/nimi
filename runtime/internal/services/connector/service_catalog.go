@@ -65,7 +65,7 @@ func (s *Service) listCatalogConnectorModels(subjectUserID string, provider stri
 		providerModelID := catalogProviderModelID(model.Model)
 		caps := catalogConnectorModelCapabilities(modelCatalog, subjectUserID, provider, model.Model.ModelID, model.Model.Capabilities)
 		defaults, selectable := ProviderDialectProjections(provider, caps)
-		if officialDefaultEndpoint {
+		if officialDefaultEndpoint || ProviderCatalog[provider].RequiresExplicitEndpoint {
 			applyCatalogModelDialectOverrides(provider, defaults, model.Model.WireDialectOverrides)
 		}
 		var ctxWindow *uint64
@@ -93,7 +93,7 @@ func (s *Service) listCatalogConnectorModels(subjectUserID string, provider stri
 					mergedDefaults[capKey] = dialectID
 				}
 			}
-			if officialDefaultEndpoint {
+			if officialDefaultEndpoint || ProviderCatalog[provider].RequiresExplicitEndpoint {
 				applyCatalogModelDialectOverrides(provider, mergedDefaults, model.Model.WireDialectOverrides)
 			}
 			existing.DefaultWireDialectByCapability = mergedDefaults
@@ -271,7 +271,13 @@ func (store *ConnectorStore) resolveAccountCloudTargetFromRecord(
 
 	// Rule 2: wire_dialect admitted for (provider, capabilityContract); freeze per-model override or provider default if empty.
 	catalogModel := MatchCloudCatalogModel(record, modelCatalog, accountID, capabilityContract, modelID, target.GetWireDialect())
-	resolvedDialect, dialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, target.GetWireDialect(), catalogModel)
+	protocolRow := catalogModel
+	// A deployment-scoped provider has no fixed endpoint. Its models may
+	// require different APIs even when no catalog limits can be projected.
+	if target.GetWireDialect() == "" && ProviderCatalog[provider].RequiresExplicitEndpoint {
+		protocolRow = FindCatalogModelByProviderModelID(modelCatalog, accountID, provider, modelID)
+	}
+	resolvedDialect, dialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, target.GetWireDialect(), protocolRow)
 	if !dialectOK {
 		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}

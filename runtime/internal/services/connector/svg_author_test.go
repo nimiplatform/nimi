@@ -20,7 +20,7 @@ func TestSVGAuthorSelectionUsesCurrentCatalogAndFrozenTaskSnapshot(t *testing.T)
 	}
 	var chosen *runtimev1.ConnectorModelDescriptor
 	for _, model := range models.Models {
-		if model.ProviderModelId == "gpt-6.1-sol" {
+		if model.ProviderModelId == "gpt-6.2-sol" {
 			chosen = model
 		}
 	}
@@ -32,7 +32,7 @@ func TestSVGAuthorSelectionUsesCurrentCatalogAndFrozenTaskSnapshot(t *testing.T)
 		WireDialect:     chosen.GetDefaultWireDialectByCapability()["text.generate"],
 	}
 	for _, invalid := range []*runtimev1.ConnectorSVGAuthor{
-		{ProviderModelId: "gpt-6.1-sol", WireDialect: "anthropic.messages"},
+		{ProviderModelId: "gpt-6.2-sol", WireDialect: "anthropic.messages"},
 		{ProviderModelId: "", WireDialect: selection.WireDialect},
 		{ProviderModelId: "https://evil.example/model", WireDialect: selection.WireDialect},
 	} {
@@ -73,7 +73,7 @@ func TestSVGAuthorSelectionUsesCurrentCatalogAndFrozenTaskSnapshot(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed.Connector.SvgAuthor != nil || captured.SVGAuthor.ProviderModelID != "gpt-6.1-sol" {
+	if removed.Connector.SvgAuthor != nil || captured.SVGAuthor.ProviderModelID != "gpt-6.2-sol" {
 		t.Fatal("captured author changed")
 	}
 	secret, err := s.store.LoadCredentialCustody(ref)

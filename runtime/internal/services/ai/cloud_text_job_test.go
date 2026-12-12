@@ -14,7 +14,7 @@ import (
 )
 
 func TestCloudImageJobPersistsExactEffectiveInputsBeforeDispatch(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store
 	host := newControlledRemoteMediaHost(false)
@@ -54,7 +54,7 @@ func TestCloudImageJobPersistsExactEffectiveInputsBeforeDispatch(t *testing.T) {
 }
 
 func TestCloudImageJobCapturesCurrentAccountConnector(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store
 	audit := auditlog.New(64)
@@ -105,7 +105,7 @@ func TestCloudImageJobCapturesCurrentAccountConnector(t *testing.T) {
 }
 
 func TestCloudImageJobCancelStopsLocalWaitWithHonestTerminal(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	host := newControlledRemoteMediaHost(true)
 	host.notifyDispatch = true
 	fixture.service.SetRemoteMediaExecutionHost(host)
@@ -149,7 +149,7 @@ func TestCloudImageJobCancelStopsLocalWaitWithHonestTerminal(t *testing.T) {
 }
 
 func TestCloudImageJobPreDispatchCancelReleasesCredentialCustody(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	host := newControlledRemoteMediaHost(true)
 	fixture.service.SetRemoteMediaExecutionHost(host)
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", fixture.targetRef)
@@ -192,7 +192,7 @@ func TestCloudImageJobPreDispatchCancelReleasesCredentialCustody(t *testing.T) {
 }
 
 func TestCloudImageJobSchedulerLeaseCoversRemoteHostLifetime(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	fixture.service.scheduler = scheduler.New(scheduler.Config{GlobalConcurrency: 1, PerAppConcurrency: 1})
 	host := newControlledRemoteMediaHost(false)
 	fixture.service.SetRemoteMediaExecutionHost(host)

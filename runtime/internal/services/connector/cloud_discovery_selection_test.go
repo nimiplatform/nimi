@@ -327,7 +327,7 @@ func TestValidateAIConfigCloudSelectionUnlistedDirectDiscoveredAndCatalogMatchin
 	}
 
 	// Any source can match an official model. A custom endpoint cannot claim its parameters.
-	const auditedModel = "gpt-6.1-sol"
+	const auditedModel = "gpt-6.2-sol"
 	for _, src := range []runtimev1.CloudModelTargetSource{
 		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
@@ -434,7 +434,7 @@ func TestResolveAccountCloudTargetHonorsExplicitProviderBindingOverConnectorDefa
 		ConnectorId: azureConn.GetConnector().GetConnectorId(),
 		AzureDeployments: &runtimev1.ConnectorAzureDeployments{
 			Deployments: []*runtimev1.ConnectorAzureDeployment{
-				{ProviderModelId: "gpt-6.1-sol", DeploymentName: "default-sol-deployment"},
+				{ProviderModelId: "gpt-6.2-sol", DeploymentName: "default-sol-deployment"},
 			},
 		},
 	}); err != nil {
@@ -442,7 +442,7 @@ func TestResolveAccountCloudTargetHonorsExplicitProviderBindingOverConnectorDefa
 	}
 	res, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", azureConn.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:          "azure",
-		ModelId:           "gpt-6.1-sol",
+		ModelId:           "gpt-6.2-sol",
 		TargetSource:      runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 		ProviderBindingId: "override-sol-deployment",
 	})
@@ -509,7 +509,7 @@ func TestCloudCatalogRequiresMatchingDialectAndUnofficialNeverLeaksContextWindow
 	// Official endpoint + non-audited selectable dialect (chat_completions instead of audited responses) -> no leaked context window.
 	nonAudited, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", officialOpenAI.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "openai",
-		ModelId:      "gpt-6.1-sol",
+		ModelId:      "gpt-6.2-sol",
 		WireDialect:  nimillm.DialectOpenAIChatCompletions,
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	})
@@ -526,7 +526,7 @@ func TestCloudCatalogRequiresMatchingDialectAndUnofficialNeverLeaksContextWindow
 	// Unofficial proxy endpoint + audited model -> MUST NOT leak audited ContextWindowTokens.
 	proxyRes, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", proxyOpenAI.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 		Provider:     "openai",
-		ModelId:      "gpt-6.1-sol",
+		ModelId:      "gpt-6.2-sol",
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	})
 	if err != nil {
@@ -662,7 +662,7 @@ func TestProviderBindingIDRulesAndCatalogOverrideInBothModes(t *testing.T) {
 	} {
 		_, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", openaiConn.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 			Provider:          "openai",
-			ModelId:           "gpt-6.1-sol",
+			ModelId:           "gpt-6.2-sol",
 			TargetSource:      src,
 			ProviderBindingId: "spoofed-wire-model",
 		})
@@ -687,7 +687,7 @@ func TestProviderBindingIDRulesAndCatalogOverrideInBothModes(t *testing.T) {
 		ConnectorId: azureConn.GetConnector().GetConnectorId(),
 		AzureDeployments: &runtimev1.ConnectorAzureDeployments{
 			Deployments: []*runtimev1.ConnectorAzureDeployment{
-				{ProviderModelId: "gpt-6.1-sol", DeploymentName: "connector-default-dep"},
+				{ProviderModelId: "gpt-6.2-sol", DeploymentName: "connector-default-dep"},
 			},
 		},
 	}); err != nil {
@@ -699,7 +699,7 @@ func TestProviderBindingIDRulesAndCatalogOverrideInBothModes(t *testing.T) {
 	} {
 		res, err := ResolveAccountCloudTarget(svc.Store(), catalog, "account-a", "text.generate", azureConn.GetConnector().GetConnectorId(), &runtimev1.CloudModelTarget{
 			Provider:          "azure",
-			ModelId:           "gpt-6.1-sol",
+			ModelId:           "gpt-6.2-sol",
 			TargetSource:      src,
 			ProviderBindingId: "explicit-override-dep",
 		})
@@ -806,7 +806,7 @@ func TestListConnectorModelsLiveStrictCatalogPathOpenAIAndOpenAICompatibleV1Beta
 			case "/models":
 				modelsHits.Add(1)
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"object":"list","data":[{"id":"gpt-6.1-sol"}]}`)
+				_, _ = io.WriteString(w, `{"object":"list","data":[{"id":"gpt-6.2-sol"}]}`)
 			case "/v1/models":
 				v1ModelsHits.Add(1)
 				http.NotFound(w, r)
@@ -841,7 +841,7 @@ func TestListConnectorModelsLiveStrictCatalogPathOpenAIAndOpenAICompatibleV1Beta
 		if modelsHits.Load() != 1 || v1ModelsHits.Load() != 0 || otherHits.Load() != 0 {
 			t.Fatalf("openai LIVE hits: /models=%d /v1/models=%d other=%d, want 1/0/0", modelsHits.Load(), v1ModelsHits.Load(), otherHits.Load())
 		}
-		if len(resp.GetModels()) != 1 || resp.GetModels()[0].GetProviderModelId() != "gpt-6.1-sol" {
+		if len(resp.GetModels()) != 1 || resp.GetModels()[0].GetProviderModelId() != "gpt-6.2-sol" {
 			t.Fatalf("unexpected openai LIVE models: %+v", resp.GetModels())
 		}
 	})
@@ -1385,5 +1385,26 @@ func TestGeminiCuratedTextChoicesAndDirectControls(t *testing.T) {
 	if err != nil || direct.Target.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT || direct.CatalogModel == nil ||
 		direct.CapabilityProfile.GetText().GetReasoning().GetSupportsDisabled() {
 		t.Fatalf("manual target: %v %v", direct, err)
+	}
+}
+
+func TestDeploymentTargetUsesCatalogProtocolWithoutAssumingEndpointMetadata(t *testing.T) {
+	svc := newTestServiceWithModelCatalog(t)
+	ctx := userContext("deploy")
+	rec, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{Provider: "bedrock", Endpoint: "https://bedrock-runtime.us-east-1.amazonaws.com", ApiKey: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const model = "anthropic.claude-sonnet-5-5"
+	ref := rec.Connector.ConnectorId
+	options, _, err := ListAIConfigCloudTargetOptions(ctx, svc.Store(), svc.modelCatalogResolver(), "deploy",
+		&runtimev1.AIConfigCloudTargetOptionsQuery{ConnectorRef: ref, CapabilityContract: "text.generate", Search: model}, 100)
+	if err != nil || len(options) != 1 || options[0].Target.GetWireDialect() != nimillm.DialectAnthropicMessages || options[0].CapabilityProfile.ContextWindowTokens != nil {
+		t.Fatalf("deployment choices: %v %v", options, err)
+	}
+	selection, err := ResolveAccountCloudTarget(svc.Store(), svc.modelCatalogResolver(), "deploy", "text.generate", ref,
+		&runtimev1.CloudModelTarget{Provider: "bedrock", ModelId: model, ProviderBindingId: "us." + model, TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT})
+	if err != nil || selection.Target.GetWireDialect() != nimillm.DialectAnthropicMessages || selection.CatalogModel != nil {
+		t.Fatalf("deployment resolution: %v %v", selection, err)
 	}
 }

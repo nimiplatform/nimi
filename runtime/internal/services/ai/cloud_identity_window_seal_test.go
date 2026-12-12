@@ -21,17 +21,17 @@ import (
 
 func TestPublicChatContextMetadataZeroWindowOnCustomProxyAndAlternateDialect(t *testing.T) {
 	t.Run("official endpoint and audited dialect adopts catalog context window", func(t *testing.T) {
-		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 		targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
 			ConnectorID:     f.connectorID,
 			Provider:        "openai",
-			ProviderModelID: "gpt-4o-mini",
+			ProviderModelID: "gpt-6-luna",
 			WireDialect:     nimillm.DialectOpenAIResponses,
 		}}
 		window, catVer, modRev, provider, _, err := f.service.ResolvePublicChatTextContextMetadata(
 			scenarioJobUserContext("nimi.desktop", "user-001"),
 			runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-			"gpt-4o-mini",
+			"gpt-6-luna",
 			targetRef,
 		)
 		if err != nil {
@@ -43,17 +43,17 @@ func TestPublicChatContextMetadataZeroWindowOnCustomProxyAndAlternateDialect(t *
 	})
 
 	t.Run("custom proxy endpoint with official model name gets contextWindow 0", func(t *testing.T) {
-		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://proxy.example.com/v1", Config{})
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://proxy.example.com/v1", Config{})
 		targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
 			ConnectorID:     f.connectorID,
 			Provider:        "openai",
-			ProviderModelID: "gpt-4o-mini",
+			ProviderModelID: "gpt-6-luna",
 			WireDialect:     nimillm.DialectOpenAIResponses,
 		}}
 		window, catVer, modRev, provider, _, err := f.service.ResolvePublicChatTextContextMetadata(
 			scenarioJobUserContext("nimi.desktop", "user-001"),
 			runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-			"gpt-4o-mini",
+			"gpt-6-luna",
 			targetRef,
 		)
 		if err != nil {
@@ -65,17 +65,17 @@ func TestPublicChatContextMetadataZeroWindowOnCustomProxyAndAlternateDialect(t *
 	})
 
 	t.Run("official endpoint with alternate dialect gets contextWindow 0", func(t *testing.T) {
-		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 		targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
 			ConnectorID:     f.connectorID,
 			Provider:        "openai",
-			ProviderModelID: "gpt-4o-mini",
+			ProviderModelID: "gpt-6-luna",
 			WireDialect:     nimillm.DialectOpenAIChatCompletions,
 		}}
 		window, catVer, modRev, provider, _, err := f.service.ResolvePublicChatTextContextMetadata(
 			scenarioJobUserContext("nimi.desktop", "user-001"),
 			runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-			"gpt-4o-mini",
+			"gpt-6-luna",
 			targetRef,
 		)
 		if err != nil {
@@ -89,7 +89,7 @@ func TestPublicChatContextMetadataZeroWindowOnCustomProxyAndAlternateDialect(t *
 
 func TestCloudResolvedAssemblyFreezesWindowWithoutDuplicateDialectFields(t *testing.T) {
 	// An official catalog row supplies a positive window.
-	official := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+	official := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 	const appID = "app.frozen-identity"
 	head := &runtimev1.ScenarioRequestHead{AppId: appID, SubjectUserId: "user-001", TimeoutMs: 10_000}
 	writeCtx := protectedAppAIConfigPrincipalContext("user-001", appID)
@@ -99,7 +99,7 @@ func TestCloudResolvedAssemblyFreezesWindowWithoutDuplicateDialectFields(t *test
 			ConnectorRef: official.connectorID,
 			Target: &runtimev1.CloudModelTarget{
 				Provider:     "openai",
-				ModelId:      "gpt-4o-mini",
+				ModelId:      "gpt-6-luna",
 				WireDialect:  nimillm.DialectOpenAIResponses,
 				TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 			},
@@ -146,14 +146,14 @@ func TestCloudResolvedAssemblyFreezesWindowWithoutDuplicateDialectFields(t *test
 	}
 
 	// Custom proxy OpenAI capture captures + 0 context window.
-	proxy := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://proxy.example.com/v1", Config{})
+	proxy := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://proxy.example.com/v1", Config{})
 	proxyIntent := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: aicapabilities.TextGenerate,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: proxy.connectorID,
 			Target: &runtimev1.CloudModelTarget{
 				Provider:     "openai",
-				ModelId:      "gpt-4o-mini",
+				ModelId:      "gpt-6-luna",
 				WireDialect:  nimillm.DialectOpenAIResponses,
 				TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 			},
@@ -182,7 +182,7 @@ func TestCloudResolvedAssemblyFreezesWindowWithoutDuplicateDialectFields(t *test
 		cloudImplementationIdentityForTarget("openai", aicapabilities.ImageGenerate),
 		&runtimev1.CloudModelTarget{
 			Provider:     "openai",
-			ModelId:      "gpt-image-1.5",
+			ModelId:      "gpt-image-2.6-flare",
 			WireDialect:  nimillm.DialectOpenAIImages,
 			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 		},
@@ -234,14 +234,14 @@ func TestCloudResolvedAssemblyFreezesWindowWithoutDuplicateDialectFields(t *test
 		HasCredential: true,
 		AzureDeployments: &connector.AzureDeploymentsConfig{
 			Deployments: []connector.AzureDeployment{{
-				ProviderModelID: "gpt-image-1.5",
+				ProviderModelID: "gpt-image-2.6-flare",
 				DeploymentName:  "valid-azure-deployment",
 			}},
 		},
 	}
 	azureTargetRaw, err := json.Marshal(map[string]any{
 		"provider":      "azure",
-		"model_id":      "gpt-image-1.5",
+		"model_id":      "gpt-image-2.6-flare",
 		"wire_dialect":  nimillm.DialectOpenAIImages,
 		"target_source": "CLOUD_MODEL_TARGET_SOURCE_DIRECT",
 	})

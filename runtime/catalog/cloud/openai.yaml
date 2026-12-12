@@ -1,6 +1,6 @@
 schema_version: 4
 provider: openai
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-openai-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -50,8 +50,162 @@ runtime:
       selectable:
         - openai.realtime_ws
         - openai.live_ws
-default_text_model: gpt-6.1-sol
+default_text_model: gpt-6.2-sol
 models:
+  - model_id: gpt-6.3-astra
+    provider: openai
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    pricing:
+      unit: token
+      input: "8.00"
+      output: "40.00"
+      currency: USD
+      as_of: 2026-12-12
+      notes: Standard token rates per million uncached input and output tokens. Service tier and long context may change pricing.
+    source_ref:
+      url: https://developers.openai.com/api/docs/models/gpt-6.3-astra
+      retrieved_at: 2026-12-12
+      note: Text and image input, reasoning levels and native context limit for gpt-6.3-astra.
+  - model_id: gpt-6.2-sol
+    provider: openai
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    pricing:
+      unit: token
+      input: "2.00"
+      output: "10.00"
+      currency: USD
+      as_of: 2026-12-12
+      notes: Standard token rates per million uncached input and output tokens. Service tier and long context may change pricing.
+    source_ref:
+      url: https://developers.openai.com/api/docs/models/gpt-6.2-sol
+      retrieved_at: 2026-12-12
+      note: Text and image input, reasoning levels and native context limit for gpt-6.2-sol.
+  - model_id: gpt-6.1-terra
+    provider: openai
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    pricing:
+      unit: token
+      input: "1.00"
+      output: "5.00"
+      currency: USD
+      as_of: 2026-12-12
+      notes: Standard token rates per million uncached input and output tokens. Service tier and long context may change pricing.
+    source_ref:
+      url: https://developers.openai.com/api/docs/models/gpt-6.1-terra
+      retrieved_at: 2026-12-12
+      note: Text and image input, reasoning levels and native context limit for gpt-6.1-terra.
+  - model_id: gpt-6-luna
+    provider: openai
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    pricing:
+      unit: token
+      input: "0.10"
+      output: "0.50"
+      currency: USD
+      as_of: 2026-12-12
+      notes: Standard token rates per million uncached input and output tokens. Service tier and long context may change pricing.
+    source_ref:
+      url: https://developers.openai.com/api/docs/models/gpt-6-luna
+      retrieved_at: 2026-12-12
+      note: Text and image input, reasoning levels and native context limit for gpt-6-luna.
+  - model_id: text-embedding-3-large
+    provider: openai
+    model_type: embedding
+    updated_at: 2026-04-18
+    capabilities:
+      - text.embed
+    embedding_dimension: 3072
+    pricing:
+      unit: token
+      input: "0.13"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Embedding model. Output is always 0 for embeddings. Per 1M tokens.
+    source_ref:
+      url: https://developers.openai.com/api/docs/models/text-embedding-3-large
+      retrieved_at: 2026-04-18
+      note: OpenAI text-embedding-3-large model card.
+  - model_id: text-embedding-3-small
+    provider: openai
+    model_type: embedding
+    updated_at: 2026-04-18
+    capabilities:
+      - text.embed
+    embedding_dimension: 1536
+    pricing:
+      unit: token
+      input: "0.02"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Small embedding model. Output is always 0 for embeddings. Per 1M tokens.
+    source_ref:
+      url: https://developers.openai.com/api/docs/models/text-embedding-3-small
+      retrieved_at: 2026-04-18
+      note: OpenAI text-embedding-3-small model card.
   - model_id: gpt-image-2.6-flare
     provider: openai
     model_type: image
@@ -113,63 +267,23 @@ models:
       url: https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
       retrieved_at: 2026-11-05
       note: Exact current GPT Image2.6 Sunburst generation/edit target; no dated snapshot published on the model card.
-  - model_id: gpt-6.1-terra
+  - model_id: gpt-transcribe
     provider: openai
-    model_type: chat
-    updated_at: 2026-11-04
+    model_type: stt
+    updated_at: 2026-10-03
     capabilities:
-      - text.generate
-    features:
-      - input.image
-    context_window_tokens: 922000
+      - audio.transcribe
     pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-04
-      notes: Stateless Responses target with native function tools and strict structured output. Pricing depends on context length and service tier.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-6.1-terra
-      retrieved_at: 2026-11-04
-      note: Fixed gpt-6.1-terra target with text/image input, 922000 maximum input and 128000 maximum output, Responses-only function calling and none/low/medium/high/xhigh/max reasoning effort.
-  - model_id: gpt-realtime-2.1
-    provider: openai
-    model_type: chat
-    updated_at: 2026-10-21
-    capabilities:
-      - realtime.interact
-    context_window_tokens: 96000
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
+      unit: second
+      input: "0.000075"
+      output: "0"
       currency: USD
       as_of: 2026-10-01
-      notes: Realtime usage depends on text/audio input and output tokens. Exact account access is confirmed by Session Open, not catalog presence.
+      notes: Recorded-file transcription billed at USD 0.0045 per audio minute.
     source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-realtime-2.1
-      retrieved_at: 2026-10-21
-      note: Exact model card supplies 128000 total context and 32000 maximum output; the reviewed request-capacity floor leaves room for the maximum output. Session Open still confirms account access.
-  - model_id: gpt-live-1
-    provider: openai
-    model_type: chat
-    updated_at: 2026-11-05
-    capabilities:
-      - realtime.interact
-    wire_dialect_overrides:
-      realtime.interact: openai.live_ws
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-11-05
-      notes: Requires explicit continuous mode with 24 kHz PCM audio output and client-owned context. Native cumulative audio seconds are preserved without token or cost estimates; owner-controlled turns and automatic backend delegation are not admitted.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-live-1
-      retrieved_at: 2026-11-05
-      note: Exact full-duplex gpt-live-1 target, native session-duration usage and independent backend delegation.
+      url: https://developers.openai.com/api/docs/guides/speech-to-text
+      retrieved_at: 2026-12-12
+      note: GPT Transcribe is the current recorded-audio model.
   - model_id: gpt-4o-mini-tts
     provider: openai
     model_type: tts
@@ -189,610 +303,63 @@ models:
       notes: Per 1M text input tokens and audio output tokens.
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - model_id: tts-1
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
+  - model_id: gpt-realtime-2.1
     provider: openai
-    model_type: tts
-    updated_at: 2026-10-01
+    model_type: chat
+    updated_at: 2026-12-12
     capabilities:
-      - audio.synthesize
-    voice_set_id: openai:openai-tts-1-v1
-    voice_discovery_mode: static_catalog
-    voice_ref_kinds:
-      - preset_voice_id
+      - realtime.interact
+    context_window_tokens: 128000
     pricing:
-      unit: char
-      input: "15.00"
-      output: "0"
+      unit: request
+      input: unknown
+      output: unknown
       currency: USD
       as_of: 2026-10-01
-      notes: Legacy speech model. Per 1M input characters.
+      notes: Realtime usage depends on text/audio input and output tokens. Exact account access is confirmed by Session Open, not catalog presence.
     source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - model_id: gpt-transcribe
-    provider: openai
-    model_type: stt
-    updated_at: 2026-10-03
-    capabilities:
-      - audio.transcribe
-    pricing:
-      unit: second
-      input: "0.000075"
-      output: "0"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Recorded-file transcription billed at USD 0.0045 per audio minute.
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/speech-to-text
-      retrieved_at: 2026-10-01
-      note: OpenAI speech-to-text guide; it recommends gpt-transcribe for recorded files and lists the uploadable audio types and the 25 MB file limit.
-  - model_id: gpt-4o-transcribe
-    provider: openai
-    model_type: stt
-    updated_at: 2026-10-01
-    capabilities:
-      - audio.transcribe
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "10.00"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Speech-to-text. Input = audio tokens, output = text tokens. Per 1M tokens. Deprecated, with API removal on 2027-02-26; OpenAI names gpt-transcribe or gpt-live-transcribe as replacements.
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/speech-to-text
-      retrieved_at: 2026-10-01
-      note: OpenAI speech-to-text guide; it recommends gpt-transcribe for recorded files and lists the uploadable audio types and the 25 MB file limit.
-  - model_id: gpt-4o-mini-transcribe
-    provider: openai
-    model_type: stt
-    updated_at: 2026-10-01
-    capabilities:
-      - audio.transcribe
-    pricing:
-      unit: token
-      input: "1.25"
-      output: "5.00"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Speech-to-text (mini). Input = audio tokens, output = text tokens. Per 1M tokens. Deprecated, with API removal on 2027-02-26; OpenAI names gpt-transcribe or gpt-live-transcribe as replacements.
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/speech-to-text
-      retrieved_at: 2026-10-01
-      note: OpenAI speech-to-text guide; it recommends gpt-transcribe for recorded files and lists the uploadable audio types and the 25 MB file limit.
-  - model_id: whisper-1
-    provider: openai
-    model_type: stt
-    updated_at: 2026-10-02
-    capabilities:
-      - audio.transcribe
-    pricing:
-      unit: token
-      input: "0.60"
-      output: "0"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Legacy STT. Approximate per-token equivalent of $0.006/minute. Per 1M tokens. Deprecated, with API removal on 2027-02-26; OpenAI names gpt-transcribe or gpt-live-transcribe as replacements.
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/speech-to-text
-      retrieved_at: 2026-10-01
-      note: OpenAI speech-to-text guide; it recommends gpt-transcribe for recorded files and lists the uploadable audio types and the 25 MB file limit.
-  - model_id: gpt-6-astra
+      url: https://developers.openai.com/api/docs/models/gpt-realtime-2.1
+      retrieved_at: 2026-10-21
+      note: Exact model card supplies 128000 total context and 32000 maximum output; the reviewed request-capacity floor leaves room for the maximum output. Session Open still confirms account access.
+  - model_id: gpt-realtime-2.1-mini
     provider: openai
     model_type: chat
-    updated_at: 2026-09-30
+    updated_at: 2026-12-12
     capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-09-30
-      notes: Current OpenAI flagship on the stateless Responses route with a 1,050,000-token context window and up to 128K output.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-6-astra
-      retrieved_at: 2026-09-30
-      note: OpenAI GPT-6 Astra model card; single snapshot gpt-6-astra, v1/responses and v1/chat/completions, text and image input, streaming, structured outputs and function calling, 1,050,000-token context and 128,000 output tokens; reasoning effort low through max with no none level.
-  - model_id: gpt-6.1-sol
-    provider: openai
-    model_type: chat
-    updated_at: 2026-09-30
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-09-30
-      notes: GPT-6.1 Sol on the stateless Responses route with a 1,050,000-token context window and up to 128K output.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-6.1-sol
-      retrieved_at: 2026-09-30
-      note: OpenAI GPT-6.1 Sol model card; single snapshot gpt-6.1-sol, v1/responses and v1/chat/completions, text and image input, streaming, structured outputs and function calling, 1,050,000-token context and 128,000 output tokens.
-  - model_id: gpt-6-luna
-    provider: openai
-    model_type: chat
-    updated_at: 2026-09-30
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-09-30
-      notes: GPT-6 Luna on the stateless Responses route with a 1,050,000-token context window and up to 128K output.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-6-luna
-      retrieved_at: 2026-09-30
-      note: OpenAI GPT-6 Luna model card; single snapshot gpt-6-luna, v1/responses and v1/chat/completions, text and image input, streaming, structured outputs and function calling, 1,050,000-token context and 128,000 output tokens; Chat Completions function calling needs reasoning effort none.
-  - model_id: gpt-5.6-sol
-    provider: openai
-    model_type: chat
-    updated_at: 2026-07-09
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-07-20
-      notes: Current frontier GPT-5.6 route with a 1,050,000-token context window and up to 128K output. The exact model id is selected instead of the moving gpt-5.6 alias.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.6-sol
-      retrieved_at: 2026-07-20
-      note: OpenAI GPT-5.6 Sol model card with exact model id and supported modalities.
-  - model_id: gpt-5.6-terra
-    provider: openai
-    model_type: chat
-    updated_at: 2026-07-09
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-07-20
-      notes: Current balanced GPT-5.6 route with a 1,050,000-token context window and up to 128K output.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.6-terra
-      retrieved_at: 2026-07-20
-      note: OpenAI GPT-5.6 Terra model card with exact model id and supported modalities.
-  - model_id: gpt-5.6-luna
-    provider: openai
-    model_type: chat
-    updated_at: 2026-07-09
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-07-20
-      notes: Current cost-sensitive GPT-5.6 route with a 1,050,000-token context window and up to 128K output.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.6-luna
-      retrieved_at: 2026-07-20
-      note: OpenAI GPT-5.6 Luna model card with exact model id and supported modalities.
-  - model_id: gpt-5.2
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "10.00"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Flagship chat model. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.2
-      retrieved_at: 2026-03-05
-      note: OpenAI GPT-5.2 model card.
-  - model_id: gpt-5.2-2025-12-11
-    provider: openai
-    model_type: chat
-    updated_at: 2025-12-11
-    capabilities:
-      - text.generate
-    api_model_id: gpt-5.2
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "10.00"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Flagship chat model. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.2
-      retrieved_at: 2026-03-05
-      note: OpenAI GPT-5.2 model card.
-  - model_id: gpt-5.5
-    provider: openai
-    model_type: chat
-    updated_at: 2026-06-03
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-06-03
-      notes: Current OpenAI default frontier GPT model. Row admitted from the official model card; exact public pricing is intentionally not inferred when not machine-verifiable in this refresh.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.5
-      retrieved_at: 2026-06-03
-      note: OpenAI GPT-5.5 model card.
-  - model_id: gpt-5.4
-    provider: openai
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "15.00"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current OpenAI default frontier GPT model. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.4
-      retrieved_at: 2026-04-18
-      note: OpenAI GPT-5.4 model card.
-  - model_id: gpt-5.4-2026-03-05
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    api_model_id: gpt-5.4
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "15.00"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current OpenAI default frontier GPT model. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.4
-      retrieved_at: 2026-04-18
-      note: OpenAI GPT-5.4 model card.
-  - model_id: gpt-5.4-mini
-    provider: openai
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "0.75"
-      output: "4.50"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current GPT-5.4 mini line for lower-latency high-volume workloads. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.4-mini
-      retrieved_at: 2026-04-18
-      note: OpenAI GPT-5.4 mini model card.
-  - model_id: gpt-5.4-mini-2026-03-17
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-17
-    capabilities:
-      - text.generate
-    api_model_id: gpt-5.4-mini
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "0.75"
-      output: "4.50"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Current GPT-5.4 mini line for lower-latency high-volume workloads. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.4-mini
-      retrieved_at: 2026-04-18
-      note: OpenAI GPT-5.4 mini model card.
-  - model_id: gpt-5.4-nano
-    provider: openai
-    model_type: chat
-    updated_at: 2026-04-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "0.20"
-      output: "1.25"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Cheapest GPT-5.4-class text route for simple high-volume tasks. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.4-nano
-      retrieved_at: 2026-04-18
-      note: OpenAI GPT-5.4 nano model card.
-  - model_id: gpt-5.4-nano-2026-03-17
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-17
-    capabilities:
-      - text.generate
-    api_model_id: gpt-5.4-nano
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "0.20"
-      output: "1.25"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Cheapest GPT-5.4-class text route for simple high-volume tasks. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.4-nano
-      retrieved_at: 2026-04-18
-      note: OpenAI GPT-5.4 nano model card.
-  - model_id: gpt-5.2-pro
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "5.00"
-      output: "20.00"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Premium reasoning model. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.2
-      retrieved_at: 2026-03-05
-      note: OpenAI GPT-5.2 model card.
-  - model_id: text-embedding-3-large
-    provider: openai
-    model_type: embedding
-    updated_at: 2026-04-18
-    capabilities:
-      - text.embed
-    embedding_dimension: 3072
-    pricing:
-      unit: token
-      input: "0.13"
-      output: "0"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Embedding model. Output is always 0 for embeddings. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/text-embedding-3-large
-      retrieved_at: 2026-04-18
-      note: OpenAI text-embedding-3-large model card.
-  - model_id: text-embedding-3-small
-    provider: openai
-    model_type: embedding
-    updated_at: 2026-04-18
-    capabilities:
-      - text.embed
-    embedding_dimension: 1536
-    pricing:
-      unit: token
-      input: "0.02"
-      output: "0"
-      currency: USD
-      as_of: 2026-04-18
-      notes: Small embedding model. Output is always 0 for embeddings. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/text-embedding-3-small
-      retrieved_at: 2026-04-18
-      note: OpenAI text-embedding-3-small model card.
-  - model_id: gpt-4o-mini
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
+      - realtime.interact
     context_window_tokens: 128000
     pricing:
       unit: token
-      input: "0.15"
-      output: "0.60"
+      input: unknown
+      output: unknown
       currency: USD
-      as_of: 2026-03-18
-      notes: Cost-efficient chat model with vision. Per 1M tokens.
+      as_of: 2026-12-12
+      notes: Realtime sessions use separate rates for text, audio and cached inputs.
     source_ref:
-      url: https://platform.openai.com/docs/models/gpt-4o-mini
-      retrieved_at: 2026-03-18
-      note: OpenAI GPT-4o mini model card.
-  - model_id: gpt-image-2.5-flare
-    provider: openai
-    model_type: image
-    updated_at: 2026-10-01
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: token
-      input: "5.00"
-      output: "30.00"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Per 1M text input and image output tokens; image input is USD 8.00 per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-image-2.5-flare
-      retrieved_at: 2026-10-01
-      note: OpenAI GPT-Image-2.5 Flare model card; exact id gpt-image-2.5-flare, default snapshot gpt-image-2.5-flare-2026-09-08, v1/images/generations and v1/images/edits, and token pricing.
-  - model_id: gpt-image-2.5-sunburst
-    provider: openai
-    model_type: image
-    updated_at: 2026-10-01
-    capabilities:
-      - image.generate
-    features:
-      - input.image
-      - input.mask
-    pricing:
-      unit: token
-      input: "5.00"
-      output: "30.00"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Per 1M text input and image output tokens; image input is USD 8.00 per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst
-      retrieved_at: 2026-10-01
-      note: OpenAI GPT-Image-2.5 Sunburst model card; exact id gpt-image-2.5-sunburst, default snapshot gpt-image-2.5-sunburst-2026-09-08, v1/images/generations and v1/images/edits, and token pricing.
-  - model_id: gpt-image-1.5
-    provider: openai
-    model_type: image
-    updated_at: 2026-10-01
-    capabilities:
-      - image.generate
-    pricing:
-      unit: token
-      input: "5.00"
-      output: "32.00"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Per 1M text input and image output tokens; image input is USD 8.00 per 1M tokens. Previous OpenAI image model, shutting down on 2026-12-01.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-image-1.5
-      retrieved_at: 2026-10-01
-      note: OpenAI GPT-Image-1.5 model card; the previous image generation model, v1/images/generations and v1/images/edits, and token pricing. The models index no longer lists it.
-  - model_id: gpt-image-1.5-2025-04-14
-    provider: openai
-    model_type: image
-    updated_at: 2025-04-14
-    capabilities:
-      - image.generate
-    api_model_id: gpt-image-1.5
-    pricing:
-      unit: token
-      input: "5.00"
-      output: "32.00"
-      currency: USD
-      as_of: 2026-10-01
-      notes: Per 1M text input and image output tokens; image input is USD 8.00 per 1M tokens. Previous OpenAI image model, shutting down on 2026-12-01.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-image-1.5
-      retrieved_at: 2026-10-01
-      note: OpenAI GPT-Image-1.5 model card; the previous image generation model, v1/images/generations and v1/images/edits, and token pricing. The models index no longer lists it.
-  - model_id: o3
+      url: https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini
+      retrieved_at: 2026-12-12
+      note: Realtime model for lower-cost speech conversation on the Realtime API.
+  - model_id: gpt-live-1.1
     provider: openai
     model_type: chat
-    updated_at: 2026-03-05
+    updated_at: 2026-12-12
     capabilities:
-      - text.generate
-    features:
-      - input.image
+      - realtime.interact
+    wire_dialect_overrides:
+      realtime.interact: openai.live_ws
     pricing:
-      unit: token
-      input: "10.00"
-      output: "40.00"
+      unit: request
+      input: unknown
+      output: unknown
       currency: USD
-      as_of: 2026-03-18
-      notes: Full reasoning model. Per 1M tokens.
+      as_of: 2026-11-05
+      notes: Requires explicit continuous mode with 24 kHz PCM audio output and client-owned context. Native cumulative audio seconds are preserved without token or cost estimates; owner-controlled turns and automatic backend delegation are not admitted.
     source_ref:
-      url: https://platform.openai.com/docs/models/o3-mini
-      retrieved_at: 2026-03-05
-      note: OpenAI o3-mini reasoning model card.
-  - model_id: o3-mini
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "1.10"
-      output: "4.40"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Compact reasoning model. Per 1M tokens.
-    source_ref:
-      url: https://platform.openai.com/docs/models/o3-mini
-      retrieved_at: 2026-03-05
-      note: OpenAI o3-mini reasoning model card.
-  - model_id: o4-mini
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-18
-    capabilities:
-      - text.generate
-    features:
-      - input.image
-    pricing:
-      unit: token
-      input: "1.10"
-      output: "4.40"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Compact reasoning model. Per 1M tokens.
-    source_ref:
-      url: https://platform.openai.com/docs/models/o4-mini
-      retrieved_at: 2026-03-18
-      note: OpenAI o4-mini reasoning model card.
-  - model_id: gpt-5.3-codex
-    provider: openai
-    model_type: chat
-    updated_at: 2026-03-05
-    capabilities:
-      - text.generate
-    pricing:
-      unit: token
-      input: "2.50"
-      output: "10.00"
-      currency: USD
-      as_of: 2026-03-18
-      notes: Agentic coding model. Per 1M tokens.
-    source_ref:
-      url: https://developers.openai.com/api/docs/models/gpt-5.3-codex
-      retrieved_at: 2026-03-05
-      note: OpenAI GPT-5.3-Codex agentic coding model card.
+      url: https://developers.openai.com/api/docs/models/gpt-live-1.1
+      retrieved_at: 2026-12-12
+      note: Live API for low-latency, overlapping voice conversations. It uses a separate WebSocket dialect.
 voices:
   - voice_id: alloy
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
@@ -805,8 +372,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: ash
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -818,8 +385,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: ballad
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -831,8 +398,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: coral
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -844,8 +411,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: echo
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -857,8 +424,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: fable
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -870,8 +437,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: nova
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -883,8 +450,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: onyx
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -896,8 +463,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: sage
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -909,8 +476,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: shimmer
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -922,8 +489,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: verse
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -935,8 +502,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: marin
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -948,8 +515,8 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.
   - voice_id: cedar
     voice_set_id: openai:openai-gpt-4o-mini-tts-v1
     provider: openai
@@ -961,122 +528,5 @@ voices:
       - gpt-4o-mini-tts
     source_ref:
       url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: alloy
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Alloy
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: ash
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Ash
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: coral
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Coral
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: echo
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Echo
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: fable
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Fable
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: nova
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Nova
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: onyx
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Onyx
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: sage
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Sage
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
-  - voice_id: shimmer
-    voice_set_id: openai:openai-tts-1-v1
-    provider: openai
-    name: Shimmer
-    langs:
-      - en
-      - zh
-    model_ids:
-      - tts-1
-    source_ref:
-      url: https://developers.openai.com/api/docs/guides/text-to-speech
-      retrieved_at: 2026-10-01
-      note: OpenAI text-to-speech guide; gpt-4o-mini-tts has 13 built-in voices, while tts-1 lacks ballad, verse, marin and cedar.
+      retrieved_at: 2026-12-12
+      note: Existing Speech API model through January 6, 2027. The provider replacement requires the Realtime API.

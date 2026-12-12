@@ -284,7 +284,7 @@ func ListAIConfigCloudTargetOptions(
 			continue
 		}
 		label := strings.TrimSpace(row.Model.ModelID)
-		if !official {
+		if !official && !ProviderCatalog[provider].RequiresExplicitEndpoint {
 			row = nil
 		}
 		if dialect, ok := ResolveCloudModelWireDialect(provider, capabilityContract, "", row); ok {

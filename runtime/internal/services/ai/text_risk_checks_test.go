@@ -115,7 +115,7 @@ func riskService(t *testing.T, cloud bool) (*Service, context.Context, *runtimev
 		s.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedTextExecutionForTest(t, "risk-test", "risk.gguf")})
 		return s, localTextIntentContext(context.Background(), nil), req
 	}
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 	req.Head = &runtimev1.ScenarioRequestHead{AppId: "app.risk", SubjectUserId: "user-001"}
 	return f.service, withCloudScenarioTestIntent(scenarioJobUserContext("app.risk", "user-001"), "text.generate", f.targetRef), req
 }
@@ -498,7 +498,7 @@ func TestTextRiskFormalAppLocalAllowsAndCloudBlocks(t *testing.T) {
 	// Cloud formal App turns MUST still block outbound secret/PAT material on
 	// both input capture and streamed output delivery.
 	for _, input := range []bool{false, true} {
-		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 		// Rebind the fixture Connector to the formal App caller account ("account-1")
 		// and configure the App's text.generate Cloud intent.
 		rec, found, err := f.service.connStore.Get(f.connectorID)

@@ -72,7 +72,7 @@ func TestRealtimeContextUsesItsOwnReviewedModelFloor(t *testing.T) {
 	for _, tc := range []struct {
 		provider, model string
 		floor           uint64
-	}{{"openai", "gpt-realtime-2.1", 96000}, {"dashscope", "qwen3.5-omni-flash-realtime", 196608}} {
+	}{{"openai", "gpt-realtime-2.1", 128000}, {"dashscope", "qwen3.5-omni-flash-realtime", 196608}} {
 		metadata, err := resolver.ResolveRealtimeContextMetadata(tc.provider, tc.model)
 		if err != nil || metadata.ContextWindowTokens != tc.floor || metadata.ModelID != tc.model {
 			t.Fatalf("Realtime capacity not captured from its model: %+v %v", metadata, err)
@@ -88,9 +88,6 @@ func TestResolveTextContextMetadataUsesRealCloudCatalogCapacity(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	if _, err := resolver.ResolveTextContextMetadata("openai", "gpt-5.5"); !errors.Is(err, ErrModelContextWindowUnavailable) {
-		t.Fatalf("expected no provider-wide window for a model without a declared limit, got %v", err)
-	}
 	metadata, err := resolver.ResolveTextContextMetadata("openai", "gpt-6.1-terra")
 	if err != nil {
 		t.Fatalf("ResolveTextContextMetadata: %v", err)
@@ -98,8 +95,8 @@ func TestResolveTextContextMetadataUsesRealCloudCatalogCapacity(t *testing.T) {
 	if metadata.Provider != "openai" || metadata.ModelID != "gpt-6.1-terra" {
 		t.Fatalf("resolved cloud identity = %+v", metadata)
 	}
-	if metadata.ContextWindowTokens != 922000 {
-		t.Fatalf("cloud context window = %d, want model window 922000", metadata.ContextWindowTokens)
+	if metadata.ContextWindowTokens != 1050000 {
+		t.Fatalf("cloud context window = %d, want model window 1050000", metadata.ContextWindowTokens)
 	}
 	if metadata.CatalogVersion == "" || metadata.ModelRevision == "" {
 		t.Fatalf("cloud catalog identity incomplete: %+v", metadata)

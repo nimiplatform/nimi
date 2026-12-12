@@ -94,7 +94,7 @@ func TestCloudReasoningSlotWireAndNoSilentDowngrade(t *testing.T) {
 		_, _ = io.WriteString(w, `{"id":"test","model":"day-zero","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":8,"completion_tokens":2}}`)
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	for _, tc := range []struct {
 		name, effort, want string
 		off                bool

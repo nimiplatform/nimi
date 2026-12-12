@@ -77,7 +77,7 @@ func TestP12InlineWAVTranscribeZeroRawBytesInScenarioJobsAndReopenCompletes(t *t
 	}))
 	defer server.Close()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-transcribe", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-transcribe", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store
 	diskArtifacts, err := runtimeartifact.NewDiskStore(t.TempDir())
@@ -215,7 +215,7 @@ func TestP14LabArtifactInputsTranscribeAndVoiceCreateZeroRawBytesComplete(t *tes
 		}))
 		defer server.Close()
 
-		fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-transcribe", server.URL, Config{AllowLoopbackEndpoint: true})
+		fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-transcribe", server.URL, Config{AllowLoopbackEndpoint: true})
 		store, _ := newDurableScenarioJobStoreForFailureTest(t)
 		fixture.service.scenarioJobs = store
 		diskArtifacts, err := runtimeartifact.NewDiskStore(t.TempDir())

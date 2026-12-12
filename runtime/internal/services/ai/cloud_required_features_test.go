@@ -38,7 +38,7 @@ func publicCloudFeatureIntent(t *testing.T, fixture managedCloudScenarioTestFixt
 
 func TestCloudRequiredFeaturesPublicConfigAndCapture(t *testing.T) {
 	for _, tc := range []struct{ contract, provider, model, supported, unsupported string }{
-		{"text.generate", "openai", "gpt-4o-mini", "input.image", "input.video"},
+		{"text.generate", "openai", "gpt-6-luna", "input.image", "input.video"},
 		{"image.generate", "minimax", "image-01", "input.image", "input.mask"},
 	} {
 		t.Run(tc.contract, func(t *testing.T) {
@@ -177,7 +177,7 @@ func TestP13UnlistedDay0CloudModelWithRequiredFeaturesReadyAndProtectedSubmit(t 
 	// DIRECT model + openai.images + requiredFeatures=["input.image"] MUST return READY
 	// and allow protected submission, while unsupported features (e.g. "input.video")
 	// MUST still fail closed with AI_CONFIG_INVALID.
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "", Config{})
 	const appID = "app.p13-day0-features"
 	writeCtx := protectedAppAIConfigPrincipalContext("user-001", appID)
 	readCtx := localAppAIConfigContext("user-001", appID, accountservice.LocalAppOperationAppAIConfigRead)
@@ -301,10 +301,8 @@ func TestP13UnlistedDay0CloudModelWithRequiredFeaturesReadyAndProtectedSubmit(t 
 }
 
 func TestCloudRequiredFeaturesEvaluatesWireDialectNotNarrowedCatalogRow(t *testing.T) {
-	// Custom proxy endpoint with a catalog-named model (gpt-image-1.5) whose catalog row
-	// omits input.mask, using openai.images whose L2 WireSurface DOES encode input.mask:
-	// requiredFeatures=["input.mask"] MUST be admitted (READY) and NOT falsely blocked!
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://proxy.example.test/v1", Config{})
+	// A custom endpoint relies on the selected image protocol for mask support.
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://proxy.example.test/v1", Config{})
 	const appID = "app.dialect-required-features"
 	writeCtx := protectedAppAIConfigPrincipalContext("user-001", appID)
 	readCtx := localAppAIConfigContext("user-001", appID, accountservice.LocalAppOperationAppAIConfigRead)
@@ -316,7 +314,7 @@ func TestCloudRequiredFeaturesEvaluatesWireDialectNotNarrowedCatalogRow(t *testi
 
 	proxyTarget := &runtimev1.CloudModelTarget{
 		Provider:     "openai",
-		ModelId:      "gpt-image-1.5",
+		ModelId:      "gpt-image-2.6-flare",
 		WireDialect:  nimillm.DialectOpenAIImages,
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 	}

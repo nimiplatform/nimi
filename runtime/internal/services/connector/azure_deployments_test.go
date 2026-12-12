@@ -32,12 +32,12 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 		return out
 	}
 	before := models()
-	if before["gpt-6.1-sol"] == nil {
+	if before["gpt-6.2-sol"] == nil {
 		t.Fatal("current Azure model absent")
 	}
 	target := &runtimev1.CloudModelTarget{
 		Provider:     "azure",
-		ModelId:      "gpt-6.1-sol",
+		ModelId:      "gpt-6.2-sol",
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	if _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target); err == nil {
@@ -50,8 +50,8 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 		return s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: entries}})
 	}
 	for _, entries := range [][]*runtimev1.ConnectorAzureDeployment{
-		{bind("", "deployment")}, {bind("gpt-6.1-sol", "")}, {bind("gpt-6.1-sol", " x")}, {bind("gpt-6.1-sol", "x\n")}, {bind("gpt-6.1-sol", strings.Repeat("x", 257))},
-		{bind("gpt-6.1-sol", "one"), bind("gpt-6.1-sol", "two")}, {bind("gpt-6.1-sol", "same"), bind("gpt-6.1-terra", "same")},
+		{bind("", "deployment")}, {bind("gpt-6.2-sol", "")}, {bind("gpt-6.2-sol", " x")}, {bind("gpt-6.2-sol", "x\n")}, {bind("gpt-6.2-sol", strings.Repeat("x", 257))},
+		{bind("gpt-6.2-sol", "one"), bind("gpt-6.2-sol", "two")}, {bind("gpt-6.2-sol", "same"), bind("gpt-6.1-terra", "same")},
 	} {
 		if _, err := update(entries...); err == nil {
 			t.Fatal("invalid binding accepted")
@@ -61,7 +61,7 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 	if _, err := update(bind("day0-custom-model", "day0-deployment")); err != nil {
 		t.Fatalf("unlisted azure deployment rejected: %v", err)
 	}
-	first, err := update(bind("gpt-6.1-sol", "writing-prod"))
+	first, err := update(bind("gpt-6.2-sol", "writing-prod"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := update(bind("gpt-6.1-sol", "writing-prod"), bind("gpt-6.1-terra", "vision-prod")); err != nil {
+	if _, err := update(bind("gpt-6.2-sol", "writing-prod"), bind("gpt-6.1-terra", "vision-prod")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target); err != nil {
@@ -102,7 +102,7 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 	if err != nil || removed.Connector.AzureDeployments != nil {
 		t.Fatal(removed, err)
 	}
-	if AzureDeploymentForModel(captured.AzureDeployments, "gpt-6.1-sol") != "writing-prod" {
+	if AzureDeploymentForModel(captured.AzureDeployments, "gpt-6.2-sol") != "writing-prod" {
 		t.Fatal("captured binding changed")
 	}
 	secret, err := s.store.LoadCredentialCustody(custody)

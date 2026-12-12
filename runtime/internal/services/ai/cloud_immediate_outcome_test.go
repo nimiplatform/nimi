@@ -22,7 +22,7 @@ func setupManagedCloudTextOutcomeFixture(t *testing.T, handler http.HandlerFunc)
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL, Config{
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", server.URL, Config{
 		CloudProviders:        map[string]nimillm.ProviderCredentials{},
 		AllowLoopbackEndpoint: true,
 	})

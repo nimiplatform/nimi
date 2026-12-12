@@ -64,7 +64,7 @@ func TestDispatchIntentWriteFailurePreventsActualProviderIO(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); http.Error(w, "unexpected create", 500) }))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	f.service.scenarioJobs = store
 	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {

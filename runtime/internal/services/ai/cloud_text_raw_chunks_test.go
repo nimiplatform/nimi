@@ -21,7 +21,7 @@ func TestCloudTextBehaviorRejectsRawChunksBeforeDispatch(t *testing.T) {
 			if provider == "anthropic" {
 				fixture, _ = anthropicAppFixture(t, handler)
 			} else {
-				plan, _ := chatGPTPlanAppFixture(t, "gpt-6.1-sol", handler)
+				plan, _ := chatGPTPlanAppFixture(t, "gpt-6.2-sol", handler)
 				fixture = plan.managedCloudScenarioTestFixture
 			}
 			app := "app." + provider

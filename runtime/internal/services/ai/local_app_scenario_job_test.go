@@ -152,7 +152,7 @@ func TestLocalSpeechTranscriptionRejectsConfiguredCloudRoute(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "whisper-1", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-transcribe", server.URL, Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 	cloudIntent := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: capabilitydriver.AudioTranscribeContract,

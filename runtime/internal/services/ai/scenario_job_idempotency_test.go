@@ -131,7 +131,7 @@ func TestLocalImageIdempotentRetryReturnsCapturedJobBeforeCurrentSelection(t *te
 
 func TestConcurrentCloudMediaIdempotentSubmissionsUseOneJobAndProviderCall(t *testing.T) {
 	const callers = 16
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	secrets := installCustodyTrackingConnectorStore(t, &fixture)
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = store

@@ -120,7 +120,7 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 		{name: "loudly synthetic model", provider: "loudly", activeModel: "VEGA_2", retiredModel: "loudly-vega-2", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
 		{name: "loudly endpoint alias", provider: "loudly", activeModel: "VEGA_2", retiredModel: "prompt-songs", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
 		// OpenAI exposes video.generate via openai.video_compat; sora-2 is unlisted in catalog so DIRECT projects READY.
-		{name: "openai sora-2", provider: "openai", activeModel: "gpt-image-1.5", retiredModel: "sora-2", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: false},
+		{name: "openai sora-2", provider: "openai", activeModel: "gpt-image-2.6-flare", retiredModel: "sora-2", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: false},
 		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-nano-banana-3", retiredModel: "gemini-nano-banana-3-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 		// StepFun exposes no image.generate wire dialect.
 		{name: "stepfun retired image", provider: "stepfun", activeModel: "step-3.5-flash", retiredModel: "step-1x-medium", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: false},
@@ -432,13 +432,13 @@ func TestRetiredOpenAICodexProviderFailsTypedWithoutDispatch(t *testing.T) {
 	}
 	selection := svc.projectCloudEffectiveSelection(context.Background(), "user-001", "text.generate", &runtimev1.AIConfigCloudIntent{
 		ConnectorRef: created.ConnectorID,
-		Target:       cloudModelTarget("openai_codex", "gpt-6-astra", "text.generate"),
+		Target:       cloudModelTarget("openai_codex", "gpt-6.3-astra", "text.generate"),
 	}, nil)
 	if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || selection.GetResource() != nil {
 		t.Fatalf("retired Codex projection = %+v", selection)
 	}
 	submitCtx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "text.generate",
-		cloudScenarioTargetRef(created.ConnectorID, "remote-model-catalog-before-siwc", "gpt-6-astra", "openai_codex"))
+		cloudScenarioTargetRef(created.ConnectorID, "remote-model-catalog-before-siwc", "gpt-6.3-astra", "openai_codex"))
 	_, err = svc.ExecuteScenario(submitCtx, &runtimev1.ExecuteScenarioRequest{
 		Head:          &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001", TimeoutMs: 30_000},
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,

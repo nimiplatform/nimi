@@ -67,7 +67,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: azure
     default_endpoint: null
-    default_text_model: gpt-6.1-sol
+    default_text_model: gpt-6.2-sol
     requires_explicit_endpoint: true
     source_rule: K-MCAT-027
   - provider: azure_speech
@@ -187,7 +187,7 @@ providers:
     source_rule: K-MCAT-027
   - provider: openai
     default_endpoint: https://api.openai.com/v1
-    default_text_model: gpt-6.1-sol
+    default_text_model: gpt-6.2-sol
     requires_explicit_endpoint: false
     source_rule: K-MCAT-027
   - provider: openai_chatgpt_plan

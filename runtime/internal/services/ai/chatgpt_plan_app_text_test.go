@@ -89,7 +89,7 @@ type chatGPTPlanAppTestFixture struct {
 	serverURL   string
 }
 
-const chatGPTPlanTestInventory = `{"models":[{"slug":"gpt-6.1-sol","display_name":"GPT-6.1 Sol","visibility":"list"},{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list"}]}`
+const chatGPTPlanTestInventory = `{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol","visibility":"list"},{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list"}]}`
 
 // chatGPTPlanAppFixture wires a protected App to one SIWC Connector whose
 // fixed resource is replaced only by an explicitly allowed loopback server.
@@ -255,9 +255,9 @@ func TestChatGPTPlanAppImageInputSendsOwnedBytesInOrder(t *testing.T) {
 	payload := l1CarrierPNGBytes(t)
 	expectedImage := "data:image/png;base64," + base64.StdEncoding.EncodeToString(payload)
 	var fixture *chatGPTPlanAppTestFixture
-	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.1-sol", func(w http.ResponseWriter, r *http.Request) {
+	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.2-sol", func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		body := decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6.1-sol")
+		body := decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6.2-sol")
 		messages, ok := body["input"].([]any)
 		if !ok || len(messages) != 1 {
 			t.Errorf("input = %#v", body["input"])
@@ -289,7 +289,7 @@ func TestChatGPTPlanAppImageInputSendsOwnedBytesInOrder(t *testing.T) {
 // A registered step may return the encrypted reasoning items the adapter
 // requests; the exact returned transcript must be accepted by the next step.
 func TestChatGPTPlanAppToolRoundTripReplaysReturnedContinuity(t *testing.T) {
-	for _, modelID := range []string{"gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna"} {
+	for _, modelID := range []string{"gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"} {
 		t.Run(modelID, func(t *testing.T) {
 			var requests atomic.Int32
 			var fixture *chatGPTPlanAppTestFixture
@@ -384,9 +384,9 @@ func TestChatGPTPlanAppContinuesTranscriptWithReturnedContinuity(t *testing.T) {
 		t.Run(test.name+"/"+test.mode, func(t *testing.T) {
 			var requests atomic.Int32
 			var fixture *chatGPTPlanAppTestFixture
-			fixture, decision := chatGPTPlanAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, r *http.Request) {
+			fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, r *http.Request) {
 				number := requests.Add(1)
-				body := decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6-astra")
+				body := decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6.3-astra")
 				if number == 2 {
 					input := body["input"].([]any)
 					if len(input) != 4 || input[1].(map[string]any)["type"] != "reasoning" || input[1].(map[string]any)["encrypted_content"] != "astra-continuity" {
@@ -449,7 +449,7 @@ func TestChatGPTPlanRegistrationAdmitsContinuityWithoutReasoningControls(t *test
 	if err != nil || dialect == nil {
 		t.Fatalf("ResolveText(%q) = %v, %v", nimillm.DialectOpenAIResponses, dialect, err)
 	}
-	surface := dialect.Surface(connector.DialectQuirksForTarget("openai_chatgpt_plan", nimillm.DialectOpenAIResponses, "gpt-6.1-sol", nil))
+	surface := dialect.Surface(connector.DialectQuirksForTarget("openai_chatgpt_plan", nimillm.DialectOpenAIResponses, "gpt-6.2-sol", nil))
 	if !surface.SupportsStreaming || !surface.SupportsTools || !surface.SupportsStructuredOutput {
 		t.Fatalf("unexpected ChatGPT Plan Responses surface: %+v", surface)
 	}
@@ -474,9 +474,9 @@ func TestChatGPTPlanAppTextAndStrictStructuredOutputUseSSE(t *testing.T) {
 			t.Run(test.name+"/"+mode, func(t *testing.T) {
 				var requests atomic.Int32
 				var fixture *chatGPTPlanAppTestFixture
-				fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.1-sol", func(w http.ResponseWriter, r *http.Request) {
+				fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.2-sol", func(w http.ResponseWriter, r *http.Request) {
 					requests.Add(1)
-					body := decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6.1-sol")
+					body := decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6.2-sol")
 					if test.format != nil {
 						format, _ := body["text"].(map[string]any)["format"].(map[string]any)
 						if format["type"] != "json_schema" || format["name"] != "lookup_result" || format["strict"] != true {
@@ -520,7 +520,7 @@ func TestChatGPTPlanAppTextAndStrictStructuredOutputUseSSE(t *testing.T) {
 
 func TestChatGPTPlanStreamedStructuredOutputIsNotRegistered(t *testing.T) {
 	var requests atomic.Int32
-	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, _ *http.Request) {
+	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		http.Error(w, "unexpected dispatch", http.StatusBadRequest)
 	})
@@ -536,7 +536,7 @@ func TestChatGPTPlanStreamedStructuredOutputIsNotRegistered(t *testing.T) {
 
 func TestChatGPTPlanRejectsUnsupportedRequestsBeforeDispatch(t *testing.T) {
 	var calls atomic.Int32
-	fixture, _ := chatGPTPlanAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, _ *http.Request) {
+	fixture, _ := chatGPTPlanAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		http.Error(w, "unexpected unsupported request", http.StatusBadRequest)
 	})
@@ -644,7 +644,7 @@ func TestChatGPTPlanUnlistedAccountModelFailsBeforeDispatch(t *testing.T) {
 	var responses atomic.Int32
 	// The account list carries the reviewed row only as hidden: the listing keeps
 	// it as unavailable and execution fails typed without another model.
-	inventory := `{"models":[{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"hide"}]}`
+	inventory := `{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"hide"}]}`
 	fixture, decision := chatGPTPlanAppFixtureWithInventory(t, "gpt-6-luna", inventory, false, func(w http.ResponseWriter, _ *http.Request) {
 		responses.Add(1)
 		http.Error(w, "unexpected dispatch", http.StatusBadRequest)
@@ -664,7 +664,7 @@ func TestChatGPTPlanUnlistedAccountModelFailsBeforeDispatch(t *testing.T) {
 // AIConfig options and effective selections project the same current-account
 // availability as the Connector listing and the dispatch gate.
 func TestChatGPTPlanAIConfigProjectsAccountAvailability(t *testing.T) {
-	inventory := `{"models":[{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"hide"}]}`
+	inventory := `{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"hide"}]}`
 	fixture, _ := chatGPTPlanAppFixtureWithInventory(t, "gpt-6-luna", inventory, false, func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("configuration reads must not dispatch inference")
 	})
@@ -681,10 +681,10 @@ func TestChatGPTPlanAIConfigProjectsAccountAvailability(t *testing.T) {
 		return out
 	}
 	options := states()
-	if option := options["gpt-6-astra"]; option == nil || option.State != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+	if option := options["gpt-6.3-astra"]; option == nil || option.State != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
 		t.Fatalf("account-listed target = %+v", option)
 	}
-	for _, missing := range []string{"gpt-6-luna", "gpt-6.1-sol"} {
+	for _, missing := range []string{"gpt-6-luna", "gpt-6.2-sol"} {
 		option := options[missing]
 		if option == nil || option.State != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
 			len(option.Reasons) != 1 || option.Reasons[0] != runtimev1.ReasonCode_AI_MODEL_NOT_FOUND {
@@ -699,7 +699,7 @@ func TestChatGPTPlanAIConfigProjectsAccountAvailability(t *testing.T) {
 		len(selection.GetReasons()) != 1 || selection.GetReasons()[0] != runtimev1.ReasonCode_AI_MODEL_NOT_FOUND.String() {
 		t.Fatalf("committed account-missing selection = %v", selection)
 	}
-	if selection := fixture.service.projectCloudEffectiveSelection(ctx, "user-001", "text.generate", intent("gpt-6-astra"), nil); selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+	if selection := fixture.service.projectCloudEffectiveSelection(ctx, "user-001", "text.generate", intent("gpt-6.3-astra"), nil); selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
 		t.Fatalf("committed account-listed selection = %v", selection)
 	}
 	// Near expiry a configuration read renews custody like the Connector
@@ -718,9 +718,9 @@ func TestChatGPTPlanRenewsExpiringCredentialBeforeDispatch(t *testing.T) {
 	var fixture *chatGPTPlanAppTestFixture
 	var rotated string
 	var requests atomic.Int32
-	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.1-sol", func(w http.ResponseWriter, r *http.Request) {
+	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.2-sol", func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		decodeChatGPTPlanRequest(t, r, rotated, "gpt-6.1-sol")
+		decodeChatGPTPlanRequest(t, r, rotated, "gpt-6.2-sol")
 		output := []map[string]any{{"type": "message", "id": "msg", "content": []any{map[string]any{"type": "output_text", "text": "renewed"}}}}
 		writeChatGPTPlanMetadata(w)
 		writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
@@ -766,7 +766,7 @@ func TestChatGPTPlanMissingTerminalAndCancelNeverComplete(t *testing.T) {
 	for _, cancel := range []bool{false, true} {
 		t.Run(fmt.Sprint(cancel), func(t *testing.T) {
 			started, closed := make(chan struct{}), make(chan struct{})
-			fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.1-sol", func(w http.ResponseWriter, r *http.Request) {
+			fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.2-sol", func(w http.ResponseWriter, r *http.Request) {
 				writeChatGPTPlanMetadata(w)
 				writeChatGPTPlanResponse(t, w, []map[string]any{{"type": "message", "id": "msg_1", "content": []any{map[string]any{"type": "output_text", "text": "partial"}}}}, nil)
 				close(started)
@@ -815,9 +815,9 @@ func TestChatGPTPlanTextExecuteRejectsCarrierOnlyAndSampling(t *testing.T) {
 	var requests atomic.Int32
 	var fixture *chatGPTPlanAppTestFixture
 	carrierOnly := atomic.Bool{}
-	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, r *http.Request) {
+	fixture, decision := chatGPTPlanAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6-astra")
+		decodeChatGPTPlanRequest(t, r, fixture.accessToken, "gpt-6.3-astra")
 		output := []map[string]any{{"type": "reasoning", "id": "rs", "encrypted_content": "private", "summary": []any{}}}
 		if !carrierOnly.Load() {
 			output = append(output, map[string]any{"type": "message", "id": "msg", "content": []any{map[string]any{"type": "output_text", "text": "Candidate text."}}})
@@ -863,7 +863,7 @@ func TestChatGPTPlanTextExecuteRejectsCarrierOnlyAndSampling(t *testing.T) {
 }
 
 func TestChatGPTPlanCannotOfferOrExecuteImageGeneration(t *testing.T) {
-	f, appContext := chatGPTPlanAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, _ *http.Request) {
+	f, appContext := chatGPTPlanAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("image generation reached the text-only subscription")
 		w.WriteHeader(http.StatusBadRequest)
 	})

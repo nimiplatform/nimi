@@ -215,20 +215,20 @@ func TestP22GPTLive1ResolvesToOpenAILiveWSUniformly(t *testing.T) {
 	var liveOpt, realtimeOpt *AIConfigCloudTargetOption
 	for i := range options {
 		switch options[i].Target.GetModelId() {
-		case "gpt-live-1":
+		case "gpt-live-1.1":
 			liveOpt = &options[i]
 		case "gpt-realtime-2.1":
 			realtimeOpt = &options[i]
 		}
 	}
 	if liveOpt == nil {
-		t.Fatal("gpt-live-1 missing from openai realtime.interact options")
+		t.Fatal("gpt-live-1.1 missing from openai realtime.interact options")
 	}
 	if liveOpt.Target.GetWireDialect() != "openai.live_ws" {
-		t.Fatalf("gpt-live-1 option wire_dialect = %q, want openai.live_ws", liveOpt.Target.GetWireDialect())
+		t.Fatalf("gpt-live-1.1 option wire_dialect = %q, want openai.live_ws", liveOpt.Target.GetWireDialect())
 	}
 	if liveOpt.CapabilityProfile.GetWireDialect() != "openai.live_ws" {
-		t.Fatalf("gpt-live-1 profile wire_dialect = %q, want openai.live_ws", liveOpt.CapabilityProfile.GetWireDialect())
+		t.Fatalf("gpt-live-1.1 profile wire_dialect = %q, want openai.live_ws", liveOpt.CapabilityProfile.GetWireDialect())
 	}
 	if realtimeOpt == nil || realtimeOpt.Target.GetWireDialect() != "openai.realtime_ws" {
 		t.Fatalf("gpt-realtime-2.1 option = %+v, want openai.realtime_ws", realtimeOpt)
@@ -236,13 +236,13 @@ func TestP22GPTLive1ResolvesToOpenAILiveWSUniformly(t *testing.T) {
 	// Resolve with empty WireDialect must freeze the same per-model override.
 	resolved, err := ResolveAccountCloudTarget(svc.Store(), catalog, "user-1", aicapabilities.RealtimeInteract, connectorID, &runtimev1.CloudModelTarget{
 		Provider:     "openai",
-		ModelId:      "gpt-live-1",
+		ModelId:      "gpt-live-1.1",
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	})
 	if err != nil {
-		t.Fatalf("ResolveAccountCloudTarget(gpt-live-1): %v", err)
+		t.Fatalf("ResolveAccountCloudTarget(gpt-live-1.1): %v", err)
 	}
 	if resolved.Target.GetWireDialect() != "openai.live_ws" {
-		t.Fatalf("resolved gpt-live-1 wire_dialect = %q, want openai.live_ws", resolved.Target.GetWireDialect())
+		t.Fatalf("resolved gpt-live-1.1 wire_dialect = %q, want openai.live_ws", resolved.Target.GetWireDialect())
 	}
 }

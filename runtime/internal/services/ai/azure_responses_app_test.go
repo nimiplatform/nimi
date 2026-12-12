@@ -57,7 +57,7 @@ func writeAzureResponses(t *testing.T, w http.ResponseWriter, model string, outp
 }
 
 func TestAzureResponsesProtectedAppUsesDeploymentAndOpaqueRoundTrip(t *testing.T) {
-	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"} {
+	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"} {
 		for _, streaming := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", model, streaming), func(t *testing.T) {
 				calls := 0
@@ -140,7 +140,7 @@ func TestAzureResponsesProtectedAppUsesDeploymentAndOpaqueRoundTrip(t *testing.T
 func TestAzureRebindingDoesNotRetargetInflightAndRequiresNewSelection(t *testing.T) {
 	var fixture managedCloudScenarioTestFixture
 	calls := 0
-	f, decision := azureResponsesAppFixture(t, "gpt-6.1-sol", func(w http.ResponseWriter, r *http.Request) {
+	f, decision := azureResponsesAppFixture(t, "gpt-6.2-sol", func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -150,7 +150,7 @@ func TestAzureRebindingDoesNotRetargetInflightAndRequiresNewSelection(t *testing
 		if _, err := fixture.connectorService.UpdateConnector(fixture.context, &runtimev1.UpdateConnectorRequest{ConnectorId: fixture.connectorID, AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: []*runtimev1.ConnectorAzureDeployment{{ProviderModelId: "gpt-6-luna", DeploymentName: "replacement"}}}}); err != nil {
 			t.Error(err)
 		}
-		writeAzureResponses(t, w, "gpt-6.1-sol", []map[string]any{openAIResponsesText("answer", "Original deployment result.")})
+		writeAzureResponses(t, w, "gpt-6.2-sol", []map[string]any{openAIResponsesText("answer", "Original deployment result.")})
 	})
 	fixture = f
 	// Bind via Connector.azure_deployments fallback (no explicit target.provider_binding_id)

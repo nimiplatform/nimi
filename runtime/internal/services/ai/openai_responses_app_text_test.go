@@ -237,9 +237,9 @@ func TestOpenAIResponsesAppToolRoundTripReplaysContinuityInBothModes(t *testing.
 // provider; sampling controls and another route's carrier fail before dispatch.
 func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 	var requests atomic.Int32
-	fixture, decision := openAIResponsesAppFixture(t, "gpt-6-astra", func(w http.ResponseWriter, r *http.Request) {
+	fixture, decision := openAIResponsesAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		body := decodeOpenAIResponsesRequest(t, r, "gpt-6-astra")
+		body := decodeOpenAIResponsesRequest(t, r, "gpt-6.3-astra")
 		if format, ok := body["text"].(map[string]any); ok {
 			spec := format["format"].(map[string]any)
 			if spec["type"] != "json_schema" || spec["strict"] != true || body["max_output_tokens"] != float64(256) {
@@ -309,8 +309,8 @@ func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 // without response.completed never succeeds.
 func TestOpenAIResponsesAppStreamFailuresStayTyped(t *testing.T) {
 	var terminal atomic.Value
-	fixture, decision := openAIResponsesAppFixture(t, "gpt-6.1-sol", func(w http.ResponseWriter, r *http.Request) {
-		decodeOpenAIResponsesRequest(t, r, "gpt-6.1-sol")
+	fixture, decision := openAIResponsesAppFixture(t, "gpt-6.2-sol", func(w http.ResponseWriter, r *http.Request) {
+		decodeOpenAIResponsesRequest(t, r, "gpt-6.2-sol")
 		output := []map[string]any{openAIResponsesText("msg_f", "partial")}
 		value, _ := terminal.Load().(map[string]any)
 		writeChatGPTPlanResponse(t, w, output, value)

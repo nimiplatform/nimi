@@ -205,7 +205,7 @@ func (*controlledRemoteMediaHost) InspectVoiceAsset(context.Context, connector.C
 }
 
 func TestCloudMediaJobCapturesCurrentAccountConnector(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	host := newControlledRemoteMediaHost(false)
 	fixture.service.SetRemoteMediaExecutionHost(host)
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", fixture.targetRef)
@@ -234,7 +234,7 @@ func TestCloudMediaJobCapturesCurrentAccountConnector(t *testing.T) {
 }
 
 func TestCloudMediaJobCancellationStopsLocalWaitAndPublishesNoProviderState(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	host := newControlledRemoteMediaHost(true)
 	fixture.service.SetRemoteMediaExecutionHost(host)
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", fixture.targetRef)
@@ -299,7 +299,7 @@ func TestCloudMediaJobCapturesRequestAndBindsRuntimeArtifactCustody(t *testing.T
 	}))
 	defer server.Close()
 
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", server.URL, Config{AllowLoopbackEndpoint: true})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL, Config{AllowLoopbackEndpoint: true})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", fixture.targetRef)
 	request := &runtimev1.SubmitScenarioJobRequest{
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},

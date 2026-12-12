@@ -884,7 +884,7 @@ func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testi
 					"client_event_id": eventID,
 					"session": map[string]any{
 						"id":         "live-sess-p22",
-						"model":      "gpt-live-1",
+						"model":      "gpt-live-1.1",
 						"status":     "active",
 						"expires_at": time.Now().Add(10 * time.Minute).Unix(),
 						"store":      false,
@@ -902,26 +902,26 @@ func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testi
 	}))
 	defer server.Close()
 
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-live-1", "https://api.openai.com/v1", Config{})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-live-1.1", "https://api.openai.com/v1", Config{})
 	f.service.SetRemoteRealtimeDial(fixtureRealtimeDial(server.URL))
 
-	// 1. ListAIConfigOptions for openai + realtime.interact MUST return gpt-live-1 with wire_dialect="openai.live_ws".
-	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: aicapabilities.RealtimeInteract, ConnectorRef: f.connectorID, Search: "gpt-live-1"}, 50)
+	// 1. ListAIConfigOptions for openai + realtime.interact MUST return gpt-live-1.1 with wire_dialect="openai.live_ws".
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: aicapabilities.RealtimeInteract, ConnectorRef: f.connectorID, Search: "gpt-live-1.1"}, 50)
 	if err != nil {
 		t.Fatalf("ListAIConfigCloudTargetOptions: %v", err)
 	}
 	var returnedTarget *runtimev1.CloudModelTarget
 	for _, opt := range options {
-		if opt.Target.GetModelId() == "gpt-live-1" {
+		if opt.Target.GetModelId() == "gpt-live-1.1" {
 			returnedTarget = opt.Target
 			break
 		}
 	}
 	if returnedTarget == nil {
-		t.Fatal("gpt-live-1 option not found")
+		t.Fatal("gpt-live-1.1 option not found")
 	}
 	if returnedTarget.GetWireDialect() != nimillm.DialectOpenAILiveWS {
-		t.Fatalf("gpt-live-1 option wire_dialect = %q, want %q", returnedTarget.GetWireDialect(), nimillm.DialectOpenAILiveWS)
+		t.Fatalf("gpt-live-1.1 option wire_dialect = %q, want %q", returnedTarget.GetWireDialect(), nimillm.DialectOpenAILiveWS)
 	}
 
 	// 2. Save the exact returned option into AIConfig and open a CONTINUOUS session.
@@ -951,7 +951,7 @@ func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testi
 		InitialInstruction: "Stay concise.",
 	})
 	if err != nil {
-		t.Fatalf("OpenRealtimeSession(gpt-live-1 continuous) failed: %v", err)
+		t.Fatalf("OpenRealtimeSession(gpt-live-1.1 continuous) failed: %v", err)
 	}
 	defer func() {
 		_, _ = f.service.CloseRealtimeSession(context.WithoutCancel(f.context), &runtimev1.CloseRealtimeSessionRequest{
@@ -1056,7 +1056,7 @@ func TestAgentRealtimeCustomEndpointDoesNotLeakOfficialContextWindow(t *testing.
 	}{
 		{name: "official endpoint and audited dialect uses catalog context window", model: "gpt-realtime-2.1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: true},
 		{name: "unofficial proxy endpoint sets context window 0", model: "gpt-realtime-2.1", endpoint: "https://proxy.example.test/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
-		{name: "official endpoint with alternate dialect sets context window 0", model: "gpt-live-1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
+		{name: "official endpoint with alternate dialect sets context window 0", model: "gpt-live-1.1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newManagedCloudScenarioTestFixture(t, "openai", tc.model, tc.endpoint, Config{})

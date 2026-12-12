@@ -43,7 +43,7 @@ func TestOpenAISVGAuthorIsRequiredAndCapturedBeforeJob(t *testing.T) {
 	}
 	var author *runtimev1.ConnectorSVGAuthor
 	for _, model := range models.Models {
-		if model.ProviderModelId == "gpt-6.1-sol" {
+		if model.ProviderModelId == "gpt-6.2-sol" {
 			author = &runtimev1.ConnectorSVGAuthor{ProviderModelId: model.ProviderModelId}
 		}
 	}
@@ -238,7 +238,7 @@ func TestOpenAINativeSVGAndGIFEndToEndLoopback(t *testing.T) {
 				_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(svgBytes)+`"}],"usage":{"input_tokens":11,"output_tokens":27},"svg_usage":{"model":"wrong-author","input_tokens":4,"output_tokens":9,"reasoning_tokens":3,"total_tokens":13}}`)
 				return
 			}
-			_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(svgBytes)+`"}],"usage":{"input_tokens":11,"output_tokens":27},"svg_usage":{"model":"gpt-6.1-sol","input_tokens":4,"output_tokens":9,"reasoning_tokens":3,"total_tokens":13}}`)
+			_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(svgBytes)+`"}],"usage":{"input_tokens":11,"output_tokens":27},"svg_usage":{"model":"gpt-6.2-sol","input_tokens":4,"output_tokens":9,"reasoning_tokens":3,"total_tokens":13}}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -258,7 +258,7 @@ func TestOpenAINativeSVGAndGIFEndToEndLoopback(t *testing.T) {
 	}
 	if _, err := f.service.connStore.Update(f.connectorID, connector.ConnectorMutations{
 		ReplaceSVGAuthor: true,
-		SVGAuthor:        &connector.SVGAuthorConfig{ProviderModelID: "gpt-6.1-sol"},
+		SVGAuthor:        &connector.SVGAuthorConfig{ProviderModelID: "gpt-6.2-sol"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -288,14 +288,14 @@ func TestOpenAINativeSVGAndGIFEndToEndLoopback(t *testing.T) {
 		t.Fatalf("hits images=%d responses=%d, want 1/0", imagesHits.Load(), responsesHits.Load())
 	}
 	svgField, ok := lastBody["svg"].(map[string]any)
-	if !ok || svgField["model"] != "gpt-6.1-sol" || lastBody["n"] != float64(1) || lastBody["output_format"] != "svg" || lastBody["complexity"] != "high" {
+	if !ok || svgField["model"] != "gpt-6.2-sol" || lastBody["n"] != float64(1) || lastBody["output_format"] != "svg" || lastBody["complexity"] != "high" {
 		t.Fatalf("unexpected native SVG request body: %+v", lastBody)
 	}
 	if len(svgJob.GetArtifacts()) != 1 || svgJob.GetArtifacts()[0].GetMimeType() != "image/svg+xml" || svgJob.GetArtifacts()[0].GetWidth() != 12 || svgJob.GetArtifacts()[0].GetHeight() != 6 {
 		t.Fatalf("unexpected SVG artifact: %+v", svgJob.GetArtifacts())
 	}
-	if got := svgJob.GetArtifacts()[0].GetMetadata().GetFields()["svg_usage"].GetStructValue().GetFields()["model"].GetStringValue(); got != "gpt-6.1-sol" {
-		t.Fatalf("SVG artifact svg_usage.model = %q, want gpt-6.1-sol", got)
+	if got := svgJob.GetArtifacts()[0].GetMetadata().GetFields()["svg_usage"].GetStructValue().GetFields()["model"].GetStringValue(); got != "gpt-6.2-sol" {
+		t.Fatalf("SVG artifact svg_usage.model = %q, want gpt-6.2-sol", got)
 	}
 	if svgJob.GetUsage().GetInputTokens() != 11 || svgJob.GetUsage().GetOutputTokens() != 27 {
 		t.Fatalf("SVG primary job usage = %+v, want input=11 output=27", svgJob.GetUsage())

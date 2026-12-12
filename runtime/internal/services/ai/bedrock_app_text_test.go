@@ -48,7 +48,7 @@ func bedrockAppFixture(t *testing.T, model string, handler http.HandlerFunc) (ma
 }
 
 func TestBedrockProtectedAppCurrentClaudeSyncStreamAndOwnedImage(t *testing.T) {
-	for _, model := range []string{"anthropic.claude-haiku-5-5", "anthropic.claude-sonnet-5-5", "anthropic.claude-opus-5-5", "anthropic.claude-fable-5-1"} {
+	for _, model := range []string{"anthropic.claude-haiku-5-5", "anthropic.claude-sonnet-5-5", "anthropic.claude-opus-5-5", "anthropic.claude-fable-5-2"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(model+map[bool]string{false: "/sync", true: "/stream"}[stream], func(t *testing.T) {
 				source := l1CarrierPNGBytes(t)
@@ -113,7 +113,7 @@ func TestBedrockProtectedAppCurrentClaudeSyncStreamAndOwnedImage(t *testing.T) {
 }
 
 func TestBedrockProtectedResponsesToolsKeepNativeContinuityInBothModes(t *testing.T) {
-	for _, model := range []string{"openai.gpt-6-astra", "openai.gpt-6-luna", "openai.gpt-6.1-sol", "openai.gpt-6.1-terra"} {
+	for _, model := range []string{"openai.gpt-6.3-astra", "openai.gpt-6-luna", "openai.gpt-6.2-sol", "openai.gpt-6.1-terra"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(model+map[bool]string{false: "/sync", true: "/stream"}[stream], func(t *testing.T) {
 				calls := 0
@@ -199,7 +199,7 @@ func TestBedrockProtectedResponsesToolsKeepNativeContinuityInBothModes(t *testin
 
 func TestBedrockProtectedNativeRefusalKeepsTypedReason(t *testing.T) {
 	for _, stream := range []bool{false, true} {
-		f, decision := bedrockAppFixture(t, "anthropic.claude-fable-5-1", func(w http.ResponseWriter, r *http.Request) {
+		f, decision := bedrockAppFixture(t, "anthropic.claude-fable-5-2", func(w http.ResponseWriter, r *http.Request) {
 			if !stream {
 				_, _ = w.Write([]byte(`{"content":[],"stop_reason":"refusal","usage":{"input_tokens":5,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`))
 				return

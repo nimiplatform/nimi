@@ -39,7 +39,7 @@ func (chatGPTPlanAgentTestRenewer) Revoke(context.Context, string, string) error
 // fails before dispatch, and an unfinished provider step never completes.
 // @nimi-authority: rule.nimi.runtime.ai-provider.internal-output-budget
 func TestLocalAgentTurnOnChatGPTPlanKeepsReserveInternal(t *testing.T) {
-	const modelID = "gpt-6-astra"
+	const modelID = "gpt-6.3-astra"
 	var calls atomic.Int32
 	var terminal atomic.Bool
 	terminal.Store(true)
@@ -52,7 +52,7 @@ func TestLocalAgentTurnOnChatGPTPlanKeepsReserveInternal(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/models" {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"models":[{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list"}]}`))
+			_, _ = w.Write([]byte(`{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list"}]}`))
 			return
 		}
 		calls.Add(1)

@@ -599,7 +599,7 @@ func TestThreeStateCrashRecoveryWithInputBodyLedger(t *testing.T) {
 
 		statePath := filepath.Join(t.TempDir(), "local-state.json")
 		artifactRoot := t.TempDir()
-		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", server.URL, Config{AllowLoopbackEndpoint: true})
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL, Config{AllowLoopbackEndpoint: true})
 		store, err := newScenarioJobStoreForLocalStatePath(statePath)
 		if err != nil {
 			t.Fatal(err)

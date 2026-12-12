@@ -117,9 +117,9 @@ func TestBuiltInCloudProviderRuntimeMetadataZeroShadowFields(t *testing.T) {
 	if claudeBedrock.WireDialectOverrides["text.generate"] != "anthropic.messages" {
 		t.Fatalf("bedrock claude wire_dialect_overrides = %+v, want anthropic.messages", claudeBedrock.WireDialectOverrides)
 	}
-	gptBedrock, err := resolver.ResolveModelEntry("bedrock", "openai.gpt-6-astra")
+	gptBedrock, err := resolver.ResolveModelEntry("bedrock", "openai.gpt-6.3-astra")
 	if err != nil {
-		t.Fatalf("ResolveModelEntry(bedrock gpt-6-astra): %v", err)
+		t.Fatalf("ResolveModelEntry(bedrock gpt-6.3-astra): %v", err)
 	}
 	if gptBedrock.WireDialectOverrides["text.generate"] != "openai.responses" {
 		t.Fatalf("bedrock openai wire_dialect_overrides = %+v, want openai.responses", gptBedrock.WireDialectOverrides)

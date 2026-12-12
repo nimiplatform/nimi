@@ -265,7 +265,7 @@ func TestAppAIConfigCloudIntentRejectsMissingExactConnector(t *testing.T) {
 }
 
 func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com", Config{})
 	ctx := localAppAIConfigContext(
 		"user-001", "app.options", accountservice.LocalAppOperationAppAIConfigOptionsList,
 	)
@@ -295,11 +295,11 @@ func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
 		ConnectorRef: fixture.connectorID, Target: selected.GetTarget(),
 	}, nil)
 	model := selected.GetTarget().GetModelId()
-	if model != "gpt-6.1-sol" || readySelection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+	if model != "gpt-6.2-sol" || readySelection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
 		t.Fatalf("first model %s should be the configured display default and ready", model)
 	}
-	if selected.GetCapabilityProfile().ContextWindowTokens != nil || readySelection.GetCapabilityProfile().ContextWindowTokens != nil {
-		t.Fatal("a display default does not provide a window size")
+	if selected.GetCapabilityProfile().GetContextWindowTokens() != 1050000 || readySelection.GetCapabilityProfile().GetContextWindowTokens() != 1050000 {
+		t.Fatal("picker and effective selection must agree on the model window")
 	}
 	badTarget, _ := proto.Clone(selected.GetTarget()).(*runtimev1.CloudModelTarget)
 	badTarget.WireDialect = "forged.wire.dialect"
@@ -630,7 +630,7 @@ func cloudAIConfigIntent(t *testing.T, contract string) *runtimev1.AIConfigCapab
 		CapabilityContract: contract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: "connector:test",
-			Target:       cloudModelTarget("openai", "gpt-4o-mini", contract),
+			Target:       cloudModelTarget("openai", "gpt-6-luna", contract),
 		}},
 	}
 }

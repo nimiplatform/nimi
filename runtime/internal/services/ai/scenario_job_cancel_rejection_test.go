@@ -34,7 +34,7 @@ func TestRejectedCancelLeavesOriginalExecutionAbleToComplete(t *testing.T) {
 	}))
 	defer server.Close()
 	defer closeOnce(release)
-	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", server.URL, Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL, Config{AllowLoopbackEndpoint: true})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	f.service.scenarioJobs = store
 	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {

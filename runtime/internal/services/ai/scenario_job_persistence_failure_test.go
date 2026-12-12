@@ -335,7 +335,7 @@ func TestLocalSpeechIdempotencyBindingPersistenceFailureLeavesNoOrphan(t *testin
 }
 
 func TestCloudMediaIdempotencyBindingPersistenceFailureLeavesNoOrphan(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	secrets := installCustodyTrackingConnectorStore(t, &fixture)
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	store.persistenceFailure = failScenarioJobCreateAndBindForTest
@@ -372,7 +372,7 @@ func failScenarioJobCreateAndBindForTest(attempt scenarioJobPersistenceAttempt) 
 }
 
 func TestCloudMediaRunningPersistenceFailureStopsProviderAndTerminalizes(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	store.persistenceFailure = failScenarioJobRunningTransitionForTest
 	fixture.service.scenarioJobs = store
@@ -456,7 +456,7 @@ func failScenarioJobRunningTransitionForTest(attempt scenarioJobPersistenceAttem
 }
 
 func TestCloudMediaTerminalPersistenceRetriesThenCompletes(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 	var attempts atomic.Int32
 	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {

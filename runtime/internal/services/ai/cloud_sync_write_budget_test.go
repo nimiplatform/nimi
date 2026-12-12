@@ -114,7 +114,7 @@ func newSyncCloudWriteAuditHarness(t *testing.T, handler http.HandlerFunc) *sync
 		metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-nimi-app-id", "nimi.desktop")),
 		&authn.Identity{SubjectUserID: "user-001"},
 	)
-	descriptor := connectorModelDescriptorForAITest(t, connectorSvc, listCtx, created.ConnectorID, "gpt-4o-mini")
+	descriptor := connectorModelDescriptorForAITest(t, connectorSvc, listCtx, created.ConnectorID, "gpt-6-luna")
 	cfg := Config{
 		CloudProviders:        map[string]nimillm.ProviderCredentials{"openai": {BaseURL: server.URL, APIKey: "test-key"}},
 		AllowLoopbackEndpoint: true,
@@ -739,7 +739,7 @@ func TestSynchronousCloudZeroWritesPreserveCustodyCancellationAndRestartOutcome(
 	})
 
 	t.Run("async cloud job still uses durable credential custody", func(t *testing.T) {
-		fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+		fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 		record, found, err := fixture.service.connStore.Get(fixture.connectorID)
 		if err != nil || !found {
 			t.Fatalf("load fixture Connector: found=%v err=%v", found, err)

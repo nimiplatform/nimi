@@ -1,6 +1,6 @@
 schema_version: 4
 provider: openai_chatgpt_plan
-catalog_version: 2026-09-30-siwc-gpt6-cohort
+catalog_version: 2026-12-12-openai-chatgpt-plan-curated
 generated_target: runtime/catalog/cloud/openai_chatgpt_plan.yaml
 runtime:
   runtime_plane: remote
@@ -41,62 +41,116 @@ sources:
     note: Official ChatGPT plan usage boundary for open-source, locally hosted apps; paid or remotely hosted apps follow a separate interest process.
   - source_id: openai_siwc_models_inference
     url: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
-    retrieved_at: 2026-09-30
-    note: Official account-scoped GET /v1/models (models[].slug, display_name, visibility) and streaming POST /v1/responses with store false; do not use ChatGPT backend-api.
+    retrieved_at: 2026-12-12
+    note: Use the account-listed slug. A catalog entry cannot grant access to a model.
   - source_id: openai_siwc_preview_limitations
     url: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
     retrieved_at: 2026-09-30
     note: Official preview request limits, grouped function tools, unsupported fields and unsupported hosted tools, audio, video and image generation.
-  - source_id: openai_codex_models_guide_2026_09_30
-    url: https://learn.chatgpt.com/docs/models
-    retrieved_at: 2026-09-30
-    note: Official Codex model guidance recommends gpt-6.1-sol, gpt-6-astra and gpt-6-luna; availability depends on plan, sign-in method and rollout.
-  - source_id: openai_gpt_6_1_sol_doc
-    url: https://developers.openai.com/api/docs/models/gpt-6.1-sol
-    retrieved_at: 2026-09-30
-    note: Official model page documents text and image input, text output, a 1,050,000-token context window and 922,000 maximum input tokens.
-  - source_id: openai_gpt_6_astra_doc
-    url: https://developers.openai.com/api/docs/models/gpt-6-astra
-    retrieved_at: 2026-09-30
-    note: Official model page documents text and image input, text output, a 1,050,000-token context window and 922,000 maximum input tokens.
   - source_id: openai_gpt_6_luna_doc
     url: https://developers.openai.com/api/docs/models/gpt-6-luna
-    retrieved_at: 2026-09-30
-    note: Official model page documents text and image input, text output, a 1,050,000-token context window and 922,000 maximum input tokens.
+    retrieved_at: 2026-12-12
+    note: Text and image input, reasoning levels and native context limit for gpt-6-luna.
+  - source_id: openai_gpt_6_3_astra_doc
+    url: https://developers.openai.com/api/docs/models/gpt-6.3-astra
+    retrieved_at: 2026-12-12
+    note: Text and image input, reasoning levels and native context limit for gpt-6.3-astra.
+  - source_id: openai_gpt_6_2_sol_doc
+    url: https://developers.openai.com/api/docs/models/gpt-6.2-sol
+    retrieved_at: 2026-12-12
+    note: Text and image input, reasoning levels and native context limit for gpt-6.2-sol.
+  - source_id: openai_gpt_6_1_terra_doc
+    url: https://developers.openai.com/api/docs/models/gpt-6.1-terra
+    retrieved_at: 2026-12-12
+    note: Text and image input, reasoning levels and native context limit for gpt-6.1-terra.
+  - source_id: openai_codex_models_guide
+    url: https://learn.chatgpt.com/docs/models
+    retrieved_at: 2026-12-12
+    note: Available models depend on plan and workspace.
 models:
-  - model_id: gpt-6.1-sol
+  - model_id: gpt-6.3-astra
     model_type: chat
-    updated_at: 2026-09-30
-    context_window_tokens: 922000
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     source_ids:
       - openai_siwc_models_inference
-      - openai_codex_models_guide_2026_09_30
-      - openai_gpt_6_1_sol_doc
-  - model_id: gpt-6-astra
+      - openai_codex_models_guide
+      - openai_gpt_6_3_astra_doc
+  - model_id: gpt-6.2-sol
     model_type: chat
-    updated_at: 2026-09-30
-    context_window_tokens: 922000
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     source_ids:
       - openai_siwc_models_inference
-      - openai_codex_models_guide_2026_09_30
-      - openai_gpt_6_astra_doc
+      - openai_codex_models_guide
+      - openai_gpt_6_2_sol_doc
+  - model_id: gpt-6.1-terra
+    model_type: chat
+    updated_at: 2026-12-12
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
+    source_ids:
+      - openai_siwc_models_inference
+      - openai_codex_models_guide
+      - openai_gpt_6_1_terra_doc
   - model_id: gpt-6-luna
     model_type: chat
-    updated_at: 2026-09-30
-    context_window_tokens: 922000
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     features:
       - input.image
+    context_window_tokens: 1050000
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - low
+          - medium
+          - high
+          - xhigh
+          - maximum
     source_ids:
       - openai_siwc_models_inference
-      - openai_codex_models_guide_2026_09_30
+      - openai_codex_models_guide
       - openai_gpt_6_luna_doc
