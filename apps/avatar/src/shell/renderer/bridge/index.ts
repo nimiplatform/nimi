@@ -1,8 +1,5 @@
 export {
   installNimiShellRuntimeBridge,
-  getRuntimeDefaults,
-  getDaemonStatus,
-  startDaemon,
 } from '@nimiplatform/kit/shell/renderer/bridge';
 export {
   getAvatarLaunchContext,
@@ -12,8 +9,6 @@ export {
 
 export type {
   NimiShellRuntimeBridgeResult,
-  RuntimeDefaults,
-  RuntimeBridgeDaemonStatus,
 } from '@nimiplatform/kit/shell/renderer/bridge';
 export type {
   AvatarLaunchContext,

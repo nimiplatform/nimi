@@ -1,4 +1,3 @@
-import { getDaemonStatus, startDaemon } from '../bridge/index.js';
 import { AccountReasonCode, ReasonCode } from '@nimiplatform/sdk/runtime/wire-types';
 import { useAvatarStore } from './app-store.js';
 import { errorMessage, readNormalizedString } from './app-bootstrap-helpers.js';
@@ -76,50 +75,6 @@ function truncateErrorText(value: string, limit = 220): string {
   return normalized.length > limit ? `${normalized.slice(0, limit)}...` : normalized;
 }
 
-function describeRuntimeDaemonStatus(status: {
-  running?: boolean;
-  managed?: boolean;
-  launchMode?: string;
-  grpcAddr?: string;
-  lastError?: string;
-} | null | undefined): string {
-  if (!status) {
-    return 'missing status';
-  }
-  const parts = [
-    `running=${status.running === true ? 'true' : 'false'}`,
-    `managed=${status.managed === true ? 'true' : 'false'}`,
-    `mode=${readNormalizedString(status.launchMode) || 'unknown'}`,
-  ];
-  const grpcAddr = readNormalizedString(status.grpcAddr);
-  if (grpcAddr) {
-    parts.push(`grpc=${grpcAddr}`);
-  }
-  const lastError = readNormalizedString(status.lastError);
-  if (lastError) {
-    parts.push(`error=${lastError}`);
-  }
-  return parts.join(' ');
-}
-
-function runtimeDaemonUnavailableError(status: {
-  running?: boolean;
-  managed?: boolean;
-  launchMode?: string;
-  grpcAddr?: string;
-  lastError?: string;
-} | null | undefined): Error {
-  return Object.assign(
-    new Error(`runtime daemon unavailable after start: ${describeRuntimeDaemonStatus(status)}`),
-    {
-      reasonCode: readNormalizedString(status?.lastError) || 'RUNTIME_BRIDGE_DAEMON_UNAVAILABLE',
-      actionHint: 'start_runtime_daemon',
-      source: 'runtime',
-      retryable: true,
-    },
-  );
-}
-
 function fallbackDiagnosticForFirstPartyStage(
   stage: string | null,
 ): FirstPartyStageFallbackDiagnostic | null {
@@ -157,17 +112,6 @@ export function diagnosticEnumString(value: unknown): string | null {
     return String(value);
   }
   return null;
-}
-
-export async function ensureRuntimeDaemonReady(): Promise<void> {
-  const current = await getDaemonStatus();
-  if (current.running) {
-    return;
-  }
-  const started = await startDaemon();
-  if (!started.running) {
-    throw runtimeDaemonUnavailableError(started);
-  }
 }
 
 function annotateFirstPartyBootstrapError(stage: FirstPartyBootstrapStage, error: unknown): never {

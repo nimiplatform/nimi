@@ -10,9 +10,8 @@
 //   3. navigator.language → first matching SUPPORTED_LOCALES prefix
 //   4. 'en'
 //
-// All keys are declared in the app-owned `i18n/key-catalog.yaml`.
-// `pnpm --filter @nimiplatform/avatar check:spec-consistency` enforces 1:1
-// alignment between the app catalog and both locale JSON files.
+// All keys are declared in the app-owned `i18n/key-catalog.yaml` and mirrored
+// across both `locales/en/avatar.json` and `locales/zh/avatar.json`.
 
 import i18nextCore from 'i18next';
 import { initReactI18next, useTranslation } from 'react-i18next';

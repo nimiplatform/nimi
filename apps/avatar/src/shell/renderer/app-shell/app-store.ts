@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import type { RuntimeDefaults } from '../bridge/index.js';
 import type { AvatarLaunchContext } from '../bridge/index.js';
 import type { AgentDataBundle, DriverStatus } from '../driver/types.js';
 
@@ -30,7 +29,6 @@ export type AvatarAppState = {
     context: AvatarLaunchContext | null;
   };
   runtime: {
-    defaults: RuntimeDefaults | null;
     binding: {
       status: RuntimeBindingStatus;
       reason: string | null;
@@ -79,7 +77,6 @@ export type AvatarAppState = {
   }): void;
   clearRuntimeBinding(): void;
   setLaunchContext(context: AvatarLaunchContext): void;
-  setRuntimeDefaults(defaults: RuntimeDefaults): void;
   setDriverStatus(status: DriverStatus, error?: string | null): void;
   setBundle(bundle: AgentDataBundle): void;
   clearBundle(): void;
@@ -108,7 +105,6 @@ export const useAvatarStore = create<AvatarAppState>((set) => ({
     context: null,
   },
   runtime: {
-    defaults: null,
     binding: {
       status: 'unavailable',
       reason: null,
@@ -232,9 +228,6 @@ export const useAvatarStore = create<AvatarAppState>((set) => ({
         context,
       },
     });
-  },
-  setRuntimeDefaults(defaults) {
-    set((state) => ({ runtime: { ...state.runtime, defaults } }));
   },
   setDriverStatus(status, error = null) {
     set({ driver: { status, error: status === 'error' ? error : null } });
