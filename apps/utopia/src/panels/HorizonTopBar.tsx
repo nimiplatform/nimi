@@ -276,7 +276,7 @@ export function HorizonTopBar(props: {
 
       {frozen && snapshot && (
         <div className="utopia-freeze-banner" role="status">
-          <span>画面定格于 {frozenClockLabel} · 等待连接 Runtime</span>
+          <span>住地暂未更新 · 画面定格于 {frozenClockLabel}</span>
           <Button tone="ghost" size="sm" onClick={onRetryRefresh}>
             立即重试
           </Button>
@@ -284,6 +284,7 @@ export function HorizonTopBar(props: {
       )}
 
       <div className="utopia-horizon-actions">
+        <nimi-status-pill variant="compact" />
         <div className="utopia-audio-control-cluster">
           <button
             type="button"

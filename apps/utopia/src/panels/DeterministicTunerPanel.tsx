@@ -1,4 +1,5 @@
 import { Button, StatusBadge } from '@nimiplatform/kit/ui';
+import type { NimiShellElement } from '@nimiplatform/app-shell';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import type { NimiUtopiaSnapshot, NimiUtopiaUpdateIntent } from '@nimiplatform/sdk/app';
 import { SceneryGlyph } from '../components/UtopiaIcons.js';
@@ -12,13 +13,14 @@ import {
 import { NaturalLanguageTunerSection } from './NaturalLanguageTunerSection.js';
 
 export function DeterministicTunerPanel(props: {
-  readonly client: Pick<NimiAppRuntimeClient, 'aiConfig' | 'ai'>;
+  readonly client: Pick<NimiAppRuntimeClient, 'ai'>;
+  readonly modelShell: NimiShellElement | null;
   readonly snapshot: NimiUtopiaSnapshot;
   readonly nowMs: number;
   readonly busy: boolean;
   readonly onApplyIntent: (intent: NimiUtopiaUpdateIntent, expectedRevision?: string) => Promise<boolean>;
 }) {
-  const { client, snapshot, nowMs, busy, onApplyIntent } = props;
+  const { client, modelShell, snapshot, nowMs, busy, onApplyIntent } = props;
   const systemTz = detectSystemIanaTimezone();
   const showTzPrompt = snapshot.timezone === 'UTC' && systemTz && systemTz !== 'UTC';
   const placeNameById = new Map(snapshot.habitat.places.map((p) => [p.id, p.name]));
@@ -215,12 +217,15 @@ export function DeterministicTunerPanel(props: {
         )}
       </section>
 
-      <NaturalLanguageTunerSection
-        client={client}
-        snapshot={snapshot}
-        busy={busy}
-        onCommitTuning={(intent, expectedRevision) => onApplyIntent(intent, expectedRevision)}
-      />
+      {modelShell && (
+        <NaturalLanguageTunerSection
+          shell={modelShell}
+          aiClient={client.ai}
+          snapshot={snapshot}
+          busy={busy}
+          onCommitTuning={onApplyIntent}
+        />
+      )}
     </div>
   );
 }

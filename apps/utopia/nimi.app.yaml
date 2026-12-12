@@ -15,8 +15,8 @@ surface_tone: light
 ai_slots:
   - slot_id: main
     capability_contract: text.generate
-    label: Environment Tuner
-    description: Natural-language weather and scenery tuning for the active habitat.
+    label: 风物营造
+    description: 根据一句话生成当前洞天的天气与风物预览，确认后才会生效。
     required: false
 storage_policy:
   kind: nimi-mediated-default

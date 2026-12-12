@@ -16,12 +16,10 @@ registerHooks({
 
 import type { NimiShellBootstrap } from '@nimiplatform/app-shell';
 import { parseAppManifestV2, projectShellBootstrapFromManifest } from '@nimiplatform/app-tools/vite';
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
-import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import type { NimiUtopiaSnapshot, NimiUtopiaTime } from '@nimiplatform/sdk/app';
 
 const { JSDOM } = createRequire(new URL('../../../kit/package.json', import.meta.url))('jsdom');
-const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+const dom = new JSDOM('<!doctype html><html lang="zh-CN"><body><div id="root"></div></body></html>', {
   url: 'https://utopia.invalid',
   pretendToBeVisual: true,
 });
@@ -85,11 +83,7 @@ const { createRoot } = await import('react-dom/client');
 const { NimiMotionProvider, NimiThemeProvider, TooltipProvider } = await import('@nimiplatform/kit/ui');
 
 const { validateUtopiaBundleParts } = await import('../src/domain/bundle-validator.js');
-const {
-  NaturalLanguageTunerSection,
-  UTOPIA_APP_ID,
-  UTOPIA_MAIN_AI_SLOT_ID,
-} = await import('../src/panels/NaturalLanguageTunerSection.js');
+const { UTOPIA_MAIN_AI_SLOT_ID } = await import('../src/domain/nl-tuner-compiler.js');
 const { RelocationAndPackDrawer } = await import('../src/panels/RelocationAndPackDrawer.js');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -153,34 +147,6 @@ function createZeroModelSnapshot(pack: Awaited<ReturnType<typeof loadBuiltinPack
   };
 }
 
-function createReadOnlyAiConfigClient(initialSnapshot?: NimiAIConfigSnapshot): {
-  readonly client: NimiLocalAppClient;
-  setSnapshot: (next: NimiAIConfigSnapshot) => void;
-} {
-  let current: NimiAIConfigSnapshot = initialSnapshot ?? {
-    revision: 'rev-ai-0',
-    config: null,
-    effectiveSelections: [],
-  };
-  const client = {
-    aiConfig: {
-      get: async () => current,
-      listOptions: async () => {
-        throw new Error('Utopia must not call client.aiConfig.listOptions directly');
-      },
-      overwrite: async () => {
-        throw new Error('Utopia must not call client.aiConfig.overwrite directly');
-      },
-    },
-  } as unknown as NimiLocalAppClient;
-  return {
-    client,
-    setSnapshot(next) {
-      current = next;
-    },
-  };
-}
-
 async function flushMicrotasks(rounds = 4): Promise<void> {
   for (let i = 0; i < rounds; i += 1) {
     await act(async () => {
@@ -207,161 +173,19 @@ function dispatchEscape(target: EventTarget = document.activeElement ?? document
     code: 'Escape',
     bubbles: true,
     cancelable: true,
+    composed: true,
   });
   target.dispatchEvent(event);
   return event;
 }
 
-test('NaturalLanguageTunerSection delegates model selection 100% to platform shell (<nimi-model-pill> + openCenter) with zero direct AI config writes', async () => {
-  const sectionSource = await fs.readFile(path.join(UTOPIA_ROOT, 'src/panels/NaturalLanguageTunerSection.tsx'), 'utf8');
-  assert.doesNotMatch(sectionSource, /ModelConfigAIConfigSurface/u);
-  assert.doesNotMatch(sectionSource, /cloneCapabilitiesForSurface/u);
-  assert.doesNotMatch(sectionSource, /\.aiConfig\.overwrite/u);
-  assert.doesNotMatch(sectionSource, /\.aiConfig\.listOptions/u);
-
-  const pack = await loadBuiltinPack('seaside-island');
-  const snapshot = createZeroModelSnapshot(pack);
-  const { client, setSnapshot } = createReadOnlyAiConfigClient();
-
-  const shellInvocations: { command: string; payload: unknown }[] = [];
-  const prevElectronTest = (globalThis as Record<string, unknown>).__NIMI_ELECTRON_TEST__;
-  let nextOpenIntentStatus: 'accepted' | 'rejected' = 'accepted';
-  Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', {
-    configurable: true,
-    value: {
-      invoke: async (command: string, payload: unknown) => {
-        shellInvocations.push({ command, payload });
-        if (nextOpenIntentStatus === 'rejected') {
-          return {
-            status: 'rejected',
-            reasonCode: 'desktop-open-desktop-not-running',
-            actionHint: 'open_desktop_first',
-          };
-        }
-        return {
-          status: 'accepted',
-          confirmation: 'desktop-accepted',
-          bridgeId: 'desktop-open-bridge-1',
-          requestId: 'desktop-open-req-utopia',
-          appliedTarget: 'open-apps',
-        };
-      },
-    },
-  });
-
-  const container = document.getElementById('root')!;
-  container.innerHTML = '';
-  const root = createRoot(container);
-
-  const drawerOpenedSlots: Array<string | undefined> = [];
-  const fakeShell = document.createElement('nimi-shell') as HTMLElement & {
-    openCenter: (target: { section: 'models'; slotId: string }) => void;
-  };
-  fakeShell.openCenter = ({ section, slotId }) => {
-    assert.equal(section, 'models');
-    drawerOpenedSlots.push(slotId);
-  };
-  document.body.appendChild(fakeShell);
-
-  try {
-    await act(async () => {
-      root.render(
-        <NimiThemeProvider>
-          <NimiMotionProvider>
-            <TooltipProvider>
-              <NaturalLanguageTunerSection
-                client={client}
-                snapshot={snapshot}
-                busy={false}
-                onCommitTuning={async () => true}
-              />
-            </TooltipProvider>
-          </NimiMotionProvider>
-        </NimiThemeProvider>,
-      );
-    });
-    await flushMicrotasks();
-
-    assert.ok(!container.querySelector('nimi-model-pill'));
-    // While unconfigured the setup action is the single model trigger.
-    const configureBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('配置模型路由'),
-    );
-    assert.ok(configureBtn, 'expected 配置模型路由 button');
-    await act(async () => {
-      configureBtn.click();
-    });
-    await flushMicrotasks();
-    assert.deepEqual(drawerOpenedSlots, ['main']);
-    assert.equal(shellInvocations.length, 0);
-    assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
-
-    // When platform shell emits nimi:slot-change after configuring text.generate, Utopia updates to 模型已就绪.
-    setSnapshot({
-      revision: 'rev-ai-1',
-      config: {
-        capabilities: [
-          {
-            capabilityContract: 'text.generate',
-            requiredFeatures: [],
-            route: { oneofKind: 'local', local: {} },
-          },
-        ],
-      },
-      effectiveSelections: [
-        {
-          capabilityContract: 'text.generate',
-          state: 'ready',
-          source: 'local',
-        },
-      ],
-    } as unknown as NimiAIConfigSnapshot);
-    await act(async () => {
-      fakeShell.dispatchEvent(new CustomEvent('nimi:slot-change', { detail: { slotId: 'main' }, bubbles: true }));
-    });
-    await waitForCondition(() => Boolean(container.textContent?.includes('模型已就绪')));
-
-    assert.equal(container.querySelector('nimi-model-pill')?.getAttribute('slot-id'), UTOPIA_MAIN_AI_SLOT_ID);
-    assert.equal(container.textContent?.includes('配置模型路由'), false);
-    setSnapshot({ revision: 'rev-ai-2', config: null, effectiveSelections: [] });
-    await act(async () => { fakeShell.dispatchEvent(new CustomEvent('nimi:slot-change', { bubbles: true })); });
-    await waitForCondition(() => Boolean(container.textContent?.includes('配置模型路由')));
-    const headerRouteBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('配置模型路由'))!;
-
-    // Without <nimi-shell> mounted, falls back cleanly to Nimi Home openDesktopIntent (still zero local writes).
-    fakeShell.remove();
-    await act(async () => {
-      headerRouteBtn.click();
-    });
-    await flushMicrotasks();
-    assert.equal(shellInvocations.length, 1);
-    assert.equal(shellInvocations[0]!.command, 'nimi.shell.desktopOpen.openIntent');
-    assert.deepEqual(shellInvocations[0]!.payload, {
-      payload: {
-        intent: {
-          kind: 'open-apps',
-          appId: UTOPIA_APP_ID,
-          section: 'ai-models',
-        },
-      },
-    });
-
-    // Rejected Home handoff surfaces friendly Chinese inline warning.
-    nextOpenIntentStatus = 'rejected';
-    await act(async () => {
-      headerRouteBtn.click();
-    });
-    await flushMicrotasks();
-    assert.match(container.textContent ?? '', /请先启动 Nimi Home/);
-  } finally {
-    fakeShell.remove();
-    await act(async () => {
-      root.unmount();
-    });
-    Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', {
-      configurable: true,
-      value: prevElectronTest,
-    });
+test('Utopia has no parallel AI editor, desktop model handoff or manual session fallback', async () => {
+  const paths = await fs.readdir(path.join(UTOPIA_ROOT, 'src'), { recursive: true });
+  for (const file of paths.filter(name => /\.tsx?$/u.test(name))) {
+    const source = await fs.readFile(path.join(UTOPIA_ROOT, 'src', file), 'utf8');
+    assert.doesNotMatch(source, /AppModelConfigSurface|ModelConfigAIConfigSurface|AIConfigRecordControls|\.aiConfig\b/u, file);
+    assert.doesNotMatch(source, /['"]ai-models['"]|openModelDrawer|openStatusMenu|attachSession\(|agent-center\.js/u, file);
+    assert.doesNotMatch(source, /<nimi-model-pill\b[^>]*\sslot\s*=/u, file);
   }
 });
 
@@ -482,7 +306,7 @@ test('OBS-028(d): RelocationAndPackDrawer renders visible close button, opaque s
   }
 });
 
-test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Escape guard, and focus return', async () => {
+test('Native Utopia opens one Center, binds configuration and execution to the manifest slot, and keeps its draft', async () => {
   const seaside = await loadBuiltinPack('seaside-island');
   const snapshot: NimiUtopiaSnapshot = {
     ...createZeroModelSnapshot(seaside),
@@ -505,6 +329,21 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     origClearInterval(id);
   }) as typeof window.clearInterval;
 
+  const reads: unknown[] = [];
+  const writes: unknown[] = [];
+  const scenarios: Array<Record<string, unknown>> = [];
+  const desktopOpens: unknown[] = [];
+  let revoked = false;
+  let finishScenario!: (result: unknown) => void;
+  const pending = new Promise<unknown>((resolve) => { finishScenario = resolve; });
+  const local = {
+    loadoutRef: 'local-text', label: '本机文本模型', capabilityContract: 'text.generate',
+    implementation: { implementationId: 'local', driverId: 'local', driverDialect: 'text' },
+    implementationSupportedFeatures: [], configuredFeatures: [], state: 'ready', reasons: [],
+  };
+  const selection = {
+    capabilityContract: 'text.generate', state: 'ready', reasons: [], resource: { oneofKind: 'local', local },
+  };
   let currentAiConfig: Record<string, unknown> = {
     revision: '0',
     config: null,
@@ -516,6 +355,13 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     value: {
       invoke: async (command: string, payload?: Record<string, unknown>) => {
         if (command === 'nimi.shell.localApp.sessionStatus') {
+          if (revoked) {
+            return {
+              state: 'revoked', reasonCode: 'revoked', retryable: false,
+              features: { modelSettings: false, localAgents: false, agentManagement: false },
+              currentUser: { state: 'unavailable', value: null, reasonCode: 'current-user-display-unavailable', retryable: false },
+            };
+          }
           return {
             state: 'ready', reasonCode: 'action-executed', retryable: false,
             features: { modelSettings: true, localAgents: true, agentManagement: false },
@@ -529,11 +375,40 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
           return snapshot;
         }
         if (command === 'nimi.shell.localApp.aiConfigGet') {
+          reads.push(payload);
           return currentAiConfig;
+        }
+        if (command === 'nimi.shell.localApp.aiConfigOverwrite') {
+          writes.push(payload);
+          const config = {
+            owner: { owner: { oneofKind: 'app', app: { appId: expectedBootstrap.appId } } },
+            capabilities: payload?.capabilities,
+          };
+          currentAiConfig = { revision: '1', config, effectiveSelections: [selection] };
+          return { outcome: 'committed', config, revision: '1' };
+        }
+        if (command === 'nimi.shell.localApp.scenarioExecute') {
+          const request = payload!.payload as Record<string, unknown>;
+          scenarios.push(request);
+          if (request.action === 'cancel') return {};
+          if (scenarios.length === 1) return pending;
+          return {
+            traceId: 'new',
+            output: {
+              type: 'text-generate', finishReason: 'stop',
+              items: [{ type: 'text', text: JSON.stringify({
+                parameterChanges: [{ key: 'weather', value: 'rain' }], eventMutation: null, unsupportedNote: null,
+              }) }],
+            },
+          };
+        }
+        if (command === 'nimi.shell.desktopOpen.openIntent') {
+          desktopOpens.push(payload);
+          throw new Error('Model selection must remain in this window');
         }
         if (command === 'nimi.shell.localApp.aiConfigLocalOptions') {
           const kind = typeof payload?.kind === 'string' ? payload.kind : 'local-loadouts';
-          return { kind, options: [], truncated: false };
+          return { kind, options: kind === 'local-loadouts' ? [local] : [], truncated: false };
         }
         if (command === 'nimi.shell.storage.readJson') {
           throw Object.assign(new Error('not found'), { reasonCode: 'APP_STORAGE_ENTRY_NOT_FOUND' });
@@ -567,7 +442,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
   const prevProjectedBootstrap = globalThis.__NIMI_APP_SHELL_BOOTSTRAP__;
   const utopiaManifestYaml = await fs.readFile(path.join(UTOPIA_ROOT, 'nimi.app.yaml'), 'utf8');
   const expectedBootstrap = projectShellBootstrapFromManifest(
-    parseAppManifestV2(utopiaManifestYaml),
+    parseAppManifestV2(utopiaManifestYaml), { carrier: 'native' },
   ) as NimiShellBootstrap;
   globalThis.__NIMI_APP_SHELL_BOOTSTRAP__ = expectedBootstrap;
 
@@ -583,8 +458,6 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     );
 
     // 0. Verify src/main.tsx projects #nimi-shell-bootstrap from nimi.app.yaml with zero hand-written manifest copy
-    const mainSource = await fs.readFile(path.join(UTOPIA_ROOT, 'src/main.tsx'), 'utf8');
-    assert.doesNotMatch(mainSource, /Environment Tuner/u, 'src/main.tsx must not hardcode aiSlots from nimi.app.yaml');
     const bootstrapScript = document.getElementById('nimi-shell-bootstrap');
     assert.ok(bootstrapScript?.textContent, 'expected src/main.tsx to inject #nimi-shell-bootstrap');
     assert.deepEqual(JSON.parse(bootstrapScript.textContent), expectedBootstrap);
@@ -607,7 +480,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     });
     await waitForCondition(
       () => Boolean(container.querySelector('aside.utopia-floating-drawer'))
-        && Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('配置模型路由')),
+        && Boolean(container.querySelector('nimi-model-pill')),
       2000,
     );
 
@@ -640,102 +513,100 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
       'Escape closing Pack Library modal must return focus to its trigger button',
     );
 
-    // 4. Tuner panel delegates model selection via <nimi-model-pill slot-id="main"> + real mounted <nimi-shell> without a second AI config modal
-    assert.ok(!container.querySelector('nimi-model-pill'));
-    assert.ok(document.getElementById('nimi-shell-bootstrap'), 'expected src/main.tsx to inject #nimi-shell-bootstrap');
-    const mountedShell = document.querySelector('nimi-shell') as (HTMLElement & {
-      openCenter?: (target: { section: 'models'; slotId: string }) => void;
-      closeCenter?: () => void;
-    }) | null;
-    assert.ok(mountedShell, 'expected src/main.tsx to mount real <nimi-shell>');
-    assert.equal(typeof mountedShell.openCenter, 'function', 'expected <nimi-shell> custom element to be upgraded');
-    const drawerCalls: Array<string | undefined> = [];
-    const origOpenDrawer = mountedShell.openCenter!.bind(mountedShell);
-    mountedShell.openCenter = (target) => {
-      drawerCalls.push(target.slotId);
-      origOpenDrawer(target);
-    };
-    try {
-      const configTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('配置模型路由'),
-      ) as HTMLButtonElement | undefined;
-      assert.ok(configTrigger, 'expected 配置模型路由 button inside lazy tuner panel');
-      await act(async () => {
-        configTrigger.click();
-      });
-      await flushMicrotasks();
-      assert.deepEqual(drawerCalls, ['main']);
-      assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
-    } finally {
-      mountedShell.openCenter = origOpenDrawer;
-    }
+    const mountedShell = document.querySelector('nimi-shell')!;
+    const center = mountedShell.shadowRoot!;
+    const dialog = () => center.querySelector<HTMLDialogElement>('dialog[open]');
+    const slotId = expectedBootstrap.aiSlots![0]!.slotId;
+    assert.equal(document.querySelectorAll('nimi-shell').length, 1);
+    assert.equal(mountedShell.bootstrap.appId, 'nimi.utopia');
+    assert.equal(mountedShell.resolvedTone, 'light');
+    assert.equal(mountedShell.locale, 'zh');
+    assert.equal(slotId, UTOPIA_MAIN_AI_SLOT_ID);
+    assert.equal(mountedShell.scope?.features.agentManagement, false);
+    const status = container.querySelector('nimi-status-pill')!;
+    const pill = container.querySelector('nimi-model-pill')!;
+    assert.equal(pill.getAttribute('slot-id'), slotId);
+    assert.equal(pill.hasAttribute('slot'), false);
+    const generate = container.querySelector<HTMLButtonElement>('.utopia-nl-active-box .utopia-draft-actions button')!;
+    const currentDraft = () => container.querySelector<HTMLTextAreaElement>('.utopia-nl-active-box textarea')?.value;
+    await act(async () => { container.querySelector<HTMLButtonElement>('.utopia-icebreaker-chip')!.click(); });
+    const savedDraft = currentDraft();
+    assert.ok(savedDraft);
+    assert.equal(generate.disabled, true);
 
-    // 4b. Populate an in-progress draft in the floating drawer and verify Escape does NOT collapse the drawer
-    //     or discard draft state when consumed (defaultPrevented, e.g. by <nimi-shell>) or when an aria-modal dialog is open.
-    currentAiConfig = {
-      revision: '1',
-      config: {
-        owner: { owner: { oneofKind: 'app', app: { appId: UTOPIA_APP_ID } } },
-        capabilities: [
-          {
-            capabilityContract: 'text.generate',
-            requiredFeatures: [],
-            route: { oneofKind: 'local', local: {} },
-          },
-        ],
-      },
-      effectiveSelections: [
-        {
-          capabilityContract: 'text.generate',
-          state: 'ready',
-          resource: null,
-          reasons: [],
-        },
-      ],
-    };
-    await act(async () => {
-      mountedShell.dispatchEvent(new CustomEvent('nimi:slot-change', { detail: { slotId: 'main' }, bubbles: true }));
+    await act(async () => { mountedShell.openCenter(); });
+    assert.equal(dialog()?.dataset.section, 'overview');
+    await act(async () => { mountedShell.closeCenter(); });
+    await act(async () => { status.shadowRoot!.querySelector('button')!.click(); });
+    assert.equal(dialog()?.dataset.section, 'account');
+    await act(async () => { mountedShell.closeCenter(); });
+    await act(async () => { pill.shadowRoot!.querySelector('button')!.click(); });
+    assert.equal(dialog()?.dataset.section, 'models');
+    assert.equal(center.querySelector<HTMLElement>('.center-models')?.dataset.slotId, slotId);
+    const localChoice = () => center.querySelector<HTMLButtonElement>('[data-candidate-id="local:text.generate"]');
+    await waitForCondition(() => !!localChoice());
+    await act(async () => { localChoice()!.click(); });
+    await waitForCondition(() => !generate.disabled);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0], {
+      slotId, expectedRevision: '0',
+      capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
     });
-    await waitForCondition(
-      () => Boolean(container.querySelector('textarea[aria-label="自然语言洞天风物描述"]')),
-      2000,
-    );
-    const chipBtn = container.querySelector('.utopia-icebreaker-chip') as HTMLButtonElement | null;
-    assert.ok(chipBtn, 'expected inspiration chip button in ready tuner panel');
+    assert.match(pill.shadowRoot!.textContent!, /本机文本模型/u);
+    assert.deepEqual(desktopOpens, []);
+    assert.equal(currentDraft(), savedDraft);
+
+    // After a model control is replaced, Escape may target the body with the native
+    // Center dialog still open. jsdom needs the browser's cancel event separately.
     await act(async () => {
-      chipBtn.click();
+      dispatchEscape(document.body);
+      dialog()!.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
-    await flushMicrotasks();
-    const tunerTextarea = container.querySelector('textarea[aria-label="自然语言洞天风物描述"]') as HTMLTextAreaElement;
-    const savedDraft = tunerTextarea.value;
-    assert.ok(savedDraft.trim().length > 0, 'expected non-empty draft in tuner textarea');
+    assert.equal(dialog(), null);
+    assert.equal(tunerNavBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(container.querySelector('aside.utopia-floating-drawer'));
+    assert.equal(currentDraft(), savedDraft);
 
-    // (a) defaultPrevented Escape (as consumed by <nimi-shell> model drawer) must keep drawer open and preserve draft
-    const consumeEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-      }
-    };
-    window.addEventListener('keydown', consumeEscape, true);
-    try {
-      await act(async () => {
-        dispatchEscape(document.body);
-      });
-      await flushMicrotasks();
-    } finally {
-      window.removeEventListener('keydown', consumeEscape, true);
-    }
-    assert.ok(
-      container.querySelector('aside.utopia-floating-drawer'),
-      'defaultPrevented Escape must NOT collapse Utopia floating drawer',
-    );
-    assert.equal(
-      (container.querySelector('textarea[aria-label="自然语言洞天风物描述"]') as HTMLTextAreaElement | null)?.value,
-      savedDraft,
-      'defaultPrevented Escape must NOT discard in-progress draft text',
-    );
+    await act(async () => { generate.click(); });
+    await waitForCondition(() => scenarios.length === 1);
+    assert.deepEqual(scenarios[0]!.selection, { slotId });
+    assert.equal(scenarios[0]!.timeoutMs, 30_000);
+    const readsBefore = reads.length;
+    await act(async () => {
+      mountedShell.dispatchEvent(new CustomEvent('nimi:slot-change', {
+        detail: { slotId: 'other', slot: { ...mountedShell.getSlotState(slotId), slotId: 'other' } },
+        bubbles: true,
+      }));
+    });
+    assert.equal(reads.length, readsBefore);
+    assert.equal(scenarios.length, 1);
 
-    // (b) Escape while an active aria-modal="true" dialog is mounted must keep drawer open and preserve draft
+    // A newly blocked route must cancel the old preview without clearing the input.
+    const configured = currentAiConfig;
+    currentAiConfig = { ...configured, effectiveSelections: [{ ...selection, state: 'blocked', resource: null }] };
+    await act(async () => { await mountedShell.refreshSlots(); });
+    assert.deepEqual(scenarios[1], { action: 'cancel', callId: scenarios[0]!.callId });
+    assert.equal(generate.disabled, true);
+    await act(async () => {
+      finishScenario({ traceId: 'old', output: {
+        type: 'text-generate', finishReason: 'stop',
+        items: [{ type: 'text', text: JSON.stringify({ parameterChanges: [], eventMutation: null, unsupportedNote: 'stale' }) }],
+      } });
+    });
+    assert.equal(container.querySelector('.utopia-nl-preview-card'), null);
+    assert.equal(currentDraft(), savedDraft);
+    currentAiConfig = { revision: '0', config: null, effectiveSelections: [] };
+    await act(async () => { await mountedShell.refreshSlots(); });
+    assert.equal(generate.disabled, true);
+    assert.equal(currentDraft(), savedDraft);
+    currentAiConfig = configured;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitForCondition(() => !generate.disabled);
+    assert.equal(currentDraft(), savedDraft);
+    assert.ok(reads.length > readsBefore);
+    for (const query of reads) assert.deepEqual(query, { slotId });
+
+    // An unrelated App dialog must also consume Escape before the floating drawer.
     const externalModal = document.createElement('div');
     externalModal.setAttribute('role', 'dialog');
     externalModal.setAttribute('aria-modal', 'true');
@@ -758,23 +629,40 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
       externalModal.remove();
     }
 
-    // Ensure <nimi-shell> model drawer is closed before testing unguarded Escape dismissal
-    await act(async () => {
-      mountedShell.closeCenter?.();
-    });
-    await flushMicrotasks();
+    await act(async () => { generate.click(); });
+    await waitForCondition(() => Boolean(container.querySelector('.utopia-nl-preview-card')));
+    assert.match(container.querySelector('.utopia-nl-preview-card')!.textContent!, /确认生效/u);
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('.utopia-icebreaker-chip')[1]!.click(); });
+    assert.notEqual(currentDraft(), savedDraft);
+    assert.equal(container.querySelector('.utopia-nl-preview-card'), null);
 
-    // 5. Escape with no modal open now dismisses the real floating drawer
+    // Unhandled Escape dismisses the drawer. Losing the scope retires the whole private view.
     await act(async () => {
       dispatchEscape(document.body);
     });
     await waitForCondition(() => container.querySelector('aside.utopia-floating-drawer') === null, 2000);
+    await act(async () => { tunerNavBtn.click(); });
+    await waitForCondition(() => Boolean(container.querySelector('nimi-model-pill')));
+    await act(async () => { container.querySelector<HTMLButtonElement>('.utopia-icebreaker-chip')!.click(); });
+    assert.ok(currentDraft());
+    const previousScope = mountedShell.scope!;
+    revoked = true;
+    await act(async () => { await mountedShell.session!.recheck(); });
+    assert.equal(previousScope.signal.aborted, true);
+    assert.equal(mountedShell.scope, null);
+    assert.equal(dialog()?.dataset.section, 'account');
+    assert.equal(container.getAttribute('aria-hidden'), 'true');
+    assert.equal(container.querySelector('.utopia-world-canvas-main, nimi-model-pill, textarea'), null);
   } finally {
     if (mountedRoot) {
       await act(async () => {
         mountedRoot?.unmount();
       });
     }
+    // The platform shell lives outside the React root. Disconnect it so its
+    // session listeners and the cross-window slot channel are released too.
+    document.querySelector('nimi-shell')?.remove();
+    document.getElementById('nimi-shell-bootstrap')?.remove();
     container.innerHTML = '';
     for (const id of trackedIntervals) {
       origClearInterval(id);

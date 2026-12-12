@@ -11,6 +11,7 @@ import { previewParameterPlaceDiff, SCENERY_KIND_LABELS } from './visit-journal.
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.utopia-operations
 
+export const UTOPIA_MAIN_AI_SLOT_ID = 'main';
 export const MAX_NL_TUNER_INPUT_CHARS = 120;
 
 const ALLOWED_SCENERY_KINDS = new Set<string>([
@@ -380,6 +381,7 @@ export async function compileNaturalLanguageTuning(input: {
       },
     },
     {
+      selection: { slotId: UTOPIA_MAIN_AI_SLOT_ID },
       ...(input.signal ? { signal: input.signal } : {}),
       timeoutMs: 30_000,
     },

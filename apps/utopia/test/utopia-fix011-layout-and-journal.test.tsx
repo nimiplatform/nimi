@@ -170,6 +170,7 @@ test('OBS-025: HorizonTopBar publishes live --utopia-horizon-height via ResizeOb
     const header = container.querySelector('header.utopia-horizon-bar') as HTMLElement;
     assert.ok(shell);
     assert.ok(header);
+    assert.equal(header.querySelectorAll('nimi-status-pill[variant="compact"]').length, 1);
     assert.ok(observedTargets.includes(header), 'HorizonTopBar must observe header.utopia-horizon-bar');
     assert.equal(callbacks.length, 1);
 

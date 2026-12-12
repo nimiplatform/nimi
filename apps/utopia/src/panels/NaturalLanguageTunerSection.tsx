@@ -1,33 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
-import { Button, InlineAlert, StatusBadge, TextareaField } from '@nimiplatform/kit/ui';
-import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
-import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
-import type { NimiUtopiaSnapshot, NimiUtopiaUpdateIntent } from '@nimiplatform/sdk/app';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { NimiShellElement, NimiShellEvents } from '@nimiplatform/app-shell';
+import { Button, InlineAlert, TextareaField } from '@nimiplatform/kit/ui';
+import type { NimiAppRuntimeClient, NimiUtopiaSnapshot, NimiUtopiaUpdateIntent } from '@nimiplatform/sdk/app';
 import { SparkleStarIcon } from '../components/UtopiaIcons.js';
 import {
   MAX_NL_TUNER_INPUT_CHARS,
+  UTOPIA_MAIN_AI_SLOT_ID,
   compileNaturalLanguageTuning,
   createTuningPreviewGate,
   tuningPreviewMatches,
   type BoundTuningDraft,
 } from '../domain/nl-tuner-compiler.js';
-import { getNimiShell } from '@nimiplatform/app-shell';
 import { SCENERY_KIND_LABELS } from '../domain/visit-journal.js';
 
-export const UTOPIA_APP_ID = 'nimi.utopia';
-export const UTOPIA_MAIN_AI_SLOT_ID = 'main';
-export { getNimiShell };
-
-function isTextGenerateConfigured(aiSnapshot: NimiAIConfigSnapshot | null): boolean {
-  if (!aiSnapshot?.config) return false;
-  const intent = aiSnapshot.config.capabilities.find((c) => c.capabilityContract === 'text.generate');
-  if (!intent) return false;
-  const effective = aiSnapshot.effectiveSelections.find((e) => e.capabilityContract === 'text.generate');
-  if (effective && effective.state !== 'ready') {
-    return false;
-  }
-  return true;
+function revealTuningResult(element: HTMLElement | null) {
+  element?.scrollIntoView({ block: 'nearest' });
 }
 
 function buildTuningInspirationPrompts(snapshot: NimiUtopiaSnapshot): readonly { label: string; prompt: string }[] {
@@ -69,16 +56,13 @@ function buildTuningInspirationPrompts(snapshot: NimiUtopiaSnapshot): readonly {
 }
 
 export function NaturalLanguageTunerSection(props: {
-  readonly client: Pick<NimiAppRuntimeClient, 'aiConfig' | 'ai'>;
+  readonly shell: NimiShellElement;
+  readonly aiClient: NimiAppRuntimeClient['ai'];
   readonly snapshot: NimiUtopiaSnapshot;
   readonly busy: boolean;
   readonly onCommitTuning: (intent: Extract<NimiUtopiaUpdateIntent, { readonly kind: 'apply-tuning' }>, expectedRevision: string) => Promise<boolean>;
-  readonly onOpenOwnerConfiguration?: () => void | Promise<void>;
 }) {
-  const { client, snapshot, busy, onCommitTuning, onOpenOwnerConfiguration } = props;
-
-  const [aiSnapshot, setAiSnapshot] = useState<NimiAIConfigSnapshot | null>(null);
-  const [ownerOpenError, setOwnerOpenError] = useState<string | null>(null);
+  const { shell, aiClient, snapshot, busy, onCommitTuning } = props;
 
   const [prompt, setPrompt] = useState('');
   const [compiling, setCompiling] = useState(false);
@@ -88,81 +72,43 @@ export function NaturalLanguageTunerSection(props: {
   const currentSnapshot = useRef(snapshot);
   currentSnapshot.current = snapshot;
 
-  const refreshAiConfig = useCallback(async () => {
-    if (!client || typeof client.aiConfig?.get !== 'function') {
-      return;
-    }
-    try {
-      const next = await client.aiConfig.get();
-      setAiSnapshot(next);
-    } catch {
-      // Keep last known read-only readiness snapshot; platform shell owns configuration UI.
-    }
-  }, [client]);
-
-  useEffect(() => {
-    void refreshAiConfig();
-  }, [refreshAiConfig]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-    const onRefresh = () => {
-      void refreshAiConfig();
-    };
-    document.addEventListener('nimi:slot-change', onRefresh);
-    window.addEventListener('focus', onRefresh);
-    return () => {
-      document.removeEventListener('nimi:slot-change', onRefresh);
-      window.removeEventListener('focus', onRefresh);
-    };
-  }, [refreshAiConfig]);
-
-  const handleOpenOwnerConfiguration = useCallback(async () => {
-    setOwnerOpenError(null);
-    if (onOpenOwnerConfiguration) {
-      await onOpenOwnerConfiguration();
-      return;
-    }
-    try {
-      const result = await openDesktopIntent({
-        intent: { kind: 'open-apps', appId: UTOPIA_APP_ID, section: 'ai-models' },
-      });
-      if (result.status !== 'accepted') {
-        setOwnerOpenError(
-          result.reasonCode === 'desktop-open-desktop-not-running'
-            ? '请先启动 Nimi Home，再前往「应用 → NimiUtopia → AI 模型」配置文本生成模型。'
-            : '暂时无法自动打开 Nimi Home，请手动前往「应用 → NimiUtopia → AI 模型」配置文本生成模型。',
-        );
-      }
-    } catch {
-      setOwnerOpenError('暂时无法自动打开 Nimi Home，请手动前往「应用 → NimiUtopia → AI 模型」配置文本生成模型。');
-    }
-  }, [onOpenOwnerConfiguration]);
-
-  const handleConfigureModelRoute = useCallback(() => {
-    setOwnerOpenError(null);
-    const shell = getNimiShell();
-    if (shell) {
-      shell.openCenter({ section: 'models', slotId: UTOPIA_MAIN_AI_SLOT_ID });
-      return;
-    }
-    void handleOpenOwnerConfiguration();
-  }, [handleOpenOwnerConfiguration]);
-
-  // Settings changes invalidate both displayed previews and in-flight generation.
-  useEffect(() => {
+  const invalidatePreview = useCallback(() => {
     previewGate.invalidate();
     setPreviewDraft(null);
     setCompileError(null);
     setCompiling(false);
-    return () => previewGate.invalidate();
-  }, [previewGate, snapshot.revision, snapshot.habitatActivationId, snapshot.contentDigest]);
+  }, [previewGate]);
 
-  const modelReady = isTextGenerateConfigured(aiSnapshot);
+  const subscribe = useCallback((notify: () => void) => {
+    const onSlotChange = ({ detail }: NimiShellEvents['nimi:slot-change']) => {
+      if (detail.slotId !== UTOPIA_MAIN_AI_SLOT_ID) return;
+      // A settings write can change generation defaults without changing the model label.
+      invalidatePreview();
+      notify();
+    };
+    shell.addEventListener('nimi:slot-change', onSlotChange);
+    return () => shell.removeEventListener('nimi:slot-change', onSlotChange);
+  }, [shell, invalidatePreview]);
+  const slot = useSyncExternalStore(subscribe, () => shell.getSlotState(UTOPIA_MAIN_AI_SLOT_ID));
+
+  useEffect(() => {
+    invalidatePreview();
+    return () => previewGate.invalidate();
+  }, [invalidatePreview, previewGate, snapshot.revision, snapshot.habitatActivationId, snapshot.contentDigest]);
+
+  const configured = slot?.posture === 'local-configured'
+    || slot?.posture === 'external-configured'
+    || slot?.posture === 'cloud-configured';
   const inspirationChips = useMemo(() => buildTuningInspirationPrompts(snapshot), [snapshot]);
 
+  const editPrompt = (next: string) => {
+    if (next === prompt) return;
+    invalidatePreview();
+    setPrompt(next);
+  };
+
   const handleGeneratePreview = async () => {
-    if (compiling || busy || !prompt.trim()) return;
+    if (!configured || compiling || busy || !prompt.trim()) return;
     setCompiling(true);
     setCompileError(null);
     // Clear any stale preview immediately so an older draft cannot be confirmed while compiling a new one.
@@ -173,7 +119,7 @@ export function NaturalLanguageTunerSection(props: {
         prompt,
         habitat: snapshot.habitat,
         currentParameterValues: snapshot.parameterValues,
-        aiClient: client.ai,
+        aiClient,
         signal: ticket.signal,
       });
       if (previewGate.isCurrent(ticket, currentSnapshot.current)) {
@@ -210,93 +156,80 @@ export function NaturalLanguageTunerSection(props: {
 
   return (
     <section className="utopia-card-section" aria-labelledby="nl-tuner-heading">
-      <div className="utopia-section-header">
+      <div className="utopia-section-header utopia-tuner-header">
         <div className="utopia-section-title-pair">
           <SparkleStarIcon size={14} />
           <h3 id="nl-tuner-heading">一句话营造风物</h3>
-          <StatusBadge tone={modelReady ? 'success' : 'neutral'}>
-            {modelReady ? '模型已就绪' : '待配置模型'}
-          </StatusBadge>
         </div>
-        {modelReady && <nimi-model-pill slot-id={UTOPIA_MAIN_AI_SLOT_ID} />}
+        <nimi-model-pill slot-id={UTOPIA_MAIN_AI_SLOT_ID} />
       </div>
 
-      {ownerOpenError && (
-        <InlineAlert tone="warning">
-          {ownerOpenError}
-        </InlineAlert>
+      {!configured && (
+        <p className="utopia-causal-note" role="status">
+          {!slot || slot.posture === 'not-configured'
+            ? '选好模型后即可生成预览。手动调节和点亮风物无需模型。'
+            : '当前模型暂不可用。点击模型查看原因或更换模型，草稿会保留。'}
+        </p>
       )}
+      <div className="utopia-nl-active-box">
+        {inspirationChips.length > 0 && (
+          <div className="utopia-icebreaker-row" role="group" aria-label="风物营造灵感示例">
+            {inspirationChips.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                disabled={compiling || busy}
+                className="utopia-icebreaker-chip"
+                onClick={() => editPrompt(chip.prompt)}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-      {!modelReady ? (
-        <div className="utopia-nl-degraded-card">
-          <p className="utopia-causal-note">
-            配置本应用文本生成模型后，可用一句话组合调拨当前洞天的天气参数与即时风物景象（上方手动参数与预设风物签无需配置模型即可直接使用）。
-          </p>
-          <Button tone="secondary" size="sm" onClick={handleConfigureModelRoute}>
-            配置模型路由
+        <TextareaField
+          aria-label="自然语言洞天风物描述"
+          rows={2}
+          maxLength={MAX_NL_TUNER_INPUT_CHARS}
+          value={prompt}
+          disabled={compiling || busy}
+          placeholder={`试试输入：让${snapshot.habitat.title}起一阵薄雾，或是添一处持续两小时的风物景象…`}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && prompt.trim()) {
+              e.preventDefault();
+              void handleGeneratePreview();
+            }
+          }}
+          onChange={(e) => editPrompt(e.currentTarget.value)}
+        />
+        <div className="utopia-draft-actions">
+          <span className="utopia-muted-caption">
+            {Array.from(prompt).length}/{MAX_NL_TUNER_INPUT_CHARS} · 预览确认后才生效
+          </span>
+          <Button
+            type="button"
+            tone="secondary"
+            size="sm"
+            disabled={!configured || compiling || busy || !prompt.trim()}
+            onClick={() => void handleGeneratePreview()}
+          >
+            {compiling ? '正在生成预览…' : '生成变更预览'}
           </Button>
         </div>
-      ) : (
-        <div className="utopia-nl-active-box">
-          {inspirationChips.length > 0 && (
-            <div className="utopia-icebreaker-row" role="group" aria-label="风物营造灵感示例">
-              {inspirationChips.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  disabled={compiling || busy}
-                  className="utopia-icebreaker-chip"
-                  onClick={() => setPrompt(chip.prompt)}
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <TextareaField
-            aria-label="自然语言洞天风物描述"
-            rows={2}
-            maxLength={MAX_NL_TUNER_INPUT_CHARS}
-            value={prompt}
-            disabled={compiling || busy}
-            placeholder={`试试输入：让${snapshot.habitat.title}起一阵薄雾，或是添一处持续两小时的风物景象…`}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && prompt.trim()) {
-                e.preventDefault();
-                void handleGeneratePreview();
-              }
-            }}
-            onChange={(e) => setPrompt(e.currentTarget.value)}
-          />
-          <div className="utopia-draft-actions">
-            <span className="utopia-muted-caption">
-              {Array.from(prompt).length}/{MAX_NL_TUNER_INPUT_CHARS} · 预览确认后才生效
-            </span>
-            <Button
-              type="button"
-              tone="secondary"
-              size="sm"
-              disabled={compiling || busy || !prompt.trim()}
-              onClick={() => void handleGeneratePreview()}
-            >
-              {compiling ? '正在生成预览…' : '生成变更预览'}
-            </Button>
-          </div>
-        </div>
-      )}
+      </div>
 
       {compileError && (
         <InlineAlert tone="warning">
-          {compileError}
+          <span ref={revealTuningResult}>{compileError}</span>
         </InlineAlert>
       )}
 
       {previewDraft && (
-        <div className="utopia-nl-preview-card" role="region" aria-label="自然语言变更预览确认卡">
+        <div ref={revealTuningResult} className="utopia-nl-preview-card" role="region" aria-label="风物变更预览">
           <div className="utopia-section-header">
             <strong>变更预览确认</strong>
-            <span className="utopia-muted-caption">基于「{snapshot.habitat.title}」契约校验</span>
+            <span className="utopia-muted-caption">{snapshot.habitat.title}</span>
           </div>
 
           <ul className="utopia-preview-bullet-list">

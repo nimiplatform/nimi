@@ -1,11 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NimiAppScope, NimiShellBootstrap, NimiShellElement } from '@nimiplatform/app-shell';
-import {
-  createDesktopNimiAppSession,
-  ensureNimiShellMounted,
-  registerNimiShellElements,
-} from '@nimiplatform/app-shell/runtime';
+import type { NimiAppScope, NimiShellElement } from '@nimiplatform/app-shell';
+import { ensureNimiShellMounted } from '@nimiplatform/app-shell/runtime';
 import { openNimiAppAssetMediaUrl } from '@nimiplatform/kit/core/app-asset-media';
 import {
   installNimiShellRuntimeBridge,
@@ -81,39 +77,17 @@ const LazyRelocationAndPackDrawer = React.lazy(() =>
   import('./panels/RelocationAndPackDrawer.js').then((m) => ({ default: m.RelocationAndPackDrawer })),
 );
 
-installNimiShellRuntimeBridge();
-
-export function ensureUtopiaShellMounted(doc: Document = document): NimiShellElement | null {
-  registerNimiShellElements();
-  if (!doc || !doc.body) return null;
-  const projectedBootstrap: NimiShellBootstrap | undefined =
-    typeof __NIMI_APP_SHELL_BOOTSTRAP__ !== 'undefined'
-      ? __NIMI_APP_SHELL_BOOTSTRAP__
-      : undefined;
-  if (!doc.getElementById('nimi-shell-bootstrap') && projectedBootstrap) {
-    const script = doc.createElement('script');
+function ensureUtopiaShellMounted(): NimiShellElement | null {
+  if (!installNimiShellRuntimeBridge().installed) return null;
+  // Vite injects the JSON in development and supplies the same projection at build time.
+  if (!document.getElementById('nimi-shell-bootstrap')) {
+    const script = document.createElement('script');
     script.id = 'nimi-shell-bootstrap';
     script.type = 'application/json';
-    script.textContent = JSON.stringify(projectedBootstrap);
-    (doc.head ?? doc.documentElement).appendChild(script);
+    script.textContent = JSON.stringify(__NIMI_APP_SHELL_BOOTSTRAP__);
+    document.head.appendChild(script);
   }
-  const shell = ensureNimiShellMounted(doc);
-  if (shell) {
-    if (projectedBootstrap?.appId) {
-      shell.setAttribute('app-id', projectedBootstrap.appId);
-    }
-    if (projectedBootstrap?.surfaceTone) {
-      shell.setAttribute('surface-tone', projectedBootstrap.surfaceTone);
-    }
-    if (!shell.session) {
-      try {
-        shell.attachSession(createDesktopNimiAppSession(), { autoStart: true });
-      } catch {
-        // Non-Electron test DOM: keep <nimi-shell> mounted without a live desktop host.
-      }
-    }
-  }
-  return shell;
+  return ensureNimiShellMounted();
 }
 
 function isSessionUnboundStorageError(failure: unknown): boolean {
@@ -128,7 +102,7 @@ function isSessionUnboundStorageError(failure: unknown): boolean {
 
 type UtopiaClient = NimiAppRuntimeClient & Pick<NimiLocalAppClient, 'utopia'>;
 
-function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
+function UtopiaApp({ client, signal, features, shell }: NimiAppScope<UtopiaClient> & { shell: NimiShellElement }) {
   const reducedMotion = useNimiReducedMotion();
 
   const [snapshot, setSnapshot] = useState<NimiUtopiaSnapshot | null>(null);
@@ -137,7 +111,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
   const [chibiWardrobe, setChibiWardrobe] = useState<ChibiWardrobeMap>({});
   const [wardrobeReady, setWardrobeReady] = useState(false);
   const [frozen, setFrozen] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [actionAlert, setActionAlert] = useState<{ tone: 'warning' | 'danger' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -187,6 +161,8 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
         e.key !== 'Escape'
         || e.defaultPrevented
         || packDrawerOpen
+        // A saved selection can replace the focused control before native dialog cancellation.
+        || shell.shadowRoot?.querySelector('dialog[open]')
         || Boolean(
           document.querySelector(
             '[role="dialog"][aria-modal="true"]:not([aria-hidden="true"]), [role="alertdialog"][aria-modal="true"]:not([aria-hidden="true"])',
@@ -205,7 +181,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hudHidden, selectedPlaceId, activeDrawerTab, packDrawerOpen]);
+  }, [hudHidden, selectedPlaceId, activeDrawerTab, packDrawerOpen, shell]);
 
   const storagePort = useMemo<UtopiaStoragePort>(() => ({
     json: client.storage,
@@ -295,7 +271,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
       if (signal.aborted || seq !== snapshotSeq.current) return;
       setSnapshot(next);
       setFrozen(false);
-      setAuthError(null);
+      setSnapshotError(null);
       saveLocalVisitCursor({
         lastVisitedAtMs: Date.now(),
         lastActivationId: next.habitatActivationId,
@@ -313,10 +289,10 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
         setChibiWardrobe({});
         setWardrobeReady(false);
         setFrozen(false);
-        setAuthError('暂时无法访问住地。请确认已在 Nimi Home 登录并授予 NimiUtopia 住地权限。');
+        setSnapshotError('当前无法访问住地。点击顶栏的连接状态，查看应用的访问权限。');
       } else {
         setFrozen(true);
-        setAuthError('暂时无法连接 Runtime 住地服务，请确认 Nimi 正在运行。');
+        setSnapshotError('暂时无法读取住地近况，请稍后重试。');
       }
     }
   }, [client, signal]);
@@ -329,14 +305,17 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
       }
     }, 15_000);
     const clockId = window.setInterval(() => setNowMs(Date.now()), 30_000);
-    const onFocus = () => { void refreshSnapshot(); };
+    const onFocus = () => {
+      void refreshSnapshot();
+      if (features.modelSettings) void shell.refreshSlots();
+    };
     window.addEventListener('focus', onFocus);
     return () => {
       window.clearInterval(pollId);
       window.clearInterval(clockId);
       window.removeEventListener('focus', onFocus);
     };
-  }, [refreshSnapshot]);
+  }, [features.modelSettings, refreshSnapshot, shell]);
 
   // Use the current account’s verified agent bindings for wardrobe entries.
   const residentHandlesKey = useMemo(
@@ -353,7 +332,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
     setWardrobeReady(false);
     void (async () => {
       const handles = residentHandlesKey ? residentHandlesKey.split('|').filter(Boolean) : [];
-      const dir = handles.length > 0
+      const dir = features.localAgents && handles.length > 0
         ? await loadAgentReferenceDirectory(client)
         : { avatarsByHandle: {}, bindingsByHandle: {} };
       if (!alive || signal.aborted) return;
@@ -377,7 +356,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
     return () => {
       alive = false;
     };
-  }, [client, hasBoundSession, residentHandlesKey, signal]);
+  }, [client, features.localAgents, hasBoundSession, residentHandlesKey, signal]);
 
   const handleUpdateChibiAppearance = useCallback((agentHandle: string, updater: ChibiAppearanceUpdater) => {
     const binding = bindingsByHandle[agentHandle];
@@ -662,14 +641,14 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
 
         {!snapshot ? (
           <main className="utopia-loading-canvas">
-            {authError ? (
+            {snapshotError ? (
               <div className="utopia-parchment-empty">
                 <EmptyState
-                  title="尚未连接洞天住地"
-                  description={authError}
+                  title="暂时无法展开画卷"
+                  description={snapshotError}
                   action={(
                     <Button tone="primary" onClick={() => void refreshSnapshot()}>
-                      重新连接
+                      重新读取
                     </Button>
                   )}
                 />
@@ -780,6 +759,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
                     {activeDrawerTab === 'residents' && (
                       <ResidentDetailAndDraft
                         client={client}
+                        localAgents={features.localAgents}
                         snapshot={snapshot}
                         busy={busy}
                         draftState={draftState}
@@ -792,7 +772,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
                         onApplyIntent={async (intent) => { await applyIntent(intent); }}
                         onOpenHomePartners={handleOpenHomePartners}
                         onOpenHomePartnerManagement={handleOpenHomePartnerManagement}
-                        onOpenPartnerInZhiyu={handleOpenPartnerInZhiyu}
+                        onOpenPartnerInZhiyu={features.localAgents ? handleOpenPartnerInZhiyu : undefined}
                       />
                     )}
 
@@ -800,6 +780,7 @@ function UtopiaApp({ client, signal }: NimiAppScope<UtopiaClient>) {
                       <React.Suspense fallback={<p className="utopia-empty-hint">正在展开营造调音台…</p>}>
                         <LazyDeterministicTunerPanel
                           client={client}
+                          modelShell={features.modelSettings ? shell : null}
                           snapshot={snapshot}
                           nowMs={nowMs}
                           busy={busy}
@@ -846,15 +827,13 @@ function ScopedUtopia({ shell }: { readonly shell: NimiShellElement }) {
   }, [shell]);
   const scope = useSyncExternalStore(subscribe, () => shell.scope);
   if (scope && !scope.signal.aborted && 'utopia' in scope.client) {
-    // This native entry attaches the desktop session which owns the Utopia capability.
-    return <UtopiaApp key={scope.viewKey} {...scope} client={scope.client as UtopiaClient} />;
+    // The native shell scope supplies the Desktop-only Utopia client.
+    return <UtopiaApp key={scope.viewKey} {...scope} client={scope.client as UtopiaClient} shell={shell} />;
   }
   return (
     <div className="utopia-app-frame">
       <NimiAppChrome metadata={{ name: 'NimiUtopia', version: appPackage.version }} locale="zh" />
-      <main className="utopia-loading-canvas">
-        <EmptyState title="尚未连接洞天住地" description="请在 Nimi Home 登录，并确认已授予 NimiUtopia 住地权限。" />
-      </main>
+      {scope && !scope.signal.aborted && <EmptyState title="当前会话无法访问住地" />}
     </div>
   );
 }
@@ -862,13 +841,13 @@ function ScopedUtopia({ shell }: { readonly shell: NimiShellElement }) {
 const shell = ensureUtopiaShellMounted();
 const rootElement = document.getElementById('root');
 export const mountedUtopiaRoot = rootElement ? createRoot(rootElement) : null;
-if (mountedUtopiaRoot && shell) {
+if (mountedUtopiaRoot) {
   mountedUtopiaRoot.render(
     <React.StrictMode>
       <NimiThemeProvider>
         <NimiMotionProvider>
           <TooltipProvider>
-            <ScopedUtopia shell={shell} />
+            {shell ? <ScopedUtopia shell={shell} /> : <EmptyState title="请从 Nimi Home 打开 NimiUtopia" />}
           </TooltipProvider>
         </NimiMotionProvider>
       </NimiThemeProvider>

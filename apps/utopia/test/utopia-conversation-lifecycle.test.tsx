@@ -32,6 +32,84 @@ const resident = { agentHandle: 'agent-test' as NimiUtopiaResident['agentHandle'
 const snapshot = { residents: [resident], sharedActivities: [], publicParticipation: true, habitat: { personalQuarter: { name: "私舍" } } } as unknown as NimiUtopiaSnapshot;
 const client = {} as NimiLocalAppClient;
 
+test('Resident details keep habitat controls, Home and a local draft without local partner access', async () => {
+  const introductions: string[] = [];
+  const intents: unknown[] = [];
+  const home: unknown[] = [];
+  const zhiyu: unknown[] = [];
+  const partnerClient = {
+    agents: {
+      async getIntroduction({ agentHandle }: { agentHandle: string }) {
+        introductions.push(agentHandle);
+        return { worldName: '松林', questionTopics: [], voicePreviewUrl: 'https://example.invalid/voice' };
+      },
+    },
+  } as unknown as NimiLocalAppClient;
+  const initial = activateFormalSessionFromDraft(
+    createZeroSideEffectDraftState(resident, '还没寄出的问候'), 'send-now', [resident],
+  ).next;
+  function Harness({ localAgents }: { localAgents: boolean }) {
+    const [draft, setDraft] = useState<Draft | null>(initial);
+    return (
+      <ResidentDetailAndDraft
+        client={partnerClient}
+        localAgents={localAgents}
+        snapshot={snapshot}
+        busy={false}
+        draftState={draft}
+        onDraftStateChange={setDraft}
+        onApplyIntent={async (intent) => { intents.push(intent); }}
+        onOpenHomePartnerManagement={(input) => { home.push(input); }}
+        onOpenPartnerInZhiyu={(input) => { zhiyu.push(input); }}
+        sessionFactory={() => { throw new Error('A local draft must never start a conversation'); }}
+      />
+    );
+  }
+  const root = createRoot(document.getElementById('root')!);
+  const render = (localAgents: boolean) => act(async () => {
+    root.render(<StrictMode><Harness localAgents={localAgents} /></StrictMode>);
+  });
+  try {
+    await render(false);
+    assert.deepEqual(introductions, []);
+    assert.match(document.body.textContent!, /现在.*刚刚.*接下来/);
+    assert.doesNotMatch(document.body.textContent!, /递句话|去织羽深聊|读取衣柜中|声线/);
+    const input = document.querySelector<HTMLTextAreaElement>('#utopia-zero-side-effect-draft')!;
+    assert.equal(input.value, '还没寄出的问候');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(input, '待寄草稿');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+      document.querySelector<HTMLButtonElement>('[aria-label="设置 伙伴 安静独处"]')!.click();
+      document.querySelector<HTMLButtonElement>('[aria-label="开启街巷串门与相约小聚"]')!.click();
+      document.querySelector<HTMLButtonElement>('[aria-label="在 Home 管理 伙伴"]')!.click();
+    });
+    assert.deepEqual(intents, [
+      { kind: 'set-solitude', agentHandle: resident.agentHandle, solitary: true },
+      { kind: 'set-public-participation', enabled: false },
+    ]);
+    assert.deepEqual(home, [{ displayName: resident.displayName, conversationAnchorId: null }]);
+    assert.deepEqual(zhiyu, []);
+    assert.deepEqual(introductions, []);
+
+    await render(true);
+    assert.deepEqual(introductions, [resident.agentHandle]);
+    assert.match(document.body.textContent!, /松林/);
+    assert.match(document.body.textContent!, /递句话/);
+    const open = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '去织羽深聊');
+    assert.ok(open);
+    await act(async () => { open.click(); });
+    assert.deepEqual(zhiyu, [{ agentHandle: resident.agentHandle, mountedAnchorId: null, draftText: '待寄草稿' }]);
+    await render(false);
+    assert.doesNotMatch(document.body.textContent!, /松林|声线|递句话|去织羽深聊/);
+  } finally {
+    await act(async () => { root.unmount(); });
+  }
+});
+
 for (const scenario of ['pending-remount', 'settled-while-hidden', 'rejected-while-hidden', 'edit-while-hidden', 'replace-draft', 'hide-before-ready', 'manual-send']) {
   test(`Real React effects preserve one send across unmount/remount: ${scenario}`, async () => {
     const gate = deferred();
@@ -64,7 +142,7 @@ for (const scenario of ['pending-remount', 'settled-while-hidden', 'rejected-whi
       const [shown, setShown] = useState(true);
       const [draft, setDraft] = useState<Draft | null>(activated);
       current = draft; visible = setShown; changeDraft = setDraft;
-      return shown ? <ResidentDetailAndDraft client={client} snapshot={snapshot} busy={false}
+      return shown ? <ResidentDetailAndDraft client={client} localAgents={true} snapshot={snapshot} busy={false}
         draftState={draft} onDraftStateChange={setDraft} onApplyIntent={async () => {}} sessionFactory={factory} /> : null;
     }
     const root = createRoot(document.getElementById('root')!);
@@ -129,6 +207,7 @@ test('Bootstrap failure settles sendOperation, preserves draft text, and reconne
     return shown ? (
       <ResidentDetailAndDraft
         client={client}
+        localAgents={true}
         snapshot={snapshot}
         busy={false}
         draftState={draft}
@@ -221,6 +300,7 @@ test('Non-throwing Kit session failed/stale state settles sendOperation, hides f
     return (
       <ResidentDetailAndDraft
         client={client}
+        localAgents={true}
         snapshot={snapshot}
         busy={false}
         draftState={draft}

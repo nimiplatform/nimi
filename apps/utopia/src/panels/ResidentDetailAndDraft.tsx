@@ -212,7 +212,7 @@ function LazyMountedFormalConversation(props: {
 
     const failSessionSetup = (rawError?: string | null) => {
       if (!owner.active) return;
-      const message = rawError?.trim() || '暂时无法连接正式对话，请确认已登录 Nimi Home。';
+      const message = rawError?.trim() || '暂时无法连接正式对话，请稍后重试。';
       setMounted(null);
       setSendError(message);
       onDraftStateChange((current) => {
@@ -591,6 +591,7 @@ function ChibiWardrobeEditor(props: {
 
 export function ResidentDetailAndDraft(props: {
   readonly client: Pick<NimiAppRuntimeClient, 'agents' | 'conversation'>;
+  readonly localAgents: boolean;
   readonly snapshot: NimiUtopiaSnapshot;
   readonly busy: boolean;
   readonly draftState: LocalChatDraftState | null;
@@ -615,11 +616,10 @@ export function ResidentDetailAndDraft(props: {
 }) {
   const {
     client,
+    localAgents,
     snapshot,
     busy,
     draftState,
-    avatarsByHandle,
-    bindingsByHandle,
     chibiWardrobe,
     wardrobeReady = false,
     onUpdateChibiAppearance,
@@ -630,15 +630,18 @@ export function ResidentDetailAndDraft(props: {
     onOpenPartnerInZhiyu,
     sessionFactory,
   } = props;
+  const avatarsByHandle = localAgents ? props.avatarsByHandle : undefined;
+  const bindingsByHandle = localAgents ? props.bindingsByHandle : undefined;
+  const conversationMounted = localAgents && draftState?.sessionMounted;
 
   const [draftError, setDraftError] = useState<string | null>(null);
   const [mountedAnchorId, setMountedAnchorId] = useState<string | null>(null);
   const [zhiyuHandoffBusy, setZhiyuHandoffBusy] = useState(false);
-  const [introMap, setIntroMap] = useState<Readonly<Record<string, CompanionIntroSummary | null>>>({});
+  const [intro, setIntro] = useState<{ handle: string; summary: CompanionIntroSummary | null } | null>(null);
+  const introRequests = useMemo(() => new Map<string, ReturnType<typeof loadCompanionIntroduction>>(), [client, localAgents]);
   const [playingVoiceHandle, setPlayingVoiceHandle] = useState<string | null>(null);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
-  const introInflightRef = useRef<Set<string>>(new Set());
 
   const applyWardrobeChange = (handle: string, updater: ChibiAppearanceUpdater) => {
     if (wardrobeReady) onUpdateChibiAppearance?.(handle, updater);
@@ -652,34 +655,42 @@ export function ResidentDetailAndDraft(props: {
     [client, sessionFactory],
   );
 
-  // Read-only agent introduction lookup (only runs when client exposes agents.getIntroduction)
+  // A later grant must not replay a send that was still waiting for a session.
+  useEffect(() => {
+    if (localAgents || !draftState?.sessionMounted) return;
+    onDraftStateChange((current) => current?.sessionMounted
+      ? createZeroSideEffectDraftState(current, current.text)
+      : current);
+  }, [localAgents, draftState?.sessionMounted, onDraftStateChange]);
+
   useEffect(() => {
     const handle = draftState?.agentHandle;
-    if (!handle || handle in introMap || introInflightRef.current.has(handle)) return;
-    if (!client || typeof client.agents?.getIntroduction !== 'function') return;
+    if (!localAgents || !handle) {
+      setIntro(null);
+      return;
+    }
 
     let alive = true;
-    introInflightRef.current.add(handle);
-    void loadCompanionIntroduction(client, handle).then((summary) => {
-      introInflightRef.current.delete(handle);
-      if (alive) {
-        setIntroMap((prev) => ({ ...prev, [handle]: summary }));
-      }
+    const request = introRequests.get(handle) ?? loadCompanionIntroduction(client, handle);
+    introRequests.set(handle, request);
+    void request.then((summary) => {
+      if (alive) setIntro({ handle, summary });
     });
     return () => {
       alive = false;
     };
-  }, [client, draftState?.agentHandle, introMap]);
+  }, [client, localAgents, draftState?.agentHandle, introRequests]);
 
   // Stop any voice sample preview if target changes or panel unmounts
   useEffect(() => {
+    setPlayingVoiceHandle(null);
     return () => {
       if (voiceAudioRef.current) {
         voiceAudioRef.current.pause();
         voiceAudioRef.current = null;
       }
     };
-  }, []);
+  }, [localAgents, draftState?.agentHandle]);
 
   const toggleVoicePreview = (handle: string, voiceUrl: string) => {
     if (playingVoiceHandle === handle && voiceAudioRef.current) {
@@ -706,7 +717,7 @@ export function ResidentDetailAndDraft(props: {
   };
 
   const handleMountFormal = (mode: 'expand-history' | 'send-now') => {
-    if (!draftState) return;
+    if (!localAgents || !draftState) return;
     const outcome = activateFormalSessionFromDraft(draftState, mode, snapshot.residents);
     setDraftError(outcome.error);
     if (outcome.next !== draftState) {
@@ -715,7 +726,7 @@ export function ResidentDetailAndDraft(props: {
   };
 
   const draftCharCount = draftState ? Array.from(draftState.text.trim()).length : 0;
-  const draftOverZhiyuLimit = draftCharCount > MAX_UTOPIA_ZHIYU_DRAFT_CHARS;
+  const draftOverZhiyuLimit = localAgents && draftCharCount > MAX_UTOPIA_ZHIYU_DRAFT_CHARS;
 
   const handleOpenInZhiyu = () => {
     if (!draftState || !onOpenPartnerInZhiyu || zhiyuHandoffBusy) return;
@@ -733,7 +744,7 @@ export function ResidentDetailAndDraft(props: {
     void Promise.resolve(
       onOpenPartnerInZhiyu({
         agentHandle: snapshotDraft.agentHandle,
-        mountedAnchorId: snapshotDraft.sessionMounted ? mountedAnchorId : null,
+        mountedAnchorId: conversationMounted ? mountedAnchorId : null,
         draftText: snapshotDraft.text,
       }),
     ).finally(() => {
@@ -744,7 +755,7 @@ export function ResidentDetailAndDraft(props: {
   const focusedResident = draftState
     ? (snapshot.residents.find((r) => r.agentHandle === draftState.agentHandle) ?? null)
     : null;
-  const focusedIntro = draftState ? (introMap[draftState.agentHandle] ?? null) : null;
+  const focusedIntro = localAgents && intro && intro.handle === draftState?.agentHandle ? intro.summary : null;
   const focusedPresence = focusedResident ? resolveResidentPresence(focusedResident, snapshot) : null;
   const focusedActiveShared = focusedResident
     ? snapshot.sharedActivities.find(
@@ -766,7 +777,7 @@ export function ResidentDetailAndDraft(props: {
         ? `${focusedPartnerName ? `与${focusedPartnerName}一起` : ''}${focusedActiveShared.activityLabel} · ${focusedActiveShared.placeLabel}`
         : describeResidentFrame(focusedResident.current, snapshot.habitatActivationId))
     : null;
-  const focusedChibi = draftState
+  const focusedChibi = localAgents && draftState
     ? resolveChibiAppearance(draftState.agentHandle, chibiWardrobe, bindingsByHandle)
     : null;
   const focusedChibiCustomized = draftState
@@ -782,7 +793,7 @@ export function ResidentDetailAndDraft(props: {
 
   return (
     <div className="utopia-side-stack">
-      {draftError && (
+      {localAgents && draftError && (
         <InlineAlert tone="warning">
           {draftError}
         </InlineAlert>
@@ -791,11 +802,11 @@ export function ResidentDetailAndDraft(props: {
       {draftState && (
         <section
           className="utopia-card-section is-highlighted utopia-spotlight-card"
-          aria-label={`${draftState.displayName} 伙伴详情与搭话`}
+          aria-label={`${draftState.displayName} ${localAgents ? '伙伴详情与搭话' : '伙伴详情'}`}
         >
           {/* Canonical LocalAgent Identity & Portrait Avatar */}
           <div className="utopia-spotlight-hero">
-            <div className="utopia-agent-portrait-wrap" title={`${draftState.displayName} 的 LocalAgent 头像`}>
+            <div className="utopia-agent-portrait-wrap" title={`${draftState.displayName} 的头像`}>
               <CompanionAvatar
                 displayName={draftState.displayName}
                 agentHandle={draftState.agentHandle}
@@ -842,7 +853,7 @@ export function ResidentDetailAndDraft(props: {
                   aria-label={`在 Home 管理 ${draftState.displayName}`}
                   onClick={() => {
                     onOpenHomePartnerManagement({
-                      conversationAnchorId: draftState.sessionMounted ? mountedAnchorId : null,
+                      conversationAnchorId: conversationMounted ? mountedAnchorId : null,
                       displayName: draftState.displayName,
                     });
                   }}
@@ -955,11 +966,11 @@ export function ResidentDetailAndDraft(props: {
           )}
 
           {/* Zero-Side-Effect Doorstep Postcard Draft + Handoff to Zhiyu */}
-          {!draftState.sessionMounted ? (
+          {!conversationMounted ? (
             <div className="utopia-local-draft-box">
               <div className="utopia-section-header">
                 <strong>给 {draftState.displayName} 留张门前便签</strong>
-                <span className="utopia-muted-caption">递出前不打断活动</span>
+                <span className="utopia-muted-caption">{localAgents ? '递出前不打断活动' : '仅起草'}</span>
               </div>
 
               {icebreakers.length > 0 && (
@@ -986,7 +997,9 @@ export function ResidentDetailAndDraft(props: {
                 aria-label={`给 ${draftState.displayName} 的草稿内容`}
                 rows={3}
                 value={draftState.text}
-                placeholder={`想对 ${draftState.displayName} 递句简短问候，或写好草稿带去织羽深聊…`}
+                placeholder={localAgents
+                  ? `想对 ${draftState.displayName} 递句简短问候，或写好草稿带去织羽深聊…`
+                  : `写下想对 ${draftState.displayName} 说的话…`}
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && draftState.text.trim()) {
                     e.preventDefault();
@@ -1003,29 +1016,33 @@ export function ResidentDetailAndDraft(props: {
                   当前草稿已达 {draftCharCount} 字，超过带去织羽的字数上限（{MAX_UTOPIA_ZHIYU_DRAFT_CHARS} 字），请精简后再带去织羽。
                 </p>
               )}
-              <div className="utopia-draft-actions">
-                {onOpenPartnerInZhiyu && (
+              {localAgents ? (
+                <div className="utopia-draft-actions">
+                  {onOpenPartnerInZhiyu && (
+                    <Button
+                      type="button"
+                      tone="secondary"
+                      size="sm"
+                      disabled={zhiyuHandoffBusy || draftOverZhiyuLimit}
+                      title={draftOverZhiyuLimit ? `当前便签已达 ${draftCharCount} 字，超过织羽交接上限（${MAX_UTOPIA_ZHIYU_DRAFT_CHARS} 字）` : undefined}
+                      onClick={handleOpenInZhiyu}
+                    >
+                      {zhiyuHandoffBusy ? '正在打开织羽…' : '去织羽深聊'}
+                    </Button>
+                  )}
                   <Button
                     type="button"
-                    tone="secondary"
+                    tone="primary"
                     size="sm"
-                    disabled={zhiyuHandoffBusy || draftOverZhiyuLimit}
-                    title={draftOverZhiyuLimit ? `当前便签已达 ${draftCharCount} 字，超过织羽交接上限（${MAX_UTOPIA_ZHIYU_DRAFT_CHARS} 字）` : undefined}
-                    onClick={handleOpenInZhiyu}
+                    disabled={!draftState.text.trim() || zhiyuHandoffBusy}
+                    onClick={() => handleMountFormal('send-now')}
                   >
-                    {zhiyuHandoffBusy ? '正在打开织羽…' : '去织羽深聊'}
+                    递句话
                   </Button>
-                )}
-                <Button
-                  type="button"
-                  tone="primary"
-                  size="sm"
-                  disabled={!draftState.text.trim() || zhiyuHandoffBusy}
-                  onClick={() => handleMountFormal('send-now')}
-                >
-                  递句话
-                </Button>
-              </div>
+                </div>
+              ) : (
+                <p className="utopia-causal-note">发送便签或带去织羽需要本地伙伴访问权限。</p>
+              )}
             </div>
           ) : (
             <LazyMountedFormalConversation
@@ -1146,7 +1163,7 @@ export function ResidentDetailAndDraft(props: {
                       size="sm"
                       onClick={() => handleOpenDraft(resident, '')}
                     >
-                      {isFocused ? '查看中' : '详情 · 搭话'}
+                      {isFocused ? '查看中' : localAgents ? '详情 · 搭话' : '查看详情'}
                     </Button>
                   </div>
 

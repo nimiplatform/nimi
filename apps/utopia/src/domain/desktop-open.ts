@@ -194,7 +194,7 @@ export async function openPartnerConversationInZhiyuFromUtopia(
       return Object.freeze({
         ok: false,
         reasonCode: 'conversation-anchor-unavailable',
-        message: '暂时无法找到这位伙伴的会话，门前草稿已保留，请确认已在 Nimi Home 登录。',
+        message: '暂时无法打开这位伙伴的会话。门前草稿已保留，请稍后重试。',
       });
     }
   }
@@ -202,7 +202,7 @@ export async function openPartnerConversationInZhiyuFromUtopia(
     return Object.freeze({
       ok: false,
       reasonCode: 'conversation-anchor-unavailable',
-      message: '暂时无法找到这位伙伴的会话，门前草稿已保留，请确认已在 Nimi Home 登录。',
+      message: '暂时无法打开这位伙伴的会话。门前草稿已保留，请稍后重试。',
     });
   }
   return runDesktopOpenRequest(

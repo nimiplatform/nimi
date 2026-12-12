@@ -344,6 +344,8 @@ body,
 
 .utopia-horizon-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   margin-left: auto;
@@ -2346,6 +2348,12 @@ body,
   }
 }
 
+@media (max-width: 540px) {
+  .utopia-horizon-actions {
+    display: contents;
+  }
+}
+
 @media (max-width: 540px), (max-height: 560px) {
   .utopia-floating-drawer {
     bottom: 10px;
@@ -2792,6 +2800,16 @@ body,
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--utopia-ink-strong);
+}
+
+.utopia-tuner-header {
+  flex-wrap: wrap;
+}
+
+.utopia-tuner-header nimi-model-pill {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
 }
 
 .utopia-section-title-pair {
@@ -3493,7 +3511,6 @@ body,
 .utopia-formal-chat-box,
 .utopia-chat-form,
 .utopia-nl-active-box,
-.utopia-nl-degraded-card,
 .utopia-nl-preview-card {
   display: flex;
   flex-direction: column;
@@ -3666,8 +3683,8 @@ body,
   flex: 1;
 }
 
-.utopia-nl-degraded-card,
 .utopia-nl-preview-card {
+  scroll-margin-block: 10px;
   padding: 11px;
   border-radius: 11px;
   border: 1px solid rgba(94, 72, 52, 0.18);

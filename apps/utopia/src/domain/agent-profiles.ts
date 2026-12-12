@@ -30,9 +30,6 @@ export type AgentReferenceDirectory = Readonly<{
 export async function loadAgentReferenceDirectory(
   client: Pick<NimiLocalAppClient, 'agents'>,
 ): Promise<AgentReferenceDirectory> {
-  if (!client || typeof client.agents?.listReferences !== 'function') {
-    return Object.freeze({ avatarsByHandle: {}, bindingsByHandle: {} });
-  }
   try {
     const refs = await client.agents.listReferences();
     const avatars: Record<string, string | null> = {};
@@ -63,9 +60,6 @@ export async function loadCompanionIntroduction(
   client: Pick<NimiLocalAppClient, 'agents'>,
   agentHandle: NimiUtopiaResident['agentHandle'],
 ): Promise<CompanionIntroSummary | null> {
-  if (!client || typeof client.agents?.getIntroduction !== 'function') {
-    return null;
-  }
   try {
     const intro: NimiLocalAppAgentIntroduction = await client.agents.getIntroduction({ agentHandle });
     const originParts = [intro.worldName, intro.era, intro.role].filter((p): p is string => Boolean(p && p.trim()));

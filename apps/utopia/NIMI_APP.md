@@ -9,7 +9,7 @@ The App interface is in Chinese. Open **我的伙伴** in Home to enable autonom
 1. Sign in to **Nimi Home**, keep Nimi running, and enable autonomous life for at least one companion in **My partners**.
 2. Open NimiUtopia from Nimi Home to enter the default habitat, *Seaside Island*. If nobody has moved in yet, jump straight to **My partners** from inside the scroll.
 3. If the habitat starts on `UTC`, sync it to your local time zone in the tuning panel so daylight and companion routines line up with your day.
-4. *(Optional)* To shape the weather and scenery with a short prompt, configure a local or cloud `text.generate` route for NimiUtopia in the tuning panel.
+4. *(Optional)* Open **营造** and click the model button under **一句话营造风物** to choose a text model in Nimi Center. Switching models keeps your prompt. Generate a fresh preview before applying it.
 
 ## What You Can Do
 
@@ -24,4 +24,4 @@ The App interface is in Chinese. Open **我的伙伴** in Home to enable autonom
 - **Separate models & privacy**: Companion routines and shared decisions use the LocalAgent model configured in Nimi Home. NimiUtopia's natural-language tuner uses its own separate `text.generate` route and sends your wish along with the habitat settings, places and scenery options needed for the preview. It does not read or attach chat history or companion memories.
 - **Local packs & cloud fees**: Imported `.utopia` packs are stored locally in Nimi-managed app storage and validated for file size, image dimensions, anchor completeness, and zero executable code (declarative configs, raster images, and ambient audio only—no scripts or SVG). If you choose a cloud model provider for tuning or for your companions, generating previews or sending messages sends requests to that provider and may incur usage fees.
 - **Boundaries**: Habitats offer a calm backdrop for daily life—you cannot build places not declared in a habitat pack, nor schedule future timed events. If another app activates a habitat without a matching local art pack, NimiUtopia automatically displays all places, parameters, and companion states in the *Universal Illustrated Journal Stage*.
-- **Connection recovery**: If Runtime disconnects, the scroll freezes at the last confirmed timestamp with motion and audio paused. Retry from the top bar once reconnected, or open **Settings > Troubleshooting** in Nimi Home if the issue persists.
+- **Connection and refresh**: Click the connection status in the top bar to check access in Nimi Center. If a habitat refresh fails, the scroll pauses motion and audio at the last confirmed moment. Click **立即重试** to refresh, or open **Settings > Troubleshooting** in Nimi Home if the issue persists.

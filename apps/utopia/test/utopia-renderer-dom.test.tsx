@@ -271,7 +271,8 @@ test('SSR DOM render: Expressive stage viewport, Universal Fallback Journal Stag
     />,
   );
   assert.match(topBarHtml, /松岭流星雨/);
-  assert.match(topBarHtml, /等待连接 Runtime/);
+  assert.match(topBarHtml, /住地暂未更新/);
+  assert.match(topBarHtml, /画面定格于/);
   assert.match(topBarHtml, /开启洞天环境声景/);
 
   // 4. JournalAndSharedTab renders relocation highlight & active shared activity
@@ -295,6 +296,7 @@ test('SSR DOM render: Expressive stage viewport, Universal Fallback Journal Stag
   const residentsHtml = renderToStaticMarkup(
     <ResidentDetailAndDraft
       client={stubClient}
+      localAgents={true}
       snapshot={snapshot}
       busy={false}
       draftState={draftState}
@@ -314,6 +316,7 @@ test('SSR DOM render: Expressive stage viewport, Universal Fallback Journal Stag
   const tunerHtml = renderToStaticMarkup(
     <DeterministicTunerPanel
       client={stubClient}
+      modelShell={null}
       snapshot={snapshot}
       nowMs={nowMs}
       busy={false}
@@ -322,6 +325,7 @@ test('SSR DOM render: Expressive stage viewport, Universal Fallback Journal Stag
   );
   assert.match(tunerHtml, /环境参数旋钮/);
   assert.match(tunerHtml, /松岭流星雨/);
+  assert.doesNotMatch(tunerHtml, /<nimi-model-pill\b/);
 });
 
 test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unlock, and quick-dial Horizon controls', async () => {
@@ -481,6 +485,7 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
   const detailWithAgentAvatarHtml = renderToStaticMarkup(
     <ResidentDetailAndDraft
       client={{} as NimiLocalAppClient}
+      localAgents={true}
       snapshot={seasideSnapshot}
       busy={false}
       draftState={createZeroSideEffectDraftState(seasideSnapshot.residents[0]!, '')}
@@ -810,6 +815,7 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
   const focusedHtml = renderToStaticMarkup(
     <ResidentDetailAndDraft
       client={stubClient}
+      localAgents={true}
       snapshot={occupiedDeckSnapshot}
       busy={false}
       draftState={createZeroSideEffectDraftState(occupiedDeckSnapshot.residents[0]!, '')}
@@ -955,6 +961,7 @@ test('Sample creator bundle (.utopia), Sanctuary Presence Dock, causal place unl
   const guardedPanelHtml = renderToStaticMarkup(
     <ResidentDetailAndDraft
       client={stubClient}
+      localAgents={true}
       snapshot={unhydratedQuietSnapshot}
       busy={false}
       wardrobeReady={false}

@@ -5,7 +5,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
+import { parseAppManifestV2 } from '@nimiplatform/app-tools/vite';
 import type {
+  NimiLocalAppAIConsumptionClient,
   NimiLocalAppAssetRecord,
   NimiUtopiaResident,
   NimiUtopiaSnapshot,
@@ -997,19 +999,31 @@ test('H4/R8 Natural-language tuner prompt zero-private-data boundary and respons
   }, bundle.habitat, currentParams);
   assert.equal(new TextEncoder().encode(unicodeDraft.eventPreview!.label).byteLength, 48);
 
+  const manifest = parseAppManifestV2(await fs.readFile(path.resolve(__dirname, '../nimi.app.yaml'), 'utf8'));
+  assert.ok(Array.isArray(manifest.ai_slots));
+  assert.equal(manifest.ai_slots.length, 1);
+  const [slot] = manifest.ai_slots;
+  assert.equal(slot.slot_id, 'main');
+  assert.equal(slot.capability_contract, 'text.generate');
+
   // Out-of-scope request ("盖一座过山车") returns commitIntent === null + polite unsupportedNote
-  let capturedScenarioReq: unknown = null;
+  const prompt = '帮我新建一座摩天轮游乐场并增加过山车玩法';
+  const signal = new AbortController().signal;
+  const calls: Parameters<NimiLocalAppAIConsumptionClient['scenario']['execute']>[] = [];
   const outOfScope = await compileNaturalLanguageTuning({
-    prompt: '帮我新建一座摩天轮游乐场并增加过山车玩法',
+    prompt,
+    signal,
     habitat: bundle.habitat,
     currentParameterValues: currentParams,
     aiClient: {
       scenario: {
-        async execute(req: unknown) {
-          capturedScenarioReq = req;
+        async execute(...args) {
+          calls.push(args);
           return {
+            traceId: 'utopia-tuner-test',
             output: {
               type: 'text-generate',
+              finishReason: 'stop',
               items: [
                 {
                   type: 'text',
@@ -1021,13 +1035,25 @@ test('H4/R8 Natural-language tuner prompt zero-private-data boundary and respons
                 },
               ],
             },
-          } as never;
+          };
         },
-      } as never,
+      },
     },
   });
 
-  assert.ok(capturedScenarioReq);
+  assert.equal(calls.length, 1);
+  const [request, options] = calls[0]!;
+  assert.equal(request.type, 'text-generate');
+  assert.deepEqual(request.messages, [
+    { role: 'system', text: sysPrompt },
+    { role: 'user', text: prompt },
+  ]);
+  assert.equal(request.responseFormat?.type, 'json-schema');
+  assert.equal(request.responseFormat?.strict, true);
+  assert.equal(request.responseFormat?.schema?.additionalProperties, false);
+  assert.equal(options?.signal, signal);
+  assert.equal(options?.timeoutMs, 30_000);
+  assert.deepEqual(options?.selection, { slotId: slot.slot_id });
   assert.equal(outOfScope.commitIntent, null);
   assert.match(outOfScope.unsupportedNote ?? '', /未声明游乐场/);
 
