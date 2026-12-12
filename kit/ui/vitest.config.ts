@@ -1,6 +1,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const lifecycleTest = 'shell/electron/test/runtime-lifecycle-host.test.ts';
 
 // Resolve the installed Kit dependency graph, never stale pnpm cache entries.
 function kitPackageRoot(packageName: string): string {
@@ -98,7 +100,16 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    include: ['**/test/**/*.test.ts', '**/test/**/*.test.tsx'],
+    // The source Runtime probe launches a real executable with a two-second
+    // production deadline. Run it before the parallel DOM workers start.
+    projects: [
+      { extends: true, test: { name: 'runtime-lifecycle', environment: 'node', include: [lifecycleTest] } },
+      { extends: true, test: {
+        name: 'kit', sequence: { groupOrder: 1 },
+        include: ['**/test/**/*.test.ts', '**/test/**/*.test.tsx'],
+        exclude: [...configDefaults.exclude, lifecycleTest],
+      } },
+    ],
     // The full Windows shard runs 140+ files concurrently. Content-admission
     // tests complete in well under a second in isolation, but can spend more
     // than Vitest's 5s default waiting for filesystem workers under shard

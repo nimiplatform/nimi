@@ -2810,9 +2810,18 @@ mod job_streaming_and_lifecycle_tests {
     #[test]
     fn poll_job_process_tracks_lingering_grandchild_until_real_os_exit() {
         let workspace = std::env::temp_dir();
+        // Keep the grandchild alive until the test has observed the leader's
+        // exit. A fixed sleep can elapse before the test thread runs again.
+        let hold = workspace.join(format!("nimi-lingering-child-{}", std::process::id()));
+        std::fs::File::create_new(&hold).expect("create grandchild gate");
         let job = spawn_job_process(HarnessJobProcessRequest {
             executable: "/bin/sh".to_string(),
-            args: vec!["-c".to_string(), "/bin/sleep 0.5 & exit 0".to_string()],
+            args: vec![
+                "-c".to_string(),
+                r#"(i=0; while [ -f "$1" ] && [ "$i" -lt 500 ]; do /bin/sleep 0.02; i=$((i+1)); done) & exit 0"#.to_string(),
+                "watch-gate".to_string(),
+                hold.to_string_lossy().into_owned(),
+            ],
             working_directory: workspace.to_string_lossy().into_owned(),
             env: BTreeMap::new(),
             timeout_ms: 10_000,
@@ -2833,6 +2842,7 @@ mod job_streaming_and_lifecycle_tests {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        std::fs::remove_file(hold).expect("release grandchild");
         assert!(
             saw_exited_leader_with_live_grandchild,
             "expected leader to exit while grandchild remained active in OS process group"
