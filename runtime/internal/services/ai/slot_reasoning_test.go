@@ -113,11 +113,14 @@ func TestCloudReasoningSlotWireAndNoSilentDowngrade(t *testing.T) {
 			}
 			if tc.effort != "" {
 				intent.Defaults = slotReasoningDefaults(t, "required", tc.effort)
+				intent.Defaults.Fields["maxTokens"] = structpb.NewNumberValue(128)
+				intent.Defaults.Fields["topP"] = structpb.NewNumberValue(0.75)
 			}
 			ctx := executionintent.WithIntent(scenarioJobUserContext("app.test", "user-001"), intent)
 			spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}}}
 			if tc.off {
 				spec.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED}
+				spec.MaxTokens = proto.Int32(64)
 			}
 			before := calls.Load()
 			_, err := f.service.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
@@ -134,6 +137,15 @@ func TestCloudReasoningSlotWireAndNoSilentDowngrade(t *testing.T) {
 				t.Fatalf("execute: %v calls=%d", err, calls.Load())
 			}
 			body := <-bodies
+			if tc.effort != "" {
+				limit := float64(128)
+				if tc.off {
+					limit = 64
+				}
+				if body["max_tokens"] != limit || body["top_p"] != 0.75 {
+					t.Errorf("slot sampling and output limit on wire: max_tokens=%v top_p=%v", body["max_tokens"], body["top_p"])
+				}
+			}
 			got, exists := body["reasoning_effort"]
 			if (tc.want == "" && exists) || (tc.want != "" && got != tc.want) {
 				t.Fatalf("wire effort=%v want %q", got, tc.want)
@@ -201,9 +213,15 @@ func TestExternalReasoningSlotCapturedBeforeAdmission(t *testing.T) {
 		{"no boolean on", "model_default", false, "unsupported"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			defaults := slotReasoningDefaults(t, "required", tc.level)
+			defaults.Fields["maxTokens"] = structpb.NewNumberValue(128)
+			defaults.Fields["topP"] = structpb.NewNumberValue(0.75)
+			defaults.Fields["topK"] = structpb.NewNumberValue(20)
+			defaults.Fields["presencePenalty"] = structpb.NewNumberValue(0)
+			defaults.Fields["frequencyPenalty"] = structpb.NewNumberValue(0.5)
 			ctx := executionintent.WithIntent(scenarioJobUserContext("app.ext", "acct-ext-1"), executionintent.Intent{
 				CapabilityContract: aicapabilities.TextGenerate, Route: runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
-				ExternalExecutorRef: id, ExternalTargetRef: "test:latest", Defaults: slotReasoningDefaults(t, "required", tc.level),
+				ExternalExecutorRef: id, ExternalTargetRef: "test:latest", Defaults: defaults,
 			})
 			spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}}}
 			if tc.override {
@@ -224,6 +242,10 @@ func TestExternalReasoningSlotCapturedBeforeAdmission(t *testing.T) {
 				}
 			} else if err != nil || adapter.lastTextCapture.Reasoning.Effort != tc.want {
 				t.Fatalf("capture=%v error=%v", adapter.lastTextCapture, err)
+			} else if c := adapter.lastTextCapture; c.MaxTokens == nil || *c.MaxTokens != 128 ||
+				c.TopP == nil || *c.TopP != 0.75 || c.TopK == nil || *c.TopK != 20 ||
+				c.PresencePenalty == nil || *c.PresencePenalty != 0 || c.FrequencyPenalty == nil || *c.FrequencyPenalty != 0.5 {
+				t.Errorf("slot sampling and output limit missing from external request: %+v", c)
 			}
 		})
 	}

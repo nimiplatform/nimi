@@ -36,12 +36,12 @@ func applyCloudTextDefaults(spec *runtimev1.TextGenerateScenarioSpec, defaults *
 		}
 	}
 	if spec.TopP == nil {
-		if v, ok := defaultFloat64(fields, "top_p"); ok {
+		if v, ok := defaultFloat64(fields, "top_p", "topP"); ok {
 			spec.TopP = proto.Float32(float32(v))
 		}
 	}
 	if spec.MaxTokens == nil {
-		if v, ok := defaultInt32(fields, "max_tokens"); ok {
+		if v, ok := defaultInt32(fields, "max_tokens", "maxTokens"); ok {
 			spec.MaxTokens = proto.Int32(v)
 		}
 	}

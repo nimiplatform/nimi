@@ -38,6 +38,8 @@ export const CAPABILITY_DEFAULT_FIELDS: Readonly<Record<string, readonly Capabil
     string('style'),
     integer('seed'),
     string('response_format'),
+    string('background'),
+    string('output_format'),
   ]),
   'video.generate': Object.freeze([
     string('negative_prompt'),
@@ -134,6 +136,23 @@ export function capabilityDefaultFields(
   capabilityContract: string,
 ): readonly CapabilityDefaultField[] | null {
   return CAPABILITY_DEFAULT_FIELDS[capabilityContract] || null;
+}
+
+// Use the editor's field names for both the initial draft and dirty comparison.
+// Runtime accepts either spelling, including existing wire-format preferences.
+export function normalizeCapabilityDefaultNames(capabilityContract: string, source: NimiJsonObject): NimiJsonObject {
+  const names: Readonly<Record<string, string>> = capabilityContract === 'text.generate'
+    ? { top_p: 'topP', top_k: 'topK', max_tokens: 'maxTokens', presence_penalty: 'presencePenalty', frequency_penalty: 'frequencyPenalty' }
+    : capabilityContract === 'image.generate'
+      ? { negativePrompt: 'negative_prompt', aspectRatio: 'aspect_ratio', outputFormat: 'output_format' }
+      : {};
+  const normalized = { ...source };
+  for (const [key, field] of Object.entries(names)) {
+    if (source[key] === undefined) continue;
+    if (source[field] === undefined) normalized[field] = source[key];
+    delete normalized[key];
+  }
+  return normalized;
 }
 
 export function sanitizeCapabilityDefaults(

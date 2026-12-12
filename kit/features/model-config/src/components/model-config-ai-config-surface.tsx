@@ -59,7 +59,7 @@ import type {
   ModelConfigListOptions,
   ModelConfigOverwrite,
 } from '../types.js';
-import { sanitizeCapabilityDefaults } from '../capability-defaults.js';
+import { normalizeCapabilityDefaultNames, sanitizeCapabilityDefaults } from '../capability-defaults.js';
 import { CapabilityDefaultsEditor } from './capability-defaults-editor.js';
 import { ModelConfigCurrentMachineLocalAction } from './model-config-current-machine-local-action.js';
 import { ModelConfigOwnerBoundary } from './model-config-owner-boundary.js';
@@ -963,12 +963,16 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     () => currentRouteChoice(props.currentIntent, props.selection, props.copy),
     [props.copy, props.currentIntent, props.selection],
   );
-  const currentDefaults = useMemo(
-    () => sanitizeCapabilityDefaults(
+  const committedDefaults = useMemo(
+    () => normalizeCapabilityDefaultNames(
       props.capabilityContract,
       runtimeAIConfigStructToJson(props.currentIntent?.defaults),
     ),
     [props.capabilityContract, props.currentIntent?.defaults],
+  );
+  const currentDefaults = useMemo(
+    () => sanitizeCapabilityDefaults(props.capabilityContract, committedDefaults),
+    [props.capabilityContract, committedDefaults],
   );
   const syncKey = useMemo(() => JSON.stringify({
     choice: currentChoice?.id || null,
@@ -1500,7 +1504,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const draftMatchesCommitted = Boolean(props.currentIntent)
     && Boolean(draftChoice)
     && draftChoice?.id === currentChoice?.id
-    && canonicalJson(draftDefaults) === canonicalJson(runtimeAIConfigStructToJson(props.currentIntent?.defaults))
+    && canonicalJson(draftDefaults) === canonicalJson(committedDefaults)
     && !committedCloudBlocked
     && !committedExternalBlocked
     && !saveFailure;

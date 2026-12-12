@@ -111,6 +111,7 @@ function NumericDefaultField(props: {
 
 function DefaultFieldControl(props: {
   readonly field: CapabilityDefaultField;
+  readonly profile?: NimiCapabilityProfile;
   readonly source: Readonly<Record<string, unknown>>;
   readonly path: readonly string[];
   readonly rootValue: NimiJsonObject;
@@ -165,7 +166,34 @@ function DefaultFieldControl(props: {
   }
 
   let control;
-  if (props.field.kind === 'boolean') {
+  if (parameterPath === 'background' || parameterPath === 'output_format') {
+    const image = props.profile?.detail?.image;
+    const background = parameterPath === 'background';
+    const choices: readonly string[] = (background ? image?.supportedBackgrounds : image?.supportedOutputFormats) ?? [];
+    const saved = typeof value === 'string' ? value : undefined;
+    if (!saved && !choices.length) return null;
+    const transparentOutput = (format: unknown) => !format || format === 'png' || format === 'webp';
+    control = (
+      <SelectField
+        id={controlId}
+        aria-label={parameterPath}
+        contentLayer="dialog"
+        value={saved ?? 'unset'}
+        disabled={props.disabled}
+        options={[
+          { value: 'unset', label: unsetPlaceholder },
+          ...(saved && !choices.includes(saved) ? [{ value: saved, label: saved, disabled: true }] : []),
+          ...choices.map((choice) => ({
+            value: choice, label: choice,
+            disabled: background
+              ? choice === 'transparent' && !transparentOutput(props.source.output_format)
+              : !transparentOutput(choice) && props.source.background === 'transparent',
+          })),
+        ]}
+        onValueChange={(next) => update(next === 'unset' ? undefined : next)}
+      />
+    );
+  } else if (props.field.kind === 'boolean') {
     control = (
       <SelectField
         id={controlId}
@@ -299,6 +327,7 @@ export function CapabilityDefaultsEditor(props: CapabilityDefaultsEditorProps) {
               <DefaultFieldControl
                 key={field.key}
                 field={field}
+                profile={props.profile}
                 source={source}
                 path={[]}
                 rootValue={props.value}

@@ -207,6 +207,7 @@ describe('public Model Config contract', () => {
     ]);
     expect(paths('image.generate')).toEqual([
       'negative_prompt', 'n', 'size', 'aspect_ratio', 'quality', 'style', 'seed', 'response_format',
+      'background', 'output_format',
     ]);
     expect(paths('video.generate')).toEqual([
       'negative_prompt', 'options.resolution', 'options.ratio', 'options.durationSeconds',
@@ -330,7 +331,7 @@ describe('public Model Config contract', () => {
     const capabilityContract = 'text.generate';
     const intent = createNimiLocalAIConfigCapabilityIntent({
       capabilityContract,
-      defaults: { temperature: 0.65, reasoning: { activation: 'required', effort: 'xhigh' } },
+      defaults: { temperature: 0.65, top_p: 0.75, max_tokens: 128, reasoning: { activation: 'required', effort: 'xhigh' } },
     });
     const node = await renderSurface(onOverwrite, vi.fn(), {
       initialCapabilityContract: capabilityContract,
@@ -363,7 +364,7 @@ describe('public Model Config contract', () => {
     act(() => { node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:text.generate"]')!.click(); });
     await flush();
     const saved = onOverwrite.mock.calls[0]?.[0].capabilities[0];
-    expect(runtimeAIConfigStructToJson(saved?.defaults)).toEqual({ temperature: 0.65 });
+    expect(runtimeAIConfigStructToJson(saved?.defaults)).toEqual({ temperature: 0.65, topP: 0.75, maxTokens: 128 });
   });
 
   it('updates the active cloud profile after live refresh without saving or replacing the draft', async () => {
@@ -815,6 +816,54 @@ describe('public Model Config contract', () => {
     await setTemperature(container, '');
     expect(save.disabled).toBe(false);
     expect(save.textContent).toBe('Save settings');
+  });
+
+  it.each(['output_format', 'outputFormat'])('preserves an image background and %s when changing another default', async (formatKey) => {
+    const onOverwrite = committedOverwrite();
+    const capabilityContract = 'image.generate';
+    const target = { provider: 'example', modelId: 'image', wireDialect: 'openai.images', targetSource: 'catalog' as const };
+    const connectorRef = 'image-service';
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      capabilityContracts: [capabilityContract], initialCapabilityContract: capabilityContract,
+      capabilities: [createNimiCloudAIConfigCapabilityIntent({
+        capabilityContract, connectorRef, target, defaults: { background: 'transparent', [formatKey]: 'png' },
+      })],
+      effectiveSelections: [{
+        capabilityContract, state: 'ready', reasons: [],
+        resource: { oneofKind: 'cloud', cloud: {
+          connector: { connectorRef, label: 'Images', provider: target.provider, state: 'ready', reasons: [] },
+          target: { capabilityContract, connectorRef, label: 'Image', target, state: 'ready', reasons: [], supportedFeatures: [] },
+        } },
+        capabilityProfile: {
+          wireDialect: target.wireDialect, inputRoles: [], silentIgnoreFields: [],
+          detail: { oneofKind: 'image', image: {
+            supportedBackgrounds: ['transparent', 'opaque'], supportedOutputFormats: ['png', 'webp', 'jpeg', 'gif', 'svg'],
+            supportedControlTypes: [], supportedSizes: [], supportedAspectRatios: [], supportedScales: [],
+            supportsNegativePrompt: false, supportsSeed: true, supportsStrength: false,
+          } },
+        },
+      }],
+    });
+    const save = node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:image.generate"]')!;
+    expect(save.disabled).toBe(true);
+    const seed = node.querySelector<HTMLInputElement>('input[aria-label="seed"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(seed, '42');
+      seed.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => save.click());
+    expect(runtimeAIConfigStructToJson(onOverwrite.mock.calls[0]?.[0].capabilities[0]?.defaults))
+      .toEqual({ background: 'transparent', output_format: 'png', seed: 42 });
+    await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="output_format"]')!.click());
+    const formats = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(formats.filter((option) => option.hasAttribute('data-disabled')).map((option) => option.textContent))
+      .toEqual(['jpeg', 'gif', 'svg']);
+    await act(async () => formats.find((option) => option.textContent === 'png')!.click());
+    await selectField(node, 'background', 'opaque');
+    await selectField(node, 'output_format', 'jpeg');
+    await act(async () => save.click());
+    expect(runtimeAIConfigStructToJson(onOverwrite.mock.calls[1]?.[0].capabilities[0]?.defaults))
+      .toEqual({ background: 'opaque', output_format: 'jpeg', seed: 42 });
   });
 
   it('saves typed defaults with explicit zero and false while dropping unknown keys', async () => {

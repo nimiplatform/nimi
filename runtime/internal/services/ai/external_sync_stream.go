@@ -502,19 +502,19 @@ func buildExternalTextCapture(
 		if v, ok := defaultFloat64(fields, "temperature"); ok {
 			capture.Temperature = &v
 		}
-		if v, ok := defaultFloat64(fields, "top_p"); ok {
+		if v, ok := defaultFloat64(fields, "top_p", "topP"); ok {
 			capture.TopP = &v
 		}
-		if v, ok := defaultInt32(fields, "top_k"); ok {
+		if v, ok := defaultInt32(fields, "top_k", "topK"); ok {
 			capture.TopK = &v
 		}
-		if v, ok := defaultInt32(fields, "max_tokens"); ok {
+		if v, ok := defaultInt32(fields, "max_tokens", "maxTokens"); ok {
 			capture.MaxTokens = &v
 		}
-		if v, ok := defaultFloat64(fields, "presence_penalty"); ok {
+		if v, ok := defaultFloat64(fields, "presence_penalty", "presencePenalty"); ok {
 			capture.PresencePenalty = &v
 		}
-		if v, ok := defaultFloat64(fields, "frequency_penalty"); ok {
+		if v, ok := defaultFloat64(fields, "frequency_penalty", "frequencyPenalty"); ok {
 			capture.FrequencyPenalty = &v
 		}
 		if v, ok := defaultInt64(fields, "seed"); ok {
@@ -1631,20 +1631,25 @@ func safeExternalErrorMessage(reason runtimev1.ReasonCode) string {
 	}
 }
 
-func defaultFloat64(fields map[string]*structpb.Value, key string) (float64, bool) {
-	v, ok := fields[key]
-	if !ok || v == nil {
-		return 0, false
+// Read the first declared spelling. Cloud and External accept both the wire
+// names and the portable slot names used by Kit and Local.
+func defaultFloat64(fields map[string]*structpb.Value, keys ...string) (float64, bool) {
+	for _, key := range keys {
+		v, exists := fields[key]
+		if !exists {
+			continue
+		}
+		num, ok := v.GetKind().(*structpb.Value_NumberValue)
+		if !ok || math.IsNaN(num.NumberValue) || math.IsInf(num.NumberValue, 0) {
+			return 0, false
+		}
+		return num.NumberValue, true
 	}
-	num, ok := v.GetKind().(*structpb.Value_NumberValue)
-	if !ok || math.IsNaN(num.NumberValue) || math.IsInf(num.NumberValue, 0) {
-		return 0, false
-	}
-	return num.NumberValue, true
+	return 0, false
 }
 
-func defaultInt32(fields map[string]*structpb.Value, key string) (int32, bool) {
-	n, ok := defaultFloat64(fields, key)
+func defaultInt32(fields map[string]*structpb.Value, keys ...string) (int32, bool) {
+	n, ok := defaultFloat64(fields, keys...)
 	if !ok || math.Trunc(n) != n || n < math.MinInt32 || n > math.MaxInt32 {
 		return 0, false
 	}
