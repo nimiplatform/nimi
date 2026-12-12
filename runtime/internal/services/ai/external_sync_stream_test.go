@@ -22,10 +22,13 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec/ollama"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -327,6 +330,37 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 	}
 	if last.GetFailed().GetInterruption().GetResubmitDisposition() != runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN {
 		t.Fatalf("expected OUTCOME_UNCERTAIN on post-dispatch broken stream, got %+v", last.GetFailed().GetInterruption())
+	}
+
+	// An interrupted model step is a terminal event on an otherwise usable
+	// App session. Losing the actual App stream must retain its own status.
+	appCtx := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, accountservice.LocalAppCallerDecision{
+		AccountID: "acct-ext-1", AppID: "app.ext", RegisteredAppSubject: "principal-ext",
+		Operation: accountservice.LocalAppOperationTextTurnStream, AuthorityClass: localappop.AuthorityClassAppAccess,
+		OperationCapability: localappop.AppOperationIDTextTurnStream,
+	})
+	turn := &runtimev1.StreamLocalAppTextTurnRequest{Spec: &runtimev1.LocalAppTextTurnSpec{
+		Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "stream me"}},
+	}}
+	appStream := &mockLocalAppTextTurnStream{ctx: appCtx}
+	if err := svc.StreamLocalAppTextTurn(turn, appStream); err != nil {
+		t.Fatal(err)
+	}
+	if len(appStream.events) != 2 || appStream.events[0].GetDelta().GetText() != "partial" ||
+		appStream.events[1].GetSequence() != 2 || appStream.events[1].GetFailed().GetReasonCode() != runtimev1.ReasonCode_AI_STREAM_BROKEN ||
+		appStream.events[1].GetFailed().GetInterruption().GetResubmitDisposition() != runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN {
+		t.Fatalf("broken App turn = %v", appStream.events)
+	}
+	for _, sendErr := range []error{
+		grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED),
+		status.Error(codes.Unavailable, "peer disconnected"),
+		status.Error(codes.Canceled, "caller canceled"),
+	} {
+		sink := &mockLocalAppTextTurnStream{ctx: appCtx, sendErr: sendErr}
+		err := svc.StreamLocalAppTextTurn(turn, sink)
+		if !errors.Is(err, sendErr) || len(sink.events) != 0 {
+			t.Errorf("lost App delivery failure %v: err=%v events=%v", sendErr, err, sink.events)
+		}
 	}
 
 	// 5. V02: Disabling executor mid-flight blocks returning sync output and blocks streaming completion.

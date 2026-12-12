@@ -54,7 +54,7 @@ func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRe
 		toolChoice: spec.GetToolChoice(), toolChoiceName: spec.GetToolChoiceName(),
 		allowSummary: spec.GetReasoning().GetPresentation() == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY,
 	}
-	return s.StreamScenario(&runtimev1.StreamScenarioRequest{
+	err = s.StreamScenario(&runtimev1.StreamScenarioRequest{
 		Head:          head,
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,
@@ -62,6 +62,12 @@ func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRe
 			TextGenerate: spec,
 		}},
 	}, bridge)
+	// Scenario classifies failed output delivery for the execution. The App
+	// transport must still see its own cancellation, lost peer or revocation.
+	if bridge.sendErr != nil {
+		return bridge.sendErr
+	}
+	return err
 }
 
 // localAppTextTurnStreamBridge adapts the owner Scenario event stream to the
@@ -71,6 +77,7 @@ type localAppTextTurnStreamBridge struct {
 	captured *runtimev1.AppTextConfigCapture
 	ctx      context.Context
 	grpc.ServerStreamingServer[runtimev1.StreamLocalAppTextTurnEvent]
+	sendErr        error
 	totalBytes     int
 	sequence       uint64
 	nextItemIndex  uint32
@@ -97,6 +104,9 @@ func (b *localAppTextTurnStreamBridge) Context() context.Context {
 	return b.ServerStreamingServer.Context()
 }
 func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent) error {
+	if b.sendErr != nil {
+		return b.sendErr
+	}
 	invalid := func() error {
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
@@ -249,7 +259,8 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 	// Local App stream owns a dense sequence over only its projected events.
 	b.sequence++
 	out.Sequence = b.sequence
-	return b.ServerStreamingServer.Send(out)
+	b.sendErr = b.ServerStreamingServer.Send(out)
+	return b.sendErr
 }
 
 // Aggregate counts are available only when the Driver returned usage. Runtime

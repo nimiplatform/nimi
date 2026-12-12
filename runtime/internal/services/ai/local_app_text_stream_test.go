@@ -19,8 +19,9 @@ import (
 )
 
 type mockLocalAppTextTurnStream struct {
-	ctx    context.Context
-	events []*runtimev1.StreamLocalAppTextTurnEvent
+	ctx     context.Context
+	events  []*runtimev1.StreamLocalAppTextTurnEvent
+	sendErr error
 }
 
 func TestLocalAppTextTurnUsagePreservesAbsenceAndReportedZero(t *testing.T) {
@@ -133,6 +134,9 @@ func TestLocalAppSummaryEmptySealAndHiddenRefusal(t *testing.T) {
 }
 
 func (m *mockLocalAppTextTurnStream) Send(event *runtimev1.StreamLocalAppTextTurnEvent) error {
+	if m.sendErr != nil {
+		return m.sendErr
+	}
 	m.events = append(m.events, event)
 	return nil
 }
@@ -379,5 +383,56 @@ func TestGeminiSignedTextClosesBeforeLocalAppContinuity(t *testing.T) {
 		!strings.Contains(string(sink.events[1].GetReasoningContinuity().GetCarrier().GetPayload()), "signed-final-part") ||
 		sink.events[2].GetCompleted().GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_STOP {
 		t.Fatalf("local app stream: %v", sink.events)
+	}
+}
+
+func TestLocalAppTrailingSignatureAndToolRequireTerminalSuccess(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		ctx := context.Background()
+		sink := &mockLocalAppTextTurnStream{ctx: ctx}
+		bridge := &localAppTextTurnStreamBridge{ServerStreamingServer: sink, tools: map[string]*runtimev1.ToolSpec{"lookup": localAppLookupTool(t)}}
+		acc := newCloudStreamAccumulator(ctx, &runtimev1.TextGenerateScenarioSpec{}, "gemini",
+			nimillm.DialectGeminiGenerateContent, "gemini-4-neon", func(d textbehavior.OrderedDelta) error {
+				return bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Delta{
+					Delta: orderedTextOutputDelta(d),
+				}})
+			})
+		for _, delta := range []nimillm.TextStreamDelta{
+			{TextDelta: "Searching"},
+			{ThoughtSignature: "signed-after-text"},
+			{ToolCallID: "call-1", ToolCallName: "lookup", ToolCallArgumentsDelta: `{"query":"Nimi"}`, ToolCallCompleted: true},
+		} {
+			if err := acc.Emit(delta); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(sink.events) != 3 || sink.events[0].GetDelta().GetText() != "Searching" ||
+			!strings.Contains(string(sink.events[1].GetReasoningContinuity().GetCarrier().GetPayload()), "signed-after-text") ||
+			sink.events[2].GetToolCall().GetToolCall().GetId() != "call-1" {
+			t.Fatalf("partial stream = %v", sink.events)
+		}
+		if broken {
+			err := bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Failed{
+				Failed: &runtimev1.ScenarioStreamFailed{ReasonCode: runtimev1.ReasonCode_AI_STREAM_BROKEN},
+			}})
+			if err != nil || sink.events[3].GetFailed().GetReasonCode() != runtimev1.ReasonCode_AI_STREAM_BROKEN {
+				t.Fatalf("failed turn = %v, %v", sink.events, err)
+			}
+		}
+		result, err := acc.finalize()
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Completed{
+			Completed: &runtimev1.ScenarioStreamCompleted{FinishReason: result.FinishReason},
+		}})
+		if broken {
+			assertLocalAppTextCandidateError(t, err, codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+		} else if err != nil || sink.events[3].GetCompleted().GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+			t.Fatalf("tool completion = %v, %v", sink.events, err)
+		}
+		if len(sink.events) != 4 || sink.events[3].GetSequence() != 4 {
+			t.Fatalf("expected one terminal event, got %v", sink.events)
+		}
 	}
 }
