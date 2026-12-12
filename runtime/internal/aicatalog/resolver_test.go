@@ -613,7 +613,8 @@ func TestSupportsScenarioMusicGenerateForExactCatalogTargets(t *testing.T) {
 		want     bool
 	}{
 		{provider: "gemini", modelID: "lyria-3.5", want: true},
-		{provider: "stability", modelID: "stable-audio-2", want: true},
+		{provider: "stability", modelID: "stable-audio-2.5", want: true},
+		{provider: "stability", modelID: "stable-audio-3", want: true},
 		{provider: "gemini", modelID: "gemini-nano-banana-3", want: false},
 	} {
 		supported, err := resolver.SupportsScenario(tc.provider, tc.modelID, runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE)
