@@ -114,6 +114,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const [connectors, setConnectors] = useState<readonly NimiAIConfigCloudConnectorOption[] | null>(null);
   const [connectorsError, setConnectorsError] = useState('');
   const [targets, setTargets] = useState<readonly NimiAIConfigCloudTargetOption[] | null>(null);
+  const [searchSelection, setSearchSelection] = useState<NimiAIConfigCloudTargetOption | null>(null);
   const [customTarget, setCustomTarget] = useState<NimiAIConfigCloudTargetOption | null>(null);
   const [targetsError, setTargetsError] = useState('');
   const [liveRefreshBusy, setLiveRefreshBusy] = useState(false);
@@ -145,6 +146,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
     setCustomModelId('');
     setLiveRefreshBusy(false);
     setCustomTarget(null);
+    setSearchSelection(null);
     setLiveRefreshError('');
   }, [selectedConnectorRef, selectedConnector?.provider, task.capabilityContract, reloadNonce]);
 
@@ -187,7 +189,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
     })
       .then((result) => {
         if (!active) return;
-        setTargets(result.kind === 'cloud-targets' ? result.options : []);
+        if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+        setTargets(result.options);
+        if (!targetQuery.trim() && !result.truncated) setSearchSelection(null);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -231,6 +235,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
         ...(current.draft ?? {}),
         route: 'cloud',
         cloudConnectorRef: connectorRef,
+        cloudTargetSearch: undefined,
         cloudTargetKey: undefined,
         cloudTargetLabel: undefined,
       },
@@ -269,6 +274,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
         return;
       }
       if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+      setSearchSelection(null);
       setTargets(result.options);
       setTargetsError('');
     }).catch((error: unknown) => {
@@ -307,15 +313,23 @@ export function RuntimeSetupTaskCloudPanel(props: {
     onSelectTarget(directTarget);
   }, [customModelId, customWireDialect, onSelectTarget, selectedConnector, task.capabilityContract]);
 
-  const selectedTarget = mergedTargets.find((target) => runtimeSetupCloudTargetKey(target) === selectedTargetKey) ?? null;
-  // Searching can move the selected row off the current result page.
-  const selectedLabel = selectedTarget?.label ?? (selectedTargetKey && targetQuery ? task.draft?.cloudTargetLabel : undefined);
+  // A bounded search can omit the chosen row. A fresh projection of that exact
+  // target always wins, including when the connection reports it as blocked.
+  const selectedTarget = mergedTargets.find((target) => runtimeSetupCloudTargetKey(target) === selectedTargetKey)
+    ?? (searchSelection && runtimeSetupCloudTargetKey(searchSelection) === selectedTargetKey ? searchSelection : null);
+  const changeSearch = (value: string) => {
+    setSearchSelection(selectedTarget);
+    setTargetQuery(value);
+  };
+  const selectedLabel = selectedTarget?.label;
   const visibleTargets = mergedTargets.filter((target) => target !== customTarget || (
     `${target.label} ${target.target.modelId}`.toLocaleLowerCase().includes(targetQuery.trim().toLocaleLowerCase())
   ));
   const selectedTargetReady = selectedTarget?.state === 'ready'
     && selectedTarget.connectorRef === selectedConnectorRef
-    && Boolean(connectors?.some((option) => option.connectorRef === selectedConnectorRef));
+    && selectedConnector?.state === 'ready'
+    && !connectorsError && !liveRefreshBusy
+    && (selectedTarget === customTarget || (targets !== null && !targetsError));
   const connectorSelectableDialects = (selectedConnector?.selectableDialects ?? [])
     .map((entry) => entry.trim())
     .filter(Boolean);
@@ -509,8 +523,8 @@ export function RuntimeSetupTaskCloudPanel(props: {
           ) : null}
           {mergedTargets.length > 0 || targetQuery ? (
             <SearchField
-              value={targetQuery} onChange={(event) => setTargetQuery(event.currentTarget.value)}
-              onClear={() => setTargetQuery('')} clearLabel={t('Common.clear')}
+              value={targetQuery} onChange={(event) => changeSearch(event.currentTarget.value)}
+              onClear={() => changeSearch('')} clearLabel={t('Common.clear')}
               disabled={busy || liveRefreshBusy}
               aria-label={t('runtimeConfig.setupTask.cloud.searchModels', { defaultValue: 'Search models' })}
               placeholder={t('runtimeConfig.setupTask.cloud.searchModels', { defaultValue: 'Search models' })}

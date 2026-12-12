@@ -1800,20 +1800,23 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     return { state: next, changed: hasSlotStateChanged(previous, next) };
   }
 
-  private async loadDrawerData(slotId: string): Promise<void> {
+  private async loadDrawerData(models: HTMLElement): Promise<void> {
+    const slotId = models.dataset.slotId!;
     const capturedScope = this.scope;
     const capturedEpoch = this._slotCacheEpoch;
-    this._drawerLoading = !this._slotCandidates.has(slotId);
+    // A new visit must not offer actions bound to a previous Connector list.
+    this._slotCandidates.delete(slotId);
+    this._drawerLoading = true;
     this.render();
     try {
       await this.refreshSlotInternal(slotId);
-      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
+      if (!models.isConnected || this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) return;
       const slot = this.getDeclaredSlots().find((entry) => entry.slotId === slotId);
       if (slot) {
         await this.loadCandidatesForSlot(slot, capturedScope, capturedEpoch);
       }
     } finally {
-      if (this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
+      if (models.isConnected && this.scope === capturedScope && this._slotCacheEpoch === capturedEpoch) {
         this._drawerLoading = false;
         this.render();
       }
@@ -1837,7 +1840,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const request = Symbol();
     this._candidateLoads.set(slot.slotId, request);
     const search = this._drawerSearch.trim();
-    const truncated = new Set(refreshRef ? cached?.truncated : []);
+    const reuseOtherConnections = refreshRef && cached?.search === search;
+    const truncated = new Set(reuseOtherConnections ? cached.truncated : []);
     let connectors: readonly NimiAIConfigCloudConnectorOption[] = cached?.connectors ?? [];
     let cloudError = false;
 
@@ -1927,7 +1931,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       for (const connection of connectors) {
         if (this.scope !== capturedScope || this._candidateLoads.get(slot.slotId) !== request) return;
         const { connectorRef } = connection;
-        if (refreshRef && connectorRef !== refreshRef) {
+        if (reuseOtherConnections && connectorRef !== refreshRef) {
           options.push(...cachedOptions.filter((item) => item.cloudTarget?.connectorRef === connectorRef));
           continue;
         }
@@ -1935,7 +1939,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           const result = await client.aiConfig.listOptions({
             kind: 'cloud-targets', capabilityContract: slot.capabilityContract, connectorRef,
             ...(search ? { search } : {}),
-            ...(refreshRef ? { refreshLive: true } : {}),
+            ...(connectorRef === refreshRef ? { refreshLive: true } : {}),
           });
           if (result.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
           if (result.truncated) truncated.add(connectorRef);
@@ -2093,7 +2097,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       const models = this.renderModels(current);
       if (current !== models) {
         content.replaceChildren(models);
-        void this.loadDrawerData(models.dataset.slotId!);
+        void this.loadDrawerData(models);
       }
     } else if (section === 'agents' && scope) {
       if (!this._agentHost) {

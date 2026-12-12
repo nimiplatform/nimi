@@ -475,6 +475,8 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
     assert.equal(ui.document.querySelectorAll('[data-testid^="runtime-setup-cloud-target:"]').length, 0);
     assert.match(ui.document.body.textContent ?? '', /No matching models/);
     assert.match(ui.document.querySelector('[data-testid="runtime-setup-cloud-selected"]')?.textContent ?? '', /Another model/);
+    assert.equal(ui.document.querySelector<HTMLButtonElement>('[data-testid="runtime-setup-cloud-save"]')?.disabled, false,
+      'filtering other models must not disable saving the selected exact target');
     targets[1] = {
       ...targets[1]!,
       target: { provider: 'openai', modelId: 'alternative', wireDialect: 'openai.responses', targetSource: 'discovered' },

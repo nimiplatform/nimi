@@ -1466,6 +1466,61 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(ai.overwriteCalls).toEqual([]);
   });
 
+  it('retires direct entry and refresh actions when a connection is removed between visits', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    let removed = false;
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind !== 'cloud-connectors') return result;
+      return { ...result, options: removed ? [] : [{ ...result.options[0]!, supportsLiveDiscovery: true }] };
+    });
+    const shadow = shell.shadowRoot!;
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(shadow.querySelector('[data-shell-action="refresh-cloud-models"]')).toBeTruthy());
+    shell.closeCenter();
+    removed = true;
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => {
+      expect(shadow.querySelector('[data-candidate-id^="local:"]')).toBeTruthy();
+      expect(shadow.querySelector('[data-candidate-id^="cloud:"]')).toBeNull();
+    });
+    expect(shadow.querySelector('.cloud-actions')).toBeNull();
+  });
+
+  it('does not mix a pending search with older results when refreshing a second connection', async () => {
+    const ai = createRealValidatedAiConfigHost({});
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    let searches = 0;
+    const live: string[] = [];
+    const shell = mountChatPicker(ai.client, async (query) => {
+      const result = await ai.client.aiConfig.listOptions(query);
+      if (result.kind === 'cloud-connectors') {
+        const first = result.options[0]!;
+        return { ...result, options: [first, { ...first, connectorRef: 'second', label: 'Second', supportsLiveDiscovery: true }] };
+      }
+      if (query.kind !== 'cloud-targets' || result.kind !== 'cloud-targets') return result;
+      if (query.refreshLive) live.push(query.connectorRef);
+      if (query.connectorRef === 'second') return { ...result, options: [] };
+      if (!query.search) return result;
+      if (++searches === 1) await pending;
+      return { ...result, options: [{ ...result.options[0]!, label: 'Filtered result' }] };
+    });
+    const shadow = shell.shadowRoot!;
+    shell.openCenter({ section: 'models' });
+    await vi.waitFor(() => expect(shadow.querySelector('.cloud-actions')).toBeTruthy());
+    const search = shadow.querySelector<HTMLInputElement>('.search-input')!;
+    search.value = 'filtered';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(searches).toBe(1));
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="refresh-cloud-models"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('.refresh-choices button')!.click();
+    await vi.waitFor(() => expect(live).toEqual(['second']));
+    release();
+    await vi.waitFor(() => expect(shadow.querySelector('[data-candidate-id^="cloud:"]')?.textContent).toContain('Filtered result'));
+    expect(ai.overwriteCalls).toHaveLength(0);
+  });
+
   it('refreshes one connection, retains results on failure and commits its exact manual protocol', async () => {
     const ai = createRealValidatedAiConfigHost({});
     const live: string[] = [];
