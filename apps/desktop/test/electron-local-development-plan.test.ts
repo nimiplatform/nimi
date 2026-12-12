@@ -7,6 +7,7 @@ import {
   assertLocalDevelopmentPackageScripts,
   readElectronAIConfigAllowedRoutes,
   readElectronCapabilityContractRefs,
+  resolveElectronLocalDevelopmentPlan,
   resolveLocalDevelopmentCarrier,
   resolveLocalDevelopmentHostSourceDirectory,
 } from '../src-electron/local-development-plan.js';
@@ -90,9 +91,17 @@ test('local development manifest readers accept only schema_version: 2 ai_slots 
     assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local']);
     assert.deepEqual(await readElectronCapabilityContractRefs(manifestPath), ['text.generate', 'audio.synthesize']);
 
-    for (const retired of [
+    for (const unsupported of [
       'app_id: example.v1\ndisplay_name: Legacy\n',
       'schema_version: 1\napp_id: example.v1\ndisplay_name: Legacy\n',
+      'schema_version: 3\napp_id: example.v3\n',
+    ]) {
+      await writeFile(manifestPath, unsupported, 'utf8');
+      const expected = { reasonCode: 'local-development-manifest-version-unsupported', message: /nimi\.app\.yaml.*schema_version: 2/u };
+      await assert.rejects(readElectronAIConfigAllowedRoutes(manifestPath), expected);
+      await assert.rejects(readElectronCapabilityContractRefs(manifestPath), expected);
+    }
+    for (const retired of [
       'schema_version: 2\napp_id: example.v2\nai_config_ui:\n  allowed_routes: [local]\n',
       'schema_version: 2\napp_id: example.v2\ncapability_contract_refs: [text.generate]\n',
       'schema_version: 2\napp_id: example.v2\ndisplay_name: Legacy\n',
@@ -104,4 +113,19 @@ test('local development manifest readers accept only schema_version: 2 ai_slots 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('a v2 App ID change remains a project change when preparing a launch', {
+  skip: !['win32', 'darwin'].includes(process.platform),
+}, async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-plan-id-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, 'nimi.app.yaml'), [
+    'schema_version: 2',
+    'app_id: example.changed',
+    'locales: { en: { display_name: Changed } }',
+  ].join('\n'));
+  await assert.rejects(resolveElectronLocalDevelopmentPlan(root, 'example.original', 'electron'), {
+    reasonCode: 'local-development-project-changed',
+  });
 });

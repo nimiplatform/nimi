@@ -100,7 +100,10 @@ const RETIRED_V1_MANIFEST_KEYS = new Set([
 
 function assertSchemaVersion2Document(document: Readonly<Record<string, unknown>>): void {
   if (document.schema_version !== 2) {
-    fail('local-development-project-changed');
+    throw new ElectronLocalDevelopmentPlanError(
+      'local-development-manifest-version-unsupported',
+      'Local development requires nimi.app.yaml with schema_version: 2 and Nimi Home 0.3.0-rc.1 or later.',
+    );
   }
   for (const key of Object.keys(document)) {
     if (RETIRED_V1_MANIFEST_KEYS.has(key)) {
@@ -384,8 +387,8 @@ function fail(reasonCode: string): never {
 export class ElectronLocalDevelopmentPlanError extends Error {
   readonly reasonCode: string;
 
-  constructor(reasonCode: string) {
-    super(reasonCode);
+  constructor(reasonCode: string, message = reasonCode) {
+    super(message);
     this.name = 'ElectronLocalDevelopmentPlanError';
     this.reasonCode = reasonCode;
   }

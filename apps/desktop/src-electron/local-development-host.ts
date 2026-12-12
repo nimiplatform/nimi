@@ -1648,7 +1648,8 @@ export class ElectronLocalDevelopmentHost {
       return;
     }
     try {
-      const registrations = await this.control.listRegistrations();
+      const registrations = await this.control.listRegistrations().catch(ignoreCanceledHealthRead);
+      if (registrations === null) return;
       const registration = registrations.find((candidate) => (
         candidate.registrationHandle === run.registrationHandle
       ));
@@ -1674,7 +1675,9 @@ export class ElectronLocalDevelopmentHost {
         });
         return;
       }
-      const { running, exitCode } = await this.control.hostStatus(run.supervisorRunId);
+      const status = await this.control.hostStatus(run.supervisorRunId).catch(ignoreCanceledHealthRead);
+      if (status === null) return;
+      const { running, exitCode } = status;
       if (run.recoveringRuntimeTransport) {
         run.recoveringRuntimeTransport = false;
         if (running) {
@@ -2776,6 +2779,12 @@ async function appendLocalDevelopmentElectronSource(
     if (entry.isFile()) hash.update(await readFile(path.join(sourceRoot, relativePath)));
     hash.update('\0');
   }
+}
+
+// A canceled health read proves neither registration removal nor process exit.
+function ignoreCanceledHealthRead(error: unknown): null {
+  if (reason(error) === 'runtime-request-canceled') return null;
+  throw error;
 }
 
 function reason(error: unknown): string {

@@ -377,15 +377,21 @@ describe('Desktop Electron local-development registration host', () => {
     await internal.refreshRegistration(run);
     access = new Error('permission mismatch is not proof of invalidation');
     await internal.refreshRegistration(run);
+    for (const reasonCode of ['local-app-operation-unavailable', 'runtime-request-canceled']) {
+      access = Object.assign(new Error('incomplete observation'), { reasonCode });
+      await internal.refreshRegistration(run);
+    }
     access = { available: false, reasonCode: 'LOCAL_APP_OWNER_UNAVAILABLE', executionScopeRef: '' };
     await internal.refreshRegistration(run);
     access = { available: false, reasonCode: 'LOCAL_APP_SESSION_REVOKED', executionScopeRef: '' };
     await internal.refreshRegistration(run);
     access = { available: true, reasonCode: 'ACTION_EXECUTED', executionScopeRef: `execution_scope_${'B'.repeat(43)}` };
     await internal.refreshRegistration(run);
-    assert.deepEqual(observations.map(row => row.state), ['running', 'scope-unknown', 'scope-unknown', 'scope-unavailable', 'running']);
+    assert.deepEqual(observations.map(row => row.state), [
+      'running', 'scope-unknown', 'scope-unknown', 'scope-unknown', 'scope-unknown', 'scope-unavailable', 'running',
+    ]);
     assert.equal(observations[0]?.executionScopeRef, `execution_scope_${'A'.repeat(43)}`);
-    assert.equal(observations[4]?.executionScopeRef, `execution_scope_${'B'.repeat(43)}`);
+    assert.equal(observations.at(-1)?.executionScopeRef, `execution_scope_${'B'.repeat(43)}`);
     assert.equal(stops, 0); assert.equal(run.status.hostGeneration, 1);
   });
   it('ends the supervised run when the health read confirms Developer Mode was disabled', async () => {
@@ -557,7 +563,7 @@ describe('Desktop Electron local-development registration host', () => {
       await writeFile(manifestPath, 'app_id: example.local-app\n', 'utf8');
       await assert.rejects(
         readElectronAIConfigAllowedRoutes(manifestPath),
-        /local-development-project-changed/u,
+        { reasonCode: 'local-development-manifest-version-unsupported' },
       );
       await writeFile(manifestPath, 'schema_version: 2\napp_id: example.local-app\nai_config_ui:\n  allowed_routes:\n    - local\n', 'utf8');
       await assert.rejects(
@@ -1304,6 +1310,65 @@ describe('Desktop Electron local-development registration host', () => {
       localDevelopmentFailureMessage('local-development-project-changed'),
       'local-development-project-changed',
     );
+  });
+
+  for (const read of ['listRegistrations', 'hostStatus'] as const) {
+    it(`keeps the same Host after canceled ${read} and still acts on confirmed removal`, async () => {
+      let canceled = true;
+      let removed = false;
+      let reads = 0;
+      let stops = 0;
+      const check = () => {
+        reads++;
+        if (canceled) throw Object.assign(new Error('read canceled'), { reasonCode: 'runtime-request-canceled' });
+      };
+      const host = new ElectronLocalDevelopmentHost(control({
+        listRegistrations: async () => {
+          if (read === 'listRegistrations') check();
+          return removed ? [] : [registration()];
+        },
+        hostStatus: async () => {
+          if (read === 'hostStatus') check();
+          return { running: true, exitCode: null };
+        },
+        terminateHost: async () => { stops++; },
+      }), '/tmp');
+      const run = { ...activeRun(), renderer: {} };
+      const internal = host as unknown as { refreshRegistration(context: typeof run): Promise<void> };
+      await internal.refreshRegistration(run);
+      assert.equal(reads, 1);
+      assert.equal(run.status.state, 'running');
+      assert.equal(run.recoveringRuntimeTransport, false);
+      assert.equal(run.registrationHandle, HANDLE);
+      assert.equal(stops, 0);
+      canceled = false;
+      await internal.refreshRegistration(run);
+      assert.equal(reads, 2);
+      assert.equal(run.status.hostGeneration, 1);
+      removed = true;
+      await internal.refreshRegistration(run);
+      assert.equal(run.status.state, 'registration-removed');
+      assert.equal(run.stopped, true);
+      assert.equal(stops, 1);
+    });
+  }
+
+  it('fails closed on an unrecognized Host health failure', async () => {
+    let stops = 0;
+    const host = new ElectronLocalDevelopmentHost(control({
+      hostStatus: async () => { throw new Error('unknown-health-failure'); },
+      terminateHost: async () => { stops++; },
+    }), '/tmp');
+    const run = activeRun();
+    const internal = host as unknown as { refreshRegistration(context: typeof run): Promise<void> };
+    try {
+      await internal.refreshRegistration(run);
+      assert.equal(run.status.state, 'registration-unavailable');
+      assert.equal(run.status.reasonCode, 'unknown-health-failure');
+      assert.equal(stops, 1);
+    } finally {
+      clearInterval(run.healthTimer);
+    }
   });
 
   it('preserves the same Host across Runtime transport loss and restores running after rebind', async () => {
